@@ -28,6 +28,7 @@ var demoSessions = []struct{ id, label string }{
 	{"demo:s5", "fl-2"},
 	{"demo:s6", "Lambe · fl-3"},
 	{"demo:s7", "retry fl-3"},
+	{"demo:s8", "Lambe · ac-09"},
 }
 
 // Workspace places the demo items it knows.
