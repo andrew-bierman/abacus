@@ -1,0 +1,104 @@
+import AbacusKit
+import Foundation
+
+/// The product name lives here and nowhere else in the app.
+public enum AppBrand {
+    public static let name = "Abacus"
+}
+
+public enum AppSection: String, CaseIterable, Identifiable, Sendable {
+    case board, tasks, leases, queues, agents, doctor
+    public var id: String { rawValue }
+    public var title: String { rawValue.capitalized }
+    public var symbol: String {
+        switch self {
+        case .board: "bubble.left.and.bubble.right"
+        case .tasks: "checklist"
+        case .leases: "key"
+        case .queues: "tray.full"
+        case .agents: "terminal"
+        case .doctor: "stethoscope"
+        }
+    }
+}
+
+public extension TaskStatus {
+    var label: String {
+        switch self {
+        case .open: "Open"
+        case .inProgress: "In progress"
+        case .blocked: "Blocked"
+        case .deferred: "Deferred"
+        case .closed: "Closed"
+        case .unknown(let s): Sanitize.line(s)
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .open: "circle"
+        case .inProgress: "circle.lefthalf.filled"
+        case .blocked: "nosign"
+        case .deferred: "clock"
+        case .closed: "checkmark.circle.fill"
+        case .unknown: "questionmark.circle"
+        }
+    }
+}
+
+public extension CheckStatus {
+    var symbol: String {
+        switch self {
+        case .ok: "checkmark.circle.fill"
+        case .warn: "exclamationmark.triangle.fill"
+        case .fail: "xmark.octagon.fill"
+        case .skip: "minus.circle"
+        case .unknown: "questionmark.circle"
+        }
+    }
+    var label: String { raw.capitalized }
+}
+
+public extension LeaseState {
+    var symbol: String {
+        switch self {
+        case .held: "lock.fill"
+        case .stale: "exclamationmark.triangle.fill"
+        case .free: "lock.open"
+        case .unknown: "questionmark.circle"
+        }
+    }
+    var label: String { raw.capitalized }
+}
+
+public extension AgentState {
+    var symbol: String {
+        switch self {
+        case .running: "play.circle.fill"
+        case .idle: "pause.circle"
+        case .waiting: "hand.raised.fill"
+        case .error: "xmark.octagon.fill"
+        case .stopped: "stop.circle"
+        case .unknown: "questionmark.circle"
+        }
+    }
+    var label: String { raw.capitalized }
+}
+
+/// What a non-connected domain shows instead of an error: its reason and how to connect. Never raw text.
+public struct DomainNotice: Equatable, Sendable {
+    public var headline: String
+    public var detail: String?
+    public var howToConnect: String?
+
+    public init?(state: DomainState, reason: String?, howToConnect: String?, setup: SetupGuide?) {
+        switch state {
+        case .connected: return nil
+        case .notConnected: headline = "Not connected"
+        case .degraded: headline = "Partly available"
+        case .needsSetup: headline = "Needs setup"
+        case .unknown(let s): headline = Sanitize.line(s).capitalized
+        }
+        detail = [reason, setup?.message].compactMap { $0 }.map(Sanitize.line).filter { !$0.isEmpty }.first
+        self.howToConnect = (howToConnect ?? setup?.detail).map(Sanitize.line).flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
