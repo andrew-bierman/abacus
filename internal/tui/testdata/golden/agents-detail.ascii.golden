@@ -26,8 +26,8 @@
 │ task       fl-1 lease              │
 │ match      exact                     │
 │ process    claude                    │
-│ directory  /work/abacus-worktrees/a… │
-│ repo       abacus                    │
+│ directory  /work/fleet-worktrees/ac… │
+│ repo       fleet                     │
 │ branch     feat/agents-view          │
 │ session    Lambe · fl-1            │
 ╰──────────────────────────────────────╯
@@ -69,8 +69,8 @@ abacus   Board  Tasks  Leases  Queues  Doctor  [Agents]
 │ task       fl-1 lease                                                      │
 │ match      exact                                                             │
 │ process    claude                                                            │
-│ directory  /work/abacus-worktrees/fl-1                                     │
-│ repo       abacus                                                            │
+│ directory  /work/fleet-worktrees/fl-1                                      │
+│ repo       fleet                                                             │
 │ branch     feat/agents-view                                                  │
 │ session    Lambe · fl-1                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -114,8 +114,8 @@ abacus   Board  Tasks  Leases  Queues  Doctor  [Agents]                         
 │   quiet      fl-3                     -  claude       -            │ │ task       fl-1 lease                     │
 │                                                                      │ │ match      exact                            │
 │                                                                      │ │ process    claude                           │
-│                                                                      │ │ directory  /work/abacus-worktrees/fl-1    │
-│                                                                      │ │ repo       abacus                           │
+│                                                                      │ │ directory  /work/fleet-worktrees/fl-1     │
+│                                                                      │ │ repo       fleet                            │
 │                                                                      │ │ branch     feat/agents-view                 │
 │                                                                      │ │ session    Lambe · fl-1                   │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
@@ -144,8 +144,8 @@ abacus   Board  Tasks  Leases  Queues  Doctor  [Agents]
 │ task       fl-1 lease                                  │
 │ match      exact                                         │
 │ process    claude                                        │
-│ directory  /work/abacus-worktrees/fl-1                 │
-│ repo       abacus                                        │
+│ directory  /work/fleet-worktrees/fl-1                  │
+│ repo       fleet                                         │
 │ branch     feat/agents-view                              │
 │ session    Lambe · fl-1                                │
 ╰──────────────────────────────────────────────────────────╯
@@ -170,8 +170,8 @@ abacus   Board  Tasks  Leases  Queues  Doctor  [Agents]                         
 │   quiet      fl-3                      -  claude       │ │ task       fl-1 lease             │
 │                                                          │ │ match      exact                    │
 │                                                          │ │ process    claude                   │
-│                                                          │ │ directory  /work/abacus-worktrees/… │
-│                                                          │ │ repo       abacus                   │
+│                                                          │ │ directory  /work/fleet-worktrees/a… │
+│                                                          │ │ repo       fleet                    │
 │                                                          │ │ branch     feat/agents-view         │
 │                                                          │ │ session    Lambe · fl-1           │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
@@ -202,8 +202,8 @@ abacus   Board  Tasks  Leases  Queues  Doctor  [Agents]                         
 │   (idle)     scratch              3h  aider        -             -  Ready        │ │ task       fl-1 lease                             │
 │   quiet      fl-3                -  claude       -             -  -            │ │ match      exact                                    │
 │                                                                                  │ │ process    claude                                   │
-│                                                                                  │ │ directory  /work/abacus-worktrees/fl-1            │
-│                                                                                  │ │ repo       abacus                                   │
+│                                                                                  │ │ directory  /work/fleet-worktrees/fl-1             │
+│                                                                                  │ │ repo       fleet                                    │
 │                                                                                  │ │ branch     feat/agents-view                         │
 │                                                                                  │ │ session    Lambe · fl-1                           │
 ╰──────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────╯
