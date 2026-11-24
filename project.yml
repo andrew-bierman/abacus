@@ -1,0 +1,41 @@
+name: AbacusMacApp
+options:
+  bundleIdPrefix: local.abacus
+  deploymentTarget:
+    macOS: "15.0"
+packages:
+  AbacusMac:
+    path: .
+targets:
+  AbacusMacApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/AbacusMac
+    dependencies:
+      - package: AbacusMac
+        product: AbacusUI
+      - package: AbacusMac
+        product: AbacusKit
+    settings:
+      base:
+        PRODUCT_NAME: Abacus
+        PRODUCT_BUNDLE_IDENTIFIER: local.abacus.mac
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Abacus
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        SWIFT_VERSION: "6.0"
+    postCompileScripts:
+      - name: Embed abacus helper (optional)
+        basedOnDependencyAnalysis: false
+        script: |
+          # Set ABACUS_BINARY to a release build of abacus to embed it at Contents/Helpers/abacus.
+          if [ -n "${ABACUS_BINARY:-}" ] && [ -x "$ABACUS_BINARY" ]; then
+            mkdir -p "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+            cp "$ABACUS_BINARY" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/abacus"
+          else
+            echo "note: ABACUS_BINARY not set; the app expects a configured path in Settings"
+          fi
