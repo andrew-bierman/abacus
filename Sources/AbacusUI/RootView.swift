@@ -93,6 +93,7 @@ struct StatusBar: View {
                 Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
             }
             if let n = model.engineNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) } }
+            if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.buttonStyle(.link) }
             Spacer()
         }
         .font(.footnote).foregroundStyle(.secondary)

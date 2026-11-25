@@ -341,6 +341,19 @@ func resultData(_ line: Data) throws -> Data {
         }
     }
 
+    @Test func concurrentFirstCallsProbeOnceAndShareOneEngine() async throws {
+        let board = try Fixtures.data("contract/board.golden.json")
+        let fake = FakeRunner([try .golden("contract/version.golden.json")])
+        let replay = try ReplayServe(["demo-reads"])
+        let made = Locked(0)
+        let a = AdaptiveBackend(spawn: AbacusClient(runner: fake)) { made.mutate { $0 += 1 }; return ServeBackend(replay) }
+        _ = board
+        async let x = a.board(), y = a.leases(), z = a.mode
+        _ = try await (x, y, z)
+        let probes = await fake.requests.count
+        #expect(made.value == 1 && probes == 1)
+    }
+
     @Test func aFailingProbeFallsBackSoTheRealErrorSurfaces() async throws {
         let fake = FakeRunner([.error(.binaryNotFound(searched: ["x"])), .error(.binaryNotFound(searched: ["x"]))])
         let a = AdaptiveBackend(spawn: AbacusClient(runner: fake)) { ServeBackend(try! ReplayServe(["demo-reads"])) }

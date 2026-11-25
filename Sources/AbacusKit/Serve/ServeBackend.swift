@@ -115,6 +115,7 @@ public actor AdaptiveBackend: AbacusAPI {
     private let spawn: AbacusClient
     private let makeServe: @Sendable () -> ServeBackend
     private var chosen: (any AbacusAPI)?
+    private var choosing: Task<any AbacusAPI, Never>?
     public nonisolated let events: AsyncStream<ServeEvent>
     private let out: AsyncStream<ServeEvent>.Continuation
 
@@ -124,19 +125,23 @@ public actor AdaptiveBackend: AbacusAPI {
         (events, out) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(64))
     }
 
+    /// One probe, however many calls arrive while it runs (actors re-enter at every await).
     private func engine() async -> any AbacusAPI {
         if let c = chosen { return c }
-        let useServe: Bool
-        if let v = try? await spawn.version() { useServe = v.contract?.serve == true } else { useServe = false }
-        if useServe {
+        if let t = choosing { return await t.value }
+        let t = Task { [spawn, makeServe, out] () -> any AbacusAPI in
+            let useServe: Bool
+            if let v = try? await spawn.version() { useServe = v.contract?.serve == true } else { useServe = false }
+            guard useServe else { return spawn }
             let s = makeServe()
-            chosen = s
-            let out = out
             Task { for await e in s.events { out.yield(e) } }
-        } else {
-            chosen = spawn
+            return s
         }
-        return chosen!
+        choosing = t
+        let e = await t.value
+        chosen = e
+        choosing = nil
+        return e
     }
 
     public var mode: EngineMode { get async { await engine().mode } }

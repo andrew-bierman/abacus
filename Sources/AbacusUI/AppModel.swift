@@ -133,6 +133,13 @@ public final class AppModel {
         }
     }
 
+    /// A manual retry after the engine gave up (`failed`).
+    public func reconnect() async {
+        engineNote = nil
+        await api.start()
+        await refreshCurrent()
+    }
+
     public func stop() async {
         eventTask?.cancel(); pollTask?.cancel(); debounce?.cancel()
         eventTask = nil; pollTask = nil; debounce = nil

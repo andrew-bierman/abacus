@@ -256,8 +256,13 @@ public actor ServeClient: ServeCalling {
     }
 
     private func rawCall(_ method: String, _ params: Params?, timeout: TimeInterval, write: Bool, gated: Bool) async throws -> Data {
-        guard let transport else { throw AbacusError.launchFailed("The engine is not running.") }
-        if gated { try await acquireSlot() }
+        // A write that has not been sent yet may not be cancelled into a half state: it waits for its slot.
+        if gated { try await acquireSlot(cancellable: !write) }
+        // The wait for a slot can span a restart: look at the connection only after it.
+        guard let transport, !gated || currentInfo != nil else {
+            if gated { releaseSlot() }
+            throw AbacusError.tool(code: .timeout, message: "The engine is restarting. Try again in a moment.", retryable: true)
+        }
         let id = nextID; nextID += 1
         let box = Box()
         pending[id] = Entry(box: box, write: write, slot: gated)
@@ -323,9 +328,13 @@ public actor ServeClient: ServeCalling {
 
     // MARK: in-flight slots (the server refuses more than `max_in_flight`)
 
-    private func acquireSlot() async throws {
+    private func acquireSlot(cancellable: Bool) async throws {
         if slotsFree > 0 { slotsFree -= 1; return }
         let token = UUID()
+        if !cancellable {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in slotWaiters.append((token, c)) }
+            return
+        }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in slotWaiters.append((token, c)) }
         } onCancel: {

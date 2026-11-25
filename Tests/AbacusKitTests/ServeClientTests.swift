@@ -220,6 +220,26 @@ func eventually(_ seconds: Double = 3, _ cond: @Sendable () async -> Bool) async
         await c.shutdown()
     }
 
+    @Test func callsQueuedForASlotDoNotSendToADeadConnection() async throws {
+        let first = fakeServer(maxInFlight: 1), second = fakeServer { m, t in t.emit(ok(m.id!, #"{"after":"restart"}"#)) }
+        let f = Factory([first, second])
+        let c = ServeClient(config: fastConfig()) { try f.next() }
+        _ = try await c.start()
+        let a = Task { try await c.call("board", nil, timeout: 30, write: false) }      // holds the only slot
+        #expect(await eventually { first.sentMessages.contains { $0.method == "board" } })
+        let b = Task { try await c.call("version", nil, timeout: 30, write: false) }    // waits for it
+        try await Task.sleep(for: .milliseconds(50))
+        first.exit(9, signaled: true)
+        await #expect(throws: AbacusError.crashed(signal: 9)) { try await a.value }
+        // b was never sent to the dead process: it fails at once instead of waiting for its watchdog
+        do { _ = try await b.value; Issue.record("should fail") } catch {
+            #expect(error as? AbacusError == .tool(code: .timeout, message: "The engine is restarting. Try again in a moment.", retryable: true))
+        }
+        #expect(!first.sentMessages.contains { $0.method == "version" })
+        #expect(await eventually { await c.currentState == .ready })
+        await c.shutdown()
+    }
+
     @Test func notificationsArriveOnTheEventStream() async throws {
         let t = fakeServer()
         let c = ServeClient(config: fastConfig()) { t }
