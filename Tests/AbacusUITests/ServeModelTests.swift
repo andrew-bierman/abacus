@@ -87,6 +87,36 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
     }
 }
 
+@Suite struct LiveChangesTests {
+    func n(_ method: String = "tasks.changed", kind: String? = nil, _ ids: [String]? = nil) -> ServeNotification {
+        ServeNotification(method: method, kind: kind, changedIds: ids)
+    }
+
+    @Test func idsAddUpAndAFullNoticeAbsorbsThem() {
+        var c = LiveChanges()
+        #expect(c.isEmpty)
+        c.add(n(kind: "ids", ["a", "b"])); c.add(n(kind: "ids", ["b", "c"]))
+        #expect(c.scope(.tasks) == .ids(["a", "b", "c"]) && c.scope(.agents) == nil)
+        c.add(n())                                                      // no kind: full
+        #expect(c.scope(.tasks) == .full)
+        c.add(n(kind: "ids", ["z"]))                                    // later ids cannot narrow it again
+        #expect(c.scope(.tasks) == .full)
+    }
+
+    @Test func workspaceIsAlwaysFullAndUnknownMethodsAreIgnored() {
+        var c = LiveChanges()
+        c.add(n("workspace.changed", kind: "ids", ["x"]))
+        c.add(n("engine.degraded")); c.add(n("something.else"))
+        #expect(c.scope(.workspace) == .full && c.scope(.tasks) == nil && c.scope(.agents) == nil)
+    }
+
+    @Test func anUnknownKindIsTreatedAsFull() {
+        var c = LiveChanges()
+        c.add(n(kind: "delta", ["a"]))
+        #expect(c.scope(.tasks) == .full)
+    }
+}
+
 @MainActor @Suite(.serialized) struct LiveRefreshTests {
     func started(_ m: AppModel) async { m.start(); _ = await eventually { m.mode != nil } }
     func note(_ r: ReplayServe, _ method: String = "tasks.changed") {
@@ -132,6 +162,69 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         r.emit(.notification(ServeNotification(method: "workspace.changed", topic: "workspace", seq: 1, reason: "x")))
         #expect(await eventually { count(r, "agents") == 1 })
         await m.stop()
+    }
+
+    func ids(_ r: ReplayServe, _ list: [String], method: String = "tasks.changed", topic: String = "tasks", kind: String = "ids") {
+        r.emit(.notification(ServeNotification(method: method, topic: topic, seq: 1, reason: "snapshot", kind: kind, fingerprint: "f", changedIds: list)))
+    }
+
+    @Test func anIdsNoticeRereadsTheListButTheDetailOnlyWhenItsTaskChanged() async throws {
+        let (m, r) = try serveModel()
+        await started(m)
+        m.selectedTaskIDs = ["ac-12"]
+        await m.refresh(.tasks)
+        #expect(count(r, "tasks.list") == 1 && count(r, "tasks.show") == 1)
+        ids(r, ["ac-30"])                                              // someone else's task
+        #expect(await eventually { count(r, "tasks.list") == 2 })
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(count(r, "tasks.show") == 1)                           // the open task was not touched
+        ids(r, ["ac-12", "ac-31"])
+        #expect(await eventually { count(r, "tasks.show") == 2 && count(r, "tasks.list") == 3 })
+        await m.stop()
+    }
+
+    @Test func aFullNoticeInTheSameBurstWinsOverIds() async throws {
+        let (m, r) = try serveModel()
+        await started(m)
+        m.selectedTaskIDs = ["ac-12"]
+        await m.refresh(.tasks)
+        ids(r, ["ac-30"]); note(r); ids(r, ["ac-31"])
+        #expect(await eventually { count(r, "tasks.show") == 2 && count(r, "tasks.list") == 2 })
+        await m.stop()
+    }
+
+    @Test func historyIsRereadOnlyWhenItsTaskIsListed() async throws {
+        let (m, r) = try serveModel()
+        await started(m)
+        m.historyTaskID = "ac-12"; m.selection = .history
+        await m.refresh(.history)
+        ids(r, ["ac-30"])
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(count(r, "tasks.history") == 1)
+        ids(r, ["ac-12"])
+        #expect(await eventually { count(r, "tasks.history") == 2 })
+        await m.stop()
+    }
+
+    @Test func agentsNoticesRefreshOnlyTheAgentsScreen() async throws {
+        let (m, r) = try serveModel()
+        await started(m)
+        m.selection = .agents
+        ids(r, ["a1"], method: "agents.changed", topic: "agents")
+        #expect(await eventually { count(r, "agents") == 1 })
+        m.selection = .tasks
+        ids(r, ["a1"], method: "agents.changed", topic: "agents")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(count(r, "agents") == 1 && count(r, "tasks.list") == 0)
+        await m.stop()
+    }
+
+    @Test func aTaskThatNoLongerExistsLeavesTheSelectionAndTheMarks() async throws {
+        let (m, r) = try serveModel()
+        m.selectedTaskIDs = ["ac-12"]; m.marks = ["ac-12", "ac-30"]
+        r.stub("tasks.show") { _ in .failure(ServeFailure(error: .tool(code: .notFound, message: "no task", retryable: false))) }
+        await m.refreshDetail()
+        #expect(m.selectedTaskIDs.isEmpty && m.marks == ["ac-30"])
     }
 
     @Test func connectionTroubleIsShownAndReconnectingRefreshes() async throws {
