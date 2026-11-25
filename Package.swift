@@ -16,11 +16,13 @@ let package = Package(
         .target(name: "AbacusUI", dependencies: ["AbacusKit"]),
         // Thin @main shell.
         .executableTarget(name: "AbacusMac", dependencies: ["AbacusUI", "AbacusKit"]),
+        // Test doubles: transcript replayer and an in-memory transport. Not a product.
+        .target(name: "AbacusTestSupport", dependencies: ["AbacusKit"]),
         .testTarget(
             name: "AbacusKitTests",
-            dependencies: ["AbacusKit"],
+            dependencies: ["AbacusKit", "AbacusTestSupport"],
             resources: [.copy("Fixtures")]
         ),
-        .testTarget(name: "AbacusUITests", dependencies: ["AbacusUI", "AbacusKit"]),
+        .testTarget(name: "AbacusUITests", dependencies: ["AbacusUI", "AbacusKit", "AbacusTestSupport"]),
     ]
 )

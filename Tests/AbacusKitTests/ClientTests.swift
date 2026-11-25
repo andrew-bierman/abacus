@@ -87,7 +87,7 @@ import Testing
         let (c, p) = try await plan(fake)
         let out = await c.apply(p)
         guard case .applied(let a) = out else { Issue.record("\(out)"); return }
-        #expect(a.applied)
+        #expect(a.taskID == "demo-1" && a.planDigest.count == 64)
         let reqs = await fake.requests
         #expect(reqs[1].arguments == p.applyArguments)
     }

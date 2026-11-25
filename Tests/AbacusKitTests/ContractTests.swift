@@ -50,16 +50,17 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
         add(TasksReport.self, ["contract/tasks"])
         add(TaskListReport.self, ["testdata/tasks-list"])
         add(TaskDetailReport.self, ["testdata/tasks-show"])
+        add(KanbanReport.self, ["testdata/tasks-board"])
+        add(TaskTreeReport.self, ["testdata/tasks-tree"])
+        add(GraphReport.self, ["testdata/tasks-graph", "testdata/tasks-graph-whole"])
+        add(HistoryReport.self, ["contract/tasks-history"])
+        add(SearchReport.self, ["contract/search", "testdata/search", "testdata/search-excerpt", "testdata/search-limit"])
         return m
     }()
 
-    /// Goldens this phase has no model for (Kanban, tree, graph, search, schema index). Listed so a new
-    /// golden cannot slip in unnoticed: it fails `everyGoldenIsAccountedFor`.
-    static let unmodeled: Set<String> = [
-        "contract/schema-index", "contract/search",
-        "testdata/search", "testdata/search-excerpt", "testdata/search-limit",
-        "testdata/tasks-board", "testdata/tasks-graph", "testdata/tasks-graph-whole", "testdata/tasks-tree",
-    ]
+    /// Goldens with no model (the schema index is a list of schema names). Listed so a new golden cannot
+    /// slip in unnoticed: it fails `everyGoldenIsAccountedFor`.
+    static let unmodeled: Set<String> = ["contract/schema-index"]
 
     static func key(_ path: String) -> String { path.replacingOccurrences(of: ".golden.json", with: "") }
 
