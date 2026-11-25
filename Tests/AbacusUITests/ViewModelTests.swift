@@ -6,7 +6,7 @@ import Testing
 @MainActor @Suite struct WriteFlowTests {
     func flow(_ replies: [ScriptedRunner.Reply], finished: @escaping @MainActor () -> Void = {}) -> (WriteFlow, ScriptedRunner) {
         let r = ScriptedRunner(replies)
-        return (WriteFlow(client: AbacusClient(runner: r), onFinished: finished), r)
+        return (WriteFlow(api: AbacusClient(runner: r), onFinished: finished), r)
     }
 
     @Test func nothingRunsUntilConfirmAndConfirmNeedsTheWholePlanShown() async throws {
@@ -22,7 +22,7 @@ import Testing
         f.markReviewed()
         #expect(f.canConfirm)
         await f.confirm()
-        #expect(f.phase == .finished(.applied(planDigest: J.digest)))
+        #expect(f.phase == .finished(.applied(planDigest: J.digest, headline: "Done")))
         let rq4 = await r.requests; #expect(rq4[1].arguments.suffix(3) == [J.digest, "--json"] || (rq4[1].arguments.contains("--expect-digest")))
     }
 
@@ -76,7 +76,7 @@ import Testing
 @MainActor @Suite struct LoaderAndModelTests {
     func model(_ replies: [ScriptedRunner.Reply]) -> (AppModel, ScriptedRunner) {
         let r = ScriptedRunner(replies)
-        return (AppModel(settings: .init(), client: AbacusClient(runner: r)), r)
+        return (AppModel(settings: .init(), api: AbacusClient(runner: r), pollInterval: nil), r)
     }
 
     @Test func tasksQueryGoesToCoreAsFlagsAndRowsKeepCoreOrder() async throws {
@@ -99,7 +99,7 @@ import Testing
     @Test func oneReadInFlightAndALaterRequestRunsOnce() async throws {
         let gate = ScriptedRunner.Gate()
         let r = ScriptedRunner([.json(J.taskList(ids: ["a-1"]), exit: 0), .json(J.taskList(ids: ["b-2"]), exit: 0)], gate: gate)
-        let m = AppModel(settings: .init(), client: AbacusClient(runner: r))
+        let m = AppModel(settings: .init(), api: AbacusClient(runner: r), pollInterval: nil)
         let first = Task { await m.refreshTasks() }
         try await Task.sleep(for: .milliseconds(100))
         #expect(m.tasks.isLoading)
@@ -134,6 +134,6 @@ import Testing
 
 @Suite struct NoToolNamesInUITests {
     @Test func sidebarTitlesAreTheDomains() {
-        #expect(AppSection.allCases.map(\.title) == ["Board", "Tasks", "Leases", "Queues", "Agents", "Doctor"])
+        #expect(AppSection.allCases.map(\.title) == ["Tasks", "Kanban", "Graph", "History", "Insights", "Search", "Board", "Agents", "Leases", "Queues", "Doctor"])
     }
 }

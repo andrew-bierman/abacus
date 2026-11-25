@@ -41,12 +41,12 @@ public enum TaskChange: Sendable, Equatable {
         }
     }
 
-    static func validID(_ s: String) -> Bool {
+    public static func validID(_ s: String) -> Bool {
         s.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"#, options: .regularExpression) != nil
     }
 
     /// A word that goes in a positional slot: abacus parses positionals before flags, so a leading `-` is out.
-    static func validWord(_ s: String) -> Bool {
+    public static func validWord(_ s: String) -> Bool {
         !s.isEmpty && !s.hasPrefix("-") && s == s.trimmingCharacters(in: .whitespacesAndNewlines)
             && Sanitize.line(s) == s
     }

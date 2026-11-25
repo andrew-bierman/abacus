@@ -1,9 +1,20 @@
 import AbacusKit
+import Charts
 import SwiftUI
 
 struct BoardView: View {
     let model: AppModel
     var body: some View {
+        content
+            .toolbar {
+                ToolbarItem {
+                    Button { model.write.begin(.boardPost) } label: { Label("New Post", systemImage: "square.and.pencil") }
+                        .disabled(!model.canWrite)
+                        .help(model.canWrite ? "Post to a channel. You review the exact message first." : "Demo data cannot be changed.")
+                }
+            }
+    }
+    var content: some View {
         DomainScreen(loader: model.board, notice: { notice($0) }) { r in
             List {
                 if let s = r.summary { Section { Safe(s).foregroundStyle(.secondary) } }
@@ -20,7 +31,9 @@ struct BoardView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack { Safe(t.root.author).font(.headline); if let c = t.root.channel { Safe("#" + c).foregroundStyle(.secondary) }; Spacer(); Text("\(t.replies) replies").foregroundStyle(.secondary) }
                                 Safe(t.root.text, multiline: true)
+                                    .contextMenu { Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.disabled(!model.canWrite) }
                                 if let l = t.last, t.replies > 0 { Safe("\(Sanitize.line(l.author ?? "")): \(Sanitize.line(l.text ?? ""))").foregroundStyle(.secondary).lineLimit(2) }
+                                Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.buttonStyle(.link).disabled(!model.canWrite)
                             }
                         }
                     }
@@ -90,22 +103,89 @@ struct QueuesView: View {
 
 struct AgentsView: View {
     @Bindable var model: AppModel
-    @State private var inspector = true
     var body: some View {
         DomainScreen(loader: model.agents, notice: { notice($0) }) { r in
-            Table(r.agents, selection: $model.selectedAgentID) {
-                TableColumn("Agent") { a in Safe(a.harness) }
-                TableColumn("State") { a in Label { Text(verbatim: a.state.label) } icon: { Image(systemName: a.state.symbol) } }
-                TableColumn("Repo") { a in Safe(a.repo) }
-                TableColumn("Branch") { a in Safe(a.branch) }
-                TableColumn("Task") { a in Safe(a.task) }
-                TableColumn("Last activity") { a in Safe(a.lastActivity) }
-            }
-            .overlay { if r.agents.isEmpty { ContentUnavailableView("No agents running", systemImage: "terminal") } }
-            .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
-                if let a = r.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
+            VStack(spacing: 8) {
+                if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits, tokenRate: r.tokenRate) }
+                Table(r.agents, selection: $model.selectedAgentID) {
+                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }
+                    TableColumn("State") { a in Label { Text(verbatim: a.state.label) } icon: { Image(systemName: a.state.symbol) } }
+                    TableColumn("Repo") { a in Safe(a.repo) }
+                    TableColumn("Branch") { a in Safe(a.branch) }
+                    TableColumn("Task") { a in Safe(a.task) }
+                    TableColumn("Context") { a in
+                        if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: 90) } else { Text("") }
+                    }.width(100)
+                    TableColumn("Last activity") { a in Safe(a.lastActivity) }
+                }
+                .overlay { if r.agents.isEmpty { ContentUnavailableView("No agents running", systemImage: "terminal") } }
+                .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
+                    if let a = r.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
+                }
             }
         }
+    }
+}
+
+/// One line of gauges per harness: how much of its 5-hour and 7-day allowance is used.
+struct RateLimitStrip: View {
+    let limits: [RateLimit]
+    let tokenRate: Double?
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(limits, id: \.harness) { l in
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack { Safe(l.harness).font(.headline); if l.stale == true { Text("out of date").font(.caption).foregroundStyle(.orange) } }
+                            LimitGauge(title: "5 hours", pct: l.fiveHourPct, resets: l.fiveHourResetsAt, stale: l.stale == true)
+                            LimitGauge(title: windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
+                        }.frame(width: 190)
+                    }
+                }
+                if let r = tokenRate { GroupBox { VStack(alignment: .leading) { Text("Token rate").font(.headline); Text(verbatim: "\(Int(r)) per minute").foregroundStyle(.secondary) }.frame(width: 120) } }
+            }
+            .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+    }
+    func windowTitle(_ minutes: Int?) -> String {
+        guard let m = minutes else { return "7 days" }
+        return m % 1440 == 0 ? "\(m / 1440) days" : "\(m / 60) hours"
+    }
+}
+
+struct LimitGauge: View {
+    let title: String
+    let pct: Double?
+    let resets: String?
+    let stale: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Gauge(value: min(100, max(0, pct ?? 0)), in: 0...100) { Text(verbatim: title) } currentValueLabel: {
+                Text(verbatim: pct.map { "\(Int($0.rounded()))%" } ?? "n/a")
+            }
+            .gaugeStyle(.accessoryLinearCapacity)
+            .tint(Self.tint(pct))
+            .opacity(stale ? 0.55 : 1)
+            if let r = resets { Safe("resets " + r).font(.caption2).foregroundStyle(.secondary) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(A11y.gauge(title, pct: pct, stale: stale))
+    }
+    static func tint(_ p: Double?) -> Color { guard let p else { return .gray }; return p >= 85 ? .red : (p >= 60 ? .orange : .green) }
+}
+
+struct ContextBar: View {
+    let pct: Double
+    let tokens: Int?
+    let window: Int?
+    var body: some View {
+        ProgressView(value: min(100, max(0, pct)), total: 100)
+            .tint(LimitGauge.tint(pct))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(A11y.context(pct: pct, tokens: tokens, window: window))
+            .help(A11y.context(pct: pct, tokens: tokens, window: window))
     }
 }
 
@@ -123,11 +203,34 @@ struct AgentInspector: View {
                 LabeledContent("Repo") { Safe(agent.repo) }
                 LabeledContent("Branch") { Safe(agent.branch) }
                 LabeledContent("Folder") { Safe(agent.cwd) }
+                if let g = agent.git { LabeledContent("Changes") { Text("\(g.added) added, \(g.modified) modified") } }
                 if let t = agent.term { LabeledContent("Terminal") { Safe("\(t.kind) \(t.ref)") } }
             }
             Section("Usage") {
                 if let t = agent.tokens { LabeledContent("Tokens") { Text("\(t)") } }
-                if let c = agent.contextPct { LabeledContent("Context") { Text("\(Int(c))%") } }
+                if let c = agent.contextPct {
+                    VStack(alignment: .leading, spacing: 4) {
+                        LabeledContent("Context") { Text("\(Int(c))%") }
+                        ContextBar(pct: c, tokens: agent.contextTokens, window: agent.contextWindow)
+                        if let t = agent.contextTokens, let w = agent.contextWindow { Text("\(t) of \(w) tokens").font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+                if let turns = agent.turnTokens, !turns.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Tokens per turn")
+                        Chart(Array(turns.enumerated()), id: \.offset) { i, v in
+                            AreaMark(x: .value("Turn", i), y: .value("Tokens", v)).foregroundStyle(.tint.opacity(0.25))
+                            LineMark(x: .value("Turn", i), y: .value("Tokens", v)).foregroundStyle(.tint)
+                        }
+                        .chartXAxis(.hidden).chartYAxis(.hidden)
+                        .frame(height: 44)
+                        .accessibilityLabel(A11y.sparkline(turns))
+                    }
+                }
+                if let c = agent.costUsd { LabeledContent("Cost") { Text(c, format: .currency(code: "USD")) } }
+            }
+            if let ch = agent.children, !ch.isEmpty {
+                Section("Processes") { ForEach(Array(ch.enumerated()), id: \.offset) { _, x in LabeledContent { Text(x.port.map { ":\($0)" } ?? "") } label: { Safe(x.command) } } }
             }
             if let s = agent.subagents, !s.isEmpty {
                 Section("Subagents") { ForEach(Array(s.enumerated()), id: \.offset) { _, x in LabeledContent { Safe(x.state) } label: { Safe(x.name) } } }
@@ -141,29 +244,75 @@ struct AgentInspector: View {
 struct DoctorView: View {
     let model: AppModel
     var body: some View {
-        DomainScreen(loader: model.doctor, notice: { _ in nil }) { r in
-            List {
-                if let o = r.overview {
-                    Section {
-                        Label { Safe(o.headline).font(.headline) } icon: { Image(systemName: o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle(o.ready ? .green : .orange) }
-                        ForEach(Array((o.attention ?? []).enumerated()), id: \.offset) { _, a in Safe(a).foregroundStyle(.secondary) }
-                    }
-                }
-                ForEach(r.modules) { m in
-                    Section {
-                        ForEach(m.checks ?? []) { c in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Label { Safe(c.name) } icon: { Image(systemName: c.status.symbol).foregroundStyle(tint(c.status)) }
-                                Safe(c.detail).foregroundStyle(.secondary)
-                                if let f = c.fix { Safe("Fix: " + f).foregroundStyle(.secondary) }
+        VStack(spacing: 0) {
+            SetupStateView(loader: model.setup)
+            DomainScreen(loader: model.doctor, notice: { _ in nil }) { r in
+                List {
+                    if let o = r.overview {
+                        Section {
+                            Label { Safe(o.headline).font(.headline) } icon: { Image(systemName: o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle(o.ready ? .green : .orange) }
+                            ForEach(Array((o.attention ?? []).enumerated()), id: \.offset) { _, a in Safe(a).foregroundStyle(.secondary) }
+                            ForEach(Array(o.domainLines.enumerated()), id: \.offset) { _, d in
+                                if case .connected = d.state {} else {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Label { Safe(d.line) } icon: { Image(systemName: "info.circle") }
+                                        if let g = d.guide { Safe(g.detail ?? g.message).font(.caption).foregroundStyle(.secondary) }
+                                    }
+                                }
                             }
                         }
-                    } header: { HStack { Safe(m.name); Spacer(); Safe(m.detection.state).foregroundStyle(.secondary) } }
+                    }
+                    ForEach(r.modules) { m in
+                        Section {
+                            ForEach(m.checks ?? []) { c in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label { Safe(c.name) } icon: { Image(systemName: c.status.symbol).foregroundStyle(tint(c.status)) }
+                                    Safe(c.detail).foregroundStyle(.secondary)
+                                    if let f = c.fix { Safe("Fix: " + f).foregroundStyle(.secondary) }
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        } header: { HStack { Safe(m.name); Spacer(); Safe(m.detection.state).foregroundStyle(.secondary) } }
+                    }
                 }
             }
         }
     }
     func tint(_ s: CheckStatus) -> Color {
         switch s { case .ok: .green; case .warn: .orange; case .fail: .red; default: .secondary }
+    }
+}
+
+/// First-run state: what is set up and what is not. Applying setup stays a command on purpose (the engine does
+/// not offer it over the connection), so unfinished steps show the command to run.
+struct SetupStateView: View {
+    let loader: Loader<SetupReport>
+    var body: some View {
+        if let r = loader.value, let steps = r.steps, !steps.isEmpty {
+            let pending = steps.filter { $0.state != "done" }
+            GroupBox {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label { Text(pending.isEmpty ? "Setup is complete" : "Setup needs attention").font(.headline) } icon: {
+                        Image(systemName: pending.isEmpty ? "checkmark.seal.fill" : "wrench.and.screwdriver.fill").foregroundStyle(pending.isEmpty ? .green : .orange)
+                    }
+                    ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label { Safe(s.message) } icon: { Image(systemName: Self.symbol(s.state)).foregroundStyle(Self.tint(s.state)) }
+                            if let c = s.command, s.state != "done" { Safe(c).font(.callout.monospaced()).foregroundStyle(.secondary) }
+                            ForEach(Array((s.plan ?? []).enumerated()), id: \.offset) { _, l in Safe(l).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.padding([.horizontal, .top])
+        } else if let e = loader.error {
+            ErrorBanner(error: e).padding([.horizontal, .top])
+        }
+    }
+    static func symbol(_ s: String) -> String {
+        switch s { case "done": "checkmark.circle.fill"; case "unavailable": "exclamationmark.triangle.fill"; default: "circle.dashed" }
+    }
+    static func tint(_ s: String) -> Color {
+        switch s { case "done": .green; case "unavailable": .orange; default: .secondary }
     }
 }

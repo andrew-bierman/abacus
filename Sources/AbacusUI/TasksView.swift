@@ -5,50 +5,145 @@ struct TasksView: View {
     @Bindable var model: AppModel
 
     var body: some View {
+        Group {
+            if model.tasksMode == .tree { treeContent } else { listContent }
+        }
+        .toolbar { TasksToolbar(model: model) }
+        .inspector(isPresented: $model.inspectorShown) {
+            TaskInspector(model: model).inspectorColumnWidth(min: 300, ideal: 380, max: 600)
+        }
+        .onChange(of: model.preset) { Task { await model.refreshTasks() } }
+        .onChange(of: model.sort) { Task { await model.refreshTasks() } }
+        .onChange(of: model.reverse) { Task { await model.refreshTasks() } }
+        .onChange(of: model.tasksMode) { Task { await model.refreshTasks() } }
+        .onChange(of: model.selectedTaskIDs) {
+            model.detail.reset()
+            Task { await model.refreshDetail() }
+        }
+    }
+
+    @ViewBuilder var listContent: some View {
         DomainScreen(loader: model.tasks, notice: { notice($0) }) { r in
-            Table(r.rows, selection: $model.selectedTaskID) {
+            Table(r.rows, selection: $model.selectedTaskIDs) {
+                TableColumn("") { t in
+                    Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(model.marks.contains(t.id) ? Color.accentColor : .secondary.opacity(0.5))
+                        .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
+                }.width(24)
                 TableColumn("ID") { t in Safe(t.id).monospaced() }.width(min: 70, ideal: 90)
-                TableColumn("Title") { t in Safe(t.title) }
+                TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }
                 TableColumn("Status") { t in StatusLabel(status: t.status) }.width(min: 90, ideal: 110)
                 TableColumn("Priority") { t in Text("P\(t.priority)") }.width(60)
                 TableColumn("Assignee") { t in Safe(t.assignee) }
                 TableColumn("Age") { t in Safe(t.age) }.width(50)
             }
+            .contextMenu(forSelectionType: String.self) { ids in
+                TaskContextMenu(model: model, ids: ids)
+            }
             .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
             .safeAreaInset(edge: .bottom) {
-                Text(verbatim: "\(r.matched) of \(r.total) tasks, \(r.ready) ready").font(.footnote).foregroundStyle(.secondary).padding(6)
+                Text(verbatim: "\(r.matched) of \(r.total) tasks, \(r.ready) ready" + (model.marks.isEmpty ? "" : ", \(model.marks.count) marked"))
+                    .font(.footnote).foregroundStyle(.secondary).padding(6)
             }
         }
-        .searchable(text: $model.searchText, prompt: "Filter tasks, for example status:open label:ui")
-        .onSubmit(of: .search) { Task { await model.refreshTasks() } }
-        .inspector(isPresented: .constant(model.selectedTaskID != nil)) {
-            TaskInspector(model: model).inspectorColumnWidth(min: 300, ideal: 380, max: 600)
-        }
-        .toolbar {
-            ToolbarItem {
-                Picker("Show", selection: $model.preset) {
-                    ForEach(["open", "ready", "blocked", "closed", "all"], id: \.self) { Text($0.capitalized).tag($0) }
+    }
+
+    @ViewBuilder var treeContent: some View {
+        DomainScreen(loader: model.tree, notice: { notice($0) }) { r in
+            List(r.rows ?? [], selection: $model.selectedTaskIDs) { t in
+                HStack(spacing: 8) {
+                    Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : t.status.symbol)
+                        .foregroundStyle(model.marks.contains(t.id) ? Color.accentColor : t.status.tint)
+                    Safe(t.title).foregroundStyle(t.context == true ? .secondary : .primary)
+                    Spacer()
+                    Safe(t.id).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text("P\(t.priority)").foregroundStyle(.secondary)
                 }
-                .pickerStyle(.menu)
-                .help("Which tasks to show")
+                .padding(.leading, CGFloat(min(t.depth, 8)) * 16)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(A11y.treeRow(t, marked: model.marks.contains(t.id)))
+                .tag(t.id)
             }
-            ToolbarItem {
-                Menu {
-                    Picker("Sort by", selection: $model.sort) {
-                        Text("Default").tag("")
-                        ForEach(["priority", "created", "updated", "title", "status", "type"], id: \.self) { Text($0.capitalized).tag($0) }
-                    }
-                    Toggle("Reverse order", isOn: $model.reverse)
-                } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
-                    .help("Order is decided by the tracker")
+            .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
+            .safeAreaInset(edge: .bottom) {
+                Text(verbatim: "\(r.shown) rows of \(r.total) tasks").font(.footnote).foregroundStyle(.secondary).padding(6)
             }
         }
-        .onChange(of: model.preset) { Task { await model.refreshTasks() } }
-        .onChange(of: model.sort) { Task { await model.refreshTasks() } }
-        .onChange(of: model.reverse) { Task { await model.refreshTasks() } }
-        .onChange(of: model.selectedTaskID) {
-            model.detail.reset()
-            Task { await model.refreshDetail() }
+    }
+}
+
+struct TasksToolbar: ToolbarContent {
+    @Bindable var model: AppModel
+    var body: some ToolbarContent {
+        ToolbarItem {
+            TextField("Filter tasks", text: $model.searchText, prompt: Text("status:open label:ui"))
+                .textFieldStyle(.roundedBorder).frame(width: 180)
+                .onSubmit { Task { await model.refreshTasks() } }
+                .accessibilityLabel("Filter tasks")
+                .help("A filter sent to the tracker, for example status:open label:ui")
+        }
+        ToolbarItem {
+            Picker("Show", selection: $model.preset) {
+                ForEach(["open", "ready", "blocked", "closed", "all"], id: \.self) { Text($0.capitalized).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .help("Which tasks to show")
+        }
+        ToolbarItem {
+            Picker("View", selection: $model.tasksMode) {
+                Label("List", systemImage: "list.bullet").tag(TasksMode.list)
+                Label("Tree", systemImage: "list.bullet.indent").tag(TasksMode.tree)
+            }
+            .pickerStyle(.segmented)
+            .help("List or parent and child tree")
+        }
+        ToolbarItem {
+            Menu {
+                Picker("Sort by", selection: $model.sort) {
+                    Text("Default").tag("")
+                    ForEach(["priority", "created", "updated", "title", "status", "type"], id: \.self) { Text($0.capitalized).tag($0) }
+                }
+                Toggle("Reverse order", isOn: $model.reverse)
+            } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
+                .help("Order is decided by the tracker")
+        }
+        ToolbarItem {
+            Button { model.write.begin(.create) } label: { Label("New Task", systemImage: "plus") }
+                .disabled(!model.canWrite)
+                .help(model.canWrite ? "Create a task. You review the exact change first." : "Demo data cannot be changed.")
+        }
+        ToolbarItem { MarksMenu(model: model) }
+    }
+}
+
+/// Marked tasks feed the bulk change.
+struct MarksMenu: View {
+    let model: AppModel
+    var body: some View {
+        Menu {
+            Button("Mark Selected") { model.toggleMarks(model.selectedTaskIDs.sorted()) }.disabled(model.selectedTaskIDs.isEmpty)
+            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty || !model.canWrite)
+            Button("Clear Marks") { model.clearMarks() }.disabled(model.marks.isEmpty)
+        } label: {
+            Label(model.marks.isEmpty ? "Marks" : "\(model.marks.count) Marked", systemImage: "checkmark.circle")
+        }
+        .help("Mark tasks, then change them all with one reviewed plan")
+        .accessibilityLabel(model.marks.isEmpty ? "Marks" : "\(model.marks.count) tasks marked")
+    }
+}
+
+struct TaskContextMenu: View {
+    let model: AppModel
+    let ids: Set<String>
+    var body: some View {
+        Button(ids.allSatisfy(model.marks.contains) ? "Unmark" : "Mark") { model.toggleMarks(ids.sorted()) }
+        if ids.count == 1, let id = ids.first {
+            Divider()
+            ForEach(ChangeKind.forTask) { k in
+                Button(k.title + "...") { model.write.begin(k, taskID: id) }.disabled(!model.canWrite)
+            }
+            Divider()
+            Button("Show History") { model.showHistory(of: id) }
         }
     }
 }
@@ -58,7 +153,10 @@ struct TaskInspector: View {
     var body: some View {
         let d = model.detail.value.flatMap { $0.row.id == model.selectedTaskID ? $0 : nil }
         Group {
-            if let d {
+            if model.selectedTaskIDs.count > 1 {
+                ContentUnavailableView("\(model.selectedTaskIDs.count) tasks selected", systemImage: "checklist",
+                                       description: Text("Mark them to change them all at once."))
+            } else if let d {
                 Form {
                     Section {
                         Safe(d.row.title).font(.title3.weight(.semibold))
@@ -89,8 +187,10 @@ struct TaskInspector: View {
                     }
                 }
                 .formStyle(.grouped)
-            } else if model.detail.error != nil, let e = model.detail.error {
+            } else if let e = model.detail.error, model.selectedTaskID != nil {
                 ErrorBanner(error: e).padding()
+            } else if model.selectedTaskID == nil {
+                ContentUnavailableView("No task selected", systemImage: "checklist")
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -98,12 +198,14 @@ struct TaskInspector: View {
         .toolbar {
             ToolbarItem {
                 Menu {
-                    ForEach(ChangeKind.allCases) { k in
+                    ForEach(ChangeKind.forTask) { k in
                         Button(k.title + "...") { if let id = model.selectedTaskID { model.write.begin(k, taskID: id) } }
                     }
+                    Divider()
+                    Button("Show History") { if let id = model.selectedTaskID { model.showHistory(of: id) } }
                 } label: { Label("Change", systemImage: "square.and.pencil") }
-                    .disabled(model.selectedTaskID == nil)
-                    .help("Change this task. You review the exact command first.")
+                    .disabled(model.selectedTaskID == nil || !model.canWrite)
+                    .help(model.canWrite ? "Change this task. You review the exact change first." : "Demo data cannot be changed.")
             }
         }
     }
@@ -116,9 +218,21 @@ struct TaskInspector: View {
         if let r, !r.isEmpty {
             Section(title) {
                 ForEach(r) { x in
-                    LabeledContent { StatusLabel(status: x.status).foregroundStyle(.secondary) } label: { VStack(alignment: .leading) { Safe(x.title ?? x.id); Safe(x.id).font(.caption).monospaced().foregroundStyle(.secondary) } }
+                    Button { model.reveal(task: x.id) } label: {
+                        LabeledContent { StatusLabel(status: x.status).foregroundStyle(.secondary) } label: {
+                            VStack(alignment: .leading) { Safe(x.title ?? x.id); Safe(x.id).font(.caption).monospaced().foregroundStyle(.secondary) }
+                        }
+                    }.buttonStyle(.plain)
                 }
             }
         }
+    }
+}
+
+extension A11y {
+    static func treeRow(_ t: TaskTreeRow, marked: Bool) -> String {
+        var parts = [Sanitize.line(t.title), Sanitize.line(t.id), t.status.label, priority(t.priority), "level \(t.depth + 1)"]
+        if marked { parts.append("marked") }
+        return parts.joined(separator: ", ")
     }
 }

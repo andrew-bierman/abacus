@@ -4,6 +4,7 @@ import SwiftUI
 /// One sheet for the whole change: form -> exact plan and command -> result.
 struct WriteSheet: View {
     @Bindable var flow: WriteFlow
+    let channels: [String]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,35 +17,28 @@ struct WriteSheet: View {
             case .finished(let r): finished(r)
             }
         }
-        .frame(minWidth: 520, idealWidth: 560, minHeight: 320)
+        .frame(minWidth: 540, idealWidth: 600, minHeight: 340)
         .interactiveDismissDisabled(isApplying)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Change")
     }
 
     var isApplying: Bool { if case .applying = flow.phase { true } else { false } }
 
     func busy(_ s: String) -> some View {
-        VStack(spacing: 12) { ProgressView(); Text(verbatim: s).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity).padding()
+        VStack(spacing: 12) { ProgressView(); Text(verbatim: s).foregroundStyle(.secondary) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
+            .accessibilityElement(children: .combine)
     }
+
+    // MARK: editor
 
     var editor: some View {
         VStack(spacing: 0) {
             Form {
-                Section { Text(verbatim: "\(flow.form.kind.title) \(Sanitize.line(flow.form.taskID))").font(.headline) }
-                switch flow.form.kind {
-                case .close, .reopen: TextField("Reason (optional)", text: $flow.form.text)
-                case .comment: TextField("Comment", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
-                case .priority:
-                    Picker("Priority", selection: $flow.form.priority) { ForEach(0...4, id: \.self) { Text("P\($0)").tag($0) } }
-                case .status:
-                    Picker("Status", selection: $flow.form.status) { ForEach(TaskChange.editableStatuses, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0) } }
-                case .assign:
-                    Toggle("Unassign", isOn: $flow.form.clearAssignee)
-                    TextField("Name", text: $flow.form.text).disabled(flow.form.clearAssignee)
-                case .label:
-                    Picker("", selection: $flow.form.labelAdd) { Text("Add").tag(true); Text("Remove").tag(false) }.pickerStyle(.segmented).labelsHidden()
-                    TextField("Label", text: $flow.form.text)
-                }
-                if let p = flow.formProblem { Text(verbatim: p).foregroundStyle(.red) }
+                Section { Text(verbatim: heading).font(.headline) }
+                fields
+                if let p = flow.formProblem { Text(verbatim: p).foregroundStyle(.red).accessibilityLabel("Problem: \(p)") }
             }
             .formStyle(.grouped)
             Divider()
@@ -52,9 +46,83 @@ struct WriteSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { flow.dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Review...") { Task { await flow.preview() } }.keyboardShortcut(.defaultAction)
+                    .accessibilityHint("Shows exactly what will happen. Nothing is written yet.")
             }.padding()
         }
     }
+
+    var heading: String {
+        let f = flow.form
+        switch f.kind {
+        case .create, .bulk, .boardPost: return f.kind == .bulk ? "\(f.kind.title) (\(f.ids.count))" : f.kind.title
+        default: return "\(f.kind.title) \(Sanitize.line(f.taskID))"
+        }
+    }
+
+    @ViewBuilder var fields: some View {
+        switch flow.form.kind {
+        case .close, .reopen: TextField("Reason (optional)", text: $flow.form.text)
+        case .comment: TextField("Comment", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
+        case .priority: priorityPicker
+        case .status: statusPicker
+        case .assign:
+            Toggle("Unassign", isOn: $flow.form.clearAssignee)
+            TextField("Name", text: $flow.form.text).disabled(flow.form.clearAssignee)
+        case .label:
+            Picker("", selection: $flow.form.labelAdd) { Text("Add").tag(true); Text("Remove").tag(false) }.pickerStyle(.segmented).labelsHidden()
+            TextField("Label", text: $flow.form.text)
+        case .edit:
+            TextField("New title (leave empty to keep)", text: $flow.form.title)
+            TextField("New description (leave empty to keep)", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
+        case .dependency:
+            Picker("", selection: $flow.form.depAdd) { Text("Add").tag(true); Text("Remove").tag(false) }.pickerStyle(.segmented).labelsHidden()
+            Picker("This task", selection: $flow.form.depBlockedBy) { Text("waits for").tag(true); Text("holds back").tag(false) }
+            TextField("Other task id", text: $flow.form.otherID)
+        case .create:
+            TextField("Title", text: $flow.form.title)
+            TextField("Description (optional)", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
+            priorityPicker
+            Picker("Type", selection: $flow.form.type) {
+                Text("Default").tag("")
+                ForEach(["task", "bug", "feature", "chore", "epic"], id: \.self) { Text($0.capitalized).tag($0) }
+            }
+        case .bulk:
+            Text(verbatim: flow.form.ids.joined(separator: ", ")).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(4)
+            Picker("Change", selection: $flow.form.bulkOp) {
+                ForEach(BulkOp.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            switch flow.form.bulkOp {
+            case .close: EmptyView()
+            case .priority: priorityPicker
+            case .status: statusPicker
+            case .labelAdd, .labelRemove: TextField("Label", text: $flow.form.text)
+            case .assign:
+                Toggle("Unassign", isOn: $flow.form.clearAssignee)
+                TextField("Name", text: $flow.form.text).disabled(flow.form.clearAssignee)
+            }
+        case .boardPost:
+            Picker("Channel", selection: $flow.form.channel) {
+                Text("Choose...").tag("")
+                ForEach(channels, id: \.self) { Text(verbatim: Sanitize.line($0)).tag($0) }
+            }
+            TextField("Message", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
+            Toggle("Post again even if the same message was just posted", isOn: $flow.form.again)
+        case .boardReply:
+            TextField("Message", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
+            Toggle("Send again even if the same message was just sent", isOn: $flow.form.again)
+        }
+    }
+
+    var priorityPicker: some View {
+        Picker("Priority", selection: $flow.form.priority) { ForEach(0...4, id: \.self) { Text("P\($0)").tag($0) } }
+    }
+    var statusPicker: some View {
+        Picker("Status", selection: $flow.form.status) {
+            ForEach(TaskChange.editableStatuses, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0) }
+        }
+    }
+
+    // MARK: review
 
     func review(_ p: WritePlan) -> some View {
         VStack(spacing: 0) {
@@ -63,16 +131,31 @@ struct WriteSheet: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     Text("This is exactly what will happen").font(.headline)
                     ForEach(Array(p.lines.enumerated()), id: \.offset) { _, l in Safe(l, multiline: true) }
+                    ForEach(Array(p.warnings.enumerated()), id: \.offset) { _, w in
+                        Label { Safe(w) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                    }
+                    if !p.items.isEmpty {
+                        Text("Tasks").font(.subheadline).foregroundStyle(.secondary)
+                        ForEach(p.items) { i in Safe(i.change) }
+                    }
+                    if !p.skipped.isEmpty {
+                        Text("Skipped").font(.subheadline).foregroundStyle(.secondary)
+                        ForEach(p.skipped) { s in Safe("\(s.id): \(s.reason)").foregroundStyle(.secondary) }
+                    }
                     if !p.context.isEmpty {
                         Text("Context").font(.subheadline).foregroundStyle(.secondary)
                         ForEach(Array(p.context.enumerated()), id: \.offset) { _, l in Safe(l).foregroundStyle(.secondary) }
                     }
-                    Text("Command").font(.subheadline).foregroundStyle(.secondary)
-                    Text(verbatim: p.displayCommand).font(.body.monospaced()).textSelection(.enabled)
-                        .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                    Text("The command carries the plan's fingerprint. If the task changed since this was prepared, nothing is written.")
+                    if !p.commandLines.isEmpty {
+                        Text(p.commandLines.count == 1 ? "The engine runs" : "The engine runs, one per task").font(.subheadline).foregroundStyle(.secondary)
+                        codeBlock(p.commandLines)
+                    }
+                    Text("What the app sends").font(.subheadline).foregroundStyle(.secondary)
+                    codeBlock([p.requestLine])
+                    Text("The request carries the plan's fingerprint and can be used once. If the task changed since this was prepared, nothing is written.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Color.clear.frame(height: 1).onAppear { flow.markReviewed() }
+                    if let e = p.expiresAt { Text(verbatim: "This plan expires at \(Sanitize.line(e)).").font(.footnote).foregroundStyle(.secondary) }
+                    Color.clear.frame(height: 1).onAppear { flow.markReviewed() }.accessibilityHidden(true)
                 }
                 .padding()
             }
@@ -82,23 +165,45 @@ struct WriteSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { flow.dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Apply") { Task { await flow.confirm() } }.keyboardShortcut(.defaultAction).disabled(!flow.canConfirm)
+                    .accessibilityHint(flow.canConfirm ? "Writes the change once." : "Scroll to the end of the plan first.")
             }.padding()
         }
     }
 
+    func codeBlock(_ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                Text(verbatim: Sanitize.text(l)).font(.body.monospaced()).textSelection(.enabled)
+            }
+        }
+        .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    // MARK: result
+
     func finished(_ r: WriteFlow.Result) -> some View {
         VStack(spacing: 12) {
             switch r {
-            case .applied(let d):
-                Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green)
+            case .applied(let d, let headline):
+                Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green).accessibilityHidden(true)
                 Text("Done").font(.headline)
+                if headline != "Done" { Safe(headline) }
                 Text(verbatim: "Plan \(d.prefix(12))").font(.footnote.monospaced()).foregroundStyle(.secondary)
+            case .partial(let headline, let details):
+                Image(systemName: "exclamationmark.circle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
+                Text("Partly done").font(.headline)
+                Safe(headline)
+                ForEach(Array(details.enumerated()), id: \.offset) { _, d in Safe(d).foregroundStyle(.secondary) }
             case .notApplied(let m), .planFailed(let m):
-                Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(.red)
+                Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(.red).accessibilityHidden(true)
                 Text("Nothing was changed").font(.headline)
                 Safe(m).multilineTextAlignment(.center)
+            case .mismatch(let m):
+                Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
+                Text("Changed, but not as asked").font(.headline)
+                Safe(m).multilineTextAlignment(.center)
             case .unknown(let m):
-                Image(systemName: "questionmark.circle.fill").font(.largeTitle).foregroundStyle(.orange)
+                Image(systemName: "questionmark.circle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
                 Text("Result unknown").font(.headline)
                 Safe(m).multilineTextAlignment(.center)
                 Text("Refresh to see the current state before doing anything else. There is no retry here on purpose.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -107,12 +212,28 @@ struct WriteSheet: View {
             HStack {
                 Spacer()
                 // An unknown outcome offers a refresh only; dismiss() refreshes after any write attempt.
-                Button(isUnknown(r) ? "Refresh" : "Done") { flow.dismiss() }.keyboardShortcut(.defaultAction)
+                Button(needsRefresh(r) ? "Refresh" : "Done") { flow.dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
     }
 
-    func isUnknown(_ r: WriteFlow.Result) -> Bool { if case .unknown = r { true } else { false } }
+    func needsRefresh(_ r: WriteFlow.Result) -> Bool {
+        switch r { case .unknown, .mismatch: true; default: false }
+    }
+}
+
+extension BulkOp {
+    var title: String {
+        switch self {
+        case .close: "Close"
+        case .status: "Set status"
+        case .priority: "Set priority"
+        case .labelAdd: "Add label"
+        case .labelRemove: "Remove label"
+        case .assign: "Assign"
+        }
+    }
 }

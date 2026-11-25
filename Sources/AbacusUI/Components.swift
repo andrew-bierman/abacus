@@ -69,6 +69,19 @@ struct StatusLabel: View {
     var body: some View { Label { Text(verbatim: status.label) } icon: { Image(systemName: status.symbol) } }
 }
 
+extension TaskStatus {
+    var tint: Color {
+        switch self {
+        case .open: .secondary
+        case .inProgress: .blue
+        case .blocked: .red
+        case .deferred: .gray
+        case .closed: .green
+        case .unknown: .secondary
+        }
+    }
+}
+
 func notice(_ r: some DomainHeaderLike) -> DomainNotice? {
     DomainNotice(state: r.state, reason: r.reason, howToConnect: r.howToConnect, setup: r.setup)
 }
@@ -84,3 +97,7 @@ extension LeasesReport: DomainHeaderLike {}
 extension QueuesReport: DomainHeaderLike {}
 extension AgentsReport: DomainHeaderLike {}
 extension TaskListReport: DomainHeaderLike {}
+extension TaskTreeReport: DomainHeaderLike {}
+extension KanbanReport: DomainHeaderLike {}
+extension GraphReport: DomainHeaderLike {}
+extension TasksReport: DomainHeaderLike {}
