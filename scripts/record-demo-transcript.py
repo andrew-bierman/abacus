@@ -15,14 +15,15 @@ p = subprocess.Popen([binary, "serve", "--stdio", "--demo"], stdin=subprocess.PI
                      stderr=subprocess.DEVNULL, env=env, cwd="/")
 reqs = [
     ("initialize", {"protocol_version": 1, "client": {"name": "record", "version": "1"}}),
-    ("subscribe", {"topics": ["tasks", "workspace"]}),
+    ("subscribe", {"topics": ["tasks", "workspace", "agents"]}),
     ("version", None), ("doctor", None), ("status", None), ("workspace", None), ("setup.state", None),
     ("config.show", None), ("board", None), ("leases", None), ("queues", None), ("agents", None),
     ("tasks.summary", None), ("tasks.list", {"preset": "open"}), ("tasks.tree", {"preset": "open"}),
     ("tasks.board", {"group": "status"}), ("tasks.show", {"id": "ac-12"}), ("tasks.graph", {"whole": True, "depth": 2}),
     ("tasks.graph", {"id": "ac-12", "depth": 2}), ("tasks.history", {"id": "ac-12"}),
     ("search", {"query": "lease"}), ("search", {"query": "lease", "domains": ["tasks"]}),
-    ("plan.task.close", {"id": "ac-12"}), ("shutdown", None),
+    ("plan.task.close", {"id": "ac-12"}), ("plan.task.priority", {"id": "ac-12", "priority": 1}),
+    ("plan.config.set", {"key": "actor", "value": "mei"}), ("plan.setup", {"step": "actor"}), ("shutdown", None),
 ]
 out = []
 for i, (m, params) in enumerate(reqs, 1):

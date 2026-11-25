@@ -60,7 +60,8 @@ public actor ServeClient: ServeCalling {
         public var timeoutGrace: TimeInterval = 3
         public var backoff: [TimeInterval] = [0.5, 1, 2, 4, 8, 16, 30]
         public var maxRestartAttempts = 7
-        public var topics = ["tasks", "workspace"]
+        /// What the app follows; only the ones the engine lists in `capabilities.topics` are asked for.
+        public var topics = ["tasks", "workspace", "agents"]
         public var shutdownWait: TimeInterval = 6
         public var exitWait: TimeInterval = 3
         public init() {}
@@ -90,7 +91,7 @@ public actor ServeClient: ServeCalling {
         var method: String?
         var error: ServeErrorObject?
         var params: Note?
-        struct Note: Decodable { var topic: String?; var seq: Int?; var reason: String? }
+        struct Note: Decodable { var topic: String?; var seq: Int?; var reason: String?; var kind: String?; var fingerprint: String?; var changedIds: [String]? }
         enum K: String, CodingKey { case id, method, error, params }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: K.self)
@@ -186,9 +187,11 @@ public actor ServeClient: ServeCalling {
             let info = ServeInfo(initialize: init_, generation: gen)
             currentInfo = info
             set(.ready)
-            if init_.capabilities.methods?.contains("subscribe") == true, !config.topics.isEmpty {
+            let offered = Set(init_.capabilities.topics ?? ["tasks", "workspace"])
+            let topics = config.topics.filter(offered.contains)
+            if init_.capabilities.methods?.contains("subscribe") == true, !topics.isEmpty {
                 // Best effort: without it the app still works, only live refresh is missing.
-                _ = try? await rawCall("subscribe", ["topics": .array(config.topics.map { .string($0) })], timeout: 10, write: false, gated: false)
+                _ = try? await rawCall("subscribe", ["topics": .array(topics.map { .string($0) })], timeout: 10, write: false, gated: false)
             }
             return info
         } catch {
@@ -378,7 +381,8 @@ public actor ServeClient: ServeCalling {
                 finish(id, .success(line))
             }
         } else if h.id == nil, let m = h.method {
-            eventsOut.yield(.notification(ServeNotification(method: m, topic: h.params?.topic, seq: h.params?.seq, reason: h.params?.reason)))
+            eventsOut.yield(.notification(ServeNotification(method: m, topic: h.params?.topic, seq: h.params?.seq, reason: h.params?.reason,
+                                                                kind: h.params?.kind, fingerprint: h.params?.fingerprint, changedIds: h.params?.changedIds)))
         }
         // A request from the server is not part of the protocol: ignored.
     }
@@ -386,9 +390,13 @@ public actor ServeClient: ServeCalling {
     public static func failure(_ e: ServeErrorObject) -> ServeFailure {
         let code: ErrorCode = e.data?.code ?? (e.code == -32800 ? .timeout : [-32700, -32600, -32601, -32602].contains(e.code) ? .usage : .failed)
         let msg = e.data?.message ?? e.message
-        let err: AbacusError = (code == .unknownOutcome || e.data?.unknownOutcome == true)
-            ? .unknownOutcome(message: msg)
-            : .tool(code: code, message: msg, retryable: e.data?.retryable ?? false)
+        let err: AbacusError
+        switch code {
+        case _ where code == .unknownOutcome || e.data?.unknownOutcome == true: err = .unknownOutcome(message: msg)
+        case .expired: err = .expired(expiresAt: e.data?.expiresAt)
+        case .busy: err = .busy(retryAfterMs: e.data?.retryAfterMs)
+        default: err = .tool(code: code, message: msg, retryable: e.data?.retryable ?? false)
+        }
         return ServeFailure(error: err, planID: e.data?.planId, outcome: e.data?.outcome)
     }
 

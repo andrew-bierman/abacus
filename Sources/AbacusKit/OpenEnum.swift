@@ -132,7 +132,7 @@ public enum AgentState: OpenEnum {
 public enum ErrorCode: String, Codable, Sendable, CaseIterable {
     case usage, notConnected = "not_connected", needsSetup = "needs_setup", notFound = "not_found"
     case refused, changed, alreadyApplied = "already_applied", unknownOutcome = "unknown_outcome"
-    case appliedMismatch = "applied_mismatch", auditFailed = "audit_failed", timeout, unsupported, failed
+    case appliedMismatch = "applied_mismatch", auditFailed = "audit_failed", timeout, unsupported, expired, busy, failed
 
     public init(from decoder: Decoder) throws {
         let s = try decoder.singleValueContainer().decode(String.self)
