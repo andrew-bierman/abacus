@@ -8,7 +8,7 @@ public enum AppBrand {
 
 public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     case tasks, kanban, graph, history, insights, search
-    case board, agents, leases, queues, doctor
+    case board, agents, leases, queues, doctor, settings
     public var id: String { rawValue }
     public var title: String { rawValue.capitalized }
     /// Sections fed by the tracker: a `tasks.changed` notification refreshes them.
@@ -16,7 +16,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     public static let workspaceDomain: Set<AppSection> = [.agents, .doctor]
     public static let work: [AppSection] = [.tasks, .kanban, .graph, .history, .insights, .search]
     public static let fleet: [AppSection] = [.board, .agents, .leases, .queues]
-    public static let system: [AppSection] = [.doctor]
+    public static let system: [AppSection] = [.doctor, .settings]
     public var symbol: String {
         switch self {
         case .board: "bubble.left.and.bubble.right"
@@ -30,6 +30,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .queues: "tray.full"
         case .agents: "terminal"
         case .doctor: "stethoscope"
+        case .settings: "gearshape"
         }
     }
 }

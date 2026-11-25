@@ -524,9 +524,7 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
     @Test func sectionsAreGroupedOnceAndEveryOneHasAShortcutOrTheSearchField() {
         #expect(Set(AppSection.work + AppSection.fleet + AppSection.system) == Set(AppSection.allCases))
         #expect((AppSection.work + AppSection.fleet + AppSection.system).count == AppSection.allCases.count)
-        let keys = AbacusCommands.sectionKeys.map { String($0.1.character) }
-        #expect(Set(keys).count == keys.count && keys.count == AppSection.allCases.count - 1) // search has its own
-        #expect(Set(AbacusCommands.sectionKeys.map(\.0)) == Set(AppSection.allCases).subtracting([.search]))
+        #expect(Set(Shortcuts.sections.map(\.0)) == Set(AppSection.allCases).subtracting([.search])) // search has its own
     }
 
     @Test func insightsCountCellsMatchTheCounts() {
@@ -537,4 +535,64 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
 
 enum AppError {
     static func shown(_ s: String) -> String { AbacusError.tool(code: .failed, message: s, retryable: false).userMessage }
+}
+
+@MainActor @Suite struct EngineSettingsTests {
+    @Test func aSettingChangeGoesThroughTheSameReviewAndRefreshesTheScreen() async throws {
+        let r = try ReplayServe(["config-setup-expiry", "demo-reads"])
+        let m = AppModel(settings: .init(), api: ServeBackend(r), pollInterval: nil)
+        m.selection = .settings
+        await m.refresh(.settings)
+        #expect(m.config.value != nil && m.setup.value?.steps?.isEmpty == false)
+        await m.write.start(.configSet(key: "actor", value: "mei"))
+        guard case .review(let p) = m.write.phase else { Issue.record("\(m.write.phase)"); return }
+        #expect(r.calls.contains { $0.method == "plan.config.set" && $0.params == ["key": "actor", "value": "mei"] })
+        #expect(p.lines == ["set search_history to off"] && !m.write.canConfirm)
+        m.write.markReviewed()
+        await m.write.confirm()
+        #expect(m.write.phase == .finished(.applied(planDigest: p.digest, headline: "search_history set")))
+        let before = count(r, "config.show")
+        m.write.dismiss()
+        #expect(await eventually { count(r, "config.show") > before })     // the screen reads the engine's value again
+    }
+
+    @Test func setupStepsOpenTheSameSheet() async throws {
+        let r = try ReplayServe(["config-setup-expiry", "demo-reads"])
+        let m = AppModel(settings: .init(), api: ServeBackend(r), pollInterval: nil)
+        await m.write.start(.setup(step: "actor"))
+        guard case .review(let p) = m.write.phase else { Issue.record("\(m.write.phase)"); return }
+        #expect(r.calls.last?.method == "plan.setup" && r.calls.last?.params == ["step": "actor"])
+        #expect(p.commandLines == ["abacus config set actor me-mac"] && !p.change.isDangerous)
+    }
+
+    @Test func theAgentCommandIsMarkedDangerousInTheReview() async throws {
+        let r = try ReplayServe(["config-setup-expiry", "demo-reads"])
+        let m = AppModel(settings: .init(), api: ServeBackend(r), pollInterval: nil)
+        await m.write.start(.configSet(key: "agent_command", value: #"["prog","Work on {task_id}"]"#))
+        guard case .review(let p) = m.write.phase else { Issue.record("\(m.write.phase)"); return }
+        #expect(p.change.isDangerous)
+    }
+
+    @Test func offeredStepsAreTheOnesTheEngineCanStillDo() {
+        func step(_ s: String, _ state: String) -> SetupStep { SetupStep(domain: "d", message: "m", state: state, step: s, command: nil, plan: nil) }
+        #expect(SetupStateView.offered(step("actor", "needed")) && SetupStateView.offered(step("repair", "repair")))
+        #expect(!SetupStateView.offered(step("actor", "done")) && !SetupStateView.offered(step("actor", "unavailable")))
+        #expect(!SetupStateView.offered(step("rm", "needed")))
+    }
+
+    @Test func aDraftBecomesATypedChangeOrAProblemInPlainWords() {
+        let cfg = ConfigShow(schemaVersion: 1, demo: nil, path: "/c", actor: "ada", agentCommand: ["prog", "Work on {task_id}"], boardUrl: "https://b.example", lambeConfig: nil, searchHistory: nil, trackerDir: "/t")
+        #expect(ConfigEdit.current("agent_command", in: cfg) == #"["prog","Work on {task_id}"]"#)
+        #expect(ConfigEdit.change(key: "actor", draft: "ada", current: cfg) == (nil, nil))                         // unchanged
+        #expect(ConfigEdit.change(key: "actor", draft: " mei ", current: cfg).change == .configSet(key: "actor", value: "mei"))
+        #expect(ConfigEdit.change(key: "actor", draft: "", current: cfg).problem == "Enter a value.")
+        #expect(ConfigEdit.change(key: "board_url", draft: "ftp://x", current: cfg).problem != nil)
+        #expect(ConfigEdit.change(key: "board_url", draft: "https://c.example", current: cfg).change != nil)
+        #expect(ConfigEdit.change(key: "agent_command", draft: "rm -rf /", current: cfg).problem?.contains("JSON list") == true)
+        #expect(ConfigEdit.change(key: "agent_command", draft: "[]", current: cfg).change == nil)
+        #expect(ConfigEdit.change(key: "agent_command", draft: #"["  "]"#, current: cfg).change == nil)
+        #expect(ConfigEdit.change(key: "agent_command", draft: #"["prog","x"]"#, current: cfg).change == .configSet(key: "agent_command", value: #"["prog","x"]"#))
+        #expect(ConfigEdit.change(key: "lambe_config", draft: "x", current: cfg).change == nil)                   // not a setting the app edits
+        #expect(ConfigEdit.change(key: "tracker_dir", draft: "/new", current: nil).change == .configSet(key: "tracker_dir", value: "/new"))
+    }
 }

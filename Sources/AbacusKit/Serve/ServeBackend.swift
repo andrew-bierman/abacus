@@ -49,6 +49,7 @@ public actor ServeBackend: AbacusAPI {
     public func agents() async throws -> AgentsReport { try await read("agents") }
     public func tasksSummary() async throws -> TasksReport { try await read("tasks.summary") }
     public func setupState() async throws -> SetupReport { try await read("setup.state") }
+    public func configShow() async throws -> ConfigShow { try await read("config.show") }
     public func workspace() async throws -> WorkspaceReport { try await read("workspace") }
     public func taskList(_ q: TaskQuery) async throws -> TaskListReport { try await read("tasks.list", q.params) }
     public func taskTree(_ q: TaskQuery) async throws -> TaskTreeReport { try await read("tasks.tree", q.params) }
@@ -206,6 +207,7 @@ public actor AdaptiveBackend: AbacusAPI {
     public func taskHistory(id: String, limit: Int?) async throws -> HistoryReport { try await engine().taskHistory(id: id, limit: limit) }
     public func search(_ input: SearchInput, limit: Int?) async throws -> SearchReport { try await engine().search(input, limit: limit) }
     public func setupState() async throws -> SetupReport { try await engine().setupState() }
+    public func configShow() async throws -> ConfigShow { try await engine().configShow() }
     public func plan(_ change: TaskChange) async throws -> WritePlan { try await engine().plan(change) }
     public func apply(_ plan: WritePlan) async -> WriteOutcome { await engine().apply(plan) }
     public func discard(_ plan: WritePlan) async { await engine().discard(plan) }

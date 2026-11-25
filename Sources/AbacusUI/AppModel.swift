@@ -4,12 +4,10 @@ import Observation
 
 public struct AppSettings: Equatable, Sendable {
     public var binaryPath: String
-    public var trackerDir: String
     /// Invented data from the engine's `--demo`; nothing can be changed.
     public var demo: Bool
-    public init(binaryPath: String = "", trackerDir: String = "", demo: Bool = false) {
+    public init(binaryPath: String = "", demo: Bool = false) {
         self.binaryPath = binaryPath
-        self.trackerDir = trackerDir
         self.demo = demo
     }
 }
@@ -98,6 +96,7 @@ public final class AppModel {
     public let agents: Loader<AgentsReport>
     public let doctor: Loader<Report>
     public let setup: Loader<SetupReport>
+    public let config: Loader<ConfigShow>
     public let tasks: Loader<TaskListReport>
     public let tree: Loader<TaskTreeReport>
     public let detail: Loader<TaskDetailReport>
@@ -125,6 +124,7 @@ public final class AppModel {
         agents = Loader { try await api.agents() }
         doctor = Loader { try await api.doctor() }
         setup = Loader { try await api.setupState() }
+        config = Loader { try await api.configShow() }
         tasks = Loader { try await api.taskList(.init()) } // replaced by `refreshTasks`, which carries the query
         tree = Loader { try await api.taskTree(.init()) }
         detail = Loader { throw AbacusError.malformedOutput("no task selected") }
@@ -319,6 +319,7 @@ public final class AppModel {
         case .queues: await queues.refresh()
         case .agents: await agents.refresh()
         case .doctor: await doctor.refresh(); await setup.refresh()
+        case .settings: await setup.refresh(); await config.refresh()
         }
     }
 
