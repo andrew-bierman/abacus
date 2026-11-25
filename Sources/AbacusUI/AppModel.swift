@@ -30,6 +30,39 @@ public struct Restoration: Codable, Equatable, Sendable {
     public init() {}
 }
 
+/// What notifications asked for since the last refetch. A `full` notice for a topic wins over any id list;
+/// otherwise the ids add up. A notice never carries data, so there is nothing else to merge.
+struct LiveChanges: Equatable {
+    enum Topic: Hashable { case tasks, workspace, agents }
+    private(set) var full: Set<Topic> = []
+    private(set) var ids: [Topic: Set<String>] = [:]
+
+    var isEmpty: Bool { full.isEmpty && ids.isEmpty }
+
+    static func topic(of method: String) -> Topic? {
+        switch method {
+        case "tasks.changed": .tasks
+        case "workspace.changed": .workspace
+        case "agents.changed": .agents
+        default: nil
+        }
+    }
+
+    mutating func add(_ n: ServeNotification) {
+        guard let t = Self.topic(of: n.method) else { return }
+        if full.contains(t) { return }
+        if t != .workspace, let narrow = n.narrowedIDs { ids[t, default: []].formUnion(narrow) }
+        else { full.insert(t); ids[t] = nil }
+    }
+
+    /// nil: the topic did not change. An empty-or-not set: only these ids changed. `.full`: refetch the topic.
+    enum Scope: Equatable { case full, ids(Set<String>) }
+    func scope(_ t: Topic) -> Scope? {
+        if full.contains(t) { return .full }
+        return ids[t].map { .ids($0) }
+    }
+}
+
 @MainActor @Observable
 public final class AppModel {
     // navigation and view state
@@ -172,21 +205,16 @@ public final class AppModel {
             }
             if wasLost { Task { await refreshCurrent() } } // reconnected: what is on screen may be stale
         case .notification(let n):
-            switch n.method {
-            case "tasks.changed": scheduleLive(.tasks)
-            case "workspace.changed": scheduleLive(.workspace)
-            case "engine.degraded": engineNote = "The tracker could not be checked. Showing the last data."
-            default: break
-            }
+            if n.method == "engine.degraded" { engineNote = "The tracker could not be checked. Showing the last data." }
+            else if LiveChanges.topic(of: n.method) != nil { scheduleLive(n) }
         }
     }
 
-    private enum Topic { case tasks, workspace }
-    private var pendingTopics = Set<Int>()
+    private var pending = LiveChanges()
 
-    /// Notifications say "something changed", never what: coalesce a burst into one refetch of what is visible.
-    private func scheduleLive(_ t: Topic) {
-        pendingTopics.insert(t == .tasks ? 0 : 1)
+    /// Notifications say "something changed", and at most which ids: coalesce a burst into one refetch of what is visible.
+    private func scheduleLive(_ n: ServeNotification) {
+        pending.add(n)
         guard debounce == nil else { return }
         debounce = Task { [weak self] in
             guard let self else { return }
@@ -197,13 +225,35 @@ public final class AppModel {
     }
 
     private func flushLive() async {
-        let topics = pendingTopics
-        pendingTopics = []
+        let changes = pending
+        pending = LiveChanges()
         debounce = nil
         engineNote = engineNote == "The tracker could not be checked. Showing the last data." ? nil : engineNote
-        if topics.contains(0), AppSection.taskDomain.contains(selection) { await refreshCurrent() }
-        else if topics.contains(1), AppSection.workspaceDomain.contains(selection) { await refreshCurrent() }
+        await apply(live: changes)
         lastLiveRefresh = Date()
+    }
+
+    /// What to refetch for what changed. Core owns sorting, filtering and membership, so a list, board, graph or
+    /// insight screen is read again whole; what an id list saves is the per-task reads: the open task's detail
+    /// and one task's history are read again only when that task is one of the ids.
+    func apply(live changes: LiveChanges) async {
+        let onTasks = AppSection.taskDomain.contains(selection)
+        switch changes.scope(.tasks) {
+        case .full? where onTasks: await refreshCurrent()
+        case .ids(let ids)? where onTasks:
+            switch selection {
+            case .tasks:
+                await refreshTasks()
+                if let id = selectedTaskID, ids.contains(id) { await refreshDetail() }
+            case .history:
+                if let id = historyTaskID ?? selectedTaskID, ids.contains(id) { await refreshHistory() }
+            default: await refreshCurrent()
+            }
+        default: break
+        }
+        if changes.scope(.workspace) != nil, AppSection.workspaceDomain.contains(selection) { await refreshCurrent() }
+        // agents: one read of the agents report, whichever ids changed
+        else if changes.scope(.agents) != nil, selection == .agents { await refreshCurrent() }
     }
 
     // MARK: refresh
@@ -224,6 +274,8 @@ public final class AppModel {
         let a = api
         detail.fetch = { try await a.taskDetail(id: id) }
         await detail.refresh()
+        // the task is gone (closed away, deleted elsewhere): drop it from the selection and the marks
+        if case .tool(.notFound, _, _)? = detail.error { selectedTaskIDs.remove(id); marks.removeAll { $0 == id } }
     }
 
     public func refreshKanban() async {
