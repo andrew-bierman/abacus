@@ -96,7 +96,11 @@ public final class ReplayServe: ServeCalling, @unchecked Sendable {
         c?.finish()
     }
 
-    public func start() async throws -> ServeInfo { infoValue! }
+    /// No info means an engine that cannot be served (an old one with no `serve` command): the handshake fails.
+    public func start() async throws -> ServeInfo {
+        guard let i = lock.withLock({ infoValue }) else { throw AbacusError.launchFailed("this engine has no serve command") }
+        return i
+    }
     public func shutdown() async {}
 
     public func call(_ method: String, _ params: Params?, timeout: TimeInterval?, write: Bool) async throws -> Data {

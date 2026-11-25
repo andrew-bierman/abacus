@@ -191,6 +191,9 @@ public actor AbacusClient: AbacusAPI {
 
     /// Step 1: `--dry-run --json`. Runs nothing; returns core's plan and its digest.
     public func plan(_ change: TaskChange) async throws -> WritePlan {
+        if change.needsServe {
+            throw AbacusError.tool(code: .unsupported, message: "This engine is too old to change its settings from here. Update it.", retryable: false)
+        }
         let base = try change.arguments()
         let r = try await runner.run(.init(arguments: base + (settings.demo ? ["--demo"] : []) + ["--dry-run", "--json"], trackerDir: settings.trackerDir, deadline: settings.readDeadline))
         let apply = base + ["--yes", "--expect-digest"]

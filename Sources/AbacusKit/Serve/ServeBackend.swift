@@ -1,19 +1,43 @@
 import Foundation
 
+/// How long to wait after the server said `busy` (it refused at once; nothing ran, so asking again is safe).
+public enum Backoff {
+    public static let maxRetries = 4
+    /// `retry` counts from 0. The server's `retry_after_ms` is the first wait; each retry doubles it, capped at 5 s.
+    public static func delay(retry: Int, retryAfterMs: Int?) -> Duration {
+        let base = max(50, min(5_000, retryAfterMs ?? 250))
+        return .milliseconds(min(5_000, base << min(max(retry, 0), 6)))
+    }
+}
+
 /// The typed API over `ServeCalling` (a real `ServeClient`, or a replay of a transcript in tests).
 public actor ServeBackend: AbacusAPI {
     private let serve: any ServeCalling
+    private let sleep: @Sendable (Duration) async throws -> Void
     private var claimed = Set<UUID>()
     public nonisolated var events: AsyncStream<ServeEvent> { serve.events }
 
-    public init(_ serve: any ServeCalling) { self.serve = serve }
+    public init(_ serve: any ServeCalling, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.serve = serve
+        self.sleep = sleep
+    }
+
+    /// Connects and returns what the handshake said, or nil when the engine could not be served (an engine
+    /// with no `serve` command fails the handshake). Its `contract` is the feature detection.
+    public func connect() async -> ServeInfo? { try? await serve.start() }
 
     public var mode: EngineMode { .serve }
     public func start() async { _ = try? await serve.start() }
     public func shutdown() async { await serve.shutdown() }
 
     private func read<T: Decodable & Sendable>(_ method: String, _ params: Params? = nil) async throws -> T {
-        do { return try await serve.call(T.self, method, params) } catch let f as ServeFailure { throw f.error }
+        for retry in 0... {
+            do { return try await serve.call(T.self, method, params) } catch let f as ServeFailure {
+                guard case .busy(let ms) = f.error, retry < Backoff.maxRetries else { throw f.error }
+                try await sleep(Backoff.delay(retry: retry, retryAfterMs: ms))
+            }
+        }
+        fatalError("unreachable")
     }
 
     public func version() async throws -> Report { try await read("version") }
@@ -61,7 +85,7 @@ public actor ServeBackend: AbacusAPI {
         }
         return WritePlan(change: change, planID: p.planId, generation: await serve.info?.generation, digest: p.planDigest,
                          lines: p.lines ?? [], context: p.context ?? [], warnings: p.warnings ?? [], argv: p.argv ?? [],
-                         items: p.items ?? [], skipped: p.skipped ?? [], expiresAt: p.expiresAt)
+                         items: p.items ?? [], skipped: p.skipped ?? [], expiresAt: p.expiresAt, demo: p.demo == true)
     }
 
     public func discard(_ plan: WritePlan) async {
@@ -69,7 +93,7 @@ public actor ServeBackend: AbacusAPI {
         _ = try? await serve.call("plan.cancel", ["plan_id": .string(id)], timeout: 5, write: false)
     }
 
-    /// Never throws, never retries. A write that was sent and not answered is `unknown`; one that was never
+    /// Never throws. Retries only `busy` (nothing ran). A write that was sent and not answered is `unknown`; one that was never
     /// sent (no connection, a plan from a dead connection) is `notApplied`.
     public func apply(_ plan: WritePlan) async -> WriteOutcome {
         guard let planID = plan.planID else { return .notApplied(.tool(code: .failed, message: "This plan cannot be applied here.", retryable: false)) }
@@ -81,8 +105,24 @@ public actor ServeBackend: AbacusAPI {
         }
         let timeout: TimeInterval = { if case .bulk = plan.change { 300 } else { 120 } }()
         let line: Data
+        var retry = 0
+        while true {
+            do {
+                line = try await serve.call("apply", ["plan_id": .string(planID), "expected_digest": .string(plan.digest)], timeout: timeout, write: true)
+                break
+            } catch let f as ServeFailure {
+                // `busy` is answered before anything runs, so asking again cannot write twice.
+                guard case .busy(let ms) = f.error, retry < Backoff.maxRetries else { return Self.map(f) }
+                do { try await sleep(Backoff.delay(retry: retry, retryAfterMs: ms)) } catch { return Self.map(f) }
+                retry += 1
+            } catch let e as AbacusError {
+                return .notApplied(e)
+            } catch {
+                return .unknown(message: AbacusError.unknownOutcome(message: "").userMessage)
+            }
+        }
         do {
-            line = try await serve.call("apply", ["plan_id": .string(planID), "expected_digest": .string(plan.digest)], timeout: timeout, write: true)
+            _ = line
         } catch let f as ServeFailure {
             return Self.map(f)
         } catch let e as AbacusError {
@@ -94,7 +134,7 @@ public actor ServeBackend: AbacusAPI {
             return .unknown(message: "The answer could not be read, so the result is not known.")
         }
         let s = AppliedSummary(planDigest: a.planDigest, kind: a.kind, taskID: a.task?.id, title: a.task?.title,
-                               messageID: a.board?.id, bulk: a.bulk)
+                               messageID: a.board?.id, bulk: a.bulk, message: (a.setup ?? a.config)?.message)
         switch a.outcome {
         case "applied": return .applied(s)
         case "partial": return .partial(s)
@@ -110,7 +150,8 @@ public actor ServeBackend: AbacusAPI {
     }
 }
 
-/// Chooses the engine once: serve when `version --json` says `contract.serve`, the spawn client otherwise.
+/// Chooses the engine once: serve when the handshake's `contract.serve` allows it, the spawn client otherwise.
+/// The handshake is the feature detection, so there is no `version --json` probe process.
 public actor AdaptiveBackend: AbacusAPI {
     private let spawn: AbacusClient
     private let makeServe: @Sendable () -> ServeBackend
@@ -125,17 +166,18 @@ public actor AdaptiveBackend: AbacusAPI {
         (events, out) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(64))
     }
 
-    /// One probe, however many calls arrive while it runs (actors re-enter at every await).
+    /// One handshake, however many calls arrive while it runs (actors re-enter at every await).
     private func engine() async -> any AbacusAPI {
         if let c = chosen { return c }
         if let t = choosing { return await t.value }
         let t = Task { [spawn, makeServe, out] () -> any AbacusAPI in
-            let useServe: Bool
-            if let v = try? await spawn.version() { useServe = v.contract?.serve == true } else { useServe = false }
-            guard useServe else { return spawn }
             let s = makeServe()
-            Task { for await e in s.events { out.yield(e) } }
-            return s
+            if let info = await s.connect(), info.initialize.contract?.serve != false {
+                Task { for await e in s.events { out.yield(e) } } // buffered events (the `ready` state) are delivered
+                return s
+            }
+            await s.shutdown() // an engine with no serve command (or a failed handshake): one process per call
+            return spawn
         }
         choosing = t
         let e = await t.value
