@@ -49,10 +49,10 @@ public struct RootView: View {
         .onChange(of: model.restoration) { restored = model.restorationJSON }
     }
 
-    func sidebarSection(_ title: String, _ items: [AppSection]) -> some View {
+    func sidebarSection(_ title: LocalizedStringKey, _ items: [AppSection]) -> some View {
         Section(title) {
             ForEach(items) { s in
-                Label(s.title, systemImage: s.symbol).tag(s)
+                Label(LocalizedStringKey(s.title), systemImage: s.symbol).tag(s)
                     .badge(badge(s))
                     .accessibilityLabel(s.title)
             }
@@ -90,7 +90,7 @@ struct StatusBar: View {
     var body: some View {
         HStack(spacing: 10) {
             if model.isDemo { Label("Demo data", systemImage: "theatermasks").foregroundStyle(.purple) }
-            Label { Text(verbatim: StatusBar.liveText(mode: model.mode, state: model.connection)) } icon: {
+            Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
                 Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
             }
             if let n = model.engineNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) } }
@@ -190,7 +190,7 @@ public struct AbacusCommands: Commands {
             Divider()
             Menu("Change Selected Task") {
                 ForEach(ChangeKind.forTask) { k in
-                    Button(k.title + "...") { if let id = model?.selectedTaskID { model?.write.begin(k, taskID: id) } }
+                    Button(LocalizedStringKey(k.title + "...")) { if let id = model?.selectedTaskID { model?.write.begin(k, taskID: id) } }
                 }
             }.disabled(model?.selectedTaskID == nil)
             Button("Show History") { if let id = model?.selectedTaskID { model?.showHistory(of: id) } }.keyboardShortcut(Shortcuts.history.keyboardShortcut).disabled(model?.selectedTaskID == nil)

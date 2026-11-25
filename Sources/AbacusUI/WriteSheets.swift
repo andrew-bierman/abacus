@@ -25,8 +25,8 @@ struct WriteSheet: View {
 
     var isApplying: Bool { if case .applying = flow.phase { true } else { false } }
 
-    func busy(_ s: String) -> some View {
-        VStack(spacing: 12) { ProgressView(); Text(verbatim: s).foregroundStyle(.secondary) }
+    func busy(_ s: LocalizedStringKey) -> some View {
+        VStack(spacing: 12) { ProgressView(); Text(s).foregroundStyle(.secondary) }
             .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
             .accessibilityElement(children: .combine)
     }
@@ -69,13 +69,13 @@ struct WriteSheet: View {
             Toggle("Unassign", isOn: $flow.form.clearAssignee)
             TextField("Name", text: $flow.form.text).disabled(flow.form.clearAssignee)
         case .label:
-            Picker("", selection: $flow.form.labelAdd) { Text("Add").tag(true); Text("Remove").tag(false) }.pickerStyle(.segmented).labelsHidden()
+            Picker("Add or remove", selection: $flow.form.labelAdd) { Text("Add").tag(true); Text("Remove").tag(false) }.pickerStyle(.segmented).labelsHidden()
             TextField("Label", text: $flow.form.text)
         case .edit:
             TextField("New title (leave empty to keep)", text: $flow.form.title)
             TextField("New description (leave empty to keep)", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
         case .dependency:
-            Picker("", selection: $flow.form.depAdd) { Text("Add").tag(true); Text("Remove").tag(false) }.pickerStyle(.segmented).labelsHidden()
+            Picker("Add or remove", selection: $flow.form.depAdd) { Text("Add").tag(true); Text("Remove").tag(false) }.pickerStyle(.segmented).labelsHidden()
             Picker("This task", selection: $flow.form.depBlockedBy) { Text("waits for").tag(true); Text("holds back").tag(false) }
             TextField("Other task id", text: $flow.form.otherID)
         case .create:
@@ -84,12 +84,12 @@ struct WriteSheet: View {
             priorityPicker
             Picker("Type", selection: $flow.form.type) {
                 Text("Default").tag("")
-                ForEach(["task", "bug", "feature", "chore", "epic"], id: \.self) { Text($0.capitalized).tag($0) }
+                ForEach(UIStrings.taskTypes, id: \.self) { Text(UIStrings.key($0)).tag($0) }
             }
         case .bulk:
             Text(verbatim: flow.form.ids.joined(separator: ", ")).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(4)
             Picker("Change", selection: $flow.form.bulkOp) {
-                ForEach(BulkOp.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(BulkOp.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
             switch flow.form.bulkOp {
             case .close: EmptyView()
@@ -118,7 +118,7 @@ struct WriteSheet: View {
     }
     var statusPicker: some View {
         Picker("Status", selection: $flow.form.status) {
-            ForEach(TaskChange.editableStatuses, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0) }
+            ForEach(TaskChange.editableStatuses, id: \.self) { Text(UIStrings.key($0)).tag($0) }
         }
     }
 
@@ -152,7 +152,7 @@ struct WriteSheet: View {
                         ForEach(Array(p.context.enumerated()), id: \.offset) { _, l in Safe(l).foregroundStyle(.secondary) }
                     }
                     if !p.commandLines.isEmpty {
-                        Text(p.commandLines.count == 1 ? "The engine runs" : "The engine runs, one per task").font(.subheadline).foregroundStyle(.secondary)
+                        (p.commandLines.count == 1 ? Text("The engine runs") : Text("The engine runs, one per task")).font(.subheadline).foregroundStyle(.secondary)
                         codeBlock(p.commandLines)
                     }
                     Text("What the app sends").font(.subheadline).foregroundStyle(.secondary)
@@ -193,7 +193,7 @@ struct WriteSheet: View {
                 Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green).accessibilityHidden(true)
                 Text("Done").font(.headline)
                 if headline != "Done" { Safe(headline) }
-                Text(verbatim: "Plan \(d.prefix(12))").font(.footnote.monospaced()).foregroundStyle(.secondary)
+                Text("Plan \(String(d.prefix(12)))").font(.footnote.monospaced()).foregroundStyle(.secondary)
             case .partial(let headline, let details):
                 Image(systemName: "exclamationmark.circle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
                 Text("Partly done").font(.headline)
@@ -226,7 +226,8 @@ struct WriteSheet: View {
                     Button("Re-plan") { Task { await flow.replan() } }.keyboardShortcut(.defaultAction)
                         .accessibilityHint("Prepares the same change again so you can review it.")
                 } else {
-                    Button(needsRefresh(r) ? "Refresh" : "Done") { flow.dismiss() }.keyboardShortcut(.defaultAction)
+                    if needsRefresh(r) { Button("Refresh") { flow.dismiss() }.keyboardShortcut(.defaultAction) }
+                    else { Button("Done") { flow.dismiss() }.keyboardShortcut(.defaultAction) }
                 }
             }
         }

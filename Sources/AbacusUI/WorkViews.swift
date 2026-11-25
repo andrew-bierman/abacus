@@ -20,14 +20,14 @@ struct KanbanView: View {
                     .padding(12)
                 }
                 if let h = r.closedHidden, h > 0 {
-                    Text(verbatim: "\(h) closed tasks hidden").font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
+                    Text("\(h) closed tasks hidden").font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
                 }
             }
         }
         .toolbar {
             ToolbarItem {
                 Picker("Group by", selection: $model.kanbanGroup) {
-                    ForEach(["status", "priority", "assignee", "type"], id: \.self) { Text($0.capitalized).tag($0) }
+                    ForEach(UIStrings.groups, id: \.self) { Text(UIStrings.key($0)).tag($0) }
                 }
                 .pickerStyle(.menu)
                 .help("Group cards into columns. Only Status columns accept drops.")
@@ -41,9 +41,9 @@ struct KanbanView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Safe(col.title).font(.headline)
-                Text("\(col.count)").foregroundStyle(.secondary)
+                Text(col.count, format: .number).foregroundStyle(.secondary)
                 Spacer()
-                if let b = col.blocked, b > 0 { Label("\(b)", systemImage: "nosign").labelStyle(.titleAndIcon).foregroundStyle(.red).accessibilityLabel("\(b) blocked") }
+                if let b = col.blocked, b > 0 { Label { Text(b, format: .number) } icon: { Image(systemName: "nosign") }.labelStyle(.titleAndIcon).foregroundStyle(.red).accessibilityLabel("\(b) blocked") }
             }
             .accessibilityElement(children: .combine)
             ScrollView {
@@ -148,9 +148,9 @@ struct GraphView: View {
 
     func summary(_ r: GraphReport) -> some View {
         HStack(spacing: 16) {
-            Text(verbatim: "\(r.nodes?.count ?? 0) of \(r.total) tasks")
-            if let c = r.components { Text(verbatim: "\(c) groups") }
-            if let b = r.openBlockers { Text(verbatim: "\(b) open blockers") }
+            Text("\(r.nodes?.count ?? 0) of \(r.total) tasks")
+            if let c = r.components { Text("\(c) groups") }
+            if let b = r.openBlockers { Text("\(b) open blockers") }
             if !(r.cycles ?? []).isEmpty { Label("Cycle", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(.red) }
             Spacer()
             if let id = model.selectedTaskID { Button("Open \(Sanitize.line(id))") { model.reveal(task: id) } }
@@ -196,7 +196,7 @@ struct GraphCanvas: View {
         .accessibilityRepresentation {
             // The canvas is a picture: VoiceOver gets the same tasks as a list.
             List(layout.nodes) { n in
-                Button(A11y.node(n)) { onSelect(n.id) }
+                Button { onSelect(n.id) } label: { Text(verbatim: A11y.node(n)) }
             }
             .accessibilityLabel("Dependency graph")
         }
@@ -222,12 +222,12 @@ struct HistoryView: View {
             }.padding(.horizontal)
             DomainScreen(loader: model.history, notice: { _ in nil }) { r in
                 List {
-                    Section { Text(verbatim: "History of \(Sanitize.line(r.id))").font(.headline) }
+                    Section { Text("History of \(Sanitize.line(r.id))").font(.headline) }
                     ForEach(Array((r.events ?? []).enumerated()), id: \.offset) { _, e in
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: Self.symbol(e.kind)).frame(width: 20).foregroundStyle(.secondary).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack { Safe(Self.title(e.kind)).font(.subheadline.weight(.medium)); if let a = e.actor { Safe("by " + a).foregroundStyle(.secondary) }; Spacer(); Safe(e.at).font(.caption).foregroundStyle(.secondary) }
+                                HStack { Safe(Self.title(e.kind)).font(.subheadline.weight(.medium)); if let a = e.actor { Text("by \(Sanitize.line(a))").foregroundStyle(.secondary) }; Spacer(); Safe(e.at).font(.caption).foregroundStyle(.secondary) }
                                 if let d = e.detail { Safe(d, multiline: true).foregroundStyle(.secondary) }
                             }
                         }
@@ -298,7 +298,7 @@ struct InsightsView: View {
 
     func counts(_ c: TasksCounts) -> some View {
         Grid(horizontalSpacing: 24, verticalSpacing: 4) {
-            GridRow { ForEach(Self.countCells(c), id: \.0) { cell in VStack { Text("\(cell.1)").font(.title.weight(.semibold)); Text(verbatim: cell.0).font(.caption).foregroundStyle(.secondary) }
+            GridRow { ForEach(Self.countCells(c), id: \.0) { cell in VStack { Text(cell.1, format: .number).font(.title.weight(.semibold)); Text(LocalizedStringKey(cell.0)).font(.caption).foregroundStyle(.secondary) }
                 .accessibilityElement(children: .combine).accessibilityLabel("\(cell.0), \(cell.1)") } }
         }
     }
@@ -307,7 +307,7 @@ struct InsightsView: View {
         [("Total", c.total), ("Open", c.open), ("In progress", c.inProgress), ("Blocked", c.blocked), ("Deferred", c.deferred), ("Closed", c.closed), ("Ready", c.ready)]
     }
 
-    @ViewBuilder func picks(_ title: String, _ p: [Pick]?) -> some View {
+    @ViewBuilder func picks(_ title: LocalizedStringKey, _ p: [Pick]?) -> some View {
         if let p, !p.isEmpty {
             GroupBox(title) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -325,13 +325,13 @@ struct InsightsView: View {
         }
     }
 
-    @ViewBuilder func metricChart(_ title: String, _ m: [Metric]?, note: String?) -> some View {
+    @ViewBuilder func metricChart(_ title: LocalizedStringKey, _ m: [Metric]?, note: String?) -> some View {
         if let m, !m.isEmpty {
             GroupBox(title) {
                 VStack(alignment: .leading) {
                     Chart(m) { x in BarMark(x: .value("Score", x.value), y: .value("Task", Sanitize.line(x.id))).foregroundStyle(.tint) }
                         .frame(height: CGFloat(m.count) * 26 + 20)
-                        .accessibilityLabel(title)
+                        .accessibilityLabel(Text(title))
                         .accessibilityValue(m.map { "\(Sanitize.line($0.id)) \($0.value)" }.joined(separator: ", "))
                     if let note { Safe(note).font(.caption).foregroundStyle(.secondary) }
                 }
@@ -354,7 +354,7 @@ struct SearchView: View {
                 DomainScreen(loader: model.search, notice: { _ in nil }) { r in
                     List {
                         Section {
-                            Text(verbatim: "\(r.total) results for \(Sanitize.line(r.query))").font(.headline)
+                            Text("\(r.total) results for \(Sanitize.line(r.query))").font(.headline)
                             ForEach(r.domains ?? []) { d in
                                 if d.state != "searched" {
                                     Label { Safe("\(d.title): \(d.reason ?? d.state.replacingOccurrences(of: "_", with: " "))") } icon: { Image(systemName: "info.circle") }.foregroundStyle(.secondary)

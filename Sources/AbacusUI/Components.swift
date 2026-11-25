@@ -18,7 +18,7 @@ struct NoticeView: View {
     let notice: DomainNotice
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(notice.headline, systemImage: "info.circle").font(.headline)
+            Label(LocalizedStringKey(notice.headline), systemImage: "info.circle").font(.headline)
             if let d = notice.detail { Safe(d).foregroundStyle(.secondary) }
             if let h = notice.howToConnect { Safe(h).foregroundStyle(.secondary) }
         }
@@ -66,7 +66,7 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
 
 struct StatusLabel: View {
     let status: TaskStatus
-    var body: some View { Label { Text(verbatim: status.label) } icon: { Image(systemName: status.symbol) } }
+    var body: some View { Label { Text(LocalizedStringKey(status.label)) } icon: { Image(systemName: status.symbol) } }
 }
 
 extension TaskStatus {

@@ -42,8 +42,11 @@ struct TasksView: View {
             }
             .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
             .safeAreaInset(edge: .bottom) {
-                Text(verbatim: "\(r.matched) of \(r.total) tasks, \(r.ready) ready" + (model.marks.isEmpty ? "" : ", \(model.marks.count) marked"))
-                    .font(.footnote).foregroundStyle(.secondary).padding(6)
+                Group {
+                    if model.marks.isEmpty { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready") }
+                    else { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready, \(model.marks.count) marked") }
+                }
+                .font(.footnote).foregroundStyle(.secondary).padding(6)
             }
         }
     }
@@ -66,7 +69,7 @@ struct TasksView: View {
             }
             .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
             .safeAreaInset(edge: .bottom) {
-                Text(verbatim: "\(r.shown) rows of \(r.total) tasks").font(.footnote).foregroundStyle(.secondary).padding(6)
+                Text("\(r.shown) rows of \(r.total) tasks").font(.footnote).foregroundStyle(.secondary).padding(6)
             }
         }
     }
@@ -84,7 +87,7 @@ struct TasksToolbar: ToolbarContent {
         }
         ToolbarItem {
             Picker("Show", selection: $model.preset) {
-                ForEach(["open", "ready", "blocked", "closed", "all"], id: \.self) { Text($0.capitalized).tag($0) }
+                ForEach(UIStrings.presets, id: \.self) { Text(UIStrings.key($0)).tag($0) }
             }
             .pickerStyle(.menu)
             .help("Which tasks to show")
@@ -101,7 +104,7 @@ struct TasksToolbar: ToolbarContent {
             Menu {
                 Picker("Sort by", selection: $model.sort) {
                     Text("Default").tag("")
-                    ForEach(["priority", "created", "updated", "title", "status", "type"], id: \.self) { Text($0.capitalized).tag($0) }
+                    ForEach(UIStrings.sorts, id: \.self) { Text(UIStrings.key($0)).tag($0) }
                 }
                 Toggle("Reverse order", isOn: $model.reverse)
             } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
@@ -124,7 +127,9 @@ struct MarksMenu: View {
             Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty)
             Button("Clear Marks") { model.clearMarks() }.disabled(model.marks.isEmpty)
         } label: {
-            Label(model.marks.isEmpty ? "Marks" : "\(model.marks.count) Marked", systemImage: "checkmark.circle")
+            Label {
+                if model.marks.isEmpty { Text("Marks") } else { Text("\(model.marks.count) Marked") }
+            } icon: { Image(systemName: "checkmark.circle") }
         }
         .help("Mark tasks, then change them all with one reviewed plan")
         .accessibilityLabel(model.marks.isEmpty ? "Marks" : "\(model.marks.count) tasks marked")
@@ -135,11 +140,12 @@ struct TaskContextMenu: View {
     let model: AppModel
     let ids: Set<String>
     var body: some View {
-        Button(ids.allSatisfy(model.marks.contains) ? "Unmark" : "Mark") { model.toggleMarks(ids.sorted()) }
+        if ids.allSatisfy(model.marks.contains) { Button("Unmark") { model.toggleMarks(ids.sorted()) } }
+        else { Button("Mark") { model.toggleMarks(ids.sorted()) } }
         if ids.count == 1, let id = ids.first {
             Divider()
             ForEach(ChangeKind.forTask) { k in
-                Button(k.title + "...") { model.write.begin(k, taskID: id) }
+                Button(LocalizedStringKey(k.title + "...")) { model.write.begin(k, taskID: id) }
             }
             Divider()
             Button("Show History") { model.showHistory(of: id) }
@@ -198,7 +204,7 @@ struct TaskInspector: View {
             ToolbarItem {
                 Menu {
                     ForEach(ChangeKind.forTask) { k in
-                        Button(k.title + "...") { if let id = model.selectedTaskID { model.write.begin(k, taskID: id) } }
+                        Button(LocalizedStringKey(k.title + "...")) { if let id = model.selectedTaskID { model.write.begin(k, taskID: id) } }
                     }
                     Divider()
                     Button("Show History") { if let id = model.selectedTaskID { model.showHistory(of: id) } }
@@ -209,11 +215,11 @@ struct TaskInspector: View {
         }
     }
 
-    @ViewBuilder func textSection(_ title: String, _ s: String?) -> some View {
+    @ViewBuilder func textSection(_ title: LocalizedStringKey, _ s: String?) -> some View {
         if let s, !s.isEmpty { Section(title) { Safe(s, multiline: true) } }
     }
 
-    @ViewBuilder func refs(_ title: String, _ r: [TaskRef]?) -> some View {
+    @ViewBuilder func refs(_ title: LocalizedStringKey, _ r: [TaskRef]?) -> some View {
         if let r, !r.isEmpty {
             Section(title) {
                 ForEach(r) { x in
