@@ -129,6 +129,11 @@ struct WriteSheet: View {
             ScrollView {
                 // Lazy on purpose: the end marker only appears once the whole plan has been scrolled to.
                 LazyVStack(alignment: .leading, spacing: 12) {
+                    if p.demo {
+                        Label("Demo data. You can review this change, but applying it is refused and nothing is written.", systemImage: "theatermasks")
+                            .foregroundStyle(.purple).accessibilityAddTraits(.isStaticText)
+                    }
+                    if p.change.isDangerous { DangerNotice() }
                     Text("This is exactly what will happen").font(.headline)
                     ForEach(Array(p.lines.enumerated()), id: \.offset) { _, l in Safe(l, multiline: true) }
                     ForEach(Array(p.warnings.enumerated()), id: \.offset) { _, w in
@@ -154,7 +159,6 @@ struct WriteSheet: View {
                     codeBlock([p.requestLine])
                     Text("The request carries the plan's fingerprint and can be used once. If the task changed since this was prepared, nothing is written.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    if let e = p.expiresAt { Text(verbatim: "This plan expires at \(Sanitize.line(e)).").font(.footnote).foregroundStyle(.secondary) }
                     Color.clear.frame(height: 1).onAppear { flow.markReviewed() }.accessibilityHidden(true)
                 }
                 .padding()
@@ -162,6 +166,7 @@ struct WriteSheet: View {
             Divider()
             HStack {
                 if !flow.reviewedAll { Text("Scroll to the end to enable Apply.").font(.footnote).foregroundStyle(.secondary) }
+                ExpiryCountdown(expiresAt: p.expiresAt) { flow.tick(now: $0) }
                 Spacer()
                 Button("Cancel", role: .cancel) { flow.dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Apply") { Task { await flow.confirm() } }.keyboardShortcut(.defaultAction).disabled(!flow.canConfirm)
@@ -198,6 +203,10 @@ struct WriteSheet: View {
                 Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(.red).accessibilityHidden(true)
                 Text("Nothing was changed").font(.headline)
                 Safe(m).multilineTextAlignment(.center)
+            case .replan(let m):
+                Image(systemName: "clock.badge.exclamationmark").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
+                Text("Nothing was changed").font(.headline)
+                Safe(m).multilineTextAlignment(.center)
             case .mismatch(let m):
                 Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
                 Text("Changed, but not as asked").font(.headline)
@@ -212,7 +221,13 @@ struct WriteSheet: View {
             HStack {
                 Spacer()
                 // An unknown outcome offers a refresh only; dismiss() refreshes after any write attempt.
-                Button(needsRefresh(r) ? "Refresh" : "Done") { flow.dismiss() }.keyboardShortcut(.defaultAction)
+                if case .replan = r {
+                    Button("Close", role: .cancel) { flow.dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Re-plan") { Task { await flow.replan() } }.keyboardShortcut(.defaultAction)
+                        .accessibilityHint("Prepares the same change again so you can review it.")
+                } else {
+                    Button(needsRefresh(r) ? "Refresh" : "Done") { flow.dismiss() }.keyboardShortcut(.defaultAction)
+                }
             }
         }
         .padding()
@@ -235,5 +250,38 @@ extension BulkOp {
         case .labelRemove: "Remove label"
         case .assign: "Assign"
         }
+    }
+}
+
+/// Live "expires in 9:41" for the plan on screen. It also tells the flow what time it is, so a plan that ran out
+/// of time cannot be applied. The spoken label changes once a minute, not every second.
+struct ExpiryCountdown: View {
+    let expiresAt: String?
+    let onTick: (Date) -> Void
+
+    var body: some View {
+        if PlanExpiry.date(expiresAt) != nil {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                let left = PlanExpiry.remaining(expiresAt, now: ctx.date) ?? 0
+                Label { Text("Expires in \(PlanExpiry.clock(left))") } icon: { Image(systemName: "timer") }
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(left < 60 ? Color.orange : Color.secondary)
+                    .accessibilityLabel("Expires in \(Int((left / 60).rounded(.up))) minutes")
+                    .onChange(of: ctx.date) { _, d in onTick(d) }
+            }
+        }
+    }
+}
+
+/// Shown wherever a program the engine will run is being set.
+struct DangerNotice: View {
+    var body: some View {
+        Label {
+            Text("Danger: this setting is a program. The engine runs it as you, with your files and accounts, every time you ask it to work on a task. Only use a command you wrote or fully trust.")
+        } icon: { Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red) }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
     }
 }

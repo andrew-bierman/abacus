@@ -368,11 +368,66 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         #expect(Set(ChangeKind.forTask) == [.edit, .status, .priority, .assign, .label, .dependency, .comment, .close, .reopen])
     }
 
-    @Test func demoDataOffersNoWrites() throws {
-        let (m, _) = try serveModel(settings: .init(demo: true))
-        #expect(m.isDemo && !m.canWrite)
-        let (live, _) = try serveModel()
-        #expect(live.canWrite)
+    @Test func demoDataShowsTheRealConfirmSheetAndApplyIsRefusedHonestly() async throws {
+        let r = try ReplayServe(["demo-reads", "demo-plans"])
+        let m = AppModel(settings: .init(demo: true), api: ServeBackend(r), pollInterval: nil)
+        #expect(m.isDemo)
+        m.write.begin(.close, taskID: "ac-12")
+        await m.write.preview()
+        guard case .review(let p) = m.write.phase else { Issue.record("\(m.write.phase)"); return }
+        #expect(p.demo && p.lines == ["close task ac-12"] && p.commandLines == ["bd close ac-12"])
+        #expect(!m.write.canConfirm)                         // the same scroll gate as real data
+        m.write.markReviewed()
+        await m.write.confirm()
+        guard case .finished(.notApplied(let msg)) = m.write.phase else { Issue.record("\(m.write.phase)"); return }
+        #expect(msg.contains("demo data cannot be changed"))
+        #expect(r.calls.filter { $0.method == "apply" }.count == 1)
+    }
+
+    func expiringFlow() throws -> (WriteFlow, ReplayServe) {
+        let r = try ReplayServe(["demo-reads", "plan-apply"])
+        let digest = String(repeating: "c", count: 64)
+        r.stub("plan.task.priority") { _ in .success(Data(#"{"jsonrpc":"2.0","id":1,"result":{"plan_id":"plan_1","plan_digest":"\#(digest)","kind":"task","op":"priority","lines":["set priority"],"argv":["bd","priority","ac-12","--priority=3"],"expires_at":"2026-11-24T09:10:00Z","schema_version":1}}"#.utf8)) }
+        return (WriteFlow(api: ServeBackend(r)), r)
+    }
+
+    @Test func aPlanPastItsTimeToLiveCannotBeAppliedAndOffersReplan() async throws {
+        let (f, r) = try expiringFlow()
+        f.begin(.priority, taskID: "ac-12"); f.form.priority = 3
+        await f.preview(); f.markReviewed()
+        let before = PlanExpiry.date("2026-11-24T09:10:00Z")!.addingTimeInterval(-30)
+        f.tick(now: before)
+        guard case .review = f.phase else { Issue.record("still valid 30 s before: \(f.phase)"); return }
+        f.tick(now: before.addingTimeInterval(30))
+        guard case .finished(.replan(let msg)) = f.phase else { Issue.record("\(f.phase)"); return }
+        #expect(msg.contains("expired") && !f.canConfirm && r.calls.filter { $0.method == "apply" }.isEmpty)
+        await f.replan()
+        guard case .review = f.phase else { Issue.record("replan shows the new plan: \(f.phase)"); return }
+        #expect(r.calls.filter { $0.method == "plan.task.priority" }.count == 2 && !f.reviewedAll) // scroll gate starts over
+    }
+
+    @Test func anExpiredAnswerFromTheServerOffersReplanToo() async throws {
+        let (f, r) = try expiringFlow()
+        r.stub("apply") { _ in .success(Data(#"{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"expired","data":{"code":"expired","message":"expired","retryable":true,"outcome":"expired","expires_at":"2026-11-24T09:10:00Z"}}}"#.utf8)) }
+        f.begin(.priority, taskID: "ac-12"); f.form.priority = 3
+        await f.preview(); f.markReviewed(); await f.confirm()
+        guard case .finished(.replan) = f.phase else { Issue.record("\(f.phase)"); return }
+        await f.replan()
+        guard case .review = f.phase else { Issue.record("\(f.phase)"); return }
+    }
+
+    @Test func replanDoesNothingOutsideItsOwnResult() async throws {
+        let (f, r) = try expiringFlow()
+        await f.replan()
+        #expect(f.phase == .idle && r.calls.isEmpty)
+    }
+
+    @Test func aPlanWithoutAnExpiryNeverExpiresLocally() async throws {
+        let (f, r) = try expiringFlow()
+        r.stub("plan.task.priority") { _ in .success(Data(#"{"jsonrpc":"2.0","id":1,"result":{"plan_id":"plan_1","plan_digest":"\#(String(repeating: "c", count: 64))","kind":"task","op":"priority","lines":["x"],"expires_at":"garbage","schema_version":1}}"#.utf8)) }
+        f.begin(.priority, taskID: "ac-12"); await f.preview()
+        f.tick(now: .distantFuture)
+        guard case .review = f.phase else { Issue.record("\(f.phase)"); return }
     }
 }
 

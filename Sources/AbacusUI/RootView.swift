@@ -129,8 +129,8 @@ public struct AbacusCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Task...") { model?.write.begin(.create) }.keyboardShortcut("n").disabled(!(model?.canWrite ?? false))
-            Button("New Board Post...") { model?.write.begin(.boardPost) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(!(model?.canWrite ?? false))
+            Button("New Task...") { model?.write.begin(.create) }.keyboardShortcut("n")
+            Button("New Board Post...") { model?.write.begin(.boardPost) }.keyboardShortcut("n", modifiers: [.command, .option])
         }
         CommandGroup(after: .sidebar) {
             ForEach(Self.sectionKeys, id: \.0) { s, k in
@@ -148,11 +148,11 @@ public struct AbacusCommands: Commands {
                 ForEach(ChangeKind.forTask) { k in
                     Button(k.title + "...") { if let id = model?.selectedTaskID { model?.write.begin(k, taskID: id) } }
                 }
-            }.disabled(model?.selectedTaskID == nil || !(model?.canWrite ?? false))
+            }.disabled(model?.selectedTaskID == nil)
             Button("Show History") { if let id = model?.selectedTaskID { model?.showHistory(of: id) } }.keyboardShortcut("y").disabled(model?.selectedTaskID == nil)
             Divider()
             Button("Mark or Unmark Selected") { if let m = model { m.toggleMarks(m.selectedTaskIDs.sorted()) } }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(model?.selectedTaskIDs.isEmpty ?? true)
-            Button("Change Marked Tasks...") { if let m = model { m.write.beginBulk(ids: m.marks) } }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled((model?.marks.isEmpty ?? true) || !(model?.canWrite ?? false))
+            Button("Change Marked Tasks...") { if let m = model { m.write.beginBulk(ids: m.marks) } }.keyboardShortcut("b", modifiers: [.command, .shift]).disabled((model?.marks.isEmpty ?? true))
             Button("Clear Marks") { model?.clearMarks() }.disabled(model?.marks.isEmpty ?? true)
         }
     }
@@ -178,7 +178,7 @@ public struct SettingsView: View {
             }
             Section("Data") {
                 Toggle("Use demo data", isOn: $settings.demo)
-                Text("Invented data for screenshots and trying the app. Nothing real is read and nothing can be changed.").font(.footnote).foregroundStyle(.secondary)
+                Text("Invented data for screenshots and trying the app. Nothing real is read. You can review a change, but applying it is refused.").font(.footnote).foregroundStyle(.secondary)
             }
             Section("Tracker") {
                 LabeledContent("Folder") {

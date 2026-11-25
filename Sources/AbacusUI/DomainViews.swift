@@ -9,8 +9,7 @@ struct BoardView: View {
             .toolbar {
                 ToolbarItem {
                     Button { model.write.begin(.boardPost) } label: { Label("New Post", systemImage: "square.and.pencil") }
-                        .disabled(!model.canWrite)
-                        .help(model.canWrite ? "Post to a channel. You review the exact message first." : "Demo data cannot be changed.")
+                        .help("Post to a channel. You review the exact message first.")
                 }
             }
     }
@@ -31,9 +30,9 @@ struct BoardView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack { Safe(t.root.author).font(.headline); if let c = t.root.channel { Safe("#" + c).foregroundStyle(.secondary) }; Spacer(); Text("\(t.replies) replies").foregroundStyle(.secondary) }
                                 Safe(t.root.text, multiline: true)
-                                    .contextMenu { Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.disabled(!model.canWrite) }
+                                    .contextMenu { Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) } }
                                 if let l = t.last, t.replies > 0 { Safe("\(Sanitize.line(l.author ?? "")): \(Sanitize.line(l.text ?? ""))").foregroundStyle(.secondary).lineLimit(2) }
-                                Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.buttonStyle(.link).disabled(!model.canWrite)
+                                Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.buttonStyle(.link)
                             }
                         }
                     }

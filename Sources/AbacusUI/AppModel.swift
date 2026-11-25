@@ -142,8 +142,6 @@ public final class AppModel {
     // MARK: derived
 
     public var isDemo: Bool { settings.demo }
-    /// Demo data cannot be changed (the engine refuses every plan), so the app does not offer writes.
-    public var canWrite: Bool { !settings.demo }
     /// The single selected task, when exactly one row is selected.
     public var selectedTaskID: String? { selectedTaskIDs.count == 1 ? selectedTaskIDs.first : nil }
     public var taskQuery: TaskQuery {

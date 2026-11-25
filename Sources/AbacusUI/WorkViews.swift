@@ -62,7 +62,7 @@ struct KanbanView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(targeted == col.key ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
         .dropDestination(for: String.self) { items, _ in
-            guard draggable, model.canWrite, let payload = items.first else { return false }
+            guard draggable, let payload = items.first else { return false }
             let parts = payload.split(separator: "\u{1F}", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { return false }
             switch KanbanMove.verdict(id: parts[1], from: parts[0], to: col.key) {

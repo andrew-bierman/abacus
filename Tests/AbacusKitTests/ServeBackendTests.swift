@@ -133,6 +133,19 @@ func resultData(_ line: Data) throws -> Data {
     }
 }
 
+@Suite struct PlanExpiryTests {
+    @Test func theCountdownIsReadFromExpiresAt() {
+        let at = "2026-11-24T09:10:00Z"
+        let d = PlanExpiry.date(at)!
+        #expect(PlanExpiry.remaining(at, now: d.addingTimeInterval(-581)) == 581)
+        #expect(PlanExpiry.remaining(at, now: d.addingTimeInterval(5)) == 0)    // never negative
+        #expect(PlanExpiry.date("2026-11-24T09:10:00.250Z") != nil)             // fractional seconds
+        #expect(PlanExpiry.date("tomorrow") == nil && PlanExpiry.remaining(nil, now: .now) == nil)
+        #expect(PlanExpiry.clock(581) == "9:41" && PlanExpiry.clock(5) == "0:05" && PlanExpiry.clock(0) == "0:00")
+        #expect(PlanExpiry.clock(4.2) == "0:05" && PlanExpiry.clock(1e12) == "99:59" && PlanExpiry.clock(-3) == "0:00")
+    }
+}
+
 @Suite struct BackoffTests {
     @Test func theServersAdviceIsTheFirstWaitAndEachRetryDoublesItUpToFiveSeconds() {
         #expect(Backoff.delay(retry: 0, retryAfterMs: 200) == .milliseconds(200))

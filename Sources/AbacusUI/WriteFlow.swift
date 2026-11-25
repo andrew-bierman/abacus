@@ -137,6 +137,9 @@ public final class WriteFlow {
         case unknown(message: String)
         case mismatch(message: String)
         case planFailed(message: String)
+        /// The plan can no longer be applied (it expired, or the engine was too busy) and nothing was written.
+        /// One click prepares the same change again.
+        case replan(message: String)
     }
 
     public private(set) var phase: Phase = .idle
@@ -144,6 +147,8 @@ public final class WriteFlow {
     public private(set) var formProblem: String?
     public private(set) var reviewedAll = false
     private let api: any AbacusAPI
+    /// The change behind the plan on screen, so `replan()` can ask for a fresh one.
+    private var lastChange: TaskChange?
     private let onFinished: @MainActor () -> Void
 
     public init(api: any AbacusAPI, onFinished: @escaping @MainActor () -> Void = {}) {
@@ -189,6 +194,7 @@ public final class WriteFlow {
     }
 
     private func plan(_ change: TaskChange) async {
+        lastChange = change
         phase = .planning
         do {
             let p = try await api.plan(change)
@@ -199,6 +205,19 @@ public final class WriteFlow {
         } catch {
             phase = .finished(.planFailed(message: "That change is not valid."))
         }
+    }
+
+    /// The view calls this every second while a plan is on screen: a plan past its time to live cannot be applied.
+    public func tick(now: Date) {
+        guard case .review(let p) = phase, PlanExpiry.remaining(p.expiresAt, now: now) == 0 else { return }
+        reviewedAll = false
+        phase = .finished(.replan(message: AbacusError.expired(expiresAt: p.expiresAt).userMessage))
+    }
+
+    /// "Re-plan": the same change, planned again from the engine's current state, shown from the top.
+    public func replan() async {
+        guard case .finished(.replan) = phase, let change = lastChange else { return }
+        await plan(change)
     }
 
     /// The view calls this when the end of the plan scrolled into view.
@@ -215,7 +234,11 @@ public final class WriteFlow {
             let notes = (a.bulk?.items ?? []).filter { $0.outcome != "applied" }.map { "\(Sanitize.line($0.id)): \(Sanitize.line($0.outcome))\($0.detail.map { " (\(Sanitize.line($0)))" } ?? "")" }
             phase = .finished(.partial(headline: a.headline, details: notes))
         case .mismatch(let m): phase = .finished(.mismatch(message: m))
-        case .notApplied(let e): phase = .finished(.notApplied(message: e.userMessage))
+        case .notApplied(let e):
+            switch e {
+            case .expired, .busy: phase = .finished(.replan(message: e.userMessage))
+            default: phase = .finished(.notApplied(message: e.userMessage))
+            }
         case .unknown(let m): phase = .finished(.unknown(message: m))
         }
     }
@@ -225,7 +248,7 @@ public final class WriteFlow {
         if case .applying = phase { return } // a running write cannot be walked away from
         var changed = false
         switch phase {
-        case .finished(.planFailed): break
+        case .finished(.planFailed), .finished(.replan): break // nothing was written
         case .finished: changed = true
         case .review(let p):
             let api = api
