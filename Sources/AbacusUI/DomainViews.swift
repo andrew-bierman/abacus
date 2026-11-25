@@ -113,7 +113,7 @@ struct AgentsView: View {
                     TableColumn("Branch") { a in Safe(a.branch) }
                     TableColumn("Task") { a in Safe(a.task) }
                     TableColumn("Context") { a in
-                        if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: 90) } else { Text("") }
+                        if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: 90) } else { Text(verbatim: "") }
                     }.width(100)
                     TableColumn("Last activity") { a in Safe(a.lastActivity) }
                 }
@@ -142,7 +142,7 @@ struct RateLimitStrip: View {
                         }.frame(width: 190)
                     }
                 }
-                if let r = tokenRate { GroupBox { VStack(alignment: .leading) { Text("Token rate").font(.headline); Text(verbatim: "\(Int(r)) per minute").foregroundStyle(.secondary) }.frame(width: 120) } }
+                if let r = tokenRate { GroupBox { VStack(alignment: .leading) { Text("Token rate").font(.headline); Text("\(Int(r)) per minute").foregroundStyle(.secondary) }.frame(width: 120) } }
             }
             .padding(.horizontal)
         }
@@ -162,12 +162,12 @@ struct LimitGauge: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Gauge(value: min(100, max(0, pct ?? 0)), in: 0...100) { Text(verbatim: title) } currentValueLabel: {
-                Text(verbatim: pct.map { "\(Int($0.rounded()))%" } ?? "n/a")
+                if let pct { Text(verbatim: "\(Int(pct.rounded()))%") } else { Text("n/a") }
             }
             .gaugeStyle(.accessoryLinearCapacity)
             .tint(Self.tint(pct))
             .opacity(stale ? 0.55 : 1)
-            if let r = resets { Safe("resets " + r).font(.caption2).foregroundStyle(.secondary) }
+            if let r = resets { Text("resets \(Sanitize.line(r))").font(.caption2).foregroundStyle(.secondary) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(A11y.gauge(title, pct: pct, stale: stale))
@@ -206,10 +206,10 @@ struct AgentInspector: View {
                 if let t = agent.term { LabeledContent("Terminal") { Safe("\(t.kind) \(t.ref)") } }
             }
             Section("Usage") {
-                if let t = agent.tokens { LabeledContent("Tokens") { Text("\(t)") } }
+                if let t = agent.tokens { LabeledContent("Tokens") { Text(t, format: .number) } }
                 if let c = agent.contextPct {
                     VStack(alignment: .leading, spacing: 4) {
-                        LabeledContent("Context") { Text("\(Int(c))%") }
+                        LabeledContent("Context") { Text(verbatim: "\(Int(c))%") }
                         ContextBar(pct: c, tokens: agent.contextTokens, window: agent.contextWindow)
                         if let t = agent.contextTokens, let w = agent.contextWindow { Text("\(t) of \(w) tokens").font(.caption).foregroundStyle(.secondary) }
                     }
@@ -229,7 +229,7 @@ struct AgentInspector: View {
                 if let c = agent.costUsd { LabeledContent("Cost") { Text(c, format: .currency(code: "USD")) } }
             }
             if let ch = agent.children, !ch.isEmpty {
-                Section("Processes") { ForEach(Array(ch.enumerated()), id: \.offset) { _, x in LabeledContent { Text(x.port.map { ":\($0)" } ?? "") } label: { Safe(x.command) } } }
+                Section("Processes") { ForEach(Array(ch.enumerated()), id: \.offset) { _, x in LabeledContent { Text(verbatim: x.port.map { ":\($0)" } ?? "") } label: { Safe(x.command) } } }
             }
             if let s = agent.subagents, !s.isEmpty {
                 Section("Subagents") { ForEach(Array(s.enumerated()), id: \.offset) { _, x in LabeledContent { Safe(x.state) } label: { Safe(x.name) } } }
@@ -267,7 +267,7 @@ struct DoctorView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Label { Safe(c.name) } icon: { Image(systemName: c.status.symbol).foregroundStyle(tint(c.status)) }
                                     Safe(c.detail).foregroundStyle(.secondary)
-                                    if let f = c.fix { Safe("Fix: " + f).foregroundStyle(.secondary) }
+                                    if let f = c.fix { Text("Fix: \(Sanitize.line(f))").foregroundStyle(.secondary) }
                                 }
                                 .accessibilityElement(children: .combine)
                             }
@@ -292,7 +292,7 @@ struct SetupStateView: View {
             let pending = steps.filter { $0.state != "done" }
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label { Text(pending.isEmpty ? "Setup is complete" : "Setup needs attention").font(.headline) } icon: {
+                    Label { (pending.isEmpty ? Text("Setup is complete") : Text("Setup needs attention")).font(.headline) } icon: {
                         Image(systemName: pending.isEmpty ? "checkmark.seal.fill" : "wrench.and.screwdriver.fill").foregroundStyle(pending.isEmpty ? .green : .orange)
                     }
                     ForEach(Array(steps.enumerated()), id: \.offset) { _, s in

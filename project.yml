@@ -12,6 +12,8 @@ targets:
     platform: macOS
     sources:
       - path: Sources/AbacusMac
+      # The String Catalog: SwiftUI looks every literal key up in the app's own bundle (see LocalizationTests).
+      - path: Resources
     dependencies:
       - package: AbacusMac
         product: AbacusUI
