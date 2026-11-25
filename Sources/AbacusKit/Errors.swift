@@ -4,6 +4,10 @@ import Foundation
 public enum AbacusError: Error, Equatable, Sendable {
     /// The tool said no (a stable code from `docs/tool-contract.md`).
     case tool(code: ErrorCode, message: String, retryable: Bool)
+    /// The plan outlived its time to live. Nothing was written: plan again.
+    case expired(expiresAt: String?)
+    /// The server's queue is full. Nothing ran; ask again after `retryAfterMs`.
+    case busy(retryAfterMs: Int?)
     /// A write may or may not have happened. Show "result unknown", offer a refresh, never a retry.
     case unknownOutcome(message: String)
     /// No abacus binary in the bundle or at the configured path.
@@ -43,6 +47,8 @@ public enum AbacusError: Error, Equatable, Sendable {
             case .timeout: "This took too long. Try again."
             default: Sanitize.line(message)
             }
+        case .expired: "This change expired before it was applied. Nothing was written. Prepare it again."
+        case .busy: "The engine is busy. Try again in a moment."
         case .unknownOutcome:
             "Result unknown. The change may or may not have happened. Refresh before trying again."
         case .binaryNotFound: "The built-in engine was not found. Choose its location in Settings."

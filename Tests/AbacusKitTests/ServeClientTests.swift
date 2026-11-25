@@ -98,6 +98,8 @@ func eventually(_ seconds: Double = 3, _ cond: @Sendable () async -> Bool) async
         #expect(sent[0].params["protocol_version"] as? Int == 1)
         #expect((sent[0].params["client"] as? [String: Any])?["name"] as? String == "Abacus")
         #expect(await eventually { t.sentMessages.contains { $0.method == "subscribe" } })
+        // the scripted engine offers tasks and workspace only: `agents` is not asked for
+        #expect(t.sentMessages.first { $0.method == "subscribe" }?.params["topics"] as? [String] == ["tasks", "workspace"])
         #expect(await c.currentState == .ready)
         await c.shutdown()
     }
@@ -248,6 +250,17 @@ func eventually(_ seconds: Double = 3, _ cond: @Sendable () async -> Bool) async
         var got: ServeNotification?
         for await e in c.events { if case .notification(let n) = e { got = n; break } }
         #expect(got == ServeNotification(method: "tasks.changed", topic: "tasks", seq: 3, reason: "fingerprint"))
+        await c.shutdown()
+    }
+
+    @Test func idsNotificationsKeepTheirKindFingerprintAndIDs() async throws {
+        let t = fakeServer()
+        let c = ServeClient(config: fastConfig()) { t }
+        _ = try await c.start()
+        t.emit(#"{"jsonrpc":"2.0","method":"agents.changed","params":{"topic":"agents","seq":1,"reason":"snapshot","kind":"ids","fingerprint":"abc","changed_ids":["a1","a2"]}}"#)
+        var got: ServeNotification?
+        for await e in c.events { if case .notification(let n) = e { got = n; break } }
+        #expect(got == ServeNotification(method: "agents.changed", topic: "agents", seq: 1, reason: "snapshot", kind: "ids", fingerprint: "abc", changedIds: ["a1", "a2"]))
         await c.shutdown()
     }
 
