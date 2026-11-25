@@ -32,14 +32,14 @@ func resultData(_ line: Data) throws -> Data {
         add(GraphReport.self, ["tasks.graph"])
         add(HistoryReport.self, ["tasks.history"])
         add(SearchReport.self, ["search"])
-        add(ServePlan.self, ["plan.task.priority", "plan.task.close", "plan.tasks.bulk", "plan.board.post"])
+        add(ServePlan.self, ["plan.task.priority", "plan.task.close", "plan.tasks.bulk", "plan.board.post", "plan.setup", "plan.config.set"])
         add(ServeApplied.self, ["apply"])
         return m
     }()
 
     @Test func everyRecordedResultDecodesAndDropsNoKey() throws {
         var seen = Set<String>()
-        for name in ["demo-reads", "handshake", "plan-apply", "unknown-outcome"] {
+        for name in ["demo-reads", "handshake", "plan-apply", "unknown-outcome", "demo-plans", "config-setup-expiry"] {
             for e in try Transcript.load(name).exchanges {
                 let o = try JSONSerialization.jsonObject(with: e.response) as! [String: Any]
                 guard o["result"] != nil, let check = Self.models[e.method] else { continue }
@@ -62,7 +62,7 @@ func resultData(_ line: Data) throws -> Data {
 
     @Test func errorDataDecodesEveryRecordedFailure() throws {
         var codes = Set<ErrorCode>()
-        for name in ["handshake", "plan-apply", "unknown-outcome", "demo-reads"] {
+        for name in ["handshake", "plan-apply", "unknown-outcome", "demo-reads", "demo-plans", "config-setup-expiry"] {
             for e in try Transcript.load(name).exchanges {
                 struct E: Decodable { var error: ServeErrorObject? }
                 if let err = try Contract.decoder.decode(E.self, from: e.response).error {
@@ -71,7 +71,7 @@ func resultData(_ line: Data) throws -> Data {
                 }
             }
         }
-        #expect(codes.isSuperset(of: [.refused, .unsupported, .usage, .notFound, .changed, .alreadyApplied, .unknownOutcome]))
+        #expect(codes.isSuperset(of: [.refused, .unsupported, .usage, .notFound, .changed, .alreadyApplied, .unknownOutcome, .expired]))
     }
 
     @Test func theChangedErrorCarriesThePlanAndItsOutcome() throws {
@@ -89,6 +89,38 @@ func resultData(_ line: Data) throws -> Data {
         #expect(ServeNotification(method: "engine.degraded", topic: "engine", seq: 1, reason: "x").topic == "engine")
     }
 
+    @Test func theHandshakeCarriesTheWholeContract() throws {
+        let i = try #require(try Transcript.load("plan-apply").initialize)
+        #expect(i.contract?.serve == true && i.contract?.errorCodes == 2 && i.contract?.planDigest == true)
+        #expect(i.contract?.capabilities?.contains("demo") == true)
+        #expect(i.capabilities.limits.maxQueued == 32 && i.capabilities.limits.maxInFlight == 8 && i.capabilities.limits.planTtlSeconds == 600)
+        #expect(i.capabilities.topics == ["tasks", "workspace", "agents"] && i.capabilities.notifications?.contains("agents.changed") == true)
+    }
+
+    @Test func anExpiredPlanCarriesWhenItExpired() throws {
+        let e = try #require(try Transcript.load("config-setup-expiry").exchanges.first { $0.method == "apply" && $0.response.starts(with: Data(#"{"jsonrpc":"2.0","id":6"#.utf8)) })
+        struct E: Decodable { var error: ServeErrorObject }
+        let f = ServeClient.failure(try Contract.decoder.decode(E.self, from: e.response).error)
+        #expect(f.error == .expired(expiresAt: "2026-11-24T09:10:00Z") && f.outcome == "expired")
+        #expect(f.error.userMessage.contains("expired") && f.error.userMessage.contains("Nothing was written"))
+    }
+
+    @Test func busyCarriesRetryAfterAndNothingElse() throws {
+        let line = #"{"jsonrpc":"2.0","id":4,"error":{"code":-32000,"message":"busy","data":{"code":"busy","message":"busy","retryable":true,"retry_after_ms":750}}}"#
+        struct E: Decodable { var error: ServeErrorObject }
+        let f = ServeClient.failure(try Contract.decoder.decode(E.self, from: Data(line.utf8)).error)
+        #expect(f.error == .busy(retryAfterMs: 750))
+    }
+
+    @Test func notificationsCarryKindFingerprintAndIDs() throws {
+        let n = ServeNotification(method: "tasks.changed", topic: "tasks", seq: 2, reason: "snapshot", kind: "ids", fingerprint: "f", changedIds: ["a-1", "a-2"])
+        #expect(n.narrowedIDs == ["a-1", "a-2"])
+        #expect(ServeNotification(method: "tasks.changed", kind: "full", changedIds: ["a-1"]).narrowedIDs == nil)  // `full` always wins
+        #expect(ServeNotification(method: "tasks.changed").narrowedIDs == nil)                                      // a missing kind is `full`
+        #expect(ServeNotification(method: "tasks.changed", kind: "ids").narrowedIDs == nil)                         // ids without a list is not narrower
+        #expect(ServeNotification(method: "tasks.changed", kind: "later-kind", changedIds: ["a-1"]).narrowedIDs == nil)
+    }
+
     @Test func versionReportsTheContractServeFlag() throws {
         let v = try Contract.decoder.decode(Report.self, from: try Fixtures.data("contract/version.golden.json"))
         #expect(v.contract?.serve == true && v.contract?.capabilities?.contains("serve") == true)
@@ -101,7 +133,30 @@ func resultData(_ line: Data) throws -> Data {
     }
 }
 
+@Suite struct BackoffTests {
+    @Test func theServersAdviceIsTheFirstWaitAndEachRetryDoublesItUpToFiveSeconds() {
+        #expect(Backoff.delay(retry: 0, retryAfterMs: 200) == .milliseconds(200))
+        #expect(Backoff.delay(retry: 1, retryAfterMs: 200) == .milliseconds(400))
+        #expect(Backoff.delay(retry: 3, retryAfterMs: 200) == .milliseconds(1600))
+        #expect(Backoff.delay(retry: 6, retryAfterMs: 2_000) == .milliseconds(5_000))
+        #expect(Backoff.delay(retry: 0, retryAfterMs: nil) == .milliseconds(250))
+        #expect(Backoff.delay(retry: 0, retryAfterMs: 0) == .milliseconds(50))          // never a busy loop
+        #expect(Backoff.delay(retry: 0, retryAfterMs: 999_999) == .milliseconds(5_000)) // a hostile value is clamped
+    }
+}
+
 @Suite struct TaskChangeServeTests {
+    @Test func setupAndConfigPlansCarryOnlyTheirFields() throws {
+        #expect(try TaskChange.setup(step: "actor").serveCall() == ("plan.setup", ["step": "actor"]))
+        #expect(try TaskChange.configSet(key: "board_url", value: "https://b.example").serveCall() == ("plan.config.set", ["key": "board_url", "value": "https://b.example"]))
+        #expect(throws: TaskChange.Invalid.self) { try TaskChange.setup(step: "rm -rf").serveCall() }
+        #expect(throws: TaskChange.Invalid.self) { try TaskChange.configSet(key: "lambe_config", value: "x").serveCall() } // not a setting the app edits
+        #expect(throws: TaskChange.Invalid.self) { try TaskChange.configSet(key: "actor", value: "a\u{0007}b").serveCall() }
+        #expect(throws: TaskChange.Invalid.self) { try TaskChange.configSet(key: "actor", value: String(repeating: "x", count: 5000)).serveCall() }
+        #expect(TaskChange.configSet(key: "agent_command", value: "x").isDangerous && !TaskChange.configSet(key: "actor", value: "x").isDangerous)
+        #expect(TaskChange.setup(step: "actor").needsServe && !TaskChange.close(id: "a-1", reason: nil).needsServe)
+    }
+
     @Test func everyVerbBecomesAPlanCallWithOnlyItsOwnFields() throws {
         func call(_ c: TaskChange) throws -> (String, Params) { let r = try c.serveCall(); return (r.method, r.params) }
         #expect(try call(.close(id: "a-1", reason: "done")) == ("plan.task.close", ["id": "a-1", "reason": "done"]))
@@ -307,6 +362,50 @@ func resultData(_ line: Data) throws -> Data {
         await #expect(throws: AbacusError.self) { try await b.plan(.close(id: "a-1", reason: nil)) }
     }
 
+    @Test func aBusyServerIsAskedAgainAfterItsAdviceAndNeverWritesTwice() async throws {
+        let waits = Locked<[Duration]>([])
+        let r = try ReplayServe(["demo-reads", "plan-apply"])
+        let b = ServeBackend(r, sleep: { d in waits.mutate { $0.append(d) } })
+        let busy = #"{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"busy","data":{"code":"busy","message":"busy","retryable":true,"retry_after_ms":100}}}"#
+        let n = Locked(0)
+        r.stub("tasks.list") { _ in n.mutate { $0 += 1 }; return n.value <= 2 ? .success(Data(busy.utf8)) : .success(Data(#"{"jsonrpc":"2.0","id":1,"result":{"schema_version":1,"domain":"tasks","title":"t","state":"connected","matched":0,"preset":"open","ready":0,"rows":[],"sort":"p","total":0}}"#.utf8)) }
+        _ = try await b.taskList(.init())
+        #expect(waits.value == [.milliseconds(100), .milliseconds(200)])
+
+        r.stub("tasks.board") { _ in .success(Data(busy.utf8)) }              // never frees up
+        await #expect(throws: AbacusError.busy(retryAfterMs: 100)) { try await b.taskBoard(.init()) }
+        #expect(r.calls.filter { $0.method == "tasks.board" }.count == Backoff.maxRetries + 1)
+
+        let plan = try await b.plan(.setPriority(id: "ac-12", priority: 3))
+        let applies = Locked(0)
+        r.stub("apply") { _ in applies.mutate { $0 += 1 }; return .success(Data(busy.utf8)) }
+        guard case .notApplied(.busy) = await b.apply(plan) else { Issue.record("busy apply must be not-applied"); return }
+        #expect(applies.value == Backoff.maxRetries + 1)
+    }
+
+    @Test func aPlanThatExpiredIsReportedAsExpiredNotAsAFailure() async throws {
+        let (b, r) = try backend(["config-setup-expiry"])
+        r.stub("apply") { p in .success(Data(#"{"jsonrpc":"2.0","id":9,"error":{"code":-32000,"message":"expired","data":{"code":"expired","message":"expired","retryable":true,"outcome":"expired","expires_at":"2026-11-24T09:10:00Z"}}}"#.utf8)) }
+        let plan = try await b.plan(.setup(step: "actor"))
+        guard case .notApplied(.expired(let at)) = await b.apply(plan) else { Issue.record("expired"); return }
+        #expect(at == "2026-11-24T09:10:00Z")
+    }
+
+    @Test func aDemoPlanIsFlaggedAndItsApplyIsRefusedHonestly() async throws {
+        let (b, _) = try backend(["demo-plans"])
+        let plan = try await b.plan(.close(id: "ac-12", reason: nil))
+        #expect(plan.demo)
+        guard case .notApplied(.tool(.refused, let m, _)) = await b.apply(plan) else { Issue.record("refused"); return }
+        #expect(m.contains("demo data cannot be changed"))
+    }
+
+    @Test func aSetupOrConfigResultReadsAsItsOneLineMessage() async throws {
+        let (b, _) = try backend(["config-setup-expiry"])
+        let plan = try await b.plan(.configSet(key: "actor", value: "mei")) // replay answers by method: the recorded config plan
+        guard case .applied(let a) = await b.apply(plan) else { Issue.record("applied"); return }
+        #expect(a.headline == "search_history set" && a.kind == "config")
+    }
+
     @Test func discardAsksTheServerToForgetAHeldPlan() async throws {
         let (b, r) = try backend(["plan-apply"])
         let p = try await b.plan(.setPriority(id: "ac-12", priority: 3))
@@ -316,47 +415,50 @@ func resultData(_ line: Data) throws -> Data {
 }
 
 @Suite struct AdaptiveBackendTests {
-    @Test func serveIsChosenWhenTheContractSaysSo() async throws {
-        let fake = FakeRunner([try .golden("contract/version.golden.json")])
+    @Test func serveIsChosenFromTheHandshakeWithNoVersionProbe() async throws {
+        let fake = FakeRunner([])
         let replay = try ReplayServe(["demo-reads"])
         let a = AdaptiveBackend(spawn: AbacusClient(runner: fake)) { ServeBackend(replay) }
         #expect(await a.mode == .serve)
         _ = try await a.board()
         #expect(replay.calls.map(\.method) == ["board"])
-        #expect(await fake.requests.count == 1) // only the version probe was spawned
+        #expect(await fake.requests.isEmpty) // no `version --json` process: initialize carried the contract
     }
 
-    @Test func theSpawnRunnerIsTheFallbackWhenServeIsFalseOrAbsent() async throws {
-        let noServe = #"{"schema_version":1,"version":"0.4.0","modules":[],"contract":{"schema_version":1,"serve":false}}"#
-        let old = #"{"schema_version":1,"version":"0.3.0","modules":[]}"#
-        for version in [noServe, old] {
+    @Test func theSpawnRunnerIsTheFallbackWhenServeIsFalseOrTheHandshakeFails() async throws {
+        for variant in ["contract serve false", "no serve command"] {
             let board = try Fixtures.data("contract/board.golden.json")
-            let fake = FakeRunner([.result(.init(exitCode: 0, stdout: Data(version.utf8))), .result(.init(exitCode: 0, stdout: board))])
+            let fake = FakeRunner([.result(.init(exitCode: 0, stdout: board))])
             let replay = try ReplayServe(["demo-reads"])
+            if variant == "no serve command" { replay.setInfo(nil) } else {
+                var info = try #require(await replay.info)
+                info.initialize.contract?.serve = false
+                replay.setInfo(info)
+            }
             let a = AdaptiveBackend(spawn: AbacusClient(runner: fake)) { ServeBackend(replay) }
-            #expect(await a.mode == .spawn)
+            #expect(await a.mode == .spawn, "\(variant)")
             _ = try await a.board()
             #expect(replay.calls.isEmpty)
-            #expect(await fake.requests.map(\.arguments) == [["version", "--json"], ["board", "--json"]])
+            #expect(await fake.requests.map(\.arguments) == [["board", "--json"]], "\(variant)")
         }
     }
 
-    @Test func concurrentFirstCallsProbeOnceAndShareOneEngine() async throws {
-        let board = try Fixtures.data("contract/board.golden.json")
-        let fake = FakeRunner([try .golden("contract/version.golden.json")])
+    @Test func concurrentFirstCallsShakeHandsOnceAndShareOneEngine() async throws {
+        let fake = FakeRunner([])
         let replay = try ReplayServe(["demo-reads"])
         let made = Locked(0)
         let a = AdaptiveBackend(spawn: AbacusClient(runner: fake)) { made.mutate { $0 += 1 }; return ServeBackend(replay) }
-        _ = board
         async let x = a.board(), y = a.leases(), z = a.mode
         _ = try await (x, y, z)
-        let probes = await fake.requests.count
-        #expect(made.value == 1 && probes == 1)
+        let spawned = await fake.requests.count
+        #expect(made.value == 1 && spawned == 0)
     }
 
-    @Test func aFailingProbeFallsBackSoTheRealErrorSurfaces() async throws {
-        let fake = FakeRunner([.error(.binaryNotFound(searched: ["x"])), .error(.binaryNotFound(searched: ["x"]))])
-        let a = AdaptiveBackend(spawn: AbacusClient(runner: fake)) { ServeBackend(try! ReplayServe(["demo-reads"])) }
+    @Test func aFailingHandshakeFallsBackSoTheRealErrorSurfaces() async throws {
+        let fake = FakeRunner([.error(.binaryNotFound(searched: ["x"]))])
+        let a = AdaptiveBackend(spawn: AbacusClient(runner: fake)) {
+            let r = try! ReplayServe(["demo-reads"]); r.setInfo(nil); return ServeBackend(r)
+        }
         await #expect(throws: AbacusError.binaryNotFound(searched: ["x"])) { try await a.board() }
     }
 

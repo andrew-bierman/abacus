@@ -152,9 +152,8 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
 
     @Test func theSpawnFallbackPollsInsteadOfWaitingForNotifications() async throws {
         let board = String(decoding: try Data(contentsOf: Transcript.fixturesDir.appendingPathComponent("contract/board.golden.json")), as: UTF8.self)
-        let noServe = #"{"schema_version":1,"version":"0.4.0","modules":[]}"#
-        let runner = ScriptedRunner([.json(noServe, exit: 0)] + Array(repeating: .json(board, exit: 0), count: 20))
-        let api = AdaptiveBackend(spawn: AbacusClient(runner: runner), makeServe: { ServeBackend(try! ReplayServe(["demo-reads"])) })
+        let runner = ScriptedRunner(Array(repeating: .json(board, exit: 0), count: 20))
+        let api = AdaptiveBackend(spawn: AbacusClient(runner: runner), makeServe: { let r = try! ReplayServe(["demo-reads"]); r.setInfo(nil); return ServeBackend(r) })
         let m = AppModel(settings: .init(), api: api, pollInterval: .milliseconds(40))
         m.selection = .board
         m.start()

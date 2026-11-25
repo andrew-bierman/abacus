@@ -49,10 +49,13 @@ enum Real {
         let info = try await c.start()
         #expect(info.initialize.protocolVersion == 1 && info.initialize.schemaVersion == 1)
         for m in ["tasks.list", "tasks.board", "tasks.graph", "tasks.history", "search", "apply", "plan.task.create", "plan.task.dep-add",
-                  "plan.tasks.bulk", "plan.board.post", "plan.board.reply", "plan.cancel", "subscribe"] {
+                  "plan.tasks.bulk", "plan.board.post", "plan.board.reply", "plan.cancel", "subscribe", "plan.setup", "plan.config.set", "config.show"] {
             #expect(info.supports(m), "\(m)")
         }
-        #expect(info.limits.maxInFlight == 8 && info.limits.maxRequestBytes == 1 << 20)
+        #expect(info.limits.maxInFlight == 8 && info.limits.maxQueued == 32 && info.limits.maxRequestBytes == 1 << 20)
+        // the handshake alone is the feature detection
+        #expect(info.initialize.contract?.serve == true && info.initialize.contract?.errorCodes == 2 && info.initialize.contract?.planDigest == true)
+        #expect(info.initialize.capabilities.topics?.contains("agents") == true && info.initialize.capabilities.notifications?.contains("agents.changed") == true)
         await c.shutdown()
     }
 
@@ -93,14 +96,35 @@ enum Real {
         await c.shutdown()
     }
 
-    @Test func demoRefusesEveryPlanSoNoWriteIsPossible() async throws {
+    @Test func demoPlansAreShownFlaggedAndApplyIsRefusedWithNothingWritten() async throws {
         let home = try Real.isolatedHome(); defer { try? FileManager.default.removeItem(at: home) }
         let c = Real.client(home: home)
         let b = ServeBackend(c)
-        do { _ = try await b.plan(.close(id: "ac-12", reason: nil)); Issue.record("must be refused") } catch let e as AbacusError {
-            guard case .tool(.refused, let m, _) = e else { Issue.record("\(e)"); return }
-            #expect(m.contains("demo data cannot be changed"))
+        let plan = try await b.plan(.close(id: "ac-12", reason: nil))
+        #expect(plan.demo && !plan.lines.isEmpty && plan.expiresAt != nil && plan.digest.count == 64)
+        guard case .notApplied(.tool(.refused, let m, _)) = await b.apply(plan) else { Issue.record("apply must be refused in demo"); return }
+        #expect(m.contains("demo data cannot be changed"))
+        // every other demo plan kind is a plan too, with its own lines
+        #expect(try await b.plan(.setPriority(id: "ac-12", priority: 1)).demo)
+        let bulk = try await b.plan(.bulk(ids: ["ac-12", "ac-09"], op: .close, value: nil, clear: false))
+        #expect(bulk.items.count == 2 && bulk.demo)
+        #expect(try await b.plan(.boardPost(channel: "dev", text: "hi", again: false)).demo)
+        await b.discard(plan) // a held demo plan can be cancelled like any other
+        // config has no demo plan, and no setup step is offered on demo data: both are refused, with a plain message
+        for change in [TaskChange.configSet(key: "actor", value: "mei"), .setup(step: "actor")] {
+            do { _ = try await b.plan(change); Issue.record("\(change) must be refused in demo") } catch let e as AbacusError {
+                guard case .tool(.refused, _, _) = e else { Issue.record("\(e)"); continue }
+            }
         }
+        await c.shutdown()
+    }
+
+    @Test func agentsAreSubscribedAndNotificationsCarryTheirKind() async throws {
+        let home = try Real.isolatedHome(); defer { try? FileManager.default.removeItem(at: home) }
+        let c = Real.client(home: home)
+        _ = try await c.start()
+        let r = try await c.call(ServeSubscribed.self, "subscribe", ["topics": ["tasks", "agents"]])
+        #expect(r.active?.contains("agents") == true)
         await c.shutdown()
     }
 

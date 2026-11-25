@@ -23,6 +23,23 @@ public enum TaskChange: Sendable, Equatable {
     case bulk(ids: [String], op: BulkOp, value: String?, clear: Bool)
     case boardPost(channel: String, text: String, again: Bool)
     case boardReply(id: String, text: String, again: Bool)
+    /// One first-run step the engine offers (`setup.state`): `workspace`, `queues`, `actor` or `repair`.
+    case setup(step: String)
+    /// A core setting. The engine owns the file; the app only asks for a plan.
+    case configSet(key: String, value: String)
+
+    public static let setupSteps = ["workspace", "queues", "actor", "repair"]
+    /// The settings the app edits. `agent_command` runs a program: its sheet carries a danger notice.
+    public static let configKeys = ["actor", "board_url", "tracker_dir", "agent_command"]
+    public static let dangerousConfigKeys: Set<String> = ["agent_command"]
+    /// True for the changes that exist only on the serve connection.
+    public var needsServe: Bool {
+        switch self { case .setup, .configSet: true; default: false }
+    }
+    public var isDangerous: Bool {
+        if case .configSet(let k, _) = self { return Self.dangerousConfigKeys.contains(k) }
+        return false
+    }
 
     public static let editableStatuses = ["open", "in_progress", "blocked", "deferred"]
     public static let maxBulk = 25
@@ -37,7 +54,7 @@ public enum TaskChange: Sendable, Equatable {
         case .close(let id, _), .reopen(let id, _), .comment(let id, _), .setPriority(let id, _),
              .assign(let id, _), .label(let id, _, _), .update(let id, _, _, _, _),
              .dependency(let id, _, _, _), .boardReply(let id, _, _): id
-        case .create, .bulk, .boardPost: nil
+        case .create, .bulk, .boardPost, .setup, .configSet: nil
         }
     }
 
@@ -87,6 +104,10 @@ public enum TaskChange: Sendable, Equatable {
             }
         case .boardPost(let c, let t, _): guard Self.validWord(c) else { throw Invalid.text("channel") }; try Self.nonEmpty(t, "message")
         case .boardReply(_, let t, _): try Self.nonEmpty(t, "message")
+        case .setup(let step): guard Self.setupSteps.contains(step) else { throw Invalid.text("step") }
+        case .configSet(let key, let value):
+            guard Self.configKeys.contains(key) else { throw Invalid.text("setting") }
+            guard value.utf8.count <= 4096, Sanitize.text(value) == value else { throw Invalid.text("value") }
         }
     }
 
@@ -125,6 +146,8 @@ public enum TaskChange: Sendable, Equatable {
         case .boardReply(let id, let t, let again):
             p["id"] = .string(id); p["text"] = .string(t); if again { p["again"] = .bool(true) }
             return ("plan.board.reply", p)
+        case .setup(let step): p["step"] = .string(step); return ("plan.setup", p)
+        case .configSet(let key, let value): p["key"] = .string(key); p["value"] = .string(value); return ("plan.config.set", p)
         }
     }
 
@@ -161,6 +184,7 @@ public enum TaskChange: Sendable, Equatable {
             return a
         case .boardPost(let c, let t, let again): return ["board", "post", c, "--text=\(t)"] + (again ? ["--again"] : [])
         case .boardReply(let id, let t, let again): return ["board", "reply", id, "--text=\(t)"] + (again ? ["--again"] : [])
+        case .setup, .configSet: throw Invalid.nothingToChange // serve only: the spawn path never gets here (see AbacusClient.plan)
         }
     }
 }
@@ -182,15 +206,17 @@ public struct WritePlan: Sendable, Equatable, Identifiable {
     public let items: [BulkDryRunItem]
     public let skipped: [BulkSkipped]
     public let expiresAt: String?
+    /// The engine is serving invented data: apply will be refused.
+    public let demo: Bool
     /// Spawn only: the exact arguments of the apply (after `abacus`).
     public let applyArguments: [String]?
 
     public init(change: TaskChange, planID: String? = nil, generation: Int? = nil, digest: String, lines: [String],
                 context: [String] = [], warnings: [String] = [], argv: [String] = [], items: [BulkDryRunItem] = [],
-                skipped: [BulkSkipped] = [], expiresAt: String? = nil, applyArguments: [String]? = nil) {
+                skipped: [BulkSkipped] = [], expiresAt: String? = nil, demo: Bool = false, applyArguments: [String]? = nil) {
         self.change = change; self.planID = planID; self.generation = generation; self.digest = digest
         self.lines = lines; self.context = context; self.warnings = warnings; self.argv = argv; self.items = items
-        self.skipped = skipped; self.expiresAt = expiresAt; self.applyArguments = applyArguments
+        self.skipped = skipped; self.expiresAt = expiresAt; self.demo = demo; self.applyArguments = applyArguments
     }
 
     /// What core will run, one command per line (a batch lists each task's).
@@ -224,7 +250,10 @@ public struct AppliedSummary: Sendable, Equatable {
     public var title: String?
     public var messageID: String?
     public var bulk: BulkResult?
+    /// Setup and config: the engine's one-line result.
+    public var message: String?
     public var headline: String {
+        if let m = message { return Sanitize.line(m) }
         if let b = bulk { return "\(b.applied) applied, \(b.skipped) skipped, \(b.failed) failed" }
         return "Done"
     }
