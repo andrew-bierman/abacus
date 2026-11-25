@@ -61,20 +61,26 @@ searches `PATH`, and a wrong configured path is an error, not a fallback. The tr
 
 ## How the engine is reached
 
-- `AdaptiveBackend` runs `abacus version --json` once. `contract.serve == true` selects `ServeBackend` over one
-  `ServeClient`; anything else (including a failed probe) selects the spawn `AbacusClient`. The status bar says
-  which: "Live" or "Refreshes every 30 seconds".
+- `AdaptiveBackend` shakes hands once: `initialize` carries the engine's whole `contract` (the `version --json`
+  section), so there is no second process. A completed handshake whose `contract.serve` is not false selects
+  `ServeBackend`; an engine with no `serve` command (the handshake fails) or `serve: false` selects the spawn
+  `AbacusClient`. The status bar says which: "Live" or "Refreshes every 30 seconds".
 - `ServeClient` (an actor): newline-delimited JSON-RPC 2.0 on the child's stdin/stdout. `initialize` is the gate:
   `protocol_version` must be 1 and `schema_version` not above what the app knows (else "update the app", the
   child is stopped, nothing else is sent). Methods missing from `capabilities.methods` are unavailable without
   being sent. Request ids are integers; every request carries `deadline_ms`; the client gives the server three
   more seconds, then sends `$/cancelRequest` and fails the read with a timeout. Cancelling the calling task
   cancels the request. A write (apply) is never cancelled by its caller; if the engine does not answer it is
-  `unknown outcome`. At most `max_in_flight` (8) requests are outstanding: the rest wait in the client, because
-  the server refuses (never queues) the ninth. Responses match by id in any order.
-- Notifications (`tasks.changed`, `workspace.changed`, `engine.degraded`) arrive on an `AsyncStream` (newest 64
-  kept). `AppModel` coalesces a burst into one refetch of the visible screen and ignores screens that show
-  nothing from that topic. A notification never says what changed: it always refetches.
+  `unknown outcome`. At most `max_in_flight` (8) requests are outstanding: the rest wait in the client (the server
+  also queues up to `max_queued`, 32, first in first out). A `busy` answer (nothing ran) is asked again after
+  `retry_after_ms`, doubling, at most four times, for reads and for `apply`. Responses match by id in any order.
+- Notifications (`tasks.changed`, `workspace.changed`, `agents.changed`, `engine.degraded`; topics `tasks`,
+  `workspace`, `agents`, asked for only when the engine lists them) arrive on an `AsyncStream` (newest 64 kept)
+  with `kind`, `fingerprint` and `changed_ids`. `AppModel` coalesces a burst (ids add up, a `full` notice absorbs
+  them) and ignores screens that show nothing from that topic. On `kind: ids` a list, board, graph or insight
+  screen is still read whole (core owns sorting, filtering and membership), but the open task's detail and a
+  task's history are read again only when that task is among the ids; a task that is gone leaves the selection
+  and the marks. On `full` everything visible is refetched.
 - Backpressure: a bounded line queue (256) between the stdout reader and the actor; past it the reader stops
   reading and the child's pipe fills. A line over 20 MiB is dropped as it is read and the connection is replaced
   (a response may have been lost). Requests are queued on a serial writer so no caller blocks on a stuck pipe.
@@ -95,10 +101,17 @@ Every write is plan, confirm, apply, in core's words:
 2. A native sheet shows all of it, the exact commands the engine will run (one per task for a batch) and the
    exact request the app will send. Apply stays disabled until the end of the plan has scrolled into view.
 3. Apply sends `apply {plan_id, expected_digest}` once. A plan object is single use in the client as well.
+4. The sheet counts down to `expires_at`; at zero (or on an `expired` answer, or when the engine stayed `busy`)
+   nothing was written and a "Re-plan" button prepares the same change again, from the top of the gate.
+
+Demo data works the same way end to end: the engine returns demo-flagged plans, the sheet shows a "Demo data"
+banner, and Apply ends in the honest refused state ("demo data cannot be changed", nothing written).
 
 Verbs: create, edit (title, description), status, priority, assign, label add/remove, dependency add/remove,
 comment, close, reopen, bulk of marked rows (at most 25; close, status, priority, label, assign), board post and
-reply. Kanban drops are plans too (to Closed is a close, from Closed to Open is a reopen, others are refused in
+reply, plus the engine's first-run `setup` steps and four settings (name, board address, tracker folder, agent
+command; Settings in the sidebar), each through the same sheet. The agent command carries an explicit danger
+notice, in the editor and in the review, because it is a program the engine runs. Kanban drops are plans too (to Closed is a close, from Closed to Open is a reopen, others are refused in
 words). Outcomes are never merged: applied, partly applied (per-task list), changed but not as asked, nothing
 changed (with core's reason, `changed` says "review it again"), and result unknown (refresh only, no retry).
 The app never builds a `bd` argv. Closing a review sheet tells the engine to forget the held plan.
@@ -110,16 +123,27 @@ Work: Tasks (list or tree, filter, presets, sort, multi-select, marks, inspector
 chain, cycles and bottlenecks, with a VoiceOver list), History, Insights (counts, picks, blockers, charts), Search
 (toolbar field, `in:tasks in:board ...` filters). Fleet: Board (post, reply), Agents (rate-limit gauges per
 harness, context bar, tokens-per-turn sparkline in Swift Charts, git counts, processes), Leases, Queues.
-System: Doctor with first-run setup state (unfinished steps show their command; applying setup stays a command).
+System: Doctor and Settings (first-run steps with a "Set up..." button where the engine offers one, and the
+engine's own settings; the app-only tracker folder is gone, the engine's `tracker_dir` replaces it).
 Non-connected domains show their reason and how to connect, not an error. A purple "Demo data" label shows on
-demo data, where writes are not offered. Menus and shortcuts: Command-1 to Command-0 for sections, Command-N new
+demo data, where changes can be reviewed but not applied. Menus and shortcuts (one table, `Shortcuts`, tested against the system's): Command-1 to Command-0 for sections,
+Shift-Command-0 for Settings, Command-N new
 task, Option-Command-N new post, Shift-Command-F search, Command-R refresh, Command-Y history, Shift-Command-M mark,
-Shift-Command-B change marked, Option-Command-T list or tree, Option-Command-I inspector. The sidebar section,
+Shift-Command-B change marked, Option-Command-L list or tree, Option-Command-I inspector. The sidebar section,
 filters, selection and tree/list choice are restored per window (`SceneStorage`; no task text, no marks).
 
 Text from the tool is untrusted: it passes through `Sanitize` (control, bidi, zero-width and other format
 characters removed) and is shown with `Text(verbatim:)`: no markdown, links or web view. Spoken labels
 (`A11y`) are built from the same sanitized text.
+
+## Localization and previews
+
+Every literal key of a view is in `Resources/Localizable.xcstrings`, compiled into the app target (SwiftUI looks
+keys up in the app's own bundle). `LocalizationTests` read the view sources and fail if a key is missing or stale,
+if a widget is built from a raw `String`, or if `Text(verbatim:)` holds words. After an intended change:
+`UPDATE_STRINGS=1 swift test --filter LocalizationTests`. Every screen, the confirm sheet, an expired plan and the
+app Settings have a light and a dark `#Preview` (`Previews.swift`, debug only, over the recorded demo transcript);
+`PreviewTests` fail if a screen has none.
 
 ## Drift protection
 
@@ -139,9 +163,18 @@ and fail when a serve result type has no recorded exchange. A golden with no mod
   handshake, cancel, restart, backpressure and shutdown against the real binary.
 - The spawn fallback's argument forms for create, dependency, bulk and board were written from `--help` and
   the dry-run goldens, not run against a real tracker.
-- No notification for what changed, so every `tasks.changed` is a full refetch of the visible screen.
-- Setup cannot be applied (the server does not offer it) and `config set` is not offered: tracker folder and
-  engine path are app settings. No filtering of Kanban cards by drag within a column (order is core's).
+- Notifications: `changed_ids` narrows only the per-task reads. Lists, boards and graphs are read whole because
+  the app must not re-implement core's filter and sort; core has no "changes since fingerprint" read.
+- Demo has no setup or settings plan (every step is "not offered", `plan.config.set` is refused), so those two
+  sheets are covered by transcripts and tests, not by a live end-to-end run. Only `actor`, `board_url`,
+  `tracker_dir` and `agent_command` are editable; `lambe_config` and `search_history` are not offered. A
+  `board_url` is checked only for an http(s) scheme.
+- Localization: catalog keys come from a source scanner with `%@` for every placeholder; Xcode's own extraction
+  should replace them with exact `%lld`/`%@` before anyone translates. Strings that are plain Swift values (spoken
+  `A11y` labels, enum labels such as agent and lease states, `AbacusError.userMessage`, the flow's result
+  messages) are not in the catalog yet. Only English exists.
+- The countdown uses this Mac's clock against the engine's `expires_at`; a badly skewed clock would show a wrong
+  countdown (the engine stays the authority on `expired`).
 - Engine embedding is a copy step only: the helper is not signed or notarized, no Developer ID signing, no
   hardened-runtime exercise with an extracted tool, no universal build, no updater, no sandbox decision.
 - No unread/attention badges beyond the mark count. Graph layout is core's layers, not an optimized drawing:
