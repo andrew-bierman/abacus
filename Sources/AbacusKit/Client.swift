@@ -105,6 +105,7 @@ public protocol AbacusAPI: Sendable {
     func taskHistory(id: String, limit: Int?) async throws -> HistoryReport
     func search(_ input: SearchInput, limit: Int?) async throws -> SearchReport
     func setupState() async throws -> SetupReport
+    func configShow() async throws -> ConfigShow
 
     func plan(_ change: TaskChange) async throws -> WritePlan
     func apply(_ plan: WritePlan) async -> WriteOutcome
@@ -143,6 +144,7 @@ public actor AbacusClient: AbacusAPI {
     public func agents() async throws -> AgentsReport { try await read(["agents"]) }
     public func tasksSummary() async throws -> TasksReport { try await read(["tasks"]) }
     public func setupState() async throws -> SetupReport { try await read(["setup"]) }
+    public func configShow() async throws -> ConfigShow { try await read(["config", "show"]) }
     public func taskList(_ q: TaskQuery) async throws -> TaskListReport { try await read(q.arguments) }
     public func taskTree(_ q: TaskQuery) async throws -> TaskTreeReport {
         var a = q.arguments; a.insert("--tree", at: 2); return try await read(a)
