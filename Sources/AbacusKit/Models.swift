@@ -60,6 +60,7 @@ public struct TaskListReport: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var schemaVersion: Int
     public var depsUnknown: Bool?
     public var descending: Bool?
@@ -97,6 +98,7 @@ public struct TaskDetailReport: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var schemaVersion: Int
     public var row: TaskRow
     public var description: String?
@@ -161,6 +163,7 @@ public struct TaskInsights: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var blockers: [Pick]?
     public var bottlenecks: [Metric]?
     public var criticalPath: [Metric]?
@@ -186,6 +189,7 @@ public struct TasksReport: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var schemaVersion: Int?
     public var counts: TasksCounts
     public var insights: TaskInsights?
@@ -236,6 +240,7 @@ public struct BoardReport: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var schemaVersion: Int?
     public var channels: [BoardChannel]?
     public var tasks: [BoardTask]?
@@ -262,6 +267,7 @@ public struct LeasesReport: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var schemaVersion: Int?
     public var leases: [Lease]
 }
@@ -306,6 +312,7 @@ public struct QueuesReport: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var schemaVersion: Int?
     public var attention: [QueueAttention]?
     public var history: [QueueHistory]?
@@ -340,6 +347,11 @@ public struct AgentTerm: Codable, Sendable, Equatable {
     public var command: String?
 }
 
+public struct AgentGit: Codable, Sendable, Equatable {
+    public var added: Int
+    public var modified: Int
+}
+
 public struct Agent: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var harness: String
@@ -357,6 +369,10 @@ public struct Agent: Codable, Sendable, Equatable, Identifiable {
     public var lastActivity: String?
     public var tokens: Int?
     public var contextPct: Double?
+    public var contextTokens: Int?
+    public var contextWindow: Int?
+    public var turnTokens: [Int]?
+    public var git: AgentGit?
     public var costUsd: Double?
     public var term: AgentTerm?
     public var ports: [AgentPort]?
@@ -371,6 +387,9 @@ public struct RateLimit: Codable, Sendable, Equatable {
     public var sevenDayPct: Double?
     public var sevenDayResetsAt: String?
     public var updatedAt: String?
+    public var longWindowMinutes: Int?
+    public var shortWindowMinutes: Int?
+    public var stale: Bool?
 }
 
 public struct AgentsReport: Codable, Sendable, Equatable {
@@ -382,6 +401,7 @@ public struct AgentsReport: Codable, Sendable, Equatable {
     public var reason: String?
     public var howToConnect: String?
     public var setup: SetupGuide?
+    public var demo: Bool?
     public var schemaVersion: Int?
     public var agents: [Agent]
     public var notes: [String]?
@@ -522,6 +542,8 @@ public struct Ambiguity: Codable, Sendable, Equatable {
 }
 
 public struct WorkspaceReport: Codable, Sendable, Equatable {
+    public var schemaVersion: Int?
+    public var demo: Bool?
     public var ambiguous: [Ambiguity]?
     public var howToConnect: String?
     public var placements: [Placement]?
@@ -548,10 +570,22 @@ public struct Report: Codable, Sendable, Equatable {
     public var bundled: Bundled?
     public var overview: Overview?
     public var domains: StatusDomains?
+    public var contract: ContractInfo?
+    public var demo: Bool?
+}
+
+/// `version --json` `contract`: what the engine promises. `serve` false (or absent) means: spawn per call.
+public struct ContractInfo: Codable, Sendable, Equatable {
+    public var schemaVersion: Int
+    public var errorCodes: Int?
+    public var planDigest: Bool?
+    public var serve: Bool?
+    public var capabilities: [String]?
 }
 
 public struct ConfigShow: Codable, Sendable, Equatable {
     public var schemaVersion: Int
+    public var demo: Bool?
     public var path: String
     public var actor: String?
     public var agentCommand: [String]?
@@ -619,6 +653,7 @@ public struct BulkItemResult: Codable, Sendable, Equatable, Identifiable {
 
 public struct BulkResult: Codable, Sendable, Equatable {
     public var schemaVersion: Int
+    public var error: ErrorBody?
     public var applied: Int
     public var batchId: String
     public var failed: Int
@@ -648,6 +683,7 @@ public struct SetupStepResult: Codable, Sendable, Equatable {
 
 public struct SetupReport: Codable, Sendable, Equatable {
     public var schemaVersion: Int
+    public var demo: Bool?
     public var planDigest: String
     public var steps: [SetupStep]?
     public var results: [SetupStepResult]?

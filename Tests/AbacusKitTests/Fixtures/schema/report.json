@@ -14,11 +14,20 @@
         "context_pct": {
           "type": "number"
         },
+        "context_tokens": {
+          "type": "integer"
+        },
+        "context_window": {
+          "type": "integer"
+        },
         "cost_usd": {
           "type": "number"
         },
         "cwd": {
           "type": "string"
+        },
+        "git": {
+          "$ref": "#/$defs/AgentGit"
         },
         "harness": {
           "type": "string"
@@ -74,6 +83,12 @@
         "tokens": {
           "type": "integer"
         },
+        "turn_tokens": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
         "worktree": {
           "type": "string"
         }
@@ -104,6 +119,21 @@
       "required": [
         "command",
         "pid"
+      ],
+      "type": "object"
+    },
+    "AgentGit": {
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "modified": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "modified"
       ],
       "type": "object"
     },
@@ -430,6 +460,39 @@
         "detail",
         "name",
         "status"
+      ],
+      "type": "object"
+    },
+    "Contract": {
+      "properties": {
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "error_codes": {
+          "type": "integer"
+        },
+        "plan_digest": {
+          "type": "boolean"
+        },
+        "schema_version": {
+          "type": "integer"
+        },
+        "serve": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "capabilities",
+        "error_codes",
+        "plan_digest",
+        "schema_version",
+        "serve"
       ],
       "type": "object"
     },
@@ -1033,11 +1096,20 @@
         "harness": {
           "type": "string"
         },
+        "long_window_minutes": {
+          "type": "integer"
+        },
         "seven_day_pct": {
           "type": "number"
         },
         "seven_day_resets_at": {
           "type": "string"
+        },
+        "short_window_minutes": {
+          "type": "integer"
+        },
+        "stale": {
+          "type": "boolean"
         },
         "updated_at": {
           "type": "string"
@@ -1414,6 +1486,13 @@
   "properties": {
     "bundled": {
       "$ref": "#/$defs/BundledSummary"
+    },
+    "contract": {
+      "$ref": "#/$defs/Contract"
+    },
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
     },
     "domains": {
       "$ref": "#/$defs/DomainsReport"
