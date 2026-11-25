@@ -544,9 +544,9 @@ enum AppError {
         m.selection = .settings
         await m.refresh(.settings)
         #expect(m.config.value != nil && m.setup.value?.steps?.isEmpty == false)
-        await m.write.start(.configSet(key: "actor", value: "mei"))
+        await m.write.start(.configSet(key: "actor", value: "zed")) // (the recorded demo refusal is for "mei": replay prefers an exact match)
         guard case .review(let p) = m.write.phase else { Issue.record("\(m.write.phase)"); return }
-        #expect(r.calls.contains { $0.method == "plan.config.set" && $0.params == ["key": "actor", "value": "mei"] })
+        #expect(r.calls.contains { $0.method == "plan.config.set" && $0.params == ["key": "actor", "value": "zed"] })
         #expect(p.lines == ["set search_history to off"] && !m.write.canConfirm)
         m.write.markReviewed()
         await m.write.confirm()
