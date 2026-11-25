@@ -109,8 +109,7 @@ struct TasksToolbar: ToolbarContent {
         }
         ToolbarItem {
             Button { model.write.begin(.create) } label: { Label("New Task", systemImage: "plus") }
-                .disabled(!model.canWrite)
-                .help(model.canWrite ? "Create a task. You review the exact change first." : "Demo data cannot be changed.")
+                .help("Create a task. You review the exact change first.")
         }
         ToolbarItem { MarksMenu(model: model) }
     }
@@ -122,7 +121,7 @@ struct MarksMenu: View {
     var body: some View {
         Menu {
             Button("Mark Selected") { model.toggleMarks(model.selectedTaskIDs.sorted()) }.disabled(model.selectedTaskIDs.isEmpty)
-            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty || !model.canWrite)
+            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty)
             Button("Clear Marks") { model.clearMarks() }.disabled(model.marks.isEmpty)
         } label: {
             Label(model.marks.isEmpty ? "Marks" : "\(model.marks.count) Marked", systemImage: "checkmark.circle")
@@ -140,7 +139,7 @@ struct TaskContextMenu: View {
         if ids.count == 1, let id = ids.first {
             Divider()
             ForEach(ChangeKind.forTask) { k in
-                Button(k.title + "...") { model.write.begin(k, taskID: id) }.disabled(!model.canWrite)
+                Button(k.title + "...") { model.write.begin(k, taskID: id) }
             }
             Divider()
             Button("Show History") { model.showHistory(of: id) }
@@ -204,8 +203,8 @@ struct TaskInspector: View {
                     Divider()
                     Button("Show History") { if let id = model.selectedTaskID { model.showHistory(of: id) } }
                 } label: { Label("Change", systemImage: "square.and.pencil") }
-                    .disabled(model.selectedTaskID == nil || !model.canWrite)
-                    .help(model.canWrite ? "Change this task. You review the exact change first." : "Demo data cannot be changed.")
+                    .disabled(model.selectedTaskID == nil)
+                    .help("Change this task. You review the exact change first.")
             }
         }
     }
