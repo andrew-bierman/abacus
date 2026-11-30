@@ -109,7 +109,17 @@ const (
 	HarnessOpenCode = "opencode"
 	HarnessAider    = "aider"
 	HarnessPi       = "pi"
+	HarnessCopilot  = "copilot-cli"
+	HarnessQwen     = "qwen-code"
+	HarnessGrok     = "grok"
+	HarnessHermes   = "hermes"
 )
+
+// Harnesses is every harness id the Agents feeds can name, in display order. harness stays an open string
+// in the schema (a new harness is additive, so a schema enum would break a client that generates one); this
+// list is what the drift tests pin against the titles, the process rules and docs/agents.md.
+var Harnesses = []string{HarnessClaude, HarnessCodex, HarnessGemini, HarnessOpenCode, HarnessPi, HarnessAider,
+	HarnessCopilot, HarnessQwen, HarnessGrok, HarnessHermes}
 
 // HarnessTitle is the display name of a harness id (an unknown id is shown as it is).
 func HarnessTitle(id string) string {
@@ -126,6 +136,14 @@ func HarnessTitle(id string) string {
 		return "Aider"
 	case HarnessPi:
 		return "pi"
+	case HarnessCopilot:
+		return "Copilot CLI"
+	case HarnessQwen:
+		return "Qwen Code"
+	case HarnessGrok:
+		return "Grok"
+	case HarnessHermes:
+		return "Hermes"
 	}
 	return id
 }
