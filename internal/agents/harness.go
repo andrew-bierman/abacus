@@ -38,6 +38,10 @@ var harnessRules = []harnessRule{
 	{core.HarnessOpenCode, []string{"opencode"}, []string{"opencode-ai"}},
 	{core.HarnessPi, []string{"pi"}, []string{"@mariozechner/pi-coding-agent"}},
 	{core.HarnessAider, []string{"aider"}, []string{"aider/main", "aider-chat"}},
+	{core.HarnessCopilot, []string{"copilot"}, []string{"@github/copilot"}},
+	{core.HarnessQwen, []string{"qwen"}, []string{"@qwen-code/qwen-code"}},
+	{core.HarnessGrok, []string{"grok"}, nil},
+	{core.HarnessHermes, []string{"hermes"}, nil},
 }
 
 // harnessRunner is a runtime a harness may run under.
@@ -74,9 +78,16 @@ func harnessOf(p Proc) string {
 	return id
 }
 
-// weakName is a harness whose executable name alone ("pi", "aider") is too common to call a process an
-// agent: such a match must be corroborated (see Local.corroborated) or it is dropped.
-func weakName(id string) bool { return id == core.HarnessPi || id == core.HarnessAider }
+// weakName is a harness whose executable name alone ("pi", "aider", "copilot", "hermes") is too common to
+// call a process an agent: such a match must be corroborated (see Local.corroborated) or it is dropped.
+// Gemini CLI's "gemini" stays a strong name.
+func weakName(id string) bool {
+	switch id {
+	case core.HarnessPi, core.HarnessAider, core.HarnessCopilot, core.HarnessQwen, core.HarnessGrok, core.HarnessHermes:
+		return true
+	}
+	return false
+}
 
 // harnessMatch is harnessOf plus whether the match rests on the bare executable name of a weakName
 // harness (a package path or a known runtime argument is a strong match).

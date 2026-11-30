@@ -8,8 +8,8 @@ abacus agents --harness codex
 abacus agents --json
 ```
 
-Native discovery reads local session data for Claude Code, Codex, OpenCode, and pi. Gemini CLI and
-Aider can appear through process discovery. The optional bundled abtop monitor adds live detail,
+Native discovery reads local session data for Claude Code, Codex, OpenCode, and pi (see "Harness support"
+for the others). Gemini CLI, Copilot CLI, Qwen Code, Grok, Hermes and Aider can appear through process discovery. The optional bundled abtop monitor adds live detail,
 including child processes, listener ports, subagents, and orphan-port alerts. Both sources are
 read-only.
 
@@ -32,7 +32,7 @@ The report also carries an optional `host` object (see [The monitor](#the-monito
 
 | Field | Meaning |
 | --- | --- |
-| `id`, `harness`, `pid`, `session_id` | `claude-code`, `codex`, `opencode`, `gemini-cli`, `aider`, `pi`; the id is harness plus pid, else harness plus session |
+| `id`, `harness`, `pid`, `session_id` | `claude-code`, `codex`, `opencode`, `gemini-cli`, `aider`, `pi`, `copilot-cli`, `qwen-code`, `grok`, `hermes`; the id is harness plus pid, else harness plus session |
 | `repo`, `branch`, `worktree`, `cwd` | from the directory's own git files (`.git`, `HEAD`, `commondir`); `worktree` is set only for a linked worktree |
 | `state` | `running`, `idle`, `waiting` (wants a person), `error`, `stopped`, `unknown`: a closed set, anything else becomes `unknown` |
 | `source`, `sources` | how `state` was learned and every source that saw the agent (below) |
@@ -44,6 +44,24 @@ The report also carries an optional `host` object (see [The monitor](#the-monito
 | `git` | `added` (new or untracked files) and `modified` (every other change, deletions and renames included) uncommitted in the agent's repository; absent when git could not be read, `{0,0}` when the tree is clean |
 | `term` | where its terminal is: `kind`, `ref` and a `command` a person can copy; abacus never runs it |
 | `ports`, `children`, `subagents` | live detail from the monitor |
+
+### Harness support
+
+What each harness gives beyond its process. A dash means unknown (absent in the report), never zero.
+`abacus agents` and `--json` use the id in the first column.
+
+| Harness id | Discovery | Tokens | Context | Task | Status |
+| --- | --- | --- | --- | --- | --- |
+| `claude-code` | process + session files | yes | window unknown | yes | inferred |
+| `codex` | process + session files | yes | with window | yes | inferred |
+| `opencode` | process + database | yes | - | title | inferred |
+| `pi` | process (corroborated) + session files | yes | window unknown | yes | inferred |
+| `gemini-cli` | process only | - | - | - | process only |
+| `aider` | process (corroborated) | - | - | - | process only |
+| `copilot-cli` | process (corroborated) | - | - | - | process only |
+| `qwen-code` | process (corroborated) | - | - | - | process only |
+| `grok` | process (corroborated) | - | - | - | process only |
+| `hermes` | process (corroborated) | - | - | - | process only |
 
 ### Evidence: a guess is never shown as certain
 
@@ -83,10 +101,13 @@ process list itself could not be read it is not called stopped.
 
 ## Sources
 
-A process named only `pi` or `aider` (names common enough to be something else) is listed only when
-something corroborates it: pi's session folder for its directory exists, or aider's history files are in
-its directory. A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-chat`) is enough
-by itself.
+A process named only `pi`, `aider`, `copilot`, `qwen`, `grok` or `hermes` (names common enough to be something
+else) is listed only when something corroborates it: pi's session folder for its directory exists, aider's
+history files are in its directory, Qwen Code's project folder for its directory exists, Copilot CLI's
+`~/.copilot/session-state`, Grok's `~/.grok` folder or Hermes's `~/.hermes/state.db` exists (these three are
+machine-level evidence: they show the tool is installed for this user, not which directory the process works
+in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-chat`, `@github/copilot`,
+`@qwen-code/qwen-code`) is enough by itself. `gemini` is distinctive enough to stand alone.
 
 **Native** (always there, in this process, no helper and no daemon):
 
