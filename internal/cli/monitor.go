@@ -4,7 +4,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -12,7 +14,7 @@ import (
 
 const monitorUsage = "usage: abacus monitor [--once] [--interval D] [--theme auto|basic|mono] [--demo] [--all]\n\n" +
 	"Full-screen monitor of every running coding agent: host CPU, memory and load, rate-limit gauges, a row per agent and the selected agent's detail.\n" +
-	"It reads the same report as `abacus agents` and never starts, drives or stops an agent. keys: j/k move, g/G ends, r reload, t theme, q quit.\n" +
+	"It reads the same report as `abacus agents` and never starts, drives or stops an agent. keys: j/k move, g/G ends, r refresh, t theme, q quit.\n" +
 	"--once prints one plain-text frame and exits (COLUMNS sets the width, default 100)."
 
 // runMonitor handles `monitor`: a read, so it is allowed in demo mode, where it shows the demo agents.
@@ -37,6 +39,10 @@ func runMonitor(rest []string, d Deps) int {
 	}
 	if interval < 250*time.Millisecond {
 		fmt.Fprintln(d.Err, "monitor: --interval must be at least 250ms")
+		return core.ExitUsage
+	}
+	if !slices.Contains(core.MonitorThemes, theme) {
+		fmt.Fprintf(d.Err, "monitor: unknown theme %q (%s)\n", theme, strings.Join(core.MonitorThemes, ", "))
 		return core.ExitUsage
 	}
 	if code, ok := o.resolve(d); !ok {

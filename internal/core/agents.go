@@ -330,6 +330,12 @@ type HostVitals struct {
 	Load       []float64 `json:"load,omitempty"`        // the 1, 5 and 15 minute averages together, or absent
 }
 
+// maxTokenRate bounds the tokens-per-second figure (a billion): more, or infinity, is a feed's bug.
+const maxTokenRate = 1e9
+
+// MonitorThemes are the names `abacus monitor --theme` accepts and `t` cycles.
+var MonitorThemes = []string{"auto", "basic", "mono"}
+
 // maxMemBytes bounds a memory figure (a petabyte): more is a feed's bug, not a machine.
 const maxMemBytes = 1 << 50
 
@@ -523,7 +529,7 @@ func CleanExtra(x AgentsExtra) AgentsExtra {
 	}
 	out.Host = CleanHost(x.Host)
 	out.TokenRate = x.TokenRate
-	if t := x.TokenRate; t != nil && (*t < 0 || *t != *t) {
+	if t := x.TokenRate; t != nil && (*t < 0 || *t != *t || *t > maxTokenRate) {
 		out.TokenRate = nil
 	}
 	return out

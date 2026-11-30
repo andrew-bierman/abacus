@@ -421,6 +421,19 @@ func TestCleanHostKeepsOnlyBelievableReadings(t *testing.T) {
 	}
 }
 
+func TestCleanExtraBoundsTheTokenRate(t *testing.T) {
+	for _, c := range []struct {
+		v    float64
+		keep bool
+	}{{310, true}, {0, true}, {1e9, true}, {-1, false}, {math.NaN(), false}, {math.Inf(1), false}, {math.Inf(-1), false}, {1e12, false}} {
+		v := c.v
+		got := core.CleanExtra(core.AgentsExtra{TokenRate: &v}).TokenRate
+		if (got != nil) != c.keep {
+			t.Errorf("token rate %v kept=%v, want %v", c.v, got != nil, c.keep)
+		}
+	}
+}
+
 // The host reading crosses the same door as everything else: ReadAgents cleans a feed's sample.
 func TestReadAgentsCleansTheHostSample(t *testing.T) {
 	cpu := 900.0

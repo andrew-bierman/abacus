@@ -23,7 +23,7 @@ import (
 
 // MonitorThemes are the names `t` cycles and --theme accepts. "auto" follows the terminal, "basic"
 // is the 16-color palette, "mono" draws no color. NO_COLOR (or a dumb terminal) makes every one mono.
-var MonitorThemes = []string{"auto", "basic", "mono"}
+var MonitorThemes = core.MonitorThemes
 
 const (
 	monitorHistory = 60 // CPU samples kept for the sparkline: two minutes at the default interval
