@@ -85,6 +85,14 @@ sort: attention  ~ guessed from files                   active filters and sort
 - Unknown values are `?` or `-`, never zero. A source that could not be read is a one-line note
   under the filters; the other sources still show.
 
+### Monitor
+
+`abacus monitor` is a separate full-screen command, not a tab: host strip, rate limits, an agents table and the selected
+agent's detail (beside the table from 100 columns, under it from 14 spare rows, otherwise the table alone). Below 40x12
+it says the terminal is too small. `j`/`k` move, `g`/`G` jump, `r` reloads, `t` cycles the theme (`auto`, `basic`,
+`mono`; `NO_COLOR` makes all of them plain), `q` quits. A refresh that fails keeps the last good frame and says why in
+the header. See `docs/agents.md`.
+
 ## Tasks
 
 Every task in the tracker, read as one snapshot (`bd --readonly export`, a fixed read that never
