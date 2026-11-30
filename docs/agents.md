@@ -59,7 +59,7 @@ What each harness gives beyond its process. A dash means unknown (absent in the 
 | `gemini-cli` | process + session files | - | window unknown | yes | inferred |
 | `aider` | process (corroborated) | - | - | - | process only |
 | `copilot-cli` | process (corroborated) + session files | - | - | yes | inferred |
-| `qwen-code` | process (corroborated) | - | - | - | process only |
+| `qwen-code` | process (corroborated) + session files | - | with window | yes | inferred |
 | `grok` | process (corroborated) | - | - | - | process only |
 | `hermes` | process (corroborated) | - | - | - | process only |
 
@@ -178,6 +178,13 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
   `permission.requested`, `assistant.turn_end` and `session.error`. The directory comes from `session.start` /
   `session.context_changed` (`workspace.yaml`, whose format is not published, is not read; a flat pre-1.0.11
   `<id>.jsonl` is not read). The 200 newest session folders are looked into and the 24 newest logs read.
+
+- *Qwen Code*: `~/.qwen/projects/<directory>/chats/<session id>.jsonl`, `<directory>` being the process's
+  directory with every character that is not a letter or digit turned into `-`. Layout and record shapes verified
+  against Qwen Code's own source (`storage.ts`, `paths.ts`, `chatRecordingService.ts`). Records of type `system`,
+  records with a subtype and side-chain (subagent) records are bookkeeping and are skipped; the `.runtime.json`
+  sidecar is not read. Context is the last response's prompt size, with the model's window when the record names
+  it; there is no session total.
 
 **Live monitor** (built in, optional): a pinned release of `abtop` (MIT) is carried inside abacus
 like the other built-in tools (pinned version and sha256 per platform in `bundled-tools.json`, its

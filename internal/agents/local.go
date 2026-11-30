@@ -203,6 +203,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		core.HarnessPi:       l.piSessionsFor(ctx, sc, aps, bud),
 		core.HarnessGemini:   l.geminiSessionsFor(ctx, sc, aps, bud),
 		core.HarnessCopilot:  l.copilotSessionsFor(ctx, sc, bud),
+		core.HarnessQwen:     l.qwenSessionsFor(ctx, sc, aps, bud),
 		core.HarnessOpenCode: l.openCodeSessionsFor(ctx, sc, now),
 	}
 	var extra core.AgentsExtra
@@ -236,7 +237,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		out = append(out, a)
 	}
 	// sessions that ended a moment ago, or whose process could not be matched
-	for _, h := range []string{core.HarnessClaude, core.HarnessCodex, core.HarnessPi, core.HarnessOpenCode, core.HarnessGemini, core.HarnessCopilot} {
+	for _, h := range []string{core.HarnessClaude, core.HarnessCodex, core.HarnessPi, core.HarnessOpenCode, core.HarnessGemini, core.HarnessCopilot, core.HarnessQwen} {
 		for _, ss := range pools[h] {
 			for _, s := range ss {
 				if used[s.ID] || now.Sub(s.ModTime) > l.o.RecentWindow {
