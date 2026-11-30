@@ -44,7 +44,7 @@ type Options struct {
 	OpenCodeDB string
 	OpenCode   openCodeReader
 	Dirty      func(ctx context.Context, dir string) (core.AgentGit, bool)
-	// Host samples the machine's own CPU, memory and load; nil means the real machine.
+	// Host samples the machine's own CPU, memory and load; nil means the real machine, sampled by a reader this feed owns.
 	Host func(context.Context) core.HostVitals
 }
 
@@ -69,7 +69,7 @@ var (
 	realPanes    = tmuxPanes
 	realOpenCode = readOpenCodeDB
 	realDirty    = gitDirty
-	realHost     = readHost
+	realHost     = newHostReader
 )
 
 // NewLocal returns the native feed. Zero fields of o use the real machine.
@@ -89,7 +89,7 @@ func NewLocal(o Options) *Local {
 		o.OpenCode = realOpenCode
 	}
 	if o.Host == nil {
-		o.Host = realHost
+		o.Host = realHost()
 	}
 	if o.Dirty == nil {
 		o.Dirty = realDirty

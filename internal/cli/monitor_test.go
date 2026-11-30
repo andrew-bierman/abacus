@@ -42,6 +42,15 @@ func TestMonitorRunsTheProgramAndPassesItsFlags(t *testing.T) {
 	}
 }
 
+func TestMonitorValidatesTheThemeUpFront(t *testing.T) {
+	for _, args := range [][]string{{"monitor", "--theme", "neon"}, {"monitor", "--once", "--theme", "neon"}} {
+		var o, e bytes.Buffer
+		if code := Run(args, monitorDeps(&o, &e)); code != core.ExitUsage || !strings.Contains(e.String(), "unknown theme") {
+			t.Errorf("%v -> %d %s", args, code, e.String())
+		}
+	}
+}
+
 func TestMonitorRefusesBadFlags(t *testing.T) {
 	for _, args := range [][]string{{"monitor", "--interval", "1ms"}, {"monitor", "extra"}, {"monitor", "--bogus"}} {
 		var o, e bytes.Buffer

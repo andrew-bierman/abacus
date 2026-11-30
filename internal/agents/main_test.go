@@ -18,6 +18,8 @@ func TestMain(m *testing.M) {
 		panic("a test opened a real OpenCode database")
 	}
 	realDirty = func(context.Context, string) (core.AgentGit, bool) { panic("a test ran git") }
-	realHost = func(context.Context) core.HostVitals { panic("a test sampled the real machine") }
+	realHost = func() func(context.Context) core.HostVitals {
+		return func(context.Context) core.HostVitals { panic("a test sampled the real machine") }
+	}
 	os.Exit(m.Run())
 }

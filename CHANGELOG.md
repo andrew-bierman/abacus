@@ -19,8 +19,8 @@ may change behavior, and patch versions are fixes and small additions.
   demo agents. It works from 40x12 and is laid out for 60x24 to 140x40.
 - The Agents report gains an additive `host` object (`cpu_percent`, `mem_used`, `mem_total`, `load` as the 1, 5 and 15
   minute averages). A part that could not be read is absent, never zero; values pass the core boundary (percent clamped to
-  0..100, only finite numbers, memory used never above a positive total). `docs/schema/v1` is regenerated; `status
-  --json` and `serve` carry it too.
+  0..100, only finite numbers, memory used never above a positive total). `cpu_percent` needs two samples at least a second apart, so a one-shot read has none. `docs/schema/v1` is regenerated; `status
+  --json` and `serve` carry it too. `token_rate` is now bounded (a billion per second; infinity is dropped).
 
 ### Fixed
 
