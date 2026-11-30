@@ -43,6 +43,7 @@ type Options struct {
 	// XDG_DATA_HOME); OpenCode reads it. Dirty counts a repository's uncommitted files.
 	OpenCodeDB string
 	OpenCode   openCodeReader
+	Hermes     hermesReader
 	Dirty      func(ctx context.Context, dir string) (core.AgentGit, bool)
 	// Host samples the machine's own CPU, memory and load; nil means the real machine, sampled by a reader this feed owns.
 	Host func(context.Context) core.HostVitals
@@ -68,6 +69,7 @@ var (
 	realProcs    = scanProcesses
 	realPanes    = tmuxPanes
 	realOpenCode = readOpenCodeDB
+	realHermes   = readHermesDB
 	realDirty    = gitDirty
 	realHost     = newHostReader
 )
@@ -90,6 +92,9 @@ func NewLocal(o Options) *Local {
 	}
 	if o.Host == nil {
 		o.Host = realHost()
+	}
+	if o.Hermes == nil {
+		o.Hermes = realHermes
 	}
 	if o.Dirty == nil {
 		o.Dirty = realDirty
@@ -204,6 +209,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		core.HarnessGemini:   l.geminiSessionsFor(ctx, sc, aps, bud),
 		core.HarnessCopilot:  l.copilotSessionsFor(ctx, sc, bud),
 		core.HarnessQwen:     l.qwenSessionsFor(ctx, sc, aps, bud),
+		core.HarnessHermes:   l.hermesSessionsFor(ctx, sc, now),
 		core.HarnessOpenCode: l.openCodeSessionsFor(ctx, sc, now),
 	}
 	var extra core.AgentsExtra
@@ -237,7 +243,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		out = append(out, a)
 	}
 	// sessions that ended a moment ago, or whose process could not be matched
-	for _, h := range []string{core.HarnessClaude, core.HarnessCodex, core.HarnessPi, core.HarnessOpenCode, core.HarnessGemini, core.HarnessCopilot, core.HarnessQwen} {
+	for _, h := range []string{core.HarnessClaude, core.HarnessCodex, core.HarnessPi, core.HarnessOpenCode, core.HarnessGemini, core.HarnessCopilot, core.HarnessQwen, core.HarnessHermes} {
 		for _, ss := range pools[h] {
 			for _, s := range ss {
 				if used[s.ID] || now.Sub(s.ModTime) > l.o.RecentWindow {

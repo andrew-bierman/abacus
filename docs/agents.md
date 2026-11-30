@@ -61,7 +61,7 @@ What each harness gives beyond its process. A dash means unknown (absent in the 
 | `copilot-cli` | process (corroborated) + session files | - | - | yes | inferred |
 | `qwen-code` | process (corroborated) + session files | - | with window | yes | inferred |
 | `grok` | process (corroborated) | - | - | - | process only |
-| `hermes` | process (corroborated) | - | - | - | process only |
+| `hermes` | process (corroborated) + database | yes | - | title | inferred |
 
 ### Evidence: a guess is never shown as certain
 
@@ -185,6 +185,15 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
   records with a subtype and side-chain (subagent) records are bookkeeping and are skipped; the `.runtime.json`
   sidecar is not read. Context is the last response's prompt size, with the model's window when the record names
   it; there is no session total.
+
+- *Hermes Agent*: `~/.hermes/state.db` and `~/.hermes/profiles/<name>/state.db` (at most eight profiles), the
+  `sessions` table (layout verified against Hermes's own `_schema_ddl.py` and session-storage guide), opened
+  `mode=ro&immutable=1` like OpenCode's, regular files only, 2 GiB cap, text columns cut inside SQLite. Hermes's
+  gateway writes in WAL mode, so a live session can lag until a checkpoint and its state goes through the age
+  rules. Only sessions with a directory are read (a messaging gateway's have none); subagent, cron and kanban
+  sessions are not agents, and a session that a compression carried on into a child is the child. Messages are not
+  read: `task` is the session title, `tokens` is input + output + cache writes, `context` is unknown, and the
+  state is "ended" or "unknown after three minutes".
 
 **Live monitor** (built in, optional): a pinned release of `abtop` (MIT) is carried inside abacus
 like the other built-in tools (pinned version and sha256 per platform in `bundled-tools.json`, its
