@@ -13,10 +13,21 @@ Aider can appear through process discovery. The optional bundled abtop monitor a
 including child processes, listener ports, subagents, and orphan-port alerts. Both sources are
 read-only.
 
+### The monitor
+
+`abacus monitor` is a full-screen, btop-style view of this same report: host vitals, the rate-limit gauges, a row per
+agent (state, where, age, context gauge, per-turn token sparkline, ports and child processes) and the selected agent's
+detail. It is the same read, so it never shows a fact the tab and `abacus agents` do not. `--once` prints one plain-text
+frame (`COLUMNS` sets the width); `--interval D` sets the refresh (at least 250ms); `--theme auto|basic|mono`, or `t` in
+the view. `NO_COLOR` always wins. Keys: `j`/`k` or arrows move, `g`/`G` jump, `r` refreshes, `q` quits.
+
+The report's `host` object is the machine's own load (`cpu_percent`, `mem_used`/`mem_total` in bytes, `load` = the 1, 5
+and 15 minute averages). Each part is read through gopsutil and is absent when it could not be read. CPU is the busy share between two samples taken at least one second apart by the feed itself, so the first read of a process (a one-shot `abacus agents --json`, the first monitor frame, a fresh `serve`) has no `cpu_percent`; later reads do. On Windows the load average is an estimate that starts at zero, so an all-zero answer is left out until it warms up.
+
 ## What an agent is
 
 The `AgentsReport` JSON uses `schema_version` 1. It includes `agents[]` and `rate_limits[]`.
-The live monitor can also supply `orphan_ports[]` and `token_rate`. If a source cannot be read,
+The report also carries an optional `host` object (see [The monitor](#the-monitor)). The live monitor can also supply `orphan_ports[]` and `token_rate`. If a source cannot be read,
 `notes[]` records the problem and the report still includes the available sources.
 
 | Field | Meaning |

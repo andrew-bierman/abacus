@@ -18,6 +18,7 @@ func build(o cli.Options) *core.Registry { return app.Build(o, app.DefaultEnv())
 func main() {
 	code := cli.Run(os.Args[1:], cli.Deps{
 		Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Version: version, Build: build, RunTUI: tui.Run,
+		RunMonitor: tui.RunMonitor, MonitorSnapshot: tui.MonitorSnapshot,
 	})
 	core.CleanupSidecarEnv()
 	os.Exit(code)

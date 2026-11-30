@@ -54,6 +54,7 @@ func AgentsAt(now time.Time) ([]core.Agent, core.AgentsExtra, error) {
 		limits[i].Stale = core.RateLimitStale(limits[i].UpdatedAt, now)
 	}
 	return list, core.AgentsExtra{
+		Host:        &core.HostVitals{CPUPercent: ptr(37.5), MemUsed: ptr(int64(11 << 30)), MemTotal: ptr(int64(16 << 30)), Load: []float64{2.4, 1.9, 1.6}},
 		TokenRate:   ptr(310.0),
 		RateLimits:  limits,
 		OrphanPorts: []core.AgentPort{{Port: 4000, PID: 40990, Command: "node old-server.js"}},

@@ -44,6 +44,8 @@ type Options struct {
 	OpenCodeDB string
 	OpenCode   openCodeReader
 	Dirty      func(ctx context.Context, dir string) (core.AgentGit, bool)
+	// Host samples the machine's own CPU, memory and load; nil means the real machine, sampled by a reader this feed owns.
+	Host func(context.Context) core.HostVitals
 }
 
 // Local is the native feed: processes, session files and terminal panes, all read-only.
@@ -67,6 +69,7 @@ var (
 	realPanes    = tmuxPanes
 	realOpenCode = readOpenCodeDB
 	realDirty    = gitDirty
+	realHost     = newHostReader
 )
 
 // NewLocal returns the native feed. Zero fields of o use the real machine.
@@ -84,6 +87,9 @@ func NewLocal(o Options) *Local {
 	}
 	if o.OpenCode == nil {
 		o.OpenCode = realOpenCode
+	}
+	if o.Host == nil {
+		o.Host = realHost()
 	}
 	if o.Dirty == nil {
 		o.Dirty = realDirty
@@ -188,6 +194,8 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		core.HarnessOpenCode: l.openCodeSessionsFor(ctx, sc, now),
 	}
 	var extra core.AgentsExtra
+	h := l.o.Host(ctx)
+	extra.Host = &h
 	extra.RateLimits = l.rateLimits(pools)
 	for i := range extra.RateLimits {
 		extra.RateLimits[i].Stale = core.RateLimitStale(extra.RateLimits[i].UpdatedAt, now)
