@@ -12,6 +12,15 @@ may change behavior, and patch versions are fixes and small additions.
   `make mac-build` and `make check-mac-fixtures` (also in `make check`) cover it; a macOS CI job builds and tests it.
   The app's copies of core fixtures are refreshed by `apps/mac/scripts/sync-fixtures.sh`. Release archives do not
   include the `.app` yet.
+- `abacus monitor`: a btop-style full-screen view of the running coding agents. It draws the same Agents report as the
+  tab and `abacus agents` (host CPU, memory and load, rate-limit gauges, a row per agent with context gauge, token
+  sparkline and ports, and the selected agent's detail). Keys `j`/`k` `g`/`G` `r` `t` `q`; `--interval`, `--theme
+  auto|basic|mono` (NO_COLOR is always honored); `--once` prints one plain-text frame. It is a read: `--demo` shows the
+  demo agents. It works from 40x12 and is laid out for 60x24 to 140x40.
+- The Agents report gains an additive `host` object (`cpu_percent`, `mem_used`, `mem_total`, `load` as the 1, 5 and 15
+  minute averages). A part that could not be read is absent, never zero; values pass the core boundary (percent clamped to
+  0..100, only finite numbers, memory used never above a positive total). `docs/schema/v1` is regenerated; `status
+  --json` and `serve` carry it too.
 
 ### Fixed
 
