@@ -58,7 +58,7 @@ What each harness gives beyond its process. A dash means unknown (absent in the 
 | `pi` | process (corroborated) + session files | yes | window unknown | yes | inferred |
 | `gemini-cli` | process + session files | - | window unknown | yes | inferred |
 | `aider` | process (corroborated) | - | - | - | process only |
-| `copilot-cli` | process (corroborated) | - | - | - | process only |
+| `copilot-cli` | process (corroborated) + session files | - | - | yes | inferred |
 | `qwen-code` | process (corroborated) | - | - | - | process only |
 | `grok` | process (corroborated) | - | - | - | process only |
 | `hermes` | process (corroborated) | - | - | - | process only |
@@ -168,6 +168,16 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
   count once; `$set`/`$patch`/`$rewindTo` lines are ignored; subagent files (one folder deeper) are not read. The
   records carry no directory, so a session belongs to a process by the directory it was found through. Context is
   the last response's prompt size; there is no session total (`tokens` stays absent) and no window.
+
+- *Copilot CLI*: `~/.copilot/session-state/<session id>/events.jsonl`. The folder layout is from the Copilot SDK's
+  session-persistence docs and the CLI's changelog; the event shapes are from the SDK's generated session-event
+  schema and streaming-events reference (the CLI is closed source, so no source of its own was read). Only
+  persisted events are in the file: `assistant.usage` and `session.idle` are ephemeral, so there is no per-call
+  usage and no idle marker. `tokens`, `context` and `turn_tokens` therefore stay absent, and state is inferred
+  from the last of `user.message`, `assistant.message` (with or without tool requests), `tool.execution_*`,
+  `permission.requested`, `assistant.turn_end` and `session.error`. The directory comes from `session.start` /
+  `session.context_changed` (`workspace.yaml`, whose format is not published, is not read; a flat pre-1.0.11
+  `<id>.jsonl` is not read). The 200 newest session folders are looked into and the 24 newest logs read.
 
 **Live monitor** (built in, optional): a pinned release of `abtop` (MIT) is carried inside abacus
 like the other built-in tools (pinned version and sha256 per platform in `bundled-tools.json`, its
