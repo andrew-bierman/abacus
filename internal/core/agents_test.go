@@ -373,3 +373,60 @@ func TestCleanDropsOutOfRangeTokenFigures(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanHostKeepsOnlyBelievableReadings(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	i := func(v int64) *int64 { return &v }
+	nan, inf := math.NaN(), math.Inf(1)
+	cases := []struct {
+		name string
+		in   *core.HostVitals
+		cpu  *float64
+		mem  bool
+		load bool
+	}{
+		{"nil", nil, nil, false, false},
+		{"clamps cpu high", &core.HostVitals{CPUPercent: f(240)}, f(100), false, false},
+		{"clamps cpu low", &core.HostVitals{CPUPercent: f(-5)}, f(0), false, false},
+		{"nan cpu", &core.HostVitals{CPUPercent: f(nan)}, nil, false, false},
+		{"inf cpu", &core.HostVitals{CPUPercent: f(inf)}, nil, false, false},
+		{"used above total", &core.HostVitals{MemUsed: i(9), MemTotal: i(8)}, nil, false, false},
+		{"zero total", &core.HostVitals{MemUsed: i(0), MemTotal: i(0)}, nil, false, false},
+		{"negative used", &core.HostVitals{MemUsed: i(-1), MemTotal: i(8)}, nil, false, false},
+		{"used without total", &core.HostVitals{MemUsed: i(1)}, nil, false, false},
+		{"absurd total", &core.HostVitals{MemUsed: i(1), MemTotal: i(1 << 60)}, nil, false, false},
+		{"good memory", &core.HostVitals{MemUsed: i(8), MemTotal: i(8)}, nil, true, false},
+		{"load of two", &core.HostVitals{Load: []float64{1, 2}}, nil, false, false},
+		{"nan load", &core.HostVitals{Load: []float64{1, nan, 3}}, nil, false, false},
+		{"inf load", &core.HostVitals{Load: []float64{1, 2, inf}}, nil, false, false},
+		{"negative load", &core.HostVitals{Load: []float64{1, -2, 3}}, nil, false, false},
+		{"good load", &core.HostVitals{Load: []float64{0, 2, 3}}, nil, false, true},
+	}
+	for _, c := range cases {
+		got := core.CleanHost(c.in)
+		empty := c.cpu == nil && !c.mem && !c.load
+		if empty != (got == nil) {
+			t.Errorf("%s: got %+v", c.name, got)
+			continue
+		}
+		if got == nil {
+			continue
+		}
+		if (c.cpu == nil) != (got.CPUPercent == nil) || (c.cpu != nil && *c.cpu != *got.CPUPercent) {
+			t.Errorf("%s: cpu = %v, want %v", c.name, got.CPUPercent, c.cpu)
+		}
+		if c.mem != (got.MemTotal != nil && got.MemUsed != nil) || c.load != (got.Load != nil) {
+			t.Errorf("%s: mem/load kept wrongly: %+v", c.name, got)
+		}
+	}
+}
+
+// The host reading crosses the same door as everything else: ReadAgents cleans a feed's sample.
+func TestReadAgentsCleansTheHostSample(t *testing.T) {
+	cpu := 900.0
+	f := &feed{name: "h", state: core.Ready, extra: core.AgentsExtra{Host: &core.HostVitals{CPUPercent: &cpu, Load: []float64{1, math.NaN(), 3}}}}
+	r := core.ReadAgents(context.Background(), []core.Entry{{Module: f, Detection: core.Detection{State: core.Ready}}})
+	if r.Host == nil || *r.Host.CPUPercent != 100 || r.Host.Load != nil {
+		t.Fatalf("host = %+v", r.Host)
+	}
+}

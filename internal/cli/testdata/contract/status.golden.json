@@ -600,7 +600,17 @@
           "command": "node old-server.js"
         }
       ],
-      "token_rate": 310
+      "token_rate": 310,
+      "host": {
+        "cpu_percent": 37.5,
+        "mem_used": 11811160064,
+        "mem_total": 17179869184,
+        "load": [
+          2.4,
+          1.9,
+          1.6
+        ]
+      }
     },
     "workspace": {
       "state": "connected",
