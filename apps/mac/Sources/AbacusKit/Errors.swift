@@ -1,0 +1,74 @@
+import Foundation
+
+/// Everything the client can fail with, already mapped from core's stable codes (never from prose).
+public enum AbacusError: Error, Equatable, Sendable {
+    /// The tool said no (a stable code from `docs/tool-contract.md`).
+    case tool(code: ErrorCode, message: String, retryable: Bool)
+    /// The plan outlived its time to live. Nothing was written: plan again.
+    case expired(expiresAt: String?)
+    /// The server's queue is full. Nothing ran; ask again after `retryAfterMs`.
+    case busy(retryAfterMs: Int?)
+    /// A write may or may not have happened. Show "result unknown", offer a refresh, never a retry.
+    case unknownOutcome(message: String)
+    /// No abacus binary in the bundle or at the configured path.
+    case binaryNotFound(searched: [String])
+    /// The process could not be started.
+    case launchFailed(String)
+    /// A read ran out of time (killed by the client's deadline).
+    case timedOut(seconds: Double)
+    /// The process died from a signal (not our deadline).
+    case crashed(signal: Int32)
+    /// stdout or stderr exceeded the size bound; the process was killed.
+    case outputTooLarge(limit: Int)
+    /// stdout was not the document we expected.
+    case malformedOutput(String)
+    /// The tool speaks a newer contract than this app. Plain "update the app" state, never partial data.
+    case unsupportedSchema(found: Int)
+
+    public var isUnknownOutcome: Bool {
+        switch self {
+        case .unknownOutcome: true
+        case .tool(let code, _, _): code == .unknownOutcome
+        default: false
+        }
+    }
+
+    /// Short, human, no tool names (wording rule of the plan).
+    public var userMessage: String {
+        switch self {
+        case .tool(let code, let message, _):
+            switch code {
+            case .notConnected: Sanitize.line(message)
+            case .changed: "The task changed since you looked. Nothing was written. Review it again."
+            case .alreadyApplied: "This change was already applied."
+            case .unknownOutcome: "Result unknown. The change may or may not have happened. Refresh before trying again."
+            case .appliedMismatch: "The change was made, but the result is not the one asked for. Refresh to check."
+            case .auditFailed: "The change was not made because it could not be recorded."
+            case .timeout: "This took too long. Try again."
+            default: Sanitize.line(message)
+            }
+        case .expired: "This change expired before it was applied. Nothing was written. Prepare it again."
+        case .busy: "The engine is busy. Try again in a moment."
+        case .unknownOutcome:
+            "Result unknown. The change may or may not have happened. Refresh before trying again."
+        case .binaryNotFound: "The built-in engine was not found. Choose its location in Settings."
+        case .crashed: "The engine stopped unexpectedly."
+        case .launchFailed(let m): "The engine could not start: \(Sanitize.line(m))"
+        case .timedOut: "This took too long. Try again."
+        case .outputTooLarge: "The answer was larger than the app accepts."
+        case .malformedOutput: "The answer could not be read."
+        case .unsupportedSchema: "This data is newer than the app understands. Update the app."
+        }
+    }
+}
+
+enum ErrorMapping {
+    /// If stdout is an error document (`{"schema_version":1,"error":{...}}`), the mapped error.
+    static func fromStdout(_ data: Data) -> AbacusError? {
+        guard let env = try? Contract.decoder.decode(ErrorEnvelope.self, from: data) else { return nil }
+        if env.error.code == .unknownOutcome || env.error.unknownOutcome == true {
+            return .unknownOutcome(message: env.error.message)
+        }
+        return .tool(code: env.error.code, message: env.error.message, retryable: env.error.retryable ?? false)
+    }
+}
