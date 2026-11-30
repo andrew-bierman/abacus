@@ -1,0 +1,24 @@
+abacus monitor  6 agents: 1 running, 1 waiting, 1 idle (live)  310 tok/s
+╭─ Host ───────────────────────────────────────────────────────────────────────╮
+│ CPU ▰▰▰▱▱▱▱▱  38% ▂▂▃▇█▄▄   MEM ▰▰▰▰▰▰▱▱  69% 11G/16G   LOAD 2.40 1.90 1.60  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Limits ─────────────────────────────────────────────────────────────────────╮
+│ Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱▱▱▱▱▱▱ 12% ↻3d                        │
+│ Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale                              │
+│ 1 port still open after their agent ended: 4000                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ ▸ Agents 6 ─────────────────────────────────────────────────────────────────╮
+│   state       agent        where             age  context   turns     ports  │
+│   ◐ waiting   Codex        mill@main          1m  ▰▱▱▱ 18%  ▄▆█       -      │
+│   ✕ error~    Claude Code  attic@chore/deps   3m  ···· ?              -      │
+│ ▸ ● running   Claude Code  orchard@feat/pe…   4s  ▰▰▰▱ 72%  ▃▆▄▃▅▇▄…  :5173… │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Agent ──────────────────────────────────────────────────────────────────────╮
+│ Claude Code (running)                                                        │
+│ task     Add a pear counter to the orchard report                            │
+│ where    orchard@feat/pear-counter                                           │
+│ agent    claude-demo-1  pid 41022                                            │
+│ seen     4s ago                                                              │
+│ changes  2 added  5 modified                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+j/k move  r refresh  t theme (mono)  q quit  read 0s ago

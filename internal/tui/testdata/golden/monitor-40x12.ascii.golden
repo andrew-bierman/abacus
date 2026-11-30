@@ -1,0 +1,12 @@
+abacus monitor  6 agents: 1 running, 1 …
+╭─ ▸ Agents 6 ─────────────────────────╮
+│   state       where                  │
+│   ◐ waiting   mill@main              │
+│   ✕ error~    attic@chore/deps       │
+│ ▸ ● running   orchard@feat/pear-cou… │
+│   ○ idle~     cellar@fix/barrel-ren… │
+│   ? unknown~  barn@main              │
+│   · stopped~  orchard@docs           │
+│                                      │
+╰──────────────────────────────────────╯
+j/k move  r refresh  t theme (mono)  q …
