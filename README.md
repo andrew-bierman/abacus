@@ -93,6 +93,7 @@ The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. 
 ```sh
 abacus tasks list --json
 abacus agents --json
+abacus monitor            # full-screen view of running coding agents (--once for a text frame)
 abacus search release
 ```
 

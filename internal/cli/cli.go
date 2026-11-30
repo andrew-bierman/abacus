@@ -35,6 +35,9 @@ type Deps struct {
 	Version  string
 	Build    func(Options) *core.Registry
 	RunTUI   func(entries []core.Entry, tab string) error
+	// RunMonitor runs the full-screen monitor; MonitorSnapshot draws one plain frame for --once.
+	RunMonitor      func(entries []core.Entry, interval time.Duration, theme string) error
+	MonitorSnapshot func(r core.AgentsReport, w, h int, now time.Time) string
 	// Setup builds the first-run setup over the detected modules; nil means the real one.
 	Setup func(entries []core.Entry) *core.Setup
 	// Config is the abacus config file; the zero value means the default path.
@@ -59,6 +62,7 @@ fleet:
   leases      held, stale and free leases
   queues      runs, queue, attention and history
   agents      every running coding agent; --harness, --state, --repo, --all
+  monitor     full-screen monitor of running coding agents; --once, --interval, --theme
   tui         interactive cockpit; --demo, --tab NAME
   search      find tasks, board threads, leases and runs; --domain, --limit
 
@@ -135,6 +139,8 @@ func dispatch(args []string, d Deps) int {
 		return runDomain(cmd, rest, d)
 	case "agents":
 		return runAgents(rest, d)
+	case "monitor":
+		return runMonitor(rest, d)
 	case "search":
 		return runSearch(rest, d)
 	case "setup":

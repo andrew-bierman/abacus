@@ -385,7 +385,7 @@ closed set and `source` says how it was learned.
 - Native feed (`internal/agents`, module `agents`): process list, session-file tails (Claude Code, Codex,
   pi), OpenCode's session database (read-only, immutable), per-repository uncommitted-file counts (one
   fixed read-only `git status`) and tmux panes, every source injected, nothing written. It also reports
-  rate limits (`rate_limits[]`, one per harness, each marked `stale` by the feed that read it). See `docs/agents.md` for limits and state inference.
+  rate limits (`rate_limits[]`, one per harness, each marked `stale` by the feed that read it). The optional `host` object is the machine's own load (`cpu_percent`, `mem_used`, `mem_total`, `load[3]`; absent parts are unknown). See `docs/agents.md` for limits and state inference.
 - Live monitor (module `abtop`, built in, optional): argv allowlist is exactly `--json`; deadline 15 s;
   output capped at 8 MiB; environment reduced to HOME, PATH, USER/LOGNAME, TMUX*, XDG_*, TMPDIR, LANG,
   CLAUDE_CONFIG_DIR and CODEX_HOME. Output is read tolerantly (unknown fields ignored, missing ones
@@ -395,7 +395,7 @@ closed set and `source` says how it was learned.
 ## Demo mode, `--tracker`, interrupts and `version --json` for clients
 
 - **`--demo` (or `ABACUS_DEMO=1`)** on every read command (`board`, `tasks` and `tasks list|show|board|graph|history`,
-  `leases`, `queues`, `agents`, `status`, `doctor`, `setup`, `search`, `version`) serves the invented fixtures the demo
+  `leases`, `queues`, `agents`, `monitor`, `status`, `doctor`, `setup`, `search`, `version`) serves the invented fixtures the demo
   cockpit uses. Nothing is contacted or read from disk. Every JSON document made this way carries the additive root key
   `"demo": true` (omitted otherwise; every schema in `docs/schema/v1` lists it as an optional boolean). A write verb
   in demo mode is refused with code `refused` and exit 1 before anything is confirmed, run or audited, unless it is a

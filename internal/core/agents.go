@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strings"
@@ -320,6 +321,55 @@ func mergeRateLimits(in []RateLimit) []RateLimit {
 	return out
 }
 
+// HostVitals is the machine's own load, read beside the agents so a monitor can show what they run
+// on. Every field is nil when unknown (nil is never zero); CleanHost makes the rest trustworthy.
+type HostVitals struct {
+	CPUPercent *float64  `json:"cpu_percent,omitempty"` // 0..100
+	MemUsed    *int64    `json:"mem_used,omitempty"`    // bytes; present only with MemTotal, never above it
+	MemTotal   *int64    `json:"mem_total,omitempty"`   // bytes, positive
+	Load       []float64 `json:"load,omitempty"`        // the 1, 5 and 15 minute averages together, or absent
+}
+
+// maxTokenRate bounds the tokens-per-second figure (a billion): more, or infinity, is a feed's bug.
+const maxTokenRate = 1e9
+
+// MonitorThemes are the names `abacus monitor --theme` accepts and `t` cycles.
+var MonitorThemes = []string{"auto", "basic", "mono"}
+
+// maxMemBytes bounds a memory figure (a petabyte): more is a feed's bug, not a machine.
+const maxMemBytes = 1 << 50
+
+// CleanHost keeps only what can be believed: a share is clamped to 0..100 and must be finite, memory
+// must be a positive total with a used figure inside it, and the load average is three finite,
+// non-negative numbers or nothing. A sample with nothing left is nil.
+func CleanHost(h *HostVitals) *HostVitals {
+	if h == nil {
+		return nil
+	}
+	var o HostVitals
+	if p := h.CPUPercent; p != nil && !math.IsNaN(*p) && !math.IsInf(*p, 0) {
+		v := math.Max(0, math.Min(100, *p))
+		o.CPUPercent = &v
+	}
+	if t, u := h.MemTotal, h.MemUsed; t != nil && u != nil && *t > 0 && *t <= maxMemBytes && *u >= 0 && *u <= *t {
+		total, used := *t, *u
+		o.MemTotal, o.MemUsed = &total, &used
+	}
+	if len(h.Load) == 3 {
+		ok := true
+		for _, v := range h.Load {
+			ok = ok && v >= 0 && !math.IsInf(v, 0) && !math.IsNaN(v)
+		}
+		if ok {
+			o.Load = append([]float64(nil), h.Load...)
+		}
+	}
+	if o.CPUPercent == nil && o.MemTotal == nil && o.Load == nil {
+		return nil
+	}
+	return &o
+}
+
 // AgentsReport is the typed view of the Agents domain.
 type AgentsReport struct {
 	Header
@@ -327,6 +377,7 @@ type AgentsReport struct {
 	RateLimits  []RateLimit `json:"rate_limits,omitempty"`
 	OrphanPorts []AgentPort `json:"orphan_ports,omitempty"`
 	TokenRate   *float64    `json:"token_rate,omitempty"` // tokens per second across agents, nil when unknown
+	Host        *HostVitals `json:"host,omitempty"`       // the machine's own load, nil when no feed could read it
 	// Notes say which feeds could not be read or whose answer was not understood. A note is not a
 	// failure: the other feeds still count.
 	Notes []string `json:"notes,omitempty"`
@@ -337,6 +388,7 @@ type AgentsExtra struct {
 	RateLimits  []RateLimit
 	OrphanPorts []AgentPort
 	TokenRate   *float64
+	Host        *HostVitals
 }
 
 // AgentFeed is a module that can see agents. Several feeds are merged; any of them may be
@@ -475,8 +527,9 @@ func CleanExtra(x AgentsExtra) AgentsExtra {
 		p.Command = CleanAgentText(p.Command, maxAgentFields)
 		out.OrphanPorts = append(out.OrphanPorts, p)
 	}
+	out.Host = CleanHost(x.Host)
 	out.TokenRate = x.TokenRate
-	if t := x.TokenRate; t != nil && (*t < 0 || *t != *t) {
+	if t := x.TokenRate; t != nil && (*t < 0 || *t != *t || *t > maxTokenRate) {
 		out.TokenRate = nil
 	}
 	return out
@@ -800,6 +853,9 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 		r.OrphanPorts = append(r.OrphanPorts, x.OrphanPorts...)
 		if r.TokenRate == nil {
 			r.TokenRate = x.TokenRate
+		}
+		if r.Host == nil {
+			r.Host = x.Host
 		}
 	}
 	r.RateLimits = mergeRateLimits(r.RateLimits)

@@ -182,6 +182,16 @@
     }
   ],
   "domain": "agents",
+  "host": {
+    "cpu_percent": 37.5,
+    "mem_used": 11811160064,
+    "mem_total": 17179869184,
+    "load": [
+      2.4,
+      1.9,
+      1.6
+    ]
+  },
   "orphan_ports": [
     {
       "port": 4000,

@@ -27,12 +27,19 @@ func file(data string, age time.Duration) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte(data), ModTime: now.Add(-age)}
 }
 
+// fixtureHost is an invented machine reading, so no test samples the real one.
+func fixtureHost(context.Context) core.HostVitals {
+	cpu, used, total := 23.5, int64(6<<30), int64(16<<30)
+	return core.HostVitals{CPUPercent: &cpu, MemUsed: &used, MemTotal: &total, Load: []float64{1.25, 0.75, 0.5}}
+}
+
 func newLocal(fsys fstest.MapFS, procs []Proc, perr error, panes []Pane) *Local {
 	return NewLocal(Options{
 		FS: fsys, Home: "/home/u", Now: func() time.Time { return now }, RecentWindow: 15 * time.Minute,
 		Procs: func(context.Context) ([]Proc, error) { return procs, perr },
 		Panes: func(context.Context) ([]Pane, error) { return panes, nil },
 		Dirty: func(context.Context, string) (core.AgentGit, bool) { return core.AgentGit{}, false },
+		Host:  fixtureHost,
 	})
 }
 
@@ -279,5 +286,12 @@ func TestResumedSessionIsFoundByIDEvenIfNotWrittenSinceStart(t *testing.T) {
 	}
 	if resumeID([]string{"claude", "--resume", "../../etc"}) != "" || resumeID([]string{"claude", "--resume"}) != "" {
 		t.Fatal("only a plain id is a session id")
+	}
+}
+
+func TestLocalReportsHostBesideAgents(t *testing.T) {
+	_, extra, _ := newLocal(fstest.MapFS{}, nil, nil, nil).Agents(context.Background())
+	if h := core.CleanHost(extra.Host); h == nil || *h.CPUPercent != 23.5 || *h.MemTotal != 16<<30 || len(h.Load) != 3 {
+		t.Fatalf("host = %+v, want the injected sample", extra.Host)
 	}
 }
