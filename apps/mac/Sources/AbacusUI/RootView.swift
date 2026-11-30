@@ -1,0 +1,235 @@
+import AbacusKit
+import SwiftUI
+
+public extension FocusedValues {
+    @Entry var appModel: AppModel?
+}
+
+public struct RootView: View {
+    @Bindable var model: AppModel
+    @SceneStorage("abacus.restoration") private var restored = ""
+    @FocusState private var searchFocused: Bool
+
+    public init(model: AppModel) { self.model = model }
+
+    public var body: some View {
+        NavigationSplitView {
+            List(selection: $model.selection) {
+                sidebarSection("Work", AppSection.work)
+                sidebarSection("Fleet", AppSection.fleet)
+                sidebarSection("System", AppSection.system)
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+            .accessibilityLabel("Sections")
+        } detail: {
+            detail
+                .navigationTitle(model.selection.title)
+                .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar(model: model) }
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { Task { await model.refreshCurrent() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                            .help("Refresh (Command-R)")
+                    }
+                }
+        }
+        .searchable(text: $model.globalQuery, placement: .toolbar, prompt: "Search everything, e.g. in:tasks lease")
+        .searchFocused($searchFocused)
+        .onSubmit(of: .search) {
+            model.selection = .search
+            Task { await model.runSearch() }
+        }
+        .onChange(of: model.searchFocusToken) { searchFocused = true }
+        .sheet(isPresented: Binding(get: { model.write.isPresented }, set: { if !$0 { model.write.dismiss() } })) {
+            WriteSheet(flow: model.write, channels: (model.board.value?.channels ?? []).map(\.path))
+        }
+        .focusedSceneValue(\.appModel, model)
+        .task { model.start() }
+        .task(id: model.selection) { await model.refreshCurrent() }
+        .onAppear { model.restorationJSON = restored }
+        .onChange(of: model.restoration) { restored = model.restorationJSON }
+    }
+
+    func sidebarSection(_ title: LocalizedStringKey, _ items: [AppSection]) -> some View {
+        Section(title) {
+            ForEach(items) { s in
+                Label(LocalizedStringKey(s.title), systemImage: s.symbol).tag(s)
+                    .badge(badge(s))
+                    .accessibilityLabel(s.title)
+            }
+        }
+    }
+
+    func badge(_ s: AppSection) -> Int {
+        switch s {
+        case .tasks: model.marks.count
+        default: 0
+        }
+    }
+
+    @ViewBuilder var detail: some View {
+        switch model.selection {
+        case .board: BoardView(model: model)
+        case .tasks: TasksView(model: model)
+        case .kanban: KanbanView(model: model)
+        case .graph: GraphView(model: model)
+        case .history: HistoryView(model: model)
+        case .insights: InsightsView(model: model)
+        case .search: SearchView(model: model)
+        case .leases: LeasesView(model: model)
+        case .queues: QueuesView(model: model)
+        case .agents: AgentsView(model: model)
+        case .doctor: DoctorView(model: model)
+        case .settings: EngineSettingsView(model: model)
+        }
+    }
+}
+
+/// Bottom line: how the data stays fresh, whether it is demo data, and any engine trouble.
+struct StatusBar: View {
+    let model: AppModel
+    var body: some View {
+        HStack(spacing: 10) {
+            if model.isDemo { Label("Demo data", systemImage: "theatermasks").foregroundStyle(.purple) }
+            Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
+                Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
+            }
+            if let n = model.engineNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) } }
+            if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.buttonStyle(.link) }
+            Spacer()
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+        .padding(.horizontal, 12).padding(.vertical, 4)
+        .background(.bar)
+        .accessibilityElement(children: .combine)
+    }
+
+    static func liveText(mode: EngineMode?, state: ServeState?) -> String {
+        switch (mode, state) {
+        case (nil, _): return "Starting"
+        case (.spawn?, _): return "Refreshes every 30 seconds"
+        case (.serve?, .restarting?): return "Reconnecting"
+        case (.serve?, .failed?): return "Disconnected"
+        case (.serve?, _): return "Live"
+        }
+    }
+    static func liveSymbol(mode: EngineMode?, state: ServeState?) -> String {
+        switch (mode, state) {
+        case (.serve?, .restarting?), (.serve?, .failed?): return "bolt.slash"
+        case (.serve?, _): return "bolt.fill"
+        default: return "arrow.clockwise"
+        }
+    }
+}
+
+/// Every keyboard shortcut the app defines, in one table, so a test can see collisions with each other and with
+/// the shortcuts the system menus already own.
+public enum Shortcuts {
+    public struct Binding: Equatable, Sendable {
+        public let id: String
+        public let key: Character
+        public let modifiers: EventModifiers
+        var keyboardShortcut: KeyboardShortcut { KeyboardShortcut(KeyEquivalent(key), modifiers: modifiers) }
+        /// Two bindings with the same signature fight for the same keys.
+        public var signature: String { "\(modifiers.rawValue)+\(key.lowercased())" }
+    }
+
+    static func b(_ id: String, _ key: Character, _ m: EventModifiers = .command) -> Binding { Binding(id: id, key: key, modifiers: m) }
+
+    public static let newTask = b("newTask", "n")
+    public static let newPost = b("newPost", "n", [.command, .option])
+    public static let searchAll = b("searchAll", "f", [.command, .shift])
+    public static let listOrTree = b("listOrTree", "l", [.command, .option])
+    public static let inspector = b("inspector", "i", [.command, .option])
+    public static let refresh = b("refresh", "r")
+    public static let history = b("history", "y")
+    public static let markSelected = b("markSelected", "m", [.command, .shift])
+    public static let changeMarked = b("changeMarked", "b", [.command, .shift])
+
+    /// Sections get Command-1 ... Command-9, then Command-0; one past ten takes Shift-Command-0. Search has its own.
+    public static let sections: [(AppSection, Binding)] = {
+        let digits: [Character] = Array("1234567890")
+        return AppSection.allCases.filter { $0 != .search }.enumerated().map { i, s in
+            (s, i < digits.count ? b("show.\(s.rawValue)", digits[i]) : b("show.\(s.rawValue)", "0", [.command, .shift]))
+        }
+    }()
+
+    public static var all: [Binding] { [newTask, newPost, searchAll, listOrTree, inspector, refresh, history, markSelected, changeMarked] + sections.map(\.1) }
+
+    /// What the standard macOS menus (App, File, Edit, View, Window, Help) already use. The app replaces New (Command-N)
+    /// and uses Refresh (Command-R) on purpose, so those two are not listed.
+    public static let reserved: [Binding] = [
+        b("quit", "q"), b("close", "w"), b("closeAll", "w", [.command, .option]), b("settings", ","), b("hide", "h"), b("hideOthers", "h", [.command, .option]),
+        b("minimize", "m"), b("cut", "x"), b("copy", "c"), b("paste", "v"), b("selectAll", "a"), b("undo", "z"), b("redo", "z", [.command, .shift]),
+        b("find", "f"), b("findNext", "g"), b("print", "p"), b("save", "s"), b("open", "o"), b("tab", "t"),
+        b("toolbar", "t", [.command, .option]), b("fullScreen", "f", [.command, .control]), b("sidebar", "s", [.command, .control]),
+        b("help", "?", [.command, .shift]), b("cycleWindows", "`"),
+    ]
+}
+
+/// Menu commands and their keyboard shortcuts. They act on the focused window's model.
+public struct AbacusCommands: Commands {
+    @FocusedValue(\.appModel) private var model: AppModel?
+    public init() {}
+
+    public var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Task...") { model?.write.begin(.create) }.keyboardShortcut(Shortcuts.newTask.keyboardShortcut)
+            Button("New Board Post...") { model?.write.begin(.boardPost) }.keyboardShortcut(Shortcuts.newPost.keyboardShortcut)
+        }
+        CommandGroup(after: .sidebar) {
+            ForEach(Shortcuts.sections, id: \.0) { s, k in
+                Button("Show \(s.title)") { model?.selection = s }.keyboardShortcut(k.keyboardShortcut).disabled(model == nil)
+            }
+            Button("Search Everything") { model?.focusSearch() }.keyboardShortcut(Shortcuts.searchAll.keyboardShortcut).disabled(model == nil)
+            Divider()
+            Button("List or Tree") { if let m = model { m.tasksMode = m.tasksMode == .list ? .tree : .list } }.keyboardShortcut(Shortcuts.listOrTree.keyboardShortcut).disabled(model == nil)
+            Button("Show or Hide Inspector") { model?.inspectorShown.toggle() }.keyboardShortcut(Shortcuts.inspector.keyboardShortcut).disabled(model == nil)
+        }
+        CommandMenu("Task") {
+            Button("Refresh") { if let m = model { Task { await m.refreshCurrent() } } }.keyboardShortcut(Shortcuts.refresh.keyboardShortcut).disabled(model == nil)
+            Divider()
+            Menu("Change Selected Task") {
+                ForEach(ChangeKind.forTask) { k in
+                    Button(LocalizedStringKey(k.title + "...")) { if let id = model?.selectedTaskID { model?.write.begin(k, taskID: id) } }
+                }
+            }.disabled(model?.selectedTaskID == nil)
+            Button("Show History") { if let id = model?.selectedTaskID { model?.showHistory(of: id) } }.keyboardShortcut(Shortcuts.history.keyboardShortcut).disabled(model?.selectedTaskID == nil)
+            Divider()
+            Button("Mark or Unmark Selected") { if let m = model { m.toggleMarks(m.selectedTaskIDs.sorted()) } }.keyboardShortcut(Shortcuts.markSelected.keyboardShortcut).disabled(model?.selectedTaskIDs.isEmpty ?? true)
+            Button("Change Marked Tasks...") { if let m = model { m.write.beginBulk(ids: m.marks) } }.keyboardShortcut(Shortcuts.changeMarked.keyboardShortcut).disabled(model?.marks.isEmpty ?? true)
+            Button("Clear Marks") { model?.clearMarks() }.disabled(model?.marks.isEmpty ?? true)
+        }
+    }
+}
+
+public struct SettingsView: View {
+    @Binding var settings: AppSettings
+    @State private var choosingBinary = false
+
+    public init(settings: Binding<AppSettings>) { _settings = settings }
+
+    public var body: some View {
+        Form {
+            Section("Engine") {
+                LabeledContent("Location") {
+                    HStack {
+                        TextField("Built in", text: $settings.binaryPath).labelsHidden()
+                        Button("Choose...") { choosingBinary = true }
+                    }
+                }
+                Text("Leave empty to use the engine inside the app.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Data") {
+                Toggle("Use demo data", isOn: $settings.demo)
+                Text("Invented data for screenshots and trying the app. Nothing real is read. You can review a change, but applying it is refused.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                Text("The tracker folder, your name, the board address and the agent command are settings of the engine, not of the app. Change them under Settings in the sidebar, where each change is reviewed first.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+        .fileImporter(isPresented: $choosingBinary, allowedContentTypes: [.unixExecutable, .item]) { if case .success(let u) = $0 { settings.binaryPath = u.path } }
+    }
+}

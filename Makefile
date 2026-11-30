@@ -1,4 +1,4 @@
-.PHONY: help build build-dev release check-tools test check cover
+.PHONY: help build build-dev release check-tools test check cover check-mac-fixtures mac-test mac-build
 
 # help: list the targets (each target's comment above it is the description).
 help:
@@ -9,6 +9,9 @@ help:
 	@echo "  check        what CI runs: gofmt, vet, shellcheck, tests, tagged-build check"
 	@echo "  cover        per-package test coverage summary"
 	@echo "  check-tools  verify the fetched tools still match their pins"
+	@echo "  check-mac-fixtures  fail if apps/mac's copied core fixtures drifted (no Xcode needed)"
+	@echo "  mac-test     swift test for the native app (macOS, Xcode; not part of check)"
+	@echo "  mac-build    headless xcodebuild of Abacus.app with bin/abacus embedded (macOS, Xcode)"
 	@echo "  release      the platform archives in dist/ (make release VERSION=x.y.z)"
 
 # The platform this machine builds for, as os-arch (the names the scripts and the blob folders use).
@@ -43,9 +46,29 @@ test:
 check:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 	go vet ./...
-	shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh
+	shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh apps/mac/scripts/*.sh
+	apps/mac/scripts/sync-fixtures.sh --check
 	go test ./...
 	scripts/check-embedtools.sh
+
+# check-mac-fixtures: the native app's vendored copies of core's goldens, transcripts and schemas must
+# equal core's. Fix with apps/mac/scripts/sync-fixtures.sh. Plain sh, no Xcode.
+check-mac-fixtures:
+	apps/mac/scripts/sync-fixtures.sh --check
+
+# The native app targets below need macOS and Xcode. check and test above never touch them.
+# mac-test: the app's Swift tests. The conformance tests run the real bin/abacus (make build-dev first)
+# and skip when it is absent.
+mac-test:
+	cd apps/mac && ABACUS_BIN="$(CURDIR)/bin/abacus" swift test
+
+# mac-build: Abacus.app without a signing identity, nothing launched, bin/abacus embedded as the helper.
+# Output: apps/mac/build/DerivedData/Build/Products/Debug/Abacus.app
+mac-build:
+	@test -x bin/abacus || { echo "bin/abacus missing: run make build-dev (or make build) first"; exit 2; }
+	cd apps/mac && ABACUS_BINARY="$(CURDIR)/bin/abacus" xcodebuild -project AbacusMacApp.xcodeproj \
+	  -scheme AbacusMacApp -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+	  CODE_SIGNING_ALLOWED=NO build
 
 # cover: statement coverage per package, in an isolated HOME and XDG_*; the profile is cover.out
 # (git-ignored).

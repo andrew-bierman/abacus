@@ -26,7 +26,9 @@ jobs:
       - name: vet
         run: go vet ./...
       - name: shellcheck
-        run: shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh
+        run: shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh apps/mac/scripts/*.sh
+      - name: native app fixtures match core
+        run: make check-mac-fixtures
       # Tests use fakes, fixtures and isolated temp dirs. The real-bd tests skip when bd is absent.
       - name: test
         env:
@@ -46,3 +48,50 @@ jobs:
           XDG_CONFIG_HOME: ${{ runner.temp }}/config
           XDG_DATA_HOME: ${{ runner.temp }}/data
         run: scripts/check-embedtools.sh
+
+  # The native macOS app (apps/mac). Separate from the Go job above: nothing in `test` needs Xcode, and
+  # this job is not needed for Go changes. macOS minutes are costly, so it runs on pushes to main and on
+  # pull requests that touch the app or the core files its tests replay (fixtures and serve protocol).
+  # Hosted CI cannot run while the repository is private; this is for when it can.
+  mac-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only "$BASE" HEAD | grep -qE '^(apps/mac/|internal/serve/|internal/cli/testdata/|docs/schema/|\.github/workflows/ci\.yml)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  mac:
+    needs: mac-changes
+    if: needs.mac-changes.outputs.run == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # A fresh plain build: the conformance tests run its real `serve --stdio --demo` (demo data only).
+      - name: build bin/abacus
+        run: make build-dev
+      - name: swift test
+        env:
+          HOME: ${{ runner.temp }}/home
+        run: |
+          mkdir -p "$HOME"
+          make mac-test
+      - name: headless build with the engine embedded
+        run: make mac-build

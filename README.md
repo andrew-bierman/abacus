@@ -98,6 +98,10 @@ abacus search release
 
 Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports, and the [stdio protocol](docs/serve-protocol.md) covers native clients.
 
+## Native app
+
+A native macOS app (SwiftUI) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio` and has no bundled release yet: build it from source with `make build-dev && make mac-build` (needs Xcode). Release archives do not include the `.app` yet.
+
 ## Contribute
 
 Start with the [development guide](docs/development.md) and [contribution guide](CONTRIBUTING.md). Abacus is licensed under [GPL-3.0-or-later](LICENSE).
