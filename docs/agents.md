@@ -56,7 +56,7 @@ What each harness gives beyond its process. A dash means unknown (absent in the 
 | `codex` | process + session files | yes | with window | yes | inferred |
 | `opencode` | process + database | yes | - | title | inferred |
 | `pi` | process (corroborated) + session files | yes | window unknown | yes | inferred |
-| `gemini-cli` | process only | - | - | - | process only |
+| `gemini-cli` | process + session files | - | window unknown | yes | inferred |
 | `aider` | process (corroborated) | - | - | - | process only |
 | `copilot-cli` | process (corroborated) | - | - | - | process only |
 | `qwen-code` | process (corroborated) | - | - | - | process only |
@@ -160,6 +160,14 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
   The agent's process, or an ancestor, is matched to a pane's process. Every pane id is validated
   before it is put in a command line a person copies. `cmux surface` and `rex session` exist as
   `term.kind` values for later; v1 detects tmux only.
+
+- *Gemini CLI*: `~/.gemini/tmp/<project>/chats/session-*.jsonl`, where `<project>` is the slug that
+  `~/.gemini/projects.json` gives the process's directory (older installs: the SHA-256 of the directory; a slug that
+  is not `[a-z0-9-]` is ignored). Layout and record shapes verified against Gemini CLI's own source
+  (`chatRecordingService.ts`, `storage.ts`, `projectRegistry.ts`). Messages Gemini rewrites when their usage arrives
+  count once; `$set`/`$patch`/`$rewindTo` lines are ignored; subagent files (one folder deeper) are not read. The
+  records carry no directory, so a session belongs to a process by the directory it was found through. Context is
+  the last response's prompt size; there is no session total (`tokens` stays absent) and no window.
 
 **Live monitor** (built in, optional): a pinned release of `abtop` (MIT) is carried inside abacus
 like the other built-in tools (pinned version and sha256 per platform in `bundled-tools.json`, its
