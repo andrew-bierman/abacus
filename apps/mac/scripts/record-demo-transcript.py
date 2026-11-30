@@ -8,7 +8,7 @@ Same format as abacus's internal/serve/testdata: `-> request` / `<- response`, o
 """
 import json, os, shutil, subprocess, sys, tempfile
 
-binary = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/Code/abacus/bin/abacus")
+binary = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "bin", "abacus")
 home = tempfile.mkdtemp()
 env = {"PATH": "/usr/bin:/bin", "HOME": home, "XDG_CONFIG_HOME": home + "/c", "XDG_DATA_HOME": home + "/d", "XDG_STATE_HOME": home + "/s"}
 p = subprocess.Popen([binary, "serve", "--stdio", "--demo"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

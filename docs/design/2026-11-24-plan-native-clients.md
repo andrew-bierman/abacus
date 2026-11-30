@@ -3,7 +3,7 @@ title: Native Clients (SwiftUI macOS first) - Plan
 type: plan
 date: 2026-11-24
 execution: none
-status: partly built (C1-C4, `tasks reopen` and C5 `serve --stdio` exist; the app and C7-C8 do not)
+status: partly built (C1-C4, `tasks reopen` and C5 `serve --stdio` exist; the app now lives in `apps/mac`; C7-C8 do not)
 ---
 
 # Native Clients (SwiftUI macOS first) - Plan
@@ -196,6 +196,10 @@ comment or batch scrolls), a bulk plan lists every task, the board confirm shows
 whether the post creates a channel, and a "result unknown" screen has no retry button.
 
 ## 4. Where the app lives
+
+**Update (2026-11-30): decided otherwise.** The app lives in this repository at `apps/mac`, with its own
+history preserved, CI job and Makefile targets; its fixtures are copied from core and checked for drift.
+The original reasoning follows.
 
 A separate repository under `andrew-bierman`, created by the owner after the name decision, not
 inside this one. Reasons: Xcode project and Swift Package Manager have their own toolchain, CI

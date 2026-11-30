@@ -39,7 +39,7 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
         add(BulkResult.self, ["contract/applied-bulk"])
         add(BoardReport.self, ["contract/board"])
         add(ConfigShow.self, ["contract/config-show"])
-        add(Report.self, ["contract/doctor", "contract/version", "contract/status", "testdata/status-no-workspace"])
+        add(Report.self, ["contract/doctor", "contract/doctor-demo", "contract/version", "contract/status", "testdata/status-no-workspace"])
         add(BulkDryRun.self, ["contract/dry-run-bulk"])
         add(DryRun.self, ["assign", "board-post", "board-reply", "close", "comment", "create", "dep", "label",
                           "priority", "reopen", "update"].map { "contract/dry-run-\($0)" })
@@ -100,11 +100,6 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
             let obj = try JSONSerialization.jsonObject(with: try Fixtures.data(p)) as? [String: Any]
             #expect(obj?["schema_version"] as? Int == 1, "\(p)")
         }
-    }
-
-    @Test func vendoredFilesMatchTheirChecksums() throws {
-        let sums = String(decoding: try Fixtures.data("SHA256SUMS"), as: UTF8.self)
-        #expect(sums.split(separator: "\n").count > 50)
     }
 
     // MARK: tolerance

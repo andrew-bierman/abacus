@@ -6,6 +6,13 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- The native macOS app (SwiftUI, `apps/mac`) now lives in this repository, with its history. `make mac-test`,
+  `make mac-build` and `make check-mac-fixtures` (also in `make check`) cover it; a macOS CI job builds and tests it.
+  The app's copies of core fixtures are refreshed by `apps/mac/scripts/sync-fixtures.sh`. Release archives do not
+  include the `.app` yet.
+
 ### Fixed
 
 - Demo mode no longer reads real state: `config show|get|path` (command and serve `config.show`) answer from empty demo
