@@ -49,6 +49,9 @@ const (
 	Degraded Connection = "degraded"
 )
 
+// Label is the human spelling of a connection state: the wire value without its hyphens.
+func (c Connection) Label() string { return strings.ReplaceAll(string(c), "-", " ") }
+
 // Provider-neutral source labels: never a tool name.
 const (
 	SourceLive     = "live"

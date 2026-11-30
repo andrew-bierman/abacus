@@ -180,6 +180,26 @@
       ],
       "type": "object"
     },
+    "HostVitals": {
+      "properties": {
+        "cpu_percent": {
+          "type": "number"
+        },
+        "load": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "mem_total": {
+          "type": "integer"
+        },
+        "mem_used": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "RateLimit": {
       "properties": {
         "five_hour_pct": {
@@ -269,6 +289,9 @@
     },
     "domain": {
       "type": "string"
+    },
+    "host": {
+      "$ref": "#/$defs/HostVitals"
     },
     "how_to_connect": {
       "type": "string"
