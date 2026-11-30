@@ -1,0 +1,598 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/key"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+
+	"github.com/andrew-bierman/abacus/internal/brand"
+	"github.com/andrew-bierman/abacus/internal/core"
+)
+
+// The monitor is a btop-style full-screen view of one core.AgentsReport: host vitals, rate-limit
+// gauges, a row per agent and the selected agent's detail. It reads through the same Agents feed as
+// the tab and `abacus agents`, holds no facts of its own, and starts, drives and stops nothing.
+
+// MonitorThemes are the names `t` cycles and --theme accepts. "auto" follows the terminal, "basic"
+// is the 16-color palette, "mono" draws no color. NO_COLOR (or a dumb terminal) makes every one mono.
+var MonitorThemes = []string{"auto", "basic", "mono"}
+
+const (
+	monitorHistory = 60 // CPU samples kept for the sparkline: two minutes at the default interval
+	monitorGapH    = 14 // body rows needed before the host strip is drawn
+	monitorStackH  = 14 // main rows needed before the detail panel is drawn under the table
+)
+
+var (
+	keyMonUp     = key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("j/k", "move"))
+	keyMonDown   = key.NewBinding(key.WithKeys("down", "j"))
+	keyMonTop    = key.NewBinding(key.WithKeys("g", "home"))
+	keyMonBottom = key.NewBinding(key.WithKeys("G", "end"))
+	keyMonTheme  = key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "theme"))
+	keyMonQuit   = key.NewBinding(key.WithKeys("q", "esc", "ctrl+c"), key.WithHelp("q", "quit"))
+)
+
+// monitorTheme builds a theme by name. Anything but "auto" is forced onto its own renderer, and a
+// terminal without color stays without color whatever the name.
+func monitorTheme(name string) Theme {
+	if name == "auto" || name == "" {
+		return DefaultTheme()
+	}
+	profile := termenv.Ascii
+	if name == "basic" && lipgloss.DefaultRenderer().ColorProfile() != termenv.Ascii {
+		profile = termenv.ANSI
+	}
+	r := lipgloss.NewRenderer(io.Discard)
+	r.SetColorProfile(profile)
+	r.SetHasDarkBackground(lipgloss.DefaultRenderer().HasDarkBackground())
+	return NewTheme(r)
+}
+
+type monitorMsg struct{ rep core.AgentsReport }
+type monitorTickMsg struct{}
+
+type monitorModel struct {
+	read     func(context.Context) core.AgentsReport
+	interval time.Duration
+	now      func() time.Time
+
+	themeIdx int
+	th       Theme
+
+	rep    core.AgentsReport
+	loaded bool
+	busy   bool
+	// notice is why the frame on screen is older than the last refresh: a refresh that came back
+	// unusable must not replace a live machine with an empty screen.
+	notice string
+	readAt time.Time
+	cpu    []float64
+	sel    int
+	selID  string
+	top    int
+	w, h   int
+}
+
+func newMonitorModel(read func(context.Context) core.AgentsReport, interval time.Duration, theme string, now func() time.Time) *monitorModel {
+	m := &monitorModel{read: read, interval: interval, now: now}
+	for i, n := range MonitorThemes {
+		if n == theme {
+			m.themeIdx = i
+		}
+	}
+	m.th = monitorTheme(MonitorThemes[m.themeIdx])
+	return m
+}
+
+func (m *monitorModel) Init() tea.Cmd { return m.fetch() }
+
+func (m *monitorModel) fetch() tea.Cmd {
+	m.busy = true
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*fetchTimeout)
+		defer cancel()
+		return monitorMsg{m.read(ctx)}
+	}
+}
+
+func (m *monitorModel) tick() tea.Cmd {
+	return tea.Tick(m.interval, func(time.Time) tea.Msg { return monitorTickMsg{} })
+}
+
+func (m *monitorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case monitorMsg:
+		m.busy = false
+		m.accept(msg.rep)
+		return m, m.tick() // the next read is scheduled when this one ends, so reads never overlap
+	case monitorTickMsg:
+		if m.busy {
+			return m, m.tick()
+		}
+		return m, m.fetch()
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+	case tea.KeyMsg:
+		switch {
+		case key.Matches(msg, keyMonQuit):
+			return m, tea.Quit
+		case key.Matches(msg, keyMonUp):
+			m.move(m.sel - 1)
+		case key.Matches(msg, keyMonDown):
+			m.move(m.sel + 1)
+		case key.Matches(msg, keyMonTop):
+			m.move(0)
+		case key.Matches(msg, keyMonBottom):
+			m.move(len(m.rep.Agents) - 1)
+		case key.Matches(msg, keyMonTheme):
+			m.themeIdx = (m.themeIdx + 1) % len(MonitorThemes)
+			m.th = monitorTheme(MonitorThemes[m.themeIdx])
+		case key.Matches(msg, keyReload):
+			if !m.busy {
+				return m, m.fetch()
+			}
+		}
+	}
+	return m, nil
+}
+
+// accept takes a finished read. A usable one replaces the frame; an unusable one after a good frame
+// keeps the frame and says why.
+func (m *monitorModel) accept(r core.AgentsReport) {
+	if m.loaded && unusableAgents(r) {
+		m.notice = "refresh failed: " + orDefault(r.Reason, r.State.Label())
+		return
+	}
+	m.rep, m.loaded, m.notice, m.readAt = r, true, "", m.now()
+	if h := r.Host; h != nil && h.CPUPercent != nil {
+		m.cpu = append(m.cpu, *h.CPUPercent)
+		if len(m.cpu) > monitorHistory {
+			m.cpu = m.cpu[len(m.cpu)-monitorHistory:]
+		}
+	}
+	// keep the cursor on the same agent when a refresh reorders the list
+	for i, a := range r.Agents {
+		if a.ID == m.selID {
+			m.sel = i
+			return
+		}
+	}
+	m.move(m.sel)
+}
+
+func unusableAgents(r core.AgentsReport) bool {
+	return r.State == core.NotConnected || (r.State == core.Degraded && len(r.Agents) == 0)
+}
+
+func orDefault(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
+}
+
+func (m *monitorModel) move(i int) {
+	m.sel = max(0, min(i, len(m.rep.Agents)-1))
+	m.selID = ""
+	if m.sel < len(m.rep.Agents) {
+		m.selID = m.rep.Agents[m.sel].ID
+	}
+}
+
+func (m *monitorModel) View() string {
+	if !m.loaded {
+		return m.th.Text(KindMuted, brand.Name+" monitor  reading the machine…")
+	}
+	v := monitorView{th: m.th, theme: MonitorThemes[m.themeIdx], rep: m.rep, now: m.now(), readAt: m.readAt,
+		cpu: m.cpu, sel: m.sel, top: &m.top, notice: m.notice, w: m.w, h: m.h}
+	return v.render()
+}
+
+// RunMonitor starts the full-screen monitor on the alternate screen.
+func RunMonitor(entries []core.Entry, interval time.Duration, theme string) error {
+	if !validMonitorTheme(theme) {
+		return fmt.Errorf("unknown theme %q (%s)", theme, strings.Join(MonitorThemes, ", "))
+	}
+	probeBackground()
+	m := newMonitorModel(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, interval, theme, time.Now)
+	return startProgram(m, tea.WithAltScreen())
+}
+
+func validMonitorTheme(name string) bool {
+	for _, n := range MonitorThemes {
+		if n == name {
+			return true
+		}
+	}
+	return name == ""
+}
+
+// MonitorSnapshot is the frame as plain text for `monitor --once`: the same layout at w x h with no
+// color, the first agent selected.
+func MonitorSnapshot(r core.AgentsReport, w, h int, now time.Time) string {
+	v := monitorView{th: monitorTheme("mono"), theme: "mono", rep: r, now: now, readAt: now, w: w, h: h, top: new(int)}
+	return v.render()
+}
+
+// monitorView is everything one frame is drawn from, so a test can draw any state without a program.
+type monitorView struct {
+	th     Theme
+	theme  string
+	rep    core.AgentsReport
+	now    time.Time
+	readAt time.Time
+	cpu    []float64
+	sel    int
+	top    *int // first table row shown, kept between frames so the list scrolls only at its edge
+	notice string
+	w, h   int
+}
+
+func (v monitorView) render() string {
+	w, h := v.w, v.h
+	if w <= 0 {
+		w = defaultWidth
+	}
+	if h <= 0 {
+		h = 30
+	}
+	th := v.th
+	if tooSmall(w, h) {
+		return trunc(th.Text(KindMuted, fmt.Sprintf("terminal too small: %dx%d needs %dx%d", w, h, bpMin, hMin)), w)
+	}
+	head := v.header(w)
+	foot := v.footer(w)
+	body := h - len(head) - 1
+	var lines []string
+	lines = append(lines, head...)
+	r := v.rep
+	switch {
+	case r.State == core.NotConnected:
+		lines = append(lines, notConnectedBox(th, "Agents", r.Reason, r.HowToConnect, w, body)...)
+	case r.State == core.Degraded && len(r.Agents) == 0:
+		lines = append(lines, box(th, "Agents", unavailableBody(th, r.Reason, innerW(w)), w, body)...)
+	default:
+		lines = append(lines, v.main(w, body)...)
+	}
+	for len(lines) < h-1 {
+		lines = append(lines, "")
+	}
+	lines = append(lines[:min(len(lines), h-1)], foot)
+	return strings.Join(lines, "\n") // no trailing newline: a full-height frame must not scroll the screen
+}
+
+func (v monitorView) header(w int) []string {
+	th, r := v.th, v.rep
+	line := th.Title.Render(brand.Name+" monitor") + "  " + th.Text(KindMuted, san(r.Summarize()))
+	if r.State != core.Connected && r.State != "" {
+		line = th.Title.Render(brand.Name+" monitor") + "  " + th.Badge(KindWarn, r.State.Label())
+	}
+	if r.Source != "" {
+		line += th.Text(KindMuted, " ("+san(r.Source)+")")
+	}
+	if r.TokenRate != nil {
+		line += "  " + th.Text(KindAccent, fmt.Sprintf("%s tok/s", tokenText(int64(*r.TokenRate))))
+	}
+	out := []string{trunc(line, w)}
+	if v.notice != "" {
+		out = append(out, trunc(th.Text(KindWarn, san(v.notice)), w))
+	}
+	if v.h >= hSummary || v.h == 0 {
+		if len(r.Notes) > 0 {
+			n := "note: " + san(r.Notes[0])
+			if len(r.Notes) > 1 {
+				n += fmt.Sprintf(" (+%d more)", len(r.Notes)-1)
+			}
+			out = append(out, trunc(th.Text(KindMuted, n), w))
+		}
+	}
+	return out
+}
+
+func (v monitorView) footer(w int) string {
+	th := v.th
+	hint := func(b key.Binding) string { return th.Key(b.Help().Key) + " " + th.Text(KindMuted, b.Help().Desc) }
+	parts := []string{hint(keyMonUp), hint(keyReload), hint(keyMonTheme) + th.Text(KindMuted, " ("+v.theme+")"), hint(keyMonQuit)}
+	if !v.readAt.IsZero() {
+		age := max(0, v.now.Sub(v.readAt))
+		parts = append(parts, th.Text(KindMuted, "read "+shortDuration(age)+" ago"))
+		if age < time.Minute {
+			parts[len(parts)-1] = th.Text(KindMuted, fmt.Sprintf("read %ds ago", int(age.Seconds())))
+		}
+	}
+	return trunc(strings.Join(parts, "  "), w)
+}
+
+// main is the body under the header: the host strip, the rate limits, then the agent table with the
+// selected agent's detail beside it (wide) or under it (when there is room).
+func (v monitorView) main(w, h int) []string {
+	var out []string
+	if h >= monitorGapH {
+		out = append(out, panel(v.th, "Host", v.hostLines(innerW(w)), w, 3, false)...)
+	}
+	rest := h - len(out)
+	if lim := v.limitLines(); len(lim) > 0 && rest >= 16 {
+		lim = lim[:min(len(lim), 3)]
+		out = append(out, panel(v.th, "Limits", lim, w, len(lim)+panelChromeH, false)...)
+	}
+	rest = h - len(out)
+	switch {
+	case w >= bpWide:
+		lw := w * 3 / 5
+		left := v.tablePanel(lw, rest)
+		right := fixedPanel(v.th, "Agent", v.detailLines(innerW(w-lw)), w-lw, rest)
+		out = append(out, zip(left, right)...)
+	case rest >= monitorStackH:
+		th := max(6, min(len(v.rep.Agents)+3, rest-8))
+		out = append(out, v.tablePanel(w, th)...)
+		out = append(out, fixedPanel(v.th, "Agent", v.detailLines(innerW(w)), w, rest-th)...)
+	default:
+		out = append(out, v.tablePanel(w, rest)...)
+	}
+	return out
+}
+
+// zip sets two panels of one height side by side.
+func zip(l, r []string) []string {
+	out := make([]string, max(len(l), len(r)))
+	for i := range out {
+		if i < len(l) {
+			out[i] = l[i]
+		}
+		if i < len(r) {
+			out[i] += r[i]
+		}
+	}
+	return out
+}
+
+// hostLines is the one-row host strip. Each part is shown only when the report has it; parts that
+// do not fit are dropped from the right.
+func (v monitorView) hostLines(iw int) []string {
+	th, hv := v.th, v.rep.Host
+	if hv == nil {
+		return []string{th.Text(KindMuted, "no host reading")}
+	}
+	var parts []string
+	if p := hv.CPUPercent; p != nil {
+		s := th.Label.Render("CPU ") + gauge(th, p, 8) + fmt.Sprintf(" %3.0f%%", *p)
+		if len(v.cpu) > 1 && iw >= bpCompact {
+			s += " " + th.Text(KindAccent, percentSpark(v.cpu, 16))
+		}
+		parts = append(parts, s)
+	}
+	if hv.MemTotal != nil && hv.MemUsed != nil {
+		pct := float64(*hv.MemUsed) / float64(*hv.MemTotal) * 100
+		parts = append(parts, th.Label.Render("MEM ")+gauge(th, &pct, 8)+fmt.Sprintf(" %3.0f%% %s/%s", pct, byteText(*hv.MemUsed), byteText(*hv.MemTotal)))
+	}
+	if len(hv.Load) == 3 {
+		parts = append(parts, th.Label.Render("LOAD ")+fmt.Sprintf("%.2f %.2f %.2f", hv.Load[0], hv.Load[1], hv.Load[2]))
+	}
+	if len(parts) == 0 {
+		return []string{th.Text(KindMuted, "no host reading")}
+	}
+	line := parts[0]
+	for _, p := range parts[1:] {
+		if lipgloss.Width(line+"   "+p) > iw {
+			break
+		}
+		line += "   " + p
+	}
+	return []string{trunc(line, iw)}
+}
+
+// percentSpark draws 0..100 samples on an absolute scale, so a quiet machine looks quiet.
+func percentSpark(pts []float64, w int) string {
+	if len(pts) > w {
+		pts = pts[len(pts)-w:]
+	}
+	blocks := []rune("▁▂▃▄▅▆▇█")
+	out := make([]rune, len(pts))
+	for i, p := range pts {
+		if math.IsNaN(p) {
+			p = 0
+		}
+		out[i] = blocks[max(0, min(len(blocks)-1, int(math.Max(0, math.Min(100, p))/100*float64(len(blocks)-1)+0.5)))]
+	}
+	return string(out)
+}
+
+// byteText is a byte count in binary units: 512M, 9.8G.
+func byteText(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<30)), ".0") + "G"
+	case n >= 1<<20:
+		return fmt.Sprintf("%dM", n>>20)
+	}
+	return fmt.Sprintf("%dK", n>>10)
+}
+
+func (v monitorView) limitLines() []string {
+	th, r := v.th, v.rep
+	var out []string
+	for _, l := range r.RateLimits {
+		parts := []string{th.Header.Render(san(core.HarnessTitle(l.Harness)))}
+		if l.FiveHourPct != nil {
+			parts = append(parts, v.limitPart(core.WindowLabel(l.ShortWindowMinutes, "5h"), l.FiveHourPct, l.FiveHourResets, l.Stale))
+		}
+		if l.SevenDayPct != nil {
+			parts = append(parts, v.limitPart(core.WindowLabel(l.LongWindowMinutes, "7d"), l.SevenDayPct, l.SevenDayResets, l.Stale))
+		}
+		if len(parts) > 1 {
+			if l.Stale {
+				parts = append(parts, th.Text(KindMuted, "stale"))
+			}
+			out = append(out, strings.Join(parts, "  "))
+		}
+	}
+	if n := len(r.OrphanPorts); n > 0 {
+		out = append(out, th.Text(KindWarn, fmt.Sprintf("%s still open after their agent ended: %s", core.Plural(n, "port"), orphanList(r.OrphanPorts))))
+	}
+	return out
+}
+
+// limitPart is one window: label, gauge, share and, while fresh, the time to reset. A stale read is
+// dim and has no countdown, since the window may have rolled over.
+func (v monitorView) limitPart(label string, pct *float64, resets string, stale bool) string {
+	if stale {
+		return v.th.Text(KindMuted, label+" "+plainGauge(pct, 8)+" "+pctText(pct))
+	}
+	out := label + " " + gauge(v.th, pct, 8) + " " + pctText(pct)
+	if t, err := time.Parse(time.RFC3339, resets); err == nil {
+		if d := t.Sub(v.now); d > 0 {
+			out += " ↻" + shortDuration(d)
+		}
+	}
+	return out
+}
+
+// monitorCols: state, agent, where, task (flexible), age, context, turns, procs. A higher prio drops first.
+var monitorCols = table{cols: []column{
+	{min: 10, max: 10, prio: 0},
+	{min: 11, max: 11, prio: 1},
+	{min: 10, max: 24, prio: 0},
+	{min: 10, prio: 5},
+	{min: 4, max: 4, prio: 1, right: true},
+	{min: 9, max: 9, prio: 2},
+	{min: 8, max: 12, prio: 3},
+	{min: 6, max: 14, prio: 4},
+}, gap: 2}
+
+var monitorHead = []string{"state", "agent", "where", "task", "age", "context", "turns", "ports"}
+
+func (v monitorView) tablePanel(w, h int) []string {
+	th := v.th
+	iw := innerW(w)
+	agents := v.rep.Agents
+	title := fmt.Sprintf("Agents %d", len(agents))
+	if len(agents) == 0 {
+		return fixedPanel(th, title, wrap(th.Text(KindMuted, "no agents detected — start a local coding agent"), iw), w, h, true)
+	}
+	styled := [][]string{monitorHead}
+	plain := [][]string{monitorHead}
+	for _, a := range agents {
+		kind := toneKind(a.State.Tone())
+		st := string(a.State)
+		if a.Guess() {
+			st += "~"
+		}
+		turns := spark(a.TurnTokens, 12)
+		cell := func(state, ctx, turn string) []string {
+			return []string{state, san(a.Title()), orDash(agentWhere(a)), orDash(a.Task), orDash(a.Age(v.now)), ctx, turn, orDash(procText(a))}
+		}
+		styled = append(styled, cell(th.Text(kind, agentGlyph(a.State))+" "+th.Text(kind, st),
+			gauge(th, a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), th.Text(KindAccent, turns)))
+		plain = append(plain, cell(agentGlyph(a.State)+" "+st, plainGauge(a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), turns))
+	}
+	// the header row is data to the table (it sizes the columns) but is drawn fixed above the scroll
+	lines := renderRows(th, monitorCols, iw, styled, plain, v.sel+1)
+	rows := max(h-panelChromeH-1, 1)
+	top := 0
+	if v.top != nil {
+		top = *v.top
+	}
+	if v.sel < top {
+		top = v.sel
+	}
+	if v.sel >= top+rows {
+		top = v.sel - rows + 1
+	}
+	top = max(0, min(top, max(len(agents)-rows, 0)))
+	if v.top != nil {
+		*v.top = top
+	}
+	body := append([]string{th.Text(KindMuted, lines[0])}, lines[1+top:min(1+top+rows, len(lines))]...)
+	return fixedPanel(th, title, body, w, h, true)
+}
+
+// fixedPanel is panel padded to exactly h rows, so two panels set side by side stay level.
+func fixedPanel(th Theme, title string, body []string, w, h int, focused ...bool) []string {
+	for len(body) < h-panelChromeH {
+		body = append(body, "")
+	}
+	return panel(th, title, body, w, h, len(focused) > 0 && focused[0])
+}
+
+// procText is the ports and child processes an agent holds: ":5173,3000 2 proc".
+func procText(a core.Agent) string {
+	var parts []string
+	if len(a.Ports) > 0 {
+		ps := make([]string, 0, len(a.Ports))
+		for _, p := range a.Ports {
+			ps = append(ps, fmt.Sprint(p.Port))
+		}
+		parts = append(parts, ":"+strings.Join(ps, ","))
+	}
+	if n := len(a.Children); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d proc", n))
+	}
+	return strings.Join(parts, " ")
+}
+
+func (v monitorView) detailLines(iw int) []string {
+	th := v.th
+	if v.sel < 0 || v.sel >= len(v.rep.Agents) {
+		return []string{th.Text(KindMuted, "select an agent")}
+	}
+	a := v.rep.Agents[v.sel]
+	field := func(label, s string) string { return th.Label.Render(padTo(label, 9)) + orDash(s) }
+	out := []string{th.Header.Render(san(a.Title())) + " " + th.Badge(toneKind(a.State.Tone()), string(a.State))}
+	if a.Task != "" {
+		out = append(out, field("task", wrap(san(a.Task), max(iw-9, 8))[0]))
+	}
+	out = append(out, field("where", agentWhere(a)), field("agent", strings.TrimSpace(a.Model+pidText(a))), field("seen", agoText(a.Age(v.now))))
+	if g := a.Git; g != nil {
+		out = append(out, field("changes", fmt.Sprintf("%d added  %d modified", g.Added, g.Modified)))
+	}
+	tail := " " + pctText(a.ContextPct)
+	if a.ContextTokens != nil && a.ContextWindow != nil {
+		tail += "  " + tokenText(*a.ContextTokens) + "/" + tokenText(*a.ContextWindow)
+	}
+	out = append(out, trunc(th.Label.Render(padTo("context", 9))+gauge(th, a.ContextPct, max(4, min(12, iw-9-len(tail))))+tail, iw))
+	if n := len(a.TurnTokens); n >= 2 {
+		peak := slicePeak(a.TurnTokens)
+		note := fmt.Sprintf("  last %s  peak %s", tokenText(a.TurnTokens[n-1]), tokenText(peak))
+		out = append(out, trunc(th.Label.Render(padTo("turns", 9))+th.Text(KindAccent, spark(a.TurnTokens, max(4, min(30, iw-9-len(note)))))+th.Text(KindMuted, note), iw))
+	}
+	if a.Term != nil && a.Term.Command != "" {
+		out = append(out, th.Label.Render(padTo("go there", 9))+th.Text(KindAccent, san(a.Term.Command)))
+	}
+	for _, c := range a.Children {
+		mem := ""
+		if c.MemKB != nil {
+			mem = fmt.Sprintf("  %d MB", *c.MemKB/1024)
+		}
+		out = append(out, trunc(th.Label.Render(padTo("proc", 9))+san(c.Command)+th.Text(KindMuted, mem), iw))
+	}
+	for _, p := range a.Ports {
+		out = append(out, trunc(th.Label.Render(padTo("port", 9))+fmt.Sprintf("%d  %s", p.Port, san(p.Command)), iw))
+	}
+	for _, s := range a.Subs {
+		out = append(out, trunc(th.Label.Render(padTo("sub", 9))+san(s.Name)+"  "+th.Text(KindMuted, san(s.State)), iw))
+	}
+	return out
+}
+
+func pidText(a core.Agent) string {
+	if a.PID > 0 {
+		return fmt.Sprintf("  pid %d", a.PID)
+	}
+	return ""
+}
+
+func slicePeak(p []int64) int64 {
+	var m int64
+	for _, v := range p {
+		m = max(m, v)
+	}
+	return m
+}

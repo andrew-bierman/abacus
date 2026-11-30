@@ -333,14 +333,16 @@ func agentGlyph(st core.AgentState) string {
 	return "?"
 }
 
-// gauge draws a share as filled and empty cells exactly w wide, with the number after it. A
-// nearly full gauge is a warning and a full one a failure; an unknown share is a row of dots.
-func (s *agentsSection) gauge(pct *float64, w int) string {
+// gauge draws a share as filled and empty cells exactly w wide. A nearly full gauge is a warning
+// and a full one a failure; an unknown share is a row of dots.
+func (s *agentsSection) gauge(pct *float64, w int) string { return gauge(s.th, pct, w) }
+
+func gauge(th Theme, pct *float64, w int) string {
 	if w < 1 {
 		return ""
 	}
 	if pct == nil {
-		return s.th.Text(KindMuted, strings.Repeat("·", w))
+		return th.Text(KindMuted, strings.Repeat("·", w))
 	}
 	filled := int(*pct/100*float64(w) + 0.5)
 	filled = max(0, min(w, filled))
@@ -351,7 +353,7 @@ func (s *agentsSection) gauge(pct *float64, w int) string {
 	case *pct >= 75:
 		kind = KindWarn
 	}
-	return s.th.Text(kind, strings.Repeat("▰", filled)) + s.th.Text(KindMuted, strings.Repeat("▱", w-filled))
+	return th.Text(kind, strings.Repeat("▰", filled)) + th.Text(KindMuted, strings.Repeat("▱", w-filled))
 }
 
 func pctText(p *float64) string {
