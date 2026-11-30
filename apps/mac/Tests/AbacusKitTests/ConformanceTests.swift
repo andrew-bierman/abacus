@@ -4,14 +4,14 @@ import Testing
 @testable import AbacusKit
 
 /// Protocol conformance against the REAL `abacus serve --stdio --demo`. Skipped when the binary is absent:
-/// set ABACUS_BIN, or have a development build at ~/Code/abacus/bin/abacus. Demo data only, an empty
+/// set ABACUS_BIN, or have a development build at <repo>/bin/abacus (make build-dev). Demo data only, an empty
 /// temporary HOME/XDG, no tracker, hub or board. Demo refuses every plan, so writes are covered by
 /// transcripts (ServeBackendTests), not here.
 enum Real {
     static var binary: String? {
         let env = ProcessInfo.processInfo.environment["ABACUS_BIN"]
         let guess = Transcript.fixturesDir.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("abacus/bin/abacus").path
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("bin/abacus").path
         for p in [env, guess].compactMap({ $0 }) where FileManager.default.isExecutableFile(atPath: p) { return p }
         return nil
     }
@@ -110,12 +110,9 @@ enum Real {
         #expect(bulk.items.count == 2 && bulk.demo)
         #expect(try await b.plan(.boardPost(channel: "dev", text: "hi", again: false)).demo)
         await b.discard(plan) // a held demo plan can be cancelled like any other
-        // config has no demo plan, and no setup step is offered on demo data: both are refused, with a plain message
-        for change in [TaskChange.configSet(key: "actor", value: "mei"), .setup(step: "actor")] {
-            do { _ = try await b.plan(change); Issue.record("\(change) must be refused in demo") } catch let e as AbacusError {
-                guard case .tool(.refused, _, _) = e else { Issue.record("\(e)"); continue }
-            }
-        }
+        // config and setup steps are demo plans too (core flags them, apply refuses them)
+        #expect(try await b.plan(.configSet(key: "actor", value: "mei")).demo)
+        #expect(try await b.plan(.setup(step: "actor")).demo)
         await c.shutdown()
     }
 

@@ -1,11 +1,11 @@
-# abacus-mac
+# Abacus for Mac (apps/mac)
 
 A native macOS client for abacus (the fleet cockpit for Beads-powered agent fleets). Hand-rolled SwiftUI,
 system controls only (plus Swift Charts), no web view. It is a front end over the abacus engine: reads, live
 refresh and writes all go through core, which keeps sorting, filtering, blocked/ready and the write gate.
 
-Local repository, not pushed anywhere. Phase 1 was the spawn-per-call client; phase 2 (this) talks to one
-long-lived `abacus serve --stdio` (docs/serve-protocol.md in the abacus repo) and keeps the spawn runner as
+Lives in the abacus monorepo (`apps/mac`). Phase 1 was the spawn-per-call client; phase 2 (this) talks to one
+long-lived `abacus serve --stdio` (docs/serve-protocol.md) and keeps the spawn runner as
 the fallback for engines whose `version --json` has no `contract.serve`.
 
 ## Layout
@@ -18,39 +18,35 @@ the fallback for engines whose `version --json` has no `contract.serve`.
 | `Sources/AbacusTestSupport` | Test doubles, not a product: `ReplayServe` (answers from serve transcripts), `ScriptedTransport` (an in-memory server) |
 | `Tests/AbacusKitTests` | Contract and decode tests, serve client tests, backend tests, conformance tests against the real binary |
 | `Tests/AbacusUITests` | View-model tests with a fake `ServeCalling` replaying the transcripts |
-| `Tests/AbacusKitTests/Fixtures` | `contract/` and `testdata/` goldens, `schema/`, and `serve/` transcripts, copied from abacus by `scripts/vendor-contract.sh` (commit in `ABACUS_COMMIT`, hashes in `SHA256SUMS`). `serve/demo-reads.golden` is recorded from the real demo server by `scripts/record-demo-transcript.py` |
-| `project.yml` | XcodeGen spec for the `.app` (`AbacusMacApp.xcodeproj` is generated and committed) |
+| `Tests/AbacusKitTests/Fixtures` | `contract/` and `testdata/` goldens, `schema/`, and `serve/` transcripts, copied from core by `scripts/sync-fixtures.sh` and checked by `make check-mac-fixtures`. `serve/demo-reads.golden` is recorded from the real demo server by `scripts/record-demo-transcript.py` |
+| `project.yml` | XcodeGen spec for the `.app` (`AbacusMacApp.xcodeproj` is generated and committed, so building needs no XcodeGen) |
 
 ## Build and test (headless)
 
 Nothing here opens a window, takes focus or touches a tracker, hub or board.
 
+Run from the repository root:
+
 ```sh
-# unit tests (Swift Testing)
-swift test
+make build-dev           # bin/abacus (conformance tests and the embedded helper)
+make mac-test            # swift test (Swift Testing) in apps/mac
+make mac-build           # unsigned headless build, bin/abacus embedded at Abacus.app/Contents/Helpers/abacus
+# -> apps/mac/build/DerivedData/Build/Products/Debug/Abacus.app
+make check-mac-fixtures  # copied core fixtures still equal core (no Xcode needed)
 
-# build the app bundle without a signing identity, nothing is launched
-xcodebuild -project AbacusMacApp.xcodeproj -scheme AbacusMacApp \
-  -destination 'platform=macOS' -derivedDataPath build/DerivedData \
-  CODE_SIGNING_ALLOWED=NO build
-# -> build/DerivedData/Build/Products/Debug/Abacus.app
+# refresh the copied fixtures after changing core goldens, schemas or serve transcripts
+apps/mac/scripts/sync-fixtures.sh
 
-# same, embedding an abacus binary at Abacus.app/Contents/Helpers/abacus
-ABACUS_BINARY=/path/to/abacus xcodebuild ... build
-
-# regenerate the Xcode project after editing project.yml (needs xcodegen)
+# regenerate the Xcode project after editing project.yml (needs xcodegen), from apps/mac
 xcodegen generate
 
-# refresh the vendored contract and serve transcripts from a local abacus checkout (read-only)
-scripts/vendor-contract.sh ~/Code/abacus
-
 # re-record the demo transcript (real binary, --demo, empty temporary HOME)
-scripts/record-demo-transcript.py ~/Code/abacus/bin/abacus > Tests/AbacusKitTests/Fixtures/serve/demo-reads.golden
+apps/mac/scripts/record-demo-transcript.py bin/abacus > apps/mac/Tests/AbacusKitTests/Fixtures/serve/demo-reads.golden
 ```
 
 `ConformanceTests` run the REAL `abacus serve --stdio --demo` (an isolated temporary HOME, demo data only).
-The binary is `$ABACUS_BIN` or `~/Code/abacus/bin/abacus`; the suite is skipped when neither exists.
-`ABACUS_SMOKE_BIN=/path/to/abacus swift test --filter SmokeTests` additionally runs the old spawn-path smoke test.
+The binary is `$ABACUS_BIN` or `bin/abacus` at the repository root (`make mac-test` sets it); the suite is skipped when neither exists.
+`ABACUS_SMOKE_BIN=/path/to/abacus swift test --filter SmokeTests` (in `apps/mac`) additionally runs the old spawn-path smoke test.
 
 To start the built app on demo data (not done by any test here): `Abacus.app/Contents/MacOS/Abacus --demo`, or set
 `ABACUS_MAC_DEMO=1`, or turn on Settings > Use demo data.
@@ -165,8 +161,8 @@ and fail when a serve result type has no recorded exchange. A golden with no mod
   the dry-run goldens, not run against a real tracker.
 - Notifications: `changed_ids` narrows only the per-task reads. Lists, boards and graphs are read whole because
   the app must not re-implement core's filter and sort; core has no "changes since fingerprint" read.
-- Demo has no setup or settings plan (every step is "not offered", `plan.config.set` is refused), so those two
-  sheets are covered by transcripts and tests, not by a live end-to-end run. Only `actor`, `board_url`,
+- Demo answers setup and settings changes with demo plans that apply refuses, so those two sheets are covered
+  by transcripts and tests, not by a live end-to-end run. Only `actor`, `board_url`,
   `tracker_dir` and `agent_command` are editable; `lambe_config` and `search_history` are not offered. A
   `board_url` is checked only for an http(s) scheme.
 - Localization: catalog keys come from a source scanner with `%@` for every placeholder; Xcode's own extraction
@@ -175,7 +171,7 @@ and fail when a serve result type has no recorded exchange. A golden with no mod
   messages) are not in the catalog yet. Only English exists.
 - The countdown uses this Mac's clock against the engine's `expires_at`; a badly skewed clock would show a wrong
   countdown (the engine stays the authority on `expired`).
-- Engine embedding is a copy step only: the helper is not signed or notarized, no Developer ID signing, no
+- Release packaging is unchanged: the `.app` is not in the release archives yet. Engine embedding is a copy step only: the helper is not signed or notarized, no Developer ID signing, no
   hardened-runtime exercise with an extracted tool, no universal build, no updater, no sandbox decision.
 - No unread/attention badges beyond the mark count. Graph layout is core's layers, not an optimized drawing:
   edges may cross, and a very large whole graph is one big canvas.
