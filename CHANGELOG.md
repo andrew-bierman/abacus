@@ -6,6 +6,21 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- `abacus tasks board --help` no longer lists `assignee` as a grouping (it was always refused); the usage lines of
+  `tasks label|assign|priority|dep|comment` no longer print `abacus tasks tasks ...`. Tests pin both.
+- `--tab` is registered only on `tui`, so `version`, `status` and `doctor` no longer show it; the `tui --tab` help
+  lists the Agents tab.
+
+### Changed
+
+- Docs: the README and `docs/built-in-tools.md` credit every linked Go library (bv, modernc.org/sqlite, gopsutil and
+  the rest of the `abacus licenses` list); the README's archive instructions carry the macOS quarantine note; the
+  Layout example in `docs/tui.md` shows the Agents tab; `CONTRIBUTING.md` and `scripts/package-release.sh` describe
+  where the third-party notices come from; `apps/mac/README.md` paths are corrected; `docs/design/` files are marked
+  as historical planning records.
+
 ## [0.8.0] - 2026-11-30
 
 ### Added

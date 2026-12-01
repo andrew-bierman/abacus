@@ -18,7 +18,7 @@ the fallback for engines whose `version --json` has no `contract.serve`.
 | `Sources/AbacusTestSupport` | Test doubles, not a product: `ReplayServe` (answers from serve transcripts), `ScriptedTransport` (an in-memory server) |
 | `Tests/AbacusKitTests` | Contract and decode tests, serve client tests, backend tests, conformance tests against the real binary |
 | `Tests/AbacusUITests` | View-model tests with a fake `ServeCalling` replaying the transcripts |
-| `Tests/AbacusKitTests/Fixtures` | `contract/` and `testdata/` goldens, `schema/`, and `serve/` transcripts, copied from core by `scripts/sync-fixtures.sh` and checked by `make check-mac-fixtures`. `serve/demo-reads.golden` is recorded from the real demo server by `scripts/record-demo-transcript.py` |
+| `Tests/AbacusKitTests/Fixtures` | `contract/` and `testdata/` goldens, `schema/`, and `serve/` transcripts, copied from core by `apps/mac/scripts/sync-fixtures.sh` and checked by `make check-mac-fixtures`. `serve/demo-reads.golden` is recorded from the real demo server by `apps/mac/scripts/record-demo-transcript.py` |
 | `project.yml` | XcodeGen spec for the `.app` (`AbacusMacApp.xcodeproj` is generated and committed, so building needs no XcodeGen) |
 
 ## Build and test (headless)

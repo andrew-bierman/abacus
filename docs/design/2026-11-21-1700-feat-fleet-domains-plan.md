@@ -7,6 +7,8 @@ product_contract_source: owner-direction-2026-11-21
 execution: code
 ---
 
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # Fleet Domains, Domain-First Navigation and the Tasks Write Path - Plan
 
 **Target repo:** `abacus`. Branch `feat/fleet-domains`, draft PR only. Upstream repos are only read here; gaps are filed in the corresponding provider projects.

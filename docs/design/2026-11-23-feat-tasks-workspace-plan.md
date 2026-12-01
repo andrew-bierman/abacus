@@ -8,6 +8,8 @@ execution: code
 status: proposed
 ---
 
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # feat: Tasks workspace (list, kanban, dependency graph, insights, gated edits) over bd
 
 ## Goal Capsule

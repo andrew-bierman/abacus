@@ -16,7 +16,7 @@ On macOS or Linux, run:
 curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash
 ```
 
-The installer verifies the release checksum and puts `abacus` in `~/.local/bin`. It prints the PATH command if your shell needs it. You can also [browse the installer](scripts/install.sh) or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest).
+The installer verifies the release checksum and puts `abacus` in `~/.local/bin`. It prints the PATH command if your shell needs it. You can also [browse the installer](scripts/install.sh) or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). The archives are unsigned: on macOS, after extracting one, run `xattr -dr com.apple.quarantine <folder>` once so Gatekeeper lets `abacus` start.
 
 ```sh
 abacus tui --demo
@@ -112,7 +112,11 @@ Start with the [development guide](docs/development.md) and [contribution guide]
 - [abtop](https://github.com/graykode/abtop) by graykode (MIT): the live agent monitor behind the Agents
   tab's richer detail, and the model for its panels. abacus runs it as a subprocess and imports none of
   its code.
+- [bv (beads_viewer)](https://github.com/Dicklesworthstone/beads_viewer) (MIT with an additional clause; license text shipped verbatim): its `pkg/analysis` Go package is linked in for the dependency-graph insights.
 - [gopsutil](https://github.com/shirou/gopsutil) (BSD-3-Clause): the process list.
 - [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (BSD-3-Clause): reads OpenCode's session database, linked in.
+- The other Go libraries linked into the binary (Bubble Tea, Bubbles, Lip Gloss and the Charm terminal
+  packages, termenv, gonum and the rest) are listed with their license texts in
+  [docs/built-in-tools.md](docs/built-in-tools.md) and by `abacus licenses`.
 - [agent-deck](https://github.com/asheshgoplani/agent-deck) and [agentsview](https://github.com/wesm/agentsview)
   (MIT): read as references for telling what an agent is doing from its files; no code was used.
