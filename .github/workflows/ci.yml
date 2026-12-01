@@ -21,33 +21,27 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: gofmt
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - name: vet
-        run: go vet ./...
-      - name: shellcheck
-        run: shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh apps/mac/scripts/*.sh
-      - name: native app fixtures match core
-        run: make check-mac-fixtures
-      # Tests use fakes, fixtures and isolated temp dirs. The real-bd tests skip when bd is absent.
-      - name: test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      # Turborepo (local cache only; no remote cache is configured) orchestrates the Makefile targets:
+      # gofmt, vet, shellcheck + actionlint, native app fixtures match core, go test in an isolated HOME
+      # and XDG_* (the real-bd tests skip when bd is absent), the tagged build (skips without blobs: they
+      # need gh, npm and bun, which this job does not use for that) and the Board CLI lockfile check.
+      - name: install turbo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - name: check
         env:
-          HOME: ${{ runner.temp }}/home
-          XDG_STATE_HOME: ${{ runner.temp }}/state
-          XDG_CONFIG_HOME: ${{ runner.temp }}/config
-          XDG_DATA_HOME: ${{ runner.temp }}/data
-        run: |
-          mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
-          go test ./...
-      # The embedtools build needs generated blobs (fetched with gh, built with npm and bun), which
-      # this job does not make: the script says so and skips. Run it locally after make build.
-      - name: tagged build (skips without blobs)
-        env:
-          HOME: ${{ runner.temp }}/home
-          XDG_STATE_HOME: ${{ runner.temp }}/state
-          XDG_CONFIG_HOME: ${{ runner.temp }}/config
-          XDG_DATA_HOME: ${{ runner.temp }}/data
-        run: scripts/check-embedtools.sh
+          TURBO_TELEMETRY_DISABLED: "1"
+        run: bun run check
 
   # The native macOS app (apps/mac). Separate from the Go job above: nothing in `test` needs Xcode, and
   # this job is not needed for Go changes. macOS minutes are costly, so it runs on pushes to main and on
@@ -68,7 +62,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" != pull_request ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --name-only "$BASE" HEAD | grep -qE '^(apps/mac/|internal/serve/|internal/cli/testdata/|docs/schema/|\.github/workflows/ci\.yml)'; then
+          if git diff --name-only "$BASE" HEAD | grep -qE '^(apps/mac/|internal/serve/|internal/cli/testdata/|docs/schema/|package\.json|bun\.lock|turbo\.json|Makefile|\.github/workflows/ci\.yml)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -84,14 +78,23 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # A fresh plain build: the conformance tests run its real `serve --stdio --demo` (demo data only).
-      - name: build bin/abacus
-        run: make build-dev
-      - name: swift test
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: install turbo
+        run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      # turbo builds a fresh bin/abacus first (the conformance tests run its real `serve --stdio --demo`,
+      # demo data only), checks the fixtures, runs swift test, then the headless build with the engine
+      # embedded (never cached: xcodebuild is incremental on its own).
+      - name: swift test and app build
         env:
-          HOME: ${{ runner.temp }}/home
-        run: |
-          mkdir -p "$HOME"
-          make mac-test
-      - name: headless build with the engine embedded
-        run: make mac-build
+          TURBO_TELEMETRY_DISABLED: "1"
+        run: bun run check:mac
