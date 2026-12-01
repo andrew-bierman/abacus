@@ -20,10 +20,27 @@ func insightsAt(w, h int) *tasksSection {
 func TestInsightsShowsEverySectionOfTheReport(t *testing.T) {
 	s := insightsAt(100, 60)
 	v := s.View()
-	for _, want := range []string{"Next picks", "Blockers to clear", "Bottlenecks · betweenness", "Critical path · impact depth", "Influence · centrality", "Cycles", "Parallel tracks",
+	for _, want := range []string{"Next picks", "Blockers to clear", "Bottlenecks: tasks many paths run through", "Longest chain", "Most depended on", "Cycles", "Parallel tracks",
 		"ac-12", "unblocks 2", "4.50", "0.61", "ac-20 → ac-21 → ac-20", "track-A: ac-12 ac-09", "3 actionable · 4 blocked · 1 cycle"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("lacks %q:\n%s", want, v)
+		}
+	}
+}
+
+// The headings say what a section shows; the algorithm names live only in the ? explanations.
+func TestInsightsHeadingsNameNoAlgorithm(t *testing.T) {
+	v := strings.ToLower(insightsAt(100, 60).View())
+	for _, term := range []string{"betweenness", "centrality", "pagerank", "impact depth"} {
+		if strings.Contains(v, term) {
+			t.Errorf("the view names the algorithm %q in a heading:\n%s", term, v)
+		}
+	}
+	m := press(press(pm(t, 100, 80), "2"), "V")
+	help := press(m, "?").View()
+	for _, term := range []string{"betweenness", "PageRank-style", "impact depth"} {
+		if !strings.Contains(help, term) {
+			t.Errorf("the ? overlay lost the technical term %q", term)
 		}
 	}
 }
@@ -179,7 +196,7 @@ func TestInsightsEmptySectionsAreSaidNotHidden(t *testing.T) {
 	s.Update(insightsMsg{report: rep})
 	send(s, "V")
 	v := s.View()
-	for _, want := range []string{"Critical path · impact depth", "critical path skipped: the graph has a dependency cycle", "Cycles", "ac-20 → ac-21 → ac-20"} {
+	for _, want := range []string{"Longest chain", "critical path skipped: the graph has a dependency cycle", "Cycles", "ac-20 → ac-21 → ac-20"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("a cycle: lacks %q:\n%s", want, v)
 		}
@@ -257,7 +274,7 @@ func TestInsightsRendersInfluencersWhenDegradedWithAReason(t *testing.T) {
 	s.Update(insightsMsg{report: core.InsightsReport{Header: core.Header{Source: core.SourceGraph, State: core.Degraded, Reason: "partial analysis"},
 		Influencers: []core.Ranked{{ID: "ac-12", Value: 0.5}}}})
 	send(s, "V")
-	if v := s.View(); !strings.Contains(v, "Influence · centrality") || !strings.Contains(v, "0.50") {
+	if v := s.View(); !strings.Contains(v, "Most depended on") || !strings.Contains(v, "0.50") {
 		t.Errorf("a degraded report still shows what it has:\n%s", v)
 	}
 }
