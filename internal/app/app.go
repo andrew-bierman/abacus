@@ -7,6 +7,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/agents"
 	"github.com/andrew-bierman/abacus/internal/bd"
@@ -34,14 +37,43 @@ type Env struct {
 	// Monitor overrides how the built-in live monitor is found and run (tests inject a lookup that finds
 	// nothing, so no test ever runs a real one from PATH). nil: the real lookup.
 	Monitor *agents.MonitorOptions
+	// Warn receives a one-line warning about a setting that was ignored. nil discards it.
+	Warn func(string)
 }
 
-// DefaultEnv is the real process environment and the standard abacus paths.
+// DefaultEnv is the real process environment and the standard abacus paths. Warnings go to stderr
+// once per process, so a serve or TUI process that rebuilds the registry does not repeat them.
 func DefaultEnv() Env {
 	cwd, _ := os.Getwd()
 	cfg, _ := core.DefaultConfigPath()
 	ws, _ := core.DefaultWorkspaceDir()
-	return Env{Getenv: os.Getenv, Cwd: cwd, Config: core.ConfigStore{Path: cfg}, Workspace: ws, Agents: &agents.Options{}}
+	return Env{Getenv: os.Getenv, Cwd: cwd, Config: core.ConfigStore{Path: cfg}, Workspace: ws, Agents: &agents.Options{},
+		Warn: warnOnce(func(s string) { fmt.Fprintln(os.Stderr, s) })}
+}
+
+// warnOnce passes the first warning through and drops the rest.
+func warnOnce(f func(string)) func(string) {
+	var once sync.Once
+	return func(s string) { once.Do(func() { f(s) }) }
+}
+
+// rexProbeTimeout reads ABACUS_REX_PROBE_TIMEOUT: a duration from 100ms to 30s, default 500ms.
+// Anything else keeps the default and returns a warning. The echoed value is untrusted, so it is
+// sanitized and capped.
+func rexProbeTimeout(getenv func(string) string) (time.Duration, string) {
+	const def = 500 * time.Millisecond
+	v := getenv("ABACUS_REX_PROBE_TIMEOUT")
+	if v == "" {
+		return def, ""
+	}
+	if d, err := time.ParseDuration(v); err == nil && d >= 100*time.Millisecond && d <= 30*time.Second {
+		return d, ""
+	}
+	shown := v
+	if len(shown) > 64 {
+		shown = strings.ToValidUTF8(shown[:64], "")
+	}
+	return def, fmt.Sprintf("ABACUS_REX_PROBE_TIMEOUT=%s ignored: use a duration from 100ms to 30s (for example 2s); using 500ms", core.Sanitize(shown))
 }
 
 // saveTracker remembers a new workspace. It refuses to replace a tracker_dir the user already
@@ -109,6 +141,10 @@ func Build(o cli.Options, e Env) *core.Registry {
 		Bin: e.Getenv("ABACUS_BD_BIN"), Ref: ref, InitDir: choice.Offer, ConfigMissing: choice.Missing,
 		OnInit: saveTracker(e.Config),
 	})
+	probe, probeWarn := rexProbeTimeout(e.Getenv)
+	if probeWarn != "" && e.Warn != nil {
+		e.Warn(probeWarn)
+	}
 	mods := []core.Module{
 		lambe.New(lambe.Options{
 			Bin:        e.Getenv("ABACUS_LAMBE_BIN"),
@@ -127,8 +163,10 @@ func Build(o cli.Options, e Env) *core.Registry {
 		// tool list and Doctor. In --demo the demo Leases provider supplies the workspace instead.
 		// ABACUS_REX_HOSTS lists the only other machines a read may contact with -S, and
 		// ABACUS_REX_PASS_ENV the extra variables (such as SSH_AUTH_SOCK) rex is given.
+		// ABACUS_REX_PROBE_TIMEOUT bounds the startup probe (default 500ms).
 		rex.New(rex.Options{Bin: e.Getenv("ABACUS_REX_BIN"), Getenv: e.Getenv,
-			Hosts: rex.ParseHosts(e.Getenv("ABACUS_REX_HOSTS")), PassEnv: rex.ParsePassEnv(e.Getenv("ABACUS_REX_PASS_ENV"))}),
+			Hosts: rex.ParseHosts(e.Getenv("ABACUS_REX_HOSTS")), PassEnv: rex.ParsePassEnv(e.Getenv("ABACUS_REX_PASS_ENV")),
+			ProbeTimeout: probe}),
 		core.NewConfigCheck(e.Config),
 	}
 	return core.NewRegistry(append(mods, agentFeeds(e, o.AllUsers)...)...)
