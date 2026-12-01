@@ -369,7 +369,8 @@ func (m *Module) run(ctx context.Context, argv []string, into any, ok func([]str
 		if errors.Is(err, core.ErrTimedOut) {
 			return timedOut{}
 		}
-		if errors.Is(err, core.ErrCanceled) || strings.HasPrefix(err.Error(), "refused:") {
+		var nc *core.NotConnectedError // keeps its how-to-connect fix, which a plain message would drop
+		if errors.As(err, &nc) || errors.Is(err, core.ErrCanceled) || strings.HasPrefix(err.Error(), "refused:") {
 			return err
 		}
 		return fmt.Errorf("could not run: %s", m.clean(err.Error()))

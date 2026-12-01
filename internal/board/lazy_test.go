@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +57,8 @@ func TestADeferredBoardThatCannotBeSetUpSaysSoOnFirstUse(t *testing.T) {
 	m := New(Options{Runner: asFake{boardRuns(t)}})
 	m.Detect(context.Background())
 	_, err := m.Board(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "Board needs a message board.") || !strings.Contains(err.Error(), "download it again") || strings.Contains(err.Error(), "built-in") {
+	var nc *core.NotConnectedError
+	if !errors.As(err, &nc) || nc.Reason != "Board needs a message board." || !strings.Contains(nc.HowToConnect, "download it again") || strings.Contains(err.Error(), "built-in") {
 		t.Fatalf("%v", err)
 	}
 }
