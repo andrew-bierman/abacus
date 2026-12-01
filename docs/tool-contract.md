@@ -261,7 +261,8 @@ here). Each is a place a real Rex could differ, so check them before relying on 
 - The argv order `rex -S HOST --autostart=false ls --json` (global flags before the subcommand,
   `-S` first) is accepted, and `--autostart=false` is honored together with `-S`.
 - `REX_SESSION` and `REX_SERVER` are set in every Rex terminal; Lambe treats either as "inside
-  Rex" and otherwise probes with a 500 ms deadline. abacus does the same.
+  Rex" and otherwise probes with a deadline (500 ms by default). abacus does the same, and
+  `ABACUS_REX_PROBE_TIMEOUT` changes it (see Time and ownership).
 - Session labels follow Lambe's conventions (a window is `Lambe · <ISSUE>`, a session is the
   agent's name). The machine a run carries equals the Rex host name (not enforced anywhere).
 - A bare `rex` opens the workspace on this machine (used only as a command to copy).
@@ -290,10 +291,15 @@ a host that needs a key from your ssh agent will not authenticate unless you opt
 `ABACUS_REX_PASS_ENV=SSH_AUTH_SOCK` (comma-separated upper-case names, at most 8; `LD_*`, `DYLD_*`,
 `BASH_ENV` and `ENV` are refused). Output is capped at exactly 1 MiB per call.
 
+**Probe timeout.** `ABACUS_REX_PROBE_TIMEOUT` is the duration of the startup probe (`ls --json`): a Go
+duration such as `2s` or `750ms`, from 100 ms to 30 s, default 500 ms. A value that does not parse or
+is out of range is ignored, the default is used, and abacus prints one warning line on stderr
+(`ABACUS_REX_PROBE_TIMEOUT=<value> ignored: ...`). A probe that times out is incompatible (below).
+
 **Time and ownership.** A workspace read has a one second budget for the whole call, however many
 hosts (core owns the budget). core runs it concurrently with the Board and insights reads, so a
 slow Rex cannot lengthen them; a read that runs out is a degraded report. Each call also has a
-2 s deadline (the probe 500 ms). The adapter owns caching: each host's session list is reused for
+2 s deadline (the probe 500 ms by default, changeable with `ABACUS_REX_PROBE_TIMEOUT`). The adapter owns caching: each host's session list is reused for
 3 s within one process (a TUI refresh, or several reads in one command), so a hung Rex costs one
 call per 3 s, not one per read; a reused list marks the report `stale`. A new detection clears it.
 
