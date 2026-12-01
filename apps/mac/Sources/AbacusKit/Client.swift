@@ -171,7 +171,9 @@ public actor AbacusClient: AbacusAPI {
     }
 
     func read<T: Decodable>(_ args: [String]) async throws -> T {
-        let r = try await runner.run(.init(arguments: args + (settings.demo ? ["--demo"] : []) + ["--json"], trackerDir: settings.trackerDir, deadline: settings.readDeadline))
+        // `version` reports this build and refuses --demo, so it is the one read that never gets the flag.
+        let demo = settings.demo && args.first != "version"
+        let r = try await runner.run(.init(arguments: args + (demo ? ["--demo"] : []) + ["--json"], trackerDir: settings.trackerDir, deadline: settings.readDeadline))
         return try Self.decode(T.self, from: r)
     }
 
