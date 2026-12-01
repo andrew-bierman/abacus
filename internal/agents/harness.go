@@ -6,6 +6,8 @@ package agents
 
 import (
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -38,15 +40,49 @@ var harnessRules = []harnessRule{
 	{core.HarnessOpenCode, []string{"opencode"}, []string{"opencode-ai"}},
 	{core.HarnessPi, []string{"pi"}, []string{"@mariozechner/pi-coding-agent"}},
 	{core.HarnessAider, []string{"aider"}, []string{"aider/main", "aider-chat"}},
+	{core.HarnessCopilot, []string{"copilot"}, []string{"@github/copilot"}},
+	{core.HarnessQwen, []string{"qwen"}, []string{"@qwen-code/qwen-code"}},
+	{core.HarnessGrok, []string{"grok"}, nil},
+	{core.HarnessHermes, []string{"hermes"}, nil},
 }
 
 // harnessRunner is a runtime a harness may run under.
 func harnessRunner(name string) bool {
-	switch strings.TrimSuffix(strings.ToLower(filepath.Base(name)), ".exe") {
-	case "node", "bun", "python", "python3":
-		return true
+	n := strings.TrimSuffix(strings.ToLower(filepath.Base(name)), ".exe")
+	return n == "node" || n == "bun" || pythonRE.MatchString(n)
+}
+
+// pythonRE is a Python interpreter's name: python, python3, python3.11.
+var pythonRE = regexp.MustCompile(`^python(\d+(\.\d+)*)?$`)
+
+// hasPackagePath reports whether text names the package f on a path boundary: "@github/copilot/index.js" and
+// "@github/copilot" do, "@github/copilot-language-server/x.js" and "x@github/copilotx" do not.
+func hasPackagePath(text, f string) bool {
+	for i := 0; ; {
+		j := strings.Index(text[i:], f)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(f)
+		before := start == 0 || strings.ContainsRune("/\\ ", rune(text[start-1]))
+		after := end == len(text) || strings.ContainsRune("/\\ @.", rune(text[end]))
+		if before && after {
+			return true
+		}
+		i = start + 1
 	}
-	return false
+}
+
+// scriptName is the executable name of the script a runtime was asked to run: the first argument that is
+// not an option ("python3 -u /venv/bin/hermes" -> "hermes").
+func scriptName(args []string) string {
+	for _, a := range args[min(len(args), 1):] {
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		return strings.TrimSuffix(strings.ToLower(filepath.Base(a)), ".exe")
+	}
+	return ""
 }
 
 // versionLike is a process name that is a bare version ("2.1.325"): Claude Code's native build runs
@@ -74,9 +110,16 @@ func harnessOf(p Proc) string {
 	return id
 }
 
-// weakName is a harness whose executable name alone ("pi", "aider") is too common to call a process an
-// agent: such a match must be corroborated (see Local.corroborated) or it is dropped.
-func weakName(id string) bool { return id == core.HarnessPi || id == core.HarnessAider }
+// weakName is a harness whose executable name alone ("pi", "aider", "copilot", "hermes") is too common to
+// call a process an agent: such a match must be corroborated (see Local.corroborated) or it is dropped.
+// Gemini CLI's "gemini" stays a strong name.
+func weakName(id string) bool {
+	switch id {
+	case core.HarnessPi, core.HarnessAider, core.HarnessCopilot, core.HarnessQwen, core.HarnessGrok, core.HarnessHermes:
+		return true
+	}
+	return false
+}
 
 // harnessMatch is harnessOf plus whether the match rests on the bare executable name of a weakName
 // harness (a package path or a known runtime argument is a strong match).
@@ -100,11 +143,20 @@ func harnessMatch(p Proc) (id string, weak bool) {
 		}
 	}
 	if len(p.Args) > 0 && harnessRunner(p.Name) {
-		head := strings.ToLower(strings.Join(p.Args[:min(len(p.Args), 3)], " "))
+		head := strings.ReplaceAll(strings.ToLower(strings.Join(p.Args[:min(len(p.Args), 3)], " ")), "\\", "/")
 		for _, r := range harnessRules {
 			for _, f := range r.frags {
-				if strings.Contains(head, f) {
+				if hasPackagePath(head, f) {
 					return r.id, false
+				}
+			}
+		}
+		// a console script (Hermes is a Python program): the runtime's script argument is the executable
+		if pythonRE.MatchString(strings.TrimSuffix(strings.ToLower(filepath.Base(p.Name)), ".exe")) {
+			script := scriptName(p.Args)
+			for _, r := range harnessRules {
+				if r.id == core.HarnessHermes && slices.Contains(r.names, script) {
+					return r.id, true
 				}
 			}
 		}

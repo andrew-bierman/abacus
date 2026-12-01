@@ -43,6 +43,7 @@ type Options struct {
 	// XDG_DATA_HOME); OpenCode reads it. Dirty counts a repository's uncommitted files.
 	OpenCodeDB string
 	OpenCode   openCodeReader
+	Hermes     hermesReader
 	Dirty      func(ctx context.Context, dir string) (core.AgentGit, bool)
 	// Host samples the machine's own CPU, memory and load; nil means the real machine, sampled by a reader this feed owns.
 	Host func(context.Context) core.HostVitals
@@ -68,6 +69,7 @@ var (
 	realProcs    = scanProcesses
 	realPanes    = tmuxPanes
 	realOpenCode = readOpenCodeDB
+	realHermes   = readHermesDB
 	realDirty    = gitDirty
 	realHost     = newHostReader
 )
@@ -90,6 +92,9 @@ func NewLocal(o Options) *Local {
 	}
 	if o.Host == nil {
 		o.Host = realHost()
+	}
+	if o.Hermes == nil {
+		o.Hermes = realHermes
 	}
 	if o.Dirty == nil {
 		o.Dirty = realDirty
@@ -148,6 +153,16 @@ func rel(p string) string { return strings.TrimPrefix(path.Clean(p), "/") }
 func (l *Local) claudeProjects() string { return rel(path.Join(l.o.Home, ".claude", "projects")) }
 func (l *Local) codexSessions() string  { return rel(path.Join(l.o.Home, ".codex", "sessions")) }
 func (l *Local) piSessions() string     { return rel(path.Join(l.o.Home, ".pi", "agent", "sessions")) }
+
+// The state folders of the other harnesses, under the default home only: a folder moved by the tool's own
+// setting (GEMINI_CLI_HOME, COPILOT_HOME, QWEN_HOME, GROK_HOME, HERMES_HOME) is not looked at.
+func (l *Local) geminiDir() string { return rel(path.Join(l.o.Home, ".gemini")) }
+func (l *Local) copilotSessions() string {
+	return rel(path.Join(l.o.Home, ".copilot", "session-state"))
+}
+func (l *Local) qwenProjects() string { return rel(path.Join(l.o.Home, ".qwen", "projects")) }
+func (l *Local) grokDir() string      { return rel(path.Join(l.o.Home, ".grok")) }
+func (l *Local) hermesDB() string     { return rel(path.Join(l.o.Home, ".hermes", "state.db")) }
 func iso(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -191,6 +206,10 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		core.HarnessClaude:   l.claudeSessions(ctx, sc, aps, bud, now),
 		core.HarnessCodex:    l.codexSessionsFor(ctx, sc, aps, bud, now),
 		core.HarnessPi:       l.piSessionsFor(ctx, sc, aps, bud),
+		core.HarnessGemini:   l.geminiSessionsFor(ctx, sc, aps),
+		core.HarnessCopilot:  l.copilotSessionsFor(ctx, sc, aps, now),
+		core.HarnessQwen:     l.qwenSessionsFor(ctx, sc, aps),
+		core.HarnessHermes:   l.hermesSessionsFor(ctx, sc, now),
 		core.HarnessOpenCode: l.openCodeSessionsFor(ctx, sc, now),
 	}
 	var extra core.AgentsExtra
@@ -224,7 +243,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		out = append(out, a)
 	}
 	// sessions that ended a moment ago, or whose process could not be matched
-	for _, h := range []string{core.HarnessClaude, core.HarnessCodex, core.HarnessPi, core.HarnessOpenCode} {
+	for _, h := range []string{core.HarnessClaude, core.HarnessCodex, core.HarnessPi, core.HarnessOpenCode, core.HarnessGemini, core.HarnessCopilot, core.HarnessQwen, core.HarnessHermes} {
 		for _, ss := range pools[h] {
 			for _, s := range ss {
 				if used[s.ID] || now.Sub(s.ModTime) > l.o.RecentWindow {
@@ -621,10 +640,27 @@ func (l *Local) corroborated(aps []agentProc) []agentProc {
 }
 
 func (l *Local) vouched(p agentProc) bool {
-	if l.o.FS == nil || !path.IsAbs(p.Cwd) {
+	if l.o.FS == nil {
+		return false
+	}
+	// Machine-level evidence: the tool's documented state folder (or database) exists for this user.
+	// It cannot tell which directory the process works in, so it is weaker than pi's per-directory folder.
+	isDir := func(name string) bool { fi, err := fs.Stat(l.o.FS, name); return err == nil && fi.IsDir() }
+	switch p.Harness {
+	case core.HarnessCopilot:
+		return isDir(l.copilotSessions())
+	case core.HarnessGrok:
+		return isDir(l.grokDir())
+	case core.HarnessHermes:
+		fi, err := fs.Stat(l.o.FS, l.hermesDB())
+		return err == nil && fi.Mode().IsRegular()
+	}
+	if !path.IsAbs(p.Cwd) {
 		return false
 	}
 	switch p.Harness {
+	case core.HarnessQwen:
+		return isDir(path.Join(l.qwenProjects(), encodeClaudeDir(p.Cwd)))
 	case core.HarnessPi:
 		fi, err := fs.Stat(l.o.FS, path.Join(l.piSessions(), encodePiDir(p.Cwd)))
 		return err == nil && fi.IsDir()

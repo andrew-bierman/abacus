@@ -17,6 +17,9 @@ func TestMain(m *testing.M) {
 	realOpenCode = func(context.Context, string, time.Time, int) ([]opencodeSession, error) {
 		panic("a test opened a real OpenCode database")
 	}
+	realHermes = func(context.Context, string, time.Time, int) ([]hermesSession, error) {
+		panic("a test opened a real Hermes database")
+	}
 	realDirty = func(context.Context, string) (core.AgentGit, bool) { panic("a test ran git") }
 	realHost = func() func(context.Context) core.HostVitals {
 		return func(context.Context) core.HostVitals { panic("a test sampled the real machine") }

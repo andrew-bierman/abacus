@@ -1,0 +1,7 @@
+{"sessionId":"7c1e2d3a-0000-4000-8000-00000000a1b2","projectHash":"0f0f","startTime":"2026-01-01T11:00:00.000Z","lastUpdated":"2026-01-01T11:00:00.000Z","kind":"main"}
+{"id":"m1","timestamp":"2026-01-01T11:00:01.000Z","type":"user","content":[{"text":"count the pears in the cellar"}]}
+{"id":"m2","timestamp":"2026-01-01T11:00:05.000Z","type":"gemini","content":"On it.","model":"gemini-demo-pro","toolCalls":[{"id":"t1","name":"read_file","args":{},"status":"executing","timestamp":"2026-01-01T11:00:05.000Z"}]}
+{"$set":{"lastUpdated":"2026-01-01T11:00:06.000Z"}}
+{"id":"m2","timestamp":"2026-01-01T11:00:05.000Z","type":"gemini","content":"On it.","model":"gemini-demo-pro","tokens":{"input":9000,"output":40,"cached":8000,"thoughts":0,"tool":0,"total":9040},"toolCalls":[{"id":"t1","name":"read_file","args":{},"status":"success","timestamp":"2026-01-01T11:00:05.000Z","result":[{"functionResponse":{"id":"t1","name":"read_file","response":{"output":"x"}}}]}]}
+{"$patch":{"id":"m2","toolCalls":[{"id":"t1","result":null}]}}
+{"id":"m3","timestamp":"2026-01-01T11:00:09.000Z","type":"gemini","content":"There are 12 pears.","model":"gemini-demo-pro","tokens":{"input":9500,"output":60,"cached":9000,"total":9560}}
