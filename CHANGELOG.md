@@ -8,6 +8,12 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Agents: Copilot CLI, Qwen Code, Grok and Hermes Agent join Gemini CLI as known harnesses (ids `copilot-cli`,
+  `qwen-code`, `grok`, `hermes`; `harness` stays an open string, so the schema is unchanged). Each reads only what
+  its own documentation or source verifies: Gemini CLI, Copilot CLI and Qwen Code session files, Hermes's session
+  database (read-only, immutable); Grok is process-only because its session layout is not documented by its
+  maker. Bare, common executable names (`copilot`, `qwen`, `grok`, `hermes`) are listed only when the tool's own
+  state folder corroborates them. `docs/agents.md` has a per-harness support table, pinned by a drift test.
 - The native macOS app (SwiftUI, `apps/mac`) now lives in this repository, with its history. `make mac-test`,
   `make mac-build` and `make check-mac-fixtures` (also in `make check`) cover it; a macOS CI job builds and tests it.
   The app's copies of core fixtures are refreshed by `apps/mac/scripts/sync-fixtures.sh`. Release archives do not

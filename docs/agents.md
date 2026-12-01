@@ -285,6 +285,20 @@ process list, ports and the monitor already cover it), its incremental file curs
 are simpler and safe), the `abacus sessions` schema, and a per-session OpenCode turn series (the
 `session_message` table was not read; OpenCode has no `turn_tokens`).
 
+## Harnesses that are process-only, and the generic reader that was not ported
+
+- **Grok** (`grok`): xAI's documentation says only that sessions live under `~/.grok/sessions/`, keyed by working
+  directory, and says nothing about what is inside; the file names and record shapes known from other tools'
+  readers (`summary.json`, `updates.jsonl`, `signals.json`) come from third parties, not from xAI, and a second
+  Grok CLI (superagent-ai/grok-cli) keeps its sessions in a SQLite file, `~/.grok/grok.db`, instead. Neither was
+  verified against a real install, so Grok is listed from its process (corroborated by the `~/.grok` folder) and
+  nothing else is read.
+- **Not ported**: the generic mapping-driven JSONL reader of PR #57. The three JSONL formats read here differ in
+  what matters (Gemini rewrites a message in place and edits earlier lines with `$set` and `$patch`, Copilot wraps
+  every event in an envelope and keeps its usage out of the file, Qwen stores Gemini-API parts), so a declarative
+  mapping would need an expression language to cover them, which is more code to bound and test than the three
+  small readers. Add a reader when a harness's format is verified.
+
 ## Credits and references
 
 - [abtop](https://github.com/graykode/abtop) (MIT): the live monitor, and the inspiration for the

@@ -36,10 +36,11 @@ func fixtureHost(context.Context) core.HostVitals {
 func newLocal(fsys fstest.MapFS, procs []Proc, perr error, panes []Pane) *Local {
 	return NewLocal(Options{
 		FS: fsys, Home: "/home/u", Now: func() time.Time { return now }, RecentWindow: 15 * time.Minute,
-		Procs: func(context.Context) ([]Proc, error) { return procs, perr },
-		Panes: func(context.Context) ([]Pane, error) { return panes, nil },
-		Dirty: func(context.Context, string) (core.AgentGit, bool) { return core.AgentGit{}, false },
-		Host:  fixtureHost,
+		Procs:  func(context.Context) ([]Proc, error) { return procs, perr },
+		Panes:  func(context.Context) ([]Pane, error) { return panes, nil },
+		Dirty:  func(context.Context, string) (core.AgentGit, bool) { return core.AgentGit{}, false },
+		Host:   fixtureHost,
+		Hermes: func(context.Context, string, time.Time, int) ([]hermesSession, error) { return nil, nil },
 	})
 }
 
