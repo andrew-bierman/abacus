@@ -3,7 +3,7 @@ module github.com/andrew-bierman/abacus
 go 1.26.11
 
 require (
-	github.com/Dicklesworthstone/beads_viewer v0.27.0
+	github.com/Dicklesworthstone/beads_viewer v0.29.1
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
