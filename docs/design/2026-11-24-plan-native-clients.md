@@ -6,6 +6,8 @@ execution: none
 status: partly built (C1-C4, `tasks reopen` and C5 `serve --stdio` exist; the app now lives in `apps/mac`; C7-C8 do not)
 ---
 
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # Native Clients (SwiftUI macOS first) - Plan
 
 **Status:** proposal. Docs only: nothing in this change touches code, and nothing here is built.

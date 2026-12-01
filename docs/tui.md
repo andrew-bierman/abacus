@@ -417,7 +417,7 @@ Messages longer than 4000 characters are cut when read and say so.
 ## Layout
 
 ```
- abacus  Board [Tasks] Leases Queues Doctor           header: domain tabs
+ abacus  Board [Tasks] Leases Queues Agents Doctor           header: domain tabs
  ───────────────────────────────────────────────
  list pane            │ detail pane                     body
  ───────────────────────────────────────────────

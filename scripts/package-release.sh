@@ -7,8 +7,8 @@
 # the Board CLI from its pinned npm package, compress them, write the notices) and then builds abacus
 # with -tags embedtools so the tools are inside the binary. Each archive is laid out as
 #   abacus_VERSION_OS_ARCH/{abacus, LICENSE, THIRD_PARTY_NOTICES.md, third_party/<tool>/LICENSE,
-#                           third_party/bv/LICENSE}
-# and nothing else: no sidecar folder, no scripts. The notices and every license text are also inside
+#                           third_party/<name>/LICENSE}
+# with one third_party directory per built-in tool and per linked Go library whose license ships verbatim, and nothing else: no sidecar folder, no scripts. The notices and every license text are also inside
 # the binary (`abacus licenses`). bv is linked into abacus, not run: its license ships verbatim from
 # the pinned Go module (manifest "linked_licenses"; sha256 pinned, the build fails closed on any
 # mismatch). Archives are built in a work directory and moved into DIR only after every platform

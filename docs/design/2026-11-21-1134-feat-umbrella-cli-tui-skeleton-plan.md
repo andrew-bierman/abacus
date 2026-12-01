@@ -7,6 +7,8 @@ product_contract_source: ce-plan-bootstrap
 execution: code
 ---
 
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # Umbrella CLI/TUI for the Beads Tool Family (Walking Skeleton) - Plan
 
 **Target repo:** Abacus. This early plan uses its original code name, `beaddeck`, in historical examples. Lambe is a read-only reference.
@@ -17,7 +19,7 @@ execution: code
 - **Means:** One thin Go binary that composes tools only through their `--json` CLIs and versioned local APIs (KTD1, KTD2).
 - **Authority:** Product Contract, then Planning Contract. Session-settled decisions are not reopened.
 - **Stop conditions:** Stop and report if Lambe's `version --json` or state API cannot support a detect/doctor/status/TUI slice without changes to Lambe's contract, or if any step would touch the production daemon or real Beads data.
-- **Execution profile:** Code. Local commits only; drafts only for any PR; no pushes or GitHub repo creation without the owner's go.
+- **Execution profile:** Code. Local commits only; no pushes or repository creation.
 
 ---
 
@@ -84,7 +86,7 @@ The Beads tools (Lambe, beadle, board-beads, plus third-party ones) each have th
 
 ### Open Questions
 
-- Deferred: final umbrella name and brand (reasonably unique; dinosaur versus bead mascot). The working name `beaddeck` is defined in the brand constant and the module path, plus the `cmd/` directory name (KTD3), so the rename is mechanical; resolve before the first push or public repo.
+- Deferred: final umbrella name and brand (reasonably unique; dinosaur versus bead mascot). The code name `beaddeck` is defined in the brand constant and the module path, plus the `cmd/` directory name (KTD3), so the rename is mechanical; resolve before the first push or public repo.
 
 ---
 
@@ -94,7 +96,7 @@ The Beads tools (Lambe, beadle, board-beads, plus third-party ones) each have th
 
 - KTD1. **Go, standard-library `flag` subcommands, Bubble Tea for the TUI.** Matches Lambe's stack (`go 1.26`, `bubbletea v1.3.10`, `lipgloss v1.1.0`, `bubbles v1.0.0`) so code and skills transfer, and one static binary installs on macOS and Linux. Implements R1–R9.
 - KTD2. **The umbrella decodes Lambe's wire contract from vendored fixtures; it does not import Lambe code.** Lambe's DTOs are in `internal/httpstate`, which Go forbids importing, and importing would couple release cadence. The fixtures from `testdata/contract/v1` are copied under `internal/lambe/testdata/contract/v1` with a note naming the Lambe version they came from; decoding tests run against them. Unknown fields are ignored and absent means unknown, per the API doc. Governs R2, R11.
-- KTD3. **Working name in one place.** The module path, binary name, and user-visible product string come from a single `internal/brand` constant plus the `go.mod` module path, so the name decision changes two places. Repo stays local until the name is chosen.
+- KTD3. **Code name in one place.** The module path, binary name, and user-visible product string come from a single `internal/brand` constant plus the `go.mod` module path, so the name decision changes two places. Repo stays local until the name is chosen.
 - KTD4. **Module interface is the only extension seam.** Each module exposes: an ID and display name, `Detect(ctx)` returning absent/incompatible/ready plus version info, `Doctor(ctx)` returning check results, `Status(ctx)` returning a summary, and a TUI section model. The CLI and TUI iterate a registry and never name a tool. Governs R3.
 - KTD5. **Process boundaries are injectable.** Command execution, HTTP, filesystem discovery, and the Rex handoff go through small interfaces with fakes, so tests run with no real Lambe, daemon, or Rex and never take focus. Governs R9, R10, R14.
 - KTD6. **Umbrella exit codes follow Lambe's:** 0 ok, 1 a check failed (Lambe's `doctor` already exits 1 only on a `fail` status), 2 usage. `warn` and `skip` do not fail. A tool the umbrella finds incompatible (unsupported `api_version`) is reported as a `warn` check, so it does not change the exit code. A module that is ready but whose state is unavailable (API disabled, no live daemon, ambiguous daemon) is reported with a reason and also exits 0. Lambe's own check statuses pass through unchanged, so an unconfigured Lambe (its `config` check is a `fail`) exits 1. Governs R5, R6.
@@ -145,7 +147,7 @@ beaddeck/
 
 ### U1. Repo bootstrap and brand seam
 
-- **Goal:** A buildable local Go repo with the working name isolated.
+- **Goal:** A buildable local Go repo with the code name isolated.
 - **Requirements:** R14; KTD1, KTD3, KTD7.
 - **Dependencies:** none.
 - **Files:** `go.mod`, `LICENSE`, `README.md`, `.gitignore`, `cmd/beaddeck/main.go`, `internal/brand/brand.go`, `internal/brand/brand_test.go`.
@@ -275,6 +277,6 @@ beaddeck/
 - All units' verification passes and every R has at least one test or doc anchor.
 - No production daemon, state, binary, or Beads data was read or written; no app was launched or focused.
 - Dead-end or experimental code from abandoned approaches is removed from the diff.
-- The brand constant and module path are the only places the working name is defined.
+- The brand constant and module path are the only places the code name is defined.
 - Lambe gap issues are filed and linked, and Lambe source remains untouched.
 - Any PR is a draft; commits use gitmoji and conventional prefixes.

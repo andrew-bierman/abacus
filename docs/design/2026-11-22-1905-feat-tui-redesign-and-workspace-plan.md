@@ -7,6 +7,8 @@ product_contract_source: ce-plan-bootstrap
 execution: code
 ---
 
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # feat: Responsive TUI redesign and an optional workspace (Rex) layer
 
 ## Goal Capsule

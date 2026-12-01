@@ -19,6 +19,18 @@ Linked into the binary as a Go library, not run as a program:
 | bv, [beads_viewer](https://github.com/Dicklesworthstone/beads_viewer) (`pkg/analysis` and dependencies) | 0.27.0 | MIT (with an additional AI-provider clause); license text shipped unmodified |
 | [gopsutil](https://github.com/shirou/gopsutil) (`process`, for the Agents process list) | 4.26.10 | BSD-3-Clause; license text shipped unmodified |
 
+The same binary also links these Go libraries (the modules `go list -deps` reports for `cmd/abacus`;
+the exact set and versions depend on the platform and are in `abacus licenses`, each with its license
+text):
+
+| Library | License |
+| --- | --- |
+| [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (OpenCode's session database, read-only), `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory`, [remyoudompheng/bigfft](https://github.com/remyoudompheng/bigfft) | BSD-3-Clause |
+| [gonum](https://github.com/gonum/gonum), [golang.org/x/sync](https://pkg.go.dev/golang.org/x/sync), [golang.org/x/sys](https://pkg.go.dev/golang.org/x/sys), [klauspost/compress](https://github.com/klauspost/compress), [google/uuid](https://github.com/google/uuid), [tklauser/go-sysconf](https://github.com/tklauser/go-sysconf) | BSD-3-Clause |
+| [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles), [Lip Gloss](https://github.com/charmbracelet/lipgloss), `charmbracelet/colorprofile`, `charmbracelet/x/ansi`, `charmbracelet/x/cellbuf`, `charmbracelet/x/term` | MIT |
+| [termenv](https://github.com/muesli/termenv), `muesli/ansi`, `muesli/cancelreader`, [go-osc52](https://github.com/aymanbagabas/go-osc52), [go-colorful](https://github.com/lucasb-eyer/go-colorful), [uniseg](https://github.com/rivo/uniseg), [xo/terminfo](https://github.com/xo/terminfo), [go-runewidth](https://github.com/mattn/go-runewidth), [go-isatty](https://github.com/mattn/go-isatty), `clipperhouse/displaywidth`, `clipperhouse/uax29`, [go-humanize](https://github.com/dustin/go-humanize), [goccy/go-json](https://github.com/goccy/go-json), [ncruces/go-strftime](https://github.com/ncruces/go-strftime) | MIT |
+| [purego](https://github.com/ebitengine/purego) | Apache-2.0 |
+
 The tools stay separate programs run as subprocesses, unmodified; abacus imports none of their
 code. bv is different: the `abacus` binary statically links parts of its Go packages for the graph
 insights, so its license is copied verbatim from the pinned Go module (the `linked_licenses` entry

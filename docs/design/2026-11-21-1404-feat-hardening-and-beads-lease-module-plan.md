@@ -7,6 +7,8 @@ product_contract_source: ce-plan-bootstrap
 execution: code
 ---
 
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # Abacus Hardening, Typed Core Surface and beads-lease Module - Plan
 
 **Target repo:** `abacus`. This plan stacks on the shipped skeleton (draft PR #1) and does not modify Lambe or beads-lease code. The beads-lease checkout is a read-only reference.

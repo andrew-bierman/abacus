@@ -1,6 +1,8 @@
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # Board bundling assessment: shipping the Board domain without asking for Node
 
-Date: 2026-11-22. Status: assessment for an owner decision, no code changed.
+Date: 2026-11-22. Status: assessment, no code changed.
 Subject: `@vercel/board` **0.54.0** (Apache-2.0, https://github.com/vercel/board), the CLI abacus
 composes for the Board domain (`internal/board`, `docs/tool-contract.md`).
 
@@ -28,7 +30,7 @@ cross-compiling).
   Writes (`post`, `reply`) would stay on the CLI or be a second, riskier client.
 - Recommendation: **(d) hybrid, step 1 is (a) with better wording now**, then a read-only Go
   client behind the existing adapter interface for the token-handed and local-board cases, and
-  decide on the 111 MB compiled binary only if the owner accepts the archive size. Details below.
+  decide on the 111 MB compiled binary only if the archive size is acceptable. Details below.
 
 ## 1. What `board` does over the wire for abacus's commands
 

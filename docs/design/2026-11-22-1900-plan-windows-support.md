@@ -5,6 +5,8 @@ date: 2026-11-22
 execution: none
 ---
 
+> Historical planning record: it may use earlier names and paths and is not a description of current behavior. See the README and `docs/` for what abacus does today.
+
 # Windows Support - Plan
 
 **Status:** not started. abacus is a TUI today and is heading to native macOS and Linux apps; Windows is

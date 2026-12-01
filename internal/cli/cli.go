@@ -168,7 +168,10 @@ func dispatch(args []string, d Deps) int {
 	asJSON := jsonBool(d, fs, "print JSON")
 	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Lambe config file selecting the daemon")
 	o.bind(fs, cmd == "doctor" || cmd == "status")
-	tab := fs.String("tab", "", "tab to open first: board, tasks, leases, queues or doctor (tui)")
+	var tab *string
+	if cmd == "tui" {
+		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues, agents or doctor")
+	}
 	if err := fs.Parse(rest); err != nil {
 		return core.ExitUsage
 	}
@@ -179,8 +182,8 @@ func dispatch(args []string, d Deps) int {
 	if code, ok := o.resolve(d); !ok {
 		return code
 	}
-	if *tab != "" && (cmd != "tui" || !core.ValidTab(*tab)) {
-		fmt.Fprintf(d.Err, "%s: --tab is for tui and takes board, tasks, leases, queues or doctor\n", cmd)
+	if tab != nil && *tab != "" && !core.ValidTab(*tab) {
+		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents or doctor\n")
 		return core.ExitUsage
 	}
 	if cmd == "doctor" && o.Demo {
