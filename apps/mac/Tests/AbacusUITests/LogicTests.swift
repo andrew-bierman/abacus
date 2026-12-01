@@ -186,7 +186,7 @@ import Testing
 
 // MARK: - the host strip
 
-@Suite struct HostStripTests {
+@MainActor @Suite struct HostStripTests {
     @Test func showsWhatWasReadAndHidesWhatWasNot() throws {
         let full = HostVitals(cpuPercent: 37.5, memUsed: 11_811_160_064, memTotal: 17_179_869_184, load: [2.4, 1.9, 1.6])
         #expect(HostStrip.cpuText(full) == "38%")

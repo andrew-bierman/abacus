@@ -144,17 +144,17 @@ struct HostStrip: View {
     }
     var body: some View {
         HStack(spacing: 20) {
-            if let c = Self.cpuText(host) { item("CPU", c) }
-            if let m = Self.memText(host) { item("Memory", m) }
-            if let l = Self.loadText(host) { item("Load", l) }
+            if let c = Self.cpuText(host) { item(Text("CPU"), c) }
+            if let m = Self.memText(host) { item(Text("Memory"), m) }
+            if let l = Self.loadText(host) { item(Text("Load"), l) }
             Spacer()
         }
         .font(.callout)
         .padding(.horizontal)
         .accessibilityElement(children: .combine)
     }
-    private func item(_ title: LocalizedStringKey, _ value: String) -> some View {
-        HStack(spacing: 6) { Text(title).foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }
+    private func item(_ title: Text, _ value: String) -> some View {
+        HStack(spacing: 6) { title.foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }
     }
 }
 
