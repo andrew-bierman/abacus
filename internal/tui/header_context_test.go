@@ -17,9 +17,11 @@ func head(m tea.Model) string { return lines(m)[0] }
 // the context checks look at the context alone.
 func ctxHead(m tea.Model) string {
 	h := head(m)
-	if i := strings.Index(h, "●"); i >= 0 {
-		pre := strings.TrimRight(h[:i], " ")
-		return pre + strings.Repeat(" ", lipgloss.Width(h)-lipgloss.Width(pre))
+	for _, f := range m.(*Model).healthForms() {
+		if r := strings.TrimRight(h, " "); strings.HasSuffix(r, f) { // asciiTheme: the form is plain text
+			pre := strings.TrimRight(strings.TrimSuffix(r, f), " ")
+			return pre + strings.Repeat(" ", lipgloss.Width(h)-lipgloss.Width(pre))
+		}
 	}
 	return h
 }

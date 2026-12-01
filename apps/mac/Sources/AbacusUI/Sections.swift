@@ -50,10 +50,9 @@ public enum HealthLevel: Sendable, Equatable {
 
     public var symbol: String { self == .ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill" }
 
-    /// The words next to the dot: "ok" or "N need attention" (never zero when not ok).
-    public static func text(_ level: HealthLevel, attention: Int) -> String {
-        level == .ok ? "ok" : "\(max(attention, 1)) need attention"
-    }
+    /// The number beside "need attention": never zero when not ok, nothing when ok. The words themselves are the
+    /// catalog's plural-varied "%lld need attention".
+    public static func count(_ level: HealthLevel, attention: Int) -> Int { level == .ok ? 0 : max(attention, 1) }
 }
 
 public extension TaskStatus {

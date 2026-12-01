@@ -67,12 +67,12 @@ may change behavior, and patch versions are fixes and small additions.
   where the third-party notices come from; `apps/mac/README.md` paths are corrected; `docs/design/` files are marked
   as historical planning records.
 - Doctor is no longer a TUI tab. The tabs are Board, Tasks, Leases, Queues and Agents (keys `1`-`5`). A health indicator at
-  the right of the tab bar (a green, amber or red dot, and "N need attention" when something does) is on every tab at every
-  size from 40 columns, and `D`, `:doctor` or ctrl+k (type `doc`) open the Doctor panel over the current tab: the same
+  the right of the tab bar ("● ok", "! N need attention" or "✕ N blocked", colored but told apart without color) is on every tab at every
+  size from 40 columns, read again every 30 seconds, and `D`, `:doctor` or ctrl+k (type `doc`) open the Doctor panel over the current tab: the same
   content as before, scrollable, `esc` or `q` closes it. `abacus doctor` is unchanged; `abacus tui --tab doctor` still works
-  and opens the panel. The indicator is read once at startup and after a setup step or a Doctor run, never on a timer.
+  and opens the panel. The indicator also refreshes after a setup step or a Doctor run.
 - The Mac app moves Doctor out of the sidebar list into a status item at its foot, with a health dot and what needs
-  attention. Command-0 still shows it.
+  attention (plural-aware), refreshed on live changes and every 30 seconds. Command-0 still shows it.
 
 ## [0.8.0] - 2026-11-30
 

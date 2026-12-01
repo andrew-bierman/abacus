@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
@@ -51,9 +52,13 @@ type Model struct {
 	hosts       []wsHost // the sections that host the workspace layer, found by their tag
 	watch       *wsWatch // the workspace change feed; nil without one
 
-	doctor     *doctorSection // the Doctor panel; opened by D, :doctor, search or `tui --tab doctor`
-	doctorOpen bool
-	health     healthMsg // the header indicator; level "" until the first read arrives (never in a demo)
+	doctor      *doctorSection // the Doctor panel; opened by D, :doctor, search or `tui --tab doctor`
+	doctorOpen  bool
+	health      healthMsg // the header indicator; level "" until the first read arrives (never in a demo)
+	healthSeq   int       // the newest read or Doctor report: an older read that lands later is dropped
+	healthBusy  bool      // a header read is in flight: the tick never starts a second
+	healthAgain bool      // something asked for a read while one was in flight: one more follows it
+	readHealth  func(context.Context, []core.Entry) (core.HealthLevel, int)
 }
 
 // config is what Options set before the sections are built.
@@ -179,6 +184,9 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	m.doctor = newDoctorSection(present)
 	m.doctor.th = m.th
 	m.entries = entries
+	m.readHealth = func(ctx context.Context, en []core.Entry) (core.HealthLevel, int) {
+		return core.BuildOverview(ctx, en).Health()
+	}
 	m.doctorOpen = cfg.tab == "doctor"
 	for _, t := range m.tabs {
 		t.sec.SetTheme(m.th)
@@ -306,22 +314,47 @@ func (m *Model) Init() tea.Cmd {
 	if m.doctorOpen {
 		cmds = append(cmds, m.doctor.open())
 	}
-	return tea.Batch(append(cmds, m.healthCmd())...)
+	return tea.Batch(append(cmds, m.healthCmd(), m.healthTick())...)
 }
 
-// healthCmd reads the header indicator's summary in the background. A demo session has no
-// diagnostics to show: Doctor explains sample data instead.
+// healthEvery is how often the header indicator is read again while the shell is idle: an external
+// fix (a tracker created in another terminal) shows up within this long.
+var healthEvery = 30 * time.Second
+
+// healthTickMsg is the timer that re-reads the header health.
+type healthTickMsg struct{}
+
+func (m *Model) healthTick() tea.Cmd {
+	if m.doctor.demo {
+		return nil
+	}
+	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{} })
+}
+
+// healthCmd reads the header indicator's summary in the background, one read at a time. A demo session
+// has no diagnostics to show: Doctor explains sample data instead.
 func (m *Model) healthCmd() tea.Cmd {
 	if m.doctor.demo {
 		return nil
 	}
-	entries := m.entries
+	if m.healthBusy {
+		m.healthAgain = true
+		return nil
+	}
+	m.healthBusy = true
+	m.healthSeq++
+	seq, entries, read := m.healthSeq, m.entries, m.readHealth
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
 		defer cancel()
-		lvl, n := core.BuildOverview(ctx, entries).Health()
-		return healthMsg{level: lvl, n: n}
+		lvl, n := read(ctx, entries)
+		return healthMsg{level: lvl, n: n, seq: seq}
 	}
+}
+
+// healthQuiet is whether the tick may read now: not while a confirm screen, a form or a plan is up.
+func (m *Model) healthQuiet() bool {
+	return !m.active().Capturing() && !m.layerModal()
 }
 
 // openDoctor shows the Doctor panel over the active tab and reads it again.
@@ -382,11 +415,24 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.doctor.Update(msg)
 		if ov := msg.report.Overview; ov != nil && msg.seq == m.doctor.seq { // the fuller read keeps the indicator honest
 			m.health.level, m.health.n = ov.Health()
+			m.healthSeq++ // and outranks any header read still in flight
 		}
 		return m, nil
 	case healthMsg:
-		m.health = msg
+		m.healthBusy = false
+		if msg.seq == m.healthSeq { // a read that a newer one overtook is dropped
+			m.health = msg
+		}
+		if m.healthAgain {
+			m.healthAgain = false
+			return m, m.healthCmd()
+		}
 		return m, nil
+	case healthTickMsg:
+		if m.healthQuiet() {
+			return m, tea.Batch(m.healthCmd(), m.healthTick())
+		}
+		return m, m.healthTick()
 	case fullViewDoneMsg:
 		// Only the visible tab shows the notice: the other tab with a handoff would repeat it.
 		_, c := m.active().Update(msg)

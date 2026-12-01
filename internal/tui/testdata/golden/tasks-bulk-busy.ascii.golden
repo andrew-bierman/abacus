@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 ╭─ ▸ Applying this batch ──────────────╮
 │ applying 3 changes, one task at a    │
 │ time…                                │
@@ -12,7 +12,7 @@
 
 q quit · ? help · tab/→ next tab
 === 40x30 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Applying this batch ──────────────╮
 │ applying 3 changes, one task at a    │
@@ -43,7 +43,7 @@ q quit · ? help · tab/→ next tab
 
 q quit · ? help · tab/→ next tab
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 ╭─ ▸ Applying this batch ──────────────────────────────────────────────────────╮
 │ applying 3 changes, one task at a time…                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention �
 
 q quit · ? help · tab/→ next tab
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Applying this batch ──────────────────────────────────────────────────────╮
 │ applying 3 changes, one task at a time…                                      │
@@ -87,7 +87,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention �
 
 q quit · ? help · tab/→ next tab
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ╭─ ▸ Applying this batch ──────────────────────────────────────────────────────────────────────────────────────────────╮
 │ applying 3 changes, one task at a time…                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 1
 
 q quit · ? help · tab/→ next tab
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Applying this batch ──────────────────────────────────────────────────────────────────────────────────────────────╮
 │ applying 3 changes, one task at a time…                                                                              │
@@ -131,7 +131,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 1
 
 q quit · ? help · tab/→ next tab
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents   ● 3 need attention
+ Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Applying this batch ──────────────────────────────────╮
 │ applying 3 changes, one task at a time…                  │
@@ -156,7 +156,7 @@ q quit · ? help · tab/→ next tab
 
 q quit · ? help · tab/→ next tab
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents   fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Applying this batch ──────────────────────────────────────────────────────────────────────────╮
 │ applying 3 changes, one task at a time…                                                          │

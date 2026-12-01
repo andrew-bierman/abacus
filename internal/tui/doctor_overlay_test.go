@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -88,9 +89,9 @@ func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 		for _, w := range []int{40, 41, 59, 60, 61, 80, 99, 100, 120, 140, 200} {
 			for _, k := range []string{"1", "2", "3", "4", "5"} {
 				m := press(sized(pm(t, 100, 32), w, 24), k)
-				m, _ = m.Update(healthMsg{level: lvl, n: 3})
+				m, _ = m.Update(healthMsg{level: lvl, n: 3, seq: m.(*Model).healthSeq})
 				h := head(m)
-				if !strings.Contains(h, "●") {
+				if !strings.ContainsAny(h, "●!✕") {
 					t.Errorf("%s %dx24 tab %s: no indicator in %q", lvl, w, k, h)
 				}
 				if lvl != core.HealthOK && !strings.Contains(h, "3") {
@@ -99,18 +100,24 @@ func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 			}
 		}
 	}
-	h := head(sized(press(pm(t, 100, 32), "1"), 100, 32))
-	if !strings.Contains(h, "3 need attention") {
+	m := press(pm(t, 100, 32), "1")
+	m, _ = m.Update(healthMsg{level: core.HealthAttention, n: 3, seq: m.(*Model).healthSeq})
+	if h := head(m); !strings.Contains(h, "! 3 need attention · D") {
 		t.Errorf("at 100 columns the indicator says it in words: %q", h)
 	}
-	if h := head(sized(pm(t, 100, 32), 60, 24)); !strings.Contains(h, "need attention") {
+	if h := head(sized(m, 60, 24)); !strings.Contains(h, "! 3 need attention") {
 		t.Errorf("at 60x24 the words still fit: %q", h)
+	}
+	// without color the level is still told by glyph and words, not only by the dot's color
+	m, _ = m.Update(healthMsg{level: core.HealthBlocked, n: 2, seq: m.(*Model).healthSeq})
+	if h := head(sized(m, 100, 32)); !strings.Contains(h, "✕ 2 blocked") || strings.Contains(h, "need attention") {
+		t.Errorf("a blocked level has its own glyph and word: %q", h)
 	}
 }
 
 func TestHealthIndicatorIsAbsentUntilReadAndInADemo(t *testing.T) {
 	m := sized(New(nil, WithTheme(asciiTheme())), 100, 32)
-	if strings.Contains(head(m), "●") {
+	if strings.ContainsAny(head(m), "●!✕") {
 		t.Errorf("an unread health is drawn: %q", head(m))
 	}
 	demo := lambe.NewDemo()
@@ -127,6 +134,9 @@ func TestHealthReadComesFromTheCoreOverview(t *testing.T) {
 	if !ok || got.level != core.HealthBlocked || got.n < 1 {
 		t.Errorf("health %+v ok=%v", got, ok)
 	}
+	if got.seq != m.healthSeq {
+		t.Error("the read carries its sequence")
+	}
 	m2, _ := m.Update(got)
 	if m2.(*Model).health != got {
 		t.Error("the read is not applied")
@@ -141,5 +151,93 @@ func TestDoctorReportUpdatesTheIndicator(t *testing.T) {
 	m, _ = m.Update(doctorMsg{report: rep, seq: m.(*Model).doctor.seq})
 	if h := m.(*Model).health; h.level != core.HealthOK {
 		t.Errorf("health after a clean report: %+v", h)
+	}
+}
+
+// capturingSection stands in for a form or confirm screen: it owns every key.
+type capturingSection struct{ *doctorSection }
+
+func (capturingSection) Capturing() bool { return true }
+
+func withHealth(t *testing.T, reads *[]core.HealthLevel) *Model {
+	t.Helper()
+	m := New(entriesFor(fake("a", core.Ready)), WithTheme(asciiTheme()))
+	m.readHealth = func(context.Context, []core.Entry) (core.HealthLevel, int) {
+		l := (*reads)[0]
+		if len(*reads) > 1 {
+			*reads = (*reads)[1:]
+		}
+		if l == core.HealthOK {
+			return l, 0
+		}
+		return l, 2
+	}
+	return m
+}
+
+// An external fix shows up: the next tick reads again and the dot flips from attention to ok.
+func TestTheHealthTickReadsAgainAndTheDotFlips(t *testing.T) {
+	reads := []core.HealthLevel{core.HealthAttention, core.HealthOK}
+	var m tea.Model = sized(withHealth(t, &reads), 100, 32)
+	m = runCmd(m, m.(*Model).healthCmd())
+	if h := head(m); !strings.Contains(h, "! 2 need attention") {
+		t.Fatalf("first read: %q", h)
+	}
+	m, cmd := m.Update(healthTickMsg{})
+	if cmd == nil {
+		t.Fatal("the tick re-arms itself and reads")
+	}
+	m = run(t, m, cmd)
+	if h := head(m); !strings.Contains(h, "● ok") {
+		t.Errorf("after the fix: %q", h)
+	}
+}
+
+// One read at a time, none while a plan or a form is on screen, and one follow-up when asked for mid-read.
+func TestTheHealthReadNeverOverlapsAndWaitsOutAConfirm(t *testing.T) {
+	reads := []core.HealthLevel{core.HealthOK}
+	m := withHealth(t, &reads)
+	first := m.healthCmd()
+	if first == nil || m.healthCmd() != nil || !m.healthAgain {
+		t.Fatal("a second read must not start while one is in flight, and must be remembered")
+	}
+	var tm tea.Model = m
+	tm, cmd := tm.Update(first())
+	if cmd == nil || m.healthAgain {
+		t.Error("the remembered read follows the first")
+	}
+	m.healthBusy = false
+	// a capturing section (a form, a filter or a confirm screen) holds the tick's read back
+	m.tabs[m.sel].sec = capturingSection{newDoctorSection(nil)}
+	tm, cmd = tm.Update(healthTickMsg{})
+	if m.healthBusy {
+		t.Error("a read started under an open form")
+	}
+	if cmd == nil {
+		t.Error("the tick must re-arm even when it skips")
+	}
+}
+
+// A read that a newer read or a Doctor report overtook is dropped.
+func TestAStaleHealthReadIsDropped(t *testing.T) {
+	reads := []core.HealthLevel{core.HealthOK}
+	m := withHealth(t, &reads)
+	old := m.healthCmd()
+	m.healthBusy = false
+	m.healthCmd() // a newer read
+	staleMsg := old()
+	m.Update(staleMsg)
+	if m.health.level != "" {
+		t.Errorf("a stale read was applied: %+v", m.health)
+	}
+	// a Doctor report outranks a header read still in flight
+	reads = []core.HealthLevel{core.HealthAttention}
+	m2 := withHealth(t, &reads)
+	inflight := m2.healthCmd()
+	m2.doctor.seq = 1
+	m2.Update(doctorMsg{report: core.Report{Overview: &core.Overview{Ready: true}}, seq: 1})
+	m2.Update(inflight())
+	if m2.health.level != core.HealthOK {
+		t.Errorf("an older header read overwrote the Doctor report: %+v", m2.health)
 	}
 }

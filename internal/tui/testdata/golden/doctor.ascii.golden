@@ -1,5 +1,5 @@
 === 40x12 ===
- [Board]  1/5     ● 3 need attention · D
+ [Board]  1/5            ✕ 3 blocked · D
 ╭─ ▸ Doctor ───────────────────────────╮
 │ ╭─ Demo mode ──────────────────────╮ │
 │ │ You're exploring sample data.    │ │
@@ -12,7 +12,7 @@
 
 esc close · ↑/↓ scroll
 === 40x30 ===
- [Board]  1/5     ● 3 need attention · D
+ [Board]  1/5            ✕ 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Doctor ───────────────────────────╮
 │ ╭─ Demo mode ──────────────────────╮ │
@@ -43,7 +43,7 @@ esc close · ↑/↓ scroll
 
 esc close · ↑/↓ scroll
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
 ╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────╮ │
 │ │ You're exploring sample data.                                            │ │
@@ -56,7 +56,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention �
 
 esc close · ↑/↓ scroll
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────╮ │
@@ -87,7 +87,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention �
 
 esc close · ↑/↓ scroll
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │ │ You're exploring sample data.                                                                                    │ │
@@ -100,7 +100,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 1
 
 esc close · ↑/↓ scroll
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ │

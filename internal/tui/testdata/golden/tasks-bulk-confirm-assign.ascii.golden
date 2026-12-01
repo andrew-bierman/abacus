@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 ╭─ ▸ Confirm 2 changes ────────────────╮
 │ assign mei to 2 tasks                │
 │   left out: ac-15 (already assigned  │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 ↑/↓ scroll · n/esc cancel · q quit …
 === 40x30 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Confirm 2 changes ────────────────╮
 │ assign mei to 2 tasks                │
@@ -43,7 +43,7 @@
 
 y apply · n/esc cancel · q quit …
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 ╭─ ▸ Confirm 2 changes ────────────────────────────────────────────────────────╮
 │ assign mei to 2 tasks                                                        │
 │   left out: ac-15 (already assigned to "mei")                                │
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ↑/↓ scroll · n/esc cancel · q quit · ? help · tab/→ next tab
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 2 changes ────────────────────────────────────────────────────────╮
 │ assign mei to 2 tasks                                                        │
@@ -87,7 +87,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention �
 
 y apply · n/esc cancel · q quit · ? help · tab/→ next tab
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ╭─ ▸ Confirm 2 changes ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ assign mei to 2 tasks                                                                                                │
 │   left out: ac-15 (already assigned to "mei")                                                                        │
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 1
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ↑/↓ scroll · n/esc cancel · q quit · ? help · tab/→ next tab
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 2 changes ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ assign mei to 2 tasks                                                                                                │
@@ -131,7 +131,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 1
 
 y apply · n/esc cancel · q quit · ? help · tab/→ next tab
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents   ● 3 need attention
+ Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 2 changes ────────────────────────────────────╮
 │ assign mei to 2 tasks                                    │
@@ -156,7 +156,7 @@ y apply · n/esc cancel · q quit · ? help · tab/→ next tab
 
 y apply · n/esc cancel · q quit · ? help · tab/→ next tab
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents   fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 2 changes ────────────────────────────────────────────────────────────────────────────╮
 │ assign mei to 2 tasks                                                                            │

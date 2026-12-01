@@ -88,6 +88,9 @@ public final class AppModel {
     public private(set) var connection: ServeState?
     public private(set) var engineNote: String?
     public private(set) var lastLiveRefresh: Date?
+    /// When the sidebar's health dot last asked the engine (Doctor feeds it); at most one read per `healthEvery`.
+    public private(set) var lastHealthRead: Date?
+    public static let healthEvery: TimeInterval = 30
 
     public let api: any AbacusAPI
     public let board: Loader<BoardReport>
@@ -228,12 +231,21 @@ public final class AppModel {
         debounce = nil
         engineNote = engineNote == "The tracker could not be checked. Showing the last data." ? nil : engineNote
         await apply(live: changes)
+        await refreshHealth() // a change made elsewhere may have fixed (or broken) something Doctor reports
         lastLiveRefresh = Date()
     }
 
     /// What to refetch for what changed. Core owns sorting, filtering and membership, so a list, board, graph or
     /// insight screen is read again whole; what an id list saves is the per-task reads: the open task's detail
     /// and one task's history are read again only when that task is one of the ids.
+    /// The footer's health dot reads Doctor again, but never more often than every 30 seconds and never twice at
+    /// once (the loader holds one read in flight). A fix made outside the app shows up on the next change or tick.
+    public func refreshHealth(now: Date = Date()) async {
+        if let t = lastHealthRead, now.timeIntervalSince(t) < Self.healthEvery { return }
+        lastHealthRead = now
+        await doctor.refresh()
+    }
+
     func apply(live changes: LiveChanges) async {
         let onTasks = AppSection.taskDomain.contains(selection)
         switch changes.scope(.tasks) {

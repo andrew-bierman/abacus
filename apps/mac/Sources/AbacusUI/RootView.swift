@@ -45,7 +45,12 @@ public struct RootView: View {
         }
         .focusedSceneValue(\.appModel, model)
         .task { model.start() }
-        .task { if model.doctor.value == nil { await model.doctor.refresh() } } // the footer's health dot
+        .task { // the footer's health dot: once now, then on a timer (and after every live change, in `flushLive`)
+            while !Task.isCancelled {
+                await model.refreshHealth()
+                try? await Task.sleep(for: .seconds(AppModel.healthEvery))
+            }
+        }
         .task(id: model.selection) { await model.refreshCurrent() }
         .onAppear { model.restorationJSON = restored }
         .onChange(of: model.restoration) { restored = model.restorationJSON }
@@ -103,7 +108,8 @@ struct DoctorFooter: View {
                 Text("Doctor")
                 Spacer()
                 if let level {
-                    Text(LocalizedStringKey(HealthLevel.text(level, attention: overview?.attention?.count ?? 0))).foregroundStyle(.secondary)
+                    if level == .ok { Text("ok").foregroundStyle(.secondary) }
+                    else { Text("\(HealthLevel.count(level, attention: overview?.attention?.count ?? 0)) need attention").foregroundStyle(.secondary) }
                 }
             }
             .font(.callout)
@@ -114,7 +120,7 @@ struct DoctorFooter: View {
         .buttonStyle(.plain)
         .background(.bar)
         .help("Doctor: check connections and find setup steps")
-        .accessibilityLabel(level.map { "Doctor, " + HealthLevel.text($0, attention: overview?.attention?.count ?? 0) } ?? "Doctor")
+        .accessibilityElement(children: .combine)
     }
 
     func tint(_ l: HealthLevel) -> Color {

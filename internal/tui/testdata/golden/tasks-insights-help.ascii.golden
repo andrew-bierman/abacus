@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 Keys
 
   What the Insights numbers mean
@@ -12,7 +12,7 @@ Keys
   ↕ +62 more
 ?/esc close · ↑/↓ scroll
 === 40x30 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 ────────────────────────────────────────
 Keys
 
@@ -43,7 +43,7 @@ Keys
   ↕ +45 more
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 Keys
 
   What the Insights numbers mean
@@ -56,7 +56,7 @@ Keys
   ↕ +46 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 Keys
 
@@ -87,7 +87,7 @@ Keys
   ↕ +29 more
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 Keys
 
   What the Insights numbers mean
@@ -100,7 +100,7 @@ Keys
   ↕ +40 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Keys
 
@@ -131,7 +131,7 @@ Keys
   ↕ +23 more
 ?/esc close · ↑/↓ scroll
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents   ● 3 need attention
+ Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────
 Keys
 
@@ -156,7 +156,7 @@ Keys
   ↕ +37 more
 ?/esc close · ↑/↓ scroll
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents   fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 Keys
 

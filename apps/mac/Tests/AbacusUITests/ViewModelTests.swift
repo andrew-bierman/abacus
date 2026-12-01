@@ -152,9 +152,9 @@ import Testing
         #expect(HealthLevel(overview(ready: false, attention: ["Tasks: no tracker"])) == .blocked)
     }
 
-    @Test func wordsNeverSayZero() {
-        #expect(HealthLevel.text(.ok, attention: 0) == "ok")
-        #expect(HealthLevel.text(.attention, attention: 2) == "2 need attention")
-        #expect(HealthLevel.text(.blocked, attention: 0) == "1 need attention")
+    @Test func theCountNeverSaysZeroWhenNotOk() {
+        #expect(HealthLevel.count(.ok, attention: 0) == 0)
+        #expect(HealthLevel.count(.attention, attention: 2) == 2)
+        #expect(HealthLevel.count(.blocked, attention: 0) == 1)
     }
 }

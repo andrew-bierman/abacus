@@ -1,5 +1,5 @@
 === 40x12 ===
- [Board]  1/5     ● 3 need attention · D
+ [Board]  1/5            ✕ 3 blocked · D
 ╭─ ▸ Search ───────────────────────────╮
 │ search lease nosuch:x▏               │
 │ unknown field "nosuch" (column 7)    │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move …
 === 40x30 ===
- [Board]  1/5     ● 3 need attention · D
+ [Board]  1/5            ✕ 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────╮
 │ search lease nosuch:x▏               │
@@ -43,7 +43,7 @@ esc close · enter jump · ↑/↓ move …
 ╰──────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move …
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────╮
 │ search lease nosuch:x▏                                                       │
 │ unknown field "nosuch" (column 7)                                            │
@@ -56,7 +56,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────╮
 │ search lease nosuch:x▏                                                       │
@@ -87,7 +87,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ search lease nosuch:x▏                                                                                               │
 │ unknown field "nosuch" (column 7)                                                                                    │
@@ -100,7 +100,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 1
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ search lease nosuch:x▏                                                                                               │
@@ -131,7 +131,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 1
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 60x24 ===
- [Board]  Tasks  Leases  Queues  Agents   ● 3 need attention
+ [Board]  Tasks  Leases  Queues  Agents      ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────╮
 │ search lease nosuch:x▏                                   │
@@ -156,7 +156,7 @@ esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 ╰──────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group …
 === 100x32 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents   fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   [Board]  Tasks  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────╮
 │ search lease nosuch:x▏                                                                           │

@@ -20,10 +20,11 @@ type doctorMsg struct {
 }
 
 // healthMsg is the header indicator's own cheap read (core.BuildOverview), run at startup and after
-// a setup step, so the dot is right on every tab without opening Doctor.
+// a setup step and on a timer, so the dot is right on every tab without opening Doctor.
 type healthMsg struct {
 	level core.HealthLevel
 	n     int
+	seq   int // which read produced it (Model.healthSeq); only the newest is applied
 }
 
 var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "doctor"))

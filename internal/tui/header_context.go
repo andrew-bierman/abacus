@@ -73,20 +73,24 @@ func (m *Model) withContext(line string, w, reserve int) string {
 }
 
 // healthForms are the header indicator's wordings, longest first; the first that fits is drawn. The
-// dot is colored and the words carry the same meaning, so it survives NO_COLOR. Nothing is drawn
-// until the first read arrives, or in a demo session.
+// glyph differs by level (● ok, ! needs attention, ✕ blocked) and so do the words, so the level
+// survives NO_COLOR; the color is additive. Nothing is drawn until the first read arrives, or in a
+// demo session.
 func (m *Model) healthForms() []string {
 	th, n := m.th, strconv.Itoa(m.health.n)
+	key := th.Text(KindMuted, " · D")
 	switch m.health.level {
 	case core.HealthOK:
-		return []string{th.Text(KindOK, "●") + th.Text(KindMuted, " ok · D"), th.Text(KindOK, "●") + th.Text(KindMuted, " ok"), th.Text(KindOK, "●")}
-	case core.HealthAttention, core.HealthBlocked:
-		kind := KindWarn
-		if m.health.level == core.HealthBlocked {
-			kind = KindFail
-		}
-		dot := th.Text(kind, "●")
-		return []string{dot + " " + th.Text(kind, n+" need attention") + th.Text(KindMuted, " · D"), dot + " " + th.Text(kind, n+" need attention"), dot + " " + th.Text(kind, n)}
+		g := th.Text(KindOK, "●")
+		return []string{g + th.Text(KindMuted, " ok · D"), g + th.Text(KindMuted, " ok"), g}
+	case core.HealthAttention:
+		g := th.Text(KindWarn, "!")
+		words := g + " " + th.Text(KindWarn, n+" need attention")
+		return []string{words + key, words, g + " " + th.Text(KindWarn, n)}
+	case core.HealthBlocked:
+		g := th.Text(KindFail, "✕")
+		words := g + " " + th.Text(KindFail, n+" blocked")
+		return []string{words + key, words, g + " " + th.Text(KindFail, n)}
 	}
 	return nil
 }

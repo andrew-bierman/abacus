@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 [List] Kanban  Graph  Insights
 [open] / to… 12 of 14 · sort: priority ↑
 ╭─ ▸ ac-12 ────────────────────────────╮
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Tasks]  2/5     ● 3 need attention · D
+ [Tasks]  2/5            ✕ 3 blocked · D
 ────────────────────────────────────────
 [List] Kanban  Graph  Insights
 [open] / to… 12 of 14 · sort: priority ↑
@@ -43,7 +43,7 @@
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑
 ╭─ ▸ ac-12 ────────────────────────────────────────────────────────────────────╮
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑
@@ -87,7 +87,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] / to filter                                                                           12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────╮ ╭─ ac-12 · scrolling ─────────────────────────╮
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 1
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new · e edit · x close task · o full view …
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] / to filter                                                                           12 of 14 · sort: priority ↑
@@ -131,7 +131,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 1
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new · e edit · x close task · o full view …
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents   ● 3 need attention
+ Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights            14 tasks · 3 ready
 [open] / to filter               12 of 14 · sort: priority ↑
@@ -156,7 +156,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                       fleet · 1
 ╰──────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll …
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents   fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] / to filter                                                       12 of 14 · sort: priority ↑

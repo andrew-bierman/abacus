@@ -1,5 +1,5 @@
 === 40x12 ===
- [Agents]  5/5    ● 3 need attention · D
+ [Agents]  5/5           ✕ 3 blocked · D
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────╮
 │ no agents detected — start a local   │
@@ -12,7 +12,7 @@ sort: attention  ~ guessed from files
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Agents]  5/5    ● 3 need attention · D
+ [Agents]  5/5           ✕ 3 blocked · D
 ────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────╮
@@ -43,7 +43,7 @@ sort: attention  ~ guessed from files
 
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]           ● 3 need attention · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                  ✕ 3 blocked · D
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────────────╮
 │ no agents detected — start a local coding agent                              │
@@ -56,7 +56,7 @@ sort: attention  ~ guessed from files
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state …
 === 80x30 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]           ● 3 need attention · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────────────╮
@@ -87,7 +87,7 @@ sort: attention  ~ guessed from files
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state …
 === 120x12 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────────────╮
 │ no agents detected — start a local coding agent                      │ │                                             │
@@ -100,7 +100,7 @@ sort: attention  ~ guessed from files
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail …
 === 120x30 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────────────╮
@@ -131,7 +131,7 @@ sort: attention  ~ guessed from files
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail …
 === 60x24 ===
- Board  Tasks  Leases  Queues  [Agents]   ● 3 need attention
+ Board  Tasks  Leases  Queues  [Agents]      ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────╮
@@ -156,7 +156,7 @@ sort: attention  ~ guessed from files
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]   fleet · 14 tasks · 3 ready  ● 3 need attention · D
+abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────╮

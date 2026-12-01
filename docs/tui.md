@@ -508,12 +508,15 @@ detected provider.
 ### Doctor
 
 Doctor is a feature, not a tab. The right end of the tab bar carries a health indicator on every
-tab: a green, amber or red dot and, when something needs attention, "N need attention · D" (green:
-"ok"). Amber means Ready with optional things left to set up; red means something required is
-missing or broken. The words shrink with the width ("N need attention", then "N", at 60 columns the
-brand gives way before the words do) but the dot and the count are on the bar at every size from 40
-columns. It is read once at startup (`core.BuildOverview`, in the background) and again after a
-setup step is applied or a Doctor run finishes; there is no timer. A demo session shows no indicator.
+tab: a green dot and "ok", an amber "! N need attention · D" (Ready, with optional things left to set
+up) or a red "✕ N blocked · D" (something required is missing or broken). The glyph and the words
+differ by level, so the level survives NO_COLOR; the color is additive. The words shrink with the
+width (drop the "· D", then keep only the glyph and the count; at 60 columns the brand gives way
+before the words do) but the glyph and the count are on the bar at every size from 40 columns. It is
+read at startup (`core.BuildOverview`, in the background), after a setup step is applied or a Doctor
+run finishes, and every 30 seconds: one read at a time, never while a form, filter or confirm screen
+is open, and a read that a newer one overtook is dropped, so a fix made in another terminal shows up
+within half a minute. A demo session shows no indicator.
 
 `D` opens the Doctor panel over the current tab, `:doctor` does the same, and so does ctrl+k
 (type `doc`: a "Go to" row after the results). `abacus tui --tab doctor` is still accepted and opens
