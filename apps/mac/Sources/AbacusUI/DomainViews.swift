@@ -105,6 +105,7 @@ struct AgentsView: View {
     var body: some View {
         DomainScreen(loader: model.agents, notice: { notice($0) }) { r in
             VStack(spacing: 8) {
+                if let h = r.host, HostStrip.hasAny(h) { HostStrip(host: h) }
                 if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits, tokenRate: r.tokenRate) }
                 Table(r.agents, selection: $model.selectedAgentID) {
                     TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }
@@ -123,6 +124,37 @@ struct AgentsView: View {
                 }
             }
         }
+    }
+}
+
+/// A compact strip of the machine's CPU, memory and load. Parts that could not be read are left out; the
+/// whole strip is hidden when none could.
+struct HostStrip: View {
+    let host: HostVitals
+    static func hasAny(_ h: HostVitals) -> Bool { cpuText(h) != nil || memText(h) != nil || loadText(h) != nil }
+    static func cpuText(_ h: HostVitals) -> String? { h.cpuPercent.map { "\(Int(min(100, max(0, $0)).rounded()))%" } }
+    static func memText(_ h: HostVitals) -> String? {
+        guard let u = h.memUsed, let t = h.memTotal, t > 0 else { return nil }
+        let gb = { (b: Int64) in String(format: "%.1f", Double(b) / 1_073_741_824) }
+        return "\(gb(u)) / \(gb(t)) GB"
+    }
+    static func loadText(_ h: HostVitals) -> String? {
+        guard let l = h.load, l.count == 3 else { return nil }
+        return l.map { String(format: "%.2f", $0) }.joined(separator: " ")
+    }
+    var body: some View {
+        HStack(spacing: 20) {
+            if let c = Self.cpuText(host) { item("CPU", c) }
+            if let m = Self.memText(host) { item("Memory", m) }
+            if let l = Self.loadText(host) { item("Load", l) }
+            Spacer()
+        }
+        .font(.callout)
+        .padding(.horizontal)
+        .accessibilityElement(children: .combine)
+    }
+    private func item(_ title: LocalizedStringKey, _ value: String) -> some View {
+        HStack(spacing: 6) { Text(title).foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }
     }
 }
 

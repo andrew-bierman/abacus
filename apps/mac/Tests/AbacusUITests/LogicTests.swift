@@ -183,3 +183,25 @@ import Testing
         for b in Shortcuts.all { #expect(String(b.key) == String(b.key).lowercased() && b.modifiers.contains(.command), "\(b.id)") }
     }
 }
+
+// MARK: - the host strip
+
+@Suite struct HostStripTests {
+    @Test func showsWhatWasReadAndHidesWhatWasNot() throws {
+        let full = HostVitals(cpuPercent: 37.5, memUsed: 11_811_160_064, memTotal: 17_179_869_184, load: [2.4, 1.9, 1.6])
+        #expect(HostStrip.cpuText(full) == "38%")
+        #expect(HostStrip.memText(full) == "11.0 / 16.0 GB")
+        #expect(HostStrip.loadText(full) == "2.40 1.90 1.60")
+        let none = HostVitals(cpuPercent: nil, memUsed: nil, memTotal: nil, load: nil)
+        #expect(!HostStrip.hasAny(none))
+        let part = HostVitals(cpuPercent: nil, memUsed: 5, memTotal: 0, load: [1, 2])   // zero total, short load: unknown
+        #expect(!HostStrip.hasAny(part))
+    }
+
+    @Test func decodesTheCoreObjectWithMissingPartsAsNil() throws {
+        let json = Data(#"{"cpu_percent":12.5,"load":[0.5,0.4,0.3]}"#.utf8)
+        let d = JSONDecoder(); d.keyDecodingStrategy = .convertFromSnakeCase
+        let h = try d.decode(HostVitals.self, from: json)
+        #expect(h.cpuPercent == 12.5 && h.memUsed == nil && h.memTotal == nil && h.load == [0.5, 0.4, 0.3])
+    }
+}
