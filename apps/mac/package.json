@@ -1,0 +1,11 @@
+{
+  "name": "@abacus/mac",
+  "private": true,
+  "description": "The native SwiftUI app (macOS, Xcode). Scripts call the Makefile; Turborepo only orchestrates and caches.",
+  "scripts": {
+    "check:fixtures": "make -C ../.. check-mac-fixtures",
+    "test:mac": "make -C ../.. mac-test",
+    "build:mac": "make -C ../.. mac-build",
+    "check:mac": ":"
+  }
+}

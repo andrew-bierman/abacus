@@ -1,0 +1,15 @@
+{
+  "name": "@abacus/core",
+  "private": true,
+  "description": "The Go core, CLI, TUI and serve at the repository root. Scripts call the Makefile; Turborepo only orchestrates and caches.",
+  "scripts": {
+    "fmt": "make -C ../.. fmt-check",
+    "vet": "make -C ../.. vet",
+    "lint": "make -C ../.. lint",
+    "test": "make -C ../.. test-isolated",
+    "build": "make -C ../.. build-dev",
+    "build:release": "make -C ../.. build",
+    "check:embedtools": "make -C ../.. check-embedtools-isolated",
+    "check": ":"
+  }
+}

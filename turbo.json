@@ -1,0 +1,67 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "remoteCache": { "enabled": false },
+  "ui": "stream",
+  "envMode": "strict",
+  "globalPassThroughEnv": [
+    "GOMODCACHE", "GOPATH", "GOROOT", "GOTOOLCHAIN", "GOFLAGS", "GOPROXY", "GOSUMDB", "GONOSUMDB",
+    "MISE_*", "DEVELOPER_DIR", "SDKROOT", "CI"
+  ],
+  "tasks": {
+    "fmt": {
+      "inputs": ["$TURBO_ROOT$/go.mod", "$TURBO_ROOT$/cmd/**/*.go", "$TURBO_ROOT$/internal/**/*.go", "$TURBO_ROOT$/Makefile"],
+      "outputs": []
+    },
+    "vet": {
+      "inputs": ["$TURBO_ROOT$/go.mod", "$TURBO_ROOT$/go.sum", "$TURBO_ROOT$/cmd/**", "$TURBO_ROOT$/internal/**", "$TURBO_ROOT$/Makefile"],
+      "outputs": []
+    },
+    "lint": {
+      "inputs": [
+        "$TURBO_ROOT$/scripts/*.sh", "$TURBO_ROOT$/scripts/lib/**", "$TURBO_ROOT$/apps/mac/scripts/**",
+        "$TURBO_ROOT$/.github/workflows/**", "$TURBO_ROOT$/Makefile"
+      ],
+      "outputs": []
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_ROOT$/**",
+        "!$TURBO_ROOT$/apps/**", "!$TURBO_ROOT$/**/.turbo/**", "!$TURBO_ROOT$/.cache/**", "!$TURBO_ROOT$/.git/**",
+        "!$TURBO_ROOT$/.github/**", "!$TURBO_ROOT$/bin/**", "!$TURBO_ROOT$/dist/**", "!$TURBO_ROOT$/**/node_modules/**"
+      ],
+      "outputs": []
+    },
+    "build": {
+      "inputs": ["$TURBO_ROOT$/go.mod", "$TURBO_ROOT$/go.sum", "$TURBO_ROOT$/cmd/**", "$TURBO_ROOT$/internal/**", "$TURBO_ROOT$/Makefile"],
+      "outputs": ["$TURBO_ROOT$/bin/abacus"]
+    },
+    "build:release": { "cache": false },
+    "check:embedtools": { "cache": false },
+    "check:lock": {
+      "inputs": ["package.json", "package-lock.json"],
+      "outputs": []
+    },
+    "check:fixtures": {
+      "inputs": [
+        "$TURBO_ROOT$/apps/mac/Tests/AbacusKitTests/Fixtures/**", "$TURBO_ROOT$/apps/mac/scripts/sync-fixtures.sh",
+        "$TURBO_ROOT$/internal/cli/testdata/**", "$TURBO_ROOT$/internal/serve/testdata/**", "$TURBO_ROOT$/docs/schema/v1/**"
+      ],
+      "outputs": []
+    },
+    "test:mac": {
+      "dependsOn": ["@abacus/core#build", "check:fixtures"],
+      "inputs": ["$TURBO_ROOT$/apps/mac/**", "!$TURBO_ROOT$/apps/mac/build/**", "!$TURBO_ROOT$/apps/mac/.build/**", "$TURBO_ROOT$/Makefile"],
+      "outputs": []
+    },
+    "build:mac": {
+      "dependsOn": ["@abacus/core#build"],
+      "cache": false
+    },
+    "check": {
+      "dependsOn": ["fmt", "vet", "lint", "test", "check:embedtools", "@abacus/mac#check:fixtures", "@abacus/board-cli#check:lock"]
+    },
+    "check:mac": {
+      "dependsOn": ["test:mac", "build:mac"]
+    }
+  }
+}
