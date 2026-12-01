@@ -2,11 +2,11 @@
  [Board]  1/6
 ╭─ ▸ Search ───────────────────────────╮
 │ search zzzzzz▏                0 hits │
-│ No matches for “zzzzzz”.             │
+│ No matches for “zzzzzz”. Press esc   │
+│ to close search, or edit the words.  │
 │ Try fewer words, or narrow with      │
 │ field:value, for example             │
 │ status:open.                         │
-│                                      │
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
@@ -16,11 +16,11 @@ esc close · enter jump · ↑/↓ move …
 ────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────╮
 │ search zzzzzz▏                0 hits │
-│ No matches for “zzzzzz”.             │
+│ No matches for “zzzzzz”. Press esc   │
+│ to close search, or edit the words.  │
 │ Try fewer words, or narrow with      │
 │ field:value, for example             │
 │ status:open.                         │
-│                                      │
 │                                      │
 │                                      │
 │                                      │
@@ -46,7 +46,7 @@ esc close · enter jump · ↑/↓ move …
 abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                        0 hits │
-│ No matches for “zzzzzz”.                                                     │
+│ No matches for “zzzzzz”. Press esc to close search, or edit the words.       │
 │ Try fewer words, or narrow with field:value, for example status:open.        │
 │                                                                              │
 │                                                                              │
@@ -60,7 +60,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                        0 hits │
-│ No matches for “zzzzzz”.                                                     │
+│ No matches for “zzzzzz”. Press esc to close search, or edit the words.       │
 │ Try fewer words, or narrow with field:value, for example status:open.        │
 │                                                                              │
 │                                                                              │
@@ -90,7 +90,7 @@ esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                                       fleet · 14 tasks · 3 ready
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                                                                0 hits │
-│ No matches for “zzzzzz”.                                                                                             │
+│ No matches for “zzzzzz”. Press esc to close search, or edit the words.                                               │
 │ Try fewer words, or narrow with field:value, for example status:open.                                                │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -104,7 +104,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                                                                0 hits │
-│ No matches for “zzzzzz”.                                                                                             │
+│ No matches for “zzzzzz”. Press esc to close search, or edit the words.                                               │
 │ Try fewer words, or narrow with field:value, for example status:open.                                                │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -135,10 +135,10 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────╮
 │ search zzzzzz▏                                    0 hits │
-│ No matches for “zzzzzz”.                                 │
+│ No matches for “zzzzzz”. Press esc to close search, or   │
+│ edit the words.                                          │
 │ Try fewer words, or narrow with field:value, for example │
 │ status:open.                                             │
-│                                                          │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -160,7 +160,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                   fleet 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                                            0 hits │
-│ No matches for “zzzzzz”.                                                                         │
+│ No matches for “zzzzzz”. Press esc to close search, or edit the words.                           │
 │ Try fewer words, or narrow with field:value, for example status:open.                            │
 │                                                                                                  │
 │                                                                                                  │

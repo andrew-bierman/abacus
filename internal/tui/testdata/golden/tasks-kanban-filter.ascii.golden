@@ -91,9 +91,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                         
  List [Kanban] Graph  Insights                                                                        14 tasks · 3 ready
 group: status · /label:ui                                                                                        3 of 14
 ╭─ ▸ Open 2 ─────────────────╮╭─ In progress 1 ────────────╮╭─ Blocked 0 ────────────────╮╭─ Deferred 0 ───────────────╮
-│ 1 urgent                   ││   ac-33 P3 mei             ││ no cards                   ││ no cards                   │
-│ ▸ ac-15 P1 →1 mei          ││   help overlay per view    ││                            ││                            │
-│   lease holder column      ││                            ││                            ││                            │
+│ 1 urgent                   ││   ac-33 P3 mei             ││ No cards match this        ││ No cards match this        │
+│ ▸ ac-15 P1 →1 mei          ││   help overlay per view    ││ filter. Press esc to clear ││ filter. Press esc to clear │
+│   lease holder column      ││                            ││ it                         ││ it                         │
 │                            ││                            ││                            ││                            │
 │   ac-30 P3                 ││                            ││                            ││                            │
 │   ↕ +2 more                ││                            ││                            ││                            │
@@ -105,9 +105,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                         
  List [Kanban] Graph  Insights                                                                        14 tasks · 3 ready
 group: status · /label:ui                                                                                        3 of 14
 ╭─ ▸ Open 2 ─────────────────╮╭─ In progress 1 ────────────╮╭─ Blocked 0 ────────────────╮╭─ Deferred 0 ───────────────╮
-│ 1 urgent                   ││   ac-33 P3 mei             ││ no cards                   ││ no cards                   │
-│ ▸ ac-15 P1 →1 mei          ││   help overlay per view    ││                            ││                            │
-│   lease holder column      ││                            ││                            ││                            │
+│ 1 urgent                   ││   ac-33 P3 mei             ││ No cards match this        ││ No cards match this        │
+│ ▸ ac-15 P1 →1 mei          ││   help overlay per view    ││ filter. Press esc to clear ││ filter. Press esc to clear │
+│   lease holder column      ││                            ││ it                         ││ it                         │
 │                            ││                            ││                            ││                            │
 │   ac-30 P3                 ││                            ││                            ││                            │
 │   saved filters            ││                            ││                            ││                            │
@@ -161,9 +161,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                   fleet 
  List [Kanban] Graph  Insights                                                    14 tasks · 3 ready
 group: status · /label:ui                                                                    3 of 14
 ╭─ ▸ Open 2 ────────────╮╭─ In progress 1 ───────╮╭─ Blocked 0 ───────────╮╭─ Deferred 0 ──────────╮
-│ 1 urgent              ││   ac-33 P3 mei        ││ no cards              ││ no cards              │
-│ ▸ ac-15 P1 →1 mei     ││   help overlay per v… ││                       ││                       │
-│   lease holder column ││                       ││                       ││                       │
+│ 1 urgent              ││   ac-33 P3 mei        ││ No cards match this   ││ No cards match this   │
+│ ▸ ac-15 P1 →1 mei     ││   help overlay per v… ││ filter. Press esc to  ││ filter. Press esc to  │
+│   lease holder column ││                       ││ clear it              ││ clear it              │
 │                       ││                       ││                       ││                       │
 │   ac-30 P3            ││                       ││                       ││                       │
 │   saved filters       ││                       ││                       ││                       │
