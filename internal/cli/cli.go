@@ -204,7 +204,12 @@ func dispatch(args []string, d Deps) int {
 		// detection may retry a slow tool once and wait for one still starting for the first time
 		dctx, dcancel = d.withTimeout(cliTimeout + core.DetectRetryDeadline + core.PreparingWait)
 	}
-	entries := reg.DetectSettled(dctx)
+	var entries []core.Entry
+	if !*asJSON && interactive(d.Out) { // a person at a terminal waits (bounded) for tools still starting
+		entries = reg.DetectSettled(dctx)
+	} else { // JSON and pipes report "preparing" as it is, exit 0, at once
+		entries = reg.Detect(dctx)
+	}
 	dcancel()
 	if cmd != "tui" {
 		var cancel context.CancelFunc

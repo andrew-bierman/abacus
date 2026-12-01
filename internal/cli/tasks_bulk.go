@@ -102,7 +102,7 @@ func runTaskBulk(rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout) // planning only: the batch gets its own time after the confirm
 	defer cancel()
-	pr := core.ResolveProviders(d.Build(o).Detect(ctx))
+	pr := core.ResolveProviders(d.detect(ctx, o))
 	w, r := pr.Writer, pr.Reader
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))

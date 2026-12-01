@@ -117,20 +117,43 @@ func attempt(parent context.Context, m Module, d time.Duration, raiseExec bool) 
 	}
 }
 
-// DetectSettled is Detect, repeated (up to PreparingWait) while a built-in tool is still
-// preparing, so a report is about tools that are ready, not ones that were still starting.
+// DetectSettled is Detect, repeated while a built-in tool is still preparing, so a report is about
+// tools that are ready, not ones that were still starting. PreparingWait is one global bound that
+// includes the time the detections themselves take: a re-detection cut off by it is dropped and the
+// previous answer (preparing, honestly) stands, never replaced by a timeout.
 func (r *Registry) DetectSettled(ctx context.Context) []Entry {
-	en := r.Detect(ctx)
 	deadline := time.Now().Add(PreparingWait)
-	for HasPreparing(en) && time.Now().Before(deadline) {
+	en := r.Detect(ctx)
+	for HasPreparing(en) {
+		wait := min(preparingPoll, time.Until(deadline))
+		if wait <= 0 {
+			break
+		}
 		select {
 		case <-ctx.Done():
 			return en
-		case <-time.After(preparingPoll):
+		case <-time.After(wait):
 		}
-		en = r.Detect(ctx)
+		sctx, cancel := context.WithDeadline(ctx, deadline)
+		next := r.Detect(sctx)
+		cut := sctx.Err() != nil
+		cancel()
+		if cut {
+			break
+		}
+		en = next
 	}
 	return en
+}
+
+// PreparingEntries answers every module as preparing, at once, without touching anything: what a
+// long-lived server says while the built-in tools are being unpacked in the background.
+func (r *Registry) PreparingEntries(detail string) []Entry {
+	out := make([]Entry, len(r.mods))
+	for i, m := range r.mods {
+		out[i] = Entry{Module: m, Detection: Detection{State: Preparing, Detail: detail}}
+	}
+	return out
 }
 
 // HasPreparing reports whether any tool is still preparing.

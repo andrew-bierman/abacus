@@ -201,7 +201,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	dom := core.ReadDomain(ctx, d.Build(o).Detect(ctx), core.DomainID(cmd))
+	dom := core.ReadDomain(ctx, d.detect(ctx, o), core.DomainID(cmd))
 	var v any
 	switch cmd {
 	case "tasks":
@@ -303,7 +303,7 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	entries := d.Build(o).Detect(ctx)
+	entries := d.detect(ctx, o)
 	w := core.ResolveProviders(entries).Writer
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
@@ -509,7 +509,7 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	w := core.ResolveProviders(d.Build(o).Detect(ctx)).BoardWriter
+	w := core.ResolveProviders(d.detect(ctx, o)).BoardWriter
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "board: not connected. %s\n", core.HowToConnectFor(core.DomainBoard))
 	}

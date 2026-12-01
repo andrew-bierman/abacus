@@ -140,7 +140,7 @@ func ToolsDir() (string, error) {
 
 // Tunables, variables so tests can shorten them.
 var (
-	lockTimeout = 90 * time.Second    // how long a start waits for another abacus unpacking one tool (a large tool on a loaded machine takes tens of seconds)
+	lockTimeout = 5 * time.Minute     // how long a start waits for another abacus unpacking the tools (also bounded by its own context)
 	tmpMaxAge   = 10 * time.Minute    // a .tmp- file older than this is the leftover of a killed extraction
 	pruneWindow = 14 * 24 * time.Hour // another version unused for this long may be removed
 	keepPrev    = 2                   // the newest other versions are always kept
@@ -345,11 +345,18 @@ func (s *embeddedSet) ensure(ctx context.Context, root string, t embedtools.Tool
 		return "", err
 	}
 	lockPath := filepath.Join(root, s.hash) + ".lock" // one extraction at a time
-	unlock, err := lockWait(lockPath, lockTimeout)
-	if err != nil {
-		return "", err
+	if h := holderFrom(ctx); h != nil {               // one acquisition for the whole preparation, released by its owner
+		if err := h.acquire(ctx, lockPath); err != nil {
+			return "", err
+		}
+	} else {
+		unlock, err := lockWait(ctx, lockPath, lockTimeout)
+		if err != nil {
+			return "", err
+		}
+		defer unlock()
+		lockAcquisitions.Add(1)
 	}
-	defer unlock()
 	if p, err := verifyExtracted(dir, t, false); err == nil { // another abacus finished while we waited
 		s.touch(root)
 		return p, nil

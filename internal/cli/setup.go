@@ -67,7 +67,7 @@ func runSetup(rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	entries := d.Build(o).Detect(ctx)
+	entries := d.detect(ctx, o)
 	s := setupFor(d, entries)
 	if repair {
 		return runRepair(ctx, s, d, yes, dry, asJSON, expect)
@@ -174,7 +174,7 @@ func reviewedArgv(r []core.SetupStepPlan, id core.StepID) []string {
 
 // interactive reports whether r can answer a prompt: a real terminal, not a pipe, a file or
 // /dev/null (a plain io.Reader, as tests pass, is taken at its word).
-func interactive(r io.Reader) bool {
+func interactive(r any) bool {
 	f, ok := r.(*os.File)
 	if !ok {
 		return true

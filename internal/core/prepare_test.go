@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -257,5 +258,77 @@ func TestDetectLeavesTheDeferredBoardToolPackedAwayUnlessAskedFor(t *testing.T) 
 	reg.Prepare(context.Background(), true)
 	if _, err := os.Stat(filepath.Join(hashDir(t, root), "board")); err != nil {
 		t.Fatalf("Doctor's preparation unpacks it: %v", err)
+	}
+}
+
+// holdLock takes the extraction lock of the installed set, as another abacus unpacking would.
+func holdLock(t *testing.T, root string) {
+	t.Helper()
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(core.LockPath(root), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+}
+
+func TestPreparationStopsAtOnceWhenCanceledWhileAnotherAbacusHoldsTheLock(t *testing.T) {
+	_, root := embeddedIn(t)
+	holdLock(t, root)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(200*time.Millisecond, cancel)
+	start := time.Now()
+	core.PrepareEmbedded(ctx, []string{"bd", "lambe", "beads-lease"})
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("a canceled preparation must not wait out the lock: %v", d)
+	}
+}
+
+func TestPreparationDeadlineBoundsTheLockWaitAcrossAllTools(t *testing.T) {
+	_, root := embeddedIn(t)
+	holdLock(t, root)
+	old := core.PrepareDeadline
+	core.PrepareDeadline = 300 * time.Millisecond
+	t.Cleanup(func() { core.PrepareDeadline = old })
+	start := time.Now()
+	core.PrepareEmbedded(context.Background(), []string{"bd", "lambe", "beads-lease"})
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("the preparation deadline covers every tool together: %v", d)
+	}
+}
+
+func TestPreparationTakesTheLockOnceForAllTools(t *testing.T) {
+	embeddedIn(t)
+	before := core.LockAcquisitions()
+	core.PrepareEmbedded(context.Background(), []string{"bd", "lambe", "beads-lease"})
+	if n := core.LockAcquisitions() - before; n != 1 {
+		t.Fatalf("lock taken %d times, want once", n)
+	}
+	for _, tool := range []string{"bd", "lambe", "beads-lease"} {
+		if core.ResolvedEmbedded(tool) == "" {
+			t.Fatalf("%s not unpacked", tool)
+		}
+	}
+}
+
+func TestDetectSettledBoundIncludesTheTimeDetectionsTake(t *testing.T) {
+	timing(t, 2*time.Second, 2*time.Second)
+	core.PreparingWait = 400 * time.Millisecond
+	m := &fn{Fake: &modtest.Fake{IDStr: "p"}, f: func(n int, c context.Context) core.Detection {
+		if n == 1 {
+			return core.Detection{State: core.Preparing}
+		}
+		<-c.Done() // every re-detection hangs
+		return core.Detection{State: core.Broken, Detail: "timed out"}
+	}}
+	start := time.Now()
+	d := core.NewRegistry(m).DetectSettled(context.Background())[0].Detection
+	if el := time.Since(start); el > 1500*time.Millisecond || d.State != core.Preparing {
+		t.Fatalf("one global bound, and the honest answer stays: %+v after %v", d, el)
 	}
 }

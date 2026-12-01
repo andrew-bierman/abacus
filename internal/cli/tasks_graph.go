@@ -39,7 +39,7 @@ func runTaskGraph(rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	prov := core.ResolveProviders(d.Build(o).Detect(ctx))
+	prov := core.ResolveProviders(d.detect(ctx, o))
 	src := prov.Source
 	if src == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))

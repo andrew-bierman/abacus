@@ -26,8 +26,17 @@ func (s *startingMod) Detect(context.Context) core.Detection {
 
 func TestDoctorWaitsForAToolStillStartingAndNeverCallsItBroken(t *testing.T) {
 	m := &startingMod{Fake: &modtest.Fake{IDStr: "lambe"}, n: 2}
+	code, out, _ := run(t, []core.Module{m}, "doctor")
+	if code != 0 || m.calls.Load() != 3 || strings.Contains(out, "broken") || strings.Contains(out, "preparing") {
+		t.Fatalf("code=%d calls=%d out=%s", code, m.calls.Load(), out)
+	}
+}
+
+// --json and pipes are for programs: they get the honest state at once and exit 0, never a wait.
+func TestJSONDoctorReportsPreparingAtOnceWithoutWaiting(t *testing.T) {
+	m := &startingMod{Fake: &modtest.Fake{IDStr: "lambe"}, n: 100}
 	code, out, _ := run(t, []core.Module{m}, "doctor", "--json")
-	if code != 0 || m.calls.Load() != 3 || strings.Contains(out, "broken") || strings.Contains(out, `"preparing"`) {
+	if code != 0 || m.calls.Load() != 1 || !strings.Contains(out, `"preparing"`) || strings.Contains(out, `"broken"`) {
 		t.Fatalf("code=%d calls=%d out=%s", code, m.calls.Load(), out)
 	}
 }

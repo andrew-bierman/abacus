@@ -128,7 +128,7 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	entries := d.Build(o).Detect(ctx)
+	entries := d.detect(ctx, o)
 	pr := core.ResolveProviders(entries)
 	w, r := pr.Writer, pr.Reader
 	if w == nil {
