@@ -14,6 +14,8 @@ may change behavior, and patch versions are fixes and small additions.
   actionlint when installed), `test-isolated` and `check-embedtools`; `make check` runs the same checks as before
   (plus actionlint when it is installed). CI runs `turbo run check`; the macOS job runs `turbo run check:mac`.
   No remote cache is configured.
+- The native app's Agents screen shows a compact host strip (CPU, memory, load) from the report's `host` object; it is
+  hidden when the engine reports none, and any part it could not read is left out.
 
 ### Fixed
 
