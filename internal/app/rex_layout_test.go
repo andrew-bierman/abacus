@@ -57,7 +57,7 @@ func (a *memAuditLog) Record(e core.AuditEntry) error { a.lines = append(a.lines
 
 func TestRexLayoutPlansTheTabsAndRunsNothingOnADryRun(t *testing.T) {
 	bin, log := stubWorkspace(t, `{"label":"Tasks"}`)
-	e := env(t, map[string]string{"ABACUS_REX_BIN": bin, "REX_SESSION": layoutSession})
+	e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": bin, "REX_SESSION": layoutSession})
 	code, out, errOut, au := runRexLayout(t, e, "", "layout", "--dry-run")
 	if code != core.ExitOK || errOut != "" {
 		t.Fatalf("%d %q", code, errOut)
@@ -91,7 +91,7 @@ func TestRexLayoutPlansTheTabsAndRunsNothingOnADryRun(t *testing.T) {
 
 func TestRexLayoutAppliesOnlyAfterAYesAndAuditsEveryStep(t *testing.T) {
 	bin, log := stubWorkspace(t, "")
-	e := env(t, map[string]string{"ABACUS_REX_BIN": bin, "REX_SESSION": layoutSession})
+	e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": bin, "REX_SESSION": layoutSession})
 	code, _, errOut, au := runRexLayout(t, e, "n\n", "layout")
 	if code != core.ExitFail || !strings.Contains(errOut, "not applied: the change was not confirmed") {
 		t.Fatalf("%d %q", code, errOut)
@@ -121,7 +121,7 @@ func TestRexLayoutAppliesOnlyAfterAYesAndAuditsEveryStep(t *testing.T) {
 
 func TestRexLayoutInANewSessionAndItsRefusals(t *testing.T) {
 	bin, log := stubWorkspace(t, "")
-	e := env(t, map[string]string{"ABACUS_REX_BIN": bin})
+	e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": bin})
 	code, out, _, _ := runRexLayout(t, e, "", "layout", "--new", "cockpit", "--dry-run")
 	if code != core.ExitOK || !strings.Contains(out, "create the session cockpit") || !strings.Contains(out, "command: rex --autostart=false new cockpit --json --window Board") {
 		t.Fatalf("%d\n%s", code, out)
@@ -153,7 +153,7 @@ func TestRexLayoutWithoutRexSaysNotConnectedAndNeverAsksToInstall(t *testing.T) 
 
 func TestStatusAndDoctorJSONCarryTheTypedWorkspaceState(t *testing.T) {
 	bin, _ := stubWorkspace(t, "")
-	e := env(t, map[string]string{"ABACUS_REX_BIN": bin, "REX_SESSION": layoutSession})
+	e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": bin, "REX_SESSION": layoutSession})
 	var o, er bytes.Buffer
 	cli.Run([]string{"status", "--json"}, cli.Deps{Out: &o, Err: &er, Version: "t", Config: e.Config, Build: func(op cli.Options) *core.Registry { return Build(op, e) }})
 	var rep core.Report

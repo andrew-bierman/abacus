@@ -63,7 +63,7 @@ func TestAnAbsentRexIsInvisible(t *testing.T) {
 
 func TestABACUS_REX_BINOverridesAndRexAppearsOnlyWhenPresent(t *testing.T) {
 	for mode, wantCheck := range map[string]core.CheckStatus{"up": core.StatusOK, "down": core.StatusSkip} {
-		e := env(t, map[string]string{"ABACUS_REX_BIN": stubRex(t, mode)})
+		e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": stubRex(t, mode)})
 		entries := Build(cli.Options{}, e).Detect(context.Background())
 		var got core.Detection
 		for _, en := range entries {
@@ -98,7 +98,7 @@ func TestABACUS_REX_BINOverridesAndRexAppearsOnlyWhenPresent(t *testing.T) {
 }
 
 func TestAnUnsupportedRexRevisionIsAWarningAndNeverFailsDoctorOrBlocksReady(t *testing.T) {
-	e := env(t, map[string]string{"ABACUS_REX_BIN": stubRex(t, "newer")})
+	e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": stubRex(t, "newer")})
 	entries := Build(cli.Options{}, e).Detect(context.Background())
 	doc := core.DoctorReport(context.Background(), "t", entries)
 	var warned bool
@@ -126,7 +126,7 @@ func TestAnUnsupportedRexRevisionIsAWarningAndNeverFailsDoctorOrBlocksReady(t *t
 }
 
 func TestStatusGainsAWorkspaceOnlyWhenRexPlacesSomething(t *testing.T) {
-	e := env(t, map[string]string{"ABACUS_REX_BIN": stubRex(t, "up")})
+	e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": stubRex(t, "up")})
 	entries := Build(cli.Options{}, e).Detect(context.Background())
 	// The stub has a session for T-1; place it directly through the registry's provider.
 	rep := core.ReadWorkspace(context.Background(), entries, []core.WorkspaceItem{{Kind: core.WorkspaceRun, ID: "T-1"}, {Kind: core.WorkspaceRun, ID: "T-2"}})
@@ -178,7 +178,7 @@ func TestDemoRegistryProvidesDemoPlacementsWithoutRex(t *testing.T) {
 func TestABACUS_REX_HOSTSIsTheOnlyWayToContactAnotherMachine(t *testing.T) {
 	items := []core.WorkspaceItem{{Kind: core.WorkspaceRun, ID: "T-1", Host: "mbp"}}
 	for hosts, want := range map[string]core.PlacementMatch{"": core.MatchHostNotConfigured, "other": core.MatchHostNotConfigured, "mbp": core.MatchExact, "x, MBP": core.MatchExact} {
-		e := env(t, map[string]string{"ABACUS_REX_BIN": stubRex(t, "up"), "ABACUS_REX_HOSTS": hosts})
+		e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": stubRex(t, "up"), "ABACUS_REX_HOSTS": hosts})
 		rep := core.ReadWorkspace(context.Background(), Build(cli.Options{}, e).Detect(context.Background()), items)
 		if len(rep.Placements) != 1 || rep.Placements[0].Match != want {
 			t.Errorf("hosts %q: %+v, want %s", hosts, rep, want)
@@ -197,7 +197,7 @@ func TestABACUS_REX_PASS_ENVOptsInToExtraVariables(t *testing.T) {
 		if err := os.WriteFile(stub, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		e := env(t, map[string]string{"ABACUS_REX_BIN": stub, "ABACUS_REX_PASS_ENV": pass})
+		e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": stub, "ABACUS_REX_PASS_ENV": pass})
 		Build(cli.Options{}, e).Detect(context.Background())
 		b, _ := os.ReadFile(out)
 		if got := strings.Contains(string(b), "SSH_AUTH_SOCK=/tmp/agent.sock"); got != want {
