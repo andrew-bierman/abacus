@@ -56,7 +56,7 @@ func TestADeferredBoardThatCannotBeSetUpSaysSoOnFirstUse(t *testing.T) {
 	m := New(Options{Runner: asFake{boardRuns(t)}})
 	m.Detect(context.Background())
 	_, err := m.Board(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "built-in board") || !strings.Contains(err.Error(), "download it again") {
+	if err == nil || !strings.Contains(err.Error(), "Board needs a message board.") || !strings.Contains(err.Error(), "download it again") || strings.Contains(err.Error(), "built-in") {
 		t.Fatalf("%v", err)
 	}
 }

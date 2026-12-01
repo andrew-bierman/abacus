@@ -169,7 +169,7 @@ func (m *Module) ensure(ctx context.Context) error {
 		return nil
 	}
 	if d := m.locate(ctx); d.State != core.Ready {
-		return &core.NotConnectedError{Reason: core.AbsentSentence("board", d.Detail), HowToConnect: core.BuiltInFix(d.Detail)}
+		return &core.NotConnectedError{Reason: core.DomainProblem(core.DomainBoard, core.RefusedReason(d.Detail)), HowToConnect: core.BuiltInFix(d.Detail)}
 	}
 	return nil
 }
