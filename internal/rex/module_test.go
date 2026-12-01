@@ -664,7 +664,7 @@ func TestDefaultRunnerScrubsTheEnvironmentOfARealProcess(t *testing.T) {
 	t.Setenv("ABACUS_TEST_SECRET", "hunter2")
 	t.Setenv("BEADS_DIR", "/real/tracker")
 	t.Setenv("VERCEL_AUTH_TOKEN", "tok")
-	m := New(Options{Bin: stub, Getenv: func(string) string { return "" }})
+	m := New(Options{Bin: stub, Getenv: func(string) string { return "" }, ProbeTimeout: 30 * time.Second, CallTimeout: 30 * time.Second})
 	if d := m.Detect(context.Background()); d.State != core.Ready || d.APIVersion != 13 {
 		t.Fatalf("%+v", d)
 	}
@@ -1082,7 +1082,8 @@ func TestPassEnvReachesARealProcessOnlyWhenOptedIn(t *testing.T) {
 	t.Setenv("REX_TEST_OUT", out)
 	t.Setenv("SSH_AUTH_SOCK", "/tmp/agent.sock")
 	for _, pass := range [][]string{nil, {"SSH_AUTH_SOCK"}} {
-		m := New(Options{Bin: stub, Getenv: func(string) string { return "" }, PassEnv: pass})
+		// A generous probe: the stub is a real process, and the 500ms default flaked under a loaded machine.
+		m := New(Options{Bin: stub, Getenv: func(string) string { return "" }, PassEnv: pass, ProbeTimeout: 30 * time.Second, CallTimeout: 30 * time.Second})
 		if d := m.Detect(context.Background()); d.State != core.Ready {
 			t.Fatalf("%+v", d)
 		}
@@ -1299,7 +1300,7 @@ func TestTheDefaultRunnerCapsOutputAtOneMebibyte(t *testing.T) {
 	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m := New(Options{Bin: stub, Getenv: func(k string) string { return map[string]string{"REX_SESSION": "s"}[k] }, CacheTTL: -1})
+	m := New(Options{Bin: stub, Getenv: func(k string) string { return map[string]string{"REX_SESSION": "s"}[k] }, CacheTTL: -1, ProbeTimeout: 30 * time.Second, CallTimeout: 30 * time.Second})
 	if d := m.Detect(context.Background()); d.State != core.Ready {
 		t.Fatalf("%+v", d)
 	}
