@@ -423,6 +423,12 @@
         "line": {
           "type": "string"
         },
+        "preparing": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "total": {
           "type": "integer"
         },

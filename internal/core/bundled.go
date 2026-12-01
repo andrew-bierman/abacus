@@ -135,12 +135,13 @@ type BundledSummary struct {
 	Verified  int      `json:"verified"`            // ready as abacus's own built-in copy
 	Elsewhere []string `json:"elsewhere,omitempty"` // usable, but from an override or a development build's PATH
 	Unusable  []string `json:"unusable,omitempty"`  // absent, broken or incompatible
+	Preparing []string `json:"preparing,omitempty"` // first start still in progress: not a failure
 	Embedded  bool     `json:"embedded"`            // this binary carries its tools
 	Line      string   `json:"line"`
 }
 
 // Complete means every built-in tool is usable from some source.
-func (b BundledSummary) Complete() bool { return len(b.Unusable) == 0 }
+func (b BundledSummary) Complete() bool { return len(b.Unusable) == 0 && len(b.Preparing) == 0 }
 
 // SummarizeBundled counts the built-in tools among mods. A demo session has nothing to check.
 func SummarizeBundled(mods []ModuleReport) BundledSummary {
@@ -153,6 +154,8 @@ func SummarizeBundled(mods []ModuleReport) BundledSummary {
 		b.Total++
 		d := m.Detection
 		switch {
+		case d.State == Preparing:
+			b.Preparing = append(b.Preparing, m.ID)
 		case d.State != Ready:
 			b.Unusable = append(b.Unusable, m.ID)
 		case d.Source == SourceDemo:
@@ -172,6 +175,9 @@ func SummarizeBundled(mods []ModuleReport) BundledSummary {
 		b.Line = fmt.Sprintf("Built-in tools: %d of %d ready", b.Verified, b.Total)
 		if n := len(b.Elsewhere); n > 0 {
 			b.Line += fmt.Sprintf("; %d using your own copy (%s)", n, strings.Join(b.Elsewhere, ", "))
+		}
+		if n := len(b.Preparing); n > 0 {
+			b.Line += fmt.Sprintf("; %d still preparing (%s)", n, strings.Join(b.Preparing, ", "))
 		}
 		if n := len(b.Unusable); n > 0 {
 			b.Line += fmt.Sprintf("; %d unusable (%s)", n, strings.Join(b.Unusable, ", "))

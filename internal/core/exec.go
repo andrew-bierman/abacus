@@ -53,6 +53,14 @@ func (l *limitBuf) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+type execTimeoutKey struct{}
+
+// WithExecTimeout lets a caller raise (never lower) the exec timeout of every ExecRunner command
+// run under ctx, for the one retry of a detection that timed out.
+func WithExecTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, execTimeoutKey{}, d)
+}
+
 // DefaultExecTimeout bounds every tool subprocess so a hung tool cannot hang abacus.
 const DefaultExecTimeout = 10 * time.Second
 
@@ -109,6 +117,9 @@ func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) (
 	timeout := r.Timeout
 	if timeout <= 0 {
 		timeout = DefaultExecTimeout
+	}
+	if d, ok := ctx.Value(execTimeoutKey{}).(time.Duration); ok && d > timeout {
+		timeout = d
 	}
 	parent := ctx
 	ctx, cancel := context.WithTimeout(parent, timeout)

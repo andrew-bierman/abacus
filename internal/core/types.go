@@ -13,6 +13,10 @@ const (
 	Ready        State = "ready"
 	// Broken means the tool was found but cannot run; doctor reports it as a failure.
 	Broken State = "broken"
+	// Preparing means the tool is a built-in copy abacus has only just unpacked and its first
+	// start has not answered yet (the system checks a new program on first use, which can be
+	// slow). It is not a failure: doctor waits for it and never reports it as broken.
+	Preparing State = "preparing"
 )
 
 // CheckStatus is a doctor result status. Only StatusFail changes the exit code.

@@ -132,7 +132,8 @@ func dispatch(args []string, d Deps) int {
 	// The first start unpacks the built-in tools (a few seconds): say so on stderr rather than
 	// leaving a blank terminal. Nothing is printed when they are already unpacked.
 	core.PrepareNotice = func() { fmt.Fprintln(d.Err, "Preparing built-in tools (first run only)…") }
-	defer func() { core.PrepareNotice = nil }()
+	core.PrepareProgress = func(done, total int) { fmt.Fprintf(d.Err, "  %d of %d unpacked\n", done, total) }
+	defer func() { core.PrepareNotice, core.PrepareProgress = nil, nil }()
 	switch cmd {
 	case "version", "doctor", "status", "tui":
 	case "tasks", "leases", "queues", "board":
@@ -196,12 +197,20 @@ func dispatch(args []string, d Deps) int {
 		})
 	}
 	ctx := context.Background()
+	reg := d.Build(o)
+	reg.Prepare(ctx, cmd == "doctor") // unpacking has its own deadline and is not part of the overall one below
+	dctx, dcancel := ctx, context.CancelFunc(func() {})
 	if cmd != "tui" { // the TUI is interactive and has no overall deadline
+		// detection may retry a slow tool once and wait for one still starting for the first time
+		dctx, dcancel = d.withTimeout(cliTimeout + core.DetectRetryDeadline + core.PreparingWait)
+	}
+	entries := reg.DetectSettled(dctx)
+	dcancel()
+	if cmd != "tui" {
 		var cancel context.CancelFunc
 		ctx, cancel = d.withTimeout(cliTimeout)
 		defer cancel()
 	}
-	entries := d.Build(o).Detect(ctx)
 	if cmd == "tui" {
 		if d.RunTUI == nil {
 			return core.ExitFail

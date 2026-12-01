@@ -28,6 +28,9 @@ type ToolLine struct {
 // "missing" to the user: abacus's own copy is "unavailable" (and Note says what to do), and an
 // optional tool is "optional". Where keeps the raw value for JSON consumers.
 func (t ToolLine) Label() string {
+	if t.State == Preparing {
+		return "preparing"
+	}
 	if t.Where == "" && t.State == Ready {
 		return "found"
 	}
@@ -93,7 +96,7 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 	var required []string
 	broken := false
 	var shown []ModuleReport
-	var unusable, optionalGone []string
+	var unusable, optionalGone, preparing []string
 	for _, e := range entries {
 		if q, ok := e.Module.(interface{ Quiet() bool }); ok && q.Quiet() {
 			continue
@@ -106,6 +109,9 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 		}
 		t.Note = toolNote(e, t.Where, pinned)
 		shown = append(shown, base(e))
+		if e.Detection.State == Preparing {
+			preparing = append(preparing, t.ID)
+		}
 		if e.Detection.State == Broken {
 			broken = true
 			required = append(required, t.Name+" cannot run: "+e.Detection.Detail)
@@ -124,6 +130,7 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 		o.Tools = append(o.Tools, t)
 	}
 	o.Bundled = SummarizeBundled(shown)
+
 	lines := []DomainLine{
 		domainLine(d.Tasks.Header, func() string {
 			if d.Tasks.Counts.Total == 0 {
@@ -164,6 +171,9 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 	}
 	o.Attention = append(append(required, optionalGone...), o.Attention...)
 	switch {
+	case len(preparing) > 0: // a tool still starting is a reason to wait, not a problem to fix
+		o.Ready = false
+		o.Headline = "Still preparing the built-in tools (first run only): " + strings.Join(preparing, ", ")
 	case len(required) > 0 || broken:
 		o.Ready = false
 		o.Headline = "Needs attention: " + required[0]

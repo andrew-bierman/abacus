@@ -140,7 +140,7 @@ func ToolsDir() (string, error) {
 
 // Tunables, variables so tests can shorten them.
 var (
-	lockTimeout = 30 * time.Second    // how long a start waits for another abacus preparing the tools
+	lockTimeout = 90 * time.Second    // how long a start waits for another abacus unpacking one tool (a large tool on a loaded machine takes tens of seconds)
 	tmpMaxAge   = 10 * time.Minute    // a .tmp- file older than this is the leftover of a killed extraction
 	pruneWindow = 14 * 24 * time.Hour // another version unused for this long may be removed
 	keepPrev    = 2                   // the newest other versions are always kept
