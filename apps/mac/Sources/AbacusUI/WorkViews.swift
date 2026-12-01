@@ -303,7 +303,7 @@ struct InsightsView: View {
         }
     }
 
-    static func countCells(_ c: TasksCounts) -> [(String, Int)] {
+    nonisolated static func countCells(_ c: TasksCounts) -> [(String, Int)] {
         [("Total", c.total), ("Open", c.open), ("In progress", c.inProgress), ("Blocked", c.blocked), ("Deferred", c.deferred), ("Closed", c.closed), ("Ready", c.ready)]
     }
 

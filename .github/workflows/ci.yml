@@ -46,7 +46,6 @@ jobs:
   # The native macOS app (apps/mac). Separate from the Go job above: nothing in `test` needs Xcode, and
   # this job is not needed for Go changes. macOS minutes are costly, so it runs on pushes to main and on
   # pull requests that touch the app or the core files its tests replay (fixtures and serve protocol).
-  # Hosted CI cannot run while the repository is private; this is for when it can.
   mac-changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -95,6 +94,9 @@ jobs:
       # demo data only), checks the fixtures, runs swift test, then the headless build with the engine
       # embedded (never cached: xcodebuild is incremental on its own).
       # An isolated HOME and XDG_* for the swift tests and the conformance run (turbo passes them through).
+      # Pinned (not the image default): a runner-image bump must not change the compiler under us.
+      - name: select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app && xcodebuild -version
       - name: swift test and app build
         env:
           HOME: ${{ runner.temp }}/home
