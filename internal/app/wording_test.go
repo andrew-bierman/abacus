@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,7 +21,44 @@ import (
 var (
 	bannedAdvice = regexp.MustCompile(`(?i)install|dev-bundle|make bundle|npm i|npx|scripts/|re-extract`)
 	bannedPATH   = regexp.MustCompile(`\bPATH\b`)
+	// A provider's name in a tab-facing header. "Board" is the tab's title; "message board" is the
+	// noun a domain needs, so only the lowercase tool name counts.
+	nameInHeader = regexp.MustCompile(`\b(bd|lambe|beads-lease|bv|abtop|board)\b`)
 )
+
+// domainHeaderTexts is every reason and how-to-connect in the status JSON's domains section: the
+// tab-facing headers, where no provider name may appear.
+func domainHeaderTexts(t *testing.T, e Env) []string {
+	t.Helper()
+	var o, er bytes.Buffer
+	cli.Run([]string{"status", "--json"}, cli.Deps{Out: &o, Err: &er, Version: "1.2.3", Config: e.Config,
+		Build: func(op cli.Options) *core.Registry { return Build(op, e) }})
+	var doc struct {
+		Domains any `json:"domains"`
+	}
+	if err := json.Unmarshal(o.Bytes(), &doc); err != nil {
+		t.Fatalf("status --json: %v\n%s", err, o.String())
+	}
+	var texts []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, val := range x {
+				if s, ok := val.(string); ok && (k == "reason" || k == "how_to_connect") {
+					texts = append(texts, s)
+				}
+				walk(val)
+			}
+		case []any:
+			for _, val := range x {
+				walk(val)
+			}
+		}
+	}
+	walk(doc.Domains)
+	return texts
+}
 
 func runAll(t *testing.T, e Env) string {
 	t.Helper()
@@ -81,6 +119,11 @@ func TestTripwireNoAdviceInAnyState(t *testing.T) {
 			t.Fatal("Doctor's development-build line is missing")
 		}
 		assertNoAdvice(t, "dev build", out, false)
+		for _, s := range domainHeaderTexts(t, env(t, nil)) {
+			if m := nameInHeader.FindString(strings.ReplaceAll(s, "message board", "")); m != "" {
+				t.Errorf("dev build: domain header %q names %q", s, m)
+			}
+		}
 		// The development-build line is only in Doctor's summary, never in a domain's output.
 		for _, cmd := range []string{"tasks", "leases", "queues", "board"} {
 			if seg := between(out, "$ "+cmd+"\n", "\n$ "); strings.Contains(seg, "not built in") {

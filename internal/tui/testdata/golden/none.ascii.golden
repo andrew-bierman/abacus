@@ -3,8 +3,8 @@
 ╭─ ▸ Tasks ────────────────────────────╮
 │ (not connected)                      │
 │                                      │
-│ how to connect: bd is not available  │
-│ in this development build.           │
+│ how to connect: Tasks need a         │
+│ tracker.                             │
 ╰──────────────────────────────────────╯
 
 
@@ -17,8 +17,8 @@
 ╭─ ▸ Tasks ────────────────────────────╮
 │ (not connected)                      │
 │                                      │
-│ how to connect: bd is not available  │
-│ in this development build.           │
+│ how to connect: Tasks need a         │
+│ tracker.                             │
 ╰──────────────────────────────────────╯
 
 
@@ -47,7 +47,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                              │
 │                                                                              │
-│ how to connect: bd is not available in this development build.               │
+│ how to connect: Tasks need a tracker.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -61,7 +61,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                              │
 │                                                                              │
-│ how to connect: bd is not available in this development build.               │
+│ how to connect: Tasks need a tracker.                                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -91,7 +91,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ how to connect: bd is not available in this development build.                                                       │
+│ how to connect: Tasks need a tracker.                                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -105,7 +105,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ how to connect: bd is not available in this development build.                                                       │
+│ how to connect: Tasks need a tracker.                                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -136,9 +136,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 ╭─ ▸ Tasks ────────────────────────────────────────────────╮
 │ (not connected)                                          │
 │                                                          │
-│ how to connect: bd is not available in this development  │
-│ build.                                                   │
+│ how to connect: Tasks need a tracker.                    │
 ╰──────────────────────────────────────────────────────────╯
+
 
 
 
@@ -161,7 +161,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                  │
 │                                                                                                  │
-│ how to connect: bd is not available in this development build.                                   │
+│ how to connect: Tasks need a tracker.                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 

@@ -169,7 +169,7 @@ func (m *Module) ensure(ctx context.Context) error {
 		return nil
 	}
 	if d := m.locate(ctx); d.State != core.Ready {
-		return &core.NotConnectedError{Reason: core.AbsentSentence("board", d.Detail), HowToConnect: core.BuiltInFix(d.Detail)}
+		return &core.NotConnectedError{Reason: core.DomainProblem(core.DomainBoard, core.RefusedReason(d.Detail)), HowToConnect: core.BuiltInFix(d.Detail)}
 	}
 	return nil
 }
@@ -369,7 +369,8 @@ func (m *Module) run(ctx context.Context, argv []string, into any, ok func([]str
 		if errors.Is(err, core.ErrTimedOut) {
 			return timedOut{}
 		}
-		if errors.Is(err, core.ErrCanceled) || strings.HasPrefix(err.Error(), "refused:") {
+		var nc *core.NotConnectedError // keeps its how-to-connect fix, which a plain message would drop
+		if errors.As(err, &nc) || errors.Is(err, core.ErrCanceled) || strings.HasPrefix(err.Error(), "refused:") {
 			return err
 		}
 		return fmt.Errorf("could not run: %s", m.clean(err.Error()))

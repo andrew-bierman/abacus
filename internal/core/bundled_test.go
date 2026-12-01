@@ -214,3 +214,32 @@ func TestTheVersionJSONCarriesTheBuiltInSummaryWithoutBumpingTheSchema(t *testin
 		t.Fatalf("%v", m)
 	}
 }
+
+// A domain's sentence says what it needs and never names a tool; a refused built-in copy is added
+// only when its reason names no tool, and a development build never adds it.
+func TestDomainProblemNamesTheNeedNotTheTool(t *testing.T) {
+	for _, c := range []struct {
+		embedded bool
+		d        core.DomainID
+		refused  string
+		want     string
+	}{
+		{false, core.DomainLeases, "", "Leases need a coordination hub."},
+		{false, core.DomainTasks, "could not write", "Tasks need a tracker."},
+		{false, core.DomainQueues, "", "Queues need a run daemon."},
+		{false, core.DomainBoard, "", "Board needs a message board."},
+		{true, core.DomainTasks, "", "Tasks need a tracker; run abacus setup."},
+		{true, core.DomainLeases, "could not write into /tools/x: permission denied", "Leases need a coordination hub. Could not be set up: could not write into /tools/x: permission denied."},
+		{true, core.DomainBoard, "the built-in board does not match what was built into abacus", "Board needs a message board."},
+		{true, core.DomainQueues, "the built-in lambe could not start", "Queues need a run daemon."},
+	} {
+		asBuild(t, c.embedded)
+		got := core.DomainProblem(c.d, c.refused)
+		if got != c.want {
+			t.Errorf("embedded=%v %s refused=%q: got %q, want %q", c.embedded, c.d, c.refused, got, c.want)
+		}
+		if strings.Contains(got, "PATH") || strings.Contains(got, "install") || strings.Contains(got, "npx") {
+			t.Errorf("advice in %q", got)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -123,8 +124,44 @@ func (m insMod) Insights(context.Context) (core.InsightsReport, error) { return 
 func TestInsightsNotConnectedSaysWhatIsWrongAndDoesNotHideTheDomain(t *testing.T) {
 	d := core.ReadDomains(context.Background(), nil)
 	for _, in := range []*core.InsightsReport{d.Tasks.Insights} {
-		if in == nil || in.State != core.NotConnected || !strings.Contains(in.HowToConnect, "bd is not available") || strings.Contains(in.HowToConnect, "install") {
+		if in == nil || in.State != core.NotConnected || in.HowToConnect != "Graph insights need a tracker; run abacus setup." || strings.Contains(in.HowToConnect, "install") {
 			t.Fatalf("%+v", in)
+		}
+	}
+}
+
+// namesTool reports whether a tab-facing text names a provider. "message board" is the domain's
+// own noun, so it is removed before the lowercase word is checked.
+func namesTool(s string) bool {
+	for _, w := range regexp.MustCompile(`[A-Za-z-]+`).FindAllString(strings.ReplaceAll(s, "message board", ""), -1) {
+		switch w { // tool names are lowercase; "Board" is the tab's own title
+		case "bd", "lambe", "beads-lease", "bv", "abtop", "board":
+			return true
+		}
+	}
+	return false
+}
+
+// Every domain header says what its domain needs, in domain words, and names no provider.
+func TestDomainHeadersNameTheNeedNotTheTool(t *testing.T) {
+	d := core.ReadDomains(context.Background(), nil)
+	for _, c := range []struct {
+		h    core.Header
+		need string
+	}{
+		{d.Board.Header, "Board needs a message board."},
+		{d.Tasks.Header, "Tasks need a tracker"},
+		{d.Leases.Header, "Leases need a coordination hub."},
+		{d.Queues.Header, "Queues need a run daemon."},
+		{d.Tasks.Insights.Header, "Graph insights need a tracker"},
+	} {
+		if !strings.HasPrefix(c.h.HowToConnect, c.need) {
+			t.Errorf("%s: how to connect %q does not say %q", c.h.Domain, c.h.HowToConnect, c.need)
+		}
+		for _, s := range []string{c.h.Reason, c.h.HowToConnect, c.h.Summary} {
+			if namesTool(s) {
+				t.Errorf("%s header names a tool: %q", c.h.Domain, s)
+			}
 		}
 	}
 }

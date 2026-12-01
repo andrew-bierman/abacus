@@ -378,11 +378,26 @@ func degradedHint(d DomainID) string {
 
 func header(d DomainID) Header { return Header{Domain: d, Title: d.Title()} }
 
-// notConnected builds the header for a domain with no usable provider.
+// notConnected builds the header for a domain with no usable provider. With no reason the header
+// says what the domain needs, in domain words, as its how-to-connect, and names no tool.
 func notConnected(d DomainID, reason string) Header {
 	h := header(d)
-	h.State, h.Reason, h.HowToConnect = NotConnected, Sanitize(reason), howToConnectFor(d, reason)
+	h.State = NotConnected
+	if reason == "" {
+		h.HowToConnect = DomainProblem(d, "")
+		return h
+	}
+	h.Reason, h.HowToConnect = Sanitize(reason), howToConnectFor(d, reason)
 	return h
+}
+
+// absentReason is what a domain shows for an absent built-in provider: the domain's own sentence,
+// never the tool's. A built-in that backs no domain keeps its tool sentence.
+func absentReason(tool, detail string) string {
+	if d, ok := bundledDomain[tool]; ok {
+		return DomainProblem(d, refusedReason(detail))
+	}
+	return bundledWhat(tool, refusedReason(detail))
 }
 
 // pick finds the provider for a domain. It returns the first ready module that implements
@@ -398,7 +413,7 @@ func pick[P any](entries []Entry) (p P, reason string, ok bool) {
 			return prov, "", true
 		case Absent:
 			if id := e.Module.ID(); reason == "" && IsBundledTool(id) {
-				reason = bundledWhat(id, refusedReason(e.Detection.Detail))
+				reason = absentReason(id, e.Detection.Detail)
 			}
 		default:
 			if reason == "" {
@@ -421,6 +436,9 @@ func finish(d DomainID, h Header, err error) Header {
 	if errors.As(err, &nc) {
 		out := header(d)
 		out.State, out.Reason, out.HowToConnect = NotConnected, Sanitize(nc.Reason), Sanitize(nc.HowToConnect)
+		if nc.Reason == "" {
+			out.Reason = DomainProblem(d, "")
+		}
 		return out
 	}
 	if err != nil {
@@ -654,7 +672,7 @@ func readInsightsFor(ctx context.Context, entries []Entry, tasks TasksReport) In
 func ReadInsights(ctx context.Context, p InsightsProvider, whyNot string) InsightsReport {
 	h := Header{Domain: DomainTasks, Title: "Insights"}
 	if p == nil {
-		h.State, h.Reason, h.HowToConnect = NotConnected, Sanitize(whyNot), HowToConnectInsights()
+		h.State, h.Reason, h.HowToConnect = NotConnected, Sanitize(whyNot), HowToConnectInsightsUI()
 		return InsightsReport{Header: h}
 	}
 	body, err := p.Insights(ctx)
