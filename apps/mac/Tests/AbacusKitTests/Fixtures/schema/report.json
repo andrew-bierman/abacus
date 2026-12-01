@@ -168,6 +168,9 @@
         "domain": {
           "type": "string"
         },
+        "host": {
+          "$ref": "#/$defs/HostVitals"
+        },
         "how_to_connect": {
           "type": "string"
         },
@@ -625,6 +628,26 @@
       "required": [
         "issue"
       ],
+      "type": "object"
+    },
+    "HostVitals": {
+      "properties": {
+        "cpu_percent": {
+          "type": "number"
+        },
+        "load": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "mem_total": {
+          "type": "integer"
+        },
+        "mem_used": {
+          "type": "integer"
+        }
+      },
       "type": "object"
     },
     "InsightsReport": {
