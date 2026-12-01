@@ -65,7 +65,7 @@ func TestNoLeftoversOfTheRemovedBvSubprocessOrEngineSwitch(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "testdata", "docs", ".cache", "dist", "bin":
+			case ".git", "testdata", "docs", ".cache", "dist", "bin", "node_modules":
 				return filepath.SkipDir
 			}
 			return nil
