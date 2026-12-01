@@ -92,3 +92,23 @@ func TestCompletionScripts(t *testing.T) {
 		}
 	}
 }
+
+// Every grouping the board help names is accepted, and no verb usage repeats the word "tasks".
+func TestTaskHelpTextMatchesWhatTheCommandsAccept(t *testing.T) {
+	_, usage, _ := run(t, nil, "tasks", "board", "--help")
+	m := regexp.MustCompile(`--group ([a-z|]+)`).FindStringSubmatch(usage)
+	if m == nil {
+		t.Fatalf("board help names no --group:\n%s", usage)
+	}
+	for _, g := range strings.Split(m[1], "|") {
+		if _, _, errOut := run(t, nil, "tasks", "board", "--group", g); strings.Contains(errOut, "unknown grouping") {
+			t.Errorf("help names --group %s but it is refused: %s", g, errOut)
+		}
+	}
+	for _, v := range []string{"list", "show", "board", "graph", "history", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"} {
+		_, out, _ := run(t, nil, "tasks", v, "--help")
+		if strings.Contains(out, "tasks tasks") || !strings.HasPrefix(out, "usage: abacus tasks "+v) {
+			t.Errorf("tasks %s usage line is wrong: %q", v, out)
+		}
+	}
+}

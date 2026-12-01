@@ -290,7 +290,7 @@ func TestStatusLabelsATrackerSubsetSourceInTextAndJSON(t *testing.T) {
 
 func TestTUITabFlagPassesTheLowerCasedTabAndRefusesAnythingElse(t *testing.T) {
 	build := func(cli.Options) *core.Registry { return core.NewRegistry(ready("a")) }
-	for _, tab := range []string{"board", "Tasks", "LEASES", "queues", "doctor"} {
+	for _, tab := range []string{"board", "Tasks", "LEASES", "queues", "agents", "doctor"} {
 		var got string
 		var o, e bytes.Buffer
 		code := cli.Run([]string{"tui", "--tab", tab}, cli.Deps{Out: &o, Err: &e, Version: "t", Build: build, RunTUI: func(_ []core.Entry, tb string) error { got = tb; return nil }})
@@ -302,7 +302,7 @@ func TestTUITabFlagPassesTheLowerCasedTabAndRefusesAnythingElse(t *testing.T) {
 		var ran bool
 		var o, e bytes.Buffer
 		code := cli.Run(args, cli.Deps{Out: &o, Err: &e, Version: "t", Build: build, RunTUI: func([]core.Entry, string) error { ran = true; return nil }})
-		if code != core.ExitUsage || ran || !strings.Contains(e.String(), "--tab") {
+		if code != core.ExitUsage || ran || !strings.Contains(e.String(), "-tab") {
 			t.Errorf("%v: code=%d ran=%v %q", args, code, ran, e.String())
 		}
 	}
