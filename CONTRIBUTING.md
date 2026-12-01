@@ -12,6 +12,25 @@ Use the isolated commands below to build Abacus and try the demo. A development 
 the bundled tools. The demo uses fixtures, and live setup requires the provider tools. Install
 `shellcheck` for the same shell checks CI runs. For a bundled binary, see the [development guide](docs/development.md#building-from-source).
 
+## Turborepo (optional)
+
+The monorepo (Go core at the root, `apps/mac`, `scripts/board`) is also driven by [Turborepo](https://turborepo.com),
+which only orchestrates the Makefile targets and caches their results locally. **You do not need Node or Bun to
+work on Go code: plain `make check`, `make test` and `go test ./...` keep working exactly as before.** Use turbo when
+you touch more than one part and want to skip work that has not changed:
+
+```sh
+bun install --ignore-scripts   # once: Bun 1.4.4 (packageManager) and Node 24 (.node-version)
+bun run check                  # turbo run check: fmt, vet, lint, fixtures, isolated tests, tagged build, board lockfile
+bun run check:mac              # macOS + Xcode: fresh bin/abacus, fixtures, swift test, headless app build
+npx turbo run check --filter=@abacus/mac   # one package (and what it depends on)
+npx turbo run check --affected             # only what changed against main
+npx turbo run check --force                # ignore the local cache
+```
+
+The cache is local (`.turbo/`, git-ignored); no remote cache or hosted service is configured. See
+[docs/development.md](docs/development.md#turborepo) for what is cached and what is deliberately not.
+
 ## Native macOS app (optional)
 
 The SwiftUI app in `apps/mac` needs macOS and Xcode; `make check` and `go test ./...` never do.

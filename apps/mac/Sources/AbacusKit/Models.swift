@@ -392,6 +392,15 @@ public struct RateLimit: Codable, Sendable, Equatable {
     public var stale: Bool?
 }
 
+/// The machine the agents run on. Every part is absent when it could not be read (never zero).
+public struct HostVitals: Codable, Sendable, Equatable {
+    public var cpuPercent: Double?
+    public var memUsed: Int64?
+    public var memTotal: Int64?
+    /// The 1, 5 and 15 minute load averages.
+    public var load: [Double]?
+}
+
 public struct AgentsReport: Codable, Sendable, Equatable {
     public var domain: String
     public var title: String
@@ -408,6 +417,7 @@ public struct AgentsReport: Codable, Sendable, Equatable {
     public var orphanPorts: [AgentPort]?
     public var rateLimits: [RateLimit]?
     public var tokenRate: Double?
+    public var host: HostVitals?
 }
 
 // MARK: - Version, doctor, status (core.Report)

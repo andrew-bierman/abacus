@@ -1,0 +1,18 @@
+{
+  "name": "abacus-monorepo",
+  "private": true,
+  "description": "Turborepo orchestration only: every task calls the Makefile, which stays the one implementation. Go-only contributors never need Node.",
+  "packageManager": "bun@1.4.4",
+  "engines": { "node": ">=24" },
+  "workspaces": ["packages/core", "apps/mac", "scripts/board"],
+  "scripts": {
+    "check": "turbo run check",
+    "check:mac": "turbo run check:mac",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "affected": "turbo run check --affected"
+  },
+  "devDependencies": {
+    "turbo": "2.11.11"
+  }
+}

@@ -14,3 +14,7 @@ cover.out
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Turborepo and Node tooling (local cache only; no remote cache is configured)
+.turbo/
+node_modules/
