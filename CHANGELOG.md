@@ -6,6 +6,23 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Tab bodies name what a domain needs, not the tool that supplies it: "Tasks need a tracker; run abacus setup.",
+  "Leases need a coordination hub.", "Queues need a run daemon.", "Board needs a message board." Tool names stay in
+  Doctor, the README and error text.
+- Insights headings use plain language (Bottlenecks: tasks many paths run through, Longest chain, Most depended
+  on); the `?` overlay keeps the technical terms.
+- An empty filter result says how to undo it: "No tasks match this filter. Press esc to clear it" (the quick filter
+  says "Press f to change it"), the same in Kanban and the tree; a search with no hits says esc closes it.
+- `version` takes only `--json`: `--demo`, `--tracker` and `--lambe-config` are refused (and `ABACUS_DEMO` is
+  ignored), `-tab` exists only on `tui`. The Mac app no longer sends `--demo` to `version`.
+
+### Added
+
+- `ABACUS_REX_PROBE_TIMEOUT` (100ms to 30s, default 500ms) sets the Rex startup probe deadline; an invalid value warns once and
+  keeps the default. Leases drilling into its detail below 100 columns (Enter, esc) now has tests and a golden screen.
+
 ### Fixed
 
 - CI: the macOS job compiles under the hosted runner's stricter Swift (the Insights cell helper is
