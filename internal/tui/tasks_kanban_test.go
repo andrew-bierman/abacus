@@ -662,3 +662,16 @@ func TestSearchJumpFromTheKanbanViewShowsTheTaskInTheList(t *testing.T) {
 		t.Errorf("view %v selected %q", ts.list.cur, ts.selected)
 	}
 }
+
+// An empty column under an active query says so and names esc; with no filter it stays "no cards".
+func TestAnEmptyColumnNamesTheFilterOnlyWhenOneIsActive(t *testing.T) {
+	s, _ := kbAt(100, 30)
+	empty := core.KanbanColumn{Title: "Blocked"}
+	if v := strings.Join(s.columnBody(empty, false, false, 60, 10), "\n"); !strings.Contains(v, "no cards") || strings.Contains(v, "match this filter") {
+		t.Fatalf("no filter keeps the plain line:\n%s", v)
+	}
+	s.list.text = "label:ui"
+	if v := strings.Join(s.columnBody(empty, false, false, 60, 10), "\n"); !strings.Contains(v, "No cards match this filter. Press esc to clear it") {
+		t.Fatalf("an active query names the filter:\n%s", v)
+	}
+}

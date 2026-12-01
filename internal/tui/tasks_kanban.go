@@ -310,7 +310,11 @@ func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw
 		lines = append(lines, th.Text(KindMuted, trunc(sum, iw)))
 	}
 	if len(c.Cards) == 0 {
-		lines = append(lines, th.Text(KindMuted, "no cards"))
+		if s.list.text != "" { // the query is the only filter the board takes: esc clears it
+			lines = append(lines, emptyFilterHint(th, "cards", "esc to clear it", iw)...)
+		} else {
+			lines = append(lines, th.Text(KindMuted, "no cards"))
+		}
 		return clipLines(th, lines, rows)
 	}
 	cursor := 0

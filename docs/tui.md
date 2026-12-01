@@ -34,7 +34,7 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | `i`, `s` | a guided tab: start its setup step (workspace, actor name, Queues config) |
 | `r` | a guided Tasks tab whose workspace was only partly created: open the repair plan |
 | `r` | Tasks, Board: refresh (Tasks also reruns graph insights). Doctor: run doctor again. Board also refreshes every 30 seconds, only while its tab is visible and never two reads at once |
-| `enter`, `esc` | Queues and Tasks, narrow layout only: open the detail; `esc` closes it, a second `esc` clears the filter. Tasks, wide layout: `enter` focuses the detail to scroll it, `esc` leaves |
+| `enter`, `esc` | Leases, Queues and Tasks, narrow layout only: open the detail; `esc` closes it, a second `esc` clears the filter. Tasks, wide layout: `enter` focuses the detail to scroll it, `esc` leaves |
 | `/` | Queues: filter runs by issue, state, phase, machine or workflow. Tasks: the query (below); `enter` keeps it, `esc` clears it |
 | `space`, `R`, `I`, `U` | Tasks list and tree: mark the task and move down, mark a range, invert marks, clear marks; the edit keys then act on all marks (one confirm, at most 25 tasks) |
 | `s` `S`, `f`, `v` `V` | Tasks list: next sort key, reverse the direction; next quick filter; next, previous view (List, Kanban, Graph, Insights) |
@@ -165,21 +165,24 @@ differ by a refresh.)
   for one field OR (`status:open status:blocked` or `status:open,blocked`); `!` or `-` excludes. A
   duration is that long ago, so `updated>7d` is "touched in the last week" and `updated<7d` is
   "untouched for a week". A mistake keeps the last good filter and says what is wrong and where
-  (`unknown field "foo" (col 25)`). The grammar is `internal/query`, shared with every later search.
+  (`unknown field "foo" (col 25)`). The grammar is `internal/query`, shared with every later search. A query that matches nothing says
+  `No tasks match this filter. Press esc to clear it`; with only the quick filter on it says `Press f to
+  change it`, because esc clears the query and not the quick filter. The tree says the same.
 - **Insights.** `v` switches to the Insights view: the counts bar and totals, then sections of rows
   from the in-process graph analysis, each with a cursor: Next picks (the reasons show under the
-  selected row), Blockers to clear, Bottlenecks (betweenness), Critical path (impact depth), Influence
-  (centrality, a PageRank-style score), Cycles and Parallel tracks. A ranking row shows the task's
+  selected row), Blockers to clear, Bottlenecks: tasks many paths run through, Longest chain, Most
+  depended on, Cycles and Parallel tracks. A ranking row shows the task's
   status, title and its value with a small bar; a section with nothing to show is left out, and an
-  empty critical path says why (a cycle skips it). `j` `k` move across sections (the cursor follows its
+  empty longest chain says why (a cycle skips it). `j` `k` move across sections (the cursor follows its
   task through a refresh), `enter` opens the task in the List (clearing a filter that hides it, and
   drilling into the detail when stacked), `g` shows its graph, `s` cycles the row order (rank, id,
   title) and `S` reverses it (cycles and tracks keep the engine's order). `?` on this view adds
-  "What the Insights numbers mean". Insights are read on start and on `r`, not on a timer, because
+  "What the Insights numbers mean", which keeps the technical terms (betweenness, impact depth,
+  centrality and the PageRank-style score). Insights are read on start and on `r`, not on a timer, because
   each read analyzes the whole tracker. Without an insights provider the panel says it is not connected and what is
-  wrong with abacus's own bd (a built-in copy that could not be set up: choose a folder with
-  `ABACUS_TOOLS_DIR`, or download abacus again if it is damaged; a development build says its
-  bd is not available).
+  wrong with the bundled helper (a copy abacus ships that could not be set up: choose a folder with
+  `ABACUS_TOOLS_DIR`, or download abacus again if it is damaged; a development build says the helper
+  is not available). Doctor names the tools.
 - **Marks and bulk changes.** `space` marks the task under the cursor and moves down (a second press
   unmarks it), `R` marks from the last marked task to the cursor, `I` inverts the marks over the
   listed tasks and `U` clears them; the panel title counts them (`3 marked`, with `+N not listed` for
@@ -258,7 +261,8 @@ differ by a refresh.)
   Closed work is folded to a count in the query line (`closed 2 hidden (Z)`); `Z` shows it as a
   last column. A task held back only by a dependency keeps its stored column and shows `⊘N`: the
   derived state is a badge, never a column. `s` regroups the columns by priority or type (moves
-  need the status grouping). From 100 columns the columns sit side by side (a column needs 20
+  need the status grouping). An empty column under a query says `No cards match this filter. Press esc to
+  clear it`; with no filter it says `no cards`. From 100 columns the columns sit side by side (a column needs 20
   cells: five columns, with `Z`, fit from 100 columns and six from 120); below that a tab strip shows one
   column at a time, `h` and `l` change it. `j` and `k` move between cards, `enter` shows the card in
   full (`esc` back), `/` edits the same query the list uses and applies to the board. The view order is List, Kanban, Graph, Insights. `g` (or `v` into the Graph) opens the graph on the selected card, and `V` back to the List puts the list cursor on it. `h` `l` `H` `L` and the tree keys (`T`, `+`, `-`) stay strictly per view. The selected
@@ -343,6 +347,9 @@ what needs attention, history). It is live as you type, groups the hits by domai
 `field:value`, `!field:value`, `status:open,blocked`, `priority:<=1`, `updated>7d`, `in:board`,
 `who:ada` (also `assignee:`, `author:`, `holder:`, `machine:`), `is:blocked`, `is:ready`,
 `is:stale`, `expires<30m`. A field a domain does not have excludes that domain, so `label:ui` finds tasks only. A duration on a time field points back (`updated>7d`: touched in the last week) except on `expires`, where it points ahead (`expires>2h`: more than two hours from now).
+
+A search with no hits says `No matches for “x”. Press esc to close search, or edit the words.` and
+keeps the `field:value` tip, because esc closes the overlay.
 
 | Key (while the box is open) | Action |
 | --- | --- |
@@ -475,7 +482,7 @@ the cursor, the scroll offset, the selected row's identity and the drill state. 
 one stable id per selectable row (a lease resource, a run key, "t:"/"k:" plus a message id, a task
 ID). When the selected row disappears on a refresh, Leases and Queues keep the selection pinned to
 it (it is selected again if the row comes back) and Board and Tasks select the clamped row now
-under the cursor. Tasks drills into its detail below 100 columns, like the Board.
+under the cursor. Leases and Tasks drill into their detail below 100 columns, like Queues and the Board.
 
 Not-connected and unavailable states (and the first-run setup prompt) are one framed panel with the
 domain in the border; the "how to connect:" text is a block of its own, set off by blank rows, which

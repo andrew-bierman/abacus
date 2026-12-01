@@ -326,6 +326,12 @@ func (s *tasksSection) listBindings() []key.Binding {
 	return append(bs, keyPreset, keyGraph, moveBindings()[0])
 }
 
+// emptyFilterHint is the body of a view that a filter has emptied: it names the key that undoes
+// the filter, so the user is not left with an empty panel.
+func emptyFilterHint(th Theme, what, undo string, iw int) []string {
+	return wrap(th.Text(KindMuted, "No "+what+" match this filter. Press "+undo), iw)
+}
+
 // ---- drawing ----
 
 func (s *tasksSection) typeLabel(t string) string {
@@ -515,7 +521,11 @@ func (s *tasksSection) listView() string {
 	case l.rep.Total == 0:
 		list = wrap(th.Text(KindMuted, s.emptyTasksHint()), iw)
 	case len(l.rep.Rows) == 0:
-		list = wrap(th.Text(KindMuted, "no tasks match: esc clears the query, f changes the quick filter"), iw)
+		undo := "f to change it" // esc clears the query only; the quick filter is f's
+		if l.text != "" {
+			undo = "esc to clear it"
+		}
+		list = emptyFilterHint(th, "tasks", undo, iw)
 	default:
 		list, cursorLine = s.listLines(iw)
 	}

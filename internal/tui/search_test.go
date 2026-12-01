@@ -910,3 +910,10 @@ func TestSearchViewNeverRebuildsTheIndexAndPollsRefreshOneDomain(t *testing.T) {
 		t.Error("View refreshed the overlay")
 	}
 }
+
+func TestSearchNoMatchSaysHowToClose(t *testing.T) {
+	out := open(t, 140, 32, "zzzzzz").View()
+	if !strings.Contains(out, "No matches for “zzzzzz”. Press esc to close search, or edit the words.") {
+		t.Errorf("no-match text should say how to close the overlay:\n%s", out)
+	}
+}

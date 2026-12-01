@@ -3,8 +3,8 @@
 [List] Kanban  Graph  Insights
 unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────╮
-│ no tasks match: esc clears the       │
-│ query, f changes the quick filter    │
+│ No tasks match this filter. Press    │
+│ esc to clear it                      │
 │                                      │
 │                                      │
 │                                      │
@@ -17,8 +17,8 @@ enter keep · esc clear · q quit …
 [List] Kanban  Graph  Insights
 unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────╮
-│ no tasks match: esc clears the       │
-│ query, f changes the quick filter    │
+│ No tasks match this filter. Press    │
+│ esc to clear it                      │
 │                                      │
 │                                      │
 │                                      │
@@ -47,7 +47,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] /lease foo:x▏                                 unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────────────╮
-│ no tasks match: esc clears the query, f changes the quick filter             │
+│ No tasks match this filter. Press esc to clear it                            │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -61,7 +61,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] /lease foo:x▏                                 unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────────────╮
-│ no tasks match: esc clears the query, f changes the quick filter             │
+│ No tasks match this filter. Press esc to clear it                            │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -91,7 +91,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                         
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] /lease foo:x▏                                                                         unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────╮ ╭─ Task ──────────────────────────────────────╮
-│ no tasks match: esc clears the query, f changes the quick filter     │ │                                             │
+│ No tasks match this filter. Press esc to clear it                    │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
@@ -105,7 +105,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                         
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] /lease foo:x▏                                                                         unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────╮ ╭─ Task ──────────────────────────────────────╮
-│ no tasks match: esc clears the query, f changes the quick filter     │ │                                             │
+│ No tasks match this filter. Press esc to clear it                    │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
@@ -136,8 +136,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 [List] Kanban  Graph  Insights            14 tasks · 3 ready
 [open] /lease foo:x▏             unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮
-│ no tasks match: esc clears the query, f changes the      │
-│ quick filter                                             │
+│ No tasks match this filter. Press esc to clear it        │
+│                                                          │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -161,8 +161,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                   fleet 
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] /lease foo:x▏                                                     unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮ ╭─ Task ──────────────────────────────╮
-│ no tasks match: esc clears the query, f changes the      │ │                                     │
-│ quick filter                                             │ │                                     │
+│ No tasks match this filter. Press esc to clear it        │ │                                     │
+│                                                          │ │                                     │
 │                                                          │ │                                     │
 │                                                          │ │                                     │
 │                                                          │ │                                     │

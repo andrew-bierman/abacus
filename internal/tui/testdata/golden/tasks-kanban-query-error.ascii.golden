@@ -4,8 +4,8 @@
 unknown field "foo" (col 7)
 [Open 0]│ In progress 0 │ Blocked 0 ›
 ╭─ ▸ Open  0 ──────────────────────────╮
-│ no cards                             │
-│                                      │
+│ No cards match this filter. Press    │
+│ esc to clear it                      │
 │                                      │
 │                                      │
 │                                      │
@@ -18,8 +18,8 @@ enter keep · esc clear · q quit …
 unknown field "foo" (col 7)
 [Open 0]│ In progress 0 │ Blocked 0 ›
 ╭─ ▸ Open  0 ──────────────────────────╮
-│ no cards                             │
-│                                      │
+│ No cards match this filter. Press    │
+│ esc to clear it                      │
 │                                      │
 │                                      │
 │                                      │
@@ -48,7 +48,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 group: status · /lease foo:x▏                        unknown field "foo" (col 7)
 [Open 0]│ In progress 0 │ Blocked 0 │ Deferred 0
 ╭─ ▸ Open  0 ──────────────────────────────────────────────────────────────────╮
-│ no cards                                                                     │
+│ No cards match this filter. Press esc to clear it                            │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -62,7 +62,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 group: status · /lease foo:x▏                        unknown field "foo" (col 7)
 [Open 0]│ In progress 0 │ Blocked 0 │ Deferred 0
 ╭─ ▸ Open  0 ──────────────────────────────────────────────────────────────────╮
-│ no cards                                                                     │
+│ No cards match this filter. Press esc to clear it                            │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -91,9 +91,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                         
  List [Kanban] Graph  Insights                                                                        14 tasks · 3 ready
 group: status · /lease foo:x▏                                                                unknown field "foo" (col 7)
 ╭─ ▸ Open 0 ─────────────────╮╭─ In progress 0 ────────────╮╭─ Blocked 0 ────────────────╮╭─ Deferred 0 ───────────────╮
-│ no cards                   ││ no cards                   ││ no cards                   ││ no cards                   │
-│                            ││                            ││                            ││                            │
-│                            ││                            ││                            ││                            │
+│ No cards match this        ││ No cards match this        ││ No cards match this        ││ No cards match this        │
+│ filter. Press esc to clear ││ filter. Press esc to clear ││ filter. Press esc to clear ││ filter. Press esc to clear │
+│ it                         ││ it                         ││ it                         ││ it                         │
 │                            ││                            ││                            ││                            │
 │                            ││                            ││                            ││                            │
 │                            ││                            ││                            ││                            │
@@ -105,9 +105,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                         
  List [Kanban] Graph  Insights                                                                        14 tasks · 3 ready
 group: status · /lease foo:x▏                                                                unknown field "foo" (col 7)
 ╭─ ▸ Open 0 ─────────────────╮╭─ In progress 0 ────────────╮╭─ Blocked 0 ────────────────╮╭─ Deferred 0 ───────────────╮
-│ no cards                   ││ no cards                   ││ no cards                   ││ no cards                   │
-│                            ││                            ││                            ││                            │
-│                            ││                            ││                            ││                            │
+│ No cards match this        ││ No cards match this        ││ No cards match this        ││ No cards match this        │
+│ filter. Press esc to clear ││ filter. Press esc to clear ││ filter. Press esc to clear ││ filter. Press esc to clear │
+│ it                         ││ it                         ││ it                         ││ it                         │
 │                            ││                            ││                            ││                            │
 │                            ││                            ││                            ││                            │
 │                            ││                            ││                            ││                            │
@@ -137,7 +137,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 group: status · /lease foo:x▏    unknown field "foo" (col 7)
 [Open 0]│ In progress 0 │ Blocked 0 │ Deferred 0
 ╭─ ▸ Open  0 ──────────────────────────────────────────────╮
-│ no cards                                                 │
+│ No cards match this filter. Press esc to clear it        │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -161,9 +161,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                   fleet 
  List [Kanban] Graph  Insights                                                    14 tasks · 3 ready
 group: status · /lease foo:x▏                                            unknown field "foo" (col 7)
 ╭─ ▸ Open 0 ────────────╮╭─ In progress 0 ───────╮╭─ Blocked 0 ───────────╮╭─ Deferred 0 ──────────╮
-│ no cards              ││ no cards              ││ no cards              ││ no cards              │
-│                       ││                       ││                       ││                       │
-│                       ││                       ││                       ││                       │
+│ No cards match this   ││ No cards match this   ││ No cards match this   ││ No cards match this   │
+│ filter. Press esc to  ││ filter. Press esc to  ││ filter. Press esc to  ││ filter. Press esc to  │
+│ clear it              ││ clear it              ││ clear it              ││ clear it              │
 │                       ││                       ││                       ││                       │
 │                       ││                       ││                       ││                       │
 │                       ││                       ││                       ││                       │
