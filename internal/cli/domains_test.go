@@ -222,7 +222,7 @@ func TestTasksShowsInsightsOrSaysWhatIsWrong(t *testing.T) {
 		}
 	}
 	_, out, _, _ = runIn(t, "", []core.Module{newTaskMod()}, "tasks")
-	if !strings.Contains(out, "bd is not available") || strings.Contains(out, "install") {
+	if !strings.Contains(out, "Graph insights need a tracker; run abacus setup.") || strings.Contains(out, "install") {
 		t.Errorf("a missing bundled bd is abacus's problem, not an install task:\n%s", out)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -83,6 +84,37 @@ func refusedReason(detail string) string {
 	return strings.TrimSuffix(strings.TrimSpace(rest), ")")
 }
 
+// RefusedReason is why a built-in copy was turned down, read from an absent detail ("" when none).
+func RefusedReason(detail string) string { return refusedReason(detail) }
+
+// domainNeeds is what each domain needs, in domain words. A tab body never names the tool behind
+// a domain; the tool is named in Doctor, the README and CLI/serve errors only.
+var domainNeeds = map[DomainID]string{
+	DomainTasks:  "Tasks need a tracker; run abacus setup.",
+	DomainLeases: "Leases need a coordination hub.",
+	DomainQueues: "Queues need a run daemon.",
+	DomainBoard:  "Board needs a message board.",
+}
+
+// unsafeRefused matches refusal text that would name a tool, the PATH advice or an install step;
+// such text is left out of a tab.
+var unsafeRefused = regexp.MustCompile(`(?i)\b(bd|lambe|beads-lease|bv|abtop|board)\b|\bPATH\b|install|dev-bundle|make bundle|npm i|npx|scripts/|re-extract`)
+
+// DomainProblem is the sentence a domain shows when it has no usable provider. refused is the
+// refusal of a built-in copy ("" when there was none); a refusal that would name a tool is left out,
+// and the ToolsDirEnv fix in HowToConnect says what to do. A development build has no built-in copy
+// and its setup only previews demo data, so its tasks sentence drops the setup step.
+func DomainProblem(d DomainID, refused string) string {
+	s := domainNeeds[d]
+	if d == DomainTasks && !EmbeddedEnabled() {
+		s = "Tasks need a tracker."
+	}
+	if !EmbeddedEnabled() || refused == "" || unsafeRefused.MatchString(refused) {
+		return s
+	}
+	return s + " Could not be set up: " + strings.TrimSuffix(Sanitize(refused), ".") + "."
+}
+
 // AbsentSentence is what to show for a tool that was not located, in place of "not found": the
 // built-in problem for one abacus carries, the optional note for one it does not, else detail.
 func AbsentSentence(tool, detail string) string {
@@ -127,6 +159,9 @@ func HowToConnectFor(d DomainID) string { return howToConnectFor(d, "") }
 func HowToConnectInsights() string {
 	return "Graph insights are computed inside abacus from the tracker. " + BundledProblem("bd", "")
 }
+
+// HowToConnectInsightsUI is the tab-body hint for missing graph insights: domain words only.
+func HowToConnectInsightsUI() string { return "Graph insights need a tracker; run abacus setup." }
 
 // BundledSummary is the self-contained check: how many of abacus's built-in tools are ready.
 // Additive to the doctor and version reports.
