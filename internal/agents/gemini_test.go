@@ -103,6 +103,7 @@ func TestGeminiReadGuards(t *testing.T) {
 	for _, bad := range []string{`{"projects":{"/work/pear":"../other"}}`, `{"projects":{"/work/pear":"Pear/x"}}`, `{"projects":{"/work/orchard":"pear"}}`, `not json`} {
 		fsys := geminiFS(t, "pear", bad, time.Minute)
 		fsys["home/u/.gemini/tmp/other/chats/session-x.jsonl"] = file(fixture(t, "gemini-session.jsonl"), time.Second)
+		fsys["home/u/.gemini/other/chats/session-x.jsonl"] = file(fixture(t, "gemini-session.jsonl"), time.Second) // where "../other" lands
 		if a := run(fsys); a.SessionID != "" {
 			t.Errorf("%s: read %+v", bad, a)
 		}

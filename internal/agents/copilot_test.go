@@ -106,4 +106,13 @@ func TestCopilotReadGuards(t *testing.T) {
 	if n := run(many); n != 24 {
 		t.Errorf("%d sessions read from one scan", n)
 	}
+	// only the newest session folders are looked into: 200 newer empty ones push a real, older one out of view
+	deep := fstest.MapFS{"home/u/.copilot/session-state/real/events.jsonl": file(fixture(t, "copilot-events.jsonl"), time.Second)}
+	deep["home/u/.copilot/session-state/real"] = &fstest.MapFile{Mode: fs.ModeDir | 0o755, ModTime: now.Add(-time.Hour)}
+	for i := 0; i < maxCopilotDirs; i++ {
+		deep[fmt.Sprintf("home/u/.copilot/session-state/e%03d", i)] = &fstest.MapFile{Mode: fs.ModeDir | 0o755, ModTime: now.Add(-time.Minute)}
+	}
+	if n := run(deep); n != 0 {
+		t.Errorf("a folder past the bound was read (%d)", n)
+	}
 }
