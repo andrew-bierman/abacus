@@ -136,8 +136,9 @@ func (s slowMod) Detect(context.Context) core.Detection {
 
 func TestDetectRunsModulesConcurrentlyUnderOneDeadline(t *testing.T) {
 	old := core.DetectDeadline
-	core.DetectDeadline = 400 * time.Millisecond
-	defer func() { core.DetectDeadline = old }()
+	oldRetry := core.DetectRetryDeadline
+	core.DetectDeadline, core.DetectRetryDeadline = 400*time.Millisecond, 300*time.Millisecond
+	defer func() { core.DetectDeadline, core.DetectRetryDeadline = old, oldRetry }()
 	reg := core.NewRegistry(
 		slowMod{&modtest.Fake{IDStr: "a"}, 250 * time.Millisecond},
 		slowMod{&modtest.Fake{IDStr: "b"}, 250 * time.Millisecond},
@@ -145,7 +146,7 @@ func TestDetectRunsModulesConcurrentlyUnderOneDeadline(t *testing.T) {
 	)
 	start := time.Now()
 	es := reg.Detect(context.Background())
-	if time.Since(start) > 900*time.Millisecond {
+	if time.Since(start) > 1300*time.Millisecond {
 		t.Fatalf("detection was not concurrent / bounded: %v", time.Since(start))
 	}
 	if es[0].Detection.State != core.Ready || es[1].Detection.State != core.Ready || es[0].Module.ID() != "a" || es[2].Module.ID() != "c" {

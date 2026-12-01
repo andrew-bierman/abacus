@@ -1,6 +1,9 @@
 package core
 
-import "time"
+import (
+	"path/filepath"
+	"time"
+)
 
 // SnippetAround exposes the excerpt function to the external tests.
 var SnippetAround = snippetAround
@@ -38,3 +41,9 @@ func SetTmpMaxAgeForTest(d time.Duration) (restore func()) {
 
 // UsedStamp is the name of the last-used stamp inside an extraction directory.
 const UsedStamp = usedStamp
+
+// LockAcquisitions is how many times an extraction lock was taken so far.
+func LockAcquisitions() int { return int(lockAcquisitions.Load()) }
+
+// LockPath is the extraction lock file of the installed embedded set under root.
+func LockPath(root string) string { return filepath.Join(root, embeddedSetNow().hash) + ".lock" }

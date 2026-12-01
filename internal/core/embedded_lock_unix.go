@@ -4,6 +4,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -37,11 +38,15 @@ func closeLock(f *os.File) {
 	}
 }
 
-// lockWait takes the exclusive lock on path, polling for up to timeout. Waiting for another abacus
-// that is preparing the same tools is normal; waiting forever is not.
-func lockWait(path string, timeout time.Duration) (unlock func(), err error) {
+// lockWait takes the exclusive lock on path, polling for up to timeout or until ctx ends. Waiting
+// for another abacus that is preparing the same tools is normal; waiting forever, or past a
+// Ctrl-C, is not.
+func lockWait(ctx context.Context, path string, timeout time.Duration) (unlock func(), err error) {
 	deadline := time.Now().Add(timeout)
 	for {
+		if ctx.Err() != nil {
+			return nil, errors.New("stopped while waiting for another abacus to unpack the built-in tools")
+		}
 		f, ok, err := tryFlock(path, true)
 		if err != nil {
 			return nil, fmt.Errorf("could not open the lock file %s: %s", path, plainWhy(err))
@@ -52,7 +57,10 @@ func lockWait(path string, timeout time.Duration) (unlock func(), err error) {
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("another abacus has been preparing the built-in tools for %s (lock file %s): wait for it to finish, or delete that lock file if no other abacus is running", timeout.Round(time.Second), path)
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 }
 

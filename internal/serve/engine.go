@@ -34,6 +34,11 @@ type Engine struct {
 	cached   []core.Entry
 	cachedAt time.Time
 
+	prepStarted atomic.Bool // unpacking of the built-in tools was started (once)
+	prepDone    atomic.Bool
+	told        atomic.Bool // a request was answered "preparing"
+	prepCh      chan struct{}
+
 	writeMu chan struct{} // one write at a time: the client's applies are serialized here
 	closing atomic.Bool   // the server is shutting down: no apply that has not started may start
 
@@ -44,27 +49,75 @@ type Engine struct {
 
 func newEngine(cfg Config, notify func(core.ServeNotice) bool) *Engine {
 	return &Engine{cfg: cfg, notify: notify, plans: newPlanStore(cfg.Limits.MaxPlans, cfg.PlanTTL, cfg.Now),
-		writeMu: make(chan struct{}, 1), subs: map[string]context.CancelFunc{}}
+		prepCh: make(chan struct{}), writeMu: make(chan struct{}, 1), subs: map[string]context.CancelFunc{}}
 }
 
 // attach gives the engine the server's lifetime: its watchers end with it.
 func (e *Engine) attach(root context.Context) { e.root = root }
 
+// prepGrace is how long a request waits for the built-in tools to be unpacked before it is told
+// "preparing" instead (a var so tests can shorten it).
+var prepGrace = 300 * time.Millisecond
+
 // entries detects the providers, reusing the answer for EntryTTL (a refresh the TUI would do on r).
+// Unpacking the built-in tools (a first run) happens in the background without holding emu, so other
+// requests are never queued behind it: while it runs the answer is a typed "preparing" for every
+// provider, and a notification on topic "engine" says when it is done.
 func (e *Engine) entries(ctx context.Context) []core.Entry {
 	e.emu.Lock()
-	defer e.emu.Unlock()
 	if e.cached != nil && time.Since(e.cachedAt) < e.cfg.EntryTTL {
+		defer e.emu.Unlock()
 		return e.cached
 	}
 	if e.reg == nil {
 		e.reg = e.cfg.Build()
 	}
-	en := e.reg.Detect(ctx)
+	reg := e.reg
+	e.emu.Unlock()
+	if !e.prepared(ctx, reg) {
+		return reg.PreparingEntries("Preparing the built-in tools (first run only); this refreshes by itself.")
+	}
+	e.emu.Lock()
+	defer e.emu.Unlock()
+	if e.cached != nil && time.Since(e.cachedAt) < e.cfg.EntryTTL {
+		return e.cached
+	}
+	en := reg.Detect(ctx)
 	if ctx.Err() == nil { // a detection cut short is not remembered
 		e.cached, e.cachedAt = en, time.Now()
 	}
 	return en
+}
+
+// prepared reports whether the built-in tools are unpacked, starting that in the background once and
+// giving it prepGrace to finish (the usual case, tools already there, is instant).
+func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
+	if e.prepDone.Load() {
+		return true
+	}
+	if e.prepStarted.CompareAndSwap(false, true) {
+		root := e.root
+		if root == nil {
+			root = context.Background()
+		}
+		go func() {
+			reg.Prepare(root, false)
+			e.prepDone.Store(true)
+			close(e.prepCh)
+			e.invalidate()
+			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
+				e.notify(core.ServeNotice{Topic: "engine", Reason: "the built-in tools are ready"})
+			}
+		}()
+	}
+	select {
+	case <-e.prepCh:
+		return true
+	case <-time.After(prepGrace):
+	case <-ctx.Done():
+	}
+	e.told.Store(true)
+	return e.prepDone.Load() // finished in the same moment: the answer can be real after all
 }
 
 func (e *Engine) invalidate() {

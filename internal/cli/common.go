@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -144,4 +145,30 @@ func trapped[T any](d Deps, apply func() T) T {
 	}()
 	defer func() { signal.Stop(ch); close(done) }()
 	return apply()
+}
+
+// detect is Build(o).Detect for a command under its own overall deadline (ctx): unpacking the
+// built-in tools runs first with its own deadline and its time is added to ctx's, so a first run's
+// unpacking never eats the budget the command's detection and reads need.
+func (d Deps) detect(ctx context.Context, o Options) []core.Entry {
+	reg := d.Build(o)
+	base := d.base
+	if base == nil {
+		base = context.Background()
+	}
+	t0 := time.Now()
+	reg.Prepare(base, false)
+	dl, ok := ctx.Deadline()
+	if !ok {
+		return reg.Detect(ctx)
+	}
+	dctx, cancel := context.WithDeadline(base, dl.Add(time.Since(t0)))
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			cancel()
+		}
+	})
+	defer stop()
+	return reg.Detect(dctx)
 }

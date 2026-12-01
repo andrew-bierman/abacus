@@ -45,7 +45,7 @@ func runRex(args []string, d Deps) int {
 	cwd, _ := os.Getwd()
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	w := core.ResolveProviders(d.Build(Options{}).Detect(ctx)).Placer
+	w := core.ResolveProviders(d.detect(ctx, Options{})).Placer
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "rex layout: not connected to a terminal workspace. Rex is optional; when a Rex server is running, or abacus runs inside a Rex terminal, this opens the cockpit tabs in it.\n")
 	}

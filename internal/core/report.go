@@ -142,6 +142,8 @@ func DoctorReport(ctx context.Context, version string, entries []Entry) Report {
 			switch e.Detection.State {
 			case Broken:
 				m.Checks = []Check{{Name: "tool", Status: StatusFail, Detail: e.Detection.Detail}}
+			case Preparing: // not a failure: the first start of a freshly unpacked tool is slow
+				m.Checks = []Check{{Name: "tool", Status: StatusWarn, Detail: e.Detection.Detail}}
 			case Incompatible:
 				m.Checks = []Check{{Name: "compatibility", Status: StatusWarn, Detail: e.Detection.Detail}}
 			default:

@@ -33,12 +33,13 @@ A tool is composable when it provides the first five items. The sixth is optiona
 
 ## What the umbrella reports
 
-Detection has four states, and one exit-code rule covers all of them:
+Detection has five states, and one exit-code rule covers all of them:
 
 | State | Meaning | `doctor` shows | Exit |
 |---|---|---|---|
 | `absent` | the binary is not found | nothing (listed by `version` only) | 0 |
 | `broken` | found, but `version` errors, exits non-zero or times out | a failing `tool` check | 1 |
+| `preparing` | a built-in tool unpacked moments ago has not answered its first start yet (the system checks a new program before it runs) | a `tool` warning ("Starting for the first time"); `doctor`, `version`, `status` and `tui` wait for it, up to 60 s | 0 |
 | `incompatible` | runs, but the `api_version` is unsupported or the output is unreadable | a `compatibility` warning | 0 |
 | `ready` | usable | the tool's own checks | 1 only if one is `fail` |
 
@@ -48,6 +49,26 @@ check, so a red tool never reads green. Check statuses are a typed set (`ok`, `w
 is shown with an `unavailable` reason and does not change the exit code (a labelled degraded
 read, below, is not unavailable). Every tool subprocess
 has a 10s deadline.
+
+First-run timing: every command that detects does the same two steps. First the built-in tools are unpacked,
+under their own 5 minute deadline that also bounds the wait for the extraction lock (one lock acquisition covers all
+tools; a second abacus waits for the first). Unpacking time is never charged to the command's own deadline, and
+Ctrl-C or SIGTERM stops it, removes the partial file and ends the process with the signal's exit status (130 for
+Ctrl-C). Only then does detection start: each tool gets up to 8 s; a tool that has not answered is tried once more
+for up to 25 s, with its subprocess deadline raised to match. Only if it is still silent is it classified:
+`preparing` when its built-in copy was unpacked within the last 2 minutes (by this or another abacus), else `broken`
+("detection timed out"). `preparing` is additive in `--json` (`detection.state`, `bundled.preparing`; schema
+version stays 1) and is never a failure (a `tool` warning, exit 0).
+
+Waiting for `preparing` tools is for people only: `doctor`, `version`, `status` and `tui` at a terminal re-detect
+until they settle, with one global bound of 60 s that includes the detections themselves (a re-detection cut off by it is
+dropped and the answer stays `preparing`). `--json` output and non-terminal stdout never wait: they report
+`preparing` at once and exit 0. `abacus serve` never blocks on unpacking: requests during it get `preparing` for
+every provider, and a notification on topic `engine` ("the built-in tools are ready") says when to refresh.
+
+Known limits: the extraction lock is a no-op on Windows (two simultaneous first starts may both unpack; the atomic
+rename keeps the result safe); how long macOS takes to scan a freshly unpacked program on first run is not measured,
+which is why the classification uses an age window rather than a fixed delay.
 
 All text that originates outside abacus (tracker titles, daemon messages, tool output) has
 control characters removed before any front-end sees it.
