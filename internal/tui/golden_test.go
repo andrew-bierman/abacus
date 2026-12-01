@@ -333,6 +333,7 @@ func scenarios() []scenario {
 			return m
 		}},
 		{name: "leases", build: std, keys: []string{"3"}, tab: "Leases"},
+		{name: "leases-drilled", build: std, keys: []string{"3", "enter"}, tab: "Leases", extra: framedSizes},
 		{name: "agents", build: std, keys: []string{"5"}, tab: "Agents", extra: append(append([][2]int(nil), framedSizes...), [2]int{140, 40})},
 		{name: "agents-detail", build: std, keys: []string{"5", "enter"}, tab: "Agents", extra: framedSizes},
 		{name: "agents-running", notGrid: true, build: std, keys: []string{"5", "f", "f"}, tab: "Agents", extra: framedSizes},
