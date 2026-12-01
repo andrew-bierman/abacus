@@ -19,8 +19,7 @@ import (
 // per profile (~/.hermes/profiles/<name>/state.db); the table layout is persistence/sqlite/_schema_ddl.py and
 // its developer guide's session-storage page. The gateway is the only writer and the file is in WAL mode, so
 // like OpenCode's database it is opened read-only and immutable (nothing is written next to it, at the price
-// that rows still in the write-ahead log are not seen until a checkpoint: a live session can lag, which is why
-// its state goes through the usual age rules). Sessions with no directory (a messaging gateway's) are not
+// that rows still in the write-ahead log are not seen until a checkpoint: a live session can lag). Sessions with no directory (a messaging gateway's) are not
 // agents of this machine's terminals. A home moved by HERMES_HOME is not looked at.
 
 // hermesSession is one row of a Hermes sessions table, as far as this build reads it.
@@ -91,7 +90,12 @@ func readHermesDB(ctx context.Context, dbPath string, since time.Time, limit int
 		activity = "CAST(COALESCE(NULLIF(last_activity_at, 0), started_at) AS REAL)"
 	}
 	// Every name interpolated above comes from the fixed lists in this file, never from the database.
-	q := "SELECT " + strings.Join(sel, ", ") + ", " + cost + " FROM sessions WHERE cwd IS NOT NULL AND cwd <> '' AND " + activity + " >= ? ORDER BY " + activity + " DESC LIMIT ?"
+	// helper sessions are dropped here, not after the read, so they cannot use up the row limit
+	helpers := ""
+	if have["source"] {
+		helpers = " AND COALESCE(source, '') NOT IN ('subagent', 'cron', 'kanban')"
+	}
+	q := "SELECT " + strings.Join(sel, ", ") + ", " + cost + " FROM sessions WHERE cwd IS NOT NULL AND cwd <> ''" + helpers + " AND " + activity + " >= ? ORDER BY " + activity + " DESC LIMIT ?"
 	rows, err := db.QueryContext(ctx, q, float64(since.Unix()), limit)
 	if err != nil {
 		return nil, err
@@ -128,10 +132,10 @@ func (h hermesSession) asSession() session {
 	if t := tok(h.Input) + tok(h.Output) + tok(h.CacheWrite); t > 0 {
 		s.Tokens = &t
 	}
+	// Hermes stamps last_activity on every reply, and no message is read, so a session that has not ended
+	// cannot be told from one mid-turn: it stays unknown rather than being called running.
 	if h.Ended {
 		s.End = endDone
-	} else {
-		s.End = endPrompt // no message is read: the age rules turn this into running or unknown
 	}
 	return s
 }
@@ -146,7 +150,13 @@ const (
 func (l *Local) hermesDBs() []string {
 	out := []string{l.hermesDB()}
 	profiles := path.Join(path.Dir(l.hermesDB()), "profiles")
-	ents, _ := fs.ReadDir(l.o.FS, profiles)
+	var ents []fs.DirEntry
+	if f, err := l.o.FS.Open(profiles); err == nil { // a bounded listing: a folder of thousands is not read whole
+		if d, ok := f.(fs.ReadDirFile); ok {
+			ents, _ = d.ReadDir(4 * maxHermesProfs)
+		}
+		f.Close()
+	}
 	for _, e := range ents {
 		if len(out) > maxHermesProfs {
 			break

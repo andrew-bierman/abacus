@@ -115,7 +115,7 @@ func readQwen(fsys fs.FS, f fileRef, b *budget) (session, bool) {
 
 // qwenSessionsFor reads, for each directory a Qwen Code process runs in, the newest session files of that
 // directory's project folder.
-func (l *Local) qwenSessionsFor(ctx context.Context, sc *scan, aps []agentProc, b *budget) map[string][]session {
+func (l *Local) qwenSessionsFor(ctx context.Context, sc *scan, aps []agentProc) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -125,15 +125,17 @@ func (l *Local) qwenSessionsFor(ctx context.Context, sc *scan, aps []agentProc, 
 		return out
 	}
 	sc.dirs = append(sc.dirs, "Qwen Code")
+	b, n := &budget{left: harnessScanBytes}, 0
 	for _, p := range aps {
 		if p.Harness != core.HarnessQwen || !path.IsAbs(p.Cwd) || out[p.Cwd] != nil {
 			continue
 		}
 		out[p.Cwd] = []session{}
 		for _, f := range newest(l.o.FS, path.Join(root, encodeClaudeDir(p.Cwd), "chats"), 4) {
-			if sc.sessionFiles >= maxFilesParsed || ctx.Err() != nil {
+			if n >= maxHarnessFiles || ctx.Err() != nil {
 				break
 			}
+			n++
 			sc.sessionFiles++
 			if s, ok := readQwen(l.o.FS, f, b); ok {
 				s.Cwd = p.Cwd

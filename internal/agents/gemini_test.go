@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -125,5 +126,34 @@ func TestGeminiReadGuards(t *testing.T) {
 	// no tmp folder: process only, no note
 	if a := run(fstest.MapFS{}); a.Source != core.EvidenceProcess || a.State != core.AgentUnknown {
 		t.Errorf("%+v", a)
+	}
+}
+
+func TestGeminiNewestIsChosenAmongSessionFilesOnly(t *testing.T) {
+	fsys := geminiFS(t, "pear", `{"projects":{"/work/pear":"pear"}}`, time.Hour)
+	for i := 0; i < 20; i++ { // newer files that are not sessions must not push the real one out of the window
+		fsys["home/u/.gemini/tmp/pear/chats/other-"+strconv.Itoa(100+i)+".jsonl"] = file("{}", time.Second)
+	}
+	got, _, _ := newLocal(fsys, []Proc{{PID: 5, PPID: 1, Name: "gemini", Cwd: "/work/pear", StartUnix: now.Add(-2 * time.Hour).Unix()}}, nil, nil).Agents(t.Context())
+	if len(got) != 1 || got[0].SessionID == "" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestGeminiCancelledToolsEndTheTurn(t *testing.T) {
+	user := `{"id":"u","type":"user","content":"go"}`
+	call := func(statuses ...string) string {
+		cs := make([]string, len(statuses))
+		for i, s := range statuses {
+			cs[i] = `{"status":"` + s + `"}`
+		}
+		return `{"id":"a","type":"gemini","content":"","toolCalls":[` + strings.Join(cs, ",") + `]}`
+	}
+	end := func(l ...string) endKind { return parseGemini(nil, lines(l...)).End }
+	if end(user, call("cancelled")) != endDone || end(user, call("cancelled", "cancelled")) != endDone {
+		t.Error("a turn whose calls were all cancelled is over, not running")
+	}
+	if end(user, call("cancelled", "success")) != endToolResult || end(user, call("cancelled", "executing")) != endToolUse {
+		t.Error("mixed outcomes")
 	}
 }

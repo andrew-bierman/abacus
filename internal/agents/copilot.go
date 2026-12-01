@@ -8,6 +8,9 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 // GitHub Copilot CLI keeps each session in ~/.copilot/session-state/<session id>/events.jsonl (layout in the
@@ -118,12 +121,18 @@ func readCopilot(fsys fs.FS, f fileRef, b *budget) (session, bool) {
 	return s, true
 }
 
-// maxCopilotDirs is how many session folders (the newest by folder time) are looked into per read.
-const maxCopilotDirs = 200
+// maxCopilotDirs is how many session folders (the newest by folder time) are looked into per read, out of at
+// most maxCopilotEntries listed.
+const (
+	maxCopilotDirs    = 200
+	maxCopilotEntries = 50000
+)
 
 // copilotSessionsFor reads the newest session logs (their folder's name is the session id) and files each
-// under the directory it recorded. Like Claude Code's, sessions that ended a moment ago are listed without a process.
-func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, b *budget) map[string][]session {
+// under the directory it recorded. With a Copilot process the newest logs are read, whatever their age; without
+// one only a log written within the recent window is (like Claude Code's, such a session is listed as stopped),
+// so a machine that merely has Copilot's folder costs a listing, not file reads.
+func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, aps []agentProc, now time.Time) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -134,9 +143,14 @@ func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, b *budget) map
 		return out
 	}
 	sc.dirs = append(sc.dirs, "Copilot CLI")
+	procs := false
+	for _, p := range aps {
+		procs = procs || p.Harness == core.HarnessCopilot
+	}
+	// newest folders first, by time: the listing is in name order, and ids are random
 	var dirs []fileRef
 	for i, e := range ents {
-		if i >= maxListed {
+		if i >= maxCopilotEntries {
 			break
 		}
 		if fi, err := e.Info(); err == nil && e.IsDir() {
@@ -147,15 +161,17 @@ func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, b *budget) map
 	var files []fileRef
 	for _, d := range dirs[:min(len(dirs), maxCopilotDirs)] {
 		name := path.Join(d.name, "events.jsonl")
-		if fi, err := fs.Stat(l.o.FS, name); err == nil && fi.Mode().IsRegular() {
+		if fi, err := fs.Stat(l.o.FS, name); err == nil && fi.Mode().IsRegular() && (procs || now.Sub(fi.ModTime()) <= l.o.RecentWindow) {
 			files = append(files, fileRef{name, fi.ModTime()})
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].mod.After(files[j].mod) })
-	for _, f := range files[:min(len(files), 24)] {
-		if sc.sessionFiles >= maxFilesParsed || ctx.Err() != nil {
+	b, n := &budget{left: harnessScanBytes}, 0
+	for _, f := range files {
+		if n >= maxHarnessFiles || ctx.Err() != nil {
 			break
 		}
+		n++
 		sc.sessionFiles++
 		if s, ok := readCopilot(l.o.FS, f, b); ok {
 			out[s.Cwd] = append(out[s.Cwd], s)

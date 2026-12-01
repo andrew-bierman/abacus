@@ -21,7 +21,8 @@ import (
 // the SHA-256 of the directory instead. The first line is a header (sessionId, startTime, kind ...), each
 // later line is a message ({id, type: "user" | "gemini" | "info" | "error" | ..., content, model, tokens,
 // toolCalls}); a message is written again when its tokens or tool results arrive (same id), and lines
-// starting "$set", "$patch" and "$rewindTo" edit earlier ones. Subagent sessions sit one folder deeper and
+// starting "$set", "$patch" and "$rewindTo" edit earlier ones; none of them is applied here (a rewind leaves
+// the state of the last message until Gemini writes the next). Subagent sessions sit one folder deeper and
 // are not read. The records carry no directory, so a session is the process's own when it was found
 // through the process's directory.
 
@@ -90,13 +91,17 @@ func parseGemini(head []byte, lines [][]byte) session {
 				s.Model = l.Model
 			}
 			s.End = endDone
+			answered := false // a call that ran (or failed): the model reads its result next
 			for _, c := range l.ToolCalls {
 				switch c.Status {
 				case "validating", "scheduled", "executing", "awaiting_approval":
 					s.End = endToolUse
+				case "cancelled": // the person stopped it: with nothing else answered, the turn is over
+				default:
+					answered = true
 				}
 			}
-			if s.End == endDone && len(l.ToolCalls) > 0 { // every call has answered: the model reads the results next
+			if s.End == endDone && answered {
 				s.End = endToolResult
 			}
 			if u := l.Tokens; u != nil && tok(u.Input)+tok(u.Output) > 0 {
@@ -159,7 +164,7 @@ func geminiProjectDirs(registry []byte, cwd string) []string {
 
 // geminiSessionsFor reads, for each directory a Gemini CLI process runs in, the newest session files of that
 // directory's project folder.
-func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc, b *budget) map[string][]session {
+func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -169,6 +174,7 @@ func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc
 		return out
 	}
 	sc.dirs = append(sc.dirs, "Gemini CLI")
+	b, n := &budget{left: harnessScanBytes}, 0
 	registry, _ := readBounded(l.o.FS, path.Join(l.geminiDir(), "projects.json"), maxRegistry)
 	for _, p := range aps {
 		if p.Harness != core.HarnessGemini || !path.IsAbs(p.Cwd) || out[p.Cwd] != nil {
@@ -176,16 +182,12 @@ func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc
 		}
 		out[p.Cwd] = []session{}
 		for _, project := range geminiProjectDirs(registry, p.Cwd) {
-			var files []fileRef
-			for _, f := range newest(l.o.FS, path.Join(tmp, project, "chats"), 12) {
-				if strings.HasPrefix(path.Base(f.name), "session-") {
-					files = append(files, f)
-				}
-			}
-			for _, f := range files[:min(len(files), 4)] {
-				if sc.sessionFiles >= maxFilesParsed || ctx.Err() != nil {
+			files := newestMatching(l.o.FS, path.Join(tmp, project, "chats"), 4, func(name string) bool { return strings.HasPrefix(name, "session-") })
+			for _, f := range files {
+				if n >= maxHarnessFiles || ctx.Err() != nil {
 					break
 				}
+				n++
 				sc.sessionFiles++
 				if s, ok := readGemini(l.o.FS, f, b); ok {
 					s.Cwd = p.Cwd

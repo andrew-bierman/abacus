@@ -143,7 +143,7 @@ func TestLocalMatchesHermesSessionsAndSkipsHelpers(t *testing.T) {
 		t.Fatalf("databases asked: %v", *asked)
 	}
 	a := byPID(got, 5)
-	if a.SessionID != "live" || a.State != core.AgentRunning || a.Source != core.EvidenceTranscript || a.Tokens == nil || *a.Tokens != 125 || a.Task != "Tally" || a.ContextTokens != nil {
+	if a.SessionID != "live" || a.State != core.AgentUnknown || a.Source != core.EvidenceTranscript || a.Tokens == nil || *a.Tokens != 125 || a.Task != "Tally" || a.ContextTokens != nil {
 		t.Fatalf("%+v", a)
 	}
 	var rest []string
@@ -208,12 +208,39 @@ func TestHermesOversizedDatabaseIsANoteNotARead(t *testing.T) {
 	}
 }
 
-func TestHermesEndedSessionIsIdleAndUnendedIsAgeRuled(t *testing.T) {
-	if s := (hermesSession{Ended: true}).asSession(); s.End != endDone {
-		t.Fatal("ended")
+// Without the messages Hermes cannot tell a turn in progress from a finished one (its last-activity stamp
+// moves on every reply), so a session that has not ended is never called running.
+func TestHermesUnendedSessionIsNeverRunning(t *testing.T) {
+	if s := (hermesSession{Ended: true}).asSession(); inferState(s, now) != core.AgentIdle {
+		t.Fatal("an ended session is idle")
 	}
-	s := (hermesSession{Updated: now.Add(-time.Hour)}).asSession()
-	if inferState(s, now) != core.AgentUnknown {
-		t.Fatal("an hour-old unended session is not claimed running")
+	for _, age := range []time.Duration{time.Second, 2 * time.Minute, time.Hour} {
+		if got := inferState((hermesSession{Updated: now.Add(-age)}).asSession(), now); got != core.AgentUnknown {
+			t.Errorf("age %v: %v", age, got)
+		}
+	}
+}
+
+// The helper and child rows are dropped inside SQLite, so they cannot use up the row limit.
+func TestHermesLimitIsAppliedAfterHelpersAreDropped(t *testing.T) {
+	inserts := []string{`INSERT INTO sessions (id, source, started_at, cwd, last_activity_at) VALUES ('real','cli',` + secs(time.Hour) + `,'/work/pear',` + secs(30*time.Minute) + `)`}
+	for i, src := range []string{"cron", "subagent", "kanban", "cron", "subagent", "kanban"} {
+		inserts = append(inserts, `INSERT INTO sessions (id, source, started_at, cwd, last_activity_at) VALUES ('h`+strconv.Itoa(i)+`','`+src+`',`+secs(time.Hour)+`,'/work/pear',`+secs(time.Duration(i)*time.Second)+`)`)
+	}
+	p := makeHermesDB(t, hermesDDL, inserts...)
+	rows, err := readHermesDB(context.Background(), p, now.Add(-2*time.Hour), 2)
+	if err != nil || len(rows) != 1 || rows[0].ID != "real" {
+		t.Fatalf("%v %+v", err, rows)
+	}
+}
+
+func TestHermesProfileListingIsBounded(t *testing.T) {
+	fsys := fstest.MapFS{"home/u/.hermes/state.db": file("x", time.Minute)}
+	for i := 0; i < 300; i++ {
+		fsys["home/u/.hermes/profiles/p"+strconv.Itoa(1000+i)+"/state.db"] = file("x", time.Minute)
+	}
+	l, asked := hermesLocal(func(string) []hermesSession { return nil }, fsys, nil)
+	if _, _, err := l.Agents(context.Background()); err != nil || len(*asked) > maxHermesProfs+1 {
+		t.Fatalf("%d databases opened: %v", len(*asked), err)
 	}
 }
