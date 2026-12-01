@@ -188,7 +188,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	var o Options
 	asJSON := jsonBool(d, fs, "print JSON")
 	fs.StringVar(&o.LambeConfig, "lambe-config", "", "config file selecting the queues daemon")
-	o.bind(fs, cmd == "tasks")
+	o.bind(fs, cmd == "tasks", true)
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
 	}
@@ -255,7 +255,7 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	fs := flag.NewFlagSet("tasks "+verb, flag.ContinueOnError)
 	fs.SetOutput(d.Err)
 	var o Options
-	o.bind(fs, true)
+	o.bind(fs, true, true)
 	var yes, dry, asJSON bool
 	var title, desc, status, reason, typ, prio string
 	expectRaw := expectFlag(fs)
@@ -474,7 +474,7 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	fs := flag.NewFlagSet("board "+verb, flag.ContinueOnError)
 	fs.SetOutput(d.Err)
 	var o Options
-	o.bind(fs, false)
+	o.bind(fs, false, true)
 	var yes, dry, asJSON bool
 	expectRaw := expectFlag(fs)
 	fs.BoolVar(&yes, "yes", false, "skip the confirmation prompt")

@@ -28,7 +28,7 @@ func runMonitor(rest []string, d Deps) int {
 	fs.BoolVar(&once, "once", false, "print one plain-text frame and exit")
 	fs.DurationVar(&interval, "interval", interval, "how often the monitor re-reads the machine")
 	fs.StringVar(&theme, "theme", "auto", "color theme: auto, basic or mono")
-	o.bind(fs, false)
+	o.bind(fs, false, true)
 	fs.BoolVar(&o.AllUsers, "all", false, "include agents run by other users (default: only yours)")
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage

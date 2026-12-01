@@ -21,7 +21,7 @@ func runTaskGraph(rest []string, d Deps) int {
 	fs := flag.NewFlagSet("tasks graph", flag.ContinueOnError)
 	fs.SetOutput(d.Err)
 	var o Options
-	o.bind(fs, true)
+	o.bind(fs, true, true)
 	var asJSON, whole bool
 	var depth int
 	jsonVar(d, fs, &asJSON, "print JSON")

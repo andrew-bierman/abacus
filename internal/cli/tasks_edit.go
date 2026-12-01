@@ -33,7 +33,7 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 	fs := flag.NewFlagSet("tasks "+verb, flag.ContinueOnError)
 	fs.SetOutput(d.Err)
 	var o Options
-	o.bind(fs, true)
+	o.bind(fs, true, true)
 	var yes, dry, asJSON, unassign bool
 	var blocks, blockedBy, text string
 	expectRaw := expectFlag(fs)

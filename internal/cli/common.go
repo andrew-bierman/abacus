@@ -18,7 +18,7 @@ import (
 // commands that read a tracker, --tracker DIR. Run owns the per-run state (counter on stdout, base
 // context); the helpers below read it back from Deps.
 
-// envDemo is the environment switch for demo mode, the same as --demo on every read command.
+// envDemo is the environment switch for demo mode, the same as --demo on every command that reads data.
 const envDemo = "ABACUS_DEMO"
 
 func (d Deps) getenv(k string) string {
@@ -28,9 +28,12 @@ func (d Deps) getenv(k string) string {
 	return os.Getenv(k)
 }
 
-// bind registers --demo, and --tracker when the command reads a tracker.
-func (o *Options) bind(fs *flag.FlagSet, tracker bool) {
-	fs.BoolVar(&o.Demo, "demo", false, "use invented fixture data: nothing is contacted and nothing can be changed except as a --dry-run plan (also ABACUS_DEMO=1)")
+// bind registers the flags a command takes from this group: --demo when the command reads data, and --tracker
+// when it reads a tracker. A command that takes neither (version) keeps them out of its flag set.
+func (o *Options) bind(fs *flag.FlagSet, tracker, demo bool) {
+	if demo {
+		fs.BoolVar(&o.Demo, "demo", false, "use invented fixture data: nothing is contacted and nothing can be changed except as a --dry-run plan (also ABACUS_DEMO=1)")
+	}
 	if tracker {
 		fs.Func("tracker", "the tracker folder to use (an absolute path to the folder that holds .beads); wins over ABACUS_BD_DIR and the settings", func(v string) error { o.Tracker, o.trackerSet = v, true; return nil })
 	}
@@ -40,7 +43,7 @@ func (o *Options) bind(fs *flag.FlagSet, tracker bool) {
 // validated like every tracker abacus switches to (core.ValidateTrackerDir), and a demo run is
 // marked so its JSON says so. It prints and returns an exit code when the options are unusable.
 func (o *Options) resolve(d Deps) (code int, ok bool) {
-	if d.getenv(envDemo) == "1" {
+	if !o.noEnvDemo && d.getenv(envDemo) == "1" {
 		o.Demo = true
 	}
 	if o.trackerSet && o.Tracker == "" {

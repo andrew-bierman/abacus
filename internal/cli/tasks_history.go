@@ -21,7 +21,7 @@ func runTaskHistory(rest []string, d Deps) int {
 	fs := flag.NewFlagSet("tasks history", flag.ContinueOnError)
 	fs.SetOutput(d.Err)
 	var o Options
-	o.bind(fs, true)
+	o.bind(fs, true, true)
 	var asJSON bool
 	limit := core.HistoryDefaultLimit
 	jsonVar(d, fs, &asJSON, "print JSON")
