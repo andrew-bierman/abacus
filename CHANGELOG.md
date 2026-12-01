@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-30
+
 ### Added
 
 - Agents: Copilot CLI, Qwen Code, Grok and Hermes Agent join Gemini CLI as known harnesses (ids `copilot-cli`,
