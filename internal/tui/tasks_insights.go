@@ -14,7 +14,7 @@ import (
 )
 
 // The Insights view: the graph engine's report as readable sections (next picks, blockers, bottlenecks,
-// the critical path, influence, cycles, parallel tracks) with a cursor. enter opens the task under it in
+// the longest chain, most depended on, cycles, parallel tracks) with a cursor. enter opens the task under it in
 // the List, g shows its graph, s and S sort a section's rows, and `?` explains every number.
 
 // insightSort orders the rows of each ranked section.
@@ -51,8 +51,23 @@ type insightEntry struct {
 	text     string   // a row that is not one task (a cycle, a track)
 }
 
+// insightKind says what a section is. Sorting and the cursor go by kind, never by the heading, so a rename
+// of a heading cannot change them.
+type insightKind int
+
+const (
+	insKindPicks insightKind = iota
+	insKindBlockers
+	insKindBottlenecks
+	insKindLongest
+	insKindInfluence
+	insKindCycles
+	insKindTracks
+)
+
 // insightSection is a headed group of rows.
 type insightSection struct {
+	kind    insightKind
 	name    string
 	entries []insightEntry
 	note    string // why the section is empty, when the engine said
@@ -103,30 +118,30 @@ func (s *tasksSection) insightSections() []insightSection {
 			out = append(out, sec)
 		}
 	}
-	next := insightSection{name: "Next picks"}
+	next := insightSection{kind: insKindPicks, name: "Next picks"}
 	for _, p := range in.TopPicks {
 		next.entries = append(next.entries, pick("next", p))
 	}
-	blk := insightSection{name: "Blockers to clear"}
+	blk := insightSection{kind: insKindBlockers, name: "Blockers to clear"}
 	for _, p := range in.Blockers {
 		blk.entries = append(blk.entries, pick("blocker", p))
 	}
-	bn := insightSection{name: "Bottlenecks · betweenness", ranked: true}
+	bn := insightSection{kind: insKindBottlenecks, name: "Bottlenecks: tasks many paths run through", ranked: true}
 	for _, r := range in.Bottlenecks {
 		bn.entries = append(bn.entries, rank("bottleneck", r))
 	}
-	cp := insightSection{name: "Critical path · impact depth", ranked: true}
+	cp := insightSection{kind: insKindLongest, name: "Longest chain", ranked: true}
 	for _, r := range in.CriticalPath {
 		cp.entries = append(cp.entries, rank("critical", r))
 	}
 	if len(cp.entries) == 0 {
 		cp.note = in.CriticalPathNote
 	}
-	inf := insightSection{name: "Influence · centrality", ranked: true}
+	inf := insightSection{kind: insKindInfluence, name: "Most depended on", ranked: true}
 	for _, r := range in.Influencers {
 		inf.entries = append(inf.entries, rank("influence", r))
 	}
-	cyc := insightSection{name: "Cycles"}
+	cyc := insightSection{kind: insKindCycles, name: "Cycles"}
 	for i, c := range in.Cycles {
 		ids := make([]string, len(c))
 		for j, id := range c {
@@ -136,7 +151,7 @@ func (s *tasksSection) insightSections() []insightSection {
 			cyc.entries = append(cyc.entries, insightEntry{key: fmt.Sprintf("cycle/%d/%s", i, c[0]), id: c[0], text: strings.Join(ids, " → ")})
 		}
 	}
-	trk := insightSection{name: "Parallel tracks"}
+	trk := insightSection{kind: insKindTracks, name: "Parallel tracks"}
 	for _, t := range in.Tracks {
 		if len(t.Items) == 0 {
 			continue
@@ -158,7 +173,7 @@ func (s *tasksSection) sortInsights(secs []insightSection) []insightSection {
 	}
 	for i := range secs {
 		e := secs[i].entries
-		if len(e) < 2 || secs[i].name == "Cycles" || secs[i].name == "Parallel tracks" {
+		if len(e) < 2 || secs[i].kind == insKindCycles || secs[i].kind == insKindTracks {
 			continue
 		}
 		slices.SortStableFunc(e, func(a, b insightEntry) int {
@@ -264,10 +279,10 @@ func (s *tasksSection) helpNotes() (string, []string) {
 	return "What the Insights numbers mean", []string{
 		"Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts the tasks waiting on it; the reasons show under the selected row.",
 		"Blockers to clear: open work other tasks are waiting on, the most-blocking first.",
-		"Bottlenecks (betweenness): tasks that sit on the most dependency paths between other tasks. A high value means a delay here ripples through many chains.",
-		"Critical path (impact depth): tasks ranked by how long a chain of work hangs off them. The top ones set the minimum time left.",
-		"Influence (centrality): a PageRank-style score, higher when important tasks depend on a task. It finds well-connected keystones the other two can miss.",
-		"Cycles: tasks that wait on each other in a loop. None of them can become ready until one link is removed; the critical path is skipped while a cycle exists.",
+		"Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a delay here ripples through many chains.",
+		"Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum time left.",
+		"Most depended on: a PageRank-style score (eigenvector centrality), higher when important tasks depend on a task. It finds well-connected keystones the other two can miss.",
+		"Cycles: tasks that wait on each other in a loop. None of them can become ready until one link is removed; the longest chain is skipped while a cycle exists.",
 		"Parallel tracks: groups of ready work that do not depend on each other, so they can proceed side by side.",
 		"s changes the row order (rank, id, title), S reverses it, enter opens the task in the List, g shows its graph.",
 	}
