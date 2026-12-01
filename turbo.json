@@ -50,7 +50,7 @@
     },
     "test:mac": {
       "dependsOn": ["@abacus/core#build", "check:fixtures"],
-      "inputs": ["$TURBO_ROOT$/apps/mac/**", "!$TURBO_ROOT$/apps/mac/build/**", "!$TURBO_ROOT$/apps/mac/.build/**", "$TURBO_ROOT$/Makefile"],
+      "inputs": ["$TURBO_ROOT$/apps/mac/**", "!$TURBO_ROOT$/apps/mac/build/**", "!$TURBO_ROOT$/apps/mac/.build/**", "!$TURBO_ROOT$/**/.turbo/**", "!$TURBO_ROOT$/**/node_modules/**", "$TURBO_ROOT$/Makefile"],
       "outputs": []
     },
     "build:mac": {
