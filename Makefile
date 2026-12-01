@@ -1,4 +1,4 @@
-.PHONY: help build build-dev release check-tools test check cover check-mac-fixtures mac-test mac-build
+.PHONY: help build build-dev release check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures mac-test mac-build
 
 # help: list the targets (each target's comment above it is the description).
 help:
@@ -6,6 +6,10 @@ help:
 	@echo "  build        one self-contained binary with every tool inside (needs gh, npm, bun)"
 	@echo "  build-dev    quick go build with no tools built in (for working on abacus)"
 	@echo "  test         go test ./... (use an isolated HOME and XDG_*; see CONTRIBUTING.md)"
+	@echo "  test-isolated  go test -count=1 in a temp HOME and XDG_* (what turbo runs)"
+	@echo "  fmt-check    fail if gofmt would change anything"
+	@echo "  vet          go vet ./..."
+	@echo "  lint         shellcheck (and actionlint when installed)"
 	@echo "  check        what CI runs: gofmt, vet, shellcheck, tests, tagged-build check"
 	@echo "  cover        per-package test coverage summary"
 	@echo "  check-tools  verify the fetched tools still match their pins"
@@ -42,14 +46,30 @@ check-tools:
 test:
 	go test ./...
 
-# check: what CI runs, plus the tagged build when blobs exist (it says so and skips when they do not).
-check:
+# test-isolated: the tests in a throwaway HOME and XDG_*, never cached by go (-count=1).
+test-isolated:
+	scripts/with-isolated-env.sh go test -count=1 ./...
+
+fmt-check:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+vet:
 	go vet ./...
+
+# lint: shellcheck always; actionlint when it is installed (CI's hosted image may not have it).
+lint:
 	shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh apps/mac/scripts/*.sh
-	apps/mac/scripts/sync-fixtures.sh --check
-	go test ./...
+	@if command -v actionlint >/dev/null 2>&1; then actionlint; else echo "lint: actionlint not installed, skipped"; fi
+
+# check-embedtools: the tagged build, skipped (it says so) when no blobs exist.
+check-embedtools:
 	scripts/check-embedtools.sh
+
+check-embedtools-isolated:
+	scripts/with-isolated-env.sh scripts/check-embedtools.sh
+
+# check: what CI runs, plus the tagged build when blobs exist (it says so and skips when they do not).
+check: fmt-check vet lint check-mac-fixtures test check-embedtools
 
 # check-mac-fixtures: the native app's vendored copies of core's goldens, transcripts and schemas must
 # equal core's. Fix with apps/mac/scripts/sync-fixtures.sh. Plain sh, no Xcode.
