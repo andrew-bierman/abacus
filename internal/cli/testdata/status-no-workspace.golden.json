@@ -19,7 +19,7 @@
       "domain": "board",
       "title": "Board",
       "state": "not-connected",
-      "how_to_connect": "board is not available in this development build."
+      "how_to_connect": "Board needs a message board."
     },
     "tasks": {
       "domain": "tasks",
@@ -48,7 +48,7 @@
         "domain": "tasks",
         "title": "Insights",
         "state": "not-connected",
-        "how_to_connect": "Graph insights are computed inside abacus from the tracker. bd is not available in this development build."
+        "how_to_connect": "Graph insights need a tracker; run abacus setup."
       }
     },
     "leases": {

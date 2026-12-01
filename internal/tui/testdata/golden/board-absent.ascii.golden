@@ -3,8 +3,8 @@
 ╭─ ▸ Board ────────────────────────────╮
 │ (not connected)                      │
 │                                      │
-│ how to connect: board is not         │
-│ available in this development build. │
+│ how to connect: Board needs a        │
+│ message board.                       │
 ╰──────────────────────────────────────╯
 
 
@@ -17,8 +17,8 @@
 ╭─ ▸ Board ────────────────────────────╮
 │ (not connected)                      │
 │                                      │
-│ how to connect: board is not         │
-│ available in this development build. │
+│ how to connect: Board needs a        │
+│ message board.                       │
 ╰──────────────────────────────────────╯
 
 
@@ -47,7 +47,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                              │
 │                                                                              │
-│ how to connect: board is not available in this development build.            │
+│ how to connect: Board needs a message board.                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -61,7 +61,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                              │
 │                                                                              │
-│ how to connect: board is not available in this development build.            │
+│ how to connect: Board needs a message board.                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -91,7 +91,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ how to connect: board is not available in this development build.                                                    │
+│ how to connect: Board needs a message board.                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -105,7 +105,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ how to connect: board is not available in this development build.                                                    │
+│ how to connect: Board needs a message board.                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -136,9 +136,9 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╭─ ▸ Board ────────────────────────────────────────────────╮
 │ (not connected)                                          │
 │                                                          │
-│ how to connect: board is not available in this           │
-│ development build.                                       │
+│ how to connect: Board needs a message board.             │
 ╰──────────────────────────────────────────────────────────╯
+
 
 
 
@@ -161,7 +161,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                  │
 │                                                                                                  │
-│ how to connect: board is not available in this development build.                                │
+│ how to connect: Board needs a message board.                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
