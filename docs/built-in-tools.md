@@ -125,10 +125,9 @@ embeds that folder. The Board executable is compiled, and bun's output need not 
 so it is pinned by its inputs and the sha256 of each compiled output is recorded for the release
 notes (`EMBEDDED_TOOLS.md`, written next to the archives and attached to the GitHub release).
 
-The release workflow downloads dependencies anonymously with `curl` by default. Set
-`ABACUS_PUBLIC_DOWNLOADS=1` for the same local packaging mode. Local builds otherwise use your
-`gh` login. If the workflow has an optional `ABACUS_RELEASE_TOKEN`, the package step uses it for
-authenticated downloads through `gh`. Both paths verify the same committed pins.
+The release workflow downloads dependencies anonymously with `curl` (every pinned tool is a public
+release, so no token is needed). Set `ABACUS_PUBLIC_DOWNLOADS=1` for the same local packaging mode;
+local builds otherwise use your `gh` login. Both paths verify the same committed pins.
 
 ```
 make build                    # bin/abacus, one file, tools inside (needs gh, npm, bun)

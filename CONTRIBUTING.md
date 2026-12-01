@@ -103,6 +103,19 @@ archive and inside the binary (`abacus licenses` prints them). Contributions are
 license. A new dependency or built-in tool needs a compatible license and an entry in
 `docs/built-in-tools.md`.
 
+## Releasing
+
+Cut the release with a tag; the `release` workflow does the rest:
+
+```
+git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z
+```
+
+The workflow builds the four archives, runs the linux/amd64 one (`abacus version`, `abacus doctor`),
+and publishes the GitHub release with `SHA256SUMS` and `EMBEDDED_TOOLS.md`. If a release for that tag
+already exists (for example made by hand) it logs that and stops: it never replaces existing assets.
+To rebuild, delete the release first.
+
 ## Commits and pull requests
 
 - Small commits with a gitmoji prefix and a short subject, in the style of `git log`

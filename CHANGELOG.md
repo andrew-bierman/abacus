@@ -6,6 +6,13 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: the macOS job compiles under the hosted runner's stricter Swift (the Insights cell helper is
+  nonisolated, a dead `catch` and a captured `var` are gone) and pins Xcode 16.4. The release workflow is
+  idempotent: if the tag's release already exists it stops without touching it, verifies the linux/amd64
+  archive (`abacus version`, `abacus doctor`) before publishing, and no longer needs a download token.
+
 ### Added
 
 - Turborepo drives the monorepo with a local cache (`bun run check`, `bun run check:mac`, `--filter`, `--affected`;
