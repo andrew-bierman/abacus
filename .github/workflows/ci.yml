@@ -94,7 +94,14 @@ jobs:
       # turbo builds a fresh bin/abacus first (the conformance tests run its real `serve --stdio --demo`,
       # demo data only), checks the fixtures, runs swift test, then the headless build with the engine
       # embedded (never cached: xcodebuild is incremental on its own).
+      # An isolated HOME and XDG_* for the swift tests and the conformance run (turbo passes them through).
       - name: swift test and app build
         env:
+          HOME: ${{ runner.temp }}/home
+          XDG_STATE_HOME: ${{ runner.temp }}/state
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+          XDG_DATA_HOME: ${{ runner.temp }}/data
           TURBO_TELEMETRY_DISABLED: "1"
-        run: bun run check:mac
+        run: |
+          mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+          bun run check:mac

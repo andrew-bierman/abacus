@@ -5,7 +5,7 @@
   "envMode": "strict",
   "globalPassThroughEnv": [
     "GOMODCACHE", "GOPATH", "GOROOT", "GOTOOLCHAIN", "GOFLAGS", "GOPROXY", "GOSUMDB", "GONOSUMDB",
-    "MISE_*", "DEVELOPER_DIR", "SDKROOT", "CI"
+    "XDG_*", "MISE_*", "DEVELOPER_DIR", "SDKROOT", "CI"
   ],
   "tasks": {
     "fmt": {
