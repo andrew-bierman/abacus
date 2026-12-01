@@ -126,8 +126,7 @@ public final class ProcessTransport: ServeTransport, @unchecked Sendable {
     public func eventHandled() { credits.signal() }
 
     public func send(_ message: Data) {
-        var data = message
-        data.append(0x0A)
+        let data = message + [0x0A]
         let fd = inPipe.fileHandleForWriting.fileDescriptor
         writeQueue.async { [self] in
             lock.lock(); let closed = inputClosed; lock.unlock()

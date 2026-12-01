@@ -122,15 +122,6 @@ public actor ServeBackend: AbacusAPI {
                 return .unknown(message: AbacusError.unknownOutcome(message: "").userMessage)
             }
         }
-        do {
-            _ = line
-        } catch let f as ServeFailure {
-            return Self.map(f)
-        } catch let e as AbacusError {
-            return .notApplied(e)
-        } catch {
-            return .unknown(message: AbacusError.unknownOutcome(message: "").userMessage)
-        }
         guard let a = try? Contract.decoder.decode(Reply<ServeApplied>.self, from: line).result else {
             return .unknown(message: "The answer could not be read, so the result is not known.")
         }

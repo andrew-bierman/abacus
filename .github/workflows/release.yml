@@ -1,8 +1,10 @@
 name: release
 
-# Tag vX.Y.Z (or run manually with a version) to build the four archives with the pinned sidecar
-# tools and publish a GitHub release. Dependency downloads are anonymous unless the optional
-# ABACUS_RELEASE_TOKEN secret is set.
+# The one release path: `git tag -a vX.Y.Z -m ... && git push origin vX.Y.Z` (or run manually with a
+# version). The workflow builds the four archives with the pinned built-in tools, runs the linux/amd64
+# one (`abacus version`, `abacus doctor`), then publishes the release with SHA256SUMS and
+# EMBEDDED_TOOLS.md. If a release for the tag already exists (made by hand), the run logs that and
+# stops without touching its assets. Every pinned tool is a public release, so downloads are anonymous.
 
 on:
   push:
@@ -12,6 +14,10 @@ on:
       version:
         description: "Version without the leading v (for example 0.2.0)"
         required: true
+      publish:
+        description: "Publish the release (false builds and verifies only: a dry run)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,17 +30,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      # package-release.sh builds the Board CLI with bun and refuses any version but the one
-      # bundled-tools.json pins; the runner image does not carry it.
-      - name: bun version
-        id: bun
-        run: echo "version=$(jq -r '.tools[] | select(.bun_version) | .bun_version' bundled-tools.json | head -n1)" >> "$GITHUB_OUTPUT"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: ${{ steps.bun.outputs.version }}
       - name: version
         id: v
         env:
@@ -43,13 +38,61 @@ jobs:
           v="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "bad version '$v'" >&2; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: package
+      - name: existing release
+        id: exists
         env:
-          GH_TOKEN: ${{ secrets.ABACUS_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then export ABACUS_PUBLIC_DOWNLOADS=1; fi
-          scripts/package-release.sh "${{ steps.v.outputs.version }}" --out dist
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release v$VERSION already exists; not rebuilding or replacing its assets"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.exists.outputs.exists != 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # package-release.sh builds the Board CLI with bun and refuses any version but the one
+      # bundled-tools.json pins; the runner image does not carry it.
+      - name: bun version
+        if: steps.exists.outputs.exists != 'true'
+        id: bun
+        run: echo "version=$(jq -r '.tools[] | select(.bun_version) | .bun_version' bundled-tools.json | head -n1)" >> "$GITHUB_OUTPUT"
+      - if: steps.exists.outputs.exists != 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun.outputs.version }}
+      - name: package
+        if: steps.exists.outputs.exists != 'true'
+        env:
+          ABACUS_PUBLIC_DOWNLOADS: "1"
+        run: scripts/package-release.sh "${{ steps.v.outputs.version }}" --out dist
+      # Run what we are about to ship: the engine and every built-in tool must come up from the archive.
+      - name: verify the linux/amd64 archive
+        if: steps.exists.outputs.exists != 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          (cd dist && grep "abacus_${VERSION}_linux_amd64.tar.gz" SHA256SUMS | sha256sum -c -)
+          work="$RUNNER_TEMP/verify"
+          mkdir -p "$work/home"
+          tar -xzf "dist/abacus_${VERSION}_linux_amd64.tar.gz" -C "$work"
+          bin="$(find "$work" -type f -name abacus -perm -u+x | head -n1)"
+          [ -n "$bin" ] || { echo "no abacus binary in the archive" >&2; exit 1; }
+          export HOME="$work/home" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+          # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal: the
+          # built-in tools summary is. The JSON report carries it as `bundled`.
+          out="$("$bin" version)"; echo "$out"
+          grep -qF "$VERSION" <<<"$out" || { echo "version output lacks $VERSION" >&2; exit 1; }
+          "$bin" doctor || true
+          "$bin" doctor --json > "$work/doctor.json" || true
+          jq -e '[.. | objects | select(has("verified") and has("total") and has("embedded"))][0]
+                 | .embedded == true and .total >= 5 and .verified == .total and ((.unusable // []) | length == 0)' \
+            "$work/doctor.json" || { echo "built-in tools are not all ready in the archive" >&2; exit 1; }
       - name: publish
+        if: steps.exists.outputs.exists != 'true' && (github.event_name == 'push' || inputs.publish)
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.v.outputs.version }}
@@ -57,7 +100,6 @@ jobs:
           notes="$(awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md)"
           [ -n "$notes" ] || notes="abacus v$VERSION"
           printf '%s\n' "$notes" > dist/notes.md
-          assets=(dist/*.tar.gz dist/SHA256SUMS)
-          if [ -f dist/EMBEDDED_TOOLS.md ]; then assets+=(dist/EMBEDDED_TOOLS.md); fi
+          assets=(dist/*.tar.gz dist/SHA256SUMS dist/EMBEDDED_TOOLS.md)
           gh release create "v$VERSION" "${assets[@]}" \
             --title "abacus v$VERSION" --notes-file dist/notes.md --target "$GITHUB_SHA"

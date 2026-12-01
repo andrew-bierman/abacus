@@ -86,5 +86,8 @@ Without blobs it says so and skips (hosted CI does this). The unit tests describ
 without the tag. `ABACUS_REAL_SIZE=1 go test ./internal/core -run RealSize -v` runs a 100 MB blob
 through the real extraction path and logs its timings.
 
+Releases: `git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z`; the `release` workflow builds, verifies and
+publishes (see CONTRIBUTING.md, "Releasing"). It skips a tag whose release already exists; a manual run is a dry run (`-f publish=true` to publish).
+
 Note: the two `signalZero` bodies under `internal/lambe` are kept separate on purpose; they port
 Lambe's own process-liveness logic per platform, and merging them would drift from it.
