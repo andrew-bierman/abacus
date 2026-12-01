@@ -405,7 +405,7 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 		}
 	case len(o.targets) == 0 && o.qerr != nil: // the error line above says what to fix
 	case len(o.targets) == 0:
-		lines = append(lines, wrap(th.Text(KindMuted, "No matches for “"+san(text)+"”."), iw)...)
+		lines = append(lines, wrap(th.Text(KindMuted, "No matches for “"+san(text)+"”. Press esc to close search, or edit the words."), iw)...)
 		lines = append(lines, wrap(th.Text(KindMuted, "Try fewer words, or narrow with field:value, for example status:open."), iw)...)
 	default:
 		var styled, plain [][]string

@@ -526,3 +526,37 @@ func TestAThousandTasksRenderAndScrollWithinBounds(t *testing.T) {
 		t.Fatalf("%d rows", n)
 	}
 }
+
+// ---- empty filters say how to undo them ----
+
+func TestAZeroRowQueryNamesEscAndEscClearsIt(t *testing.T) {
+	s := listAt(140, 32)
+	send(s, "/")
+	typeIn(s, "zzzzzz")
+	send(s, "enter")
+	if v := s.View(); !strings.Contains(v, "No tasks match this filter. Press esc to clear it") {
+		t.Fatalf("zero rows under a query:\n%s", v)
+	}
+	send(s, "esc")
+	if s.list.text != "" || rowIDs(s) == "" {
+		t.Fatalf("esc clears the query and the rows come back: %q rows %q", s.list.text, rowIDs(s))
+	}
+}
+
+// esc does not clear the quick filter, so the hint names f for it.
+func TestAnEmptyQuickFilterNamesFNotEsc(t *testing.T) {
+	closed := fixtureSnapshot()
+	for i := range closed.Issues {
+		closed.Issues[i].Status = "closed"
+	}
+	s := newTasksSection(core.Providers{}, &config{})
+	s.SetTheme(asciiTheme())
+	s.Update(tea.WindowSizeMsg{Width: 140, Height: 32})
+	s.Update(tasksMsg{report: demo.TasksReport()})
+	s.Update(taskSnapshotMsg{snap: closed})
+	send(s, "T")
+	v := s.View()
+	if !strings.Contains(v, "No tasks match this filter. Press f to change it") || strings.Contains(v, "esc to clear") {
+		t.Fatalf("an empty quick filter with no query:\n%s", v)
+	}
+}

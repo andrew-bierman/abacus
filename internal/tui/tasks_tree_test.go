@@ -823,3 +823,13 @@ func TestFoldKeysDoNothingInTheGraphAndGraphKeysDoNothingInTheTree(t *testing.T)
 		t.Errorf("h folds on the List view: view %v folded %v", s.list.cur, s.list.tree.folded)
 	}
 }
+
+func TestAZeroRowTreeFilterUsesTheSameHint(t *testing.T) {
+	s := treeAt(140, 32)
+	send(s, "/")
+	typeIn(s, "zzzzzz")
+	send(s, "enter")
+	if v := s.View(); !strings.Contains(v, "No tasks match this filter. Press esc to clear it") {
+		t.Fatalf("zero rows in the tree under a query:\n%s", v)
+	}
+}
