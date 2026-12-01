@@ -40,6 +40,9 @@ func hasDemo(t *testing.T, out string) bool {
 
 func TestDemoFlagAndEnvMarkEveryReadAndBuildDemoProvidersWhenNeeded(t *testing.T) {
 	for _, c := range readCommands {
+		if c[0] == "version" {
+			continue // version takes no --demo and ignores ABACUS_DEMO: flags_table_test.go covers it
+		}
 		args := append(append([]string{}, c...), "--json")
 		for name, tc := range map[string]struct {
 			args []string
