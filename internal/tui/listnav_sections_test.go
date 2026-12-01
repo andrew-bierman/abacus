@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"context"
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -150,5 +153,77 @@ func TestTasksDrillIntoTheDetailBelowOneHundredAndBack(t *testing.T) {
 	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if s.drilled || !s.list.detailFocus {
 		t.Fatalf("side by side the detail is always shown; enter only focuses it for scrolling: drilled=%v focus=%v", s.drilled, s.list.detailFocus)
+	}
+}
+
+// leaseBinding is whether the enabled binding that lists key k is on, failing if none lists it.
+func leaseBinding(t *testing.T, bs []key.Binding, k string) bool {
+	t.Helper()
+	for _, b := range bs {
+		for _, have := range b.Keys() {
+			if have == k {
+				return b.Enabled()
+			}
+		}
+	}
+	t.Fatalf("no binding lists %q", k)
+	return false
+}
+
+func TestLeasesDrillIntoTheDetailBelowOneHundredAndBack(t *testing.T) {
+	ls := []core.Lease{
+		{Resource: "ac-alpha", State: core.LeaseHeld, Holder: "alice", ExpiresAt: "2026-11-30T12:00:00Z"},
+		{Resource: "ac-beta", State: core.LeaseHeld, Holder: "beta-holder", ExpiresAt: "2026-11-30T13:00:00Z"},
+	}
+	s := newLeasesSection(func(context.Context) leasesRead { return leasesRead{} })
+	s.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	s.Update(leasesMsg{read: leasesReport(ls...)})
+	s.Update(downKey())
+	if !leaseBinding(t, s.Bindings(), "enter") || leaseBinding(t, s.Bindings(), "esc") {
+		t.Fatal("before drilling: enter is offered, esc is not")
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !s.drilled {
+		t.Fatal("enter drills into the detail in the stacked layout")
+	}
+	v := s.View()
+	if !strings.Contains(v, "beta-holder") || !strings.Contains(v, "expires") {
+		t.Fatalf("drilled view must show the selected lease's detail:\n%s", v)
+	}
+	if strings.Contains(v, "ac-alpha") {
+		t.Fatalf("drilled view must not show the list beside the detail:\n%s", v)
+	}
+	if leaseBinding(t, s.Bindings(), "enter") || !leaseBinding(t, s.Bindings(), "esc") {
+		t.Fatal("while drilled: esc is offered, enter is not")
+	}
+	s.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if s.drilled || s.cursor != 1 || s.ids()[s.cursor] != "ac-beta" {
+		t.Fatalf("esc returns to the list with the same lease selected: drilled=%v cursor=%d", s.drilled, s.cursor)
+	}
+	s.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if s.drilled || !strings.Contains(s.View(), "beta-holder") {
+		t.Fatalf("side by side the detail is already shown; enter does not drill: drilled=%v", s.drilled)
+	}
+}
+
+func TestLeasesEnterOnAnEmptyListDoesNothing(t *testing.T) {
+	s := newLeasesSection(func(context.Context) leasesRead { return leasesRead{} })
+	s.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	s.Update(leasesMsg{read: leasesReport()})
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if s.drilled {
+		t.Fatal("enter with no leases must not drill")
+	}
+}
+
+func TestLeasesResizeFromDrilledToWideClearsTheDrill(t *testing.T) {
+	s := newLeasesSection(func(context.Context) leasesRead { return leasesRead{} })
+	s.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	s.Update(leasesMsg{read: leasesReport(core.Lease{Resource: "ac-alpha", State: core.LeaseFree})})
+	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	s.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	if s.drilled {
+		t.Fatal("widening past the stacked breakpoint drops the drill")
 	}
 }
