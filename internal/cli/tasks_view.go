@@ -29,7 +29,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	fs := flag.NewFlagSet("tasks "+verb, flag.ContinueOnError)
 	fs.SetOutput(d.Err)
 	var o Options
-	o.bind(fs, true)
+	o.bind(fs, true, true)
 	var asJSON, reverse, tree, closed bool
 	var q, sortKey, preset, group string
 	jsonVar(d, fs, &asJSON, "print JSON")

@@ -24,7 +24,7 @@ func runAgents(rest []string, d Deps) int {
 	fs.StringVar(&f.Harness, "harness", "", "only this harness (claude-code, codex, ...)")
 	fs.StringVar(&state, "state", "", "only this state: "+statesList())
 	fs.StringVar(&f.Repo, "repo", "", "only this repository")
-	o.bind(fs, false)
+	o.bind(fs, false, true)
 	fs.BoolVar(&o.AllUsers, "all", false, "include agents run by other users (default: only yours)")
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage

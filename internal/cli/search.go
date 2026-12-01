@@ -59,7 +59,7 @@ func runSearch(rest []string, d Deps) int {
 	fs.Var(&doms, "domain", "search only these domains (tasks, board, leases, queues, agents); repeat or comma-separate")
 	fs.IntVar(&limit, "limit", core.DefaultSearchLimit, fmt.Sprintf("results per domain (1 to %d)", core.MaxSearchLimit))
 	fs.StringVar(&o.LambeConfig, "lambe-config", "", "config file selecting the queues daemon")
-	o.bind(fs, true)
+	o.bind(fs, true, true)
 	var words []string
 	for len(rest) > 0 { // flags and words may be mixed: the flag package stops at the first word
 		if fs.Parse(rest) != nil {

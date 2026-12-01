@@ -24,7 +24,7 @@ func runConfig(rest []string, d Deps) int {
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON (show)")
 	var o Options
-	o.bind(fs, false)
+	o.bind(fs, false, true)
 	if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 		fmt.Fprintln(d.Err, "usage: config show [--json] | get KEY | set KEY VALUE | path\nkeys: "+strings.Join(core.ConfigKeys, ", "))
 		return core.ExitUsage

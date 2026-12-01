@@ -24,7 +24,7 @@ func runTaskBulk(rest []string, d Deps) int {
 	fs := flag.NewFlagSet("tasks bulk", flag.ContinueOnError)
 	fs.SetOutput(d.Err)
 	var o Options
-	o.bind(fs, true)
+	o.bind(fs, true, true)
 	var yes, dry, asJSON, clear bool
 	var ids, op, value string
 	expectRaw := expectFlag(fs)

@@ -25,6 +25,8 @@ type Options struct {
 	// Tracker is the validated tracker folder from --tracker ("" means the usual choice).
 	Tracker    string
 	trackerSet bool // --tracker was given, even with an empty value
+	// noEnvDemo keeps ABACUS_DEMO out: version reports this build, so the environment cannot change it.
+	noEnvDemo bool
 }
 
 // Deps are the process edges, injectable for tests.
@@ -81,7 +83,7 @@ diagnostics:
   completion  print a shell completion script (bash, zsh or fish)
 
 flags: --json on every command that reads or reports; writes also take --yes and --dry-run
-       --demo (invented data; also ABACUS_DEMO=1) on every read command; --tracker DIR on tasks, search, status and doctor
+       --demo (invented data; also ABACUS_DEMO=1) on every command that reads data (not version); --tracker DIR on tasks, search, status and doctor
 exit codes: 0 ok, 1 something failed or is not ready, 2 usage error
 `, brand.Name)
 }
@@ -163,12 +165,21 @@ func dispatch(args []string, d Deps) int {
 		usage(d)
 		return core.ExitUsage
 	}
+	if cmd == "version" && hasFlag(rest, "demo") {
+		// version has no fixture data: it always reports the real build, so --demo is refused rather than ignored
+		fmt.Fprintln(d.Err, "version: --demo does not apply: version reports this build")
+		return core.ExitUsage
+	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(d.Err)
-	var o Options
+	o := Options{noEnvDemo: cmd == "version"}
 	asJSON := jsonBool(d, fs, "print JSON")
-	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Lambe config file selecting the daemon")
-	o.bind(fs, cmd == "doctor" || cmd == "status")
+	// Each command takes only the flags usageText and its help name: version takes none of --demo, --tracker
+	// or --lambe-config; tui takes no --tracker.
+	if cmd != "version" {
+		fs.StringVar(&o.LambeConfig, "lambe-config", "", "Lambe config file selecting the daemon")
+	}
+	o.bind(fs, cmd == "doctor" || cmd == "status", cmd != "version")
 	var tab *string
 	if cmd == "tui" {
 		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues, agents or doctor")
