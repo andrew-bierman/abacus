@@ -19,6 +19,13 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- First run on a loaded machine no longer reports the built-in tools as "broken: detection timed out".
+  Unpacking now finishes first, with its own deadline, before any tool's detection deadline starts; a detection
+  that times out is retried once with a longer deadline; and a tool that is still silent just after being
+  unpacked is shown as the new state `preparing` (a warning, never a failure; additive in `--json`) instead of
+  `broken`. `doctor`, `version`, `status` and `tui` wait (up to 60 s) for it, and the first run prints progress
+  ("2 of 5 unpacked"). Two abacus processes starting together both end up ready (the unpack lock wait is now 90 s
+  per tool).
 - The native app's copied fixtures were behind core (the Agents `host` object from 0.8.0); refreshed with
   `apps/mac/scripts/sync-fixtures.sh`, so `make check-mac-fixtures` passes again.
 - `abacus tasks board --help` no longer lists `assignee` as a grouping (it was always refused); the usage lines of

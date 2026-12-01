@@ -33,12 +33,13 @@ A tool is composable when it provides the first five items. The sixth is optiona
 
 ## What the umbrella reports
 
-Detection has four states, and one exit-code rule covers all of them:
+Detection has five states, and one exit-code rule covers all of them:
 
 | State | Meaning | `doctor` shows | Exit |
 |---|---|---|---|
 | `absent` | the binary is not found | nothing (listed by `version` only) | 0 |
 | `broken` | found, but `version` errors, exits non-zero or times out | a failing `tool` check | 1 |
+| `preparing` | a built-in tool unpacked moments ago has not answered its first start yet (the system checks a new program before it runs) | a `tool` warning ("Starting for the first time"); `doctor`, `version`, `status` and `tui` wait for it, up to 60 s | 0 |
 | `incompatible` | runs, but the `api_version` is unsupported or the output is unreadable | a `compatibility` warning | 0 |
 | `ready` | usable | the tool's own checks | 1 only if one is `fail` |
 
@@ -48,6 +49,14 @@ check, so a red tool never reads green. Check statuses are a typed set (`ok`, `w
 is shown with an `unavailable` reason and does not change the exit code (a labelled degraded
 read, below, is not unavailable). Every tool subprocess
 has a 10s deadline.
+
+First-run timing: unpacking the built-in tools happens first, under its own 5 minute deadline (and the
+existing lock: a second abacus waits up to 90 s per tool for the first), and no detection deadline
+runs while it does. Each tool is then detected for up to 8 s; a tool that has not answered is tried once more
+for up to 25 s, with its subprocess deadline raised to match. Only if it is still silent is it classified: `preparing`
+when its built-in copy was unpacked within the last 2 minutes (by this or another abacus), else `broken`
+("detection timed out"). `preparing` is additive in `--json` (`detection.state`, `bundled.preparing`; schema
+version stays 1) and is never a failure.
 
 All text that originates outside abacus (tracker titles, daemon messages, tool output) has
 control characters removed before any front-end sees it.
