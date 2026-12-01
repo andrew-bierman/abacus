@@ -522,8 +522,9 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
     }
 
     @Test func sectionsAreGroupedOnceAndEveryOneHasAShortcutOrTheSearchField() {
-        #expect(Set(AppSection.work + AppSection.fleet + AppSection.system) == Set(AppSection.allCases))
-        #expect((AppSection.work + AppSection.fleet + AppSection.system).count == AppSection.allCases.count)
+        #expect(Set(AppSection.work + AppSection.fleet + AppSection.system + AppSection.status) == Set(AppSection.allCases))
+        #expect((AppSection.work + AppSection.fleet + AppSection.system + AppSection.status).count == AppSection.allCases.count)
+        #expect(AppSection.system == [.settings] && AppSection.status == [.doctor]) // Doctor is a footer item, not a sidebar row
         #expect(Set(Shortcuts.sections.map(\.0)) == Set(AppSection.allCases).subtracting([.search])) // search has its own
     }
 

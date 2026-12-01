@@ -1,5 +1,5 @@
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                   shapes · 5 tasks · 2 ready
+abacus   Board  [Tasks]  Leases  Queues  Agents   shapes · 5 tasks · 2 ready  ● 3 need attention · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                                     5 tasks · 2 ready
 focus bs-f · depth 2 · blocking links
@@ -32,7 +32,7 @@ focus bs-f · depth 2 · blocking links
 ╰────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open · [ ] depth · ↑/↓ move …
 === 80x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
+abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
 ────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                 5 tasks · 2 ready
 focus bs-f · depth 2 · blocking links
@@ -57,7 +57,7 @@ focus bs-f · depth 2 · blocking links
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open …
 === 60x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
+ Board  [Tasks]  Leases  Queues  Agents   ● 3 need attention
 ────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights             5 tasks · 2 ready
 focus bs-f · depth 2 · blocking links

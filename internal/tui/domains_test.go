@@ -21,7 +21,7 @@ func chrome(m tea.Model) []string {
 }
 
 func domainNames() []string {
-	return []string{"Board", "Tasks", "Leases", "Queues", "Agents", "Doctor"}
+	return []string{"Board", "Tasks", "Leases", "Queues", "Agents"}
 }
 
 // Domain language only: no nav, header or footer text names a tool, on any tab, at any width,

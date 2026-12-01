@@ -466,7 +466,7 @@ func TestLeasesDrilledAndLongListNeverOverflowAnySize(t *testing.T) {
 func TestDemoDoctorShowsSampleDataWithoutCheckingTools(t *testing.T) {
 	d := newDoctorSection(demoEntries())
 	d.SetTheme(asciiTheme())
-	if d.activate() != nil {
+	if d.open() != nil {
 		t.Fatal("demo Doctor started a live check")
 	}
 	m, cmd := sized(d, 120, 30).Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})

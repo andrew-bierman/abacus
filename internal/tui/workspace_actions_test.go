@@ -480,11 +480,19 @@ func TestAChangeMessageReadsTheWorkspaceAgainForTheVisibleSection(t *testing.T) 
 }
 
 func TestWithTabShowsTheNamedTabFirst(t *testing.T) {
-	for name, want := range map[string]string{"queues": "Queues", "Doctor": "Doctor", "tasks": "Tasks", "nonsense": "Board"} {
+	for name, want := range map[string]string{"queues": "Queues", "agents": "Agents", "tasks": "Tasks", "nonsense": "Board"} {
 		m := New(nil, WithTheme(asciiTheme()), WithFullView(noFullView), WithTab(name))
 		if got := m.tabs[m.sel].name; got != want {
 			t.Errorf("%s: %s", name, got)
 		}
+	}
+}
+
+// `--tab doctor` is still accepted: it opens the Doctor panel over the first tab.
+func TestWithTabDoctorOpensThePanelOverTheFirstTab(t *testing.T) {
+	m := New(nil, WithTheme(asciiTheme()), WithFullView(noFullView), WithTab("Doctor"))
+	if m.tabs[m.sel].name != "Board" || !m.doctorOpen {
+		t.Errorf("tab %s, panel open %v", m.tabs[m.sel].name, m.doctorOpen)
 	}
 }
 

@@ -119,8 +119,8 @@ Work: Tasks (list or tree, filter, presets, sort, multi-select, marks, inspector
 chain, cycles and bottlenecks, with a VoiceOver list), History, Insights (counts, picks, blockers, charts), Search
 (toolbar field, `in:tasks in:board ...` filters). Fleet: Board (post, reply), Agents (rate-limit gauges per
 harness, context bar, tokens-per-turn sparkline in Swift Charts, git counts, processes), Leases, Queues.
-System: Doctor and Settings (first-run steps with a "Set up..." button where the engine offers one, and the
-engine's own settings; the app-only tracker folder is gone, the engine's `tracker_dir` replaces it).
+System: Settings (first-run steps with a "Set up..." button where the engine offers one, and the
+engine's own settings; the app-only tracker folder is gone, the engine's `tracker_dir` replaces it). Doctor is not a sidebar row: it is a status item at the foot of the sidebar, a health dot and "N need attention" from the engine's overview (read once at launch and whenever Doctor is open), and it opens the Doctor screen (Command-0 still shows it).
 Non-connected domains show their reason and how to connect, not an error. A purple "Demo data" label shows on
 demo data, where changes can be reviewed but not applied. Menus and shortcuts (one table, `Shortcuts`, tested against the system's): Command-1 to Command-0 for sections,
 Shift-Command-0 for Settings, Command-N new

@@ -1,13 +1,13 @@
 # abacus TUI
 
 The TUI renders core's typed domain reports and holds no logic of its own. It is the fleet
-cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents) plus Doctor. Tasks is abacus's own work
+cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents). Doctor is not a tab: it is a panel opened from a health indicator in the header (see "Doctor" below). Tasks is abacus's own work
 browser: every task listed, sorted and filtered, with a detail pane (see "Tasks" below); the
 tree of epics and children is the default list when a tracker has parent-child links, the kanban
 board is the Kanban view and the dependency graph is the Graph view (both below).
 The `o` handoff to the full b9s view stays as an optional extra. The Board is a message board for agents: channels,
 recent threads and open tasks, with the selected thread or task shown in full below the list. Providers (the tools behind each domain)
-are named only in Doctor and in "how to connect" or error messages, never in navigation.
+are named only in the Doctor panel and in "how to connect" or error messages, never in navigation.
 
 A domain with no usable provider is still a tab: it says "not connected", why, and how to connect.
 A domain whose tool is present but not set up shows one guided line instead ("No tracker here,
@@ -24,7 +24,8 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | Key | Action |
 | --- | --- |
 | `tab`, `right` / `shift+tab`, `left` | next / previous domain |
-| `1`-`6` | jump to Board, Tasks, Leases, Queues, Agents, Doctor |
+| `1`-`5` | jump to Board, Tasks, Leases, Queues, Agents |
+| `D` | open the Doctor panel over the current tab (not while a form or filter is taking text). In the panel: `esc`, `q` or `D` close it, `j` `k` and `pgup` `pgdn` scroll, `r` runs doctor again |
 | `j` `k`, `down` `up` | move the cursor (scroll elsewhere); on the Board it selects the next thread or task; on a Tasks detail they scroll it |
 | `n` `e` `x` | Tasks: new task, edit, close the selected task. Each opens a form (`enter` next field and, on the last, review; `tab`/`shift+tab` move; `esc` cancels) and then a confirm screen showing the exact change and command: `y` applies, `n` or `esc` cancels |
 | `t` `u` `a` `p` `b` `B` `c` | Tasks (List view): on the selected task, add a label, remove a label, assign (blank unassigns), set the priority, add a blocker, remove a blocker, add a comment. Each opens a one-field form (`enter` reviews, `esc` cancels) and then the same confirm screen: `y` applies, `n` or `esc` cancels. From another Tasks view they say `switch to the List view (v)` |
@@ -33,7 +34,7 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | `m`, `W` | Leases, Tasks, Queues: `m` brings the row's terminal to the front, `W` opens a terminal running the configured agent command for the row (`s` on the confirm screen switches tab or split). Both show the exact command and apply only on `y` |
 | `i`, `s` | a guided tab: start its setup step (workspace, actor name, Queues config) |
 | `r` | a guided Tasks tab whose workspace was only partly created: open the repair plan |
-| `r` | Tasks, Board: refresh (Tasks also reruns graph insights). Doctor: run doctor again. Board also refreshes every 30 seconds, only while its tab is visible and never two reads at once |
+| `r` | Tasks, Board: refresh (Tasks also reruns graph insights). Board also refreshes every 30 seconds, only while its tab is visible and never two reads at once |
 | `enter`, `esc` | Leases, Queues and Tasks, narrow layout only: open the detail; `esc` closes it, a second `esc` clears the filter. Tasks, wide layout: `enter` focuses the detail to scroll it, `esc` leaves |
 | `/` | Queues: filter runs by issue, state, phase, machine or workflow. Tasks: the query (below); `enter` keeps it, `esc` clears it |
 | `space`, `R`, `I`, `U` | Tasks list and tree: mark the task and move down, mark a range, invert marks, clear marks; the edit keys then act on all marks (one confirm, at most 25 tasks) |
@@ -383,7 +384,8 @@ functions; a test proves no command can reach a writer). Unknown input shows
 
 | Command | Does |
 | --- | --- |
-| `:tasks` `:board` `:leases` `:queues` `:doctor` | go to a tab |
+| `:tasks` `:board` `:leases` `:queues` `:agents` | go to a tab |
+| `:doctor` | open the Doctor panel |
 | `:list` `:tree` `:kanban` `:graph` `:insights` | Tasks views (`:tree` and `:list` are the two modes of the List) |
 | `:search TEXT` | open global search with TEXT (no text: an empty search) |
 | `:filter QUERY` | apply the Tasks list filter, same grammar as `/`; no query clears it |
@@ -424,7 +426,7 @@ Messages longer than 4000 characters are cut when read and say so.
 ## Layout
 
 ```
- abacus  Board [Tasks] Leases Queues Agents Doctor           header: domain tabs
+ abacus  Board [Tasks] Leases Queues Agents  ● 2 need attention · D   header: domain tabs, health
  ───────────────────────────────────────────────
  list pane            │ detail pane                     body
  ───────────────────────────────────────────────
@@ -466,7 +468,7 @@ quit) keep working; keys for the hidden section are dropped. Each input path nee
 capturing and non-capturing, since a guard on one path alone survives mutation of the other
 (`TestTooSmallTerminalCannotApplyAHiddenConfirm`, `TestTooSmallTerminalGivesAHiddenListNoKeys`).
 
-Leases, Queues and Doctor are built from them, with two more pieces:
+Leases, Queues and the Doctor panel are built from them, with two more pieces:
 
 - `duo` lays out a list panel and a detail panel. From `bpWide` (100) columns the list takes
   three fifths and the detail the rest, side by side; below that only the list is drawn, and
@@ -500,20 +502,35 @@ cells (wide characters and emoji count as their real width), with an ellipsis. Z
 sizes never panic. Until the first size message arrives the shell assumes 80 columns.
 
 A provider that was found but cannot be used (`broken`, `incompatible`) leaves its domain
-"not connected" with the reason; the Doctor tab says why. `abacus tui` always hands the TUI every
+"not connected" with the reason; the Doctor panel says why. `abacus tui` always hands the TUI every
 detected provider.
 
-The Doctor tab (the one place providers are listed by name) leads with "Ready" or "Needs attention",
+### Doctor
+
+Doctor is a feature, not a tab. The right end of the tab bar carries a health indicator on every
+tab: a green, amber or red dot and, when something needs attention, "N need attention · D" (green:
+"ok"). Amber means Ready with optional things left to set up; red means something required is
+missing or broken. The words shrink with the width ("N need attention", then "N", at 60 columns the
+brand gives way before the words do) but the dot and the count are on the bar at every size from 40
+columns. It is read once at startup (`core.BuildOverview`, in the background) and again after a
+setup step is applied or a Doctor run finishes; there is no timer. A demo session shows no indicator.
+
+`D` opens the Doctor panel over the current tab, `:doctor` does the same, and so does ctrl+k
+(type `doc`: a "Go to" row after the results). `abacus tui --tab doctor` is still accepted and opens
+the panel over the first tab. The panel is a full-screen focused panel: `esc`, `q` or `D` close
+it, `j` `k` scroll, `r` runs doctor again. The tab you were on does not change.
+
+It leads with "Ready" or "Needs attention",
 one line per area, a "Built-in tools: 5 of 5 ready" line (a development build says "Development
 build: tools are not built in; build with make build" instead), and each tool with where it was
 found (`built in` or `override`; `bundled` or `PATH` in a development build; or `unavailable`
 for a built-in copy that cannot be set up) and its version, then the detailed checks.
-"Ready" needs bd, lambe and beads-lease usable; the Board CLI, also built in, never blocks it. It runs `core.DoctorReport` on every visit and on `r` (ignored while a
+"Ready" needs bd, lambe and beads-lease usable; the Board CLI, also built in, never blocks it. It runs `core.DoctorReport` every time it opens and on `r` (ignored while a
 run is pending; a report from an older run is dropped); it is never
 polled because doctor shells out to each tool. Lambe polls every 5 seconds (not in demo), Tasks
 checks every 5 seconds while its tab is shown (see "Live refresh"), other modules every 30 seconds.
 
-In demo mode, Doctor explains that the workspace uses sample data and points to `abacus doctor`
+In demo mode, the panel explains that the workspace uses sample data and points to `abacus doctor`
 for live checks. It does not probe tools or connections.
 
 ## Theme and NO_COLOR

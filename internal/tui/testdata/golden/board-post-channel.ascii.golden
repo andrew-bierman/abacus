@@ -1,5 +1,5 @@
 === 40x12 ===
- [Board]  1/6
+ [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ New thread ───────────────────────╮
 │ ▸ Channel  ▏                         │
 │     dev/web (3)                      │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 ctrl+s review · esc cancel · q quit …
 === 40x30 ===
- [Board]  1/6
+ [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
 ╭─ ▸ New thread ───────────────────────╮
 │ ▸ Channel  ▏                         │
@@ -43,7 +43,7 @@ ctrl+s review · esc cancel · q quit …
 
 ctrl+s review · esc cancel · q quit …
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ New thread ───────────────────────────────────────────────────────────────╮
 │ ▸ Channel  ▏                                                                 │
 │     dev/web (3)                                                              │
@@ -56,7 +56,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ New thread ───────────────────────────────────────────────────────────────╮
 │ ▸ Channel  ▏                                                                 │
@@ -87,7 +87,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 
 ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                            board http://127.0.0.1:4100/api/board
+abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ╭─ ▸ New thread ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▸ Channel  ▏                                                                                                         │
 │     dev/web (3)                                                                                                      │
@@ -100,7 +100,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                         
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                            board http://127.0.0.1:4100/api/board
+abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ New thread ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▸ Channel  ▏                                                                                                         │
@@ -131,7 +131,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                         
 
 ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
 === 60x24 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
 ╭─ ▸ New thread ───────────────────────────────────────────╮
 │ ▸ Channel  ▏                                             │
@@ -156,7 +156,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 
 ctrl+s review · esc cancel · q quit · ? help …
 === 100x32 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor        board http://127.0.0.1:4100/api/board
+abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ New thread ───────────────────────────────────────────────────────────────────────────────────╮
 │ ▸ Channel  ▏                                                                                     │

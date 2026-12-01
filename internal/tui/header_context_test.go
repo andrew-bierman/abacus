@@ -13,13 +13,24 @@ import (
 
 func head(m tea.Model) string { return lines(m)[0] }
 
+// ctxHead is the tab-bar row with the health indicator (the rightmost thing on it) blanked out, so
+// the context checks look at the context alone.
+func ctxHead(m tea.Model) string {
+	h := head(m)
+	if i := strings.Index(h, "●"); i >= 0 {
+		pre := strings.TrimRight(h[:i], " ")
+		return pre + strings.Repeat(" ", lipgloss.Width(h)-lipgloss.Width(pre))
+	}
+	return h
+}
+
 func TestHeaderContextAppearsFromOneHundredColumnsAndNeverMovesTheTabs(t *testing.T) {
 	for _, w := range []int{100, 101, 120, 140, 200} {
-		h := head(press(pm(t, w, 32), "2"))
+		h := ctxHead(press(pm(t, w, 32), "2"))
 		if lipgloss.Width(h) != w {
 			t.Errorf("%d: the tab bar row is %d wide", w, lipgloss.Width(h))
 		}
-		if !strings.HasPrefix(h, "abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor") {
+		if !strings.HasPrefix(h, "abacus   Board  [Tasks]  Leases  Queues  Agents") {
 			t.Errorf("%d: the tab bar is not intact at the left: %q", w, h)
 		}
 		if !strings.HasSuffix(strings.TrimRight(h, " "), "fleet · 14 tasks · 3 ready") {
@@ -27,7 +38,7 @@ func TestHeaderContextAppearsFromOneHundredColumnsAndNeverMovesTheTabs(t *testin
 		}
 	}
 	for _, w := range []int{99, 80, 60, 40} {
-		h := head(press(pm(t, w, 32), "2"))
+		h := ctxHead(press(pm(t, w, 32), "2"))
 		if strings.Contains(h, "fleet") || strings.Contains(h, " ready") {
 			t.Errorf("%d: context below the wide breakpoint: %q", w, h)
 		}
@@ -36,14 +47,14 @@ func TestHeaderContextAppearsFromOneHundredColumnsAndNeverMovesTheTabs(t *testin
 
 func TestHeaderContextIsRightAlignedAndTheSameOnEveryTab(t *testing.T) {
 	var ctx []string
-	for _, k := range []string{"1", "2", "3", "4", "5", "6"} {
-		h := head(press(pm(t, 120, 32), k))
+	for _, k := range []string{"1", "2", "3", "4", "5"} {
+		h := ctxHead(press(pm(t, 120, 32), k))
 		i := strings.Index(h, "fleet")
 		if i < 0 {
 			t.Fatalf("tab %s has no context: %q", k, h)
 		}
 		ctx = append(ctx, strings.TrimSpace(h[i:]))
-		if !strings.HasSuffix(h, strings.TrimSpace(h[i:])) || lipgloss.Width(h) != 120 {
+		if !strings.HasSuffix(strings.TrimRight(h, " "), strings.TrimSpace(h[i:])) || lipgloss.Width(h) != 120 {
 			t.Errorf("tab %s: not right-aligned: %q", k, h)
 		}
 	}
@@ -100,8 +111,8 @@ func TestHeaderContextTruncatesALongTrackerNameWithAnEllipsis(t *testing.T) {
 		if len(l) > 32 || lipgloss.Width(l[0]) > w || !strings.Contains(l[0], "Board") {
 			t.Errorf("%d: header %q", w, l[0])
 		}
-		if w == 100 && (!strings.Contains(l[0], "…") || !strings.Contains(l[0], "14 tasks")) {
-			t.Errorf("a long name is cut with an ellipsis and the count stays: %q", l[0])
+		if h := ctxHead(m); w == 100 && (!strings.Contains(h, "…") || !strings.Contains(h, "14 tasks")) {
+			t.Errorf("a long name is cut with an ellipsis and the count stays: %q", h)
 		}
 	}
 }

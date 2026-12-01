@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -42,11 +43,13 @@ const (
 	contextMinName = 4
 )
 
-// withContext right-aligns the context on the tab-bar line when there is room for it.
-func (m *Model) withContext(line string, w int) string {
+// withContext right-aligns the context on the tab-bar line when there is room for it, leaving
+// reserve cells at the right edge for the health indicator.
+func (m *Model) withContext(line string, w, reserve int) string {
 	if w < bpWide {
 		return line
 	}
+	w -= reserve
 	room := w - lipgloss.Width(line) - 2
 	if room < contextMinRoom {
 		return line
@@ -67,4 +70,23 @@ func (m *Model) withContext(line string, w int) string {
 	}
 	text := trunc(strings.Join(parts, " · "), room)
 	return line + strings.Repeat(" ", w-lipgloss.Width(line)-lipgloss.Width(text)) + m.th.Text(KindMuted, text)
+}
+
+// healthForms are the header indicator's wordings, longest first; the first that fits is drawn. The
+// dot is colored and the words carry the same meaning, so it survives NO_COLOR. Nothing is drawn
+// until the first read arrives, or in a demo session.
+func (m *Model) healthForms() []string {
+	th, n := m.th, strconv.Itoa(m.health.n)
+	switch m.health.level {
+	case core.HealthOK:
+		return []string{th.Text(KindOK, "●") + th.Text(KindMuted, " ok · D"), th.Text(KindOK, "●") + th.Text(KindMuted, " ok"), th.Text(KindOK, "●")}
+	case core.HealthAttention, core.HealthBlocked:
+		kind := KindWarn
+		if m.health.level == core.HealthBlocked {
+			kind = KindFail
+		}
+		dot := th.Text(kind, "●")
+		return []string{dot + " " + th.Text(kind, n+" need attention") + th.Text(KindMuted, " · D"), dot + " " + th.Text(kind, n+" need attention"), dot + " " + th.Text(kind, n)}
+	}
+	return nil
 }

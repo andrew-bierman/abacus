@@ -137,3 +137,24 @@ import Testing
         #expect(AppSection.allCases.map(\.title) == ["Tasks", "Kanban", "Graph", "History", "Insights", "Search", "Board", "Agents", "Leases", "Queues", "Doctor", "Settings"])
     }
 }
+
+@Suite struct HealthLevelTests {
+    private func overview(ready: Bool, attention: [String]?) -> Overview {
+        let att = attention.map { ",\"attention\":[" + $0.map { "\"\($0)\"" }.joined(separator: ",") + "]" } ?? ""
+        let json = "{\"headline\":\"\",\"ready\":\(ready)\(att),\"bundled\":{\"embedded\":true,\"line\":\"\",\"total\":0,\"verified\":0},\"domain_lines\":[],\"tools\":[]}"
+        return try! Contract.decoder.decode(Overview.self, from: Data(json.utf8))
+    }
+
+    @Test func levelsFollowTheOverview() {
+        #expect(HealthLevel(nil) == nil)
+        #expect(HealthLevel(overview(ready: true, attention: nil)) == .ok)
+        #expect(HealthLevel(overview(ready: true, attention: ["Board: not connected"])) == .attention)
+        #expect(HealthLevel(overview(ready: false, attention: ["Tasks: no tracker"])) == .blocked)
+    }
+
+    @Test func wordsNeverSayZero() {
+        #expect(HealthLevel.text(.ok, attention: 0) == "ok")
+        #expect(HealthLevel.text(.attention, attention: 2) == "2 need attention")
+        #expect(HealthLevel.text(.blocked, attention: 0) == "1 need attention")
+    }
+}

@@ -32,7 +32,7 @@ This install is for the terminal app. The planned [native GUI](docs/design/2026-
 The Tasks tab shows data from fixture providers:
 
 ```
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
+abacus   Board  [Tasks]  Leases  Queues  Agents           ● 3 need attention · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑
@@ -84,7 +84,8 @@ Abacus detects an existing Beads tracker in your workspace. For a new workspace,
 | **Leases** | Check which leases are held, stale, or free. |
 | **Queues** | Follow Lambe runs and spot failures that need attention. |
 | **Board** | Catch up on channels and threads, then preview and confirm posts or replies. |
-| **Doctor** | Check provider connections and find setup steps. |
+
+Doctor checks provider connections and finds setup steps. It is not a tab: a health indicator at the right of the TUI's tab bar shows when something needs attention, and `D` (or `:doctor`) opens it.
 
 The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. Optional Rex integration connects tasks and runs to terminal sessions. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 

@@ -39,7 +39,7 @@ func TestEveryBoundKeyIsDocumented(t *testing.T) {
 		}
 		for _, c := range call.FindAllStringSubmatch(string(src), -1) {
 			for _, k := range quoted.FindAllStringSubmatch(c[1], -1) {
-				if name := k[1]; !spans[name] && !spans[alias[name]] && !(len(name) == 1 && name >= "1" && name <= "6" && spans["1"] && spans["6"]) {
+				if name := k[1]; !spans[name] && !spans[alias[name]] && !(len(name) == 1 && name >= "1" && name <= "5" && spans["1"] && spans["5"]) {
 					missing[name] = f
 				}
 			}
@@ -56,5 +56,5 @@ func TestEveryBoundKeyIsDocumented(t *testing.T) {
 }
 
 // alias maps a key's internal name to how the docs write it.
-// (a digit 1-6 is covered by the documented range `1`-`6`).
+// (a digit 1-5 is covered by the documented range `1`-`5`).
 var alias = map[string]string{"pgdown": "pgdn", " ": "space"}

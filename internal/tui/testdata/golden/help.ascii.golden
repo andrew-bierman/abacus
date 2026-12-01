@@ -1,25 +1,26 @@
 === 40x12 ===
- [Board]  1/6
+ [Board]  1/5     ● 3 need attention · D
 Keys
 
   tab/→         next tab
   shift+tab/←   prev tab
-  1-6           jump to tab
+  1-5           jump to tab
   ctrl+k        search everything
   :             command
+  D             doctor
   ?             help
-  q             quit
-  ↕ +16 more
+  ↕ +18 more
 ?/esc close · ↑/↓ scroll
 === 40x30 ===
- [Board]  1/6
+ [Board]  1/5     ● 3 need attention · D
 ────────────────────────────────────────
 ╭─ ▸ Keys ─────────────────────────────╮
 │ tab/→         next tab               │
 │ shift+tab/←   prev tab               │
-│ 1-6           jump to tab            │
+│ 1-5           jump to tab            │
 │ ctrl+k        search everything      │
 │ :             command                │
+│ D             doctor                 │
 │ ?             help                   │
 │ q             quit                   │
 │                                      │
@@ -34,36 +35,36 @@ Keys
 │ search TEXT   search every tab, opt… │
 │ filter QUERY  filter the Tasks list… │
 │ ctx NAME      show the tracker and … │
+│ doctor        open Doctor, the heal… │
 │ help          keys and commands      │
 │ q             quit                   │
 │                                      │
 │ ? or esc closes                      │
 ╰──────────────────────────────────────╯
-
-
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention · D
 Keys
 
   tab/→         next tab
   shift+tab/←   prev tab
-  1-6           jump to tab
+  1-5           jump to tab
   ctrl+k        search everything
   :             command
+  D             doctor
   ?             help
-  q             quit
-  ↕ +16 more
+  ↕ +18 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents           ● 3 need attention · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Keys ─────────────────────────────────────────────────────────────────────╮
 │ tab/→         next tab                                                       │
 │ shift+tab/←   prev tab                                                       │
-│ 1-6           jump to tab                                                    │
+│ 1-5           jump to tab                                                    │
 │ ctrl+k        search everything                                              │
 │ :             command                                                        │
+│ D             doctor                                                         │
 │ ?             help                                                           │
 │ q             quit                                                           │
 │                                                                              │
@@ -73,41 +74,41 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 │ pgup/pgdn     scroll                                                         │
 │                                                                              │
 │ Commands (after :, tab completes)                                            │
-│ Go to a tab   tasks board leases queues agents doctor                        │
+│ Go to a tab   tasks board leases queues agents                               │
 │ Tasks views   list tree kanban graph insights                                │
 │ search TEXT   search every tab, optionally for TEXT                          │
 │ filter QUERY  filter the Tasks list (no query clears it)                     │
 │ ctx NAME      show the tracker and board in use                              │
+│ doctor        open Doctor, the health check                                  │
 │ help          keys and commands                                              │
 │ q             quit                                                           │
 │                                                                              │
 │ ? or esc closes                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                                       fleet · 14 tasks · 3 ready
+abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
 Keys
 
   tab/→         next tab
   shift+tab/←   prev tab
-  1-6           jump to tab
+  1-5           jump to tab
   ctrl+k        search everything
   :             command
+  D             doctor
   ?             help
-  q             quit
-  ↕ +15 more
+  ↕ +17 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                                       fleet · 14 tasks · 3 ready
+abacus   [Board]  Tasks  Leases  Queues  Agents                       fleet · 14 tasks · 3 ready  ● 3 need attention · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Keys ─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ tab/→         next tab                                                                                               │
 │ shift+tab/←   prev tab                                                                                               │
-│ 1-6           jump to tab                                                                                            │
+│ 1-5           jump to tab                                                                                            │
 │ ctrl+k        search everything                                                                                      │
 │ :             command                                                                                                │
+│ D             doctor                                                                                                 │
 │ ?             help                                                                                                   │
 │ q             quit                                                                                                   │
 │                                                                                                                      │
@@ -116,17 +117,16 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                         
 │ pgup/pgdn     scroll                                                                                                 │
 │                                                                                                                      │
 │ Commands (after :, tab completes)                                                                                    │
-│ Go to a tab   tasks board leases queues agents doctor                                                                │
+│ Go to a tab   tasks board leases queues agents                                                                       │
 │ Tasks views   list tree kanban graph insights                                                                        │
 │ search TEXT   search every tab, optionally for TEXT                                                                  │
 │ filter QUERY  filter the Tasks list (no query clears it)                                                             │
 │ ctx NAME      show the tracker and board in use                                                                      │
+│ doctor        open Doctor, the health check                                                                          │
 │ help          keys and commands                                                                                      │
 │ q             quit                                                                                                   │
 │                                                                                                                      │
 │ ? or esc closes                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
 
 ?/esc close · ↑/↓ scroll

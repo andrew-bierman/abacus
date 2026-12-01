@@ -16,7 +16,10 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     public static let workspaceDomain: Set<AppSection> = [.agents, .doctor]
     public static let work: [AppSection] = [.tasks, .kanban, .graph, .history, .insights, .search]
     public static let fleet: [AppSection] = [.board, .agents, .leases, .queues]
-    public static let system: [AppSection] = [.doctor, .settings]
+    public static let system: [AppSection] = [.settings]
+    /// Doctor is a feature, not a destination: it is the status item at the foot of the sidebar (with a health dot),
+    /// still reachable from the menu and its shortcut.
+    public static let status: [AppSection] = [.doctor]
     public var symbol: String {
         switch self {
         case .board: "bubble.left.and.bubble.right"
@@ -32,6 +35,24 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .doctor: "stethoscope"
         case .settings: "gearshape"
         }
+    }
+}
+
+/// The sidebar's Doctor item: a dot and how many things need attention, from the engine's overview.
+public enum HealthLevel: Sendable, Equatable {
+    case ok, attention, blocked
+
+    /// `nil` until Doctor has been read (and in demo data, which has no overview).
+    public init?(_ overview: Overview?) {
+        guard let o = overview else { return nil }
+        if !o.ready { self = .blocked } else if !(o.attention ?? []).isEmpty { self = .attention } else { self = .ok }
+    }
+
+    public var symbol: String { self == .ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill" }
+
+    /// The words next to the dot: "ok" or "N need attention" (never zero when not ok).
+    public static func text(_ level: HealthLevel, attention: Int) -> String {
+        level == .ok ? "ok" : "\(max(attention, 1)) need attention"
     }
 }
 

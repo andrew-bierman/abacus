@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,12 +46,13 @@ func WithSearchHistory(h core.SearchHistory) Option {
 type target struct {
 	res  core.SearchResult
 	hist string
+	doc  bool // the "Doctor" row: Doctor is a panel, not a tab, so it is not a search result
 }
 
 // key identifies a row across a refresh. The kind is part of it: a run and an attention item of
 // one issue share an id, and so can a task and a board thread.
 func (t target) key() string {
-	return string(t.res.Domain) + "\x00" + string(t.res.Kind) + "\x00" + t.res.ID + "\x00" + t.hist
+	return string(t.res.Domain) + "\x00" + string(t.res.Kind) + "\x00" + t.res.ID + "\x00" + t.hist + strconv.FormatBool(t.doc)
 }
 
 type searchOverlay struct {
@@ -210,6 +212,26 @@ func (o *searchOverlay) recall(d int) {
 	o.dirty, o.reset = true, true
 }
 
+// asksForDoctor is whether the text is the start of "doctor" or "health": Doctor is a panel, so
+// typing its name offers it as a row after the results.
+func asksForDoctor(text string) bool {
+	t := strings.ToLower(strings.TrimSpace(text))
+	return len(t) >= 2 && (strings.HasPrefix("doctor", t) || strings.HasPrefix("health", t))
+}
+
+func (o *searchOverlay) hasDoctorRow() bool {
+	n := len(o.targets)
+	return n > 0 && o.targets[n-1].doc
+}
+
+// results is how many rows are search hits (not the Doctor row).
+func (o *searchOverlay) results() int {
+	if o.hasDoctorRow() {
+		return len(o.targets) - 1
+	}
+	return len(o.targets)
+}
+
 // searchEnter jumps to the selected result, or loads the selected recent query. It does nothing
 // while the query has an error or is not the one the results came from: those hits are stale.
 func (m *Model) searchEnter() tea.Cmd {
@@ -222,6 +244,10 @@ func (m *Model) searchEnter() tea.Cmd {
 		o.edit(cleanQuery([]rune(t.hist)))
 		o.refresh(m)
 		return nil
+	}
+	if t.doc {
+		m.search = nil
+		return m.openDoctor()
 	}
 	if o.qerr != nil || strings.TrimSpace(string(o.text)) != o.ranText {
 		return nil
@@ -325,6 +351,10 @@ func (o *searchOverlay) refresh(m *Model) {
 			}
 		}
 	}
+	o.targets = slices.DeleteFunc(o.targets, func(t target) bool { return t.doc }) // a kept (mid-edit) list may hold last time's row
+	if asksForDoctor(text) {
+		o.targets = append(o.targets, target{doc: true})
+	}
 	o.sel = 0
 	if kept != "" {
 		for i, t := range o.targets {
@@ -403,8 +433,8 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 			at = append(at, len(lines))
 			lines = append(lines, "  "+san(t.hist))
 		}
-	case len(o.targets) == 0 && o.qerr != nil: // the error line above says what to fix
-	case len(o.targets) == 0:
+	case o.results() == 0 && o.qerr != nil: // the error line above says what to fix
+	case o.results() == 0:
 		lines = append(lines, wrap(th.Text(KindMuted, "No matches for “"+san(text)+"”. Press esc to close search, or edit the words."), iw)...)
 		lines = append(lines, wrap(th.Text(KindMuted, "Try fewer words, or narrow with field:value, for example status:open."), iw)...)
 	default:
@@ -449,6 +479,14 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 			}
 		}
 		o.plain, o.widths = plain, widths
+	}
+	if o.hasDoctorRow() {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, th.Section("Go to"))
+		at = append(at, len(lines))
+		lines = append(lines, "  Doctor"+th.Text(KindMuted, " · the health check: what works and what needs setup"))
 	}
 	if notes := o.noteLines(); len(notes) > 0 {
 		if len(lines) > 0 {
@@ -528,6 +566,9 @@ func (o *searchOverlay) lines(m *Model, w, h int) (out []string) {
 // selectedLine is the row under the cursor: its plain text on the highlight, with the marker.
 func (o *searchOverlay) selectedLine(iw, sel int, styled string) string {
 	th := o.th
+	if sel < len(o.targets) && o.targets[sel].doc {
+		return th.Selected.Render(padTo(trunc("▸ Doctor", iw), iw))
+	}
 	if o.plain != nil && sel < len(o.plain) && len(o.targets) > 0 && o.targets[sel].hist == "" {
 		return th.Selected.Render(padTo(trunc("▸ "+searchCols.row(o.widths, o.plain[sel]), iw), iw))
 	}

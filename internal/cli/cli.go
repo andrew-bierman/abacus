@@ -182,7 +182,7 @@ func dispatch(args []string, d Deps) int {
 	o.bind(fs, cmd == "doctor" || cmd == "status", cmd != "version")
 	var tab *string
 	if cmd == "tui" {
-		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues, agents or doctor")
+		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; doctor opens the Doctor panel")
 	}
 	if err := fs.Parse(rest); err != nil {
 		return core.ExitUsage

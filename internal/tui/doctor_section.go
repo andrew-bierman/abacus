@@ -13,35 +13,55 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// doctorMsg carries core's typed doctor report; the section only draws it.
+// doctorMsg carries core's typed doctor report; the panel only draws it.
 type doctorMsg struct {
 	report core.Report
 	seq    int // which fetch produced it; only the latest is applied
 }
 
-// doctorSection is the last tab: core.DoctorReport for every detected module. It loads on
-// first selection and on `r`, never on a timer, because doctor shells out to each tool.
+// healthMsg is the header indicator's own cheap read (core.BuildOverview), run at startup and after
+// a setup step, so the dot is right on every tab without opening Doctor.
+type healthMsg struct {
+	level core.HealthLevel
+	n     int
+}
+
+var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "doctor"))
+
+// keyDoctorClose closes the panel; the scroll keys are the viewer's.
+var keyDoctorClose = key.NewBinding(key.WithKeys("esc", "q", "D"), key.WithHelp("esc", "close"))
+
+// doctorSection is the Doctor panel (not a tab): core.DoctorReport for every detected module. It
+// loads each time the panel opens and on `r`, never on a timer, because doctor shells out to each tool.
 type doctorSection struct {
 	entries []core.Entry
 	demo    bool
 	report  core.Report
 	loaded  bool
-	asked   bool
 	pending bool // a fetch is in flight: r is ignored until its report arrives
 	seq     int
-	linesSection
+	th      Theme
+	geom
+	off  int // scroll
+	rows int // visible rows at the last draw, for page keys
 }
 
 func newDoctorSection(entries []core.Entry) *doctorSection {
-	return &doctorSection{entries: entries, demo: isDemo(entries), linesSection: linesSection{th: DefaultTheme()}}
+	return &doctorSection{entries: entries, demo: isDemo(entries), th: DefaultTheme()}
 }
 
+// Bindings are the panel's keys, for the footer.
 func (s *doctorSection) Bindings() []key.Binding {
-	if s.demo {
-		return moveBindings()
+	b := []key.Binding{keyDoctorClose, keyViewerScroll}
+	if !s.demo {
+		b = append(b, keyReload)
 	}
-	return append(moveBindings(), keyReload)
+	return b
 }
+
+func (s *doctorSection) Init() tea.Cmd    { return nil }
+func (s *doctorSection) Capturing() bool  { return false }
+func (s *doctorSection) SetTheme(t Theme) { s.th = t }
 
 func (s *doctorSection) fetch() tea.Cmd {
 	s.seq++
@@ -54,14 +74,13 @@ func (s *doctorSection) fetch() tea.Cmd {
 	}
 }
 
-func (s *doctorSection) Init() tea.Cmd { return nil }
-
-func (s *doctorSection) activate() tea.Cmd {
+// open starts a visit: every visit re-runs doctor, so what you set up elsewhere shows up here.
+func (s *doctorSection) open() tea.Cmd {
+	s.off = 0
 	if s.demo || s.pending { // a run is already in flight
 		return nil
 	}
-	s.asked = true
-	return s.fetch() // every visit re-runs doctor: what you set up elsewhere shows up here
+	return s.fetch()
 }
 
 func (s *doctorSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -73,14 +92,51 @@ func (s *doctorSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		s.resize(m)
 	case tea.KeyMsg:
-		if s.scrollKey(m, len(s.lines())) {
-			return s, nil
-		}
-		if key.Matches(m, keyReload) && !s.demo && !s.pending {
-			return s, s.fetch()
-		}
+		return s, s.key(m)
 	}
 	return s, nil
+}
+
+// key scrolls or refreshes; closing is the shell's.
+func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
+	switch {
+	case k.Type == tea.KeyUp || k.String() == "k":
+		s.off = max(s.off-1, 0)
+	case k.Type == tea.KeyDown || k.String() == "j":
+		s.off++
+	case k.Type == tea.KeyPgUp:
+		s.off = max(s.off-max(s.rows-1, 1), 0)
+	case k.Type == tea.KeyPgDown:
+		s.off += max(s.rows-1, 1)
+	case k.Type == tea.KeyHome || k.String() == "g":
+		s.off = 0
+	case k.Type == tea.KeyEnd || k.String() == "G":
+		s.off = 1 << 30
+	case key.Matches(k, keyReload) && !s.demo && !s.pending:
+		return s.fetch()
+	}
+	if s.h > 0 { // clamp now, not at the next draw, so one k after hammering j moves
+		s.off = max(0, min(s.off, len(s.lines(max(innerW(s.width()), 1)))-max(s.h-panelChromeH, 1)))
+	}
+	return nil
+}
+
+// View draws the panel in the body the shell gave it.
+func (s *doctorSection) View() string {
+	return strings.Join(s.view(s.width(), s.h), "\n") + "\n"
+}
+
+// view draws the panel in a body w wide and h tall (h <= 0: as tall as the content).
+func (s *doctorSection) view(w, h int) []string {
+	all := s.lines(max(innerW(w), 1))
+	rows := 0
+	if h > 0 {
+		rows = max(h-panelChromeH, 1)
+	}
+	s.rows = rows
+	vis, off := scrollWindow(s.th, all, s.off, rows)
+	s.off = off
+	return panel(s.th, "Doctor", vis, w, h, true)
 }
 
 func checkKind(c core.CheckStatus) Kind {
@@ -107,8 +163,8 @@ func stateKindOf(st core.State) Kind {
 	return KindSkip
 }
 
-func (s *doctorSection) lines() []string {
-	th, w := s.th, s.width()
+func (s *doctorSection) lines(w int) []string {
+	th := s.th
 	if s.demo {
 		width := max(w-panelChromeW, 1)
 		body := wrap("You're exploring sample data.", width)
@@ -178,18 +234,19 @@ func (s *doctorSection) statusLine(ov core.Overview) string {
 	return th.Badge(KindWarn, "Needs attention") + " " + th.Text(KindMuted, fmt.Sprintf("%d to set up, see below", todo))
 }
 
-// overviewPanels draws the areas and the tools, side by side from bpWide columns and stacked
-// below it, each in its own panel.
+// overviewPanels draws the areas and the tools, side by side from bpWide columns of screen (w is the
+// panel's inner width) and stacked below it, each in its own panel.
 func (s *doctorSection) overviewPanels(ov core.Overview, w int) []string {
 	th := s.th
 	lw, rw := w, w
-	if w >= bpWide {
+	wide := w+panelChromeW >= bpWide
+	if wide {
 		lw = (w - 1) / 2
 		rw = w - 1 - lw
 	}
 	areas := s.areaLines(ov, max(lw-panelChromeW, 1))
 	tools := s.toolLines(ov, max(rw-panelChromeW, 1))
-	if w < bpWide {
+	if !wide {
 		return append(panel(th, "Areas", areas, lw, 0, false), panel(th, "Tools", tools, rw, 0, false)...)
 	}
 	rows := max(len(areas), len(tools))
@@ -248,8 +305,6 @@ func (s *doctorSection) toolLines(ov core.Overview, iw int) []string {
 	}
 	return out
 }
-
-func (s *doctorSection) View() string { return s.render(s.lines()) }
 
 // doctorTimeout is Doctor's own deadline: it runs every tool's doctor, which can take far longer
 // than the 8s a single section read gets.

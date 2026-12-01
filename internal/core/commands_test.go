@@ -20,7 +20,7 @@ func TestParseCommandTable(t *testing.T) {
 		{"lease", Action{Kind: ActGoTab, Tab: "Leases"}},
 		{"queues", Action{Kind: ActGoTab, Tab: "Queues"}},
 		{"queue", Action{Kind: ActGoTab, Tab: "Queues"}},
-		{"doctor", Action{Kind: ActGoTab, Tab: "Doctor"}},
+		{"doctor", Action{Kind: ActDoctor}},
 		{"list", Action{Kind: ActGoView, Tab: "Tasks", View: "list"}},
 		{"ls", Action{Kind: ActGoView, Tab: "Tasks", View: "list"}},
 		{"tree", Action{Kind: ActGoView, Tab: "Tasks", View: "tree"}},
@@ -129,7 +129,7 @@ func TestCompleteCommandTable(t *testing.T) {
 		in   string
 		want []string
 	}{
-		{"", []string{"tasks", "board", "leases", "queues", "agents", "doctor", "list", "tree", "kanban", "graph", "insights", "search ", "filter ", "ctx ", "help", "q"}},
+		{"", []string{"tasks", "board", "leases", "queues", "agents", "list", "tree", "kanban", "graph", "insights", "search ", "filter ", "ctx ", "doctor", "help", "q"}},
 		{"ta", []string{"tasks", "task"}},
 		{"tas", []string{"tasks", "task"}},
 		{"tasks", []string{"tasks"}},
@@ -233,7 +233,7 @@ func TestParseNeverYieldsAKindOutsideNavigation(t *testing.T) {
 	}
 	for k := range navigationKinds {
 		switch k {
-		case ActGoTab, ActGoView, ActSearch, ActFilter, ActContext, ActHelp, ActQuit:
+		case ActGoTab, ActGoView, ActSearch, ActFilter, ActContext, ActHelp, ActDoctor, ActQuit:
 		default:
 			t.Errorf("navigationKinds holds %q", k)
 		}

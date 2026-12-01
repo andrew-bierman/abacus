@@ -393,7 +393,7 @@ func scenarios() []scenario {
 		{name: "leases-terminal-output", build: wsActionsStd, tab: "Leases", extra: workspaceSizes},
 		{name: "leases-focus-confirm", build: wsActionsStd, keys: []string{"m"}, tab: "Leases", footHas: []string{"y apply", "n/esc cancel"}, extra: workspaceSizes},
 		{name: "leases-work-confirm", build: wsActionsStd, keys: []string{"W"}, tab: "Leases", footHas: []string{"y apply", "n/esc cancel"}, extra: workspaceSizes},
-		{name: "doctor", build: std, keys: []string{"6"}, tab: "Doctor"},
+		{name: "doctor", build: std, keys: []string{"D"}, tab: "Board", overlay: true},
 		{name: "help", build: std, keys: []string{"?"}, tab: "Board", overlay: true},
 		{name: "none", build: func(*testing.T, Theme) tea.Model { return New(nil, WithFullView(noFullView)) }, keys: []string{"2"}, tab: "Tasks", extra: framedSizes},
 	}, append(append(append(append(append(append(searchScenarios(), treeScenarios()...), promptScenarios()...), liveScenarios()...), editScenarios()...), marksScenarios()...), boardScenarios()...)...)

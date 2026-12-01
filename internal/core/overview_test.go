@@ -99,3 +99,21 @@ func TestOverviewHeadlineCountsOptionalThingsToSetUp(t *testing.T) {
 		t.Fatalf("%q", o.Headline)
 	}
 }
+
+func TestOverviewHealthLevels(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		o    core.Overview
+		lvl  core.HealthLevel
+		n    int
+	}{
+		{"clean", core.Overview{Ready: true}, core.HealthOK, 0},
+		{"optional things left", core.Overview{Ready: true, Attention: []string{"a", "b"}}, core.HealthAttention, 2},
+		{"required missing", core.Overview{Attention: []string{"Tasks: no tracker"}}, core.HealthBlocked, 1},
+		{"not ready is never counted as zero", core.Overview{}, core.HealthBlocked, 1},
+	} {
+		if lvl, n := c.o.Health(); lvl != c.lvl || n != c.n {
+			t.Errorf("%s: Health() = %s, %d; want %s, %d", c.name, lvl, n, c.lvl, c.n)
+		}
+	}
+}
