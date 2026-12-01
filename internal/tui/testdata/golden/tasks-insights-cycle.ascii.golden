@@ -2,7 +2,7 @@
  [Tasks]  2/6
  List  Kanban  Graph [Insights]
 ╭─ ▸ Insights · graph analysis ────────╮
-│ Critical path · impact depth         │
+│ Longest chain                        │
 │   critical path skipped: the graph   │
 │   has a dependency cycle             │
 │                                      │
@@ -21,7 +21,7 @@
 │ blocked · 1 deferred · 2 closed      │
 │ 3 actionable · 4 blocked · 1 cycle · │
 │ ready 3                              │
-│ Critical path · impact depth         │
+│ Longest chain                        │
 │   critical path skipped: the graph   │
 │   has a dependency cycle             │
 │                                      │
@@ -63,7 +63,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                     │
 │ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed         │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                 │
-│ Critical path · impact depth                                                 │
+│ Longest chain                                                                │
 │   critical path skipped: the graph has a dependency cycle                    │
 │                                                                              │
 │ Cycles  1                                                                    │
@@ -107,7 +107,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                         
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                                             │
 │ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                                                 │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                                         │
-│ Critical path · impact depth                                                                                         │
+│ Longest chain                                                                                                        │
 │   critical path skipped: the graph has a dependency cycle                                                            │
 │                                                                                                                      │
 │ Cycles  1                                                                                                            │
@@ -139,7 +139,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
 │ 14 tasks: 6 open · 3 in progress · 2 blocked · 1         │
 │ deferred · 2 closed                                      │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3             │
-│ Critical path · impact depth                             │
+│ Longest chain                                            │
 │   critical path skipped: the graph has a dependency      │
 │   cycle                                                  │
 │                                                          │
@@ -163,7 +163,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                   fleet 
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                         │
 │ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                             │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                     │
-│ Critical path · impact depth                                                                     │
+│ Longest chain                                                                                    │
 │   critical path skipped: the graph has a dependency cycle                                        │
 │                                                                                                  │
 │ Cycles  1                                                                                        │
