@@ -206,9 +206,9 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		core.HarnessClaude:   l.claudeSessions(ctx, sc, aps, bud, now),
 		core.HarnessCodex:    l.codexSessionsFor(ctx, sc, aps, bud, now),
 		core.HarnessPi:       l.piSessionsFor(ctx, sc, aps, bud),
-		core.HarnessGemini:   l.geminiSessionsFor(ctx, sc, aps, bud),
-		core.HarnessCopilot:  l.copilotSessionsFor(ctx, sc, bud),
-		core.HarnessQwen:     l.qwenSessionsFor(ctx, sc, aps, bud),
+		core.HarnessGemini:   l.geminiSessionsFor(ctx, sc, aps),
+		core.HarnessCopilot:  l.copilotSessionsFor(ctx, sc, aps, now),
+		core.HarnessQwen:     l.qwenSessionsFor(ctx, sc, aps),
 		core.HarnessHermes:   l.hermesSessionsFor(ctx, sc, now),
 		core.HarnessOpenCode: l.openCodeSessionsFor(ctx, sc, now),
 	}

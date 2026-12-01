@@ -116,3 +116,32 @@ func TestCopilotReadGuards(t *testing.T) {
 		t.Errorf("a folder past the bound was read (%d)", n)
 	}
 }
+
+// The newest folders are chosen by time, not by name, however many there are; and without a Copilot process or a
+// session that ended a moment ago nothing is read at all.
+func TestCopilotScanPicksNewestByTimeAndReadsNothingWithoutEvidence(t *testing.T) {
+	old := now.Add(-48 * time.Hour)
+	fsys := fstest.MapFS{}
+	for i := 0; i < maxListed+100; i++ {
+		fsys[fmt.Sprintf("home/u/.copilot/session-state/a%05d", i)] = &fstest.MapFile{Mode: fs.ModeDir | 0o755, ModTime: old}
+	}
+	fsys["home/u/.copilot/session-state/zzz-newest/events.jsonl"] = file(fixture(t, "copilot-events.jsonl"), 20*time.Second)
+	fsys["home/u/.copilot/session-state/zzz-newest"] = &fstest.MapFile{Mode: fs.ModeDir | 0o755, ModTime: now.Add(-20 * time.Second)}
+	l := newLocal(fsys, nil, nil, nil)
+	got, _, _ := l.Agents(t.Context())
+	if len(got) != 1 || got[0].SessionID != "demo-pear-0001" {
+		t.Fatalf("a recent session past the first %d names was missed: %+v", maxListed, got)
+	}
+	// an old session and no process: not even opened
+	old1 := fstest.MapFS{"home/u/.copilot/session-state/s/events.jsonl": file(fixture(t, "copilot-events.jsonl"), 3*time.Hour)}
+	l = newLocal(old1, nil, nil, nil)
+	if got, _, _ := l.Agents(t.Context()); len(got) != 0 || l.last.sessionFiles != 0 {
+		t.Fatalf("read %d files with no process and no recent session: %+v", l.last.sessionFiles, got)
+	}
+	// with a Copilot process the newest files are read (it may be a session that has been quiet a while)
+	l = newLocal(old1, []Proc{{PID: 3, PPID: 1, Name: "copilot", Cwd: "/work/pear", StartUnix: now.Add(-5 * time.Hour).Unix()}}, nil, nil)
+	l.o.FS = fstest.MapFS{"home/u/.copilot/session-state/s/events.jsonl": old1["home/u/.copilot/session-state/s/events.jsonl"], "home/u/.copilot/session-state": &fstest.MapFile{Mode: fs.ModeDir | 0o755}}
+	if got, _, _ := l.Agents(t.Context()); len(got) != 1 || got[0].SessionID != "demo-pear-0001" || got[0].Source != core.EvidenceTranscript {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -23,6 +23,10 @@ const (
 	scanBudget     = 24 << 20 // all files of one scan together
 	maxFilesParsed = 64
 	maxListed      = 5000 // directory entries looked at in one scan
+	// The harnesses added later each have their own file count and byte budget, so one harness with a lot of
+	// history cannot use up what the others may read.
+	maxHarnessFiles  = 24
+	harnessScanBytes = 8 << 20
 )
 
 // endKind is what the last meaningful record of a session says happened last.
@@ -386,7 +390,11 @@ type fileRef struct {
 }
 
 // newest lists the .jsonl files directly in dir, newest first, at most n.
-func newest(fsys fs.FS, dir string, n int) []fileRef {
+func newest(fsys fs.FS, dir string, n int) []fileRef { return newestMatching(fsys, dir, n, nil) }
+
+// newestMatching is newest among the files whose name match accepts (nil accepts all): the filter comes before
+// the cut, so files of another kind cannot push the wanted ones out of the window.
+func newestMatching(fsys fs.FS, dir string, n int, match func(name string) bool) []fileRef {
 	ents, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		return nil
@@ -396,7 +404,7 @@ func newest(fsys fs.FS, dir string, n int) []fileRef {
 		if i >= maxListed {
 			break
 		}
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") || (match != nil && !match(e.Name())) {
 			continue
 		}
 		if fi, err := e.Info(); err == nil {

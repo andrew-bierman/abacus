@@ -8,8 +8,9 @@ abacus agents --harness codex
 abacus agents --json
 ```
 
-Native discovery reads local session data for Claude Code, Codex, OpenCode, and pi (see "Harness support"
-for the others). Gemini CLI, Copilot CLI, Qwen Code, Grok, Hermes and Aider can appear through process discovery. The optional bundled abtop monitor adds live detail,
+Native discovery reads local session data for Claude Code, Codex, OpenCode, pi, Gemini CLI, Copilot CLI,
+Qwen Code and Hermes Agent; Grok and Aider can appear through process discovery only (the "Harness support"
+table says what each one gives). The optional bundled abtop monitor adds live detail,
 including child processes, listener ports, subagents, and orphan-port alerts. Both sources are
 read-only.
 
@@ -61,7 +62,7 @@ What each harness gives beyond its process. A dash means unknown (absent in the 
 | `copilot-cli` | process (corroborated) + session files | - | - | yes | inferred |
 | `qwen-code` | process (corroborated) + session files | - | with window | yes | inferred |
 | `grok` | process (corroborated) | - | - | - | process only |
-| `hermes` | process (corroborated) + database | yes | - | title | inferred |
+| `hermes` | process (corroborated) + database | yes | - | title | idle once ended, else unknown |
 
 ### Evidence: a guess is never shown as certain
 
@@ -106,8 +107,13 @@ else) is listed only when something corroborates it: pi's session folder for its
 history files are in its directory, Qwen Code's project folder for its directory exists, Copilot CLI's
 `~/.copilot/session-state`, Grok's `~/.grok` folder or Hermes's `~/.hermes/state.db` exists (these three are
 machine-level evidence: they show the tool is installed for this user, not which directory the process works
-in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-chat`, `@github/copilot`,
-`@qwen-code/qwen-code`) is enough by itself. `gemini` is distinctive enough to stand alone.
+in; such a row is drawn as a guess, `~`, with source `process`, and a machine that has the folder but runs some
+other program called `copilot` or `grok` would still be listed). A package path in its arguments
+(`@mariozechner/pi-coding-agent`, `aider-chat`, `@github/copilot`, `@qwen-code/qwen-code`) is enough by itself,
+but it must match on a path boundary: `@github/copilot-language-server`, `@github/copilot-sdk` and
+`@qwen-code/qwen-code-sdk` are other packages and are not agents. Hermes Agent is a Python console script, so
+`python3 /venv/bin/hermes` (any `python3.N`) counts as the bare name `hermes` and needs its state database too.
+`gemini` is distinctive enough to stand alone.
 
 **Native** (always there, in this process, no helper and no daemon):
 
@@ -116,7 +122,8 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
   second agent. The directory of each match is read for git facts.
 - *Session files*: `~/.claude/projects/*/*.jsonl`, `~/.codex/sessions/YYYY/MM/DD/*.jsonl` and
   `~/.pi/agent/sessions/--<directory>--/*.jsonl` (a session folder pi's own settings move elsewhere is
-  not looked at). Reads are bounded: the last 512 KiB of a file (plus the first line of a Codex file, where its identity is), at
+  not looked at). Gemini CLI, Copilot CLI, Qwen Code and Hermes each have their own budget of 24 files and 8 MiB per read, so
+  one of them cannot use up another's. Reads are bounded: the last 512 KiB of a file (plus the first line of a Codex file, where its identity is), at
   most 64 files and 24 MiB per read, under a deadline. Text is sanitized (control characters removed,
   one line, credentials masked) before anything shows it. On Windows only the process list is read.
 - *OpenCode's session database*: `$XDG_DATA_HOME/opencode/opencode.db` (else `~/.local/share/opencode/`),
@@ -165,7 +172,8 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
   `~/.gemini/projects.json` gives the process's directory (older installs: the SHA-256 of the directory; a slug that
   is not `[a-z0-9-]` is ignored). Layout and record shapes verified against Gemini CLI's own source
   (`chatRecordingService.ts`, `storage.ts`, `projectRegistry.ts`). Messages Gemini rewrites when their usage arrives
-  count once; `$set`/`$patch`/`$rewindTo` lines are ignored; subagent files (one folder deeper) are not read. The
+  count once; `$set`/`$patch`/`$rewindTo` lines are not applied (after a rewind the state is that of the last
+  message until Gemini writes the next); a message whose tool calls were all cancelled ends the turn (`idle`); subagent files (one folder deeper) are not read. The
   records carry no directory, so a session belongs to a process by the directory it was found through. Context is
   the last response's prompt size; there is no session total (`tokens` stays absent) and no window.
 
@@ -177,7 +185,8 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
   from the last of `user.message`, `assistant.message` (with or without tool requests), `tool.execution_*`,
   `permission.requested`, `assistant.turn_end` and `session.error`. The directory comes from `session.start` /
   `session.context_changed` (`workspace.yaml`, whose format is not published, is not read; a flat pre-1.0.11
-  `<id>.jsonl` is not read). The 200 newest session folders are looked into and the 24 newest logs read.
+  `<id>.jsonl` is not read). The 200 newest session folders (by folder time, of at most 50,000 listed) are looked into and the 24 newest logs
+  read; with no Copilot process only a log written within the last 15 minutes is read at all.
 
 - *Qwen Code*: `~/.qwen/projects/<directory>/chats/<session id>.jsonl`, `<directory>` being the process's
   directory with every character that is not a letter or digit turned into `-`. Layout and record shapes verified
@@ -189,11 +198,13 @@ in). A package path in its arguments (`@mariozechner/pi-coding-agent`, `aider-ch
 - *Hermes Agent*: `~/.hermes/state.db` and `~/.hermes/profiles/<name>/state.db` (at most eight profiles), the
   `sessions` table (layout verified against Hermes's own `_schema_ddl.py` and session-storage guide), opened
   `mode=ro&immutable=1` like OpenCode's, regular files only, 2 GiB cap, text columns cut inside SQLite. Hermes's
-  gateway writes in WAL mode, so a live session can lag until a checkpoint and its state goes through the age
-  rules. Only sessions with a directory are read (a messaging gateway's have none); subagent, cron and kanban
-  sessions are not agents, and a session that a compression carried on into a child is the child. Messages are not
-  read: `task` is the session title, `tokens` is input + output + cache writes, `context` is unknown, and the
-  state is "ended" or "unknown after three minutes".
+  gateway writes in WAL mode, so a live session can lag until a checkpoint. Only sessions with a directory are
+  read (a messaging gateway's have none); subagent, cron and kanban sessions are dropped inside SQLite (so they
+  cannot use up the 50-row limit), and a session that a compression carried on into a child is the child (a
+  session with a parent is kept: it may be that child). Messages are not read: `task` is the session title,
+  `tokens` is input + output + cache writes, `context` is unknown, and the state is `idle` once the session has
+  ended and otherwise `unknown`, never `running`, because Hermes stamps its activity on every reply and the
+  reader cannot tell a turn in progress from a finished one.
 
 **Live monitor** (built in, optional): a pinned release of `abtop` (MIT) is carried inside abacus
 like the other built-in tools (pinned version and sha256 per platform in `bundled-tools.json`, its
