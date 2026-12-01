@@ -107,6 +107,10 @@ A native macOS app (SwiftUI) lives in [apps/mac](apps/mac/README.md). It talks t
 
 Start with the [development guide](docs/development.md) and [contribution guide](CONTRIBUTING.md). Abacus is licensed under [GPL-3.0-or-later](LICENSE).
 
+Developer commands: `make check` (Go only, no Node needed) or, with [Bun](https://bun.sh) installed, `bun install && bun run check`,
+which drives the same Makefile targets through [Turborepo](https://turborepo.com) with a local cache. Narrow it with
+`npx turbo run check --filter=@abacus/mac` or `--affected`; `--force` ignores the cache. Details: [docs/development.md](docs/development.md#turborepo).
+
 ## Credits
 
 - [abtop](https://github.com/graykode/abtop) by graykode (MIT): the live agent monitor behind the Agents

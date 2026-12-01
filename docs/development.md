@@ -11,6 +11,54 @@ Start with the [isolated test commands in Contributing](../CONTRIBUTING.md#test-
   `GOTOOLCHAIN=local`, install it first: `mise use go@1.26.11`. CI and
   the release workflow read the version from `go.mod`.
 
+## Turborepo
+
+`turbo.json` and three thin `package.json` files let [Turborepo](https://turborepo.com) run the repository's
+checks with a local cache. The Makefile stays the only implementation: every package script is one `make` call.
+Go-only contributors never need Node: `make check` does the same checks, uncached. Pinned versions: Turborepo
+2.11.11 (the newest stable release at least two weeks old when adopted), Bun 1.4.4 (`packageManager`, the same
+version the Board CLI build pins) and Node 24.22.1 (`.node-version`). Local cache only: `remoteCache` is disabled
+in `turbo.json`, so nothing is sent to a hosted service; run `turbo telemetry disable` (or set
+`TURBO_TELEMETRY_DISABLED=1`) to turn off anonymous usage telemetry.
+
+| Package | Directory | Tasks (each calls `make`) |
+|---|---|---|
+| `@abacus/core` | `packages/core` (the Go module is at the repository root) | `fmt`, `vet`, `lint`, `test`, `build` (dev binary), `build:release`, `check:embedtools`, `check` |
+| `@abacus/mac` | `apps/mac` | `check:fixtures`, `test:mac`, `build:mac`, `check:mac` |
+| `@abacus/board-cli` | `scripts/board` | `check:lock` (the pinned lockfile still installs; changes nothing) |
+
+```sh
+bun install --ignore-scripts      # Turborepo only; bun never runs the Board CLI's install scripts
+bun run check                     # turbo run check (portable, no Xcode)
+bun run check:mac                 # needs macOS and Xcode
+npx turbo run test --filter=@abacus/core
+npx turbo run check --affected    # only packages changed against the base branch
+npx turbo run check --force       # ignore cached results and run everything
+```
+
+Task graph: `check` depends on `fmt`, `vet`, `lint`, `test`, `check:embedtools`, `@abacus/mac#check:fixtures` and
+`@abacus/board-cli#check:lock`. `check:mac` depends on `test:mac` and `build:mac`; both depend on a fresh
+`@abacus/core#build` (bin/abacus), and `test:mac` also on `check:fixtures`.
+
+What is cached, and why that is correct:
+
+- `fmt`, `vet`, `lint`, `test`, `check:fixtures`, `check:lock` and `test:mac` cache their pass/fail and log, keyed
+  by the files that task reads (declared as `inputs`, with `$TURBO_ROOT$` for files outside the package
+  directory). `test` is keyed by nearly the whole Go side (everything but `apps/`), because the tests read docs,
+  schemas, goldens and the changelog. It runs `go test -count=1` in a temporary HOME and XDG_* through
+  `scripts/with-isolated-env.sh`, so Go's own result cache never hides a run turbo decided to make, and turbo's cache
+  is the only one. `test:mac` reruns when core's Go sources change, because its conformance tests replay the real
+  `bin/abacus`.
+- `build` caches `bin/abacus` as an output and restores it on a hit.
+- Not cached: `build:release` (`make build` fetches pinned tools and needs `gh`), `build:mac` (xcodebuild is
+  incremental on its own and its output is a large app bundle) and `check:embedtools` (its inputs are git-ignored
+  blobs; it usually just reports a skip).
+- Cache keys do not include machine state: strict env mode passes only what `globalPassThroughEnv` lists
+  (Go, mise and Xcode variables), and pass-through variables are not part of the hash. They also do not include
+  the Go or Xcode version (`go.mod` is an input; a toolchain change is not): use `--force` after upgrading one.
+- A test that depends on something outside the declared inputs (for example the real `bd` being installed) can be
+  served from cache after that thing changes; use `--force`.
+
 ## Contract goldens and schemas
 
 `go test ./internal/cli -update-golden` rewrites the `--json` goldens (`internal/cli/testdata`, the

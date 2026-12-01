@@ -6,8 +6,19 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Turborepo drives the monorepo with a local cache (`bun run check`, `bun run check:mac`, `--filter`, `--affected`;
+  see docs/development.md). It only orchestrates the Makefile, which stays the one implementation, and plain
+  `make check` still works without Node. New Makefile targets: `fmt-check`, `vet`, `lint` (shellcheck, and
+  actionlint when installed), `test-isolated` and `check-embedtools`; `make check` runs the same checks as before
+  (plus actionlint when it is installed). CI runs `turbo run check`; the macOS job runs `turbo run check:mac`.
+  No remote cache is configured.
+
 ### Fixed
 
+- The native app's copied fixtures were behind core (the Agents `host` object from 0.8.0); refreshed with
+  `apps/mac/scripts/sync-fixtures.sh`, so `make check-mac-fixtures` passes again.
 - `abacus tasks board --help` no longer lists `assignee` as a grouping (it was always refused); the usage lines of
   `tasks label|assign|priority|dep|comment` no longer print `abacus tasks tasks ...`. Tests pin both.
 - `--tab` is registered only on `tui`, so `version`, `status` and `doctor` no longer show it; the `tui --tab` help
