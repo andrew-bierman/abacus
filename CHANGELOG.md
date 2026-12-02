@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
 ### Changed
 
 - Graph insights are computed by abacus itself. The same sections appear (next picks, blockers, longest chain,
