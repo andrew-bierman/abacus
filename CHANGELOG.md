@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
 ### Added
 
 - `make screenshots` (`scripts/screenshots.sh`) regenerates the README images from the demo data with termshot, and
