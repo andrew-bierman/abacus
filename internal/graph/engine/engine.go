@@ -207,7 +207,8 @@ func (g *Graph) cycleIn(comp []int) []int {
 }
 
 // Topo is Kahn's algorithm: an order in which every node comes before the nodes it depends on
-// (dependents first), and false when the graph has a cycle. Ties go to the smaller node.
+// (dependents first), and false when the graph has a cycle. The order is the same on every run;
+// nothing else is promised about nodes that do not depend on each other.
 func (g *Graph) Topo() ([]int, bool) {
 	n := g.N()
 	indeg := make([]int32, n)
@@ -215,7 +216,7 @@ func (g *Graph) Topo() ([]int, bool) {
 		indeg[v] = int32(len(g.in[v]))
 	}
 	var ready []int32
-	for v := n - 1; v >= 0; v-- { // pushed high to low so pops come out low to high
+	for v := 0; v < n; v++ {
 		if indeg[v] == 0 {
 			ready = append(ready, int32(v))
 		}

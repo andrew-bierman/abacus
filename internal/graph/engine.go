@@ -49,7 +49,11 @@ import (
 )
 
 const (
-	maxCycles = 100
+	// Section sizes of the report.
+	maxPicks    = 3
+	maxBlockers = 5
+	maxRanked   = 5
+	maxCycles   = 100
 
 	maxIssues       = 50_000
 	maxExactSources = 1_000

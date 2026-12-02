@@ -28,7 +28,7 @@ func fakeTracker(t *testing.T, now time.Time, exportAge, dataAge time.Duration) 
 }
 
 func freshModule(ref *core.TrackerRef, now time.Time) *graph.Module {
-	return graph.NewModule(graph.Options{Source: graph.FileSource{Ref: ref}, Analyzer: graph.NewBVAnalyzer(), Now: func() time.Time { return now }})
+	return graph.NewModule(graph.Options{Source: graph.FileSource{Ref: ref}, Analyzer: graph.NewEngine(), Now: func() time.Time { return now }})
 }
 
 func TestInsightsShowTheExportAgeOrSayItIsStale(t *testing.T) {
@@ -57,7 +57,7 @@ func TestInsightsShowTheExportAgeOrSayItIsStale(t *testing.T) {
 	}
 
 	// A source with no freshness (a fixed list) adds nothing.
-	r, _ = graph.NewModule(graph.Options{Source: graph.StaticSource{is("a", graph.StatusOpen)}, Analyzer: graph.NewBVAnalyzer()}).Insights(context.Background())
+	r, _ = graph.NewModule(graph.Options{Source: graph.StaticSource{is("a", graph.StatusOpen)}, Analyzer: graph.NewEngine()}).Insights(context.Background())
 	if r.Header.Summary != "" || r.Header.Reason != "" {
 		t.Fatalf("static: %+v", r.Header)
 	}
@@ -93,7 +93,7 @@ func TestDoctorWarnsWhenTheExportIsOlderThanTheTrackerData(t *testing.T) {
 	if c == nil || c.Status != core.StatusOK || !strings.Contains(c.Detail, "10m") {
 		t.Fatalf("current export: %+v", c)
 	}
-	if c = find(graph.NewModule(graph.Options{Source: graph.StaticSource(nil), Analyzer: graph.NewBVAnalyzer()})); c != nil {
+	if c = find(graph.NewModule(graph.Options{Source: graph.StaticSource(nil), Analyzer: graph.NewEngine()})); c != nil {
 		t.Fatalf("no export line without a file export: %+v", c)
 	}
 }

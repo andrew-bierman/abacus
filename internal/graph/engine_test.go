@@ -11,11 +11,10 @@ import (
 	"testing"
 )
 
-// bv is imported by exactly one file, and neither core nor any other package reaches it or
-// this package's internals: the rest of abacus never names a bv type.
-func TestBvIsImportedByOneFileAndCoreKnowsNothingOfIt(t *testing.T) {
-	const bvPath = "github.com/Dicklesworthstone/beads_viewer"
-	var importers []string
+// The engine is the only analysis in the binary: no Go file imports bv's packages, go.mod does
+// not require them, and core does not import this package.
+func TestNoThirdPartyGraphLibraryAndCoreKnowsNothingOfTheGraphPackage(t *testing.T) {
+	const bvPath = "github.com/Dicklesworthstone/"
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") {
@@ -30,10 +29,10 @@ func TestBvIsImportedByOneFileAndCoreKnowsNothingOfIt(t *testing.T) {
 		for _, imp := range af.Imports {
 			path := strings.Trim(imp.Path.Value, `"`)
 			if strings.HasPrefix(path, bvPath) {
-				importers = append(importers, rel)
+				t.Errorf("%s imports %s", rel, path)
 			}
-			if strings.HasPrefix(rel, "internal/core/") && (strings.HasPrefix(path, bvPath) || strings.HasSuffix(path, "/internal/graph")) {
-				t.Errorf("%s imports %s: core must not know bv or the graph package", rel, path)
+			if strings.HasPrefix(rel, "internal/core/") && strings.HasSuffix(path, "/internal/graph") {
+				t.Errorf("%s imports %s: core must not know the graph package", rel, path)
 			}
 		}
 		return nil
@@ -41,12 +40,14 @@ func TestBvIsImportedByOneFileAndCoreKnowsNothingOfIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := map[string]bool{}
-	for _, f := range importers {
-		seen[f] = true
-	}
-	if len(seen) != 1 || !seen["internal/graph/bvanalyzer.go"] {
-		t.Fatalf("only internal/graph/bvanalyzer.go may import bv; importers: %v", importers)
+	for _, f := range []string{"go.mod", "go.sum"} {
+		b, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "Dicklesworthstone") {
+			t.Errorf("%s still names a third-party graph module", f)
+		}
 	}
 }
 

@@ -179,7 +179,7 @@ flowchart TB
   S --> L[taskview: derive blocked/ready, sort, query]
   S --> K[taskview: kanban groups, counts]
   S --> G[taskview: graph layers, longest chain, cycles]
-  S --> A[graph.Issue -> bv analysis library] --> I[InsightsReport]
+  S --> A[graph.Issue -> in-house graph engine] --> I[InsightsReport]
   L --> R1[TaskListReport / TaskDetailReport]
   K --> R2[KanbanReport]
   G --> R3[GraphViewReport]
@@ -710,7 +710,7 @@ Order: U1 first and alone. Then U2 (tree), U3 (global search), U4 (kanban) and U
 - **Acceptance:** each section renders or says why it is empty; works with the library as the only engine; no tool name in labels.
 - **Tests:** golden per breakpoint with a fixture report; parity test (the same snapshot gives the same picks as the analyzer called directly); degraded states (a cycle so no critical path; an empty tracker); width invariants.
 - **bd verbs:** none.
-- **Risks:** bv API churn (pinned, one adapter file, per the assessment); the view depends on the library's definitions of actionable and keystone (documented in `docs/tool-contract.md`).
+- **Risks:** the view depends on the engine's definitions of actionable and keystone (documented in `docs/tool-contract.md`).
 
 ### U8. Edit actions through the gate
 

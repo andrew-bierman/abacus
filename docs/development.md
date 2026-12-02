@@ -5,8 +5,7 @@ Start with the [isolated test commands in Contributing](../CONTRIBUTING.md#test-
 - The Agents domain reads the process list and the session folders of Claude Code and Codex. Tests never do:
   `app.Env.Agents` is nil unless `DefaultEnv` sets it, every source is injected, and the `internal/agents`
   tests make reaching for the real ones panic.
-- Building needs Go 1.26.11 or newer (`go.mod` names it, because the in-process graph
-  engine links bv's analysis package). Go's default `GOTOOLCHAIN=auto` downloads that
+- Building needs Go 1.26.11 or newer (`go.mod` names it). Go's default `GOTOOLCHAIN=auto` downloads that
   toolchain for you the first time you build (it needs network access); offline, or with
   `GOTOOLCHAIN=local`, install it first: `mise use go@1.26.11`. CI and
   the release workflow read the version from `go.mod`.

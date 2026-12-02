@@ -13,11 +13,11 @@ import (
 
 // fakeEmbed writes a stand-in for scripts/embed-tools.sh (ABACUS_EMBED_SCRIPT): it makes the files
 // package-release.sh reads, except what the case leaves out, and fails for the named platform.
-func (r *rig) fakeEmbed(failPlatform string, withBv bool) {
+func (r *rig) fakeEmbed(failPlatform string, withLinked bool) {
 	script := filepath.Join(r.root, "fake-embed.sh")
-	bv := ""
-	if withBv {
-		bv = `mkdir -p "$blobs/licenses/bv"; echo BV >"$blobs/licenses/bv/LICENSE"`
+	linked := ""
+	if withLinked {
+		linked = `mkdir -p "$blobs/licenses/gopsutil"; echo GOPSUTIL >"$blobs/licenses/gopsutil/LICENSE"`
 	}
 	must(r.t, os.WriteFile(script, []byte(`#!/usr/bin/env bash
 set -euo pipefail
@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do case "$1" in --platform) platform=$2; shift 2;; --out) ou
 mkdir -p "$out/.pins" "$blobs/licenses/bd"
 echo "pin $platform exehash" >"$out/.pins/bd"
 echo zst >"$blobs/bd.zst"; echo notices >"$blobs/THIRD_PARTY_NOTICES.md"; echo BD >"$blobs/licenses/bd/LICENSE"
-`+bv+"\n"), 0o755))
+`+linked+"\n"), 0o755))
 	r.env = append(r.env, "ABACUS_EMBED_SCRIPT="+script)
 }
 
@@ -43,11 +43,11 @@ func TestPackageFailsClosedWhenOnePlatformsEmbedStepFails(t *testing.T) {
 	}
 }
 
-func TestPackageFailsClosedWhenTheBvLicenseIsNotInTheEmbeddedSet(t *testing.T) {
+func TestPackageFailsClosedWhenALinkedLicenseIsNotInTheEmbeddedSet(t *testing.T) {
 	r := newRig(t, nil)
 	r.fakeEmbed("none", false)
 	out, err := r.pkg("--platforms", "linux-amd64")
-	if err == nil || !strings.Contains(out, "no license text for bv") {
+	if err == nil || !strings.Contains(out, "no license text for gopsutil") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if f := r.outFiles(); len(f) != 0 {

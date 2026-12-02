@@ -517,10 +517,9 @@ priority, label add or remove and assign; never delete, comment or dependency ed
 ## Graph engine (in-process)
 
 The Tasks insights (top picks, blockers, critical path, bottlenecks, influence, cycles, actionable and blocked counts) are
-computed inside abacus by bv's `pkg/analysis`, in one in-memory pass, behind
-`core.InsightsProvider` (`internal/graph`; the only bv import is `bvanalyzer.go`). It is the only
-engine: there is no switch, no `ABACUS_GRAPH_ENGINE`, no bv subprocess and no bv program in the
-archive. It needs nothing installed beyond `bd` (already required for Tasks), and it never
+computed inside abacus, in one in-memory pass, behind `core.InsightsProvider` (`internal/graph`: the
+definitions in `engine.go`, the algorithms in `internal/graph/engine`). There is no switch and no
+program to run. It needs nothing installed beyond `bd` (already required for Tasks), and it never
 applies to `--demo`. `abacus doctor` shows `insights` and `export` lines for it.
 
 **What the engine reads.** Issues come from `.beads/issues.jsonl` in the tracker directory the
@@ -539,7 +538,7 @@ auto-export is off). When no export file is found, the engine reads the tracker 
 the bd adapter's read allowlist: `bd [-C DIR] --readonly export`, one fixed argv that prints the
 issues as JSONL on stdout and writes nothing (records that are not issues are skipped). A file,
 when there is one, wins. If that read fails the insights show as unavailable and Doctor names the
-reason. An empty tracker is "no tasks yet" and bv's code is not called.
+reason. An empty tracker is "no tasks yet" and the analysis is not run.
 
 **Stale exports.** An export file is a copy the tracker writes after changes, so it can trail the
 tracker's own data (a live `bd export` read has no such lag and no age line). abacus compares the export's modification time with the newest of
@@ -554,59 +553,72 @@ a clock change can mislead it.
 **Memory ceiling.** The whole export is read into memory and decoded before analysis, so the
 reader refuses anything over 64 MiB with `export larger than 64 MiB` (Doctor shows the same
 reason) instead of an unreadable-issue error. The cap bounds the file, not the working set: the
-decoded issues, the graph and bv's analysis each hold their own copy, so expect several times the
-file size in memory while an insights read runs. A tracker near the cap needs a bigger limit in a later
+decoded issues and the graph each hold their own copy, so expect a few times the file size in
+memory while an insights read runs. A tracker near the cap needs a bigger limit in a later
 release; today it shows the insights as unavailable.
 
-**Debug logging.** bv's `pkg/debug` turns on a stderr logger in an `init()` when `BV_DEBUG` is
-set. That runs before abacus's `main`, so clearing the variable is too late; abacus instead
-switches the logger off when the analyzer is built and again before each analysis, so it cannot
-write over the TUI. (The analysis path of v0.27.0 does not log; this is for a later bv bump.)
-bv's metrics (`BV_METRICS`) only collect in memory and print nothing.
+**Bounds.** The analysis runs on the caller's goroutine, checks its context as it goes and starts
+nothing in the background, so a timeout or cancel ends it with that error. 20,000 issues take about
+0.1 s. Betweenness is exact up to 1,000 issues and estimated from 1,000 evenly spread sources above
+that. Above 50,000 issues the centrality scores (bottlenecks, most depended on) are skipped, the header is
+degraded with a plain reason, and everything else is still computed. At most 100 cycles are listed.
 
-**Mapping.** "a blocks b" means b depends on a; both spellings are the same edge. Statuses
-`open`, `in_progress`, `blocked`, `deferred` and `closed` map to bv's; `tombstone` reads as closed;
-any other status is kept and treated as parked (neither closed nor actionable). Only a `blocks`
-dependency holds an issue back; `related`, `discovered-from` and any type abacus does not know
-never block. Every id, title and reason in the report is sanitized.
+**Definitions.** "a blocks b" means b depends on a; both spellings are the same edge. Only the
+dependency types `blocks`, `conditional-blocks` and `waits-for` hold an issue back; `related`,
+`discovered-from` and any type abacus does not know never do. `parent-child` is not an edge: a child
+is not ready while its open parent has unmet dependencies, and a parent with open children is not
+offered as a next pick. `tombstone` reads as closed; any other status abacus has no name for is
+parked (neither closed nor ready). Every id, title and reason in the report is sanitized.
 
-**Where bv's definitions differ from what a reader may expect** (each is a test in
-`internal/graph/parity_test.go`, which also compares the engine with static bv output):
+- *Ready* is status `open` or `in_progress` with every dependency closed. *Blocked* is an unfinished
+  dependency or a `blocked` status; deferred and custom-status issues are in neither count.
+- *Unblocks* of an issue is the number of tasks that become ready when that issue alone is closed.
+  *Blockers to clear* are open issues that unblock something, most first.
+- *Next picks* are ready `open` work that is not an epic and not a parent with open children,
+  ranked by a score in [0, 1]: 0.25 unblocks (relative to the most any issue unblocks), 0.20
+  priority (P0 is 1, P4 is 0), 0.40 PageRank (damping 0.85, on the dependency graph, relative to the
+  highest) and 0.15 chain length (relative to the longest), ties by priority then id. With no such
+  work the ready `in_progress` work is ranked the same way; with nothing ready there are no picks.
+  Reasons are short phrases built from the same terms.
+- *Critical path* is a per-issue height score: the number of issues in the longest chain that starts at
+  the issue and runs through the issues waiting on it, not an ordered path (a diamond lists both
+  middle issues with the same score). Closed issues are left out first. A dependency cycle among
+  open issues leaves it empty for the whole graph and `critical_path_note` says why.
+- *Bottlenecks* are betweenness centrality (Brandes, unnormalized) over the open issues. *Influence*
+  is eigenvector centrality (power iteration, 50 rounds) over all issues, listed for the open ones.
+  A score of zero is not listed.
+- *Cycles* are one per group of open issues that wait on each other (strongly connected
+  components), shortest first, written start to start.
+- *Tracks* are groups of issues linked by dependencies or parent-child links; each lists its ready
+  issues by priority then id.
 
-1. The critical path is bv's per-issue height score (how long a chain an issue starts), not an
-   ordered path; a diamond lists both middle issues with the same score. abacus reports that ranked
-   list and does not derive an ordered path.
-2. A dependency cycle makes bv skip the critical path for the whole graph. The engine leaves it
-   empty and sets `critical_path_note`.
-3. A closed issue is a satisfied blocker (its dependents become actionable). The ranked
-   keystone and bottleneck lists exclude closed issues, as `bv --robot-insights` does (bv's raw,
-   unscoped scores do count them; the engine uses the scoped insights bv's own CLI uses). The triage
-   pick scores come from bv's triage over all issues, closed ones included, so a pick's score is
-   not the keystone list's.
-4. The next pick is bv's triage score (PageRank, unblocks, priority, staleness), not `bd ready`'s
-   ordering. Scores can differ slightly from a `bv` run on the same tracker because the engine
-   reads only the fields above plus labels (no estimates or created_at); the picked issue, the
-   counts, the cycles and the critical-path scores agree on the parity fixtures.
-5. "Blocked" is an unfinished blocker or a blocked status; deferred and custom-status issues are
-   in neither count.
+All orderings are deterministic: ties break on id, and the input order never matters.
 
-**Cost and licensing.** The module is pinned to the exact tag v0.27.0, so the Go directive is
-`go 1.26.11` (CI and the release workflow read the toolchain from `go.mod`) and lipgloss is a
-pseudo-version (see the assessment). bv is linked, not bundled: the `abacus` binary statically
-links parts of bv's Go packages (bv v0.27.0 `pkg/analysis` and the packages it depends on). That
-code is under bv's license (MIT with an additional AI-provider clauseit), which ships verbatim in the release archive as `third_party/bv/LICENSE`, copied from the
-pinned Go module and checked against the sha256 in the `linked_licenses` entry of
-`bundled-tools.json` (the packaging fails on any mismatch, or if the linked version is not the
-pinned one). The archive's `THIRD_PARTY_NOTICES.md` lists bv as a linked library and ends with
-every Go module linked into the binary and its license text (generated by
-`scripts/lib/golicenses.sh` from `go list -deps` and the module cache, offline; it fails the
-packaging if a linked module has no license file).
+**Differences from the tool the engine replaced** (checked on the checked-in fixtures and 400 seeded random trackers of 3 to 59
+issues with cycles, closed issues and parent-child links; counts, graph size, cycles,
+critical path, influence, tracks and blockers agreed on all of them):
+
+| Area | Before | Now |
+| --- | --- | --- |
+| Next-pick score, order and reasons | a different weighting (heavier on PageRank, unscaled) and its own wording | the score above; the first pick is the same on all fixtures and on 351 of the 395 random trackers that have ready work |
+| Nothing ready | the list showed work that cannot start (deferred, blocked) | no picks |
+| Zero scores | bottleneck and influence entries of 0 were listed when a tracker had closed issues | never listed |
+| Bottlenecks on 500 to 1,000 issues | estimated from a sample | exact (estimated above 1,000) |
+| Cycles listed | at most 50 to 1,000 by tracker size | at most 100 |
+| Over 50,000 issues | all scores | centrality skipped with a note |
+| Pick scores | on a different scale | on the scale above (`score` is the same JSON field) |
+
+The JSON of `abacus tasks insights` and `abacus tasks graph` is unchanged in shape.
+
+**Licensing.** abacus computes the insights itself from the published algorithms; no third-party
+graph library is linked. The libraries that are linked (gopsutil, sqlite and the Go modules in
+`abacus licenses`) ship their licenses as described in [Built-in tools](built-in-tools.md).
 
 Fixtures: `internal/graph/testdata` holds hand-written trackers (`*.jsonl`, including the seven
-invented issues behind the recorded bv fixtures) and hand-written `bv --robot-*` documents in
-`testdata/robot` (worked out from the graph shapes, not captured from a run). The only recorded bv
-output used is `testdata/bv`, static JSON whose provenance is in its README; no bv program is run
-anywhere in the repository or its tests.
+invented issues behind the recorded reference documents) and hand-written reference documents in
+`testdata/robot` (worked out from the graph shapes, not captured from a run). The only recorded
+output is `testdata/reference`, static JSON whose provenance is in its README. Property tests in
+`internal/graph/engine` check each algorithm against brute-force definitions on seeded random graphs.
 
 ## Schemas and fixtures for clients
 
