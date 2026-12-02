@@ -6,7 +6,21 @@ See which Beads tasks are ready, where work is blocked, and which agents are on 
 
 [Install](#install-the-terminal-app) · [Connect a workspace](#connect-a-workspace) · [Read the docs](docs/README.md) · [See what changed](CHANGELOG.md)
 
-![Abacus Tasks view showing a Beads dependency tree, with the lease heartbeat task selected](docs/images/abacus-tasks.png)
+![Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right](docs/images/abacus-tasks.png)
+
+## A quick tour
+
+Every screen below is the built-in demo (`abacus tui --demo`): invented data, nothing from a real machine.
+
+| | |
+| --- | --- |
+| ![Tasks Kanban view with Open, In progress, Blocked and Deferred columns](docs/images/abacus-kanban.png)<br>**Kanban**: tasks by status, priority or type. | ![Tasks Graph view: a task and the task it blocks, with the longest chain and a dependency cycle listed beside it](docs/images/abacus-graph.png)<br>**Graph**: what blocks what, and the longest chain. |
+| ![Tasks Insights view: next picks, blockers to clear, bottlenecks and the longest chain](docs/images/abacus-insights.png)<br>**Insights**: what to pick up next and what is in the way. | ![Board tab: channels, recent threads and open tasks, with the selected thread shown in full](docs/images/abacus-board.png)<br>**Board**: the message board your agents talk on. |
+| ![Leases tab: two held leases, one stale and one free, with the selected lease's holder and expiry](docs/images/abacus-leases.png)<br>**Leases**: who holds which task, and for how long. | ![Queues tab: runs by phase, the queue and the runs that need attention](docs/images/abacus-queues.png)<br>**Queues**: runs in flight and the ones that need you. |
+| ![Agents tab: rate limits, six coding agents with their state and the selected agent's detail](docs/images/abacus-agents.png)<br>**Agents**: every running coding agent and its rate limits. | ![abacus monitor: host load, rate limits and a row per agent with context gauges and token sparklines](docs/images/abacus-monitor.png)<br>**Monitor**: `abacus monitor`, a full-screen live view. |
+| ![Doctor panel, opened over the Tasks tab with D](docs/images/abacus-doctor.png)<br>**Doctor**: press `D` for the setup check (a header indicator shows it when something needs attention). | ![Output of abacus tasks list --demo: one line per task](docs/images/abacus-cli-tasks.png)<br>**CLI**: the same data as plain text or `--json`. |
+
+![Output of abacus agents --demo: one line per agent, the rate limits and an orphaned port](docs/images/abacus-cli-agents.png)
 
 ## Install the terminal app
 
