@@ -9,7 +9,7 @@
 #   abacus_VERSION_OS_ARCH/{abacus, LICENSE, THIRD_PARTY_NOTICES.md, third_party/<tool>/LICENSE,
 #                           third_party/<name>/LICENSE}
 # with one third_party directory per built-in tool and per linked Go library whose license ships verbatim, and nothing else: no sidecar folder, no scripts. The notices and every license text are also inside
-# the binary (`abacus licenses`). bv is linked into abacus, not run: its license ships verbatim from
+# the binary (`abacus licenses`). A Go library linked into abacus has its license shipped verbatim from
 # the pinned Go module (manifest "linked_licenses"; sha256 pinned, the build fails closed on any
 # mismatch). Archives are built in a work directory and moved into DIR only after every platform
 # succeeded, so DIR never holds a partial release. DIR also gets EMBEDDED_TOOLS.md: the sha256 of every
@@ -105,7 +105,7 @@ for p in $platforms; do
   for tool in "${tools[@]}"; do
     [ -s "$stage/third_party/$tool/LICENSE" ] || die "no license text for $tool in $name"
   done
-  [ -s "$stage/third_party/bv/LICENSE" ] || die "no license text for bv in $name"
+  [ -s "$stage/third_party/gopsutil/LICENSE" ] || die "no license text for gopsutil in $name"
 
   while IFS= read -r tool; do
     read -r _ _ exe_sha <"$work/tools-$p/.pins/$tool"

@@ -220,15 +220,6 @@
   ],
   "linked_licenses": [
     {
-      "name": "bv",
-      "module": "github.com/Dicklesworthstone/beads_viewer",
-      "version": "v0.27.0",
-      "license": "MIT with OpenAI/Anthropic rider (shipped verbatim)",
-      "license_path": "LICENSE",
-      "license_sha256": "32a82e0a5754e72e51fae44b65a936c831c07376f21c90f5fb9e76897fcc3509",
-      "linked_what": "pkg/analysis and the packages it depends on, for the in-process graph engine"
-    },
-    {
       "name": "gopsutil",
       "module": "github.com/shirou/gopsutil/v4",
       "version": "v4.26.10",

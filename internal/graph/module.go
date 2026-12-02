@@ -25,8 +25,8 @@ type Options struct {
 	Now func() time.Time
 }
 
-// Module is the graph engine as a core module and core.InsightsProvider: bv's analysis package run
-// in this process, always. It is Quiet: it is compiled in, so it is not a tool to list.
+// Module is the graph engine as a core module and core.InsightsProvider: the analysis run in this
+// process, always. It is Quiet: it is compiled in, so it is not a tool to list.
 type Module struct {
 	o       Options
 	mu      sync.Mutex

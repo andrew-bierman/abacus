@@ -1,44 +1,36 @@
 package graph_test
 
-// Parity: the in-process engine must agree with what bv itself reports. For each scenario the
-// analyzer runs on a tracker export under testdata and its report is compared with the facts read
-// out of the matching `bv --robot-*` JSON documents (static fixtures; bv is never run, here or
-// anywhere in this repository).
+// Parity: the engine's report is compared with reference documents under testdata, in the shape
+// of the graph-insights JSON the engine replaced (triage, plan, insights and graph documents). For
+// each scenario the analyzer runs on a tracker export and its report is compared with the facts
+// read out of the matching reference documents.
 //
-//   - fx_cyclic and fx_acyclic: the robot JSON under testdata/bv is the output recorded from bv
-//     v0.27.0 on the seven invented issues described in testdata/bv/README.md; the exports are
-//     those seven issues written as tracker JSONL.
-//   - chain, diamond, cycle, closed, big200: the robot JSON under testdata/robot is HAND-WRITTEN
-//     in bv's documented shape, with values worked out from the graph (and, for the first four,
-//     a hand-built probe table). It was not captured
-//     from a bv run.
+//   - fx_cyclic and fx_acyclic: testdata/reference holds output recorded once, before the engine existed,
+//     for the seven invented issues described in testdata/reference/README.md; the exports are those
+//     issues written as tracker JSONL.
+//   - chain, diamond, cycle, closed, big200: testdata/robot is HAND-WRITTEN, with values worked out
+//     from the graph. It is not recorded output.
 //
 // What is compared (assertParity), field by field: actionable and blocked counts, graph size,
 // cycles, the critical-path scores and note, the first top pick with its unblock count, the number
-// of tracks, and the ORDER of the blockers, the bottlenecks and the top picks (the picks as far as
-// the document lists them). Not compared: pick scores and reasons (they depend on fields the
-// export does not carry, see 4 below), track membership, and the order inside a track. The
-// hand-written documents hold orders worked out from the graph by hand; only fx_cyclic and
-// fx_acyclic are recorded bv output, so a hand-written order proves the engine matches the
-// author's reading of bv, not bv itself.
+// of tracks, and the ORDER of the blockers, the bottlenecks and the top picks (as far as the
+// document lists them). Not compared: pick scores and reasons (the engine defines its own, see
+// docs/tool-contract.md "Graph engine"), track membership, and the order inside a track.
 //
-// Where bv's own definitions differ from what a reader may expect (also in docs/tool-contract.md,
-// "Graph engine"):
+// Definitions the tests below pin (also in docs/tool-contract.md, "Graph engine"):
 //
 //  1. Critical path is a per-issue height score (the length of the longest chain an issue starts),
 //     not an ordered path: a diamond shows both of its middle issues with the same score.
-//  2. A dependency cycle makes bv skip the computation: no scores at all, even for issues far
-//     from the cycle. CriticalPath is then empty and CriticalPathNote is filled.
+//  2. A dependency cycle among open issues leaves the critical path empty for the whole graph and
+//     fills CriticalPathNote.
 //  3. A closed issue is a satisfied blocker (its dependents become actionable) but is left out of
-//     the ranked lists, as `bv --robot-insights` leaves it out: it does not raise its dependents'
-//     scores. bv's raw, unscoped critical-path scores do count closed issues (the assessment's
-//     probe saw a closed issue score 3); the engine uses the scoped insights the CLI uses.
-//  4. The next pick is bv's triage score (PageRank, unblocks, priority, staleness and more), not
-//     bd's ready ordering, so scores differ from a recorded run by the fields the export does
-//     not carry (estimates, created_at) and can differ from `bd ready`. Parity is on
-//     which issue is picked, never on the score value.
+//     the ranked lists and does not raise its dependents' scores.
+//  4. The next pick is a score over unblocks, priority, PageRank and chain length, not `bd ready`'s
+//     ordering. Parity is on which issue is picked, never on the score value.
 //  5. "Blocked" counts issues held back by an unfinished blocker or a blocked status; deferred
 //     and custom-status issues are in neither count.
+//  6. A bottleneck or influence score of zero is not listed: the recorded document lists such
+//     entries, so they are dropped from it before comparing.
 
 import (
 	"context"
@@ -64,27 +56,27 @@ func readFile(t *testing.T, parts ...string) string {
 	return string(b)
 }
 
-// What bv's robot documents say, in the fields this comparison needs. Shapes are bv's own
-// (v0.27.0): ids are `id` in triage and plan and `ID` in the insights metrics.
-type bvPick struct {
+// What the reference documents say, in the fields this comparison needs: ids are `id` in triage
+// and plan and `ID` in the insights metrics.
+type refPick struct {
 	ID            string `json:"id"`
 	Unblocks      int    `json:"unblocks"`
 	UnblocksCount int    `json:"unblocks_count"`
 }
 
-type bvRanked struct {
+type refRanked struct {
 	ID    string  `json:"ID"`
 	Value float64 `json:"Value"`
 }
 
-type bvDocs struct {
+type refDocs struct {
 	Triage struct {
 		Triage struct {
 			QuickRef struct {
-				TopPicks []bvPick `json:"top_picks"`
+				TopPicks []refPick `json:"top_picks"`
 			} `json:"quick_ref"`
-			Recommendations []bvPick `json:"recommendations"`
-			Blockers        []bvPick `json:"blockers_to_clear"`
+			Recommendations []refPick `json:"recommendations"`
+			Blockers        []refPick `json:"blockers_to_clear"`
 		} `json:"triage"`
 	}
 	Plan struct {
@@ -95,9 +87,9 @@ type bvDocs struct {
 		} `json:"plan"`
 	}
 	Insights struct {
-		Bottlenecks []bvRanked `json:"Bottlenecks"`
-		Keystones   []bvRanked `json:"Keystones"`
-		Cycles      [][]string `json:"Cycles"`
+		Bottlenecks []refRanked `json:"Bottlenecks"`
+		Keystones   []refRanked `json:"Keystones"`
+		Cycles      [][]string  `json:"Cycles"`
 		Status      struct {
 			Critical struct{ State, Reason string } `json:"Critical"`
 		} `json:"status"`
@@ -108,11 +100,11 @@ type bvDocs struct {
 	}
 }
 
-// bvFacts is what bv reports for the given robot documents, as the report fields the engine
+// refFacts is what the reference documents report, as the report fields the engine
 // fills, so the two compare field by field.
-func bvFacts(t *testing.T, triage, plan, insights, graphDoc string) core.InsightsReport {
+func refFacts(t *testing.T, triage, plan, insights, graphDoc string) core.InsightsReport {
 	t.Helper()
-	var d bvDocs
+	var d refDocs
 	for doc, into := range map[string]any{triage: &d.Triage, plan: &d.Plan, insights: &d.Insights, graphDoc: &d.Graph} {
 		if err := json.Unmarshal([]byte(doc), into); err != nil {
 			t.Fatal(err)
@@ -123,7 +115,7 @@ func bvFacts(t *testing.T, triage, plan, insights, graphDoc string) core.Insight
 	if len(tp) == 0 {
 		tp = d.Triage.Triage.Recommendations
 	}
-	pick := func(p bvPick) core.Pick {
+	pick := func(p refPick) core.Pick {
 		if p.Unblocks == 0 {
 			p.Unblocks = p.UnblocksCount
 		}
@@ -156,8 +148,8 @@ func bvFacts(t *testing.T, triage, plan, insights, graphDoc string) core.Insight
 }
 
 func recorded(t *testing.T, insights string) core.InsightsReport {
-	d := filepath.Join("testdata", "bv")
-	return bvFacts(t, readFile(t, d, "triage.json"), readFile(t, d, "plan.json"), readFile(t, d, insights+".json"), readFile(t, d, "graph.json"))
+	d := filepath.Join("testdata", "reference")
+	return refFacts(t, readFile(t, d, "triage.json"), readFile(t, d, "plan.json"), readFile(t, d, insights+".json"), readFile(t, d, "graph.json"))
 }
 
 func handWritten(t *testing.T, name string) core.InsightsReport {
@@ -165,7 +157,7 @@ func handWritten(t *testing.T, name string) core.InsightsReport {
 	if err := json.Unmarshal([]byte(readFile(t, "testdata", "robot", name+".json")), &doc); err != nil {
 		t.Fatal(err)
 	}
-	return bvFacts(t, string(doc["triage"]), string(doc["plan"]), string(doc["insights"]), string(doc["graph"]))
+	return refFacts(t, string(doc["triage"]), string(doc["plan"]), string(doc["insights"]), string(doc["graph"]))
 }
 
 // canon rotates a cycle to start at its smallest id and drops the repeated closing id, so the
@@ -193,6 +185,10 @@ func cycles(r core.InsightsReport) []string {
 	return out
 }
 
+func nonZero(rs []core.Ranked) []core.Ranked {
+	return slices.DeleteFunc(slices.Clone(rs), func(r core.Ranked) bool { return r.Value == 0 })
+}
+
 func values(rs []core.Ranked) []float64 {
 	var out []float64
 	for _, r := range rs {
@@ -204,40 +200,40 @@ func values(rs []core.Ranked) []float64 {
 func assertParity(t *testing.T, lib, sub core.InsightsReport) {
 	t.Helper()
 	if lib.TotalActionable != sub.TotalActionable || lib.TotalBlocked != sub.TotalBlocked {
-		t.Errorf("actionable/blocked: library %d/%d, bv %d/%d", lib.TotalActionable, lib.TotalBlocked, sub.TotalActionable, sub.TotalBlocked)
+		t.Errorf("actionable/blocked: library %d/%d, reference %d/%d", lib.TotalActionable, lib.TotalBlocked, sub.TotalActionable, sub.TotalBlocked)
 	}
 	if lib.GraphNodes != sub.GraphNodes || lib.GraphEdges != sub.GraphEdges {
-		t.Errorf("graph size: library %d/%d, bv %d/%d", lib.GraphNodes, lib.GraphEdges, sub.GraphNodes, sub.GraphEdges)
+		t.Errorf("graph size: library %d/%d, reference %d/%d", lib.GraphNodes, lib.GraphEdges, sub.GraphNodes, sub.GraphEdges)
 	}
 	if !slices.Equal(cycles(lib), cycles(sub)) {
-		t.Errorf("cycles: library %v, bv %v", cycles(lib), cycles(sub))
+		t.Errorf("cycles: library %v, reference %v", cycles(lib), cycles(sub))
 	}
 	if !slices.Equal(values(lib.CriticalPath), values(sub.CriticalPath)) {
-		t.Errorf("critical path scores: library %v, bv %v", values(lib.CriticalPath), values(sub.CriticalPath))
+		t.Errorf("critical path scores: library %v, reference %v", values(lib.CriticalPath), values(sub.CriticalPath))
 	}
 	if lib.CriticalPathNote != sub.CriticalPathNote {
-		t.Errorf("critical path note: library %q, bv %q", lib.CriticalPathNote, sub.CriticalPathNote)
+		t.Errorf("critical path note: library %q, reference %q", lib.CriticalPathNote, sub.CriticalPathNote)
 	}
 	if len(lib.TopPicks) == 0 || len(sub.TopPicks) == 0 || lib.TopPicks[0].ID != sub.TopPicks[0].ID || lib.TopPicks[0].Unblocks != sub.TopPicks[0].Unblocks {
-		t.Errorf("top pick: library %+v, bv %+v", lib.TopPicks, sub.TopPicks)
+		t.Errorf("top pick: library %+v, reference %+v", lib.TopPicks, sub.TopPicks)
 	}
 	if len(lib.Blockers) == 0 || len(sub.Blockers) == 0 || lib.Blockers[0].ID != sub.Blockers[0].ID {
-		t.Errorf("first blocker: library %+v, bv %+v", lib.Blockers, sub.Blockers)
+		t.Errorf("first blocker: library %+v, reference %+v", lib.Blockers, sub.Blockers)
 	}
-	// Ranking order, not just the first item: the blockers and the bottlenecks must match bv's
+	// Ranking order, not just the first item: the blockers and the bottlenecks must match the reference
 	// document element for element, and the picks must match as far as the document lists them
 	// (the hand-written big200 document lists only its first pick).
 	if n := len(sub.TopPicks); len(lib.TopPicks) < n || !slices.Equal(ids(lib.TopPicks[:n]), ids(sub.TopPicks)) {
-		t.Errorf("ordered top picks: library %v, bv %v", ids(lib.TopPicks), ids(sub.TopPicks))
+		t.Errorf("ordered top picks: library %v, reference %v", ids(lib.TopPicks), ids(sub.TopPicks))
 	}
 	if !slices.Equal(ids(lib.Blockers), ids(sub.Blockers)) {
-		t.Errorf("ordered blockers: library %v, bv %v", ids(lib.Blockers), ids(sub.Blockers))
+		t.Errorf("ordered blockers: library %v, reference %v", ids(lib.Blockers), ids(sub.Blockers))
 	}
-	if !slices.Equal(rids(lib.Bottlenecks), rids(sub.Bottlenecks)) {
-		t.Errorf("ordered bottlenecks: library %v, bv %v", rids(lib.Bottlenecks), rids(sub.Bottlenecks))
+	if !slices.Equal(rids(lib.Bottlenecks), rids(nonZero(sub.Bottlenecks))) {
+		t.Errorf("ordered bottlenecks: library %v, reference %v", rids(lib.Bottlenecks), rids(nonZero(sub.Bottlenecks)))
 	}
 	if len(lib.Tracks) != len(sub.Tracks) {
-		t.Errorf("tracks: library %d, bv %d", len(lib.Tracks), len(sub.Tracks))
+		t.Errorf("tracks: library %d, reference %d", len(lib.Tracks), len(sub.Tracks))
 	}
 }
 
@@ -264,7 +260,7 @@ func TestParityWithBvOutput(t *testing.T) {
 			sub := c.sub(t)
 			assertParity(t, lib, sub)
 			if sub.TotalActionable != c.actionable || sub.TotalBlocked != c.blocked || len(sub.Cycles) != c.cycles || sub.TopPicks[0].ID != c.pick {
-				t.Fatalf("the bv fixture does not say what the scenario says: %+v", sub)
+				t.Fatalf("the reference fixture does not say what the scenario says: %+v", sub)
 			}
 			if lib.TotalActionable != c.actionable || lib.TotalBlocked != c.blocked || len(lib.Cycles) != c.cycles || lib.TopPicks[0].ID != c.pick {
 				t.Fatalf("the library does not say what the scenario says: %+v", lib)
@@ -279,19 +275,19 @@ func TestParityRecordedAcyclicInsights(t *testing.T) {
 	sub := recorded(t, "insights_acyclic")
 	lib := analyze(t, load(t, "fx_acyclic"))
 	if len(lib.Cycles) != 0 || lib.CriticalPathNote != "" || sub.CriticalPathNote != "" {
-		t.Fatalf("library %+v, bv %+v", lib, sub)
+		t.Fatalf("library %+v, reference %+v", lib, sub)
 	}
-	if fmt.Sprint(lib.CriticalPath) != fmt.Sprint(sub.CriticalPath) || fmt.Sprint(lib.Bottlenecks) != fmt.Sprint(sub.Bottlenecks) {
-		t.Fatalf("critical path: library %v, bv %v; bottlenecks: library %v, bv %v", lib.CriticalPath, sub.CriticalPath, lib.Bottlenecks, sub.Bottlenecks)
+	if fmt.Sprint(lib.CriticalPath) != fmt.Sprint(sub.CriticalPath) || fmt.Sprint(lib.Bottlenecks) != fmt.Sprint(nonZero(sub.Bottlenecks)) {
+		t.Fatalf("critical path: library %v, reference %v; bottlenecks: library %v, reference %v", lib.CriticalPath, sub.CriticalPath, lib.Bottlenecks, sub.Bottlenecks)
 	}
 	if len(lib.CriticalPath) != 4 || lib.CriticalPath[0].ID != "fx-1" || lib.CriticalPath[0].Value != 3 {
 		t.Fatalf("%v", lib.CriticalPath)
 	}
 }
 
-// An empty tracker is the same state either way: core's own empty report, and bv is never asked.
+// An empty tracker is the same state either way: core's own empty report.
 func TestParityEmptyTracker(t *testing.T) {
-	lib, err := graph.NewModule(graph.Options{Source: graph.StaticSource(load(t, "empty")), Analyzer: graph.NewBVAnalyzer()}).Insights(context.Background())
+	lib, err := graph.NewModule(graph.Options{Source: graph.StaticSource(load(t, "empty")), Analyzer: graph.NewEngine()}).Insights(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,15 +296,14 @@ func TestParityEmptyTracker(t *testing.T) {
 		t.Fatalf("library %+v, core's empty report %+v", lib, want)
 	}
 	// core.ReadDomain makes the same call before it ever reaches a provider (readInsightsFor).
-	m := graph.NewModule(graph.Options{Source: graph.StaticSource(nil), Analyzer: graph.NewBVAnalyzer()})
+	m := graph.NewModule(graph.Options{Source: graph.StaticSource(nil), Analyzer: graph.NewEngine()})
 	rep := core.ReadInsights(context.Background(), m, "")
 	if rep.State != core.Connected || !rep.Empty {
 		t.Fatalf("%+v", rep)
 	}
 }
 
-// Each documented difference, pinned: if a bv upgrade changes one, this fails and the doc is
-// reviewed with it.
+// Each documented definition, pinned: changing one fails here and the doc is reviewed with it.
 func TestDocumentedDifferences(t *testing.T) {
 	t.Run("critical path is a height score per issue, not an ordered path", func(t *testing.T) {
 		r := analyze(t, load(t, "diamond"))
@@ -344,7 +339,7 @@ func TestDocumentedDifferences(t *testing.T) {
 	})
 	t.Run("the next pick is the triage score, not priority order", func(t *testing.T) {
 		// z-1 is the higher priority (P0) and blocks nothing; y-1 is P3 and holds up three issues.
-		// bd's ready ordering would put z-1 first; bv's score picks the issue that unblocks work.
+		// bd's ready ordering would put z-1 first; the score picks the issue that unblocks work.
 		issues := []graph.Issue{
 			{ID: "z-1", Title: "urgent but isolated", Status: graph.StatusOpen, Priority: 0, Type: "task"},
 			{ID: "y-1", Title: "unblocks three", Status: graph.StatusOpen, Priority: 3, Type: "task"},

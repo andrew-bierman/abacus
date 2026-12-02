@@ -79,7 +79,7 @@ func Standard() *Set {
 	for _, n := range []string{"bd", "lambe", "beads-lease", "board", "abtop"} {
 		ts = append(ts, Tool{Name: n, Version: "1.0.0", Body: Script(n)})
 	}
-	return New("# notices\n", map[string]string{"bd": "BD LICENSE\n", "bv": "BV LICENSE\n"}, ts...)
+	return New("# notices\n", map[string]string{"bd": "BD LICENSE\n", "gopsutil": "GOPSUTIL LICENSE\n"}, ts...)
 }
 
 var _ fs.FS = fstest.MapFS{}

@@ -258,13 +258,13 @@ func TestEmbedToolsPacksCompressedBlobsWithTheCompleteNotices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, o)
 	}
-	for _, f := range []string{"manifest.json", "bd.zst", "board.zst", "THIRD_PARTY_NOTICES.md", "licenses/bd/LICENSE", "licenses/bv/LICENSE", "licenses/board/BUN_LICENSE.md"} {
+	for _, f := range []string{"manifest.json", "bd.zst", "board.zst", "THIRD_PARTY_NOTICES.md", "licenses/bd/LICENSE", "licenses/gopsutil/LICENSE", "licenses/board/BUN_LICENSE.md"} {
 		if _, err := os.Stat(filepath.Join(blobs, f)); err != nil {
 			t.Errorf("missing %s", f)
 		}
 	}
 	n, _ := os.ReadFile(filepath.Join(blobs, "THIRD_PARTY_NOTICES.md"))
-	if !strings.Contains(string(n), "## Go modules linked into abacus") || !strings.Contains(string(n), "## bv ") {
+	if !strings.Contains(string(n), "## Go modules linked into abacus") || !strings.Contains(string(n), "## gopsutil ") {
 		t.Fatal("the embedded notices must be the complete ones")
 	}
 	// Packing again over an existing blob dir replaces it whole.

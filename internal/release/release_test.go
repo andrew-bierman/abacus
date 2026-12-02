@@ -136,7 +136,7 @@ if [ -n "$outfile" ]; then cp "$src" "$outfile"; else cp "$src" "$outdir/$name";
 	return r
 }
 
-// realLinkedLicenses is the real manifest's linked_licenses (the bv entry): the rig links the real
+// realLinkedLicenses is the real manifest's linked_licenses (gopsutil and sqlite): the rig links the real
 // module graph, so it needs the real pin to package against.
 func realLinkedLicenses(t *testing.T) any {
 	t.Helper()
@@ -242,7 +242,7 @@ func TestPackageUntouchedArchivePasses(t *testing.T) {
 		}
 	}
 	sort.Strings(members)
-	if got := strings.Join(members, " "); got != "LICENSE THIRD_PARTY_NOTICES.md abacus third_party/bd/LICENSE third_party/bv/LICENSE third_party/gopsutil/LICENSE third_party/sqlite/LICENSE" {
+	if got := strings.Join(members, " "); got != "LICENSE THIRD_PARTY_NOTICES.md abacus third_party/bd/LICENSE third_party/gopsutil/LICENSE third_party/sqlite/LICENSE" {
 		t.Fatalf("archive files: %s", got)
 	}
 	fi, _ := os.Stat(filepath.Join(base, "abacus"))
@@ -309,46 +309,17 @@ func realLinkedPin(t *testing.T) (module, version, licenseSHA string) {
 	}
 	must(t, json.Unmarshal(b, &m))
 	for _, l := range m.Linked {
-		if l.Name == "bv" {
+		if l.Name == "gopsutil" {
 			return l.Module, l.Version, l.SHA
 		}
 	}
-	t.Fatal("no bv entry in linked_licenses")
+	t.Fatal("no gopsutil entry in linked_licenses")
 	return
 }
 
-func TestLinkedNoticeScopesRiderToBeadsViewerModule(t *testing.T) {
-	if _, err := exec.LookPath("jq"); err != nil {
-		t.Skip("jq is not installed")
-	}
-	manifest := filepath.Join(t.TempDir(), "manifest.json")
-	must(t, os.WriteFile(manifest, []byte(`{
-		"linked_licenses": [
-			{"name":"viewer","module":"github.com/Dicklesworthstone/beads_viewer","version":"v1","license":"MIT"},
-			{"name":"bv","module":"example.com/other","version":"v2","license":"MIT"}
-		]
-	}`), 0o644))
-	for _, tc := range []struct {
-		name      string
-		wantRider bool
-	}{{"viewer", true}, {"bv", false}} {
-		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command("bash", "-c", `source "$1"; manifest="$2"; linked_notices_entry "$3"`,
-				"bash", filepath.Join(scriptsDir(t), "lib", "bundle.sh"), manifest, tc.name)
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("generate notice: %v\n%s", err, out)
-			}
-			if got := strings.Contains(string(out), "license adds a rider about use with OpenAI and Anthropic products"); got != tc.wantRider {
-				t.Errorf("rider present = %t, want %t in:\n%s", got, tc.wantRider, out)
-			}
-		})
-	}
-}
-
-// The notices must say what is true: bd, lambe and beads-lease are separate programs, bv is a
-// linked library (no bv program ships), and every linked Go module is listed with its license
-// text, ending the file.
+// The notices must say what is true: bd, lambe and beads-lease are separate programs, gopsutil and
+// sqlite are linked libraries (no program ships for them), and every linked Go module is listed with
+// its license text, ending the file.
 func TestPackageNoticesAreTruthfulAboutLinkedGoCode(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
@@ -360,36 +331,35 @@ func TestPackageNoticesAreTruthfulAboutLinkedGoCode(t *testing.T) {
 	_, version, _ := realLinkedPin(t)
 	for _, want := range []string{
 		"unmodified", "single file", "subprocess",
-		"## bv " + version + " (linked library)",
-		"statically links parts of bv's Go packages (bv " + version, "pkg/analysis",
-		"MIT with OpenAI/Anthropic rider",
-		"third_party/bv/LICENSE",
+		"## gopsutil " + version + " (linked library)",
+		"statically links parts of gopsutil's Go packages (gopsutil " + version,
+		"BSD-3-Clause",
+		"third_party/gopsutil/LICENSE",
 		"## Go modules linked into abacus",
-		"### gonum.org/v1/gonum v", "### github.com/goccy/go-json v", "### golang.org/x/sync v",
-		"### github.com/Dicklesworthstone/beads_viewer " + version,
-		"Gonum Authors", // a license text, verbatim
+		"### github.com/shirou/gopsutil/v4 " + version, "### modernc.org/sqlite v",
+		"Redistribution and use in source and binary forms", // a license text, verbatim
 	} {
 		if !strings.Contains(n, want) {
 			t.Errorf("notices lack %q", want)
 		}
 	}
-	// bv is a library, not a shipped program.
-	for _, not := range []string{"bundled/bv", "ABACUS_GRAPH_ENGINE", "does not link or import", "optional in-process"} {
+	// the linked libraries are not shipped programs, and no module the binary no longer links is named.
+	for _, not := range []string{"bundled/gopsutil", "ABACUS_GRAPH_ENGINE", "beads_viewer", "gonum.org"} {
 		if strings.Contains(n, not) {
 			t.Errorf("notices still say %q", not)
 		}
 	}
-	// The Go module list ends the file: bv's own section comes before it, and the last section is
-	// the Go toolchain's.
-	if strings.Index(n, "## bv ") > strings.Index(n, "## Go modules linked into abacus") {
-		t.Error("the bv entry must come before the Go module list")
+	// The Go module list ends the file: the linked-library sections come before it, and the last
+	// section is the Go toolchain's.
+	if strings.Index(n, "## gopsutil ") > strings.Index(n, "## Go modules linked into abacus") {
+		t.Error("the gopsutil entry must come before the Go module list")
 	}
 	if i := strings.LastIndex(n, "### "); !strings.HasPrefix(n[i:], "### Go standard library and runtime") {
 		t.Errorf("the notices must end with the Go module list, last section %q", n[i:i+60])
 	}
 	// One section per module, however many of its packages are linked.
-	if c := strings.Count(n, "### gonum.org/v1/gonum v"); c != 1 {
-		t.Errorf("gonum has %d sections, want 1", c)
+	if c := strings.Count(n, "### modernc.org/sqlite v"); c != 1 {
+		t.Errorf("sqlite has %d sections, want 1", c)
 	}
 	// Listed in go.mod but not linked on linux (x/text), and the main module, are not listed.
 	for _, not := range []string{"### golang.org/x/text v", "### github.com/andrew-bierman/abacus"} {
@@ -399,19 +369,19 @@ func TestPackageNoticesAreTruthfulAboutLinkedGoCode(t *testing.T) {
 	}
 }
 
-// bv is linked, so its license ships verbatim even though no bv sidecar does: the file in the
+// gopsutil is linked, so its license ships verbatim even though no sidecar does: the file in the
 // archive is the pinned module's LICENSE, and its sha256 is the pin in the manifest.
-func TestPackageShipsBvLicenseVerbatimMatchingThePin(t *testing.T) {
+func TestPackageShipsALinkedLicenseVerbatimMatchingThePin(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}
 	r := newRig(t, nil)
 	base := r.unpack()
-	got, err := os.ReadFile(filepath.Join(base, "third_party", "bv", "LICENSE"))
+	got, err := os.ReadFile(filepath.Join(base, "third_party", "gopsutil", "LICENSE"))
 	must(t, err)
 	module, version, pin := realLinkedPin(t)
 	if sum(got) != pin {
-		t.Fatalf("third_party/bv/LICENSE sha256 %s, the pin says %s", sum(got), pin)
+		t.Fatalf("third_party/gopsutil/LICENSE sha256 %s, the pin says %s", sum(got), pin)
 	}
 	out, err := exec.Command("go", "mod", "download", "-json", module+"@"+version).Output()
 	must(t, err)
@@ -420,20 +390,20 @@ func TestPackageShipsBvLicenseVerbatimMatchingThePin(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join(dl.Dir, "LICENSE"))
 	must(t, err)
 	if !bytes.Equal(got, want) {
-		t.Fatal("third_party/bv/LICENSE is not the module's LICENSE byte for byte")
+		t.Fatal("third_party/gopsutil/LICENSE is not the module's LICENSE byte for byte")
 	}
 	if _, err := os.Stat(filepath.Join(base, "bundled")); !os.IsNotExist(err) {
 		t.Fatalf("no sidecar folder may ship: %v", err)
 	}
 }
 
-func TestPackageFailsClosedWhenTheBvLicenseChangedFromItsPin(t *testing.T) {
+func TestPackageFailsClosedWhenALinkedLicenseChangedFromItsPin(t *testing.T) {
 	r := newRig(t, nil)
 	r.editTop(func(m map[string]any) {
 		m["linked_licenses"].([]any)[0].(map[string]any)["license_sha256"] = strings.Repeat("0", 64)
 	})
 	out, err := r.pkg("--platforms", "linux-amd64")
-	if err == nil || !strings.Contains(out, "bv: license changed from its pin") {
+	if err == nil || !strings.Contains(out, "gopsutil: license changed from its pin") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if len(r.outFiles()) != 0 {
@@ -441,7 +411,7 @@ func TestPackageFailsClosedWhenTheBvLicenseChangedFromItsPin(t *testing.T) {
 	}
 }
 
-func TestPackageFailsClosedWhenTheLinkedBvVersionIsNotThePinnedOne(t *testing.T) {
+func TestPackageFailsClosedWhenTheLinkedVersionIsNotThePinnedOne(t *testing.T) {
 	r := newRig(t, nil)
 	r.editTop(func(m map[string]any) { m["linked_licenses"].([]any)[0].(map[string]any)["version"] = "v0.0.1" })
 	out, err := r.pkg("--platforms", "linux-amd64")
@@ -453,7 +423,7 @@ func TestPackageFailsClosedWhenTheLinkedBvVersionIsNotThePinnedOne(t *testing.T)
 	}
 }
 
-func TestPackageFailsClosedWhenALinkedBvHasNoLicenseEntry(t *testing.T) {
+func TestPackageFailsClosedWhenALinkedModuleHasNoLicenseEntry(t *testing.T) {
 	r := newRig(t, nil)
 	r.editTop(func(m map[string]any) { delete(m, "linked_licenses") })
 	out, err := r.pkg("--platforms", "linux-amd64")
@@ -593,7 +563,7 @@ func TestUpdateRepinsALinkedLicenseFromTheModuleCache(t *testing.T) {
 	r.editTop(func(m map[string]any) {
 		m["linked_licenses"].([]any)[0].(map[string]any)["license_sha256"] = strings.Repeat("0", 64)
 	})
-	if out, err := r.run("update-bundled-tools.sh", "--license", "bv"); err != nil || !strings.Contains(out, "pinned license of bv") {
+	if out, err := r.run("update-bundled-tools.sh", "--license", "gopsutil"); err != nil || !strings.Contains(out, "pinned license of gopsutil") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	var m struct {

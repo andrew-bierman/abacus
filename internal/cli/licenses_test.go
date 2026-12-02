@@ -24,7 +24,7 @@ func licenses(t *testing.T, embedded bool, args ...string) (int, string, string)
 
 func TestLicensesPrintsTheNoticesAndEveryEmbeddedLicenseText(t *testing.T) {
 	code, out, _ := licenses(t, true)
-	for _, want := range []string{"# notices", "bd/LICENSE", "BD LICENSE", "bv/LICENSE", "BV LICENSE"} {
+	for _, want := range []string{"# notices", "bd/LICENSE", "BD LICENSE", "gopsutil/LICENSE", "GOPSUTIL LICENSE"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

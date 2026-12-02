@@ -73,7 +73,7 @@ func engineInsights(t testing.TB, snap core.TaskSnapshot) core.InsightsReport {
 		}
 		issues = append(issues, gi)
 	}
-	rep, err := graph.NewBVAnalyzer().Analyze(context.Background(), issues)
+	rep, err := graph.NewEngine().Analyze(context.Background(), issues)
 	if err != nil {
 		t.Fatal(err)
 	}

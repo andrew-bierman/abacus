@@ -6,6 +6,19 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Graph insights are computed by abacus itself. The same sections appear (next picks, blockers, longest chain,
+  bottlenecks, most depended on, cycles, tracks, ready and blocked counts) and `abacus tasks insights` and
+  `abacus tasks graph` keep their JSON shape. Differences: the next-pick score, order and reasons use a new
+  documented definition (the first pick is unchanged on the fixtures); nothing ready now means no picks instead
+  of a list of work that cannot start; bottleneck and influence entries with a score of zero are not listed;
+  bottlenecks are exact up to 1,000 issues; above 50,000 issues the centrality scores are skipped with a note.
+  Definitions and bounds are in `docs/tool-contract.md` ("Graph engine").
+- The binary no longer links a third-party graph library: `abacus licenses`, `THIRD_PARTY_NOTICES.md`, the
+  release archive's `third_party/` folder and the README credits no longer list one, and `go.mod` drops it and
+  its dependencies (gonum, goccy/go-json, golang.org/x/sync).
+
 ## [0.9.0] - 2026-12-02
 
 ### Added

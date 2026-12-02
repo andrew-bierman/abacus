@@ -233,8 +233,8 @@ func TestTheRealManifestPinsEveryToolForEveryPlatform(t *testing.T) {
 		t.Fatal("the manifest lists no tools")
 	}
 	for _, tool := range m.Tools {
-		if tool.Name == "bv" {
-			t.Error("bv is linked, not bundled: it belongs in linked_licenses, not tools")
+		if tool.Name == "gopsutil" || tool.Name == "sqlite" {
+			t.Errorf("%s is linked, not bundled: it belongs in linked_licenses, not tools", tool.Name)
 		}
 		if !hex64.MatchString(tool.Lic) {
 			t.Errorf("%s: license_sha256 is not pinned", tool.Name)
@@ -455,10 +455,10 @@ func TestScriptsRefuseUnsafeToolNames(t *testing.T) {
 
 // The linked-license pin names the version go.mod links, and pins its license text: a bump of the
 // module in go.mod without re-pinning the license must fail here, before packaging does.
-func TestTheRealManifestPinsTheLinkedBvLicenseAtTheGoModVersion(t *testing.T) {
+func TestTheRealManifestPinsTheLinkedLicenseAtTheGoModVersion(t *testing.T) {
 	module, version, pin := realLinkedPin(t)
 	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(pin) {
-		t.Errorf("bv license_sha256 is not pinned: %q", pin)
+		t.Errorf("license_sha256 is not pinned: %q", pin)
 	}
 	gomod, err := os.ReadFile("../../go.mod")
 	must(t, err)

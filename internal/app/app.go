@@ -191,11 +191,11 @@ func agentFeeds(e Env, allUsers bool) []core.Module {
 	return []core.Module{local, agents.NewMonitor(mo)}
 }
 
-// insights is the Tasks graph-insights provider: bv's analysis package run in this process over
+// insights is the Tasks graph-insights provider: the in-house graph engine run in this process over
 // the same tracker the bd adapter reads (its .beads/issues.jsonl, or bd's read-only export when
 // the tracker keeps none). It is the only engine; --demo never gets here.
 func insights(ref *core.TrackerRef, export func(context.Context) ([]byte, error)) core.Module {
-	return graph.NewModule(graph.Options{Source: graph.FileSource{Ref: ref, Fallback: export}, Analyzer: graph.NewBVAnalyzer()})
+	return graph.NewModule(graph.Options{Source: graph.FileSource{Ref: ref, Fallback: export}, Analyzer: graph.NewEngine()})
 }
 
 func boardOptions(e Env, cfg core.Config) board.Options {

@@ -441,7 +441,7 @@ func TestFallbackOverTheCapIsTheExistingTooLargeErrorAndEmptyOutputIsEmpty(t *te
 		t.Fatalf("%v", err)
 	}
 	empty := func(context.Context) ([]byte, error) { return nil, nil }
-	m := graph.NewModule(graph.Options{Source: src(empty), Analyzer: graph.NewBVAnalyzer()})
+	m := graph.NewModule(graph.Options{Source: src(empty), Analyzer: graph.NewEngine()})
 	r, err := m.Insights(context.Background())
 	if err != nil || !r.Empty {
 		t.Fatalf("empty stdout is the empty report: %+v %v", r, err)
@@ -475,7 +475,7 @@ func TestTheRealBdExportDecodes(t *testing.T) {
 	if fmt.Sprint(design.Labels) != "[backend]" || fmt.Sprint(docs.Labels) != "[docs]" || len(build.Labels) != 0 {
 		t.Fatalf("labels: %v %v %v", design.Labels, docs.Labels, build.Labels)
 	}
-	r, err := graph.NewBVAnalyzer().Analyze(context.Background(), issues)
+	r, err := graph.NewEngine().Analyze(context.Background(), issues)
 	if err != nil || r.TotalActionable != 1 || r.TotalBlocked != 2 || len(r.TopPicks) == 0 || r.TopPicks[0].ID != design.ID {
 		t.Fatalf("%+v %v", r, err)
 	}

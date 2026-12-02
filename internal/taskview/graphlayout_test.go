@@ -301,7 +301,7 @@ func TestGraphAgreesWithTheEngine(t *testing.T) {
 		}
 		issues = append(issues, gi)
 	}
-	rep, err := graph.NewBVAnalyzer().Analyze(context.Background(), issues)
+	rep, err := graph.NewEngine().Analyze(context.Background(), issues)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@
 // issue model abacus feeds to an analyzer, reads issues from the tracker's JSON export, and
 // returns the core.InsightsReport behind core.InsightsProvider. Core imports nothing from here.
 //
-// The only file that imports bv's analysis package is bvanalyzer.go.
+// The analysis itself is engine.go (definitions) over the algorithms in package engine.
 package graph
 
 import (
@@ -43,7 +43,7 @@ const (
 	// DepBlocks is the one hard dependency: the depended-on issue must close first.
 	DepBlocks DepType = "blocks"
 	// The rest are soft or structural links the tracker records; the analyzer decides how each
-	// counts (see bvanalyzer.go), and an unknown type never blocks.
+	// counts (see engine.go), and an unknown type never blocks.
 	DepConditionalBlocks DepType = "conditional-blocks"
 	DepWaitsFor          DepType = "waits-for"
 	DepParentChild       DepType = "parent-child"
@@ -85,7 +85,7 @@ type Issue struct {
 	// DependsOn, for sources that record the link on the blocker: "a blocks b" means b depends
 	// on a, and the analyzer sees one and the same edge either way.
 	Blocks []string
-	// Labels are the issue's labels; bv's triage reads them.
+	// Labels are the issue's labels.
 	Labels []string
 }
 

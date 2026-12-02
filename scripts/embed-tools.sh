@@ -197,7 +197,7 @@ build_raw() {
 # pack_blobs: compress the verified executables into $blobs with the complete notices. Built in a
 # temp directory beside it and swapped in only when complete; refuses to run without a manifest
 # entry for every Go module whose license must ship verbatim (the same rule as the release).
-must_ship=(github.com/Dicklesworthstone/beads_viewer)
+must_ship=(github.com/shirou/gopsutil/v4 modernc.org/sqlite)
 pack_blobs() {
   local os="${platform%-*}" arch="${platform#*-}" mods work lname m notices args=() t
   need go

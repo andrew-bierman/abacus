@@ -399,10 +399,6 @@ linked_notices_entry() {
   echo "- Linked: the \`abacus\` binary statically links parts of $1's Go packages ($1 $v,"
   echo "  $(linked_field "$1" .linked_what)). No $1 program is shipped or run."
   echo "- License text: \`third_party/$1/LICENSE\`, copied verbatim from the Go module at that version."
-  if [[ "$module" == "github.com/Dicklesworthstone/beads_viewer" ]]; then
-    echo "  The $1 license adds a rider about use with OpenAI and Anthropic products; read it before"
-    echo "  redistributing."
-  fi
   echo
 }
 
