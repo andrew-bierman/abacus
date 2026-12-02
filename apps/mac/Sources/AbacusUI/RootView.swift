@@ -109,6 +109,7 @@ struct DoctorFooter: View {
                 Spacer()
                 if let level {
                     if level == .ok { Text("ok").foregroundStyle(.secondary) }
+                    else if level == .preparing { Text("preparing").foregroundStyle(.secondary) }
                     else { Text("\(HealthLevel.count(level, attention: overview?.attention?.count ?? 0)) need attention").foregroundStyle(.secondary) }
                 }
             }
@@ -124,7 +125,7 @@ struct DoctorFooter: View {
     }
 
     func tint(_ l: HealthLevel) -> Color {
-        switch l { case .ok: .green; case .attention: .orange; case .blocked: .red }
+        switch l { case .ok: .green; case .attention: .orange; case .blocked: .red; case .preparing: .secondary }
     }
 }
 

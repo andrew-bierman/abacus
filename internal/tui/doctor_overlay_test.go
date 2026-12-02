@@ -85,16 +85,16 @@ func TestDCapturedByAFilterIsATypedLetter(t *testing.T) {
 
 // A problem is visible on every tab at every size, in the header: the dot and the count at least.
 func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
-	for _, lvl := range []core.HealthLevel{core.HealthOK, core.HealthAttention, core.HealthBlocked} {
+	for _, lvl := range []core.HealthLevel{core.HealthOK, core.HealthPreparing, core.HealthAttention, core.HealthBlocked} {
 		for _, w := range []int{40, 41, 59, 60, 61, 80, 99, 100, 120, 140, 200} {
 			for _, k := range []string{"1", "2", "3", "4", "5"} {
 				m := press(sized(pm(t, 100, 32), w, 24), k)
 				m, _ = m.Update(healthMsg{level: lvl, n: 3, seq: m.(*Model).healthSeq})
 				h := head(m)
-				if !strings.ContainsAny(h, "●!✕") {
+				if !strings.ContainsAny(h, "●!✕…") {
 					t.Errorf("%s %dx24 tab %s: no indicator in %q", lvl, w, k, h)
 				}
-				if lvl != core.HealthOK && !strings.Contains(h, "3") {
+				if lvl != core.HealthOK && lvl != core.HealthPreparing && !strings.Contains(h, "3") {
 					t.Errorf("%s %dx24 tab %s: the count is missing in %q", lvl, w, k, h)
 				}
 			}
@@ -107,6 +107,11 @@ func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 	}
 	if h := head(sized(m, 60, 24)); !strings.Contains(h, "! 3 need attention") {
 		t.Errorf("at 60x24 the words still fit: %q", h)
+	}
+	// first run: neutral wording, no count, and never "blocked"
+	m, _ = m.Update(healthMsg{level: core.HealthPreparing, seq: m.(*Model).healthSeq})
+	if h := head(sized(m, 100, 32)); !strings.Contains(h, "… preparing") || strings.Contains(h, "blocked") || strings.Contains(h, "need attention") {
+		t.Errorf("preparing is neutral: %q", h)
 	}
 	// without color the level is still told by glyph and words, not only by the dot's color
 	m, _ = m.Update(healthMsg{level: core.HealthBlocked, n: 2, seq: m.(*Model).healthSeq})

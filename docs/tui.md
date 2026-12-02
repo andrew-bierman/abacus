@@ -509,7 +509,7 @@ detected provider.
 
 Doctor is a feature, not a tab. The right end of the tab bar carries a health indicator on every
 tab: a green dot and "ok", an amber "! N need attention · D" (Ready, with optional things left to set
-up) or a red "✕ N blocked · D" (something required is missing or broken). The glyph and the words
+up) a red "✕ N blocked · D" (something required is missing or broken), or a neutral "… preparing · D" on the first run while a built-in tool is still starting (nothing to fix, no count). The glyph and the words
 differ by level, so the level survives NO_COLOR; the color is additive. The words shrink with the
 width (drop the "· D", then keep only the glyph and the count; at 60 columns the brand gives way
 before the words do) but the glyph and the count are on the bar at every size from 40 columns. It is

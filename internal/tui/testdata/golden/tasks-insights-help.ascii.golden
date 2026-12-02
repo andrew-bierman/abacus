@@ -25,20 +25,20 @@ Keys
   Blockers to clear: open work other
   tasks are waiting on, the most-
   blocking first.
-  Bottlenecks (betweenness): tasks
-  that sit on the most dependency
-  paths between other tasks. A high
-  value means a delay here ripples
-  through many chains.
-  Critical path (impact depth): tasks
-  ranked by how long a chain of work
-  hangs off them. The top ones set the
+  Bottlenecks: tasks that sit on the
+  most dependency paths between other
+  tasks (betweenness). A high value
+  means a delay here ripples through
+  many chains.
+  Longest chain: tasks ranked by how
+  long a chain of work hangs off them
+  (impact depth). The top ones set the
   minimum time left.
-  Influence (centrality): a PageRank-
-  style score, higher when important
-  tasks depend on a task. It finds
-  well-connected keystones the other
-  two can miss.
+  Most depended on: a PageRank-style
+  score (eigenvector centrality),
+  higher when important tasks depend
+  on a task. It finds well-connected
+  keystones the other two can miss.
   Cycles: tasks that wait on each
   ↕ +45 more
 ?/esc close · ↑/↓ scroll
@@ -52,7 +52,7 @@ Keys
   selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking
   first.
-  Bottlenecks (betweenness): tasks that sit on the most dependency paths
+  Bottlenecks: tasks that sit on the most dependency paths between other tasks
   ↕ +46 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
@@ -66,15 +66,15 @@ Keys
   selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking
   first.
-  Bottlenecks (betweenness): tasks that sit on the most dependency paths
-  between other tasks. A high value means a delay here ripples through many
-  chains.
-  Critical path (impact depth): tasks ranked by how long a chain of work hangs
-  off them. The top ones set the minimum time left.
-  Influence (centrality): a PageRank-style score, higher when important tasks
-  depend on a task. It finds well-connected keystones the other two can miss.
+  Bottlenecks: tasks that sit on the most dependency paths between other tasks
+  (betweenness). A high value means a delay here ripples through many chains.
+  Longest chain: tasks ranked by how long a chain of work hangs off them
+  (impact depth). The top ones set the minimum time left.
+  Most depended on: a PageRank-style score (eigenvector centrality), higher
+  when important tasks depend on a task. It finds well-connected keystones the
+  other two can miss.
   Cycles: tasks that wait on each other in a loop. None of them can become
-  ready until one link is removed; the critical path is skipped while a cycle
+  ready until one link is removed; the longest chain is skipped while a cycle
   exists.
   Parallel tracks: groups of ready work that do not depend on each other, so
   they can proceed side by side.
@@ -94,9 +94,9 @@ Keys
   Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts the tasks waiting on
   it; the reasons show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking first.
-  Bottlenecks (betweenness): tasks that sit on the most dependency paths between other tasks. A high value means a
+  Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
   delay here ripples through many chains.
-  Critical path (impact depth): tasks ranked by how long a chain of work hangs off them. The top ones set the minimum
+  Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum
   ↕ +40 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
@@ -108,14 +108,14 @@ Keys
   Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts the tasks waiting on
   it; the reasons show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking first.
-  Bottlenecks (betweenness): tasks that sit on the most dependency paths between other tasks. A high value means a
+  Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
   delay here ripples through many chains.
-  Critical path (impact depth): tasks ranked by how long a chain of work hangs off them. The top ones set the minimum
+  Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum
   time left.
-  Influence (centrality): a PageRank-style score, higher when important tasks depend on a task. It finds well-
-  connected keystones the other two can miss.
+  Most depended on: a PageRank-style score (eigenvector centrality), higher when important tasks depend on a task. It
+  finds well-connected keystones the other two can miss.
   Cycles: tasks that wait on each other in a loop. None of them can become ready until one link is removed; the
-  critical path is skipped while a cycle exists.
+  longest chain is skipped while a cycle exists.
   Parallel tracks: groups of ready work that do not depend on each other, so they can proceed side by side.
   s changes the row order (rank, id, title), S reverses it, enter opens the task in the List, g shows its graph.
 
@@ -141,19 +141,19 @@ Keys
   waiting on it; the reasons show under the selected row.
   Blockers to clear: open work other tasks are waiting on,
   the most-blocking first.
-  Bottlenecks (betweenness): tasks that sit on the most
-  dependency paths between other tasks. A high value means
-  a delay here ripples through many chains.
-  Critical path (impact depth): tasks ranked by how long a
-  chain of work hangs off them. The top ones set the
+  Bottlenecks: tasks that sit on the most dependency paths
+  between other tasks (betweenness). A high value means a
+  delay here ripples through many chains.
+  Longest chain: tasks ranked by how long a chain of work
+  hangs off them (impact depth). The top ones set the
   minimum time left.
-  Influence (centrality): a PageRank-style score, higher
-  when important tasks depend on a task. It finds well-
-  connected keystones the other two can miss.
+  Most depended on: a PageRank-style score (eigenvector
+  centrality), higher when important tasks depend on a
+  task. It finds well-connected keystones the other two
+  can miss.
   Cycles: tasks that wait on each other in a loop. None of
   them can become ready until one link is removed; the
-  critical path is skipped while a cycle exists.
-  ↕ +37 more
+  ↕ +38 more
 ?/esc close · ↑/↓ scroll
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
@@ -164,14 +164,14 @@ Keys
   Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts
   the tasks waiting on it; the reasons show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking first.
-  Bottlenecks (betweenness): tasks that sit on the most dependency paths between other tasks. A
+  Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A
   high value means a delay here ripples through many chains.
-  Critical path (impact depth): tasks ranked by how long a chain of work hangs off them. The top
+  Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top
   ones set the minimum time left.
-  Influence (centrality): a PageRank-style score, higher when important tasks depend on a task. It
-  finds well-connected keystones the other two can miss.
+  Most depended on: a PageRank-style score (eigenvector centrality), higher when important tasks
+  depend on a task. It finds well-connected keystones the other two can miss.
   Cycles: tasks that wait on each other in a loop. None of them can become ready until one link is
-  removed; the critical path is skipped while a cycle exists.
+  removed; the longest chain is skipped while a cycle exists.
   Parallel tracks: groups of ready work that do not depend on each other, so they can proceed side
   by side.
   s changes the row order (rank, id, title), S reverses it, enter opens the task in the List, g
