@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -42,11 +43,13 @@ const (
 	contextMinName = 4
 )
 
-// withContext right-aligns the context on the tab-bar line when there is room for it.
-func (m *Model) withContext(line string, w int) string {
+// withContext right-aligns the context on the tab-bar line when there is room for it, leaving
+// reserve cells at the right edge for the health indicator.
+func (m *Model) withContext(line string, w, reserve int) string {
 	if w < bpWide {
 		return line
 	}
+	w -= reserve
 	room := w - lipgloss.Width(line) - 2
 	if room < contextMinRoom {
 		return line
@@ -67,4 +70,31 @@ func (m *Model) withContext(line string, w int) string {
 	}
 	text := trunc(strings.Join(parts, " · "), room)
 	return line + strings.Repeat(" ", w-lipgloss.Width(line)-lipgloss.Width(text)) + m.th.Text(KindMuted, text)
+}
+
+// healthForms are the header indicator's wordings, longest first; the first that fits is drawn. The
+// glyph differs by level (● ok, … preparing, ! needs attention, ✕ blocked) and so do the words, so the level
+// survives NO_COLOR; the color is additive. Nothing is drawn until the first read arrives, or in a
+// demo session.
+func (m *Model) healthForms() []string {
+	th, n := m.th, strconv.Itoa(m.health.n)
+	key := th.Text(KindMuted, " · D")
+	switch m.health.level {
+	case core.HealthOK:
+		g := th.Text(KindOK, "●")
+		return []string{g + th.Text(KindMuted, " ok · D"), g + th.Text(KindMuted, " ok"), g}
+	case core.HealthPreparing:
+		g := th.Text(KindMuted, "…")
+		words := g + " " + th.Text(KindMuted, "preparing")
+		return []string{words + key, words, g}
+	case core.HealthAttention:
+		g := th.Text(KindWarn, "!")
+		words := g + " " + th.Text(KindWarn, n+" need attention")
+		return []string{words + key, words, g + " " + th.Text(KindWarn, n)}
+	case core.HealthBlocked:
+		g := th.Text(KindFail, "✕")
+		words := g + " " + th.Text(KindFail, n+" blocked")
+		return []string{words + key, words, g + " " + th.Text(KindFail, n)}
+	}
+	return nil
 }

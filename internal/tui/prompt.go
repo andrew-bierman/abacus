@@ -250,6 +250,8 @@ func (m *Model) runAction(a core.Action) tea.Cmd {
 		m.showHelp, m.helpOff = true, 0
 	case core.ActQuit:
 		return tea.Quit
+	case core.ActDoctor:
+		return m.openDoctor()
 	case core.ActSearch:
 		cmd := m.openSearch()
 		if a.Arg != "" {

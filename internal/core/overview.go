@@ -71,6 +71,37 @@ type Overview struct {
 	Bundled BundledSummary `json:"bundled"`
 }
 
+// HealthLevel is how a front-end colors the health indicator: ok (green), attention (amber: Ready,
+// with optional things left to set up), blocked (red: something required is missing or broken) or
+// preparing (neutral: first start still in progress).
+type HealthLevel string
+
+const (
+	HealthOK        HealthLevel = "ok"
+	HealthAttention HealthLevel = "attention"
+	HealthBlocked   HealthLevel = "blocked"
+	// HealthPreparing is first run: a built-in tool is still starting. It is neither a problem nor a
+	// success, so a front-end shows it neutral and without a count.
+	HealthPreparing HealthLevel = "preparing"
+)
+
+// Health is the one-glance summary of the overview: its level and how many things need attention.
+func (o Overview) Health() (HealthLevel, int) {
+	n := len(o.Attention)
+	for _, t := range o.Tools {
+		if t.State == Preparing && !o.Ready { // core's headline waits for it too; nothing here needs fixing
+			return HealthPreparing, 0
+		}
+	}
+	switch {
+	case !o.Ready:
+		return HealthBlocked, max(n, 1)
+	case n > 0:
+		return HealthAttention, n
+	}
+	return HealthOK, 0
+}
+
 // BuildOverview reads each domain (without graph insights, which Doctor does not need) and
 // summarizes it. Ready means Tasks works, no tool is broken, and abacus's own bd, lambe and
 // beads-lease are usable; the other domains are optional and only add

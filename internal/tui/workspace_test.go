@@ -231,12 +231,16 @@ func TestDemoSessionJumpKeysOnlyShowTheCommand(t *testing.T) {
 func TestWorkspaceKeyIsUnboundElsewhere(t *testing.T) {
 	rec := &wsRecorder{}
 	m := demoWorkspaceModel(t, asciiTheme(), rec, 100, 32)
-	for _, tab := range []string{"1", "4", "6"} { // Board, Queues (o, not w), Doctor
+	for _, tab := range []string{"1", "4", "5"} { // Board, Queues (o, not w), Agents
 		m = press(m, tab)
 		before := m.View()
 		if after := press(m, "w").View(); after != before {
 			t.Errorf("tab %s: w changed the screen", tab)
 		}
+	}
+	// the Doctor panel (D) is not a tab either, and w does nothing in it
+	if d := press(m, "D"); press(d, "w").View() != d.View() {
+		t.Error("w changed the Doctor panel")
 	}
 	m = press(m, "?")
 	before := m.View()

@@ -1,5 +1,5 @@
 === 40x12 ===
- [Board]  1/6
+ [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Board ────────────────────────────╮
 │ no channels yet                      │
 │                                      │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Board]  1/6
+ [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────╮
 │ 0 channels, 0 recent threads, 0 open │
@@ -43,7 +43,7 @@
 
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────╮
 │ no channels yet                                                              │
 │                                                                              │
@@ -56,7 +56,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────╮
 │ 0 channels, 0 recent threads, 0 open tasks                                   │
@@ -87,7 +87,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Board ────────────────────────────────────────────────────────────╮ ╭─ Message ───────────────────────────────────╮
 │ no channels yet                                                      │ │                                             │
 │                                                                      │ │                                             │
@@ -100,7 +100,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────────────────╮ ╭─ Message ───────────────────────────────────╮
 │ 0 channels, 0 recent threads, 0 open tasks                           │ │                                             │
@@ -131,7 +131,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 60x24 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────╮
 │ 0 channels, 0 recent threads, 0 open tasks               │
@@ -156,7 +156,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────╮ ╭─ Message ───────────────────────────╮
 │ 0 channels, 0 recent threads, 0 open tasks               │ │                                     │

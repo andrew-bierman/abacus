@@ -270,6 +270,12 @@ func TestPlacementRequestsAreValidatedBeforeTheProviderIsAsked(t *testing.T) {
 	if core.ValidTab("Tasks") != true || core.ValidTab("doctor") != true || core.ValidTab("nope") || core.ValidTab("") {
 		t.Fatal("ValidTab")
 	}
+	// Doctor is a panel of the TUI (opened by D), not a tab: the cockpit layout never opens one for it
+	for _, lt := range core.LayoutTabs() {
+		if strings.EqualFold(lt.Name, "doctor") || strings.EqualFold(lt.Arg, "doctor") {
+			t.Errorf("the layout has a Doctor tab: %+v", lt)
+		}
+	}
 }
 
 // ---- reading a terminal ----

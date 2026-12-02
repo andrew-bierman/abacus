@@ -118,7 +118,14 @@ enum ViewSource {
 
     struct Catalog: Codable {
         struct Entry: Codable { var extractionState: String?; var localizations: [String: Loc]? }
-        struct Loc: Codable { var stringUnit: Unit }
+        /// A plain string, or (`variations.plural`) one string per plural category.
+        struct Loc: Codable {
+            var stringUnit: Unit?
+            var variations: Variations?
+            init(stringUnit: Unit) { self.stringUnit = stringUnit }
+        }
+        struct Variations: Codable { var plural: [String: Variant] }
+        struct Variant: Codable { var stringUnit: Unit }
         struct Unit: Codable { var state: String; var value: String }
         var sourceLanguage = "en"
         var strings: [String: Entry]
@@ -150,8 +157,12 @@ enum ViewSource {
 
     @Test func everyCatalogEntryHasItsEnglishText() throws {
         for (k, e) in try ViewSource.loadCatalog().strings {
-            let en = e.localizations?["en"]?.stringUnit
-            #expect(en?.value == k && en?.state == "translated", "\(k)")
+            let loc = e.localizations?["en"]
+            if let plural = loc?.variations?.plural { // a counted string: one and other, each holding the count
+                #expect(plural["one"] != nil && plural["other"] != nil && plural.values.allSatisfy { $0.stringUnit.value.contains("%lld") && $0.stringUnit.state == "translated" }, "\(k)")
+            } else {
+                #expect(loc?.stringUnit?.value == k && loc?.stringUnit?.state == "translated", "\(k)")
+            }
         }
     }
 

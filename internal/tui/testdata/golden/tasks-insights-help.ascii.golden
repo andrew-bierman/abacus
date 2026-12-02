@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/6
+ [Tasks]  2/5            ✕ 3 blocked · D
 Keys
 
   What the Insights numbers mean
@@ -9,10 +9,10 @@ Keys
   waiting on it; the reasons show
   under the selected row.
   Blockers to clear: open work other
-  ↕ +60 more
+  ↕ +62 more
 ?/esc close · ↑/↓ scroll
 === 40x30 ===
- [Tasks]  2/6
+ [Tasks]  2/5            ✕ 3 blocked · D
 ────────────────────────────────────────
 Keys
 
@@ -40,10 +40,10 @@ Keys
   on a task. It finds well-connected
   keystones the other two can miss.
   Cycles: tasks that wait on each
-  ↕ +43 more
+  ↕ +45 more
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 Keys
 
   What the Insights numbers mean
@@ -53,10 +53,10 @@ Keys
   Blockers to clear: open work other tasks are waiting on, the most-blocking
   first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks
-  ↕ +44 more
+  ↕ +46 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
+abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 Keys
 
@@ -83,11 +83,11 @@ Keys
 
   tab/→         next tab
   shift+tab/←   prev tab
-  1-6           jump to tab
-  ↕ +27 more
+  1-5           jump to tab
+  ↕ +29 more
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                                       fleet · 14 tasks · 3 ready
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 Keys
 
   What the Insights numbers mean
@@ -97,10 +97,10 @@ Keys
   Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
   delay here ripples through many chains.
   Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum
-  ↕ +38 more
+  ↕ +40 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                                       fleet · 14 tasks · 3 ready
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Keys
 
@@ -121,17 +121,17 @@ Keys
 
   tab/→         next tab
   shift+tab/←   prev tab
-  1-6           jump to tab
+  1-5           jump to tab
   ctrl+k        search everything
   :             command
+  D             doctor
   ?             help
   q             quit
 
-  v             view
-  ↕ +21 more
+  ↕ +23 more
 ?/esc close · ↑/↓ scroll
 === 60x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor
+ Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────
 Keys
 
@@ -153,10 +153,10 @@ Keys
   can miss.
   Cycles: tasks that wait on each other in a loop. None of
   them can become ready until one link is removed; the
-  ↕ +36 more
+  ↕ +38 more
 ?/esc close · ↑/↓ scroll
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents  Doctor                   fleet · 14 tasks · 3 ready
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 Keys
 
@@ -179,12 +179,12 @@ Keys
 
   tab/→         next tab
   shift+tab/←   prev tab
-  1-6           jump to tab
+  1-5           jump to tab
   ctrl+k        search everything
   :             command
+  D             doctor
   ?             help
   q             quit
 
-  v             view
-  ↕ +21 more
+  ↕ +23 more
 ?/esc close · ↑/↓ scroll

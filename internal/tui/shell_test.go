@@ -131,7 +131,7 @@ func TestDoctorTabLoadsOnFirstSelectionFromTheTypedReport(t *testing.T) {
 	a.Checks = []core.Check{{Name: "bin", Status: core.StatusOK, Detail: "found"}, {Name: "hub", Status: core.StatusFail, Detail: "down", Fix: "restart it"}}
 	var m tea.Model = New(entriesFor(a, fake("b", core.Broken)), WithTheme(asciiTheme()))
 	m = sized(m, 100, 60)
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("6")}) // Doctor
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("D")}) // Doctor
 	m = run(t, m, cmd)
 	v := m.View()
 	for _, want := range []string{"Fake a", "(ok)", "bin", "(fail)", "hub", "restart it", "(broken)", "Fake b"} {
@@ -236,7 +236,7 @@ func TestHelpOverlayIsAFocusedPanelWhenItFits(t *testing.T) {
 
 func TestHelpOverlayDropsItsFrameRatherThanLoseRowsWhenShort(t *testing.T) {
 	var m tea.Model = New(entriesFor(fake("a", core.Ready)), WithTheme(asciiTheme()))
-	m = sized(m, 100, 12) // body of 10 rows: the help text needs 9, a frame would need 11
+	m = sized(m, 100, 14) // body of 12 rows: the help text needs 11, a frame would need 13
 	m = press(m, "?")
 	if strings.Contains(m.View(), "╭") || !strings.Contains(m.View(), "quit") {
 		t.Fatalf("a short help overlay must stay a plain list:\n%s", m.View())

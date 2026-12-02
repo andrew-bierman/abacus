@@ -210,6 +210,29 @@
         }
       }
     },
+    "%lld need attention" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld needs attention"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld need attention"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A filter sent to the tracker, for example status:open label:ui" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -822,6 +845,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Doctor"
+          }
+        }
+      }
+    },
+    "Doctor: check connections and find setup steps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doctor: check connections and find setup steps"
           }
         }
       }
@@ -2648,6 +2682,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "n/a"
+          }
+        }
+      }
+    },
+    "preparing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "preparing"
+          }
+        }
+      }
+    },
+    "ok" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ok"
           }
         }
       }

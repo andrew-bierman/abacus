@@ -33,7 +33,8 @@ func LayoutTabs() []LayoutTab {
 	return []LayoutTab{{"Board", "board"}, {"Tasks", "tasks"}, {"Leases", "leases"}, {"Queues", "queues"}}
 }
 
-// ValidTab reports whether name is a tab `tui --tab` accepts: a fleet domain or doctor.
+// ValidTab reports whether name is a value `tui --tab` accepts: a fleet domain, or doctor, which opens
+// the Doctor panel (Doctor is not a tab, and so is not a LayoutTab).
 func ValidTab(name string) bool {
 	n := strings.ToLower(name)
 	if n == "doctor" {

@@ -32,6 +32,16 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         for l in [m.tasks.error, m.kanban.error, m.graph.error, m.history.error, m.insights.error, m.agents.error, m.doctor.error, m.setup.error] { #expect(l == nil) }
     }
 
+    @Test func theHealthDotReadsDoctorAgainAtMostEveryThirtySeconds() async throws {
+        let (m, r) = try serveModel()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        await m.refreshHealth(now: t0)
+        await m.refreshHealth(now: t0.addingTimeInterval(10))
+        #expect(count(r, "doctor") == 1)
+        await m.refreshHealth(now: t0.addingTimeInterval(31))
+        #expect(count(r, "doctor") == 2)
+    }
+
     @Test func theToolbarFieldBecomesQueryPlusDomains() async throws {
         let (m, r) = try serveModel()
         m.globalQuery = "  in:tasks in:board lease  "
@@ -151,7 +161,8 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         m.selection = .leases
         note(r)
         try await Task.sleep(for: .milliseconds(250))
-        #expect(r.calls.isEmpty)
+        #expect(r.calls.allSatisfy { $0.method == "doctor" }, "nothing is refetched but the sidebar's health read") // at most one, rate-limited
+        #expect(count(r, "doctor") <= 1)
         await m.stop()
     }
 
@@ -522,8 +533,9 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
     }
 
     @Test func sectionsAreGroupedOnceAndEveryOneHasAShortcutOrTheSearchField() {
-        #expect(Set(AppSection.work + AppSection.fleet + AppSection.system) == Set(AppSection.allCases))
-        #expect((AppSection.work + AppSection.fleet + AppSection.system).count == AppSection.allCases.count)
+        #expect(Set(AppSection.work + AppSection.fleet + AppSection.system + AppSection.status) == Set(AppSection.allCases))
+        #expect((AppSection.work + AppSection.fleet + AppSection.system + AppSection.status).count == AppSection.allCases.count)
+        #expect(AppSection.system == [.settings] && AppSection.status == [.doctor]) // Doctor is a footer item, not a sidebar row
         #expect(Set(Shortcuts.sections.map(\.0)) == Set(AppSection.allCases).subtracting([.search])) // search has its own
     }
 

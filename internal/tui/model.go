@@ -1,5 +1,6 @@
-// Package tui is the interactive shell: a tab per detected module, hosting its section, plus
-// a doctor tab. It renders core's typed reports and holds no business logic.
+// Package tui is the interactive shell: a tab per fleet domain, hosting its section, plus a header
+// health indicator that opens the Doctor panel. It renders core's typed reports and holds no
+// business logic.
 package tui
 
 import (
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
@@ -21,7 +23,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
-// tab is one header entry: a fleet domain (or Doctor). Every domain always has a section: one
+// tab is one header entry: a fleet domain. Every domain always has a section: one
 // with no provider shows "not connected" and how to connect instead of disappearing.
 type tab struct {
 	name string
@@ -31,6 +33,7 @@ type tab struct {
 // Model is the shell.
 type Model struct {
 	tabs     []tab
+	entries  []core.Entry // what the header health read looks at
 	sel      int
 	w, h     int
 	th       Theme
@@ -48,6 +51,14 @@ type Model struct {
 	boardTarget string   // where the Board writes to, for the header context (never a credential)
 	hosts       []wsHost // the sections that host the workspace layer, found by their tag
 	watch       *wsWatch // the workspace change feed; nil without one
+
+	doctor      *doctorSection // the Doctor panel; opened by D, :doctor, search or `tui --tab doctor`
+	doctorOpen  bool
+	health      healthMsg // the header indicator; level "" until the first read arrives (never in a demo)
+	healthSeq   int       // the newest read or Doctor report: an older read that lands later is dropped
+	healthBusy  bool      // a header read is in flight: the tick never starts a second
+	healthAgain bool      // something asked for a read while one was in flight: one more follows it
+	readHealth  func(context.Context, []core.Entry) (core.HealthLevel, int)
 }
 
 // config is what Options set before the sections are built.
@@ -83,7 +94,7 @@ func WithAudit(a core.Audit) Option { return func(c *config) { c.audit = a } }
 // demo session keeps them for the session only).
 func WithTreeState(t *core.TreeState) Option { return func(c *config) { c.treeState = t } }
 
-// WithTab shows the named tab (board, tasks, leases, queues or doctor) first. An unknown name is ignored.
+// WithTab shows the named tab (board, tasks, leases, queues or agents) first; "doctor" opens the Doctor panel over the first tab. An unknown name is ignored.
 func WithTab(name string) Option { return func(c *config) { c.tab = strings.ToLower(name) } }
 
 // WithAgentCommand replaces how the configured agent command is read (tests inject one; the default
@@ -170,7 +181,13 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		}
 		m.tabs = append(m.tabs, tab{name: d.Title(), sec: sec})
 	}
-	m.tabs = append(m.tabs, tab{name: "Doctor", sec: newDoctorSection(present)})
+	m.doctor = newDoctorSection(present)
+	m.doctor.th = m.th
+	m.entries = entries
+	m.readHealth = func(ctx context.Context, en []core.Entry) (core.HealthLevel, int) {
+		return core.BuildOverview(ctx, en).Health()
+	}
+	m.doctorOpen = cfg.tab == "doctor"
 	for _, t := range m.tabs {
 		t.sec.SetTheme(m.th)
 	}
@@ -294,7 +311,56 @@ func (m *Model) Init() tea.Cmd {
 		cmds = append(cmds, a.activate())
 	}
 	cmds = append(cmds, m.watch.start())
-	return tea.Batch(cmds...)
+	if m.doctorOpen {
+		cmds = append(cmds, m.doctor.open())
+	}
+	return tea.Batch(append(cmds, m.healthCmd(), m.healthTick())...)
+}
+
+// healthEvery is how often the header indicator is read again while the shell is idle: an external
+// fix (a tracker created in another terminal) shows up within this long.
+var healthEvery = 30 * time.Second
+
+// healthTickMsg is the timer that re-reads the header health.
+type healthTickMsg struct{}
+
+func (m *Model) healthTick() tea.Cmd {
+	if m.doctor.demo {
+		return nil
+	}
+	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{} })
+}
+
+// healthCmd reads the header indicator's summary in the background, one read at a time. A demo session
+// has no diagnostics to show: Doctor explains sample data instead.
+func (m *Model) healthCmd() tea.Cmd {
+	if m.doctor.demo {
+		return nil
+	}
+	if m.healthBusy {
+		m.healthAgain = true
+		return nil
+	}
+	m.healthBusy = true
+	m.healthSeq++
+	seq, entries, read := m.healthSeq, m.entries, m.readHealth
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
+		defer cancel()
+		lvl, n := read(ctx, entries)
+		return healthMsg{level: lvl, n: n, seq: seq}
+	}
+}
+
+// healthQuiet is whether the tick may read now: not while a confirm screen, a form or a plan is up.
+func (m *Model) healthQuiet() bool {
+	return !m.active().Capturing() && !m.layerModal()
+}
+
+// openDoctor shows the Doctor panel over the active tab and reads it again.
+func (m *Model) openDoctor() tea.Cmd {
+	m.doctorOpen = true
+	return m.doctor.open()
 }
 
 // bodySize is the room left for a section between header and footer.
@@ -341,9 +407,32 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		bw, bh := m.bodySize()
+		m.doctor.resize(tea.WindowSizeMsg{Width: bw, Height: bh})
 		return m, m.broadcast(tea.WindowSizeMsg{Width: bw, Height: bh})
 	case tea.KeyMsg:
 		return m.key(msg)
+	case doctorMsg:
+		m.doctor.Update(msg)
+		if ov := msg.report.Overview; ov != nil && msg.seq == m.doctor.seq { // the fuller read keeps the indicator honest
+			m.health.level, m.health.n = ov.Health()
+			m.healthSeq++ // and outranks any header read still in flight
+		}
+		return m, nil
+	case healthMsg:
+		m.healthBusy = false
+		if msg.seq == m.healthSeq { // a read that a newer one overtook is dropped
+			m.health = msg
+		}
+		if m.healthAgain {
+			m.healthAgain = false
+			return m, m.healthCmd()
+		}
+		return m, nil
+	case healthTickMsg:
+		if m.healthQuiet() {
+			return m, tea.Batch(m.healthCmd(), m.healthTick())
+		}
+		return m, m.healthTick()
 	case fullViewDoneMsg:
 		// Only the visible tab shows the notice: the other tab with a handoff would repeat it.
 		_, c := m.active().Update(msg)
@@ -363,6 +452,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// Async results and ticks go to every section; each ignores message types it does not own.
 	cmd := m.broadcast(msg)
+	if a, ok := msg.(setupAppliedMsg); ok && a.err == nil { // a setup step changes what needs attention
+		cmd = tea.Batch(cmd, m.healthCmd())
+	}
 	if wm, ok := msg.(workspaceMsg); ok {
 		if h := m.hostFor(wm.tag); h != nil && h.layer().again {
 			h.layer().again = false
@@ -435,7 +527,7 @@ func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
 
 func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	sec := m.active()
-	if key.Matches(k, keyQuit) && (k.String() == "ctrl+c" || !(sec.Capturing() || m.search != nil || m.prompt != nil || m.over != nil || m.layerModal())) {
+	if key.Matches(k, keyQuit) && (k.String() == "ctrl+c" || !(sec.Capturing() || m.search != nil || m.prompt != nil || m.over != nil || m.doctorOpen || m.layerModal())) {
 		return m, tea.Quit
 	}
 	hidden := tooSmall(m.width(), m.h) // the section is not drawn, so it must not act on keys
@@ -448,6 +540,14 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.over != nil {
 		return m.viewerKey(k, hidden)
+	}
+	if m.doctorOpen {
+		if key.Matches(k, keyDoctorClose) {
+			m.doctorOpen = false
+		} else if !hidden {
+			return m, m.doctor.key(k)
+		}
+		return m, nil
 	}
 	if h := m.activeHost(); h != nil && !hidden && !m.showHelp {
 		l := h.layer()
@@ -485,6 +585,8 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.openSearch()
 	case key.Matches(k, keyPrompt) && !hidden:
 		m.openPrompt()
+	case key.Matches(k, keyDoctor) && !hidden:
+		return m, m.openDoctor()
 	case key.Matches(k, keyDescribe, keyJSON) && !hidden && m.describes():
 		m.openViewer(key.Matches(k, keyJSON))
 	case key.Matches(k, keyNext):
@@ -517,6 +619,9 @@ func (m *Model) ShortHelp() []key.Binding {
 	if m.over != nil {
 		return viewerBindings()
 	}
+	if m.doctorOpen {
+		return m.doctor.Bindings()
+	}
 	if m.showHelp && !tooSmall(m.width(), m.h) { // the way out is always on the footer, whatever the scroll
 		return []key.Binding{keyHelpClose, keyViewerScroll}
 	}
@@ -542,12 +647,13 @@ func (m *Model) describeKeys() []key.Binding {
 }
 
 func (m *Model) FullHelp() [][]key.Binding {
-	return [][]key.Binding{{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyHelp, keyQuit}, append(append([]key.Binding(nil), m.sectionBindings()...), m.describeKeys()...)}
+	return [][]key.Binding{{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyHelp, keyQuit}, append(append([]key.Binding(nil), m.sectionBindings()...), m.describeKeys()...)}
 }
 
-// headerLines is the tab bar (and a rule under it when tall enough). When the tabs do not
+// headerLines is the tab bar with the health indicator on its right (and a rule under it when tall enough). When the tabs do not
 // fit it shrinks to the active tab and a position marker, so the active tab is never cut.
 func (m *Model) headerLines(w int) []string {
+	forms := m.healthForms()
 	brandPrefix := ""
 	if w >= bpCompact {
 		brandPrefix = m.th.Title.Render(brand.Name) + "  "
@@ -561,11 +667,33 @@ func (m *Model) headerLines(w int) []string {
 		}
 	}
 	line := brandPrefix + strings.Join(parts, "")
-	if lipgloss.Width(line) > w {
+	if len(forms) > 1 && brandPrefix != "" && lipgloss.Width(line)+2+lipgloss.Width(forms[1]) > w {
+		line = strings.Join(parts, "") // the words of the indicator outrank the brand on a narrow bar
+	}
+	shrunk := lipgloss.Width(line) > w
+	if len(forms) > 0 && lipgloss.Width(line)+2+lipgloss.Width(forms[len(forms)-1]) > w {
+		shrunk = true // the indicator is never the thing that gives: the tabs shrink before it goes
+	}
+	if shrunk {
 		pos := m.th.Text(KindMuted, " "+strconv.Itoa(m.sel+1)+"/"+strconv.Itoa(len(m.tabs)))
 		line = m.th.ActiveTab(m.tabs[m.sel].name) + pos
-	} else {
-		line = m.withContext(line, w)
+	}
+	ind := ""
+	for _, f := range forms {
+		if lipgloss.Width(line)+2+lipgloss.Width(f) <= w {
+			ind = f
+			break
+		}
+	}
+	reserve := 0
+	if ind != "" {
+		reserve = lipgloss.Width(ind) + 2
+	}
+	if !shrunk {
+		line = m.withContext(line, w, reserve)
+	}
+	if ind != "" {
+		line += strings.Repeat(" ", max(w-lipgloss.Width(line)-lipgloss.Width(ind), 1)) + ind
 	}
 	out := []string{trunc(line, w)}
 	if m.headerHeight() == 2 {
@@ -634,6 +762,8 @@ func (m *Model) View() string {
 		body = m.search.view(m, w, bh)
 	case m.over != nil:
 		body = m.over.view(m.th, w, bh)
+	case m.doctorOpen:
+		body = m.doctor.view(w, bh)
 	case m.showHelp:
 		body, m.helpOff = scrollWindow(m.th, m.overlayLines(w, bh), m.helpOff, bh)
 	default:

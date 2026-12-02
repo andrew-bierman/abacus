@@ -1,5 +1,5 @@
 === 40x12 ===
- [Board]  1/6
+ [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Result unknown ───────────────────╮
 │ result unknown: the board did not    │
 │ answer (the board did not answer in  │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 r refresh · esc back · q quit · ? help …
 === 40x30 ===
- [Board]  1/6
+ [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
 ╭─ ▸ Result unknown ───────────────────╮
 │ result unknown: the board did not    │
@@ -43,7 +43,7 @@ r refresh · esc back · q quit · ? help …
 
 r refresh · esc back · q quit · ? help …
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Result unknown ───────────────────────────────────────────────────────────╮
 │ result unknown: the board did not answer (the board did not answer in time); │
 │ it may have been posted. Refresh the Board before trying again               │
@@ -56,7 +56,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 ╰──────────────────────────────────────────────────────────────────────────────╯
 r refresh · esc back · q quit · ? help · tab/→ next tab
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Result unknown ───────────────────────────────────────────────────────────╮
 │ result unknown: the board did not answer (the board did not answer in time); │
@@ -87,7 +87,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 
 r refresh · esc back · q quit · ? help · tab/→ next tab
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                            board http://127.0.0.1:4100/api/board
+abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ╭─ ▸ Result unknown ───────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ result unknown: the board did not answer (the board did not answer in time); it may have been posted. Refresh the    │
 │ Board before trying again                                                                                            │
@@ -100,7 +100,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                         
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 r refresh · esc back · q quit · ? help · tab/→ next tab
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                            board http://127.0.0.1:4100/api/board
+abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Result unknown ───────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ result unknown: the board did not answer (the board did not answer in time); it may have been posted. Refresh the    │
@@ -131,7 +131,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor                         
 
 r refresh · esc back · q quit · ? help · tab/→ next tab
 === 60x24 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
+abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Result unknown ───────────────────────────────────────╮
 │ result unknown: the board did not answer (the board did  │
@@ -156,7 +156,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor
 
 r refresh · esc back · q quit · ? help · tab/→ next tab
 === 100x32 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents  Doctor        board http://127.0.0.1:4100/api/board
+abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Result unknown ───────────────────────────────────────────────────────────────────────────────╮
 │ result unknown: the board did not answer (the board did not answer in time); it may have been    │

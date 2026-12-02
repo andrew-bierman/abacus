@@ -16,7 +16,10 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     public static let workspaceDomain: Set<AppSection> = [.agents, .doctor]
     public static let work: [AppSection] = [.tasks, .kanban, .graph, .history, .insights, .search]
     public static let fleet: [AppSection] = [.board, .agents, .leases, .queues]
-    public static let system: [AppSection] = [.doctor, .settings]
+    public static let system: [AppSection] = [.settings]
+    /// Doctor is a feature, not a destination: it is the status item at the foot of the sidebar (with a health dot),
+    /// still reachable from the menu and its shortcut.
+    public static let status: [AppSection] = [.doctor]
     public var symbol: String {
         switch self {
         case .board: "bubble.left.and.bubble.right"
@@ -33,6 +36,32 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .settings: "gearshape"
         }
     }
+}
+
+/// The sidebar's Doctor item: a dot and how many things need attention, from the engine's overview.
+public enum HealthLevel: Sendable, Equatable {
+    case ok, attention, blocked
+    /// First start: a built-in tool is still starting. Neutral, no count, never "blocked".
+    case preparing
+
+    /// `nil` until Doctor has been read (and in demo data, which has no overview).
+    public init?(_ overview: Overview?) {
+        guard let o = overview else { return nil }
+        if !o.ready, o.tools.contains(where: { $0.state == "preparing" }) { self = .preparing; return }
+        if !o.ready { self = .blocked } else if !(o.attention ?? []).isEmpty { self = .attention } else { self = .ok }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .ok: "checkmark.circle.fill"
+        case .preparing: "ellipsis.circle"
+        case .attention, .blocked: "exclamationmark.circle.fill"
+        }
+    }
+
+    /// The number beside "need attention": never zero when not ok, nothing when ok. The words themselves are the
+    /// catalog's plural-varied "%lld need attention".
+    public static func count(_ level: HealthLevel, attention: Int) -> Int { (level == .ok || level == .preparing) ? 0 : max(attention, 1) }
 }
 
 public extension TaskStatus {

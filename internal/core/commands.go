@@ -25,6 +25,7 @@ const (
 	ActFilter  ActionKind = "filter"  // apply (or clear) the Tasks list filter
 	ActContext ActionKind = "context" // say which tracker and board this is
 	ActHelp    ActionKind = "help"    // open the help overlay
+	ActDoctor  ActionKind = "doctor"  // open the Doctor panel (not a tab)
 	ActQuit    ActionKind = "quit"
 )
 
@@ -32,7 +33,7 @@ const (
 // a lease or a queue, and none runs a tool (the front-end may keep its own UI layout state, such as
 // which Tasks view or fold state was last shown). A new kind is added here on purpose, with its test, or not at all.
 var navigationKinds = map[ActionKind]bool{
-	ActGoTab: true, ActGoView: true, ActSearch: true, ActFilter: true, ActContext: true, ActHelp: true, ActQuit: true,
+	ActGoTab: true, ActGoView: true, ActSearch: true, ActFilter: true, ActContext: true, ActHelp: true, ActDoctor: true, ActQuit: true,
 }
 
 // ArgSpec is a command's optional argument.
@@ -59,7 +60,6 @@ var commands = []Command{
 	{Name: "leases", Aliases: []string{"lease"}, Group: "tabs", Kind: ActGoTab, Tab: "Leases", Desc: "go to the Leases tab"},
 	{Name: "queues", Aliases: []string{"queue"}, Group: "tabs", Kind: ActGoTab, Tab: "Queues", Desc: "go to the Queues tab"},
 	{Name: "agents", Aliases: []string{"agent"}, Group: "tabs", Kind: ActGoTab, Tab: "Agents", Desc: "go to the Agents tab"},
-	{Name: "doctor", Group: "tabs", Kind: ActGoTab, Tab: "Doctor", Desc: "go to the Doctor tab"},
 	{Name: "list", Aliases: []string{"ls"}, Group: "views", Kind: ActGoView, Tab: "Tasks", View: "list", Desc: "Tasks: the flat list"},
 	{Name: "tree", Group: "views", Kind: ActGoView, Tab: "Tasks", View: "tree", Desc: "Tasks: epics and their children"},
 	{Name: "kanban", Group: "views", Kind: ActGoView, Tab: "Tasks", View: "kanban", Desc: "Tasks: columns by status"},
@@ -68,6 +68,7 @@ var commands = []Command{
 	{Name: "search", Aliases: []string{"find"}, Arg: ArgSpec{Name: "TEXT"}, Group: "other", Kind: ActSearch, Desc: "search every tab, optionally for TEXT"},
 	{Name: "filter", Arg: ArgSpec{Name: "QUERY"}, Group: "other", Kind: ActFilter, Tab: "Tasks", Desc: "filter the Tasks list (no query clears it)"},
 	{Name: "ctx", Aliases: []string{"context"}, Arg: ArgSpec{Name: "NAME"}, Group: "other", Kind: ActContext, Desc: "show the tracker and board in use"},
+	{Name: "doctor", Group: "other", Kind: ActDoctor, Desc: "open Doctor, the health check"},
 	{Name: "help", Aliases: []string{"?"}, Group: "other", Kind: ActHelp, Desc: "keys and commands"},
 	{Name: "q", Aliases: []string{"quit", "exit"}, Group: "other", Kind: ActQuit, Desc: "quit"},
 }

@@ -35,7 +35,7 @@ func footer(m tea.Model) string { l := lines(m); return l[len(l)-1] }
 func tasksSec(m tea.Model) *tasksSection { return secAt(m, tabTasks).(*tasksSection) }
 
 func TestPromptOpensOnEveryTabAndCloses(t *testing.T) {
-	for i, tab := range []string{"Board", "Tasks", "Leases", "Queues", "Agents", "Doctor"} {
+	for i, tab := range []string{"Board", "Tasks", "Leases", "Queues", "Agents"} {
 		m := press(pm(t, 100, 32), string(rune('1'+i)))
 		m = press(m, ":")
 		if prm(m) == nil {
@@ -52,8 +52,8 @@ func TestPromptOpensOnEveryTabAndCloses(t *testing.T) {
 }
 
 func TestPromptJumpsToTabs(t *testing.T) {
-	for line, want := range map[string]string{"board": "Board", "tasks": "Tasks", "leases": "Leases", "queues": "Queues", "doctor": "Doctor", "agents": "Agents", "lease": "Leases", "TASKS": "Tasks"} {
-		m := cmd(press(pm(t, 100, 32), "6"), line)
+	for line, want := range map[string]string{"board": "Board", "tasks": "Tasks", "leases": "Leases", "queues": "Queues", "agents": "Agents", "lease": "Leases", "TASKS": "Tasks"} {
+		m := cmd(press(pm(t, 100, 32), "5"), line)
 		if activeTab(m) != want || prm(m) != nil {
 			t.Errorf(":%s -> tab %s, prompt open %v", line, activeTab(m), prm(m) != nil)
 		}
@@ -249,15 +249,15 @@ func TestPromptCompletion(t *testing.T) {
 
 func TestPromptHistory(t *testing.T) {
 	m := pm(t, 100, 32)
-	for _, l := range []string{"leases", "queues", "queues", "doctor"} {
+	for _, l := range []string{"leases", "queues", "queues", "agents"} {
 		m = cmd(m, l)
 	}
-	if got := m.(*Model).promptHist; strings.Join(got, ",") != "leases,queues,doctor" {
+	if got := m.(*Model).promptHist; strings.Join(got, ",") != "leases,queues,agents" {
 		t.Fatalf("history %v (consecutive duplicates are dropped)", got)
 	}
 	m = press(m, ":")
 	m = press(m, "up")
-	if string(prm(m).text) != "doctor" {
+	if string(prm(m).text) != "agents" {
 		t.Errorf("up: %q", string(prm(m).text))
 	}
 	m = press(m, "up")
@@ -270,7 +270,7 @@ func TestPromptHistory(t *testing.T) {
 		t.Errorf("oldest: %q", string(prm(m).text))
 	}
 	m = press(press(m, "down"), "ctrl+n")
-	if string(prm(m).text) != "doctor" {
+	if string(prm(m).text) != "agents" {
 		t.Errorf("down, ctrl+n: %q", string(prm(m).text))
 	}
 	m = press(m, "down") // past the newest: back to what was being typed

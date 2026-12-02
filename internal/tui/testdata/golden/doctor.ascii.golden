@@ -1,25 +1,27 @@
 === 40x12 ===
- [Doctor]  6/6
-╭─ Demo mode ──────────────────────────╮
-│ You're exploring sample data.        │
-│                                      │
-│ Run abacus doctor outside demo mode  │
-│ to check Tasks, Board, Leases, and   │
-│ Queues.                              │
+ [Board]  1/5            ✕ 3 blocked · D
+╭─ ▸ Doctor ───────────────────────────╮
+│ ╭─ Demo mode ──────────────────────╮ │
+│ │ You're exploring sample data.    │ │
+│ │                                  │ │
+│ │ Run abacus doctor outside demo   │ │
+│ │ mode to check Tasks, Board,      │ │
+│ │ Leases, and Queues.              │ │
+│ ╰──────────────────────────────────╯ │
 ╰──────────────────────────────────────╯
 
-
-
-? help · q quit · tab/→ next tab …
+esc close · ↑/↓ scroll
 === 40x30 ===
- [Doctor]  6/6
+ [Board]  1/5            ✕ 3 blocked · D
 ────────────────────────────────────────
-╭─ Demo mode ──────────────────────────╮
-│ You're exploring sample data.        │
-│                                      │
-│ Run abacus doctor outside demo mode  │
-│ to check Tasks, Board, Leases, and   │
-│ Queues.                              │
+╭─ ▸ Doctor ───────────────────────────╮
+│ ╭─ Demo mode ──────────────────────╮ │
+│ │ You're exploring sample data.    │ │
+│ │                                  │ │
+│ │ Run abacus doctor outside demo   │ │
+│ │ mode to check Tasks, Board,      │ │
+│ │ Leases, and Queues.              │ │
+│ ╰──────────────────────────────────╯ │
 ╰──────────────────────────────────────╯
 
 
@@ -39,30 +41,30 @@
 
 
 
-
-
-? help · q quit · tab/→ next tab …
+esc close · ↑/↓ scroll
 === 80x12 ===
-abacus   Board  Tasks  Leases  Queues  Agents  [Doctor]
-╭─ Demo mode ──────────────────────────────────────────────────────────────────╮
-│ You're exploring sample data.                                                │
-│                                                                              │
-│ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and       │
-│ Queues.                                                                      │
+abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
+╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────╮
+│ ╭─ Demo mode ──────────────────────────────────────────────────────────────╮ │
+│ │ You're exploring sample data.                                            │ │
+│ │                                                                          │ │
+│ │ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and   │ │
+│ │ Queues.                                                                  │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
-
-
-? help · q quit · tab/→ next tab · : command · ↑/↓ move
+esc close · ↑/↓ scroll
 === 80x30 ===
-abacus   Board  Tasks  Leases  Queues  Agents  [Doctor]
+abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
-╭─ Demo mode ──────────────────────────────────────────────────────────────────╮
-│ You're exploring sample data.                                                │
-│                                                                              │
-│ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and       │
-│ Queues.                                                                      │
+╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────╮
+│ ╭─ Demo mode ──────────────────────────────────────────────────────────────╮ │
+│ │ You're exploring sample data.                                            │ │
+│ │                                                                          │ │
+│ │ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and   │ │
+│ │ Queues.                                                                  │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -83,29 +85,29 @@ abacus   Board  Tasks  Leases  Queues  Agents  [Doctor]
 
 
 
-
-
-? help · q quit · tab/→ next tab · : command · ↑/↓ move
+esc close · ↑/↓ scroll
 === 120x12 ===
-abacus   Board  Tasks  Leases  Queues  Agents  [Doctor]                                       fleet · 14 tasks · 3 ready
-╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ You're exploring sample data.                                                                                        │
-│                                                                                                                      │
-│ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and Queues.                                       │
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
+│ │ You're exploring sample data.                                                                                    │ │
+│ │                                                                                                                  │ │
+│ │ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and Queues.                                   │ │
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
 
-
-
-? help · q quit · tab/→ next tab · : command · ↑/↓ move
+esc close · ↑/↓ scroll
 === 120x30 ===
-abacus   Board  Tasks  Leases  Queues  Agents  [Doctor]                                       fleet · 14 tasks · 3 ready
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ You're exploring sample data.                                                                                        │
-│                                                                                                                      │
-│ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and Queues.                                       │
+╭─ ▸ Doctor ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
+│ │ You're exploring sample data.                                                                                    │ │
+│ │                                                                                                                  │ │
+│ │ Run abacus doctor outside demo mode to check Tasks, Board, Leases, and Queues.                                   │ │
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -127,6 +129,4 @@ abacus   Board  Tasks  Leases  Queues  Agents  [Doctor]                         
 
 
 
-
-
-? help · q quit · tab/→ next tab · : command · ↑/↓ move
+esc close · ↑/↓ scroll

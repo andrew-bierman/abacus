@@ -21,6 +21,7 @@ public struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
             .accessibilityLabel("Sections")
+            .safeAreaInset(edge: .bottom, spacing: 0) { DoctorFooter(model: model) }
         } detail: {
             detail
                 .navigationTitle(model.selection.title)
@@ -44,6 +45,12 @@ public struct RootView: View {
         }
         .focusedSceneValue(\.appModel, model)
         .task { model.start() }
+        .task { // the footer's health dot: once now, then on a timer (and after every live change, in `flushLive`)
+            while !Task.isCancelled {
+                await model.refreshHealth()
+                try? await Task.sleep(for: .seconds(AppModel.healthEvery))
+            }
+        }
         .task(id: model.selection) { await model.refreshCurrent() }
         .onAppear { model.restorationJSON = restored }
         .onChange(of: model.restoration) { restored = model.restorationJSON }
@@ -81,6 +88,44 @@ public struct RootView: View {
         case .doctor: DoctorView(model: model)
         case .settings: EngineSettingsView(model: model)
         }
+    }
+}
+
+/// The foot of the sidebar: Doctor, with a health dot and what needs attention. It opens the Doctor screen.
+struct DoctorFooter: View {
+    let model: AppModel
+    var overview: Overview? { model.doctor.value?.overview }
+    var level: HealthLevel? { HealthLevel(overview) }
+
+    var body: some View {
+        Button { model.selection = .doctor } label: {
+            HStack(spacing: 6) {
+                if let level {
+                    Image(systemName: level.symbol).foregroundStyle(tint(level))
+                } else {
+                    Image(systemName: AppSection.doctor.symbol).foregroundStyle(.secondary)
+                }
+                Text("Doctor")
+                Spacer()
+                if let level {
+                    if level == .ok { Text("ok").foregroundStyle(.secondary) }
+                    else if level == .preparing { Text("preparing").foregroundStyle(.secondary) }
+                    else { Text("\(HealthLevel.count(level, attention: overview?.attention?.count ?? 0)) need attention").foregroundStyle(.secondary) }
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .background(model.selection == .doctor ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear))
+        }
+        .buttonStyle(.plain)
+        .background(.bar)
+        .help("Doctor: check connections and find setup steps")
+        .accessibilityElement(children: .combine)
+    }
+
+    func tint(_ l: HealthLevel) -> Color {
+        switch l { case .ok: .green; case .attention: .orange; case .blocked: .red; case .preparing: .secondary }
     }
 }
 
