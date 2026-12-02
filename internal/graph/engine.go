@@ -1,0 +1,476 @@
+package graph
+
+// Engine is the Analyzer abacus ships: the graph insights computed in this process from the
+// published algorithms in internal/graph/engine. Definitions (each has a test in engine_test.go):
+//
+//   - Dependencies. An edge from a dependent to what it waits for exists for the blocking types
+//     (blocks, conditional-blocks, waits-for). related, discovered-from and any type abacus does
+//     not know never hold an issue back. A parent-child link is not an edge of the graph; it
+//     makes a child inherit its open parent's unmet dependencies (and, while it is open, its
+//     parent counts as having open work).
+//   - Ready: status open or in_progress and every dependency met. A dependency is met when the
+//     issue it names is closed (status closed or tombstone). Blocked: not closed, not ready, and
+//     either status blocked or status open/in_progress with an unmet dependency. Deferred and
+//     custom statuses are in neither count.
+//   - Unblocks of X: the ready-able tasks (open or in progress, not ready now) that become ready
+//     when X alone is closed.
+//   - Blockers to clear: open work that unblocks something, most unblocked first.
+//   - Next picks: ready work with status open, not an epic and not a parent with open children,
+//     ranked by score (below). When nothing qualifies the ready in-progress work is ranked the
+//     same way, so a project with only claimed work still shows something.
+//   - Longest chain (critical path): per open issue, the number of issues in the longest chain
+//     that starts at it and runs through the issues waiting on it. Closed issues are left out of
+//     the graph first. A dependency cycle among open issues has no chains, so the list is empty
+//     and CriticalPathNote says why.
+//   - Bottlenecks: betweenness centrality over the open issues. Influence: eigenvector centrality
+//     over all issues, listed for the open ones. A score of zero is never listed. Cycles: one per group of open issues that wait on
+//     each other, shortest first.
+//   - Tracks: groups of issues linked by dependencies or parent-child links, listing the ready
+//     issues of each (priority, then id).
+//
+// Score of a next pick, in [0,1]: 0.25 unblocks (relative to the most any issue unblocks) +
+// 0.20 priority (P0 is 1, P4 is 0) + 0.40 PageRank (relative to the highest) + 0.15 chain length
+// (relative to the longest). Ties break on priority, then id.
+//
+// Bounds: betweenness uses every issue as a source up to maxExactSources issues and an evenly
+// spread sample of that many sources above it. Past maxIssues the centrality scores are skipped
+// and the report says so; everything else is linear and still runs.
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/graph/engine"
+)
+
+const (
+	maxCycles = 100
+
+	maxIssues       = 50_000
+	maxExactSources = 1_000
+)
+
+// Engine is the in-process Analyzer. The zero value is ready to use.
+type Engine struct{}
+
+func NewEngine() Engine { return Engine{} }
+
+// Analyze computes the insights report. It runs on the caller's goroutine and stops with ctx's
+// error when ctx ends. No issues is core.EmptyInsights(). A panic is returned as an error.
+func (Engine) Analyze(ctx context.Context, issues []Issue) (r core.InsightsReport, err error) {
+	if len(issues) == 0 {
+		return core.EmptyInsights(), nil
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			r, err = core.InsightsReport{}, fmt.Errorf("graph analysis failed: %v", p)
+		}
+	}()
+	return newModel(issues).report(ctx)
+}
+
+// dag is the issues as numbered nodes (ascending id) with the edges the definitions use.
+type dag struct {
+	is       []Issue
+	idx      map[string]int
+	closed   []bool
+	deps     [][]int32 // blocking dependencies of each issue
+	parents  [][]int32 // parent-child: the issues this one is a child of
+	children [][]int32
+	edges    [][2]int // blocking edges: dependent -> dependency
+}
+
+func isClosed(s Status) bool { return s == StatusClosed || s == "tombstone" }
+
+// workable reports whether a status can become ready work.
+func workable(s Status) bool { return s == StatusOpen || s == StatusInProgress }
+
+func newModel(issues []Issue) *dag {
+	last := map[string]Issue{}
+	for _, i := range issues {
+		last[i.ID] = i // a repeated id keeps its last record
+	}
+	m := &dag{idx: make(map[string]int, len(last))}
+	for _, i := range last {
+		m.is = append(m.is, i)
+	}
+	slices.SortFunc(m.is, func(a, b Issue) int { return cmp.Compare(a.ID, b.ID) })
+	n := len(m.is)
+	m.closed = make([]bool, n)
+	m.deps, m.parents, m.children = make([][]int32, n), make([][]int32, n), make([][]int32, n)
+	for k, i := range m.is {
+		m.idx[i.ID] = k
+		m.closed[k] = isClosed(i.Status)
+	}
+	seen := map[[2]int]bool{}
+	for _, e := range Edges(issues) {
+		u, v := m.idx[e.Dependent], m.idx[e.DependsOn]
+		switch e.Type {
+		case DepBlocks, DepConditionalBlocks, DepWaitsFor:
+			if !seen[[2]int{u, v}] {
+				seen[[2]int{u, v}] = true
+				m.deps[u] = append(m.deps[u], int32(v))
+				m.edges = append(m.edges, [2]int{u, v})
+			}
+		case DepParentChild:
+			m.parents[u] = append(m.parents[u], int32(v))
+			m.children[v] = append(m.children[v], int32(u))
+		}
+	}
+	return m
+}
+
+// depsMet reports whether every dependency of u is met, treating x as closed (x < 0: none).
+// Parent-child links are followed through open parents; a loop of them is never met.
+func (m *dag) depsMet(u, x int, memo map[int]int8) bool {
+	switch memo[u] {
+	case 2:
+		return true
+	case 3, 1:
+		return false
+	}
+	memo[u] = 1
+	ok := true
+	for _, v := range m.deps[u] {
+		if int(v) != x && !m.closed[v] {
+			ok = false
+			break
+		}
+	}
+	for _, p := range m.parents[u] {
+		if !ok {
+			break
+		}
+		if int(p) != x && !m.closed[p] {
+			ok = m.depsMet(int(p), x, memo)
+		}
+	}
+	memo[u] = 3
+	if ok {
+		memo[u] = 2
+	}
+	return ok
+}
+
+func (m *dag) hasOpenChildren(u int) bool {
+	for _, c := range m.children[u] {
+		if !m.closed[c] {
+			return true
+		}
+	}
+	return false
+}
+
+// culprits are the open issues whose closing could make u ready: the unmet dependencies of u and
+// of its open ancestors, and those ancestors.
+func (m *dag) culprits(u int) []int {
+	set := map[int]bool{}
+	seen := map[int]bool{}
+	var walk func(int)
+	walk = func(u int) {
+		if seen[u] {
+			return
+		}
+		seen[u] = true
+		for _, v := range m.deps[u] {
+			if !m.closed[v] {
+				set[int(v)] = true
+			}
+		}
+		for _, p := range m.parents[u] {
+			if !m.closed[p] {
+				set[int(p)] = true
+				walk(int(p))
+			}
+		}
+	}
+	walk(u)
+	delete(set, u)
+	out := make([]int, 0, len(set))
+	for x := range set {
+		out = append(out, x)
+	}
+	slices.Sort(out)
+	return out
+}
+
+type scored struct {
+	i     int
+	score float64
+}
+
+func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
+	n := len(m.is)
+	r := core.InsightsReport{Header: core.Header{Source: core.SourceGraph}, GraphNodes: n, GraphEdges: len(m.edges)}
+
+	// readiness
+	memo := map[int]int8{}
+	ready := make([]bool, n)
+	for u := range m.is {
+		if err := ctx.Err(); err != nil {
+			return core.InsightsReport{}, err
+		}
+		ready[u] = !m.closed[u] && workable(m.is[u].Status) && m.depsMet(u, -1, memo)
+		switch {
+		case ready[u]:
+			r.TotalActionable++
+		case m.closed[u]:
+		case m.is[u].Status == StatusBlocked || workable(m.is[u].Status):
+			r.TotalBlocked++
+		}
+	}
+
+	// unblocks
+	unblocks := make([]int, n)
+	for c := range m.is {
+		if m.closed[c] || ready[c] || !workable(m.is[c].Status) {
+			continue
+		}
+		if len(m.parents[c]) == 0 {
+			if open := m.openDeps(c); len(open) == 1 && open[0] != c {
+				unblocks[open[0]]++
+			}
+			continue
+		}
+		for _, x := range m.culprits(c) {
+			if m.depsMet(c, x, map[int]int8{}) {
+				unblocks[x]++
+			}
+		}
+	}
+
+	r.Tracks = m.tracks(ready)
+
+	// blockers to clear
+	var bl []scored
+	for x := range m.is {
+		if unblocks[x] > 0 && !m.closed[x] {
+			bl = append(bl, scored{x, float64(unblocks[x])})
+		}
+	}
+	slices.SortFunc(bl, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.i, b.i)) })
+	for _, b := range bl[:min(len(bl), maxBlockers)] {
+		r.Blockers = append(r.Blockers, core.Pick{ID: core.Sanitize(m.is[b.i].ID), Title: core.Sanitize(m.is[b.i].Title), Unblocks: unblocks[b.i]})
+	}
+
+	// graph metrics
+	g := engine.New(n, m.edges)
+	active := make([]bool, n)
+	for u := range active {
+		active[u] = !m.closed[u]
+	}
+	ga := g.Induced(active)
+	for _, c := range ga.Cycles(maxCycles) {
+		cyc := make([]string, len(c))
+		for k, u := range c {
+			cyc[k] = core.Sanitize(m.is[u].ID)
+		}
+		r.Cycles = append(r.Cycles, cyc)
+	}
+	heights, acyclic := ga.Heights()
+	if acyclic {
+		r.CriticalPath = m.top(heights, active, true)
+	} else {
+		r.CriticalPathNote = "critical path skipped: dependency graph contains a cycle; topological order unavailable"
+	}
+	var pr []float64
+	if n > maxIssues {
+		r.Header.State = core.Degraded
+		r.Header.Reason = fmt.Sprintf("%d issues is more than the %d the engine ranks by centrality, so bottlenecks and most-depended-on are not shown", n, maxIssues)
+	} else {
+		bc, err := ga.Betweenness(ctx, maxExactSources)
+		if err != nil {
+			return core.InsightsReport{}, err
+		}
+		ev, err := g.Eigenvector(ctx)
+		if err != nil {
+			return core.InsightsReport{}, err
+		}
+		if pr, err = g.PageRank(ctx, 0.85, 100); err != nil {
+			return core.InsightsReport{}, err
+		}
+		r.Bottlenecks = m.top(bc, active, true)
+		r.Influencers = m.top(ev, active, true)
+	}
+
+	r.TopPicks = m.picks(ready, unblocks, pr, heights)
+	return r, nil
+}
+
+// openDeps are the unmet dependencies of u.
+func (m *dag) openDeps(u int) []int {
+	var out []int
+	for _, v := range m.deps[u] {
+		if !m.closed[v] {
+			out = append(out, int(v))
+		}
+	}
+	return out
+}
+
+// top ranks the issues where keep is set by value (descending, then id), at most maxRanked. With
+// skipZero a zero or missing value is left out.
+func (m *dag) top(vals []float64, keep []bool, skipZero bool) []core.Ranked {
+	var all []scored
+	for u, v := range vals {
+		if keep[u] && (!skipZero || v != 0) {
+			all = append(all, scored{u, v})
+		}
+	}
+	slices.SortFunc(all, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.i, b.i)) })
+	var out []core.Ranked
+	for _, s := range all[:min(len(all), maxRanked)] {
+		out = append(out, core.Ranked{ID: core.Sanitize(m.is[s.i].ID), Value: s.score})
+	}
+	return out
+}
+
+// tracks groups issues joined by blocking or parent-child links (either direction) and lists the
+// ready issues of each group, groups in order of their smallest id, named track-A, track-B, ...
+func (m *dag) tracks(ready []bool) []core.Track {
+	n := len(m.is)
+	root := make([]int, n)
+	for i := range root {
+		root[i] = i
+	}
+	var find func(int) int
+	find = func(x int) int {
+		for root[x] != x {
+			root[x] = root[root[x]]
+			x = root[x]
+		}
+		return x
+	}
+	union := func(a, b int) {
+		if ra, rb := find(a), find(b); ra != rb {
+			root[max(ra, rb)] = min(ra, rb)
+		}
+	}
+	for u := range m.is {
+		for _, v := range m.deps[u] {
+			union(u, int(v))
+		}
+		for _, p := range m.parents[u] {
+			union(u, int(p))
+		}
+	}
+	groups := map[int][]int{}
+	for u := range m.is {
+		if ready[u] {
+			groups[find(u)] = append(groups[find(u)], u)
+		}
+	}
+	roots := make([]int, 0, len(groups))
+	for k := range groups {
+		roots = append(roots, k)
+	}
+	slices.Sort(roots)
+	var out []core.Track
+	for k, rt := range roots {
+		items := groups[rt]
+		slices.SortFunc(items, func(a, b int) int {
+			return cmp.Or(cmp.Compare(m.is[a].Priority, m.is[b].Priority), cmp.Compare(m.is[a].ID, m.is[b].ID))
+		})
+		t := core.Track{ID: trackName(k)}
+		for _, u := range items {
+			t.Items = append(t.Items, core.Sanitize(m.is[u].ID))
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// trackName is track-A .. track-Z, track-AA, ... for the k-th track (from 0).
+func trackName(k int) string {
+	var b []byte
+	for k++; k > 0; k = (k - 1) / 26 {
+		b = append([]byte{byte('A' + (k-1)%26)}, b...)
+	}
+	return "track-" + string(b)
+}
+
+// picks ranks the next work. pr and heights may be nil (no score for that part).
+func (m *dag) picks(ready []bool, unblocks []int, pr, heights []float64) []core.Pick {
+	maxU, maxPR, maxH := 1, 0.0, 0.0
+	for _, u := range unblocks {
+		maxU = max(maxU, u)
+	}
+	for _, v := range pr {
+		maxPR = max(maxPR, v)
+	}
+	for _, v := range heights {
+		maxH = max(maxH, v)
+	}
+	rate := func(u int) (float64, []string) {
+		is := m.is[u]
+		p := float64(4-min(max(is.Priority, 0), 4)) / 4
+		s := 0.25*float64(unblocks[u])/float64(maxU) + 0.20*p
+		var why []string
+		if unblocks[u] > 0 {
+			why = append(why, fmt.Sprintf("Unblocks %d %s", unblocks[u], plural(unblocks[u], "task", "tasks")))
+		}
+		if is.Priority <= 1 {
+			why = append(why, fmt.Sprintf("Priority P%d", max(is.Priority, 0)))
+		}
+		if maxPR > 0 {
+			rel := pr[u] / maxPR
+			s += 0.40 * rel
+			if rel >= 0.75 && len(m.is) > 2 {
+				why = append(why, "Many tasks depend on it")
+			}
+		}
+		if maxH > 0 && heights[u] > 0 {
+			s += 0.15 * heights[u] / maxH
+			if heights[u] >= 2 {
+				why = append(why, fmt.Sprintf("Starts a chain of %d tasks", int(heights[u])))
+			}
+		}
+		if len(why) == 0 {
+			why = []string{"Ready to start"}
+		}
+		return math.Round(s*1000) / 1000, why
+	}
+	rank := func(claimable bool) []scored {
+		var out []scored
+		for u := range m.is {
+			if !ready[u] {
+				continue
+			}
+			if claimable && (m.is[u].Status != StatusOpen || strings.EqualFold(m.is[u].Type, "epic") || m.hasOpenChildren(u)) {
+				continue
+			}
+			s, _ := rate(u)
+			out = append(out, scored{u, s})
+		}
+		slices.SortFunc(out, func(a, b scored) int {
+			return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(m.is[a.i].Priority, m.is[b.i].Priority), cmp.Compare(m.is[a.i].ID, m.is[b.i].ID))
+		})
+		return out
+	}
+	ranked := rank(true)
+	if len(ranked) == 0 {
+		ranked = rank(false)
+	}
+	var out []core.Pick
+	for _, s := range ranked[:min(len(ranked), maxPicks)] {
+		_, why := rate(s.i)
+		p := core.Pick{ID: core.Sanitize(m.is[s.i].ID), Title: core.Sanitize(m.is[s.i].Title), Score: s.score, Unblocks: unblocks[s.i]}
+		for _, w := range why {
+			p.Reasons = append(p.Reasons, core.Sanitize(w))
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
