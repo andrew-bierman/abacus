@@ -66,6 +66,19 @@ What is cached, and why that is correct:
 types. Review the diff either way: a key may be added, never renamed or removed, within
 `schema_version` 1. See `docs/tool-contract.md`, "Schemas and fixtures for clients".
 
+## README screenshots
+
+`make screenshots` (`scripts/screenshots.sh`) rewrites every PNG in `docs/images/`. It builds a throwaway
+dev binary and drives it on the built-in demo data only (`--demo`), in a temporary HOME and `XDG_*`
+with a clean environment (no `NO_COLOR`), a fixed terminal size and a fixed truecolor theme, inside a
+detached tmux session on its own socket. Frames are captured with their ANSI colors and rendered by
+[termshot](https://github.com/homeport/termshot) (`brew install termshot`; tmux is also needed).
+Because nothing but invented fixtures is ever read, no real path, user name, host or e-mail can end up in a
+picture; still look at the diff images before committing. Files are shrunk with `pngquant` when it is
+installed, otherwise with Pillow (1800 px wide, 256 colors); with neither they are left as termshot made
+them. Keep `docs/images` under about 3 MB. Not part of `make check` or CI (it needs termshot and a tty-less
+tmux). The header health indicator does not appear in demo mode, so it is described in the README, not pictured.
+
 ## Building from source
 
 ```

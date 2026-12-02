@@ -6,6 +6,12 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `make screenshots` (`scripts/screenshots.sh`) regenerates the README images from the demo data with termshot, and
+  the README has a visual tour: Tasks list, Kanban, Graph, Insights, Board, Leases, Queues, Agents, the monitor,
+  Doctor and the CLI. The old tab-bar screenshot is replaced.
+
 ### Changed
 
 - Tab bodies name what a domain needs, not the tool that supplies it: "Tasks need a tracker; run abacus setup.",

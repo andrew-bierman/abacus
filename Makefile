@@ -1,4 +1,4 @@
-.PHONY: help build build-dev release check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures mac-test mac-build
+.PHONY: help screenshots build build-dev release check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures mac-test mac-build
 
 # help: list the targets (each target's comment above it is the description).
 help:
@@ -16,6 +16,7 @@ help:
 	@echo "  check-mac-fixtures  fail if apps/mac's copied core fixtures drifted (no Xcode needed)"
 	@echo "  mac-test     swift test for the native app (macOS, Xcode; not part of check)"
 	@echo "  mac-build    headless xcodebuild of Abacus.app with bin/abacus embedded (macOS, Xcode)"
+	@echo "  screenshots  regenerate docs/images/*.png from demo data (needs termshot, tmux)"
 	@echo "  release      the platform archives in dist/ (make release VERSION=x.y.z)"
 
 # The platform this machine builds for, as os-arch (the names the scripts and the blob folders use).
@@ -33,6 +34,10 @@ build:
 # abacus itself.
 build-dev:
 	go build -o bin/abacus ./cmd/abacus
+
+# screenshots: the README images, rendered by termshot from the demo data in a throwaway HOME.
+screenshots:
+	scripts/screenshots.sh
 
 # release: the four platform archives and SHA256SUMS in dist/. make release VERSION=0.1.0
 release:
