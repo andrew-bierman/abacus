@@ -189,7 +189,7 @@ func (m *monitorModel) move(i int) {
 
 func (m *monitorModel) View() string {
 	if !m.loaded {
-		return m.th.Text(KindMuted, brand.Name+" monitor  reading the machine…")
+		return m.th.Text(KindMuted, m.th.GS(brand.Name+" monitor  reading the machine…"))
 	}
 	v := monitorView{th: m.th, theme: MonitorThemes[m.themeIdx], rep: m.rep, now: m.now(), readAt: m.readAt,
 		cpu: m.cpu, sel: m.sel, top: &m.top, notice: m.notice, w: m.w, h: m.h}
@@ -365,7 +365,7 @@ func (v monitorView) hostLines(iw int) []string {
 	if p := hv.CPUPercent; p != nil {
 		s := th.Label.Render("CPU ") + gauge(th, p, 8) + fmt.Sprintf(" %3.0f%%", *p)
 		if len(v.cpu) > 1 && iw >= bpCompact {
-			s += " " + th.Text(KindAccent, percentSpark(v.cpu, 16))
+			s += " " + th.Text(KindAccent, th.GS(percentSpark(v.cpu, 16)))
 		}
 		parts = append(parts, s)
 	}
@@ -444,12 +444,12 @@ func (v monitorView) limitLines() []string {
 // dim and has no countdown, since the window may have rolled over.
 func (v monitorView) limitPart(label string, pct *float64, resets string, stale bool) string {
 	if stale {
-		return v.th.Text(KindMuted, label+" "+plainGauge(pct, 8)+" "+pctText(pct))
+		return v.th.Text(KindMuted, label+" "+plainGauge(v.th, pct, 8)+" "+pctText(pct))
 	}
 	out := label + " " + gauge(v.th, pct, 8) + " " + pctText(pct)
 	if t, err := time.Parse(time.RFC3339, resets); err == nil {
 		if d := t.Sub(v.now); d > 0 {
-			out += " ↻" + shortDuration(d)
+			out += " " + v.th.G("↻") + shortDuration(d)
 		}
 	}
 	return out
@@ -485,13 +485,13 @@ func (v monitorView) tablePanel(w, h int) []string {
 		if a.Guess() {
 			st += "~"
 		}
-		turns := spark(a.TurnTokens, 12)
+		turns := th.GS(spark(a.TurnTokens, 12))
 		cell := func(state, ctx, turn string) []string {
 			return []string{state, san(a.Title()), orDash(agentWhere(a)), orDash(a.Task), orDash(a.Age(v.now)), ctx, turn, orDash(procText(a))}
 		}
-		styled = append(styled, cell(th.Text(kind, agentGlyph(a.State))+" "+th.Text(kind, st),
+		styled = append(styled, cell(th.Text(kind, th.G(agentGlyph(a.State)))+" "+th.Text(kind, st),
 			gauge(th, a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), th.Text(KindAccent, turns)))
-		plain = append(plain, cell(agentGlyph(a.State)+" "+st, plainGauge(a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), turns))
+		plain = append(plain, cell(th.G(agentGlyph(a.State))+" "+st, plainGauge(th, a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), turns))
 	}
 	// the header row is data to the table (it sizes the columns) but is drawn fixed above the scroll
 	lines := renderRows(th, monitorCols, iw, styled, plain, v.sel+1)
@@ -561,7 +561,7 @@ func (v monitorView) detailLines(iw int) []string {
 	if n := len(a.TurnTokens); n >= 2 {
 		peak := slicePeak(a.TurnTokens)
 		note := fmt.Sprintf("  last %s  peak %s", tokenText(a.TurnTokens[n-1]), tokenText(peak))
-		out = append(out, trunc(th.Label.Render(padTo("turns", 9))+th.Text(KindAccent, spark(a.TurnTokens, max(4, min(30, iw-9-len(note)))))+th.Text(KindMuted, note), iw))
+		out = append(out, trunc(th.Label.Render(padTo("turns", 9))+th.Text(KindAccent, th.GS(spark(a.TurnTokens, max(4, min(30, iw-9-len(note))))))+th.Text(KindMuted, note), iw))
 	}
 	if a.Term != nil && a.Term.Command != "" {
 		out = append(out, th.Label.Render(padTo("go there", 9))+th.Text(KindAccent, san(a.Term.Command)))

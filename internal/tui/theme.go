@@ -2,6 +2,8 @@ package tui
 
 import (
 	"hash/fnv"
+	"os"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/lipgloss"
@@ -72,6 +74,7 @@ func colorFor(k Kind) lipgloss.TerminalColor {
 type Theme struct {
 	plain bool // no color profile: badges fall back to parentheses
 	basic bool // 16-color terminal: bright black can equal the background, so mute with faint
+	ascii bool // plain ASCII glyphs for a dumb terminal or a non-UTF-8 locale (see G)
 	r     *lipgloss.Renderer
 
 	Selected, Header, Title, Label      lipgloss.Style
@@ -83,7 +86,7 @@ type Theme struct {
 // NewTheme builds the theme for r. The termenv Ascii profile (NO_COLOR, a dumb terminal or a
 // pipe) strips every attribute, so structure never depends on color alone.
 func NewTheme(r *lipgloss.Renderer) Theme {
-	t := Theme{r: r, plain: r.ColorProfile() == termenv.Ascii, basic: r.ColorProfile() == termenv.ANSI}
+	t := Theme{r: r, plain: r.ColorProfile() == termenv.Ascii, basic: r.ColorProfile() == termenv.ANSI, ascii: asciiWanted(os.Getenv)}
 	s := r.NewStyle
 	t.Title = s().Bold(true).Foreground(colAccent)
 	t.Header = s().Bold(true)
@@ -167,4 +170,60 @@ func (t Theme) ActiveTab(name string) string {
 		return t.TabActive.Render("[" + name + "]")
 	}
 	return t.TabActive.Render(name)
+}
+
+// asciiGlyphs maps each Unicode glyph the TUI draws to its plain stand-in. Every value is one
+// terminal cell, except "<>" (two) and "..." (three) where the glyph has no one-cell match.
+var asciiGlyphs = map[string]string{
+	"╭": "+", "╮": "+", "╰": "+", "╯": "+", "│": "|", "─": "-",
+	"○": "o", "◐": "@", "●": "*", "◇": "<>", "■": "x",
+	"▰": "#", "▱": "-", "↻": "~", "⊘": "!", "→": ">", "↑": "^",
+	"▒": ":", "█": "=", "▓": "%", "░": ".", "·": ",", "…": "...", "×": "x",
+	"▸": ">", "▾": "v", "▹": ">", "├": "+", "└": "+", "┃": "|", "═": "=",
+	"┌": "+", "┐": "+", "┘": "+", "┬": "+", "┴": "+", "┼": "+",
+	"◌": ".", "▏": "|", "•": "*", "◆": "*", "↓": "v", "↕": "^", "‹": "<", "›": ">", "━": "-", "║": "|", "╔": "+", "╗": "+", "╚": "+", "╝": "+", "╤": "+", "╧": "+",
+	"┏": "+", "┓": "+", "┗": "+", "┛": "+", "┳": "+", "┻": "+", "▁": "_", "▂": ".", "▃": "-", "▄": "=", "▅": "+", "▆": "*", "▇": "#",
+}
+
+// G returns the glyph g as this theme draws it: g itself, or its ASCII stand-in when t.ascii.
+// Glyphs not in the table are returned unchanged.
+func (t Theme) G(g string) string {
+	if !t.ascii {
+		return g
+	}
+	if a, ok := asciiGlyphs[g]; ok {
+		return a
+	}
+	return g
+}
+
+// G1 is G for a glyph that sits in a column measured as one cell: the two-cell stand-ins fall
+// back to one cell, so the column keeps the width of its Unicode form.
+func (t Theme) G1(g string) string {
+	if t.ascii && g == "◇" {
+		return "."
+	}
+	return t.G(g)
+}
+
+// GS is G over every glyph in s, for a line built from several glyphs and words.
+func (t Theme) GS(s string) string {
+	if !t.ascii {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if a, ok := asciiGlyphs[string(r)]; ok {
+			b.WriteString(a)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// WithASCII returns the theme with ASCII glyphs forced on or off, whatever the environment says.
+func (t Theme) WithASCII(on bool) Theme {
+	t.ascii = on
+	return t
 }

@@ -74,7 +74,7 @@ func (t Theme) stackBar(w int, segs []barSegment) string {
 	var b strings.Builder
 	for i, s := range live {
 		if cells[i] > 0 {
-			b.WriteString(t.Text(s.kind, strings.Repeat(s.glyph, cells[i])))
+			b.WriteString(t.Text(s.kind, strings.Repeat(t.G(s.glyph), cells[i])))
 		}
 	}
 	return b.String()

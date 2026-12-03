@@ -260,10 +260,10 @@ func (s *lambeSection) listTitle() string {
 		title = "Queues"
 	}
 	if s.view.Source == lambe.SourceTracker {
-		title += " · " + lambe.SourceTracker
+		title += " " + s.th.G("·") + " " + lambe.SourceTracker
 	}
 	if s.m.IsDemo() {
-		title += " · demo data"
+		title += " " + s.th.G("·") + " demo data"
 	}
 	return title
 }
@@ -342,7 +342,7 @@ func (s *lambeSection) listLines(iw int) ([]string, int) {
 			return append(cells, orDash(r.Phase), machine, orDash(r.Workflow), orDash(r.LastEventAge))
 		}
 		kind := stateKind(r.RunState())
-		glyph := runStateGlyph(r.RunState())
+		glyph := th.G(runStateGlyph(r.RunState()))
 		styled = append(styled, mk(th.Text(kind, glyph)+" "+th.Text(kind, state), flag, th.Tint(r.Machine, orDash(r.Machine))))
 		plain = append(plain, mk(glyph+" "+state, plainFlag, orDash(r.Machine)))
 	}
@@ -412,7 +412,7 @@ func (s *lambeSection) View() string {
 	var body []string
 	switch {
 	case !s.loaded:
-		body = []string{s.th.Text(KindMuted, "loading…")}
+		body = []string{s.th.Text(KindMuted, s.th.GS("loading…"))}
 	case errors.Is(s.err, lambe.ErrNoDaemon):
 		// Not a failure: nothing is supervising. Say so plainly and how to start it.
 		body = notConnectedBox(s.th, "Queues", lambe.NoDaemonReason, s.m.StartHint(), w, s.bodyH(s.notice))

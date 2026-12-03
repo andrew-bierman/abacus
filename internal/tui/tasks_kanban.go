@@ -260,16 +260,16 @@ func (s *tasksSection) kanbanBindings() []key.Binding {
 // ---- drawing ----
 
 // cardMarks are the dependency marks of a card: ⊘N held by N unfinished tasks, →N holds N.
-func cardMarks(k core.KanbanCard) string {
+func cardMarks(th Theme, k core.KanbanCard) string {
 	var p string
 	switch {
 	case k.BlockedBy > 0:
-		p = fmt.Sprintf("⊘%d", k.BlockedBy)
+		p = th.G("⊘") + fmt.Sprint(k.BlockedBy)
 	case k.Blocked:
-		p = "⊘↑"
+		p = th.G("⊘") + th.G("↑")
 	}
 	if k.Blocks > 0 {
-		p += fmt.Sprintf("→%d", k.Blocks)
+		p += th.G("→") + fmt.Sprint(k.Blocks)
 	}
 	return p
 }
@@ -279,9 +279,9 @@ func (s *tasksSection) cardLines(k core.KanbanCard, byStatus bool) (styled1, pla
 	th := s.th
 	head := san(k.ID) + " "
 	if !byStatus {
-		head = taskGlyph(k.Status) + " " + head
+		head = th.G1(taskGlyph(k.Status)) + " " + head
 	}
-	prio, marks := fmt.Sprintf("P%d", k.Priority), cardMarks(k)
+	prio, marks := fmt.Sprintf("P%d", k.Priority), cardMarks(th, k)
 	plain1, styled1 = head+prio, head+prio
 	if pk, ok := taskPriorityKind(k.Priority); ok {
 		styled1 = head + th.Text(pk, prio)
@@ -306,7 +306,7 @@ func (s *tasksSection) cardLines(k core.KanbanCard, byStatus bool) (styled1, pla
 func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw, rows int) []string {
 	th := s.th
 	var lines []string
-	if sum := columnSummary(c); sum != "" {
+	if sum := columnSummary(th, c); sum != "" {
 		lines = append(lines, th.Text(KindMuted, trunc(sum, iw)))
 	}
 	if len(c.Cards) == 0 {
@@ -340,7 +340,7 @@ func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw
 }
 
 // columnSummary is the WIP counts of a column: urgent (P0 and P1) and held by a dependency.
-func columnSummary(c core.KanbanColumn) string {
+func columnSummary(th Theme, c core.KanbanColumn) string {
 	var p []string
 	if c.P0P1 > 0 {
 		p = append(p, fmt.Sprintf("%d urgent", c.P0P1))
@@ -348,7 +348,7 @@ func columnSummary(c core.KanbanColumn) string {
 	if c.Blocked > 0 {
 		p = append(p, fmt.Sprintf("%d held", c.Blocked))
 	}
-	return strings.Join(p, " · ")
+	return strings.Join(p, " "+th.G("·")+" ")
 }
 
 // kbQueryLine is the row under the view strip: the grouping, the folded closed count and the
@@ -358,17 +358,17 @@ func (s *tasksSection) kbQueryLine(rep core.KanbanReport, w int) string {
 	left := th.Text(KindMuted, "group: "+rep.Group)
 	switch {
 	case rep.ClosedHidden > 0:
-		left += th.Text(KindMuted, fmt.Sprintf(" · closed %d hidden (Z)", rep.ClosedHidden))
+		left += th.Text(KindMuted, fmt.Sprintf(" %s closed %d hidden (Z)", th.G("·"), rep.ClosedHidden))
 	case s.kb.showClosed && rep.Group == taskview.GroupStatus:
-		left += th.Text(KindMuted, " · closed shown (Z)")
+		left += th.Text(KindMuted, " "+th.G("·")+" closed shown (Z)")
 	}
-	left += " · "
+	left += " " + th.G("·") + " "
 	if l.text == "" && !l.typing {
 		left += th.Text(KindMuted, "/ to filter")
 	} else {
 		left += th.Text(KindAccent, "/") + san(l.text)
 		if l.typing {
-			left += "▏"
+			left += th.G("▏")
 		}
 	}
 	right := th.Text(KindMuted, fmt.Sprintf("%d of %d", rep.Shown+rep.ClosedHidden, rep.Total))
@@ -400,20 +400,20 @@ func (s *tasksSection) tabStrip(cols []core.KanbanColumn, active, w int) string 
 		var b strings.Builder
 		width := 0
 		if lo > 0 {
-			b.WriteString("‹")
+			b.WriteString(th.G("‹"))
 			width++
 		}
 		for i := lo; i <= hi; i++ {
 			it, iw := item(i)
 			if i > lo {
-				b.WriteString("│")
+				b.WriteString(th.G("│"))
 				width++
 			}
 			b.WriteString(it)
 			width += iw
 		}
 		if hi < len(cols)-1 {
-			b.WriteString("›")
+			b.WriteString(th.G("›"))
 			width++
 		}
 		return b.String(), width
