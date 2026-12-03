@@ -30,7 +30,7 @@ done
 
 file="${APPLE_RELEASE_CREDENTIALS:-$HOME/.config/apple-release/credentials.env}"
 [ -f "$file" ] || die "$file not found"
-mode="$(stat -f %Lp "$file" 2>/dev/null || stat -c %a "$file")"
+if [ "$(uname -s)" = Darwin ]; then mode="$(stat -f %Lp "$file")"; else mode="$(stat -c %a "$file")"; fi # BSD and GNU stat differ; GNU "stat -f" is filesystem status and succeeds
 [ "$mode" = 600 ] || die "$file must be mode 0600 (is $mode): chmod 600 it"
 
 # Parse, do not source: only the known keys, optional surrounding quotes stripped.
