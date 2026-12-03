@@ -48,12 +48,16 @@ case "$*" in *-dvv*) printf 'CodeDirectory v=20500 flags=0x10000(runtime)\nAutho
 	}
 	r.env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE_LOG="+r.log,
 		"CI=", "CODESIGN_IDENTITY=", "CODESIGN_KEYCHAIN=", "NOTARY_KEYCHAIN_PROFILE=", "NOTARY_KEY_ID=", "NOTARY_ISSUER=",
-		"NOTARY_KEY_PATH=", "ABACUS_SKIP_NOTARIZE=", "FAKE_STATUS=", "FAKE_SPCTL_REJECT=")
+		"NOTARY_KEY_PATH=", "APPLE_ID=", "APPLE_APP_PASSWORD=", "APPLE_TEAM_ID=", "ABACUS_SKIP_NOTARIZE=", "FAKE_STATUS=", "FAKE_SPCTL_REJECT=")
 	return r
 }
 
 func (r *signRig) run(env []string, args ...string) (string, error) {
-	cmd := exec.Command("bash", append([]string{filepath.Join(scriptsDir(r.t), "sign-macos.sh"), r.stage}, args...)...)
+	return r.runPath(r.stage, env, args...)
+}
+
+func (r *signRig) runPath(path string, env []string, args ...string) (string, error) {
+	cmd := exec.Command("bash", append([]string{filepath.Join(scriptsDir(r.t), "sign-macos.sh"), path}, args...)...)
 	cmd.Env = append(r.env, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -158,5 +162,111 @@ func TestSignMacosFailsWhenThereIsNothingToSign(t *testing.T) {
 	out, err := r.run([]string{"CODESIGN_IDENTITY=ID"}, "--skip-notarize")
 	if err == nil || !strings.Contains(out, "no Mach-O file") {
 		t.Fatalf("want a refusal, got %v\n%s", err, out)
+	}
+}
+
+var appleIDEnv = []string{"CODESIGN_IDENTITY=ID", "APPLE_ID=me@example.com", "APPLE_APP_PASSWORD=app-secret-pw", "APPLE_TEAM_ID=TEAM1"}
+
+func TestSignMacosAppleIDModePassesThePasswordByEnvironmentOnly(t *testing.T) {
+	r := newSignRig(t, machoOnly)
+	out, err := r.run(appleIDEnv)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if want := "--apple-id me@example.com --password @env:APPLE_APP_PASSWORD --team-id TEAM1"; !strings.Contains(r.calls(), want) {
+		t.Fatalf("missing %q in:\n%s", want, r.calls())
+	}
+	if strings.Contains(out+r.calls(), "app-secret-pw") {
+		t.Fatalf("the password leaked:\n%s\n%s", out, r.calls())
+	}
+}
+
+func TestSignMacosRefusesAHalfConfiguredAppleID(t *testing.T) {
+	for _, drop := range []string{"APPLE_ID", "APPLE_APP_PASSWORD", "APPLE_TEAM_ID"} {
+		r := newSignRig(t, machoOnly)
+		var env []string
+		for _, e := range appleIDEnv {
+			if !strings.HasPrefix(e, drop+"=") {
+				env = append(env, e)
+			}
+		}
+		out, err := r.run(env)
+		if err == nil || !strings.Contains(out, "APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID must all be set") {
+			t.Fatalf("without %s: want a refusal, got %v\n%s", drop, err, out)
+		}
+		if strings.Contains(r.calls(), "codesign") {
+			t.Fatal("signed before the credentials were validated")
+		}
+	}
+}
+
+func TestSignMacosCredentialPrecedenceIsProfileThenKeyThenAppleID(t *testing.T) {
+	key := filepath.Join(t.TempDir(), "k.p8")
+	must(t, os.WriteFile(key, []byte("x"), 0o600))
+	keyEnv := []string{"NOTARY_KEY_ID=K", "NOTARY_ISSUER=I", "NOTARY_KEY_PATH=" + key}
+	cases := []struct {
+		name string
+		env  []string
+		want string
+	}{
+		{"profile", append([]string{"NOTARY_KEYCHAIN_PROFILE=prof"}, append(keyEnv, appleIDEnv...)...), "--keychain-profile prof"},
+		{"key", append(keyEnv, appleIDEnv...), "--key " + key + " --key-id K --issuer I"},
+		{"appleid", appleIDEnv, "--apple-id me@example.com"},
+	}
+	for _, c := range cases {
+		r := newSignRig(t, machoOnly)
+		out, err := r.run(append([]string{"CODESIGN_IDENTITY=ID"}, c.env...))
+		if err != nil || !strings.Contains(r.calls(), c.want) {
+			t.Fatalf("%s: want %q, got %v\n%s\n%s", c.name, c.want, err, out, r.calls())
+		}
+		for _, other := range []string{"--keychain-profile", "--key ", "--apple-id"} {
+			if !strings.Contains(c.want, other) && strings.Contains(r.calls(), "notarytool submit") && strings.Contains(strings.SplitN(r.calls(), "notarytool submit", 2)[1], other) {
+				t.Fatalf("%s: also used %s:\n%s", c.name, other, r.calls())
+			}
+		}
+	}
+}
+
+func TestSignMacosStaplesOnlyAppsPkgsAndDmgs(t *testing.T) {
+	r := newSignRig(t, machoOnly)
+	root := filepath.Dir(r.stage)
+	must(t, os.MkdirAll(filepath.Join(root, "Demo.app", "Contents"), 0o755))
+	for _, name := range []string{"Demo.dmg", "Demo.pkg", "tool"} {
+		must(t, os.WriteFile(filepath.Join(root, name), []byte("MACHO"), 0o755))
+	}
+	cases := []struct {
+		path        string
+		staple, zip bool
+	}{
+		{filepath.Join(root, "Demo.app"), true, true},
+		{filepath.Join(root, "Demo.dmg"), true, false},
+		{filepath.Join(root, "Demo.pkg"), true, false},
+		{filepath.Join(root, "tool"), false, true},
+		{r.stage, false, true},
+	}
+	for _, c := range cases {
+		_ = os.Remove(r.log)
+		out, err := r.runPath(c.path, appleIDEnv)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", c.path, err, out)
+		}
+		calls := r.calls()
+		if got := strings.Contains(calls, "stapler staple "+c.path); got != c.staple {
+			t.Fatalf("%s: staple=%v, want %v:\n%s", c.path, got, c.staple, calls)
+		}
+		if c.staple != strings.Contains(calls, "stapler validate "+c.path) {
+			t.Fatalf("%s: staple and validate disagree:\n%s", c.path, calls)
+		}
+		if got := strings.Contains(calls, "ditto -c -k --keepParent "+c.path); got != c.zip {
+			t.Fatalf("%s: zipped=%v, want %v:\n%s", c.path, got, c.zip, calls)
+		}
+		if !strings.Contains(calls, "codesign --force") || !strings.Contains(calls, c.path) {
+			t.Fatalf("%s: not signed:\n%s", c.path, calls)
+		}
+	}
+	// An .app is signed as a bundle with its nested code.
+	_ = os.Remove(r.log)
+	if _, err := r.runPath(filepath.Join(root, "Demo.app"), appleIDEnv, "--skip-notarize"); err != nil || !strings.Contains(r.calls(), "codesign --force --deep --options runtime") {
+		t.Fatalf("app not deep-signed: %v\n%s", err, r.calls())
 	}
 }

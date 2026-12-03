@@ -1,31 +1,34 @@
 #!/usr/bin/env bash
-# Sign (and notarize) every Mach-O in a staged macOS archive directory.
+# Sign (and notarize) a macOS release: a staged archive directory, an .app bundle, or one file.
 #
-#   scripts/sign-macos.sh STAGE_DIR [--skip-notarize]
+#   scripts/sign-macos.sh PATH [--skip-notarize]
 #
-# STAGE_DIR is an extracted release archive (abacus_VERSION_darwin_ARCH/). Every Mach-O file in it
-# (today only `abacus`; the built-in tools are compressed inside that binary, not in the archive) is
-# signed with the hardened runtime and a secure timestamp, verified, and the directory is submitted to
-# Apple's notary service as a zip. Fails closed: any step that cannot be proven fails the script, and
-# without notary credentials it refuses unless --skip-notarize (or ABACUS_SKIP_NOTARIZE=1) says so.
+# PATH is one of: a directory (an extracted release archive: every Mach-O file in it is signed), an
+# .app bundle (the bundle is signed as a whole, hardened runtime, nested code first), or a single file
+# (a binary, .dmg or .pkg). Each is signed with the hardened runtime and a secure timestamp, verified,
+# then submitted to Apple's notary service (a zip, or the .dmg/.pkg itself) and checked with Gatekeeper.
+# An .app, .pkg or .dmg is stapled afterwards; a bare binary or an archive directory cannot be stapled,
+# so Gatekeeper looks the notarization up online the first time. Fails closed: any step that cannot be
+# proven fails the script, and without notary credentials it refuses unless --skip-notarize (or
+# ABACUS_SKIP_NOTARIZE=1) says so.
 #
-# Environment (secrets are only ever read from the environment or files, never printed):
+# Environment (secrets are only ever read from the environment or files, never printed; the Apple ID
+# password is handed to notarytool as @env:APPLE_APP_PASSWORD so it is not on any command line):
 #   CODESIGN_IDENTITY         certificate name or hash. Required in CI (CI=true); run locally it defaults to
 #                             the maintainer's "Developer ID Application: Bierman Collective LLC (666HGMV2LU)".
 #   CODESIGN_KEYCHAIN         optional keychain to search (the CI temporary keychain).
-#   NOTARY_KEYCHAIN_PROFILE   a profile made with `xcrun notarytool store-credentials`, or
-#   NOTARY_KEY_ID, NOTARY_ISSUER, NOTARY_KEY_PATH   an App Store Connect API key (the .p8 file).
+# Notary credentials, first complete mode wins; a half-set mode fails closed:
+#   NOTARY_KEYCHAIN_PROFILE   a profile made with `xcrun notarytool store-credentials`, else
+#   NOTARY_KEY_ID, NOTARY_ISSUER, NOTARY_KEY_PATH   an App Store Connect API key (the .p8 file), else
+#   APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID     an Apple ID with an app-specific password.
 #
-# Notes. A bare command-line binary cannot be stapled (stapling needs an app, pkg or dmg), so there is
-# no ticket inside the archive: Gatekeeper looks the notarization up online the first time. That is
-# also why a `curl | tar` install, which sets no quarantine flag, never reaches Gatekeeper at all.
-# Hardened runtime needs no entitlements here: abacus is a static Go binary with no JIT, and the tools
-# it extracts at run time are separate processes that carry their own (ad-hoc) signatures.
+# Hardened runtime needs no entitlements for abacus: a static Go binary with no JIT, whose bundled tools
+# are separate processes that carry their own (ad-hoc) signatures. Other apps may need their own.
 set -euo pipefail
 
 die() { echo "sign-macos: $*" >&2; exit 1; }
 
-stage="${1:-}"; [ -n "$stage" ] || die "usage: $0 STAGE_DIR [--skip-notarize]"
+stage="${1:-}"; [ -n "$stage" ] || die "usage: $0 PATH [--skip-notarize]"
 shift
 skip_notarize="${ABACUS_SKIP_NOTARIZE:-}"
 while [ $# -gt 0 ]; do
@@ -35,8 +38,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ "$(uname -s)" = Darwin ] || die "needs macOS (codesign, notarytool)"
-[ -d "$stage" ] || die "$stage is not a directory"
-stage="$(cd "$stage" && pwd)"
+[ -e "$stage" ] || die "$stage does not exist"
+stage="${stage%/}"
+stage="$(cd "$(dirname "$stage")" && pwd)/$(basename "$stage")"
+case "$stage" in
+  *.app) kind=app ;;
+  *.dmg) kind=dmg ;;
+  *.pkg) kind=pkg ;;
+  *) if [ -d "$stage" ]; then kind=dir; else kind="file"; fi ;;
+esac
+[ "$kind" != app ] || [ -d "$stage" ] || die "$stage is not a bundle directory"
 
 identity="${CODESIGN_IDENTITY:-}"
 if [ -z "$identity" ]; then
@@ -55,20 +66,31 @@ elif [ -n "${NOTARY_KEY_ID:-}" ] || [ -n "${NOTARY_ISSUER:-}" ] || [ -n "${NOTAR
     || die "NOTARY_KEY_ID, NOTARY_ISSUER and NOTARY_KEY_PATH must all be set"
   [ -s "$NOTARY_KEY_PATH" ] || die "NOTARY_KEY_PATH is not a readable file"
   notary=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+elif [ -n "${APPLE_ID:-}" ] || [ -n "${APPLE_APP_PASSWORD:-}" ] || [ -n "${APPLE_TEAM_ID:-}" ]; then
+  [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] \
+    || die "APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID must all be set"
+  export APPLE_APP_PASSWORD
+  notary=(--apple-id "$APPLE_ID" --password "@env:APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID")
 fi
 if [ ${#notary[@]} -eq 0 ] && [ -z "$skip_notarize" ]; then
-  die "no notary credentials (NOTARY_KEYCHAIN_PROFILE or NOTARY_KEY_ID/NOTARY_ISSUER/NOTARY_KEY_PATH); pass --skip-notarize to sign only"
+  die "no notary credentials (NOTARY_KEYCHAIN_PROFILE, NOTARY_KEY_ID/NOTARY_ISSUER/NOTARY_KEY_PATH or APPLE_ID/APPLE_APP_PASSWORD/APPLE_TEAM_ID); pass --skip-notarize to sign only"
 fi
 
+# What gets signed: every Mach-O in a directory; the bundle or file itself otherwise.
 files=()
-while IFS= read -r -d '' f; do
-  case "$(file -b "$f")" in *Mach-O*) files+=("$f") ;; esac
-done < <(find "$stage" -type f -print0)
-[ ${#files[@]} -gt 0 ] || die "no Mach-O file in $stage"
+if [ "$kind" = dir ]; then
+  while IFS= read -r -d '' f; do
+    case "$(file -b "$f")" in *Mach-O*) files+=("$f") ;; esac
+  done < <(find "$stage" -type f -print0)
+  [ ${#files[@]} -gt 0 ] || die "no Mach-O file in $stage"
+else
+  files=("$stage")
+fi
 
 for f in "${files[@]}"; do
   echo "signing ${f#"$stage"/}"
-  codesign --force --options runtime --timestamp --sign "$identity" ${kc[@]+"${kc[@]}"} "$f"
+  deep=(); [ "$kind" != app ] || deep=(--deep)
+  codesign --force ${deep[@]+"${deep[@]}"} --options runtime --timestamp --sign "$identity" ${kc[@]+"${kc[@]}"} "$f"
   codesign --verify --strict --verbose=2 "$f"
   info="$(codesign -dvv "$f" 2>&1)"
   grep -q 'flags=.*runtime' <<<"$info" || die "${f#"$stage"/}: hardened runtime flag missing"
@@ -76,16 +98,27 @@ for f in "${files[@]}"; do
   grep -q '^Timestamp=' <<<"$info" || die "${f#"$stage"/}: no secure timestamp"
 done
 
+case "$kind" in
+  dmg) spctl_args=(-a -t open --context context:primary-signature -vv) ;;
+  pkg) spctl_args=(-a -t install -vv) ;;
+  *) spctl_args=(-a -t exec -vv) ;;
+esac
+
 if [ ${#notary[@]} -eq 0 ]; then
   echo "NOT NOTARIZED: skipped by request; Gatekeeper rejects this build until it is notarized." >&2
-  for f in "${files[@]}"; do spctl -a -t exec -vv "$f" 2>&1 || true; done
+  for f in "${files[@]}"; do spctl "${spctl_args[@]}" "$f" 2>&1 || true; done
   exit 0
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/abacus-notarize.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-zip="$work/$(basename "$stage").zip"
-ditto -c -k --keepParent "$stage" "$zip"
+# A .dmg or .pkg is submitted as is; everything else is zipped (a bare file is zipped too).
+if [ "$kind" = dmg ] || [ "$kind" = pkg ]; then
+  zip="$stage"
+else
+  zip="$work/$(basename "$stage").zip"
+  ditto -c -k --keepParent "$stage" "$zip"
+fi
 echo "submitting $(basename "$zip") to the notary service (waits for the verdict)"
 xcrun notarytool submit "$zip" "${notary[@]}" --wait --output-format json >"$work/result.json" || {
   cat "$work/result.json" 2>/dev/null || true
@@ -99,7 +132,14 @@ if [ "$status" != Accepted ]; then
 fi
 echo "notarization accepted (submission $id)"
 for f in "${files[@]}"; do
-  verdict="$(spctl -a -t exec -vv "$f" 2>&1 || true)"
+  verdict="$(spctl "${spctl_args[@]}" "$f" 2>&1 || true)"
   echo "$verdict"
   grep -q ': accepted' <<<"$verdict" || die "${f#"$stage"/}: Gatekeeper does not accept it"
 done
+# Only an app, pkg or dmg can carry a ticket; stapling a bare binary or an archive directory is an error.
+case "$kind" in
+  app|pkg|dmg)
+    xcrun stapler staple "$stage"
+    xcrun stapler validate "$stage"
+    ;;
+esac

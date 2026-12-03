@@ -6,6 +6,15 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Signing works for other apps too: `scripts/sign-macos.sh` accepts an `.app` bundle or a single file (stapling only
+  apps, pkgs and dmgs) and an Apple ID notary mode (`APPLE_ID`, `APPLE_APP_PASSWORD`, `APPLE_TEAM_ID`);
+  `.github/actions/sign-and-notarize` wraps it as a reusable composite action (pin it by commit SHA), and
+  `scripts/set-secrets.sh` sets the repo secrets from `~/.config/apple-release/credentials.env`. The release
+  workflow now uses the same action and also accepts the `DEVELOPER_ID_*` / `APPLE_NOTARY_*` secret names. Steps:
+  `docs/development.md`, "Signing and notarizing a release".
+
 ## [0.11.0] - 2026-12-03
 
 ### Added
