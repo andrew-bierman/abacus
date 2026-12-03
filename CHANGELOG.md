@@ -6,8 +6,13 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-03
+
 ### Added
 
+- CI fails when a Go module or a built-in tool has a license incompatible with GPL-3.0-or-later
+  (`docs/license-policy.json`, `internal/release`).
+- The release workflow runs the linux/arm64 archive on a native arm runner before publishing.
 - The TUI and `abacus monitor` draw plain ASCII (borders, marks, bars, cursor, separators) on a dumb terminal or a
   non-UTF-8 locale; `ABACUS_ASCII=1` forces it and `ABACUS_ASCII=0` forces Unicode. Default output is unchanged.
 - Signing works for other apps too: `scripts/sign-macos.sh` accepts an `.app` bundle or a single file (stapling only
