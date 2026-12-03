@@ -111,6 +111,16 @@ It then looks for tools next to the executable and on the `PATH`, which is for w
 `make build` makes the single binary (below). Only Rex and b9s are not built in; they are
 optional separate programs abacus can hand off to, and say so.
 
+## License policy
+
+`docs/license-policy.json` lists the license ids abacus accepts and refuses, the SPDX id of every Go
+module linked into `cmd/abacus`, and the built-in tools with a pending decision (`exceptions`). To
+add a module, put its module path and SPDX id under `modules` after reading its LICENSE file. The
+gate is `go test ./internal/release -run TestLicenseGate` (CI runs it through `go test ./...`). It
+fails on a linked module with no entry, a license that is denied or not allowed, a tool license
+outside the policy, and a stale entry for a module no longer linked. The `bun` exception stays
+pending until the owner decides D13 (the LGPL JavaScript engine in the Board CLI).
+
 ## How the binary is built
 
 `bundled-tools.json` pins every tool. `scripts/embed-tools.sh` (run by `make build` and by the

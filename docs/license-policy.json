@@ -1,0 +1,60 @@
+{
+  "allowed": [
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Apache-2.0",
+    "MPL-2.0",
+    "GPL-3.0",
+    "GPL-3.0-or-later",
+    "LGPL-3.0",
+    "0BSD",
+    "Unlicense",
+    "CC0-1.0"
+  ],
+  "denied": [
+    "GPL-2.0-only",
+    "AGPL-3.0",
+    "SSPL-1.0",
+    "BUSL-1.1",
+    "proprietary"
+  ],
+  "modules": {
+    "github.com/aymanbagabas/go-osc52/v2": "MIT",
+    "github.com/charmbracelet/bubbles": "MIT",
+    "github.com/charmbracelet/bubbletea": "MIT",
+    "github.com/charmbracelet/colorprofile": "MIT",
+    "github.com/charmbracelet/lipgloss": "MIT",
+    "github.com/charmbracelet/x/ansi": "MIT",
+    "github.com/charmbracelet/x/cellbuf": "MIT",
+    "github.com/charmbracelet/x/term": "MIT",
+    "github.com/clipperhouse/displaywidth": "MIT",
+    "github.com/clipperhouse/uax29/v2": "MIT",
+    "github.com/dustin/go-humanize": "MIT",
+    "github.com/ebitengine/purego": "Apache-2.0",
+    "github.com/google/uuid": "BSD-3-Clause",
+    "github.com/klauspost/compress": "BSD-3-Clause AND Apache-2.0",
+    "github.com/lucasb-eyer/go-colorful": "MIT",
+    "github.com/mattn/go-isatty": "MIT",
+    "github.com/mattn/go-runewidth": "MIT",
+    "github.com/muesli/ansi": "MIT",
+    "github.com/muesli/cancelreader": "MIT",
+    "github.com/muesli/termenv": "MIT",
+    "github.com/ncruces/go-strftime": "MIT",
+    "github.com/remyoudompheng/bigfft": "BSD-3-Clause",
+    "github.com/rivo/uniseg": "MIT",
+    "github.com/shirou/gopsutil/v4": "BSD-3-Clause",
+    "github.com/tklauser/go-sysconf": "BSD-3-Clause",
+    "github.com/tklauser/numcpus": "Apache-2.0",
+    "github.com/xo/terminfo": "MIT",
+    "golang.org/x/sys": "BSD-3-Clause",
+    "modernc.org/libc": "BSD-3-Clause",
+    "modernc.org/mathutil": "BSD-3-Clause",
+    "modernc.org/memory": "BSD-3-Clause",
+    "modernc.org/sqlite": "BSD-3-Clause"
+  },
+  "exceptions": {
+    "bun": "LGPL engine, pending owner decision D13 (see docs/built-in-tools.md)"
+  }
+}
