@@ -1,0 +1,120 @@
+name: Sign and notarize (macOS)
+description: >-
+  Imports a Developer ID certificate into a temporary keychain, signs the given paths with the hardened
+  runtime, notarizes them with Apple and staples apps, pkgs and dmgs. Runs scripts/sign-macos.sh from
+  this repository. Use on a macos runner; pin the action by commit SHA.
+inputs:
+  paths:
+    description: Files, .app bundles or archive directories to sign, one per line.
+    required: true
+  cert-p12-base64:
+    description: Developer ID Application certificate (.p12), base64 encoded.
+    required: true
+  cert-password:
+    description: Password of the .p12.
+    required: true
+  apple-id:
+    description: Apple ID for notarization (Apple ID mode; needs apple-password and team-id).
+    required: false
+  apple-password:
+    description: App-specific password for apple-id.
+    required: false
+  team-id:
+    description: Apple Developer team ID (Apple ID mode).
+    required: false
+  key-id:
+    description: App Store Connect API key ID (API key mode; needs issuer and key-p8-base64).
+    required: false
+  issuer:
+    description: App Store Connect issuer ID.
+    required: false
+  key-p8-base64:
+    description: App Store Connect API key (.p8), base64 encoded.
+    required: false
+  skip-notarize:
+    description: Set to "true" to sign only (the result is rejected by Gatekeeper until notarized).
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # Secrets reach the steps only through env, are masked, and a half-set group fails with its names.
+    - name: check the inputs
+      shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+        CERT: ${{ inputs.cert-p12-base64 }}
+        CERT_PW: ${{ inputs.cert-password }}
+        AID: ${{ inputs.apple-id }}
+        APW: ${{ inputs.apple-password }}
+        TEAM: ${{ inputs.team-id }}
+        KID: ${{ inputs.key-id }}
+        ISS: ${{ inputs.issuer }}
+        P8: ${{ inputs.key-p8-base64 }}
+        SKIP: ${{ inputs.skip-notarize }}
+      run: |
+        [ "$RUNNER_OS" = macOS ] || { echo "::error::sign-and-notarize needs a macOS runner"; exit 1; }
+        [ -n "$PATHS" ] || { echo "::error::paths is empty"; exit 1; }
+        [ -n "$CERT" ] && [ -n "$CERT_PW" ] || { echo "::error::cert-p12-base64 and cert-password must both be set (the secrets are missing or empty; fork pull requests get none)"; exit 1; }
+        set_of() { n=0; for v in "$@"; do [ -z "$v" ] || n=$((n+1)); done; echo "$n"; }
+        a="$(set_of "$KID" "$ISS" "$P8")"; b="$(set_of "$AID" "$APW" "$TEAM")"
+        [ "$a" = 0 ] || [ "$a" = 3 ] || { echo "::error::key-id, issuer and key-p8-base64 must all be set or all empty ($a of 3 set)"; exit 1; }
+        [ "$b" = 0 ] || [ "$b" = 3 ] || { echo "::error::apple-id, apple-password and team-id must all be set or all empty ($b of 3 set)"; exit 1; }
+        if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$SKIP" != true ]; then
+          echo "::error::no notary credentials: set key-id/issuer/key-p8-base64 or apple-id/apple-password/team-id (or skip-notarize: true)"; exit 1
+        fi
+    - name: import the certificate
+      shell: bash
+      env:
+        CERT: ${{ inputs.cert-p12-base64 }}
+        CERT_PW: ${{ inputs.cert-password }}
+      run: |
+        umask 077
+        kc="$RUNNER_TEMP/sign-and-notarize.keychain-db"
+        pw="$(openssl rand -hex 24)"
+        echo "::add-mask::$pw"
+        [ -z "$CERT_PW" ] || echo "::add-mask::$CERT_PW"
+        echo "SAN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+        printf '%s' "$CERT" | base64 --decode > "$RUNNER_TEMP/san-cert.p12"
+        security create-keychain -p "$pw" "$kc"
+        security set-keychain-settings -lut 3600 "$kc"
+        security unlock-keychain -p "$pw" "$kc"
+        security import "$RUNNER_TEMP/san-cert.p12" -k "$kc" -P "$CERT_PW" -T /usr/bin/codesign
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
+        existing=(); while IFS= read -r k; do existing+=("$(echo "$k" | tr -d '"' | xargs)"); done < <(security list-keychains -d user)
+        security list-keychains -d user -s "$kc" "${existing[@]}"
+        rm -f "$RUNNER_TEMP/san-cert.p12"
+        id="$(security find-identity -v -p codesigning "$kc" | awk '/Developer ID Application/ {print $2; exit}')"
+        [ -n "$id" ] || { echo "::error::no Developer ID Application identity in the certificate"; exit 1; }
+        echo "SAN_IDENTITY=$id" >> "$GITHUB_ENV"
+    - name: sign and notarize
+      shell: bash
+      env:
+        PATHS: ${{ inputs.paths }}
+        CODESIGN_IDENTITY: ${{ env.SAN_IDENTITY }}
+        CODESIGN_KEYCHAIN: ${{ env.SAN_KEYCHAIN }}
+        NOTARY_KEY_ID: ${{ inputs.key-id }}
+        NOTARY_ISSUER: ${{ inputs.issuer }}
+        P8: ${{ inputs.key-p8-base64 }}
+        APPLE_ID: ${{ inputs.apple-id }}
+        APPLE_APP_PASSWORD: ${{ inputs.apple-password }}
+        APPLE_TEAM_ID: ${{ inputs.team-id }}
+        SKIP: ${{ inputs.skip-notarize }}
+      run: |
+        umask 077
+        for v in "$APPLE_APP_PASSWORD" "$P8"; do [ -z "$v" ] || echo "::add-mask::$v"; done
+        if [ -n "$P8" ]; then
+          printf '%s' "$P8" | base64 --decode > "$RUNNER_TEMP/san-notary.p8"
+          export NOTARY_KEY_PATH="$RUNNER_TEMP/san-notary.p8"
+        fi
+        # Key mode wins when both groups are set (the script's order: profile, API key, Apple ID).
+        flags=(); [ "$SKIP" != true ] || flags=(--skip-notarize)
+        while IFS= read -r p; do
+          [ -z "$p" ] || "$GITHUB_ACTION_PATH/../../../scripts/sign-macos.sh" "$p" ${flags[@]+"${flags[@]}"}
+        done <<<"$PATHS"
+    - name: remove the temporary keychain and keys
+      if: always()
+      shell: bash
+      run: |
+        [ -z "${SAN_KEYCHAIN:-}" ] || security delete-keychain "$SAN_KEYCHAIN" || true
+        rm -f "$RUNNER_TEMP/san-cert.p12" "$RUNNER_TEMP/san-notary.p8"

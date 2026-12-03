@@ -145,6 +145,74 @@ xcrun notarytool store-credentials abacus --apple-id <APPLE_ID> --team-id 666HGM
 NOTARY_KEYCHAIN_PROFILE=abacus make sign-macos-local   # spctl must then say "accepted, source=Notarized Developer ID"
 ```
 
-`scripts/sign-macos.sh STAGE_DIR` is the one script both paths use; its header lists its environment
-(`CODESIGN_IDENTITY`, `NOTARY_KEYCHAIN_PROFILE` or `NOTARY_KEY_ID`/`NOTARY_ISSUER`/`NOTARY_KEY_PATH`). The
-certificate expires 2027-12-21: renew it and replace `MACOS_CERT_P12_BASE64` before then.
+`scripts/sign-macos.sh PATH` is the one script every path uses. PATH is an archive directory, an `.app` bundle or a
+single file; only an `.app`, `.pkg` or `.dmg` is stapled. Its header lists its environment: `CODESIGN_IDENTITY`, and
+one notary mode, first complete one wins (a half-set mode fails closed): `NOTARY_KEYCHAIN_PROFILE`, then
+`NOTARY_KEY_ID`/`NOTARY_ISSUER`/`NOTARY_KEY_PATH`, then `APPLE_ID`/`APPLE_APP_PASSWORD`/`APPLE_TEAM_ID` (the password
+is handed to `notarytool` as `@env:APPLE_APP_PASSWORD`, so it is on no command line). The certificate expires
+2027-12-21: renew it and replace the certificate secret before then.
+
+### Using it from another repository
+
+`.github/actions/sign-and-notarize` wraps the script: it imports the certificate into a temporary keychain with a
+random masked password, signs and notarizes each path, and deletes the keychain and key files in an `always()`
+step. Secrets are inputs, passed only through the step environment. Pin it by commit SHA, not a tag or branch:
+
+```yaml
+jobs:
+  release:
+    runs-on: macos-latest
+    environment: release            # protected environment: required reviewers hold the secrets
+    steps:
+      - uses: actions/checkout@<sha>
+      - run: ./build-app.sh         # produces Fantasma.app
+      - uses: andrew-bierman/abacus/.github/actions/sign-and-notarize@<full commit sha>
+        with:
+          paths: Fantasma.app
+          cert-p12-base64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          cert-password: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          apple-id: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          apple-password: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+          team-id: 666HGMV2LU
+```
+
+Inputs: `paths` (one per line), `cert-p12-base64`, `cert-password`, then either `apple-id`/`apple-password`/`team-id`
+or `key-id`/`issuer`/`key-p8-base64`, and `skip-notarize`. A half-set group or missing secrets stops the step with
+the names that are missing. A repo that wants an unsigned fallback when it has no secrets tests for them itself (see
+the `signing` step in `release.yml`). Abacus's own `sign-macos` job uses this same action, and accepts both secret
+names: `MACOS_CERT_P12_BASE64` or `DEVELOPER_ID_P12_BASE64`, `MACOS_CERT_PASSWORD` or `DEVELOPER_ID_P12_PASSWORD`,
+`MACOS_NOTARY_APPLE_ID` or `APPLE_NOTARY_APPLE_ID`, `MACOS_NOTARY_PASSWORD` or `APPLE_NOTARY_PASSWORD`, and
+`APPLE_TEAM_ID` (default `666HGMV2LU`), plus the API-key names `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` and
+`MACOS_NOTARY_KEY_P8_BASE64`.
+
+### Setting the secrets from one credentials file
+
+`scripts/set-secrets.sh [--dry-run] OWNER/REPO [...]` reads `~/.config/apple-release/credentials.env` and sets the
+repo secrets with `gh secret set` (values on stdin, never printed). It refuses a file that is not mode 0600, and
+`--dry-run` lists secret names only. The file is parsed, not sourced:
+
+```sh
+# ~/.config/apple-release/credentials.env  (chmod 600)
+P12_PATH=/path/to/DeveloperID.p12
+P12_PASSWORD=...
+# notarize with an Apple ID ...
+APPLE_ID=you@example.com
+APPLE_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
+APPLE_TEAM_ID=666HGMV2LU
+# ... or with an App Store Connect API key (use one group)
+#NOTARY_KEY_ID=...
+#NOTARY_ISSUER=...
+#NOTARY_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8
+```
+
+It sets `DEVELOPER_ID_P12_BASE64`, `DEVELOPER_ID_P12_PASSWORD`, and either `APPLE_NOTARY_APPLE_ID`,
+`APPLE_NOTARY_PASSWORD`, `APPLE_TEAM_ID` or `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER`, `MACOS_NOTARY_KEY_P8_BASE64`.
+
+**Locally**, the same script signs anything on your Mac: `NOTARY_KEYCHAIN_PROFILE=abacus scripts/sign-macos.sh
+dist/Thing.app`, or export `APPLE_ID`, `APPLE_APP_PASSWORD` and `APPLE_TEAM_ID` for the session.
+
+**Security notes.** Pin the action by full commit SHA: it runs with your certificate and notary credentials, so a
+moving tag is a supply-chain hole. Keep the secrets in a protected environment with required reviewers and restrict
+the signing job to tags or `main`. Pull requests from forks get no secrets by design, so the signing step fails
+there (or the repo's unsigned fallback runs); never use `pull_request_target` to work around that. The script and
+action never print a secret value; the keychain password and credentials are masked and removed at the end of the job.

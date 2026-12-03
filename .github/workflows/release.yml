@@ -7,9 +7,9 @@ name: release
 # stops without touching its assets. Every pinned tool is a public release, so downloads are anonymous.
 #
 # Three jobs. build (ubuntu): cross-compiles all four archives, verifies linux/amd64, uploads them.
-# sign-macos (macOS runner): only when every macOS signing secret is set (see docs/development.md,
+# sign-macos (macOS runner): only when a complete set of macOS signing secrets is set (see docs/development.md,
 # "Signing and notarizing a release"); it signs and notarizes the two darwin archives with
-# scripts/sign-macos.sh and re-archives them. publish (ubuntu): takes the signed darwin archives when
+# the reusable .github/actions/sign-and-notarize action and re-archives them. publish (ubuntu): takes the signed darwin archives when
 # there are any, else the unsigned ones (the release notes then say so), writes SHA256SUMS over exactly
 # what ships and publishes. SHA256SUMS is written last so it always matches the final archives. With
 # only some of the secrets set the run fails rather than quietly shipping unsigned. A manual run is a
@@ -63,24 +63,30 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
-      # Secrets cannot be tested in an `if`, so count them here. All set means sign; none means an
-      # unsigned release (labelled as such); anything in between is a mistake and stops the run.
+      # Secrets cannot be tested in an `if`, so count them here. A usable set means sign; none means an
+      # unsigned release (labelled as such); anything in between is a mistake and stops the run. A usable
+      # set is the certificate pair plus a complete notary group (API key, or Apple ID). Each secret has
+      # an alias so repos that use the other names work unchanged (docs/development.md).
       - name: macOS signing secrets
         id: signing
         env:
-          S1: ${{ secrets.MACOS_CERT_P12_BASE64 }}
-          S2: ${{ secrets.MACOS_CERT_PASSWORD }}
-          S3: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          S4: ${{ secrets.MACOS_NOTARY_ISSUER }}
-          S5: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+          CERT: ${{ secrets.MACOS_CERT_P12_BASE64 || secrets.DEVELOPER_ID_P12_BASE64 }}
+          CERT_PW: ${{ secrets.MACOS_CERT_PASSWORD || secrets.DEVELOPER_ID_P12_PASSWORD }}
+          KID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          ISS: ${{ secrets.MACOS_NOTARY_ISSUER }}
+          P8: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+          AID: ${{ secrets.MACOS_NOTARY_APPLE_ID || secrets.APPLE_NOTARY_APPLE_ID }}
+          APW: ${{ secrets.MACOS_NOTARY_PASSWORD || secrets.APPLE_NOTARY_PASSWORD }}
         run: |
-          n=0; for s in "$S1" "$S2" "$S3" "$S4" "$S5"; do [ -z "$s" ] || n=$((n+1)); done
-          if [ "$n" = 5 ]; then echo "signing=true" >> "$GITHUB_OUTPUT"
-          elif [ "$n" = 0 ]; then
+          n() { c=0; for s in "$@"; do [ -z "$s" ] || c=$((c+1)); done; echo "$c"; }
+          cert="$(n "$CERT" "$CERT_PW")"; key="$(n "$KID" "$ISS" "$P8")"; aid="$(n "$AID" "$APW")"
+          if [ "$cert" = 0 ] && [ "$key" = 0 ] && [ "$aid" = 0 ]; then
             echo "signing=false" >> "$GITHUB_OUTPUT"
             echo "::warning::No macOS signing secrets: the darwin archives will be UNSIGNED and the release notes will say so."
+          elif [ "$cert" = 2 ] && { { [ "$key" = 3 ] && [ "$aid" != 1 ]; } || { [ "$key" = 0 ] && [ "$aid" = 2 ]; }; }; then
+            echo "signing=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Only $n of 5 macOS signing secrets are set; set all five or none (docs/development.md)."; exit 1
+            echo "::error::Incomplete macOS signing secrets (certificate $cert/2, API key $key/3, Apple ID $aid/2); set the certificate pair and one complete notary group, or none (docs/development.md)."; exit 1
           fi
       - if: steps.exists.outputs.exists != 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -149,49 +155,33 @@ jobs:
         with:
           name: unsigned-archives
           path: unsigned
-      # The certificate lives in a temporary keychain with a random password, which the always() step
-      # at the end deletes. Nothing secret is echoed; the password is masked.
-      - name: import the signing certificate
-        env:
-          CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
-          NOTARY_KEY_P8_BASE64: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+      - name: unpack the darwin archives
         run: |
-          umask 077
-          kc="$RUNNER_TEMP/abacus-signing.keychain-db"
-          pw="$(openssl rand -hex 24)"
-          echo "::add-mask::$pw"
-          echo "SIGN_KEYCHAIN=$kc" >> "$GITHUB_ENV"
-          printf '%s' "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          printf '%s' "$NOTARY_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-          security create-keychain -p "$pw" "$kc"
-          security set-keychain-settings -lut 3600 "$kc"
-          security unlock-keychain -p "$pw" "$kc"
-          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
-          existing=(); while IFS= read -r k; do existing+=("$(echo "$k" | tr -d '"' | xargs)"); done < <(security list-keychains -d user)
-          security list-keychains -d user -s "$kc" "${existing[@]}"
-          rm -f "$RUNNER_TEMP/cert.p12"
-          id="$(security find-identity -v -p codesigning "$kc" | awk '/Developer ID Application/ {print $2; exit}')"
-          [ -n "$id" ] || { echo "no Developer ID Application identity in the imported certificate" >&2; exit 1; }
-          echo "CODESIGN_IDENTITY=$id" >> "$GITHUB_ENV"
-      - name: sign, notarize and re-archive the darwin archives
-        env:
-          CODESIGN_KEYCHAIN: ${{ env.SIGN_KEYCHAIN }}
-          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
-          NOTARY_KEY_PATH: ${{ runner.temp }}/notary.p8
-        run: |
-          work="$RUNNER_TEMP/sign"; mkdir -p "$work" signed
           shopt -s nullglob
           archives=(unsigned/abacus_"${VERSION}"_darwin_*.tar.gz)
           [ "${#archives[@]}" = 2 ] || { echo "expected 2 darwin archives, found ${#archives[@]}" >&2; exit 1; }
-          for a in "${archives[@]}"; do
-            name="$(basename "$a" .tar.gz)"
-            tar -xzf "$a" -C "$work"
-            scripts/sign-macos.sh "$work/$name"
+          mkdir -p "$RUNNER_TEMP/sign" signed
+          for a in "${archives[@]}"; do tar -xzf "$a" -C "$RUNNER_TEMP/sign"; done
+          { echo "STAGES<<EOF"; printf '%s\n' "$RUNNER_TEMP"/sign/abacus_"${VERSION}"_darwin_*/; echo EOF; } >> "$GITHUB_ENV"
+      # The one signing implementation, shared with other repos (.github/actions/sign-and-notarize).
+      - name: sign and notarize
+        uses: ./.github/actions/sign-and-notarize
+        with:
+          paths: ${{ env.STAGES }}
+          cert-p12-base64: ${{ secrets.MACOS_CERT_P12_BASE64 || secrets.DEVELOPER_ID_P12_BASE64 }}
+          cert-password: ${{ secrets.MACOS_CERT_PASSWORD || secrets.DEVELOPER_ID_P12_PASSWORD }}
+          key-id: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          issuer: ${{ secrets.MACOS_NOTARY_ISSUER }}
+          key-p8-base64: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+          apple-id: ${{ secrets.MACOS_NOTARY_APPLE_ID || secrets.APPLE_NOTARY_APPLE_ID }}
+          apple-password: ${{ secrets.MACOS_NOTARY_PASSWORD || secrets.APPLE_NOTARY_PASSWORD }}
+          team-id: ${{ secrets.APPLE_TEAM_ID || '666HGMV2LU' }}
+      - name: re-archive the signed directories
+        run: |
+          for d in "$RUNNER_TEMP"/sign/abacus_"${VERSION}"_darwin_*/; do
+            name="$(basename "$d")"
             # COPYFILE_DISABLE keeps AppleDouble (._*) files out of the archive.
-            COPYFILE_DISABLE=1 tar -czf "signed/$name.tar.gz" -C "$work" "$name"
+            COPYFILE_DISABLE=1 tar -czf "signed/$name.tar.gz" -C "$RUNNER_TEMP/sign" "$name"
           done
       # Unpack what we are about to ship and prove it: signature intact, and the binary that matches
       # this runner's CPU starts and reports its version.
@@ -214,11 +204,6 @@ jobs:
           path: signed/*.tar.gz
           if-no-files-found: error
           retention-days: 7
-      - name: remove the temporary keychain and keys
-        if: always()
-        run: |
-          [ -z "${SIGN_KEYCHAIN:-}" ] || security delete-keychain "$SIGN_KEYCHAIN" || true
-          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
 
   publish:
     needs: [build, sign-macos]
