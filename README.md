@@ -30,7 +30,7 @@ On macOS or Linux, run:
 curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash
 ```
 
-The installer verifies the release checksum and puts `abacus` in `~/.local/bin`. It prints the PATH command if your shell needs it. You can also [browse the installer](scripts/install.sh) or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). The archives are unsigned: on macOS, after extracting one, run `xattr -dr com.apple.quarantine <folder>` once so Gatekeeper lets `abacus` start.
+The installer verifies the release checksum and puts `abacus` in `~/.local/bin`. It prints the PATH command if your shell needs it. You can also [browse the installer](scripts/install.sh) or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). On macOS, release archives are signed with a Developer ID certificate and notarized by Apple, so a downloaded archive opens without any extra step. A release whose notes say the macOS archives are **not signed or notarized** (signing was not set up for that build) needs `xattr -dr com.apple.quarantine <folder>` once after extracting a browser download, so Gatekeeper lets `abacus` start. The install command above sets no quarantine flag, so it never needs this, signed or not.
 
 ```sh
 abacus tui --demo

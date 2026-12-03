@@ -6,6 +6,18 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- macOS release archives can be signed with a Developer ID certificate and notarized by Apple
+  (`scripts/sign-macos.sh`, a `sign-macos` job in the release workflow, `make sign-macos-local`). A release
+  made without the signing secrets still builds and says in its notes that the macOS archives are not signed.
+  Steps for the owner: `docs/development.md`, "Signing and notarizing a release".
+
+### Changed
+
+- The release workflow is three jobs (build, sign-macos, publish); `SHA256SUMS` is written after signing, over the
+  archives that ship.
+
 ## [0.10.0] - 2026-12-02
 
 ### Changed
