@@ -60,7 +60,7 @@ func orDash(s string) string {
 
 // moreMarker is the "+N more" row shown whenever content is clipped.
 func (t Theme) moreMarker(hidden int) string {
-	return t.Text(KindMuted, "  ↕ +"+strconv.Itoa(hidden)+" more")
+	return t.Text(KindMuted, t.GS("  ↕ +")+strconv.Itoa(hidden)+" more")
 }
 
 // linesSection is the shared body of the scrollable, cursor-less sections (generic, doctor).
@@ -91,7 +91,7 @@ func (l *linesSection) render(lines []string) string {
 	vis, hidden := l.scroll.view(lines, l.h)
 	out := make([]string, 0, len(vis)+1)
 	for _, ln := range vis {
-		out = append(out, trunc(ln, l.width()))
+		out = append(out, l.th.Trunc(ln, l.width()))
 	}
 	if hidden > 0 && l.h >= 2 {
 		out = append(out, l.th.moreMarker(hidden))

@@ -8,10 +8,10 @@ func renderRows(th Theme, tb table, iw int, styled, plain [][]string, cursor int
 	out := make([]string, len(styled))
 	for i := range styled {
 		if i == cursor {
-			out[i] = th.Selected.Render(padTo(trunc("▸ "+tb.row(widths, plain[i]), iw), iw))
+			out[i] = th.Selected.Render(padTo(th.Trunc(th.GS("▸ ")+tb.rowT(th, widths, plain[i]), iw), iw))
 			continue
 		}
-		out[i] = "  " + tb.row(widths, styled[i])
+		out[i] = "  " + tb.rowT(th, widths, styled[i])
 	}
 	return out
 }

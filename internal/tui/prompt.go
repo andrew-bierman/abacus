@@ -178,33 +178,33 @@ func (p *prompt) recall(hist []string, d int) {
 // reason on the whole row instead, until the next key.
 func (p *prompt) footer(th Theme, w int) string {
 	if p.err != "" {
-		return trunc(th.Text(KindWarn, san(p.err)), w)
+		return th.Trunc(th.Text(KindWarn, san(p.err)), w)
 	}
 	typed := san(string(p.text))
-	if lipgloss.Width(":"+typed+"▏") > w { // keep the end, where the person is typing: drop whole runes from the front by cells
+	if lipgloss.Width(":"+typed+th.GS("▏")) > w { // keep the end, where the person is typing: drop whole runes from the front by cells
 		r := []rune(typed)
-		for len(r) > 0 && lipgloss.Width(":…"+string(r)+"▏") > w {
+		for len(r) > 0 && lipgloss.Width(":"+th.G1("…")+string(r)+th.GS("▏")) > w {
 			r = r[1:]
 		}
-		typed = "…" + string(r)
+		typed = th.G1("…") + string(r)
 	}
-	left := th.Key(":") + typed + "▏"
+	left := th.Key(":") + typed + th.GS("▏")
 	var hints []string
 	if cs := core.CompleteCommand(string(p.text)); len(cs) > 1 {
 		var names []string
 		for _, c := range cs {
 			names = append(names, strings.TrimSpace(c))
 		}
-		hints = append(hints, strings.Join(names, " ")+" · esc close")
+		hints = append(hints, strings.Join(names, " ")+th.GS(" · esc close"))
 	}
-	hints = append(hints, "tab complete · enter go · esc close", "esc close")
+	hints = append(hints, th.GS("tab complete · enter go · esc close"), "esc close")
 	for _, h := range hints {
 		right := th.Text(KindMuted, h)
 		if lipgloss.Width(left)+2+lipgloss.Width(right) <= w {
 			return left + strings.Repeat(" ", w-lipgloss.Width(left)-lipgloss.Width(right)) + right
 		}
 	}
-	return trunc(left, w)
+	return th.Trunc(left, w)
 }
 
 // inner is the section behind a setup guard, once nothing is left to set up; a guarded tab keeps its
@@ -274,7 +274,7 @@ func (m *Model) runAction(a core.Action) tea.Cmd {
 			return nil
 		}
 		if c := m.contextLine().String(); c != "" {
-			m.note = "context: " + c
+			m.note = "context: " + m.th.Sep(c)
 		} else {
 			m.note = "context: not known yet (the tracker has not loaded)"
 		}
@@ -317,7 +317,7 @@ func (m *Model) commandHelpRows(widths []int) []string {
 				if c.Arg.Name != "" {
 					name += " " + c.Arg.Name
 				}
-				rows = append(rows, helpKeys.row(widths, []string{m.th.Key(name), c.Desc}))
+				rows = append(rows, helpKeys.rowT(m.th, widths, []string{m.th.Key(name), c.Desc}))
 			}
 			continue
 		}
@@ -325,7 +325,7 @@ func (m *Model) commandHelpRows(widths []int) []string {
 		for _, c := range g.Commands {
 			names = append(names, c.Name)
 		}
-		rows = append(rows, helpKeys.row(widths, []string{m.th.Key(g.Title), strings.Join(names, " ")}))
+		rows = append(rows, helpKeys.rowT(m.th, widths, []string{m.th.Key(g.Title), strings.Join(names, " ")}))
 	}
 	return rows
 }

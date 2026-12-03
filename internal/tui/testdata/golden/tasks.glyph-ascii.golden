@@ -1,0 +1,31 @@
+=== 100x30 ===
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet , 14 tasks , 3 ready  x 3 blocked , D
+----------------------------------------------------------------------------------------------------
+[List] Kanban  Graph  Insights                                                    14 tasks , 3 ready
+[open] / to filter                                                       12 of 14 , sort: priority ^
++- > Tasks , fleet ----------------------------------------+ +- ac-12 -----------------------------+
+|   id    title              done st P  dep  type  age who | | ac-12  bug                          |
+|   ac-01 v Fleet workspace~ #--- o  P1      epic  30d mei | | wire the lease heartbeat            |
+| > ac-12 +-- wire the leas~      @  P0 >1   bug   9d  ada | | @ in progress  P0  ada              |
+|   ac-15 +-- lease holder ~      o  P1 >1   feat  6d  mei | | created 9d ago , updated 3d ago     |
+|   ac-09 +-- queue attenti~      o  P2 !1   feat  12d -   | | labels  core, leases                |
+|   ac-16 +-- stale lease w~      o  P2 !1   task  5d  -   | | parent  o ac-01 Fleet workspace     |
+|   ac-20   split graph sou~      @  P1 !1>1 task  4d  ada | |                                     |
+|   ac-21   export reader         o  P2 !1>1 task  4d  -   | | Blocked by (0)                      |
+|   ac-25   doctor: stale e~      *  P2      bug   3d  ada | |   none                              |
+|   ac-27   board thread di~      *  P3      feat  2d  -   | |                                     |
+|   ac-30   saved filters         o  P3      feat  2d  -   | | Blocks (1)                          |
+|   ac-33   help overlay pe~      @  P3      task  1d  mei | |   o ac-09 queue attention digest    |
+|   ac-36   verify tool fla~      .  P3      chore 40d mei | |                                     |
+|                                                          | | The heartbeat misses a beat when a  |
+|                                                          | | session resumes, so a live lease    |
+|                                                          | | looks stale for up to a minute.     |
+|                                                          | |                                     |
+|                                                          | | Plan                                |
+|                                                          | |                                     |
+|                                                          | | * renew on resume, not on the next  |
+| v open > folded                                          | |   tick                              |
+| !N held by N , >N holds N , !^ held by parent            | | * show the miss in Doctor           |
+| o open @ active * blocked x closed <> deferred           | |   ^ +16 more                        |
++----------------------------------------------------------+ +-------------------------------------+
+? help , q quit , tab/> next tab , : command , / filter , h/l fold , s/S sort , v view ~

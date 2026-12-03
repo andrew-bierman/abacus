@@ -405,7 +405,7 @@ func (o *searchOverlay) noteLines() []string {
 		out = append(out, th.Text(KindMuted, words(gone)+map[bool]string{true: " is", false: " are"}[len(gone) == 1]+" not connected."))
 	}
 	if len(loading) > 0 {
-		out = append(out, th.Text(KindMuted, words(loading)+map[bool]string{true: " is", false: " are"}[len(loading) == 1]+" still loading…"))
+		out = append(out, th.Text(KindMuted, words(loading)+map[bool]string{true: " is", false: " are"}[len(loading) == 1]+o.th.GS(" still loading…")))
 	}
 	for _, b := range bad {
 		out = append(out, th.Text(KindWarn, b+"."))
@@ -435,19 +435,19 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 		}
 	case o.results() == 0 && o.qerr != nil: // the error line above says what to fix
 	case o.results() == 0:
-		lines = append(lines, wrap(th.Text(KindMuted, "No matches for “"+san(text)+"”. Press esc to close search, or edit the words."), iw)...)
+		lines = append(lines, wrap(th.Text(KindMuted, o.th.GS("No matches for “")+san(text)+o.th.GS("”. Press esc to close search, or edit the words.")), iw)...)
 		lines = append(lines, wrap(th.Text(KindMuted, "Try fewer words, or narrow with field:value, for example status:open."), iw)...)
 	default:
 		var styled, plain [][]string
 		for _, g := range o.rep.Groups {
 			for _, r := range g.Results {
-				title := san(r.Title)
+				title := th.Ell(san(r.Title))
 				ptitle, stitle := title, title
 				if r.Snippet != "" && iw >= snippetMinW {
-					ptitle += " · " + san(r.Snippet)
-					stitle += th.Text(KindMuted, " · "+san(r.Snippet))
+					ptitle += o.th.GS(" · ") + th.Ell(san(r.Snippet))
+					stitle += th.Text(KindMuted, o.th.GS(" · ")+th.Ell(san(r.Snippet)))
 				}
-				meta := san(r.Meta)
+				meta := th.Sep(th.Ell(san(r.Meta)))
 				if r.Title == r.Label { // a lease is its resource name: the label already says it, so the detail takes the title's room
 					ptitle, stitle, meta = meta, meta, ""
 				}
@@ -463,7 +463,7 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 				head = th.Section(g.Title) + th.Text(KindMuted, fmt.Sprintf(" (%d of %d)", len(g.Results), g.Total))
 			}
 			if age := staleAge(g); age != "" {
-				head += th.Text(KindWarn, " · read "+age+" ago, may be out of date")
+				head += th.Text(KindWarn, o.th.GS(" · read ")+age+" ago, may be out of date")
 			}
 			if gi > 0 {
 				lines = append(lines, "")
@@ -471,7 +471,7 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 			lines = append(lines, head)
 			for range g.Results {
 				at = append(at, len(lines))
-				lines = append(lines, "  "+searchCols.row(widths, styled[n]))
+				lines = append(lines, "  "+searchCols.rowT(o.th, widths, styled[n]))
 				n++
 			}
 			if g.Truncated > 0 {
@@ -486,7 +486,7 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 		}
 		lines = append(lines, th.Section("Go to"))
 		at = append(at, len(lines))
-		lines = append(lines, "  Doctor"+th.Text(KindMuted, " · the health check: what works and what needs setup"))
+		lines = append(lines, "  Doctor"+th.Text(KindMuted, o.th.GS(" · the health check: what works and what needs setup")))
 	}
 	if notes := o.noteLines(); len(notes) > 0 {
 		if len(lines) > 0 {
@@ -515,15 +515,15 @@ func (o *searchOverlay) queryLine(iw int) string {
 	typed := string(o.text)
 	room := max(iw-7-1, 1)
 	if r := []rune(typed); len(r) > room { // keep the end, where the person is typing
-		typed = "…" + string(r[len(r)-room+1:])
+		typed = o.th.G1("…") + string(r[len(r)-room+1:])
 	}
-	left := label + san(typed) + "▏"
+	left := label + san(typed) + o.th.GS("▏")
 	right := ""
 	if strings.TrimSpace(string(o.text)) != "" && (o.qerr == nil || len(o.targets) > 0) {
 		right = th.Text(KindMuted, fmt.Sprintf("%d hit", o.rep.Total)+map[bool]string{true: "", false: "s"}[o.rep.Total == 1])
 	}
 	if right == "" || lipgloss.Width(left)+2+lipgloss.Width(right) > iw {
-		return trunc(left, iw)
+		return o.th.Trunc(left, iw)
 	}
 	return left + strings.Repeat(" ", iw-lipgloss.Width(left)-lipgloss.Width(right)) + right
 }
@@ -544,7 +544,7 @@ func (o *searchOverlay) lines(m *Model, w, h int) (out []string) {
 	}
 	head := []string{o.queryLine(iw)}
 	if o.qerr != nil {
-		head = append(head, trunc(th.Text(KindWarn, san(o.qerr.Error())), iw))
+		head = append(head, o.th.Trunc(th.Text(KindWarn, san(o.qerr.Error())), iw))
 	}
 	region, at := o.region(iw)
 	cursor := 0
@@ -567,13 +567,13 @@ func (o *searchOverlay) lines(m *Model, w, h int) (out []string) {
 func (o *searchOverlay) selectedLine(iw, sel int, styled string) string {
 	th := o.th
 	if sel < len(o.targets) && o.targets[sel].doc {
-		return th.Selected.Render(padTo(trunc("▸ Doctor", iw), iw))
+		return th.Selected.Render(padTo(o.th.Trunc(o.th.GS("▸ Doctor"), iw), iw))
 	}
 	if o.plain != nil && sel < len(o.plain) && len(o.targets) > 0 && o.targets[sel].hist == "" {
-		return th.Selected.Render(padTo(trunc("▸ "+searchCols.row(o.widths, o.plain[sel]), iw), iw))
+		return th.Selected.Render(padTo(o.th.Trunc(o.th.GS("▸ ")+searchCols.rowT(o.th, o.widths, o.plain[sel]), iw), iw))
 	}
 	if sel < len(o.targets) && o.targets[sel].hist != "" {
-		return th.Selected.Render(padTo(trunc("▸ "+san(o.targets[sel].hist), iw), iw))
+		return th.Selected.Render(padTo(o.th.Trunc(o.th.GS("▸ ")+san(o.targets[sel].hist), iw), iw))
 	}
 	return styled
 }

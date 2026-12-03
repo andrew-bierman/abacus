@@ -148,7 +148,7 @@ func (s *tasksSection) insightSections() []insightSection {
 			ids[j] = san(id)
 		}
 		if len(c) > 0 {
-			cyc.entries = append(cyc.entries, insightEntry{key: fmt.Sprintf("cycle/%d/%s", i, c[0]), id: c[0], text: strings.Join(ids, " → ")})
+			cyc.entries = append(cyc.entries, insightEntry{key: fmt.Sprintf("cycle/%d/%s", i, c[0]), id: c[0], text: strings.Join(ids, s.th.GS(" → "))})
 		}
 	}
 	trk := insightSection{kind: insKindTracks, name: "Parallel tracks"}
@@ -300,13 +300,13 @@ func metric(v float64) string {
 }
 
 // insBar is a five-cell bar of v against the section's largest value (at least one cell for a value above 0).
-func insBar(v, top float64) string {
+func insBar(th Theme, v, top float64) string {
 	const w = 5
 	n := 0
 	if top > 0 && v > 0 {
 		n = max(1, min(w, int(math.Round(v/top*w))))
 	}
-	return strings.Repeat("█", n) + strings.Repeat("░", w-n)
+	return strings.Repeat(th.GS("█"), n) + strings.Repeat(th.GS("░"), w-n)
 }
 
 // insightLines draws the sections: a heading per section, one row per entry (the cursor row on the selection
@@ -345,11 +345,11 @@ func (s *tasksSection) insightLines(secs []insightSection, iw int) ([]string, in
 			if e.text != "" { // a cycle or a track: wrapped whole, never cut
 				lead := "  "
 				if sel {
-					lead, cursorLine = "▸ ", len(out)
+					lead, cursorLine = s.th.GS("▸ "), len(out)
 				}
 				for _, l := range hang(lead, e.text, iw) {
 					if sel {
-						l = th.Selected.Render(padTo(trunc(l, iw), iw))
+						l = th.Selected.Render(padTo(s.th.Trunc(l, iw), iw))
 					}
 					out = append(out, l)
 				}
@@ -358,7 +358,7 @@ func (s *tasksSection) insightLines(secs []insightSection, iw int) ([]string, in
 			plain, styled := s.insightRow(e, sec, idW, iw, wide, top)
 			if sel {
 				cursorLine = len(out)
-				out = append(out, th.Selected.Render(padTo(trunc("▸ "+plain, iw), iw)))
+				out = append(out, th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+plain, iw), iw)))
 				for i, w := range e.why {
 					if i == 2 {
 						break
@@ -367,7 +367,7 @@ func (s *tasksSection) insightLines(secs []insightSection, iw int) ([]string, in
 				}
 				continue
 			}
-			out = append(out, trunc("  "+styled, iw))
+			out = append(out, s.th.Trunc("  "+styled, iw))
 		}
 	}
 	return out, cursorLine
@@ -381,7 +381,7 @@ func (s *tasksSection) insightRow(e insightEntry, sec insightSection, idW, iw in
 	case e.hasValue:
 		v := metric(e.value)
 		if wide {
-			b := insBar(e.value, top)
+			b := insBar(th, e.value, top)
 			right, rightStyled = b+" "+fmt.Sprintf("%5s", v), th.Text(KindAccent, b)+" "+th.Text(KindMuted, fmt.Sprintf("%5s", v))
 		} else {
 			right = fmt.Sprintf("%5s", v)
@@ -394,12 +394,12 @@ func (s *tasksSection) insightRow(e insightEntry, sec insightSection, idW, iw in
 		}
 		right, rightStyled = t, th.Text(KindMuted, t)
 	}
-	id := padTo(trunc(san(e.id), idW), idW)
-	glyph := taskGlyph(e.status)
+	id := padTo(s.th.Trunc(san(e.id), idW), idW)
+	glyph := s.th.G1(taskGlyph(e.status))
 	gs := s.glyph(e.status)
 	fixed := idW + 1 + 1 + 1 + 1 + lipgloss.Width(right) // id, gap, glyph, gap, ..title.., gap, right
 	titleW := max(iw-2-fixed, 4)
-	title := padTo(trunc(san(e.title), titleW), titleW)
+	title := padTo(s.th.Trunc(san(e.title), titleW), titleW)
 	plain = id + " " + glyph + " " + title + " " + right
 	styled = id + " " + gs + " " + title + " " + rightStyled
 	return plain, styled
@@ -418,17 +418,17 @@ func (s *tasksSection) insightsView() string {
 	if bar := th.stackBar(min(iw, taskBarMax), taskBarSegments(c)); bar != "" {
 		head = append(head, bar)
 	}
-	head = append(head, wrap(fmt.Sprintf("%d tasks: %d open · %d in progress · %d blocked · %d deferred · %d closed", c.Total, c.Open, c.InProgress, c.Blocked, c.Deferred, c.Closed), iw)...)
+	head = append(head, wrap(fmt.Sprintf(s.th.GS("%d tasks: %d open · %d in progress · %d blocked · %d deferred · %d closed"), c.Total, c.Open, c.InProgress, c.Blocked, c.Deferred, c.Closed), iw)...)
 	sub, ins := s.insightParts(iw)
 	title := "Insights"
 	if sub != "" {
-		title += " · " + sub
+		title += s.th.GS(" · ") + sub
 	}
 	var body []string
 	cursorLine := 0
 	if in := s.insights; insightsNormal(in) {
 		cyc := core.Count(len(in.Cycles), "cycle", "cycles")
-		head = append(head, wrap(th.Text(KindMuted, fmt.Sprintf("%d actionable · %d blocked · %s · ready ", in.TotalActionable, in.TotalBlocked, cyc))+th.Text(KindOK, fmt.Sprint(c.Ready)), iw)...)
+		head = append(head, wrap(th.Text(KindMuted, fmt.Sprintf(s.th.GS("%d actionable · %d blocked · %s · ready "), in.TotalActionable, in.TotalBlocked, cyc))+th.Text(KindOK, fmt.Sprint(c.Ready)), iw)...)
 		secs := s.insightSections()
 		entries := flatInsights(secs)
 		s.insNav.anchor(entries)
@@ -441,11 +441,11 @@ func (s *tasksSection) insightsView() string {
 			body = append(body, wrap(th.Text(KindWarn, san(in.Reason)), iw)...)
 		}
 		if n := s.insNav; n.sort != insRank || n.desc {
-			dir := "↑"
+			dir := s.th.GS("↑")
 			if n.desc {
-				dir = "↓"
+				dir = s.th.GS("↓")
 			}
-			title += " · sort: " + insSortNames[n.sort] + " " + dir
+			title += s.th.GS(" · sort: ") + insSortNames[n.sort] + " " + dir
 		}
 	} else {
 		head = append(head, "ready "+th.Text(KindOK, fmt.Sprint(c.Ready)), "")

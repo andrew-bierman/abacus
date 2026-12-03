@@ -551,6 +551,16 @@ appears in any other file.
 - Badges: doctor `ok` `warn` `fail` `skip`, lease `held` `stale` `free`, `stalled`, `blocked`,
   `not connected` and the source labels (`tracker subset`, `graph analysis`).
 
+## Plain terminals
+
+On a dumb terminal (`TERM=dumb`) or a locale without UTF-8 (`LANG=C`, `LC_ALL=POSIX`), the TUI
+and `abacus monitor` (also with `--once`) draw plain ASCII: `+-|` borders, `o @ * x` status marks,
+`# -` bars, `>` for the row cursor and `~` where a cell is cut. Every substitute is as wide as the
+glyph it replaces, so columns and frames line up; the two exceptions are `<>` for the deferred
+mark in a legend and `...` in running text. Text from your own tasks, threads and terminals is
+shown as it is. An unset locale keeps the Unicode glyphs unless `TERM` is `dumb`. Set
+`ABACUS_ASCII=1` to force ASCII, or `ABACUS_ASCII=0` to force Unicode.
+
 ## Visual language
 
 Color means something, and every color is backed by a word or glyph so `NO_COLOR` loses nothing.

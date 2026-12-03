@@ -342,16 +342,16 @@ func (s *tasksSection) typeLabel(t string) string {
 }
 
 // depCell is the blocked-by and blocks marks of a row: ⊘N held by N unfinished tasks, →N holds N.
-func depCell(r core.TaskRow) string {
+func depCell(th Theme, r core.TaskRow) string {
 	var p string
 	switch {
 	case r.BlockedBy > 0:
-		p = fmt.Sprintf("⊘%d", r.BlockedBy)
+		p = th.G("⊘") + fmt.Sprint(r.BlockedBy)
 	case r.HeldBy != "":
-		p = "⊘↑"
+		p = th.G("⊘") + th.G("↑")
 	}
 	if r.Blocks > 0 {
-		p += fmt.Sprintf("→%d", r.Blocks)
+		p += th.G("→") + fmt.Sprint(r.Blocks)
 	}
 	return p
 }
@@ -380,7 +380,7 @@ func (s *tasksSection) listCells(r core.TaskRow) (styled, plain []string) {
 	for _, l := range r.Labels {
 		labels = append(labels, san(l))
 	}
-	plain = []string{san(r.ID), title, taskGlyph(r.Status), prio, depCell(r), s.typeLabel(orDash(r.Type)), orDash(r.Age), orDash(r.Assignee), strings.Join(labels, ",")}
+	plain = []string{san(r.ID), title, th.G1(taskGlyph(r.Status)), prio, depCell(th, r), s.typeLabel(orDash(r.Type)), orDash(r.Age), orDash(r.Assignee), strings.Join(labels, ",")}
 	styled = append([]string(nil), plain...)
 	styled[2] = s.glyph(r.Status)
 	if k, ok := taskPriorityKind(r.Priority); ok {
@@ -434,22 +434,22 @@ func (s *tasksSection) listLines(iw int) ([]string, int) {
 		}
 	}
 	widths := tb.fitRows(max(iw-2, 1), append([][]string{hdr}, styled...))
-	lines := []string{"  " + th.Text(KindMuted, tb.row(widths, hdr))}
+	lines := []string{"  " + th.Text(KindMuted, tb.rowT(s.th, widths, hdr))}
 	for i, r := range rows {
 		marked := s.mk.set[r.ID]
 		if i == s.cursor {
-			lead := "▸ "
+			lead := th.G("▸") + " "
 			if marked {
-				lead = "▸+"
+				lead = th.G("▸") + "+"
 			}
-			lines = append(lines, th.Selected.Render(padTo(trunc(lead+tb.row(widths, plain[i]), iw), iw)))
+			lines = append(lines, th.Selected.Render(padTo(s.th.Trunc(lead+tb.rowT(s.th, widths, plain[i]), iw), iw)))
 			continue
 		}
 		lead := "  "
 		if marked {
 			lead = th.Text(KindAccent, "+") + " "
 		}
-		lines = append(lines, lead+tb.row(widths, styled[i]))
+		lines = append(lines, lead+tb.rowT(s.th, widths, styled[i]))
 	}
 	return lines, s.cursor + 1
 }
@@ -465,25 +465,25 @@ func (s *tasksSection) queryLine(w int) string {
 	default:
 		left += th.Text(KindAccent, "/") + san(l.text)
 		if l.typing {
-			left += "▏"
+			left += th.G("▏")
 		}
 	}
-	dir := "↑"
+	dir := th.G("↑")
 	if l.sort.Desc {
-		dir = "↓"
+		dir = th.G("↓")
 	}
-	right := th.Text(KindMuted, fmt.Sprintf("%d of %d · sort: %s %s", l.rep.Matched, l.rep.Total, l.sort.Key, dir))
+	right := th.Text(KindMuted, fmt.Sprintf("%d of %d %s sort: %s %s", l.rep.Matched, l.rep.Total, th.G("·"), l.sort.Key, dir))
 	if l.qerr != nil {
 		right = th.Text(KindFail, san(l.qerr.Msg)+fmt.Sprintf(" (col %d)", l.qerr.Col))
 	}
 	if lipgloss.Width(left)+1+lipgloss.Width(right) > w {
 		if l.qerr != nil { // the error outranks the query text
-			return trunc(right, w)
+			return s.th.Trunc(right, w)
 		}
-		left = trunc(left, max(w-lipgloss.Width(right)-1, 12))
+		left = s.th.Trunc(left, max(w-lipgloss.Width(right)-1, 12))
 	}
 	gap := max(w-lipgloss.Width(left)-lipgloss.Width(right), 1)
-	return trunc(left+strings.Repeat(" ", gap)+right, w)
+	return s.th.Trunc(left+strings.Repeat(" ", gap)+right, w)
 }
 
 // listView is the Tasks list: the view strip, the query line, and the list beside the detail
@@ -499,20 +499,21 @@ func (s *tasksSection) listView() string {
 	g := duoLayout(w, panelH)
 	g.fill = true
 	title := "Tasks"
+	dot := " " + th.G("·") + " "
 	if t := san(l.rep.Tracker); t != "" {
-		title += " · " + t
+		title += dot + t
 	}
 	if l.fallback {
-		title += " · recent only"
+		title += dot + "recent only"
 	}
 	if seen := s.seenAt(); !seen.IsZero() && !taskview.Fresh(seen, nowFn(), s.pollEvery()) {
-		title += " · " + th.Text(KindWarn, "stale "+taskview.Age(seen, nowFn()))
+		title += dot + th.Text(KindWarn, "stale "+taskview.Age(seen, nowFn()))
 	}
 	if m := s.changedMarker(); m != "" {
-		title += " · " + th.Text(KindAccent, m)
+		title += dot + th.Text(KindAccent, th.GS(m))
 	}
 	if m := s.marksTitle(); m != "" {
-		title += " · " + th.Text(KindAccent, m)
+		title += dot + th.Text(KindAccent, m)
 	}
 	iw := g.listInner()
 	var list []string
@@ -543,7 +544,7 @@ func (s *tasksSection) listView() string {
 	if d, ok := s.detail(); ok {
 		detailTitle = san(d.Row.ID)
 		if l.detailFocus && g.wide {
-			detailTitle += " · scrolling"
+			detailTitle += " " + th.G("·") + " scrolling"
 		}
 		var off int
 		dl := s.detailLines(d, max(g.detail-panelChromeW, 1))
@@ -576,14 +577,15 @@ func (s *tasksSection) legend(iw, rows int) []string {
 		return nil
 	}
 	th := s.th
-	status := trunc(th.Text(KindMuted, "○ open ◐ active ● blocked ■ closed ◇ deferred"), iw)
+	status := s.th.Trunc(th.Text(KindMuted, th.G("○")+" open "+th.G("◐")+" active "+th.G("●")+" blocked "+th.G("■")+" closed "+th.G("◇")+" deferred"), iw)
+	dep := th.G("⊘") + "N held by N " + th.G("·") + " " + th.G("→") + "N holds N " + th.G("·") + " " + th.G("⊘") + th.G("↑") + " held by parent"
 	if s.list.depsUnknown {
 		return []string{status}
 	}
 	if s.treeOn() && s.treeLegendWanted(rows) {
-		return []string{s.treeLegend(iw), trunc(th.Text(KindMuted, "⊘N held by N · →N holds N · ⊘↑ held by parent"), iw), status}
+		return []string{s.treeLegend(iw), s.th.Trunc(th.Text(KindMuted, dep), iw), status}
 	}
-	return []string{trunc(th.Text(KindMuted, "⊘N held by N · →N holds N · ⊘↑ held by parent"), iw), status}
+	return []string{s.th.Trunc(th.Text(KindMuted, dep), iw), status}
 }
 
 // noticeText is the row under the panels: what just happened, else a read problem.
@@ -591,7 +593,7 @@ func (s *tasksSection) noticeText() string {
 	behind := "this list may not show your last change yet: reading again"
 	switch {
 	case s.notice != "" && s.list.behind:
-		return s.notice + " · " + behind
+		return s.notice + " " + s.th.G("·") + " " + behind
 	case s.notice != "":
 		return s.notice
 	case s.list.behind:

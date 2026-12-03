@@ -165,9 +165,9 @@ func matchWord(m core.PlacementMatch) string {
 }
 
 // where is the short text of a placement for a list cell.
-func where(p *core.Placement) string {
+func where(th Theme, p *core.Placement) string {
 	if p.Label != "" {
-		return san(p.Label)
+		return th.Sep(san(p.Label))
 	}
 	return orDash(p.Session)
 }
@@ -179,7 +179,7 @@ func (w *wsLayer) place(th Theme, it core.WorkspaceItem, ok, selected bool) stri
 	case !ok:
 		return "-"
 	case p != nil:
-		return where(p)
+		return where(th, p)
 	case len(c) > 0:
 		if selected {
 			return "ambiguous"
@@ -202,7 +202,7 @@ func (w *wsLayer) detail(th Theme, it core.WorkspaceItem, ok bool, pad int) []st
 	case !ok || (p == nil && len(cands) == 0):
 		out = append(out, field("where", th.Text(KindMuted, "not placed")))
 	case p != nil:
-		out = append(out, field("where", where(p)))
+		out = append(out, field("where", where(th, p)))
 		if p.Host != "" {
 			out = append(out, field("host", san(p.Host)))
 		}
@@ -220,7 +220,7 @@ func (w *wsLayer) detail(th Theme, it core.WorkspaceItem, ok bool, pad int) []st
 	default:
 		out = append(out, field("where", th.Text(KindWarn, fmt.Sprintf("ambiguous: %d claim it", len(cands)))))
 		for _, c := range cands {
-			line := where(&c)
+			line := where(th, &c)
 			if c.Host != "" {
 				line += " @ " + san(c.Host)
 			}
@@ -321,7 +321,7 @@ func (w *wsLayer) jump(it core.WorkspaceItem, ok bool) tea.Cmd {
 	if p == nil {
 		w.note = []string{fmt.Sprintf("%d places claim %s, so none was opened. Pick one yourself:", len(cands), it.ID)}
 		for _, c := range cands {
-			line := "  " + where(&c)
+			line := "  " + where(Theme{}, &c)
 			if c.Host != "" {
 				line += " @ " + san(c.Host)
 			}
@@ -395,7 +395,7 @@ func (w *wsLayer) noteBox(th Theme, width, h int) ([]string, bool) {
 	}
 	var body []string
 	for _, l := range w.note {
-		body = append(body, wrap(san(l), innerW(width))...)
+		body = append(body, wrap(th.Sep(san(l)), innerW(width))...)
 	}
 	body = append(body, "", th.Text(KindMuted, "any key closes"))
 	return reviewBox(th, "Workspace", body, width, h), true

@@ -32,19 +32,19 @@ func taskGlyph(status string) string {
 
 func (s *tasksSection) glyph(status string) string {
 	if k, ok := taskStatusKind(status); ok {
-		return s.th.Text(k, taskGlyph(status))
+		return s.th.Text(k, s.th.G1(taskGlyph(status)))
 	}
-	return taskGlyph(status)
+	return s.th.G1(taskGlyph(status))
 }
 
 // progressBar is a fixed-width bar of done of total, with the count after it.
-func progressBar(done, total int) string {
+func progressBar(th Theme, done, total int) string {
 	const w = 10
 	if total <= 0 {
 		return ""
 	}
 	n := min(done*w/total, w)
-	return strings.Repeat("█", n) + strings.Repeat("░", w-n) + fmt.Sprintf(" %d/%d", done, total)
+	return strings.Repeat(th.G("█"), n) + strings.Repeat(th.G("░"), w-n) + fmt.Sprintf(" %d/%d", done, total)
 }
 
 var (
@@ -88,7 +88,7 @@ func (s *tasksSection) mdLines(text string, w int) []string {
 			blank = false
 		case mdBul.MatchString(line):
 			m := mdBul.FindStringSubmatch(line)
-			mark := "• "
+			mark := s.th.G("•") + " "
 			if m[2][0] >= '0' && m[2][0] <= '9' {
 				mark = m[2] + " "
 			}
@@ -116,7 +116,7 @@ func (s *tasksSection) detailLines(d core.TaskDetailReport, w int) []string {
 	if r.Type != "" {
 		head += "  " + th.Text(KindMuted, san(r.Type))
 	}
-	add(trunc(head, w))
+	add(s.th.Trunc(head, w))
 	add(wrap(th.Header.Render(san(r.Title)), w)...)
 	facts := []string{s.glyph(r.Status) + " " + orDash(strings.ReplaceAll(r.Status, "_", " ")), fmt.Sprintf("P%d", r.Priority)}
 	if p, ok := taskPriorityKind(r.Priority); ok {
@@ -150,7 +150,7 @@ func (s *tasksSection) detailLines(d core.TaskDetailReport, w int) []string {
 		}
 	}
 	if len(when) > 0 {
-		add(wrap(th.Text(KindMuted, strings.Join(when, " · ")), w)...)
+		add(wrap(th.Text(KindMuted, strings.Join(when, " "+th.G("·")+" ")), w)...)
 	}
 	if len(r.Labels) > 0 {
 		add(hang("labels  ", san(strings.Join(r.Labels, ", ")), w)...)
@@ -172,7 +172,7 @@ func (s *tasksSection) detailLines(d core.TaskDetailReport, w int) []string {
 		refs("Blocks", d.Blocks)
 	}
 	if r.ChildTotal > 0 {
-		add("", th.Section("Children"), "  "+progressBar(r.ChildDone, r.ChildTotal))
+		add("", th.Section("Children"), "  "+progressBar(th, r.ChildDone, r.ChildTotal))
 		for _, x := range d.Children {
 			add(hang("  "+s.glyph(x.Status)+" ", san(x.ID)+" "+san(x.Title), w)...)
 		}
@@ -197,7 +197,7 @@ func (s *tasksSection) detailLines(d core.TaskDetailReport, w int) []string {
 	if len(d.Comments) > 0 {
 		add("", th.Section(fmt.Sprintf("Comments (%d)", len(d.Comments))))
 		for _, c := range d.Comments {
-			add(trunc(th.Tint(c.Author, orDash(c.Author))+"  "+th.Text(KindMuted, c.Age), w))
+			add(s.th.Trunc(th.Tint(c.Author, orDash(c.Author))+"  "+th.Text(KindMuted, c.Age), w))
 			for _, l := range s.mdLines(c.Text, max(w-2, 1)) {
 				add("  " + l)
 			}

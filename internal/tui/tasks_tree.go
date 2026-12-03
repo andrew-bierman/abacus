@@ -171,13 +171,13 @@ func (s *tasksSection) climbToListed() {
 // ellipsis led by the task's depth ("4…1.1"), which tells the levels of a first-child chain apart:
 // ids like tr-x.1.1.1.1 differ only in length, so neither end alone is enough. The root is cut
 // plainly ("…bcd").
-func idCell(id string, depth, w int) string {
+func idCell(th Theme, id string, depth, w int) string {
 	if lipgloss.Width(id) <= w {
 		return id
 	}
-	prefix := "…"
+	prefix := th.G1("…")
 	if depth > 0 && w >= 4 {
-		prefix = fmt.Sprint(depth) + "…"
+		prefix = fmt.Sprint(depth) + th.G1("…")
 	}
 	r := []rune(id)
 	for len(r) > 0 && lipgloss.Width(prefix)+lipgloss.Width(string(r)) > w {
@@ -288,7 +288,10 @@ func (s *tasksSection) treeBindings() []key.Binding {
 // the count stays in the title).
 func (s *tasksSection) treeColumns(iw int, tb table, hdr []string, styled, plain [][]string) (table, []string, [][]string, [][]string) {
 	th := s.th
-	rows := s.list.tree.rep.Rows
+	rows := slices.Clone(s.list.tree.rep.Rows)
+	for i := range rows { // the branch lines in this theme: a one-cell ellipsis keeps the guide's width
+		rows[i].Guide = th.GS(strings.ReplaceAll(rows[i].Guide, "…", th.G1("…")))
+	}
 	guide, idw := 0, 0
 	for _, r := range rows {
 		guide = max(guide, lipgloss.Width(r.Guide))
@@ -311,7 +314,7 @@ func (s *tasksSection) treeColumns(iw int, tb table, hdr []string, styled, plain
 		if r.Context || r.Status == "closed" {
 			cell = th.Text(KindMuted, title)
 		}
-		id := idCell(plain[i][0], r.Depth, max(cols[0].min, 1))
+		id := idCell(th, plain[i][0], r.Depth, max(cols[0].min, 1))
 		plain[i][0], styled[i][0] = id, id
 		if r.Context {
 			styled[i][0] = th.Text(KindMuted, id)
@@ -319,8 +322,8 @@ func (s *tasksSection) treeColumns(iw int, tb table, hdr []string, styled, plain
 		bar, barPlain := "", ""
 		if r.ChildTotal > 0 {
 			n := taskview.Progress(r.ChildDone, r.ChildTotal, treeBarW)
-			barPlain = strings.Repeat("▰", n) + strings.Repeat("▱", treeBarW-n)
-			bar = th.Text(KindOK, strings.Repeat("▰", n)) + th.Text(KindMuted, strings.Repeat("▱", treeBarW-n))
+			barPlain = strings.Repeat(s.th.GS("▰"), n) + strings.Repeat(s.th.GS("▱"), treeBarW-n)
+			bar = th.Text(KindOK, strings.Repeat(s.th.GS("▰"), n)) + th.Text(KindMuted, strings.Repeat(s.th.GS("▱"), treeBarW-n))
 		}
 		plain[i][1] = r.Guide + title
 		styled[i][1] = g + cell
@@ -342,12 +345,12 @@ func (s *tasksSection) treeLegendWanted(rows int) bool {
 // treeLegend explains the marks only the tree has.
 func (s *tasksSection) treeLegend(iw int) string {
 	t := s.list.tree
-	line := "▾ open ▹ folded"
+	line := s.th.GS("▾ open ▹ folded")
 	if t.rep.FoldsPaused {
-		line += " · folds paused"
+		line += s.th.GS(" · folds paused")
 	}
 	if t.rep.Shown > t.rep.Matched {
-		line += " · dim: context"
+		line += s.th.GS(" · dim: context")
 	}
-	return trunc(s.th.Text(KindMuted, line), iw)
+	return s.th.Trunc(s.th.Text(KindMuted, line), iw)
 }

@@ -8,6 +8,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- The TUI and `abacus monitor` draw plain ASCII (borders, marks, bars, cursor, separators) on a dumb terminal or a
+  non-UTF-8 locale; `ABACUS_ASCII=1` forces it and `ABACUS_ASCII=0` forces Unicode. Default output is unchanged.
 - Signing works for other apps too: `scripts/sign-macos.sh` accepts an `.app` bundle or a single file (stapling only
   apps, pkgs and dmgs) and an Apple ID notary mode (`APPLE_ID`, `APPLE_APP_PASSWORD`, `APPLE_TEAM_ID`);
   `.github/actions/sign-and-notarize` wraps it as a reusable composite action (pin it by commit SHA), and

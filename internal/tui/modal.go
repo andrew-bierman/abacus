@@ -49,7 +49,7 @@ func fitsBox(body []string, h int) bool { return h <= 0 || len(body)+panelChrome
 
 // reviewMarker is the "+N more" row of a screen that cannot be acted on until it is shown whole.
 func (t Theme) reviewMarker(hidden int) string {
-	return t.Text(KindMuted, "↕ +"+strconv.Itoa(hidden)+" more: enlarge the terminal to review")
+	return t.Text(KindMuted, t.GS("↕ +")+strconv.Itoa(hidden)+" more: enlarge the terminal to review")
 }
 
 // clipWrapped shows at most rows lines (rows <= 0: all). When it cuts, the last rows are the
@@ -60,8 +60,8 @@ func clipWrapped(th Theme, lines []string, rows, inner int, marker func(int) str
 		return lines
 	}
 	if rows == 1 {
-		m := th.Text(KindMuted, "↕+"+strconv.Itoa(len(lines)-1))
-		return []string{trunc(lines[0], max(inner-lipgloss.Width(m)-1, 0)) + " " + m}
+		m := th.Text(KindMuted, th.GS("↕+")+strconv.Itoa(len(lines)-1))
+		return []string{th.Trunc(lines[0], max(inner-lipgloss.Width(m)-1, 0)) + " " + m}
 	}
 	mk := wrap(marker(len(lines)), inner)
 	keep := rows - len(mk)
@@ -94,11 +94,11 @@ func fieldRows(th Theme, fields []formField, focus, inner int) []string {
 	for i, f := range fields {
 		mark, label := "  ", th.Label.Render(f.label)
 		if i == focus {
-			mark, label = "▸ ", th.Header.Render(f.label)
+			mark, label = th.GS("▸ "), th.Header.Render(f.label)
 		}
 		val := san(f.value)
 		if i == focus {
-			val += "▏"
+			val += th.GS("▏")
 		}
 		if aligned {
 			pad := strings.Repeat(" ", lw-lipgloss.Width(f.label)+2)
@@ -131,7 +131,7 @@ func confirmBody(th Theme, note string, plan []string, argv []string, busy bool,
 	out = append(out, "", th.Text(KindMuted, "exact command:"))
 	out = append(out, hang("  ", san(core.DisplayArgv(argv)), inner)...)
 	if busy {
-		out = append(out, "", th.Text(KindMuted, "applying…"))
+		out = append(out, "", th.Text(KindMuted, th.GS("applying…")))
 	}
 	return out
 }

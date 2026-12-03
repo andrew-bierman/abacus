@@ -220,7 +220,7 @@ func (s *tasksSection) changedMarker() string {
 	if d := now.Sub(l.changedAt); d >= 10*time.Second {
 		when = fmt.Sprintf("%ds ago", int(d/time.Second))
 	}
-	return fmt.Sprintf("● %d changed %s", n, when)
+	return fmt.Sprintf(s.th.GS("● %d changed %s"), n, when)
 }
 
 // follow moves the cursor to the most recently changed task.

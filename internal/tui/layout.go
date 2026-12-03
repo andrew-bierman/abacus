@@ -130,17 +130,20 @@ func clipLines(th Theme, lines []string, rows int) []string {
 }
 
 // titled is a panel title with where the data came from after it, when that is not the live source.
-func titled(name, source string) string {
+func titled(name, source string) string { return Theme{}.titled(name, source) }
+
+// titled is the package function with this theme's separator.
+func (t Theme) titled(name, source string) string {
 	if source == "" || source == core.SourceLive {
 		return name
 	}
-	return name + " · " + san(source)
+	return name + t.GS(" · ") + san(source)
 }
 
 // noticeLine is the one row under a section's panels that says what just happened or why a key did
 // nothing; it is cut to the width.
 func noticeLine(th Theme, w int, notice string) []string {
-	return []string{trunc(th.Text(KindWarn, san(notice)), w)}
+	return []string{th.Trunc(th.Text(KindWarn, th.Ell(san(notice))), w)}
 }
 
 // bodyH is the height left for panels when a notice row sits under them.

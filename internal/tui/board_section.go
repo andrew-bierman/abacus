@@ -389,7 +389,7 @@ func (s *boardSection) stateView() string {
 	th, w := s.th, s.width()
 	inner := innerW(w)
 	if !s.loaded {
-		return joinLines([]string{th.Text(KindMuted, "loading…")})
+		return joinLines([]string{th.Text(KindMuted, th.GS("loading…"))})
 	}
 	var nc *core.NotConnectedError
 	if errors.As(s.err, &nc) { // the tool is there but no board is set up: say how to connect
@@ -462,7 +462,7 @@ func chanLines(th Theme, chans []core.BoardChannel, iw int) []string {
 		names = append(names, name)
 	}
 	for shown := len(names); ; shown-- {
-		lines := wrap(strings.Join(names[:shown], " · "), iw)
+		lines := wrap(strings.Join(names[:shown], " "+th.G("·")+" "), iw)
 		if shown == 0 {
 			return nil
 		}
@@ -479,7 +479,7 @@ func chanLines(th Theme, chans []core.BoardChannel, iw int) []string {
 // last looked (a space otherwise, so the ids line up).
 func (s *boardSection) markCell(th Theme, row, id string) (styled, plain string) {
 	if s.isNew(row) {
-		return th.Text(KindAccent, "●") + id, "●" + id
+		return th.Text(KindAccent, th.G("●")) + id, th.G("●") + id
 	}
 	return " " + id, " " + id
 }
@@ -494,7 +494,7 @@ func (s *boardSection) connectedView() string {
 	rows := s.rows()
 	canPost := s.writer != nil
 
-	title := titled("Board", r.Source)
+	title := th.titled("Board", r.Source)
 	lines := wrap(r.Summarize(), iw)
 	if r.Reason != "" {
 		lines = append(lines, wrap(th.Text(KindWarn, san(r.Reason)), iw)...)
@@ -556,7 +556,7 @@ func (s *boardSection) connectedView() string {
 			detail = append(detail, wrap(b, g.detail-panelChromeW)...)
 		}
 		if s.cursorCut() {
-			detail = append(detail, "", th.Text(KindMuted, fmt.Sprintf("… cut at %d characters: the board has more", core.BoardMaxText)))
+			detail = append(detail, "", th.Text(KindMuted, th.GS(fmt.Sprintf("… cut at %d characters: the board has more", core.BoardMaxText))))
 		}
 	}
 	list := windowLines(th, lines, cursorLine, g.inner, &s.top)
@@ -601,5 +601,5 @@ func scrollLines(th Theme, lines []string, rows int, off *int) []string {
 	vis := rows - 1
 	*off = max(0, min(*off, len(lines)-vis))
 	out := append([]string(nil), lines[*off:*off+vis]...)
-	return append(out, th.Text(KindMuted, fmt.Sprintf("↕ %d-%d of %d: pgup/pgdn", *off+1, *off+vis, len(lines))))
+	return append(out, th.Text(KindMuted, fmt.Sprintf("%s %d-%d of %d: pgup/pgdn", th.G("↕"), *off+1, *off+vis, len(lines))))
 }

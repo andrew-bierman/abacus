@@ -342,7 +342,7 @@ func gauge(th Theme, pct *float64, w int) string {
 		return ""
 	}
 	if pct == nil {
-		return th.Text(KindMuted, strings.Repeat("·", w))
+		return th.Text(KindMuted, strings.Repeat(th.G("·"), w))
 	}
 	filled := int(*pct/100*float64(w) + 0.5)
 	filled = max(0, min(w, filled))
@@ -353,7 +353,7 @@ func gauge(th Theme, pct *float64, w int) string {
 	case *pct >= 75:
 		kind = KindWarn
 	}
-	return th.Text(kind, strings.Repeat("▰", filled)) + th.Text(KindMuted, strings.Repeat("▱", w-filled))
+	return th.Text(kind, strings.Repeat(th.G("▰"), filled)) + th.Text(KindMuted, strings.Repeat(th.G("▱"), w-filled))
 }
 
 func pctText(p *float64) string {
@@ -408,11 +408,11 @@ func (s *agentsSection) strip(w int) []string {
 			if l.Stale {
 				parts = append(parts, s.th.Text(KindMuted, "stale"))
 			}
-			out = append(out, trunc(strings.Join(parts, "  "), w))
+			out = append(out, s.th.Trunc(strings.Join(parts, "  "), w))
 		}
 	}
 	if n := len(r.OrphanPorts); n > 0 {
-		out = append(out, trunc(s.th.Text(KindWarn, fmt.Sprintf("%s still open after their agent ended: %s", core.Plural(n, "port"), orphanList(r.OrphanPorts))), w))
+		out = append(out, s.th.Trunc(s.th.Text(KindWarn, fmt.Sprintf("%s still open after their agent ended: %s", core.Plural(n, "port"), orphanList(r.OrphanPorts))), w))
 	}
 	return out
 }
@@ -421,12 +421,12 @@ func (s *agentsSection) strip(w int) []string {
 // it resets. A stale read is drawn dim and without the countdown: the window may have rolled over.
 func (s *agentsSection) limitPart(label string, pct *float64, resets string, stale bool) string {
 	if stale {
-		return s.th.Text(KindMuted, label+" "+plainGauge(pct, 8)+" "+pctText(pct))
+		return s.th.Text(KindMuted, label+" "+plainGauge(s.th, pct, 8)+" "+pctText(pct))
 	}
 	out := label + " " + s.gauge(pct, 8) + " " + pctText(pct)
 	if t, err := time.Parse(time.RFC3339, resets); err == nil {
 		if d := t.Sub(nowFn()); d > 0 {
-			out += " ↻" + shortDuration(d)
+			out += " " + s.th.G("↻") + shortDuration(d)
 		}
 	}
 	return out
@@ -493,9 +493,9 @@ func (s *agentsSection) listTitle() string {
 		t += fmt.Sprintf("/%d", len(r.Agents))
 	}
 	if r.TokenRate != nil {
-		t += fmt.Sprintf(" · %.0f tok/s", *r.TokenRate)
+		t += fmt.Sprintf(" %s %.0f tok/s", s.th.G("·"), *r.TokenRate)
 	}
-	return titled(t, r.Source)
+	return s.th.titled(t, r.Source)
 }
 
 // filterLine shows the active narrowing, sort and the count.
@@ -510,7 +510,7 @@ func (s *agentsSection) filterLine() string {
 	if s.typing || s.query != "" {
 		caret := ""
 		if s.typing {
-			caret = "▏"
+			caret = s.th.GS("▏")
 		}
 		parts = append(parts, "/"+san(s.query)+caret)
 	}
@@ -522,7 +522,7 @@ func (s *agentsSection) listLines(g duoGeom) []string {
 	th := s.th
 	l := s.visible()
 	if len(l) == 0 {
-		msg := "no agents detected — start a local coding agent"
+		msg := s.th.GS("no agents detected — start a local coding agent")
 		if len(s.report.Agents) > 0 {
 			msg = "no agent matches the filters (esc clears them)"
 		}
@@ -532,7 +532,7 @@ func (s *agentsSection) listLines(g duoGeom) []string {
 	now := nowFn()
 	for _, a := range l {
 		kind := toneKind(a.State.Tone())
-		glyph := agentGlyph(a.State)
+		glyph := th.G(agentGlyph(a.State))
 		st := string(a.State)
 		if a.Guess() { // the tilde says the state is a guess from files, not the agent's own report
 			st += "~"
@@ -542,22 +542,22 @@ func (s *agentsSection) listLines(g duoGeom) []string {
 		}
 		ev := evidence(a)
 		styled = append(styled, mk(th.Text(kind, glyph)+" "+th.Text(kind, st), s.gauge(a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), th.Text(KindMuted, ev)))
-		plain = append(plain, mk(glyph+" "+st, strings.Repeat("▰", 4)+" "+pctText(a.ContextPct), ev))
+		plain = append(plain, mk(glyph+" "+st, strings.Repeat(th.G("▰"), 4)+" "+pctText(a.ContextPct), ev))
 	}
 	// the selected row is drawn without per-cell color, so its gauge is plain text of the same width
 	for i, a := range l {
-		plain[i][5] = plainGauge(a.ContextPct, 4) + " " + padTo(pctText(a.ContextPct), 3)
+		plain[i][5] = plainGauge(th, a.ContextPct, 4) + " " + padTo(pctText(a.ContextPct), 3)
 	}
 	lines := renderRows(th, agentCols, g.listInner(), styled, plain, s.cursor)
 	return windowLines(th, lines, s.cursor, g.inner, &s.top)
 }
 
-func plainGauge(p *float64, w int) string {
+func plainGauge(th Theme, p *float64, w int) string {
 	if p == nil {
-		return strings.Repeat("·", w)
+		return strings.Repeat(th.G("·"), w)
 	}
 	f := max(0, min(w, int(*p/100*float64(w)+0.5)))
-	return strings.Repeat("▰", f) + strings.Repeat("▱", w-f)
+	return strings.Repeat(th.G("▰"), f) + strings.Repeat(th.G("▱"), w-f)
 }
 
 func (s *agentsSection) detailLines(iw int) []string {
@@ -620,14 +620,14 @@ func (s *agentsSection) detailLines(iw int) []string {
 	case a.ContextTokens != nil:
 		tail += "  " + tokenText(*a.ContextTokens) + " tokens" // the window is not recorded
 	}
-	out = append(out, trunc(th.Label.Render(padTo("context", 11))+s.gauge(a.ContextPct, max(4, min(12, iw-11-len(tail))))+tail, iw))
+	out = append(out, s.th.Trunc(th.Label.Render(padTo("context", 11))+s.gauge(a.ContextPct, max(4, min(12, iw-11-len(tail))))+tail, iw))
 	if n := len(a.TurnTokens); n >= 2 {
 		peak := int64(0)
 		for _, v := range a.TurnTokens {
 			peak = max(peak, v)
 		}
 		note := fmt.Sprintf("  last %s  peak %s", tokenText(a.TurnTokens[n-1]), tokenText(peak))
-		out = append(out, trunc(th.Label.Render(padTo("turns", 11))+th.Text(KindAccent, spark(a.TurnTokens, max(4, min(24, iw-11-len(note)))))+th.Text(KindMuted, note), iw))
+		out = append(out, s.th.Trunc(th.Label.Render(padTo("turns", 11))+th.Text(KindAccent, th.GS(spark(a.TurnTokens, max(4, min(24, iw-11-len(note))))))+th.Text(KindMuted, note), iw))
 	}
 	srcs := make([]string, 0, len(a.Sources))
 	for _, e := range a.Sources {
@@ -648,15 +648,15 @@ func (s *agentsSection) detailLines(iw int) []string {
 	if len(a.Subs) > 0 {
 		out = append(out, "", th.Header.Render("Subagents"))
 		for i, sa := range a.Subs {
-			branch := "├─"
+			branch := th.GS("├─")
 			if i == len(a.Subs)-1 {
-				branch = "└─"
+				branch = th.GS("└─")
 			}
 			tok := ""
 			if sa.Tokens != nil {
 				tok = fmt.Sprintf("  %d tok", *sa.Tokens)
 			}
-			out = append(out, trunc(" "+branch+" "+san(sa.Name)+"  "+th.Text(KindMuted, san(sa.State)+tok), iw))
+			out = append(out, s.th.Trunc(" "+branch+" "+san(sa.Name)+"  "+th.Text(KindMuted, san(sa.State)+tok), iw))
 		}
 	}
 	if len(a.Ports) > 0 {
@@ -672,7 +672,7 @@ func (s *agentsSection) detailLines(iw int) []string {
 			if c.MemKB != nil {
 				mem = fmt.Sprintf("  %d MB", *c.MemKB/1024)
 			}
-			out = append(out, trunc("  "+san(c.Command)+th.Text(KindMuted, mem), iw))
+			out = append(out, s.th.Trunc("  "+san(c.Command)+th.Text(KindMuted, mem), iw))
 		}
 	}
 	return out
@@ -689,7 +689,7 @@ func (s *agentsSection) View() string {
 	th := s.th
 	w := s.width()
 	if !s.loaded {
-		return joinLines([]string{th.Text(KindMuted, "loading…")})
+		return joinLines([]string{th.Text(KindMuted, th.GS("loading…"))})
 	}
 	r := s.report
 	switch r.State {
@@ -707,9 +707,9 @@ func (s *agentsSection) View() string {
 	if s.h >= hSummary {
 		top = s.strip(w)
 	}
-	top = append(top, trunc(s.filterLine(), w))
+	top = append(top, s.th.Trunc(s.filterLine(), w))
 	for _, n := range r.Notes {
-		top = append(top, trunc(th.Text(KindMuted, "note: "+san(n)), w))
+		top = append(top, s.th.Trunc(th.Text(KindMuted, "note: "+san(n)), w))
 	}
 	if s.notice != "" {
 		top = append(top, noticeLine(th, w, s.notice)...)

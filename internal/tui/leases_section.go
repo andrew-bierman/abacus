@@ -182,7 +182,7 @@ var leaseCols = table{cols: []column{
 // listTitle is the list panel's title: the counts and, for a reduced source, where it came from.
 func (s *leasesSection) listTitle() string {
 	r := s.got.report
-	return titled("Leases · "+san(r.Summarize()), string(r.Source))
+	return s.th.titled(s.th.GS("Leases · ")+san(r.Summarize()), string(r.Source))
 }
 
 func (s *leasesSection) listLines(g duoGeom) []string {
@@ -218,9 +218,9 @@ func (s *leasesSection) listLines(g duoGeom) []string {
 	for i, r := range rows {
 		marker := "  "
 		if i == s.cursor {
-			marker = "▸ "
+			marker = s.th.GS("▸ ")
 		}
-		lines[i] = marker + tb.row(widths, r)
+		lines[i] = marker + tb.rowT(s.th, widths, r)
 	}
 	return windowLines(th, lines, s.cursor, g.inner, &s.top)
 }
@@ -257,7 +257,7 @@ func (s *leasesSection) View() string {
 	w := s.width()
 	switch {
 	case !s.loaded:
-		return joinLines([]string{th.Text(KindMuted, "loading…")})
+		return joinLines([]string{th.Text(KindMuted, s.th.GS("loading…"))})
 	case s.got.unavailable != "" && s.got.howToConnect != "":
 		return joinLines(notConnectedBox(th, "Leases", s.got.unavailable, s.got.howToConnect, w, s.h))
 	case s.got.unavailable != "":

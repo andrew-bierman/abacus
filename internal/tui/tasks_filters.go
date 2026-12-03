@@ -233,9 +233,9 @@ func (s *tasksSection) filterView() []string {
 		sf := f.list[i]
 		line := "  " + san(sf.Name) + "  " + th.Text(KindMuted, san(sf.Query))
 		if i == f.cur {
-			line = th.Selected.Render(padTo(trunc("▸ "+san(sf.Name)+"  "+san(sf.Query), inner), inner))
+			line = th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+san(sf.Name)+"  "+san(sf.Query), inner), inner))
 		} else {
-			line = trunc(line, inner)
+			line = s.th.Trunc(line, inner)
 		}
 		body = append(body, line)
 	}
