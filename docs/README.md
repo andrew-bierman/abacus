@@ -19,4 +19,6 @@
 - [Development reference](development.md) covers packaging and updating contract fixtures.
 - [Security](../SECURITY.md), [Code of Conduct](../CODE_OF_CONDUCT.md), and [Changelog](../CHANGELOG.md).
 
+[Roadmap](ROADMAP.md) lists what is shipped, what is proposed next, and what is deliberately not planned.
+
 [Design notes](design/) record past decisions and proposals. Use the guides above for current behavior.
