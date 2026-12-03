@@ -10,7 +10,7 @@
 
 
 
-enter apply · esc back · q quit …
+enter apply · esc back · ctrl+c quit
 === 40x30 ===
  Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ enter apply · esc back · q quit …
 
 
 
-enter apply · esc back · q quit …
+enter apply · esc back · ctrl+c quit
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Saved filters (2) ────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 
 
-enter apply · d delete · ↑/↓ move · esc back · q quit · ? help · tab/→ next tab
+enter apply · d delete · ↑/↓ move · esc back · ctrl+c quit
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 
 
-enter apply · d delete · ↑/↓ move · esc back · q quit · ? help · tab/→ next tab
+enter apply · d delete · ↑/↓ move · esc back · ctrl+c quit
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
 ╭─ ▸ Saved filters (2) ────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -98,7 +98,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 
 
 
-enter apply · d delete · ↑/↓ move · esc back · q quit · ? help · tab/→ next tab
+enter apply · d delete · ↑/↓ move · esc back · ctrl+c quit
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 
 
 
-enter apply · d delete · ↑/↓ move · esc back · q quit · ? help · tab/→ next tab
+enter apply · d delete · ↑/↓ move · esc back · ctrl+c quit
 === 60x24 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
@@ -154,7 +154,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 
 
-enter apply · d delete · ↑/↓ move · esc back · q quit …
+enter apply · d delete · ↑/↓ move · esc back · ctrl+c quit
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -187,4 +187,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet 
 
 
 
-enter apply · d delete · ↑/↓ move · esc back · q quit · ? help · tab/→ next tab
+enter apply · d delete · ↑/↓ move · esc back · ctrl+c quit

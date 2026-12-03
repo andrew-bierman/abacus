@@ -636,7 +636,7 @@ func BoardSearchDocs(r BoardReport) []SearchDoc {
 		upd := parseWhen(t.Root.At)
 		reps := ""
 		if t.Replies > 0 {
-			reps = fmt.Sprintf("%d replies", t.Replies)
+			reps = Count(t.Replies, "reply", "replies")
 		}
 		if t.Last != nil {
 			if l := parseWhen(t.Last.At); l.After(upd) {

@@ -169,7 +169,7 @@ func TestDomainHeadersNameTheNeedNotTheTool(t *testing.T) {
 func TestInsightsConnectedPartialAndFailed(t *testing.T) {
 	ok := insMod{Fake: &modtest.Fake{IDStr: "g"}, rep: core.InsightsReport{Header: core.Header{Source: core.SourceGraph}, TotalActionable: 2, Cycles: [][]string{{"a", "b", "a"}}}}
 	in := core.ReadDomains(context.Background(), []core.Entry{entry(ok, core.Ready, "")}).Tasks.Insights
-	if in.State != core.Connected || in.Source != "graph analysis" || !strings.Contains(in.Summary, "1 cycles") {
+	if in.State != core.Connected || in.Source != "graph analysis" || !strings.Contains(in.Summary, "1 cycle") {
 		t.Fatalf("%+v", in.Header)
 	}
 	ok.rep.Reason = "plan unavailable"
@@ -422,5 +422,19 @@ func TestParseRunStateAndLeaseUntil(t *testing.T) {
 	}
 	if _, ok := (core.Lease{ExpiresAt: "soon"}).Until(now); ok {
 		t.Fatal("unreadable expiry must report not ok")
+	}
+}
+
+func TestCountUsesTheSingularForExactlyOne(t *testing.T) {
+	for n, want := range map[int]string{0: "0 cycles", 1: "1 cycle", 2: "2 cycles"} {
+		if got := core.Count(n, "cycle", "cycles"); got != want {
+			t.Errorf("Count(%d) = %q, want %q", n, got, want)
+		}
+	}
+	if got := (core.InsightsReport{Cycles: [][]string{{"a", "b"}}}).Summarize(); !strings.HasSuffix(got, "1 cycle") {
+		t.Errorf("summary %q", got)
+	}
+	if got := (core.BoardReport{Channels: make([]core.BoardChannel, 1)}).Summarize(); !strings.HasPrefix(got, "1 channel, 0 recent threads") {
+		t.Errorf("summary %q", got)
 	}
 }

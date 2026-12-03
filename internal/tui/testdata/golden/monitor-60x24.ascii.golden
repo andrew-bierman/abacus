@@ -10,7 +10,7 @@ abacus monitor  6 agents: 1 running, 1 waiting, 1 idle (liv…
 ╭─ ▸ Agents 6 ─────────────────────────────────────────────╮
 │   state       agent        where           age  context  │
 │   ◐ waiting   Codex        mill@main        1m  ▰▱▱▱ 18% │
-│   ✕ error~    Claude Code  attic@chore/d…   3m  ···· ?   │
+│   × error~    Claude Code  attic@chore/d…   3m  ···· ?   │
 │ ▸ ● running   Claude Code  orchard@feat/…   4s  ▰▰▰▱ 72% │
 ╰──────────────────────────────────────────────────────────╯
 ╭─ Agent ──────────────────────────────────────────────────╮

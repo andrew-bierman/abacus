@@ -1,10 +1,10 @@
 === 40x12 ===
- [Agents]  5/5           ✕ 3 blocked · D
+ [Agents]  5/5           × 3 blocked · D
 sort: attention  ~ guessed from files
 note: the live monitor did not answer i…
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────╮
 │ ▸ ◐ waiting   mill@main              │
-│   ✕ error~    attic@chore/deps       │
+│   × error~    attic@chore/deps       │
 │   ● running   orchard@feat/pear-cou… │
 │   ○ idle~     cellar@fix/barrel-ren… │
 │   ? unknown~  barn@main              │
@@ -12,7 +12,7 @@ note: the live monitor did not answer i…
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Agents]  5/5           ✕ 3 blocked · D
+ [Agents]  5/5           × 3 blocked · D
 ────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱…
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41…
@@ -21,7 +21,7 @@ sort: attention  ~ guessed from files
 note: the live monitor did not answer i…
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────╮
 │ ▸ ◐ waiting   mill@main              │
-│   ✕ error~    attic@chore/deps       │
+│   × error~    attic@chore/deps       │
 │   ● running   orchard@feat/pear-cou… │
 │   ○ idle~     cellar@fix/barrel-ren… │
 │   ? unknown~  barn@main              │
@@ -43,12 +43,12 @@ note: the live monitor did not answer i…
 
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
 sort: attention  ~ guessed from files
 note: the live monitor did not answer in time
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────────────────────────────────────────────╮
 │ ▸ ◐ waiting   Codex        mill@main             Package the…   1m  ▰▱▱▱ 18% │
-│   ✕ error~    Claude Code  attic@chore/deps      Bump the lo…   3m  ···· ?   │
+│   × error~    Claude Code  attic@chore/deps      Bump the lo…   3m  ···· ?   │
 │   ● running   Claude Code  orchard@feat/pear-c…  Add a pear …   4s  ▰▰▰▱ 72% │
 │   ○ idle~     Claude Code  cellar@fix/barrel-r…  Rename the …   7m  ···· ?   │
 │   ? unknown~  OpenCode     barn@main             -               -  ···· ?   │
@@ -56,7 +56,7 @@ note: the live monitor did not answer in time
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
 === 80x30 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱▱▱▱▱▱▱ 12% ↻3d
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
@@ -65,7 +65,7 @@ sort: attention  ~ guessed from files
 note: the live monitor did not answer in time
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────────────────────────────────────────────╮
 │ ▸ ◐ waiting   Codex        mill@main             Package the…   1m  ▰▱▱▱ 18% │
-│   ✕ error~    Claude Code  attic@chore/deps      Bump the lo…   3m  ···· ?   │
+│   × error~    Claude Code  attic@chore/deps      Bump the lo…   3m  ···· ?   │
 │   ● running   Claude Code  orchard@feat/pear-c…  Add a pear …   4s  ▰▰▰▱ 72% │
 │   ○ idle~     Claude Code  cellar@fix/barrel-r…  Rename the …   7m  ···· ?   │
 │   ? unknown~  OpenCode     barn@main             -               -  ···· ?   │
@@ -87,12 +87,12 @@ note: the live monitor did not answer in time
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
 === 120x12 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 sort: attention  ~ guessed from files
 note: the live monitor did not answer in time
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────────────╮
 │ ▸ ◐ waiting   Codex        mill@main     Package the…   1m  ▰▱▱▱ 18% │ │ Codex (waiting)                             │
-│   ✕ error~    Claude Code  attic@chore…  Bump the lo…   3m  ···· ?   │ │                                             │
+│   × error~    Claude Code  attic@chore…  Bump the lo…   3m  ···· ?   │ │                                             │
 │   ● running   Claude Code  orchard@fea…  Add a pear …   4s  ▰▰▰▱ 72% │ │ task       Package the wheat module         │
 │   ○ idle~     Claude Code  cellar@fix/…  Rename the …   7m  ···· ?   │ │ where      mill@main                        │
 │   ? unknown~  OpenCode     barn@main     -               -  ···· ?   │ │ directory  /work/mill                       │
@@ -100,7 +100,7 @@ note: the live monitor did not answer in time
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail …
 === 120x30 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱▱▱▱▱▱▱ 12% ↻3d
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
@@ -109,7 +109,7 @@ sort: attention  ~ guessed from files
 note: the live monitor did not answer in time
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────────────╮
 │ ▸ ◐ waiting   Codex        mill@main     Package the…   1m  ▰▱▱▱ 18% │ │ Codex (waiting)                             │
-│   ✕ error~    Claude Code  attic@chore…  Bump the lo…   3m  ···· ?   │ │                                             │
+│   × error~    Claude Code  attic@chore…  Bump the lo…   3m  ···· ?   │ │                                             │
 │   ● running   Claude Code  orchard@fea…  Add a pear …   4s  ▰▰▰▱ 72% │ │ task       Package the wheat module         │
 │   ○ idle~     Claude Code  cellar@fix/…  Rename the …   7m  ···· ?   │ │ where      mill@main                        │
 │   ? unknown~  OpenCode     barn@main     -               -  ···· ?   │ │ directory  /work/mill                       │
@@ -131,13 +131,13 @@ note: the live monitor did not answer in time
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail …
 === 60x24 ===
- Board  Tasks  Leases  Queues  [Agents]      ✕ 3 blocked · D
+ Board  Tasks  Leases  Queues  [Agents]      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 note: the live monitor did not answer in time
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────────────────────────╮
 │ ▸ ◐ waiting   Codex        mill@main   Package the…   1m │
-│   ✕ error~    Claude Code  attic@cho…  Bump the lo…   3m │
+│   × error~    Claude Code  attic@cho…  Bump the lo…   3m │
 │   ● running   Claude Code  orchard@f…  Add a pear …   4s │
 │   ○ idle~     Claude Code  cellar@fi…  Rename the …   7m │
 │   ? unknown~  OpenCode     barn@main   -               - │
@@ -156,7 +156,7 @@ note: the live monitor did not answer in time
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱▱▱▱▱▱▱ 12% ↻3d
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
@@ -165,7 +165,7 @@ sort: attention  ~ guessed from files
 note: the live monitor did not answer in time
 ╭─ ▸ Agents 6 · 310 tok/s ─────────────────────────────────╮ ╭─ Agent ─────────────────────────────╮
 │ ▸ ◐ waiting   Codex        mill@main   Package the…   1m │ │ Codex (waiting)                     │
-│   ✕ error~    Claude Code  attic@cho…  Bump the lo…   3m │ │                                     │
+│   × error~    Claude Code  attic@cho…  Bump the lo…   3m │ │                                     │
 │   ● running   Claude Code  orchard@f…  Add a pear …   4s │ │ task       Package the wheat module │
 │   ○ idle~     Claude Code  cellar@fi…  Rename the …   7m │ │ where      mill@main                │
 │   ? unknown~  OpenCode     barn@main   -               - │ │ directory  /work/mill               │

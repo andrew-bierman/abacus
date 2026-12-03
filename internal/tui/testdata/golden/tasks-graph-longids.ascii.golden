@@ -1,5 +1,5 @@
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          shapes · 7 tasks · 2 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          shapes · 7 tasks · 2 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                                     7 tasks · 2 ready
 focus tr-jbt.1.2.1 · depth 2 · blocking links
@@ -16,7 +16,7 @@ focus tr-jbt.1.2.1 · depth 2 · blocking links
 │                └──────────────┬─────────────┘                  │ │ +1 more not drawn             │
 │                               │                                │ │                               │
 │                  ╔════════════╧════════════╗                   │ │ ○ open ◐ active ● blocked     │
-│                  ║ ○ tr-jbt.1.2.1 Focu… *^ ║                   │ │ ✓ closed ◇ deferred           │
+│                  ║ ○ tr-jbt.1.2.1 Focu… *^ ║                   │ │ ■ closed ◇ deferred           │
 │                  ╚════════════╤════════════╝                   │ │ * longest chain · ~ cycle     │
 │                               │                                │ │ ^ bottleneck · ! self-dep     │
 │                               │                                │ │ ? blocker not in tracker      │
@@ -32,7 +32,7 @@ focus tr-jbt.1.2.1 · depth 2 · blocking links
 ╰────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open · [ ] depth · ↑/↓ move …
 === 80x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                 7 tasks · 2 ready
 focus tr-jbt.1.2.1 · depth 2 · blocking links
@@ -57,7 +57,7 @@ focus tr-jbt.1.2.1 · depth 2 · blocking links
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open …
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights             7 tasks · 2 ready
 focus tr-jbt.1.2.1 · depth 2 · blocking links

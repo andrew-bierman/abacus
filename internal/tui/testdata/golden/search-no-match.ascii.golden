@@ -1,5 +1,5 @@
 === 40x12 ===
- [Board]  1/5            ✕ 3 blocked · D
+ [Board]  1/5            × 3 blocked · D
 ╭─ ▸ Search ───────────────────────────╮
 │ search zzzzzz▏                0 hits │
 │ No matches for “zzzzzz”. Press esc   │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move …
 === 40x30 ===
- [Board]  1/5            ✕ 3 blocked · D
+ [Board]  1/5            × 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────╮
 │ search zzzzzz▏                0 hits │
@@ -43,7 +43,7 @@ esc close · enter jump · ↑/↓ move …
 ╰──────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move …
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                        0 hits │
 │ No matches for “zzzzzz”. Press esc to close search, or edit the words.       │
@@ -56,7 +56,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                        0 hits │
@@ -87,7 +87,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                                                                0 hits │
 │ No matches for “zzzzzz”. Press esc to close search, or edit the words.                                               │
@@ -100,7 +100,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                                                                0 hits │
@@ -131,7 +131,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 === 60x24 ===
- [Board]  Tasks  Leases  Queues  Agents      ✕ 3 blocked · D
+ [Board]  Tasks  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────╮
 │ search zzzzzz▏                                    0 hits │
@@ -156,7 +156,7 @@ esc close · enter jump · ↑/↓ move · tab next group · ctrl+p/n history
 ╰──────────────────────────────────────────────────────────╯
 esc close · enter jump · ↑/↓ move · tab next group …
 === 100x32 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Search ───────────────────────────────────────────────────────────────────────────────────────╮
 │ search zzzzzz▏                                                                            0 hits │

@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 [List] Kanban  Graph  Insights
 [open] / to… 12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────╮
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 unknown command: bord (try :help). Did …
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
 [List] Kanban  Graph  Insights
 [open] / to… 12 of 14 · sort: priority ↑
@@ -39,11 +39,11 @@ unknown command: bord (try :help). Did …
 │                                      │
 │ ▾ open ▹ folded                      │
 │ ⊘N held by N · →N holds N · ⊘↑ held… │
-│ ○ open ◐ active ● blocked ✓ closed … │
+│ ○ open ◐ active ● blocked ■ closed … │
 ╰──────────────────────────────────────╯
 unknown command: bord (try :help). Did …
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────────────╮
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 unknown command: bord (try :help). Did you mean :board?
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑
@@ -83,11 +83,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 │                                                                              │
 │ ▾ open ▹ folded                                                              │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                                │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 unknown command: bord (try :help). Did you mean :board?
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] / to filter                                                                           12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────╮ ╭─ ac-12 ─────────────────────────────────────╮
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 unknown command: bord (try :help). Did you mean :board?
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] / to filter                                                                           12 of 14 · sort: priority ↑
@@ -127,11 +127,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │ • renew on resume, not on the next tick     │
 │ ▾ open ▹ folded                                                      │ │ • show the miss in Doctor                   │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                        │ │                                             │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                        │ │   ↕ +14 more                                │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │   ↕ +14 more                                │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 unknown command: bord (try :help). Did you mean :board?
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights            14 tasks · 3 ready
 [open] / to filter               12 of 14 · sort: priority ↑
@@ -152,11 +152,11 @@ unknown command: bord (try :help). Did you mean :board?
 │                                                          │
 │                                                          │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │
 ╰──────────────────────────────────────────────────────────╯
 unknown command: bord (try :help). Did you mean :board?
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] / to filter                                                       12 of 14 · sort: priority ↑
@@ -185,6 +185,6 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │                                                          │ │ • show the miss in Doctor           │
 │ ▾ open ▹ folded                                          │ │                                     │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │ │   renew --lease dm-zoj --now        │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │ │   ↕ +14 more                        │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │ │   ↕ +14 more                        │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
 unknown command: bord (try :help). Did you mean :board?

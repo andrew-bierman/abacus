@@ -27,6 +27,18 @@ func TestMonitorOnceReadsTheAgentsReport(t *testing.T) {
 	}
 }
 
+// The real frame has no newline after its last row: --once adds exactly one, so the prompt starts a line.
+func TestMonitorOnceEndsWithOneNewline(t *testing.T) {
+	for _, frame := range []string{"row", "row\n"} {
+		var o, e bytes.Buffer
+		d := monitorDeps(&o, &e)
+		d.MonitorSnapshot = func(core.AgentsReport, int, int, time.Time) string { return frame }
+		if code := Run([]string{"monitor", "--once", "--demo"}, d); code != 0 || o.String() != "row\n" {
+			t.Errorf("%q -> %d %q", frame, code, o.String())
+		}
+	}
+}
+
 func TestMonitorRunsTheProgramAndPassesItsFlags(t *testing.T) {
 	var o, e bytes.Buffer
 	d := monitorDeps(&o, &e)

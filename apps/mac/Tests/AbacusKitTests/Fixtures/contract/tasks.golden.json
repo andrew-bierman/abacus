@@ -14,7 +14,7 @@
     "title": "Insights",
     "state": "connected",
     "source": "graph analysis",
-    "summary": "3 actionable, 4 blocked, 1 cycles",
+    "summary": "3 actionable, 4 blocked, 1 cycle",
     "top_picks": [
       {
         "id": "ac-12",

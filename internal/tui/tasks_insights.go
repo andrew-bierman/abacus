@@ -427,10 +427,7 @@ func (s *tasksSection) insightsView() string {
 	var body []string
 	cursorLine := 0
 	if in := s.insights; insightsNormal(in) {
-		cyc := fmt.Sprintf("%d cycles", len(in.Cycles))
-		if len(in.Cycles) == 1 {
-			cyc = "1 cycle"
-		}
+		cyc := core.Count(len(in.Cycles), "cycle", "cycles")
 		head = append(head, wrap(th.Text(KindMuted, fmt.Sprintf("%d actionable · %d blocked · %s · ready ", in.TotalActionable, in.TotalBlocked, cyc))+th.Text(KindOK, fmt.Sprint(c.Ready)), iw)...)
 		secs := s.insightSections()
 		entries := flatInsights(secs)

@@ -68,7 +68,7 @@ sort: attention  ~ guessed from files                   active filters and sort
 │ ▸ ◐ waiting   Codex  mill@main  ...   │ │ detail of the agent │
 ```
 
-- **State and evidence.** `●` running, `◐` waiting for a person, `○` idle, `✕` error, `?` unknown,
+- **State and evidence.** `●` running, `◐` waiting for a person, `○` idle, `×` error, `?` unknown,
   `·` stopped. A `~` after the state means it was inferred from files, not reported by the agent; from
   120 columns the evidence (`monitor`, `~transcript`, `~process`) has its own column.
 - **Sort and filter.** `s` cycles attention (default: what needs a person first), recent, harness and
@@ -111,7 +111,7 @@ differ by a refresh.)
 ```
 
 - **List.** A full-row cursor over every task: `id`, title, status mark (`○` open, `◐` in progress,
-  `●` blocked, `✓` closed, `◇` deferred), priority, `dep`, type, age, assignee, and from 140 columns
+  `●` blocked, `■` closed, `◇` deferred), priority, `dep`, type, age, assignee, and from 140 columns
   the labels. `dep` reads `⊘N` held by N unfinished tasks and `→N` holds N tasks back. Columns drop
   by importance as the width shrinks (40 columns keep `id`, title, status, priority and `dep`). The
   title carries `done/total` for an epic. The panels fill the body height, with a two-row legend of
@@ -139,7 +139,7 @@ differ by a refresh.)
   the same tree (`--json` for the typed report).
 - **Detail.** Beside the list from 100 columns, otherwise `enter` opens it full width and `esc`
   returns. It shows the task, its status, labels and parent, what blocks it and what it blocks
-  (finished ones are listed too, marked `✓`), the children of an epic with a progress bar, the
+  (finished ones are listed too, marked `■`), the children of an epic with a progress bar, the
   description, design, notes and acceptance text as wrapped text with light markdown (headings,
   bullets, fenced and inline code, bold; not a markdown renderer), the close reason and the comment
   thread. Everything from the tracker is sanitized before it is measured or drawn. Long details
@@ -509,7 +509,7 @@ detected provider.
 
 Doctor is a feature, not a tab. The right end of the tab bar carries a health indicator on every
 tab: a green dot and "ok", an amber "! N need attention · D" (Ready, with optional things left to set
-up) a red "✕ N blocked · D" (something required is missing or broken), or a neutral "… preparing · D" on the first run while a built-in tool is still starting (nothing to fix, no count). The glyph and the words
+up) a red "× N blocked · D" (something required is missing or broken), or a neutral "… preparing · D" on the first run while a built-in tool is still starting (nothing to fix, no count). The glyph and the words
 differ by level, so the level survives NO_COLOR; the color is additive. The words shrink with the
 width (drop the "· D", then keep only the glyph and the count; at 60 columns the brand gives way
 before the words do) but the glyph and the count are on the bar at every size from 40 columns. It is
@@ -564,7 +564,7 @@ Color means something, and every color is backed by a word or glyph so `NO_COLOR
   in-progress state.
 - **Tasks bar**: the states in proportion across the panel, one glyph per state (`▒` open, `█` in
   progress, `▓` blocked, `░` deferred, `·` closed), so it reads in monochrome.
-- **Queues mark**: a shape per state before its name (`●` running, `✕` failed, `◐` deferred, `◌` pending, `○` settled or canceled), colored by its tone.
+- **Queues mark**: a shape per state before its name (`●` running, `×` failed, `◐` deferred, `◌` pending, `○` settled or canceled), colored by its tone.
 - The selected row is drawn plain on the highlight so the highlight stays whole.
 
 ## Workspace

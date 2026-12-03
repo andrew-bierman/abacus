@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ╭─ ▸ Task ac-12 ───────────────────────╮
 │ ac-12  bug                           │
 │ wire the lease heartbeat             │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 esc close · ↑/↓ scroll
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Task ac-12 ───────────────────────╮
 │ ac-12  bug                           │
@@ -43,7 +43,7 @@ esc close · ↑/↓ scroll
 ╰──────────────────────────────────────╯
 esc close · ↑/↓ scroll
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ╭─ ▸ Task ac-12 ───────────────────────────────────────────────────────────────╮
 │ ac-12  bug                                                                   │
 │ wire the lease heartbeat                                                     │
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 esc close · ↑/↓ scroll
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Task ac-12 ───────────────────────────────────────────────────────────────╮
 │ ac-12  bug                                                                   │
@@ -87,7 +87,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 esc close · ↑/↓ scroll
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Task ac-12 ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ac-12  bug                                                                                                           │
 │ wire the lease heartbeat                                                                                             │
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 esc close · ↑/↓ scroll
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Task ac-12 ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ac-12  bug                                                                                                           │
@@ -131,7 +131,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 esc close · ↑/↓ scroll
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Task ac-12 ───────────────────────────────────────────╮
 │ ac-12  bug                                               │
@@ -156,7 +156,7 @@ esc close · ↑/↓ scroll
 ╰──────────────────────────────────────────────────────────╯
 esc close · ↑/↓ scroll
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Task ac-12 ───────────────────────────────────────────────────────────────────────────────────╮
 │ ac-12  bug                                                                                       │

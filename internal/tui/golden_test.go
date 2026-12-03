@@ -510,6 +510,11 @@ func invariantErrs(sc scenario, out string, w, h int) []string {
 		// A screen that asks for a decision leads its footer with its own keys (y apply, n cancel),
 		// and at 40 columns the lower-priority "? help" is the first to go; q quit stays.
 		hints = hints[1:]
+		if strings.Contains(last, "ctrl+c quit") { // a form, confirm screen or filter takes q and ?: only ctrl+c quits
+			hints = []string{"ctrl+c quit"}
+		} else if strings.HasSuffix(last, "…") { // the screen's own keys fill a narrow footer: ctrl+c quit is cut
+			hints = nil
+		}
 	}
 	for _, hint := range hints {
 		if !strings.Contains(last, hint) {

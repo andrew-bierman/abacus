@@ -127,7 +127,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                      │ │        the parser and tests"                │
 │ ▾ open ▹ folded                                                      │ │   7d   status_changed ada                   │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                        │ │        status="in_progress"                 │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                        │ │   8d   created ada                          │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │   8d   created ada                          │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat …
 === 60x24 ===
@@ -185,6 +185,6 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet 
 │                                                          │ │        tests"                       │
 │ ▾ open ▹ folded                                          │ │   7d   status_changed ada           │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │ │        status="in_progress"         │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │ │   8d   created ada                  │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │ │   8d   created ada                  │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view …

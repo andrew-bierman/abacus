@@ -10,7 +10,7 @@ abacus monitor  6 agents: 1 running, 1 waiting, 1 idle (live)  310 tok/s
 ╭─ ▸ Agents 6 ─────────────────────────────────────────────╮╭─ Agent ──────────────────────────────╮
 │   state       agent        where           age  context  ││ Claude Code (running)                │
 │   ◐ waiting   Codex        mill@main        1m  ▰▱▱▱ 18% ││ task     Add a pear counter to the   │
-│   ✕ error~    Claude Code  attic@chore/d…   3m  ···· ?   ││ where    orchard@feat/pear-counter   │
+│   × error~    Claude Code  attic@chore/d…   3m  ···· ?   ││ where    orchard@feat/pear-counter   │
 │ ▸ ● running   Claude Code  orchard@feat/…   4s  ▰▰▰▱ 72% ││ agent    claude-demo-1  pid 41022    │
 │   ○ idle~     Claude Code  cellar@fix/ba…   7m  ···· ?   ││ seen     4s ago                      │
 │   ? unknown~  OpenCode     barn@main         -  ···· ?   ││ changes  2 added  5 modified         │

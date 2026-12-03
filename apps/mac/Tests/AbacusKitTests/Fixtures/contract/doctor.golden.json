@@ -104,7 +104,7 @@
         "domain": "board",
         "title": "Board",
         "state": "connected",
-        "line": "2 channels, 1 recent threads, 1 open tasks"
+        "line": "2 channels, 1 recent thread, 1 open task"
       },
       {
         "domain": "agents",

@@ -576,7 +576,7 @@ func (s *tasksSection) legend(iw, rows int) []string {
 		return nil
 	}
 	th := s.th
-	status := trunc(th.Text(KindMuted, "○ open ◐ active ● blocked ✓ closed ◇ deferred"), iw)
+	status := trunc(th.Text(KindMuted, "○ open ◐ active ● blocked ■ closed ◇ deferred"), iw)
 	if s.list.depsUnknown {
 		return []string{status}
 	}

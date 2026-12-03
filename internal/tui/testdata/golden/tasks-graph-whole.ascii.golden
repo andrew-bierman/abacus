@@ -1,5 +1,5 @@
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents             gr · 37 tasks · 5 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents             gr · 37 tasks · 5 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                                    37 tasks · 5 ready
 whole graph · 36 linked · 1 without links · 7 groups
@@ -13,7 +13,7 @@ whole graph · 36 linked · 1 without links · 7 groups
 │   ○ gr-33j Fan item 11                                      ⊘1 │ │ depends on itself gr-1fm      │
 │   ○ gr-347 Fan item 12                                      ⊘1 │ │                               │
 │   ○ gr-845 Fan item 1                                       ⊘1 │ │ ○ open ◐ active ● blocked     │
-│   ○ gr-8ax Fan item 5                                       ⊘1 │ │ ✓ closed ◇ deferred           │
+│   ○ gr-8ax Fan item 5                                       ⊘1 │ │ ■ closed ◇ deferred           │
 │   ○ gr-ak2 Fan item 9                                       ⊘1 │ │ * longest chain · ~ cycle     │
 │   ○ gr-d23 Fan item 10                                      ⊘1 │ │ ^ bottleneck · ! self-dep     │
 │   ○ gr-ea5 Fan item 8                                       ⊘1 │ │ ? blocker not in tracker      │
@@ -21,7 +21,7 @@ whole graph · 36 linked · 1 without links · 7 groups
 │   ○ gr-pzq Fan item 4                                       ⊘1 │ │                               │
 │   ○ gr-r7d Fan item 2                                       ⊘1 │ │                               │
 │   ○ gr-s4s Fan item 6                                       ⊘1 │ │                               │
-│   ✓ gr-blj Chain step 2                                     →1 │ │                               │
+│   ■ gr-blj Chain step 2                                     →1 │ │                               │
 │   ○ gr-bac Sanitize text                                    →1 │ │                               │
 │   ◐ gr-nqy Parse export                                     →1 │ │                               │
 │   ○ gr-jz5 Island two                                       ⊘1 │ │                               │
@@ -32,7 +32,7 @@ whole graph · 36 linked · 1 without links · 7 groups
 ╰────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g nearby · enter open · ↑/↓ move · h/l layer …
 === 80x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                37 tasks · 5 ready
 whole graph · 36 linked · 1 without links · 7 groups
@@ -46,7 +46,7 @@ whole graph · 36 linked · 1 without links · 7 groups
 │   ○ gr-pzq Fan item 4                                                     ⊘1 │
 │   ○ gr-r7d Fan item 2                                                     ⊘1 │
 │   ○ gr-s4s Fan item 6                                                     ⊘1 │
-│   ✓ gr-blj Chain step 2                                                   →1 │
+│   ■ gr-blj Chain step 2                                                   →1 │
 │   ○ gr-bac Sanitize text                                                  →1 │
 │   ◐ gr-nqy Parse export                                                   →1 │
 │   ○ gr-jz5 Island two                                                     ⊘1 │
@@ -57,7 +57,7 @@ whole graph · 36 linked · 1 without links · 7 groups
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g nearby · enter open …
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights            37 tasks · 5 ready
 whole graph · 36 linked · 1 without links · 7 groups
@@ -71,7 +71,7 @@ whole graph · 36 linked · 1 without links · 7 groups
 │   ○ gr-pzq Fan item 4                                 ⊘1 │
 │   ○ gr-r7d Fan item 2                                 ⊘1 │
 │   ○ gr-s4s Fan item 6                                 ⊘1 │
-│   ✓ gr-blj Chain step 2                               →1 │
+│   ■ gr-blj Chain step 2                               →1 │
 │   ○ gr-bac Sanitize text                              →1 │
 │   ◐ gr-nqy Parse export                               →1 │
 │   ○ gr-jz5 Island two                                 ⊘1 │

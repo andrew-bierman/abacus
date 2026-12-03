@@ -10,7 +10,7 @@
 │                                      │
 │   ↕ +4 more                          │
 ╰──────────────────────────────────────╯
-ctrl+s review · esc cancel · q quit …
+ctrl+s review · esc cancel · ctrl+c quit
 === 40x30 ===
  [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ ctrl+s review · esc cancel · q quit …
 
 
 
-ctrl+s review · esc cancel · q quit …
+ctrl+s review · esc cancel · ctrl+c quit
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ New thread ───────────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │                                                                              │
 │   ↕ +3 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
+ctrl+s review · esc cancel · ctrl+c quit
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 
 
 
-ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
+ctrl+s review · esc cancel · ctrl+c quit
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ╭─ ▸ New thread ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -98,7 +98,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 │                                                                                                                      │
 │   ↕ +3 more                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
+ctrl+s review · esc cancel · ctrl+c quit
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 
 
 
-ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
+ctrl+s review · esc cancel · ctrl+c quit
 === 60x24 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
@@ -154,7 +154,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 
 
 
-ctrl+s review · esc cancel · q quit · ? help …
+ctrl+s review · esc cancel · ctrl+c quit
 === 100x32 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -187,4 +187,4 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.
 
 
 
-ctrl+s review · esc cancel · q quit · ? help · tab/→ next tab
+ctrl+s review · esc cancel · ctrl+c quit

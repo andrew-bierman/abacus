@@ -10,7 +10,7 @@
 │ abacus did not retry and will not    │
 │   ↕ +14 more                         │
 ╰──────────────────────────────────────╯
-r refresh · esc back · q quit · ? help …
+r refresh · esc back · ctrl+c quit
 === 40x30 ===
  [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ r refresh · esc back · q quit · ? help …
 
 
 
-r refresh · esc back · q quit · ? help …
+r refresh · esc back · ctrl+c quit
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Result unknown ───────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │ Editing this draft again and sending it unchanged reuses the same key, so    │
 │   ↕ +5 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-r refresh · esc back · q quit · ? help · tab/→ next tab
+r refresh · esc back · ctrl+c quit
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 
 
 
-r refresh · esc back · q quit · ? help · tab/→ next tab
+r refresh · esc back · ctrl+c quit
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ╭─ ▸ Result unknown ───────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -98,7 +98,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 │ time. If you change the text, the channel or the message, it is a new post: look for the first one before sending    │
 │   ↕ +3 more                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-r refresh · esc back · q quit · ? help · tab/→ next tab
+r refresh · esc back · ctrl+c quit
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 
 
 
-r refresh · esc back · q quit · ? help · tab/→ next tab
+r refresh · esc back · ctrl+c quit
 === 60x24 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
@@ -154,7 +154,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 
 
 
-r refresh · esc back · q quit · ? help · tab/→ next tab
+r refresh · esc back · ctrl+c quit
 === 100x32 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -187,4 +187,4 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.
 
 
 
-r refresh · esc back · q quit · ? help · tab/→ next tab
+r refresh · esc back · ctrl+c quit
