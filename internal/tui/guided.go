@@ -255,7 +255,7 @@ func (s *guidedSection) panelLines() []string {
 		body = append(body, "")
 		body = append(body, wrap(th.Text(KindAccent, san(s.blocked.Error())), inner)...)
 	} else {
-		body = append(body, wrap(th.Text(KindAccent, san(guideLine(*g))), inner)...)
+		body = append(body, wrap(th.Text(KindAccent, th.GS(san(guideLine(*g)))), inner)...)
 	}
 	if s.blocked == nil && g.Detail != "" {
 		body = append(body, "")
@@ -274,7 +274,7 @@ func (s *guidedSection) View() string {
 	}
 	v := s.inner.View()
 	if s.notice != "" {
-		return trunc(s.th.Text(KindWarn, san(s.notice)), s.width()) + "\n" + v
+		return s.th.Trunc(s.th.Text(KindWarn, san(s.notice)), s.width()) + "\n" + v
 	}
 	return v
 }

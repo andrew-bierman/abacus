@@ -711,7 +711,7 @@ func (s *tasksSection) modalView() []string {
 	case modeVerify:
 		body := wrap("reading "+san(s.pending.ID)+" before the confirm screen", inner)
 		body = append(body, "", th.Text(KindMuted, "esc cancels"))
-		return box(th, "Checking the current state…", body, w, s.h)
+		return box(th, s.th.GS("Checking the current state…"), body, w, s.h)
 	}
 	title := "Confirm this change"
 	if s.mode == modeBusy {
@@ -724,7 +724,7 @@ func (s *tasksSection) modalView() []string {
 func (s *tasksSection) stateView() string {
 	th, w := s.th, s.width()
 	if !s.loaded {
-		return joinLines([]string{th.Text(KindMuted, "loading…")})
+		return joinLines([]string{th.Text(KindMuted, s.th.GS("loading…"))})
 	}
 	body := unavailableBody(th, s.err.Error(), innerW(w))
 	if s.notice != "" { // a write outcome, or why a key did nothing, is never lost to a failed read
@@ -736,7 +736,7 @@ func (s *tasksSection) stateView() string {
 
 func (s *tasksSection) emptyTasksHint() string {
 	if s.applier != nil {
-		return "no tasks yet — press n to add the first one"
+		return s.th.GS("no tasks yet — press n to add the first one")
 	}
 	return "no tasks yet"
 }
@@ -748,7 +748,7 @@ func (s *tasksSection) insightParts(iw int) (string, []string) {
 	case in == nil && s.err != nil:
 		return "", nil
 	case in == nil:
-		return "", []string{th.Text(KindMuted, "loading…")}
+		return "", []string{th.Text(KindMuted, s.th.GS("loading…"))}
 	case in.Empty:
 		return "no tasks yet", wrap(th.Text(KindMuted, "next picks, blockers and the critical path appear once there are tasks"), iw)
 	case in.State == core.NotConnected:
@@ -756,7 +756,7 @@ func (s *tasksSection) insightParts(iw int) (string, []string) {
 	case in.State == core.Degraded && in.Reason != "" && len(in.TopPicks) == 0 && len(in.Cycles) == 0 && in.TotalActionable == 0:
 		return "unavailable", wrap(san(in.Reason), iw)
 	}
-	out := []string{fmt.Sprintf("%d actionable · %d blocked · %s", in.TotalActionable, in.TotalBlocked, core.Count(len(in.Cycles), "cycle", "cycles"))}
+	out := []string{fmt.Sprintf(s.th.GS("%d actionable · %d blocked · %s"), in.TotalActionable, in.TotalBlocked, core.Count(len(in.Cycles), "cycle", "cycles"))}
 	for _, p := range in.TopPicks {
 		out = append(out, hang("next     ", san(p.ID)+"  "+san(p.Title)+th.Text(KindMuted, fmt.Sprintf("  (unblocks %d)", p.Unblocks)), iw)...)
 	}
@@ -821,7 +821,7 @@ func (s *tasksSection) View() string {
 			return v
 		}
 		if s.list.view == nil { // the snapshot is on its way
-			return joinLines([]string{s.th.Text(KindMuted, "loading…")})
+			return joinLines([]string{s.th.Text(KindMuted, s.th.GS("loading…"))})
 		}
 		return s.body()
 	}

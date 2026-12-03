@@ -415,7 +415,7 @@ func (s *boardSection) composeView() []string {
 	case bmCheck:
 		body := wrap("reading the board before the confirm screen", inner)
 		body = append(body, "", th.Text(KindMuted, "esc goes back to the draft"))
-		return box(th, "Checking the board…", body, w, s.h)
+		return box(th, s.th.GS("Checking the board…"), body, w, s.h)
 	case bmConfirm:
 		title := "Confirm this post"
 		if s.draft.op == core.BoardReply {
@@ -423,7 +423,7 @@ func (s *boardSection) composeView() []string {
 		}
 		return scrollPanel(th, title, s.confirmBody(false), w, s.h, s.confirmOff)
 	case bmBusy:
-		return reviewBox(th, "Posting…", s.confirmBody(true), w, s.h)
+		return reviewBox(th, s.th.GS("Posting…"), s.confirmBody(true), w, s.h)
 	}
 	body := wrap(th.Text(KindWarn, san(s.outcome)), inner)
 	body = append(body, "")
@@ -431,7 +431,7 @@ func (s *boardSection) composeView() []string {
 	body = append(body, "")
 	body = append(body, wrap(th.Text(KindMuted, "Editing this draft again and sending it unchanged reuses the same key, so the board takes it at most once, at any time. If you change the text, the channel or the message, it is a new post: look for the first one before sending it."), inner)...)
 	body = append(body, "")
-	body = append(body, wrap(th.Key("enter")+" refresh and look · "+th.Key("e")+" edit again · "+th.Key("esc")+" back", inner)...)
+	body = append(body, wrap(th.Key("enter")+s.th.GS(" refresh and look · ")+th.Key("e")+s.th.GS(" edit again · ")+th.Key("esc")+" back", inner)...)
 	return box(th, "Result unknown", body, w, s.h)
 }
 
@@ -447,7 +447,7 @@ func scrollPanel(th Theme, title string, body []string, w, h, off int) []string 
 	}
 	off = max(0, min(off, len(body)-rows))
 	vis := append([]string(nil), body[off:off+rows]...)
-	vis = append(vis, th.Text(KindMuted, fmt.Sprintf("↕ lines %d-%d of %d: j/k or pgup/pgdn to read all of it", off+1, off+rows, len(body))))
+	vis = append(vis, th.Text(KindMuted, fmt.Sprintf(th.GS("↕ lines %d-%d of %d: j/k or pgup/pgdn to read all of it"), off+1, off+rows, len(body))))
 	return panel(th, title, vis, w, rows+1+panelChromeH, true)
 }
 
@@ -460,7 +460,7 @@ func (s *boardSection) formView() []string {
 	}
 	mark := func(on bool, label string) string {
 		if on {
-			return "▸ " + th.Header.Render(label)
+			return s.th.GS("▸ ") + th.Header.Render(label)
 		}
 		return "  " + th.Label.Render(label)
 	}
@@ -469,7 +469,7 @@ func (s *boardSection) formView() []string {
 	if post {
 		val := san(d.channel)
 		if d.fi == 0 {
-			val += "▏"
+			val += s.th.GS("▏")
 		}
 		head = append(head, mark(d.fi == 0, "Channel")+"  "+val)
 		if d.fi == 0 {
@@ -484,11 +484,11 @@ func (s *boardSection) formView() []string {
 	if n*10 >= core.BoardMaxText*9 {
 		kind = KindWarn
 	}
-	hint := "enter new line · ctrl+s review · esc cancel"
+	hint := s.th.GS("enter new line · ctrl+s review · esc cancel")
 	if post {
-		hint = "↑↓ pick · enter next · tab message · ctrl+s review · esc cancel"
+		hint = s.th.GS("↑↓ pick · enter next · tab message · ctrl+s review · esc cancel")
 		if d.fi == 1 {
-			hint = "enter new line · tab channel · ctrl+s review · esc cancel"
+			hint = s.th.GS("enter new line · tab channel · ctrl+s review · esc cancel")
 		}
 	}
 	tail := []string{th.Text(kind, "  "+count)}
@@ -511,7 +511,7 @@ func (s *boardSection) formView() []string {
 // text longer than that says how many earlier lines are not shown.
 func textTail(th Theme, text string, caret bool, width, rows int) []string {
 	if caret {
-		text += "▏"
+		text += th.GS("▏")
 	}
 	var lines []string
 	for _, l := range strings.Split(text, "\n") {
@@ -523,7 +523,7 @@ func textTail(th Theme, text string, caret bool, width, rows int) []string {
 		return lines
 	}
 	keep := max(rows-1, 1)
-	return append([]string{th.Text(KindMuted, fmt.Sprintf("    ↑ %d earlier lines", len(lines)-keep))}, lines[len(lines)-keep:]...)
+	return append([]string{th.Text(KindMuted, fmt.Sprintf(th.GS("    ↑ %d earlier lines"), len(lines)-keep))}, lines[len(lines)-keep:]...)
 }
 
 // pickRows are the channel suggestions under the Channel field.
@@ -545,7 +545,7 @@ func (s *boardSection) pickRows(inner int) []string {
 			}
 		}
 		if i == d.pick {
-			out = append(out, "  ▸ "+th.Selected.Render(line))
+			out = append(out, s.th.GS("  ▸ ")+th.Selected.Render(line))
 		} else {
 			out = append(out, "    "+line)
 		}

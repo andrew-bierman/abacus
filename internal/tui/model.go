@@ -140,7 +140,8 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	m := &Model{th: cfg.th, searchHist: cfg.history}
 	m.help = help.New()
 	m.help.Styles = m.th.HelpStyles()
-	m.help.ShortSeparator = " · "
+	m.help.ShortSeparator = m.th.GS(" · ")
+	m.help.Ellipsis = m.th.G1("…")
 	prov := core.ResolveProviders(entries)
 	if prov.BoardWriter != nil {
 		m.boardTarget = prov.BoardWriter.Target()
@@ -695,9 +696,9 @@ func (m *Model) headerLines(w int) []string {
 	if ind != "" {
 		line += strings.Repeat(" ", max(w-lipgloss.Width(line)-lipgloss.Width(ind), 1)) + ind
 	}
-	out := []string{trunc(line, w)}
+	out := []string{m.th.Trunc(line, w)}
 	if m.headerHeight() == 2 {
-		out = append(out, m.th.Divider.Render(strings.Repeat("─", w)))
+		out = append(out, m.th.Divider.Render(strings.Repeat(m.th.GS("─"), w)))
 	}
 	return out
 }
@@ -730,7 +731,7 @@ func (m *Model) overlayLines(w, h int) []string {
 		for _, b := range g {
 			if b.Enabled() {
 				hp := b.Help()
-				rows = append(rows, helpKeys.row(widths, []string{m.th.Key(hp.Key), hp.Desc}))
+				rows = append(rows, helpKeys.rowT(m.th, widths, []string{m.th.Key(m.th.GS(hp.Key)), hp.Desc}))
 			}
 		}
 	}
@@ -772,9 +773,9 @@ func (m *Model) View() string {
 	if m.h > 0 { // known height: clip to what is left, even when that is nothing
 		body = body[:min(len(body), bh)]
 	}
-	foot := shortHelp(m.help, m.ShortHelp(), w)
+	foot := m.th.GS(shortHelp(m.help, m.ShortHelp(), w))
 	if m.note != "" {
-		foot = m.th.Text(KindWarn, san(m.note))
+		foot = m.th.Text(KindWarn, m.th.Ell(san(m.note)))
 	}
 	if m.prompt != nil {
 		foot = m.prompt.footer(m.th, w)
@@ -794,7 +795,7 @@ func (m *Model) View() string {
 func (m *Model) fit(lines []string, w, h int) []string {
 	out := make([]string, 0, len(lines))
 	for _, l := range lines {
-		out = append(out, trunc(l, w))
+		out = append(out, m.th.Trunc(l, w))
 	}
 	if h > 0 && len(out) > h {
 		out = out[:h]

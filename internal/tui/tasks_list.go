@@ -434,7 +434,7 @@ func (s *tasksSection) listLines(iw int) ([]string, int) {
 		}
 	}
 	widths := tb.fitRows(max(iw-2, 1), append([][]string{hdr}, styled...))
-	lines := []string{"  " + th.Text(KindMuted, tb.row(widths, hdr))}
+	lines := []string{"  " + th.Text(KindMuted, tb.rowT(s.th, widths, hdr))}
 	for i, r := range rows {
 		marked := s.mk.set[r.ID]
 		if i == s.cursor {
@@ -442,14 +442,14 @@ func (s *tasksSection) listLines(iw int) ([]string, int) {
 			if marked {
 				lead = th.G("▸") + "+"
 			}
-			lines = append(lines, th.Selected.Render(padTo(trunc(lead+tb.row(widths, plain[i]), iw), iw)))
+			lines = append(lines, th.Selected.Render(padTo(s.th.Trunc(lead+tb.rowT(s.th, widths, plain[i]), iw), iw)))
 			continue
 		}
 		lead := "  "
 		if marked {
 			lead = th.Text(KindAccent, "+") + " "
 		}
-		lines = append(lines, lead+tb.row(widths, styled[i]))
+		lines = append(lines, lead+tb.rowT(s.th, widths, styled[i]))
 	}
 	return lines, s.cursor + 1
 }
@@ -478,12 +478,12 @@ func (s *tasksSection) queryLine(w int) string {
 	}
 	if lipgloss.Width(left)+1+lipgloss.Width(right) > w {
 		if l.qerr != nil { // the error outranks the query text
-			return trunc(right, w)
+			return s.th.Trunc(right, w)
 		}
-		left = trunc(left, max(w-lipgloss.Width(right)-1, 12))
+		left = s.th.Trunc(left, max(w-lipgloss.Width(right)-1, 12))
 	}
 	gap := max(w-lipgloss.Width(left)-lipgloss.Width(right), 1)
-	return trunc(left+strings.Repeat(" ", gap)+right, w)
+	return s.th.Trunc(left+strings.Repeat(" ", gap)+right, w)
 }
 
 // listView is the Tasks list: the view strip, the query line, and the list beside the detail
@@ -577,15 +577,15 @@ func (s *tasksSection) legend(iw, rows int) []string {
 		return nil
 	}
 	th := s.th
-	status := trunc(th.Text(KindMuted, th.G("○")+" open "+th.G("◐")+" active "+th.G("●")+" blocked "+th.G("■")+" closed "+th.G("◇")+" deferred"), iw)
+	status := s.th.Trunc(th.Text(KindMuted, th.G("○")+" open "+th.G("◐")+" active "+th.G("●")+" blocked "+th.G("■")+" closed "+th.G("◇")+" deferred"), iw)
 	dep := th.G("⊘") + "N held by N " + th.G("·") + " " + th.G("→") + "N holds N " + th.G("·") + " " + th.G("⊘") + th.G("↑") + " held by parent"
 	if s.list.depsUnknown {
 		return []string{status}
 	}
 	if s.treeOn() && s.treeLegendWanted(rows) {
-		return []string{s.treeLegend(iw), trunc(th.Text(KindMuted, dep), iw), status}
+		return []string{s.treeLegend(iw), s.th.Trunc(th.Text(KindMuted, dep), iw), status}
 	}
-	return []string{trunc(th.Text(KindMuted, dep), iw), status}
+	return []string{s.th.Trunc(th.Text(KindMuted, dep), iw), status}
 }
 
 // noticeText is the row under the panels: what just happened, else a read problem.

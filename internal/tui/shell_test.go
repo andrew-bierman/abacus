@@ -28,7 +28,11 @@ func entriesFor(mods ...*modtest.Fake) []core.Entry {
 	return out
 }
 
-func asciiTheme() Theme { return NewTheme(rendererFor(termenv.Ascii, true)) }
+func asciiTheme() Theme { return NewTheme(rendererFor(termenv.Ascii, true)).WithASCII(glyphASCII) }
+
+// glyphASCII makes asciiTheme (so every scenario builder) draw plain ASCII glyphs; only the serial
+// ASCII property tests turn it on, and they turn it off again.
+var glyphASCII bool
 
 func sized(m tea.Model, w, h int) tea.Model {
 	m, _ = m.Update(tea.WindowSizeMsg{Width: w, Height: h})

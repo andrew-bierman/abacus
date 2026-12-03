@@ -34,7 +34,7 @@ func panel(th Theme, title string, body []string, w, h int, focused bool) []stri
 		}
 		out := make([]string, len(lines))
 		for i, l := range lines {
-			out[i] = trunc(l, w)
+			out[i] = th.Trunc(l, w)
 		}
 		return out
 	}
@@ -53,7 +53,7 @@ func panel(th Theme, title string, body []string, w, h int, focused bool) []stri
 	span := w - 2 // between the corners
 	var top string
 	if title != "" && span >= 5 {
-		t := trunc(title, span-4)              // "─ " + title + " " + at least one "─"
+		t := th.Trunc(title, span-4)           // "─ " + title + " " + at least one "─"
 		dashes := span - 3 - lipgloss.Width(t) // "─", two spaces and the title are already placed
 		top = border.Render(th.G("─")) + " " + titleStyle.Render(t) + " " + border.Render(strings.Repeat(th.G("─"), max(dashes, 0)))
 	} else {
@@ -63,7 +63,7 @@ func panel(th Theme, title string, body []string, w, h int, focused bool) []stri
 	out = append(out, border.Render(th.G("╭"))+top+border.Render(th.G("╮")))
 	side := border.Render(th.G("│"))
 	for _, l := range body {
-		out = append(out, side+" "+padTo(trunc(l, inner), inner)+" "+side)
+		out = append(out, side+" "+padTo(th.Trunc(l, inner), inner)+" "+side)
 	}
 	return append(out, border.Render(th.G("╰")+strings.Repeat(th.G("─"), span)+th.G("╯")))
 }

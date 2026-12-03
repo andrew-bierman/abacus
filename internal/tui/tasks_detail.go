@@ -116,7 +116,7 @@ func (s *tasksSection) detailLines(d core.TaskDetailReport, w int) []string {
 	if r.Type != "" {
 		head += "  " + th.Text(KindMuted, san(r.Type))
 	}
-	add(trunc(head, w))
+	add(s.th.Trunc(head, w))
 	add(wrap(th.Header.Render(san(r.Title)), w)...)
 	facts := []string{s.glyph(r.Status) + " " + orDash(strings.ReplaceAll(r.Status, "_", " ")), fmt.Sprintf("P%d", r.Priority)}
 	if p, ok := taskPriorityKind(r.Priority); ok {
@@ -197,7 +197,7 @@ func (s *tasksSection) detailLines(d core.TaskDetailReport, w int) []string {
 	if len(d.Comments) > 0 {
 		add("", th.Section(fmt.Sprintf("Comments (%d)", len(d.Comments))))
 		for _, c := range d.Comments {
-			add(trunc(th.Tint(c.Author, orDash(c.Author))+"  "+th.Text(KindMuted, c.Age), w))
+			add(s.th.Trunc(th.Tint(c.Author, orDash(c.Author))+"  "+th.Text(KindMuted, c.Age), w))
 			for _, l := range s.mdLines(c.Text, max(w-2, 1)) {
 				add("  " + l)
 			}

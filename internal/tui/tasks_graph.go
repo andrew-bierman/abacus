@@ -381,14 +381,14 @@ func (s *tasksSection) graphLine(w int, gv core.GraphView) string {
 	case s.list.depsUnknown || gv.Mode == "":
 		l = "dependency graph"
 	case gv.Mode == core.GraphWhole:
-		l = fmt.Sprintf("whole graph · %d linked · %d without links · %d groups", gv.Total-gv.Isolated, gv.Isolated, gv.Components)
+		l = fmt.Sprintf(s.th.GS("whole graph · %d linked · %d without links · %d groups"), gv.Total-gv.Isolated, gv.Isolated, gv.Components)
 	default:
-		l = fmt.Sprintf("focus %s · depth %d · blocking links", san(gv.Focus), gv.Depth)
+		l = fmt.Sprintf(s.th.GS("focus %s · depth %d · blocking links"), san(gv.Focus), gv.Depth)
 		if gv.Focus == "" {
 			l = "dependency graph"
 		}
 	}
-	return trunc(th.Text(KindMuted, th.GS(l)), w)
+	return s.th.Trunc(th.Text(KindMuted, th.GS(l)), w)
 }
 
 // graphView draws the view: the strip, one line of context, then the panel or panels.
@@ -463,11 +463,11 @@ func (s *tasksSection) graphEmpty(gv core.GraphView) string {
 
 // wrapTokens wraps words at the spaces only, so an id is never split at its hyphen, and cuts a word
 // that is still too wide.
-func wrapTokens(words []string, w int) []string {
+func wrapTokens(th Theme, words []string, w int) []string {
 	var lines []string
 	cur := ""
 	for _, word := range words {
-		word = trunc(word, w)
+		word = th.Trunc(word, w)
 		switch {
 		case cur == "":
 			cur = word
@@ -498,7 +498,7 @@ func (s *tasksSection) chainLines(gv core.GraphView, w int) []string {
 		}
 		words = append(words, san(id))
 	}
-	return append([]string{th.Section(head)}, wrapTokens(words, w)...)
+	return append([]string{th.Section(head)}, wrapTokens(th, words, w)...)
 }
 
 // chainSummary is the longest chain in one line: its length, first and last task.
@@ -508,7 +508,7 @@ func (s *tasksSection) chainSummary(gv core.GraphView, w int) string {
 	if n < 2 {
 		return s.th.Text(KindMuted, "longest chain: none")
 	}
-	return trunc(th.GS(fmt.Sprintf("longest chain (%d): %s → … → %s", n, san(gv.Chain[0]), san(gv.Chain[n-1]))), w)
+	return s.th.Trunc(th.GS(fmt.Sprintf("longest chain (%d): %s → … → %s", n, san(gv.Chain[0]), san(gv.Chain[n-1]))), w)
 }
 
 // cycleLines lists each cycle explicitly, at most three, with the rest counted.
@@ -528,7 +528,7 @@ func (s *tasksSection) cycleLines(gv core.GraphView, w int) []string {
 			words = append(words, san(id), th.G("→"))
 		}
 		words = append(words, san(c[0]))
-		for _, l := range wrapTokens(words, w) {
+		for _, l := range wrapTokens(th, words, w) {
 			out = append(out, th.Text(KindFail, l))
 		}
 	}
@@ -573,7 +573,7 @@ func (s *tasksSection) nodeText(n core.GraphNode, w int, deps bool) (styled, pla
 	if fw > 0 {
 		reserve++
 	}
-	id := trunc(th.G1(taskGlyph(n.Status))+" "+san(n.ID), max(w-reserve, 1))
+	id := s.th.Trunc(th.G1(taskGlyph(n.Status))+" "+san(n.ID), max(w-reserve, 1))
 	room := w - lipgloss.Width(id) - 1 - reserve // the title and its leading space
 	d := ""
 	if deps {
@@ -586,7 +586,7 @@ func (s *tasksSection) nodeText(n core.GraphNode, w int, deps bool) (styled, pla
 	}
 	title := ""
 	if room >= 2 {
-		title = trunc(san(n.Title), room)
+		title = s.th.Trunc(san(n.Title), room)
 	}
 	right := strings.TrimSpace(d + " " + flags)
 	left := id
@@ -598,7 +598,7 @@ func (s *tasksSection) nodeText(n core.GraphNode, w int, deps bool) (styled, pla
 		gap = 1
 	}
 	pad := max(w-lipgloss.Width(left)-lipgloss.Width(right)-gap, 0)
-	plain = trunc(left+strings.Repeat(" ", pad)+strings.Repeat(" ", gap)+right, w)
+	plain = s.th.Trunc(left+strings.Repeat(" ", pad)+strings.Repeat(" ", gap)+right, w)
 	styledTitle := title
 	if n.Status == "closed" {
 		styledTitle = th.Text(KindMuted, title)
@@ -625,7 +625,7 @@ func (s *tasksSection) nodeText(n core.GraphNode, w int, deps bool) (styled, pla
 	case flags != "":
 		fl += th.Text(KindMuted, flags)
 	}
-	styled = trunc(styledLeft+strings.Repeat(" ", pad+gap)+fl, w)
+	styled = s.th.Trunc(styledLeft+strings.Repeat(" ", pad+gap)+fl, w)
 	return styled, plain
 }
 
@@ -635,10 +635,10 @@ func (s *tasksSection) graphRow(n core.GraphNode, indent, iw int, deps bool) str
 	pad := strings.Repeat(" ", indent)
 	if n.ID == s.graph.sel {
 		_, plain := s.nodeText(n, max(iw-2-indent, 1), deps)
-		return th.Selected.Render(padTo(trunc(th.G("▸")+" "+pad+plain, iw), iw))
+		return th.Selected.Render(padTo(s.th.Trunc(th.G("▸")+" "+pad+plain, iw), iw))
 	}
 	styled, _ := s.nodeText(n, max(iw-2-indent, 1), deps)
-	return trunc("  "+pad+styled, iw)
+	return s.th.Trunc("  "+pad+styled, iw)
 }
 
 // wholeLines is the layers of the whole graph and the line of the selected task.
@@ -663,7 +663,7 @@ func (s *tasksSection) wholeLines(gv core.GraphView, iw int) ([]string, int) {
 		if n == 1 {
 			noun = "task"
 		}
-		lines = append(lines, th.Text(KindMuted, trunc(th.GS(fmt.Sprintf("── layer %d · %d %s%s", l.Layer, n, noun, what)), iw)))
+		lines = append(lines, th.Text(KindMuted, s.th.Trunc(th.GS(fmt.Sprintf("── layer %d · %d %s%s", l.Layer, n, noun, what)), iw)))
 		for _, id := range l.Nodes {
 			if id == s.graph.sel {
 				cur = len(lines)
@@ -707,9 +707,9 @@ func (s *tasksSection) outlineLines(gv core.GraphView, iw int) ([]string, int) {
 	emit := func(r core.OutlineRow) {
 		switch {
 		case r.ID == "":
-			lines = append(lines, th.Text(KindMuted, trunc(strings.Repeat("  ", r.Depth)+th.GS(fmt.Sprintf("… +%d more", r.More)), iw)))
+			lines = append(lines, th.Text(KindMuted, s.th.Trunc(strings.Repeat("  ", r.Depth)+th.GS(fmt.Sprintf("… +%d more", r.More)), iw)))
 		case r.Repeat:
-			lines = append(lines, th.Text(KindMuted, trunc(strings.Repeat("  ", r.Depth)+san(r.ID)+" (listed above)", iw)))
+			lines = append(lines, th.Text(KindMuted, s.th.Trunc(strings.Repeat("  ", r.Depth)+san(r.ID)+" (listed above)", iw)))
 		default:
 			if r.ID == s.graph.sel {
 				cur = len(lines)
@@ -734,7 +734,7 @@ func (s *tasksSection) outlineLines(gv core.GraphView, iw int) ([]string, int) {
 	}
 	fl := s.graphRow(f, 0, iw, true)
 	if gv.Focus != s.graph.sel {
-		fl = trunc(th.Title.Render(th.G("◆")+" "+strings.TrimRight(s.plainNode(f, iw-2), " ")), iw)
+		fl = s.th.Trunc(th.Title.Render(th.G("◆")+" "+strings.TrimRight(s.plainNode(f, iw-2), " ")), iw)
 	}
 	lines = append(lines, fl, "")
 	section("blocks", len(down) > 0)
@@ -961,7 +961,7 @@ func (s *tasksSection) layoutBoxes(gv core.GraphView, iw int) boxLayout {
 			s.drawBox(c, n, p)
 		}
 		if l.More > 0 {
-			t := trunc(fmt.Sprintf("+%d more", l.More), iw)
+			t := s.th.Trunc(fmt.Sprintf("+%d more", l.More), iw)
 			x0 := max(iw-lipgloss.Width(t), 0) // far right: clear of every box's center stem
 			c.segs[layerY[i]+boxRows][x0] = gseg{x0, lipgloss.Width(t), t, ckMuted}
 		}
@@ -1057,7 +1057,7 @@ func (s *tasksSection) drawBox(c *gcanvas, n core.GraphNode, p boxPos) {
 	for x := p.x + 1; x < p.x+bw-1; x++ {
 		c.runes[p.y+1][x], c.kind[p.y+1][x] = ' ', k
 	}
-	c.segs[p.y+1][p.x+1] = gseg{p.x + 1, bw - 2, padTo(trunc(text, bw-2), bw-2), k}
+	c.segs[p.y+1][p.x+1] = gseg{p.x + 1, bw - 2, padTo(s.th.Trunc(text, bw-2), bw-2), k}
 }
 
 // pairComponents groups the tasks joined by drawn edges between layer i and i+1, left to right.

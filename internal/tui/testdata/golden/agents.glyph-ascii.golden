@@ -1,0 +1,31 @@
+=== 100x30 ===
+abacus   Board  Tasks  Leases  Queues  [Agents]          fleet , 14 tasks , 3 ready  x 3 blocked , D
+----------------------------------------------------------------------------------------------------
+Claude Code  5h ###----- 35% ~1h  7d #------- 12% ~3d
+Codex  5h #######- 88%  30d ###----- 41%  stale
+1 port still open after their agent ended: 4000
+sort: attention  ~ guessed from files
++- > Agents 6 , 310 tok/s ---------------------------------+ +- Agent -----------------------------+
+| > @ waiting   Codex        mill@main   Package the~   1m | | Codex (waiting)                     |
+|   x error~    Claude Code  attic@cho~  Bump the lo~   3m | |                                     |
+|   * running   Claude Code  orchard@f~  Add a pear ~   4s | | task       Package the wheat module |
+|   o idle~     Claude Code  cellar@fi~  Rename the ~   7m | | where      mill@main                |
+|   ? unknown~  OpenCode     barn@main   -               - | | directory  /work/mill               |
+|   , stopped~  Codex        orchard@d~  Write the p~  12m | | agent      codex-demo-1  pid 41310  |
+|                                                          | | last seen  1m ago  4321 tokens      |
+|                                                          | | changes    clean                    |
+|                                                          | | context    ##-------- 18%  36k/200k |
+|                                                          | | turns      =*=  last 1.9k  peak 1.~ |
+|                                                          | | seen by    monitor                  |
+|                                                          | | tmux pane  work:2.1                 |
+|                                                          | | go there   tmux switch-client -t %5 |
++----------------------------------------------------------+ +-------------------------------------+
+
+
+
+
+
+
+
+
+? help , q quit , tab/> next tab , : command , ^/v move , / filter , f state , H harness , s sort ~

@@ -13,7 +13,7 @@ const maxJSONBytes = 256 << 10
 // jsonLines is the typed JSON of a report, the text `--json` prints (core.ReportJSON, the same
 // function), as lines wrapped to the panel's width. Each line passes the sanitizer again: JSON
 // escapes control characters, but invisible format characters are valid inside a JSON string.
-func jsonLines(report any) func(w int) []string {
+func jsonLines(th Theme, report any) func(w int) []string {
 	var b []byte // formatted once: a resize only re-wraps it
 	var err error
 	cut := false
@@ -34,7 +34,7 @@ func jsonLines(report any) func(w int) []string {
 			out = append(out, wrap(san(ln), w)...)
 		}
 		if cut {
-			out = append(out, "… cut here: the item is larger than this panel shows (abacus tasks show ID --json prints all of it)")
+			out = append(out, th.GS("… cut here: the item is larger than this panel shows (abacus tasks show ID --json prints all of it)"))
 		}
 		return out
 	}

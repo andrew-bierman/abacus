@@ -56,11 +56,14 @@ func (m *Model) withContext(line string, w, reserve int) string {
 	}
 	c := m.contextLine()
 	parts := c.Parts()
+	for i := range parts {
+		parts[i] = m.th.Sep(parts[i])
+	}
 	sep := " " + m.th.G("·") + " "
 	for len(parts) > 1 && lipgloss.Width(strings.Join(parts, sep)) > room {
 		if len(parts) == 2 && c.HaveTasks && strings.TrimSpace(c.Tracker) != "" { // tracker and count: the name is cut before the count goes
 			if keep := room - lipgloss.Width(sep+parts[1]); keep >= contextMinName {
-				parts[0] = trunc(parts[0], keep)
+				parts[0] = m.th.Trunc(parts[0], keep)
 				break
 			}
 		}
@@ -69,7 +72,7 @@ func (m *Model) withContext(line string, w, reserve int) string {
 	if len(parts) == 0 {
 		return line
 	}
-	text := trunc(strings.Join(parts, sep), room)
+	text := m.th.Trunc(strings.Join(parts, sep), room)
 	return line + strings.Repeat(" ", w-lipgloss.Width(line)-lipgloss.Width(text)) + m.th.Text(KindMuted, text)
 }
 
@@ -85,7 +88,7 @@ func (m *Model) healthForms() []string {
 		g := th.Text(KindOK, th.G("●"))
 		return []string{g + th.Text(KindMuted, " ok "+th.G("·")+" D"), g + th.Text(KindMuted, " ok"), g}
 	case core.HealthPreparing:
-		g := th.Text(KindMuted, th.G("…"))
+		g := th.Text(KindMuted, th.G1("…"))
 		words := g + " " + th.Text(KindMuted, "preparing")
 		return []string{words + key, words, g}
 	case core.HealthAttention:

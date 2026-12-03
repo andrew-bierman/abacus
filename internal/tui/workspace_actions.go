@@ -235,11 +235,11 @@ func (w *wsLayer) confirmBody(th Theme, inner int) []string {
 	}
 	body = append(body, "")
 	if w.mode == wsBusy {
-		return append(body, th.Text(KindMuted, "working…"))
+		return append(body, th.Text(KindMuted, th.GS("working…")))
 	}
-	hint := "y runs it · n cancels"
+	hint := th.GS("y runs it · n cancels")
 	if w.plan.Request.Action == core.PlaceWork {
-		hint += " · s switches tab or split"
+		hint += th.GS(" · s switches tab or split")
 	}
 	return append(body, th.Text(KindMuted, hint))
 }
@@ -313,10 +313,10 @@ func (w *wsLayer) outputLines(th Theme, it core.WorkspaceItem, pad int) []string
 	}
 	out := []string{label + th.Text(KindMuted, "the end of what the terminal shows")}
 	if more {
-		out = append(out, "  "+th.Text(KindMuted, "…"))
+		out = append(out, "  "+th.Text(KindMuted, th.GS("…")))
 	}
 	for _, l := range lines {
-		out = append(out, "  "+trunc(strings.TrimRight(san(l), " "), 100))
+		out = append(out, "  "+th.Trunc(strings.TrimRight(san(l), " "), 100))
 	}
 	return out
 }

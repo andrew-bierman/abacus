@@ -44,6 +44,7 @@ type describeItem struct {
 
 // viewer is an open panel.
 type viewer struct {
+	th    Theme
 	title string
 	lines func(w int) []string // the content at an inner width
 	off   int
@@ -58,7 +59,7 @@ func (v *viewer) content(w int) []string {
 		ls := v.lines(w)
 		if len(ls) > maxViewerLines {
 			cut := len(ls) - maxViewerLines
-			ls = append(append([]string(nil), ls[:maxViewerLines]...), "… "+strconv.Itoa(cut)+" more lines not shown")
+			ls = append(append([]string(nil), ls[:maxViewerLines]...), v.th.GS("… ")+strconv.Itoa(cut)+" more lines not shown")
 		}
 		v.cache, v.cw = ls, w
 	}
@@ -78,10 +79,10 @@ func (m *Model) openViewer(asJSON bool) {
 		return
 	}
 	if asJSON {
-		m.over = &viewer{title: "JSON · " + item.title, lines: jsonLines(item.report)}
+		m.over = &viewer{th: m.th, title: m.th.GS("JSON · ") + item.title, lines: jsonLines(m.th, item.report)}
 		return
 	}
-	m.over = &viewer{title: item.title, lines: item.lines}
+	m.over = &viewer{th: m.th, title: item.title, lines: item.lines}
 }
 
 // viewerKey scrolls or closes the open panel; no other key does anything.

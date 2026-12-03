@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,31 +58,58 @@ func TestNewThemeReadsTheEnvironment(t *testing.T) {
 	}
 }
 
-// asciiScreens are the rendered views the ASCII property is checked on, at the size the goldens use.
-func asciiScreens(t *testing.T, th Theme) map[string]string {
+// asciiSizes are the sizes the ASCII property is checked at: the standard grid corners and a roomy one.
+var asciiSizes = [][2]int{{40, 12}, {80, 24}, {100, 30}, {140, 40}}
+
+// asciiScreens renders every golden scenario (all tabs, views, overlays, forms, search, help, the
+// Doctor panel) and the monitor, plus a bare panel, in th at asciiSizes, keyed by name and size.
+func asciiScreens(t *testing.T, on bool) map[string]string {
 	t.Helper()
+	glyphASCII = on
+	defer func() { glyphASCII = false }()
+	th := asciiTheme()
 	out := map[string]string{}
-	for _, name := range []string{"Board", "Tasks", "Agents"} {
-		m := sized(load(t, th, nil), 100, 30)
-		m = press(m, map[string]string{"Board": "1", "Tasks": "2", "Agents": "5"}[name])
-		for _, tb := range m.(*Model).tabs {
-			if tb.name == name {
-				out[name] = tb.sec.View()
-			}
+	for _, sc := range scenarios() {
+		for _, sz := range asciiSizes {
+			out[fmt.Sprintf("%s %dx%d", sc.name, sz[0], sz[1])] = render(t, sc, th, sz[0], sz[1])
 		}
 	}
-	out["Panel"] = strings.Join(panel(th, "Demo", []string{"open 3 ready 2", th.GS("○ open ◐ active")}, 40, 6, true), "\n")
+	for _, c := range graphScenarios() {
+		for _, sz := range [][2]int{{100, 32}, {80, 24}, {60, 24}} {
+			snap := graphSnap(t, "graph-export-edges.jsonl")
+			if c.snap != nil {
+				snap = c.snap(t)
+			}
+			m := sized(graphShell(t, th, snap), sz[0], sz[1])
+			for _, k := range c.keys {
+				m = press(m, k)
+			}
+			out[fmt.Sprintf("%s %dx%d", c.name, sz[0], sz[1])] = m.View()
+		}
+	}
+	for _, sz := range monitorGoldenSizes {
+		out[fmt.Sprintf("monitor %dx%d", sz[0], sz[1])] = monitorView{th: th, theme: "mono", rep: fixtureAgents(), now: monitorNow, readAt: monitorNow,
+			cpu: []float64{10, 20, 35, 80, 95, 40, 38}, sel: 2, top: new(int), w: sz[0], h: sz[1]}.render()
+	}
+	out["panel"] = strings.Join(panel(th, "Demo", []string{"open 3 ready 2", th.GS("○ open ◐ active")}, 40, 6, true), "\n")
 	return out
 }
 
-// TestAsciiOnlyOutput is the property: with ASCII on, no screen draws a byte outside 7-bit ASCII.
+// TestAsciiOnlyOutput is the property: with ASCII on, no screen draws a glyph of ours outside 7-bit
+// ASCII. The user's own text keeps its Unicode: the hostile and wide-rune scenarios are all of it, and
+// the graph fixture has one task titled in Japanese with an em dash.
 func TestAsciiOnlyOutput(t *testing.T) {
-	th := NewTheme(rendererFor(termenv.Ascii, true)).WithASCII(true)
-	for name, view := range asciiScreens(t, th) {
+	for name, view := range asciiScreens(t, true) {
+		if strings.Contains(name, "hostile") || strings.Contains(name, "wide-runes") {
+			continue
+		}
+		if strings.HasPrefix(name, "tasks-graph-") {
+			view = strings.NewReplacer("日本語のとても長いタイトルがここにあります — ", "").Replace(view)
+		}
 		for i, l := range strings.Split(view, "\n") {
-			for j := 0; j < len(l); j++ {
-				if l[j] >= 0x80 {
-					t.Errorf("%s line %d has a non-ASCII byte in %q", name, i, l)
+			for _, r := range l {
+				if r >= 0x80 && !(strings.HasPrefix(name, "tasks-graph-") && r >= 0x2e80) {
+					t.Errorf("%s line %d has %q (U+%04X) in %q", name, i, r, r, l)
 					break
 				}
 			}
@@ -91,12 +120,12 @@ func TestAsciiOnlyOutput(t *testing.T) {
 // TestAsciiKeepsAlignment: each line of the ASCII render is as wide as the same line of the Unicode
 // render, so columns and frames still line up.
 func TestAsciiKeepsAlignment(t *testing.T) {
-	plain := NewTheme(rendererFor(termenv.Ascii, true))
-	uni, asc := asciiScreens(t, plain.WithASCII(false)), asciiScreens(t, plain.WithASCII(true))
+	uni, asc := asciiScreens(t, false), asciiScreens(t, true)
 	for name := range uni {
 		ul, al := strings.Split(uni[name], "\n"), strings.Split(asc[name], "\n")
 		if len(ul) != len(al) {
-			t.Fatalf("%s: %d lines in Unicode, %d in ASCII", name, len(ul), len(al))
+			t.Errorf("%s: %d lines in Unicode, %d in ASCII", name, len(ul), len(al))
+			continue
 		}
 		for i := range ul {
 			if w, aw := lipgloss.Width(ul[i]), lipgloss.Width(al[i]); w != aw {
@@ -119,6 +148,46 @@ func TestAsciiGlyphsAreOneCellExceptTheTwoWide(t *testing.T) {
 		}
 		if len(a) != want {
 			t.Errorf("%s -> %q is %d cells, want %d", g, a, len(a), want)
+		}
+	}
+}
+
+// glyphGoldens are the screens whose plain-ASCII-glyph render is pinned at 100x30: what a dumb terminal
+// or a non-UTF-8 locale shows. (The .ascii goldens are the no-color render with Unicode glyphs.)
+var glyphGoldens = []string{"tasks", "board", "agents"}
+
+func glyphGoldenFile(name string) string { return name + ".glyph-ascii.golden" }
+
+func TestGoldenGlyphASCII(t *testing.T) {
+	glyphASCII = true
+	defer func() { glyphASCII = false }()
+	th := asciiTheme()
+	for _, sc := range scenarios() {
+		if !slices.Contains(glyphGoldens, sc.name) {
+			continue
+		}
+		out := render(t, sc, th, 100, 30)
+		var lines []string
+		for _, l := range strings.Split(out, "\n") {
+			lines = append(lines, strings.TrimRight(l, " "))
+		}
+		checkGolden(t, glyphGoldenFile(sc.name), "=== 100x30 ===\n"+strings.Join(lines, "\n")+"\n", len(invariantErrs(sc, out, 100, 30)) == 0)
+	}
+}
+
+// TestMonitorHonorsTheSwitch: the monitor builds its own theme (auto, basic, mono) and `monitor --once`
+// prints a snapshot; both follow ABACUS_ASCII like the tabs do.
+func TestMonitorHonorsTheSwitch(t *testing.T) {
+	for _, on := range []string{"1", "0"} {
+		t.Setenv("ABACUS_ASCII", on)
+		for _, name := range MonitorThemes {
+			if got := monitorTheme(name).ascii; got != (on == "1") {
+				t.Errorf("ABACUS_ASCII=%s: monitorTheme(%q).ascii = %v", on, name, got)
+			}
+		}
+		snap := MonitorSnapshot(fixtureAgents(), 100, 30, monitorNow)
+		if ascii := !strings.ContainsFunc(snap, func(r rune) bool { return r >= 0x80 }); ascii != (on == "1") {
+			t.Errorf("ABACUS_ASCII=%s: --once snapshot ASCII-only = %v\n%s", on, ascii, snap)
 		}
 	}
 }

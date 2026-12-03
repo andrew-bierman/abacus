@@ -105,7 +105,7 @@ func (s *tasksSection) describeSelected() (describeItem, string) {
 	return describeItem{title: "Task " + san(id), report: d, lines: func(w int) []string {
 		out := s.detailLines(shown, w)
 		if cut {
-			out = append(out, "", s.th.Text(KindMuted, "… the rest is not shown here (abacus tasks show "+san(id)+" prints all of it)"))
+			out = append(out, "", s.th.Text(KindMuted, s.th.GS("… the rest is not shown here (abacus tasks show ")+san(id)+" prints all of it)"))
 		}
 		return out
 	}}, ""

@@ -494,7 +494,7 @@ func (s *boardSection) connectedView() string {
 	rows := s.rows()
 	canPost := s.writer != nil
 
-	title := titled("Board", r.Source)
+	title := th.titled("Board", r.Source)
 	lines := wrap(r.Summarize(), iw)
 	if r.Reason != "" {
 		lines = append(lines, wrap(th.Text(KindWarn, san(r.Reason)), iw)...)

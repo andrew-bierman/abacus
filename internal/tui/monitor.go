@@ -246,7 +246,7 @@ func (v monitorView) render() string {
 	}
 	th := v.th
 	if tooSmall(w, h) {
-		return trunc(th.Text(KindMuted, fmt.Sprintf("terminal too small: %dx%d needs %dx%d", w, h, bpMin, hMin)), w)
+		return v.th.Trunc(th.Text(KindMuted, fmt.Sprintf("terminal too small: %dx%d needs %dx%d", w, h, bpMin, hMin)), w)
 	}
 	head := v.header(w)
 	foot := v.footer(w)
@@ -281,9 +281,9 @@ func (v monitorView) header(w int) []string {
 	if r.TokenRate != nil {
 		line += "  " + th.Text(KindAccent, fmt.Sprintf("%s tok/s", tokenText(int64(*r.TokenRate))))
 	}
-	out := []string{trunc(line, w)}
+	out := []string{v.th.Trunc(line, w)}
 	if v.notice != "" {
-		out = append(out, trunc(th.Text(KindWarn, san(v.notice)), w))
+		out = append(out, v.th.Trunc(th.Text(KindWarn, san(v.notice)), w))
 	}
 	if v.h >= hSummary || v.h == 0 {
 		if len(r.Notes) > 0 {
@@ -291,7 +291,7 @@ func (v monitorView) header(w int) []string {
 			if len(r.Notes) > 1 {
 				n += fmt.Sprintf(" (+%d more)", len(r.Notes)-1)
 			}
-			out = append(out, trunc(th.Text(KindMuted, n), w))
+			out = append(out, v.th.Trunc(th.Text(KindMuted, n), w))
 		}
 	}
 	return out
@@ -308,7 +308,7 @@ func (v monitorView) footer(w int) string {
 			parts[len(parts)-1] = th.Text(KindMuted, fmt.Sprintf("read %ds ago", int(age.Seconds())))
 		}
 	}
-	return trunc(strings.Join(parts, "  "), w)
+	return v.th.Trunc(strings.Join(parts, "  "), w)
 }
 
 // main is the body under the header: the host strip, the rate limits, then the agent table with the
@@ -386,7 +386,7 @@ func (v monitorView) hostLines(iw int) []string {
 		}
 		line += "   " + p
 	}
-	return []string{trunc(line, iw)}
+	return []string{v.th.Trunc(line, iw)}
 }
 
 // percentSpark draws 0..100 samples on an absolute scale, so a quiet machine looks quiet.
@@ -475,7 +475,7 @@ func (v monitorView) tablePanel(w, h int) []string {
 	agents := v.rep.Agents
 	title := fmt.Sprintf("Agents %d", len(agents))
 	if len(agents) == 0 {
-		return fixedPanel(th, title, wrap(th.Text(KindMuted, "no agents detected — start a local coding agent"), iw), w, h, true)
+		return fixedPanel(th, title, wrap(th.Text(KindMuted, v.th.GS("no agents detected — start a local coding agent")), iw), w, h, true)
 	}
 	styled := [][]string{monitorHead}
 	plain := [][]string{monitorHead}
@@ -557,11 +557,11 @@ func (v monitorView) detailLines(iw int) []string {
 	if a.ContextTokens != nil && a.ContextWindow != nil {
 		tail += "  " + tokenText(*a.ContextTokens) + "/" + tokenText(*a.ContextWindow)
 	}
-	out = append(out, trunc(th.Label.Render(padTo("context", 9))+gauge(th, a.ContextPct, max(4, min(12, iw-9-len(tail))))+tail, iw))
+	out = append(out, v.th.Trunc(th.Label.Render(padTo("context", 9))+gauge(th, a.ContextPct, max(4, min(12, iw-9-len(tail))))+tail, iw))
 	if n := len(a.TurnTokens); n >= 2 {
 		peak := slicePeak(a.TurnTokens)
 		note := fmt.Sprintf("  last %s  peak %s", tokenText(a.TurnTokens[n-1]), tokenText(peak))
-		out = append(out, trunc(th.Label.Render(padTo("turns", 9))+th.Text(KindAccent, th.GS(spark(a.TurnTokens, max(4, min(30, iw-9-len(note))))))+th.Text(KindMuted, note), iw))
+		out = append(out, v.th.Trunc(th.Label.Render(padTo("turns", 9))+th.Text(KindAccent, th.GS(spark(a.TurnTokens, max(4, min(30, iw-9-len(note))))))+th.Text(KindMuted, note), iw))
 	}
 	if a.Term != nil && a.Term.Command != "" {
 		out = append(out, th.Label.Render(padTo("go there", 9))+th.Text(KindAccent, san(a.Term.Command)))
@@ -571,13 +571,13 @@ func (v monitorView) detailLines(iw int) []string {
 		if c.MemKB != nil {
 			mem = fmt.Sprintf("  %d MB", *c.MemKB/1024)
 		}
-		out = append(out, trunc(th.Label.Render(padTo("proc", 9))+san(c.Command)+th.Text(KindMuted, mem), iw))
+		out = append(out, v.th.Trunc(th.Label.Render(padTo("proc", 9))+san(c.Command)+th.Text(KindMuted, mem), iw))
 	}
 	for _, p := range a.Ports {
-		out = append(out, trunc(th.Label.Render(padTo("port", 9))+fmt.Sprintf("%d  %s", p.Port, san(p.Command)), iw))
+		out = append(out, v.th.Trunc(th.Label.Render(padTo("port", 9))+fmt.Sprintf("%d  %s", p.Port, san(p.Command)), iw))
 	}
 	for _, s := range a.Subs {
-		out = append(out, trunc(th.Label.Render(padTo("sub", 9))+san(s.Name)+"  "+th.Text(KindMuted, san(s.State)), iw))
+		out = append(out, v.th.Trunc(th.Label.Render(padTo("sub", 9))+san(s.Name)+"  "+th.Text(KindMuted, san(s.State)), iw))
 	}
 	return out
 }

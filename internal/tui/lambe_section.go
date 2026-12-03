@@ -310,7 +310,7 @@ func (s *lambeSection) listLines(iw int) ([]string, int) {
 	if s.typing || s.filter != "" {
 		caret := ""
 		if s.typing {
-			caret = "▏"
+			caret = s.th.GS("▏")
 		}
 		out = append(out, th.Text(KindAccent, "/"+san(s.filter)+caret)+" "+th.Text(KindMuted, fmt.Sprintf("%d/%d", len(runs), len(s.view.Snapshot.Runs))))
 	}
@@ -318,7 +318,7 @@ func (s *lambeSection) listLines(iw int) ([]string, int) {
 	if len(runs) == 0 {
 		msg := "no runs yet"
 		if len(s.view.Snapshot.Runs) > 0 {
-			msg = "no runs match — press esc to clear the filter"
+			msg = s.th.GS("no runs match — press esc to clear the filter")
 		}
 		out = append(out, wrap(th.Text(KindMuted, msg), iw)...)
 	}
@@ -374,7 +374,7 @@ func (s *lambeSection) listLines(iw int) ([]string, int) {
 		}
 		qw := qt.fitRows(max(iw-2, 1), qrows)
 		for _, r := range qrows {
-			out = append(out, "  "+qt.row(qw, r))
+			out = append(out, "  "+qt.rowT(s.th, qw, r))
 		}
 	}
 	return out, cursorLine + s.cursor

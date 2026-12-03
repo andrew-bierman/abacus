@@ -217,7 +217,7 @@ func (s *tasksSection) switchBody(inner int) []string {
 	out = append(out, "", th.Text(KindMuted, "same as running:"))
 	out = append(out, hang("  ", sp(core.DisplayArgv(p.Argv)), inner)...)
 	if s.sw.mode == switchBusy {
-		out = append(out, "", th.Text(KindMuted, "switching…"))
+		out = append(out, "", th.Text(KindMuted, s.th.GS("switching…")))
 	}
 	return out
 }
@@ -231,7 +231,7 @@ func (s *tasksSection) trackerView() []string {
 	th, w, inner := s.th, s.width(), innerW(s.width())
 	sw := &s.sw
 	if sw.mode == switchLoading {
-		return box(th, "Switch tracker", []string{th.Text(KindMuted, "reading the known trackers…"), "", th.Text(KindMuted, "esc cancels")}, w, s.h)
+		return box(th, "Switch tracker", []string{th.Text(KindMuted, s.th.GS("reading the known trackers…")), "", th.Text(KindMuted, "esc cancels")}, w, s.h)
 	}
 	if sw.mode != switchPick {
 		title := "Switch tracker"
@@ -251,15 +251,15 @@ func (s *tasksSection) trackerView() []string {
 		name := san(filepath.Base(c.Dir))
 		mark := "  "
 		if c.Dir == sw.current {
-			mark = "● "
+			mark = s.th.GS("● ")
 			name += " (current)"
 		}
 		dir := san(scrubPaths(shortHome(c.Dir)))
 		if i == sw.cur {
-			body = append(body, th.Selected.Render(padTo(trunc("▸ "+name+"  "+dir, inner), inner)))
+			body = append(body, th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+name+"  "+dir, inner), inner)))
 			continue
 		}
-		body = append(body, trunc(mark+name+"  "+th.Text(KindMuted, dir), inner))
+		body = append(body, s.th.Trunc(mark+name+"  "+th.Text(KindMuted, dir), inner))
 	}
 	return box(th, fmt.Sprintf("Switch tracker (%d)", len(sw.cands)), body, w, s.h)
 }

@@ -125,7 +125,7 @@ func (s *tasksSection) historyLines(id string, w int) []string {
 	e, ok := h.cache[id]
 	switch {
 	case !ok:
-		return append(out, th.Text(KindMuted, "  reading…"))
+		return append(out, th.Text(KindMuted, s.th.GS("  reading…")))
 	case e.err != nil:
 		return append(out, wrap(th.Text(KindWarn, "  could not read the history: "+san(e.err.Error())), w)...)
 	case len(e.rep.Events) == 0:

@@ -307,7 +307,7 @@ func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw
 	th := s.th
 	var lines []string
 	if sum := columnSummary(th, c); sum != "" {
-		lines = append(lines, th.Text(KindMuted, trunc(sum, iw)))
+		lines = append(lines, th.Text(KindMuted, s.th.Trunc(sum, iw)))
 	}
 	if len(c.Cards) == 0 {
 		if s.list.text != "" { // the query is the only filter the board takes: esc clears it
@@ -323,7 +323,7 @@ func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw
 		sel := active && k.ID == s.kb.sel
 		if sel {
 			cursor = len(lines) + 1
-			lines = append(lines, th.Selected.Render(padTo(trunc("▸ "+pl, iw), iw)), th.Selected.Render(padTo(trunc("  "+title, iw), iw)))
+			lines = append(lines, th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+pl, iw), iw)), th.Selected.Render(padTo(s.th.Trunc("  "+title, iw), iw)))
 		} else {
 			t := "  " + title
 			if k.Status == "closed" {
@@ -377,12 +377,12 @@ func (s *tasksSection) kbQueryLine(rep core.KanbanReport, w int) string {
 	}
 	if lipgloss.Width(left)+1+lipgloss.Width(right) > w {
 		if l.qerr != nil {
-			return trunc(right, w)
+			return s.th.Trunc(right, w)
 		}
-		left = trunc(left, max(w-lipgloss.Width(right)-1, 12))
+		left = s.th.Trunc(left, max(w-lipgloss.Width(right)-1, 12))
 	}
 	gap := max(w-lipgloss.Width(left)-lipgloss.Width(right), 1)
-	return trunc(left+strings.Repeat(" ", gap)+right, w)
+	return s.th.Trunc(left+strings.Repeat(" ", gap)+right, w)
 }
 
 // tabStrip is the narrow layout's row of columns, the active one in brackets so it reads without
@@ -422,7 +422,7 @@ func (s *tasksSection) tabStrip(cols []core.KanbanColumn, active, w int) string 
 	for {
 		out, width := build(lo, hi)
 		if width <= w || lo == hi {
-			return trunc(out, w)
+			return s.th.Trunc(out, w)
 		}
 		if active-lo > hi-active { // drop the far end
 			lo++
@@ -438,7 +438,7 @@ func (s *tasksSection) kanbanView() (out string) {
 	// A board that cannot be drawn must not take the whole TUI down: say so and keep the keys alive.
 	defer func() {
 		if recover() != nil {
-			out = joinLines([]string{trunc(s.th.Text(KindWarn, "the board could not be drawn: press v for another view or r to refresh"), s.width())})
+			out = joinLines([]string{s.th.Trunc(s.th.Text(KindWarn, "the board could not be drawn: press v for another view or r to refresh"), s.width())})
 		}
 	}()
 	th, w := s.th, s.width()

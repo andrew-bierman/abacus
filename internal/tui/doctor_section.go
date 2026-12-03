@@ -174,11 +174,11 @@ func (s *doctorSection) lines(w int) []string {
 		return panel(th, "Demo mode", body, w, 0, false)
 	}
 	if !s.loaded {
-		return []string{th.Text(KindMuted, "running doctor…")}
+		return []string{th.Text(KindMuted, s.th.GS("running doctor…"))}
 	}
 	var out []string
 	if s.pending {
-		out = append(out, th.Text(KindMuted, "running doctor…"), "")
+		out = append(out, th.Text(KindMuted, s.th.GS("running doctor…")), "")
 	}
 	if ov := s.report.Overview; ov != nil {
 		out = append(out, s.statusLine(*ov), "")
@@ -207,7 +207,7 @@ func (s *doctorSection) modulePanel(m core.ModuleReport, w int) []string {
 	}
 	for _, c := range m.Checks {
 		st := c.Status.Normalize()
-		prefix := th.Badge(checkKind(st), string(st)) + " " + padTo(trunc(san(c.Name), nameW), nameW) + "  "
+		prefix := th.Badge(checkKind(st), string(st)) + " " + padTo(s.th.Trunc(san(c.Name), nameW), nameW) + "  "
 		body = append(body, hang(prefix, th.Text(KindMuted, san(c.Detail)), iw)...)
 		if c.Fix != "" {
 			body = append(body, hang("    "+th.Text(KindAccent, "fix:")+" ", san(c.Fix), iw)...)
@@ -270,7 +270,7 @@ func (s *doctorSection) areaLines(ov core.Overview, iw int) []string {
 		case core.NeedsSetup, core.Degraded:
 			kind = KindWarn
 		}
-		out = append(out, hang(th.Label.Render(padTo(san(l.Title), 7))+" ", th.Text(kind, san(tuiLine(l))), iw)...)
+		out = append(out, hang(th.Label.Render(padTo(san(l.Title), 7))+" ", th.Text(kind, th.GS(san(tuiLine(l)))), iw)...)
 	}
 	return out
 }
@@ -299,7 +299,7 @@ func (s *doctorSection) toolLines(ov core.Overview, iw int) []string {
 		if t.Where == string(core.SourceDemo) {
 			version = "" // the badge already says it
 		}
-		out = append(out, trunc(th.Label.Render(padTo(san(t.ID), 12))+" "+where+" "+th.Text(KindMuted, version), iw))
+		out = append(out, s.th.Trunc(th.Label.Render(padTo(san(t.ID), 12))+" "+where+" "+th.Text(KindMuted, version), iw))
 		if t.Note != "" {
 			out = append(out, hang("  ", th.Text(KindWarn, san(t.Note)), iw)...)
 		}

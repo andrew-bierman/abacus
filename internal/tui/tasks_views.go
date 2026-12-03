@@ -59,14 +59,14 @@ func (s *tasksSection) strip(w int) string {
 	left := strings.Join(parts, "")
 	ctx := ""
 	if s.list.view != nil {
-		ctx = fmt.Sprintf("%s · %d ready", core.Count(s.list.rep.Total, "task", "tasks"), s.list.rep.Ready)
+		ctx = fmt.Sprintf(s.th.GS("%s · %d ready"), core.Count(s.list.rep.Total, "task", "tasks"), s.list.rep.Ready)
 		if s.list.depsUnknown { // dependencies were not read: nothing can be called ready
 			ctx = core.Count(s.list.rep.Total, "task", "tasks")
 		}
 		ctx = th.Text(KindMuted, ctx)
 	}
 	if ctx == "" || lipgloss.Width(left)+2+lipgloss.Width(ctx) > w {
-		return trunc(left, w)
+		return s.th.Trunc(left, w)
 	}
 	return left + strings.Repeat(" ", w-lipgloss.Width(left)-lipgloss.Width(ctx)) + ctx
 }

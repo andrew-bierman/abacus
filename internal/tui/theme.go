@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
 
@@ -182,7 +183,7 @@ var asciiGlyphs = map[string]string{
 	"▸": ">", "▾": "v", "▹": ">", "├": "+", "└": "+", "┃": "|", "═": "=",
 	"┌": "+", "┐": "+", "┘": "+", "┬": "+", "┴": "+", "┼": "+",
 	"◌": ".", "▏": "|", "•": "*", "◆": "*", "↓": "v", "↕": "^", "‹": "<", "›": ">", "━": "-", "║": "|", "╔": "+", "╗": "+", "╚": "+", "╝": "+", "╤": "+", "╧": "+",
-	"┏": "+", "┓": "+", "┗": "+", "┛": "+", "┳": "+", "┻": "+", "▁": "_", "▂": ".", "▃": "-", "▄": "=", "▅": "+", "▆": "*", "▇": "#",
+	"┤": "+", "—": "-", "“": "\"", "”": "\"", "←": "<", "┏": "+", "┓": "+", "┗": "+", "┛": "+", "┳": "+", "┻": "+", "▁": "_", "▂": ".", "▃": "-", "▄": "=", "▅": "+", "▆": "*", "▇": "#",
 }
 
 // G returns the glyph g as this theme draws it: g itself, or its ASCII stand-in when t.ascii.
@@ -203,7 +204,18 @@ func (t Theme) G1(g string) string {
 	if t.ascii && g == "◇" {
 		return "."
 	}
+	if t.ascii && g == "…" {
+		return "~"
+	}
 	return t.G(g)
+}
+
+// Trunc is trunc with this theme's one-cell ellipsis, so a cut line keeps its Unicode width.
+func (t Theme) Trunc(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	return ansi.Truncate(s, w, t.G1("…"))
 }
 
 // GS is G over every glyph in s, for a line built from several glyphs and words.
@@ -220,6 +232,24 @@ func (t Theme) GS(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// Sep is s with each " · " separator core wrote (a joined meta line, the header context) in this
+// theme's form. Other text is left alone: it may be the user's own.
+func (t Theme) Sep(s string) string {
+	if !t.ascii {
+		return s
+	}
+	return strings.ReplaceAll(s, " · ", " "+t.G("·")+" ")
+}
+
+// Ell is s with each "…" a cut-off mark from core or a store (a clipped title, snippet or error
+// echo) in this theme's one-cell form, so it keeps its width.
+func (t Theme) Ell(s string) string {
+	if !t.ascii {
+		return s
+	}
+	return strings.ReplaceAll(s, "…", t.G1("…"))
 }
 
 // WithASCII returns the theme with ASCII glyphs forced on or off, whatever the environment says.

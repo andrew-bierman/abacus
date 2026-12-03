@@ -408,11 +408,11 @@ func (s *agentsSection) strip(w int) []string {
 			if l.Stale {
 				parts = append(parts, s.th.Text(KindMuted, "stale"))
 			}
-			out = append(out, trunc(strings.Join(parts, "  "), w))
+			out = append(out, s.th.Trunc(strings.Join(parts, "  "), w))
 		}
 	}
 	if n := len(r.OrphanPorts); n > 0 {
-		out = append(out, trunc(s.th.Text(KindWarn, fmt.Sprintf("%s still open after their agent ended: %s", core.Plural(n, "port"), orphanList(r.OrphanPorts))), w))
+		out = append(out, s.th.Trunc(s.th.Text(KindWarn, fmt.Sprintf("%s still open after their agent ended: %s", core.Plural(n, "port"), orphanList(r.OrphanPorts))), w))
 	}
 	return out
 }
@@ -495,7 +495,7 @@ func (s *agentsSection) listTitle() string {
 	if r.TokenRate != nil {
 		t += fmt.Sprintf(" %s %.0f tok/s", s.th.G("·"), *r.TokenRate)
 	}
-	return titled(t, r.Source)
+	return s.th.titled(t, r.Source)
 }
 
 // filterLine shows the active narrowing, sort and the count.
@@ -510,7 +510,7 @@ func (s *agentsSection) filterLine() string {
 	if s.typing || s.query != "" {
 		caret := ""
 		if s.typing {
-			caret = "▏"
+			caret = s.th.GS("▏")
 		}
 		parts = append(parts, "/"+san(s.query)+caret)
 	}
@@ -522,7 +522,7 @@ func (s *agentsSection) listLines(g duoGeom) []string {
 	th := s.th
 	l := s.visible()
 	if len(l) == 0 {
-		msg := "no agents detected — start a local coding agent"
+		msg := s.th.GS("no agents detected — start a local coding agent")
 		if len(s.report.Agents) > 0 {
 			msg = "no agent matches the filters (esc clears them)"
 		}
@@ -620,14 +620,14 @@ func (s *agentsSection) detailLines(iw int) []string {
 	case a.ContextTokens != nil:
 		tail += "  " + tokenText(*a.ContextTokens) + " tokens" // the window is not recorded
 	}
-	out = append(out, trunc(th.Label.Render(padTo("context", 11))+s.gauge(a.ContextPct, max(4, min(12, iw-11-len(tail))))+tail, iw))
+	out = append(out, s.th.Trunc(th.Label.Render(padTo("context", 11))+s.gauge(a.ContextPct, max(4, min(12, iw-11-len(tail))))+tail, iw))
 	if n := len(a.TurnTokens); n >= 2 {
 		peak := int64(0)
 		for _, v := range a.TurnTokens {
 			peak = max(peak, v)
 		}
 		note := fmt.Sprintf("  last %s  peak %s", tokenText(a.TurnTokens[n-1]), tokenText(peak))
-		out = append(out, trunc(th.Label.Render(padTo("turns", 11))+th.Text(KindAccent, th.GS(spark(a.TurnTokens, max(4, min(24, iw-11-len(note))))))+th.Text(KindMuted, note), iw))
+		out = append(out, s.th.Trunc(th.Label.Render(padTo("turns", 11))+th.Text(KindAccent, th.GS(spark(a.TurnTokens, max(4, min(24, iw-11-len(note))))))+th.Text(KindMuted, note), iw))
 	}
 	srcs := make([]string, 0, len(a.Sources))
 	for _, e := range a.Sources {
@@ -656,7 +656,7 @@ func (s *agentsSection) detailLines(iw int) []string {
 			if sa.Tokens != nil {
 				tok = fmt.Sprintf("  %d tok", *sa.Tokens)
 			}
-			out = append(out, trunc(" "+branch+" "+san(sa.Name)+"  "+th.Text(KindMuted, san(sa.State)+tok), iw))
+			out = append(out, s.th.Trunc(" "+branch+" "+san(sa.Name)+"  "+th.Text(KindMuted, san(sa.State)+tok), iw))
 		}
 	}
 	if len(a.Ports) > 0 {
@@ -672,7 +672,7 @@ func (s *agentsSection) detailLines(iw int) []string {
 			if c.MemKB != nil {
 				mem = fmt.Sprintf("  %d MB", *c.MemKB/1024)
 			}
-			out = append(out, trunc("  "+san(c.Command)+th.Text(KindMuted, mem), iw))
+			out = append(out, s.th.Trunc("  "+san(c.Command)+th.Text(KindMuted, mem), iw))
 		}
 	}
 	return out
@@ -707,9 +707,9 @@ func (s *agentsSection) View() string {
 	if s.h >= hSummary {
 		top = s.strip(w)
 	}
-	top = append(top, trunc(s.filterLine(), w))
+	top = append(top, s.th.Trunc(s.filterLine(), w))
 	for _, n := range r.Notes {
-		top = append(top, trunc(th.Text(KindMuted, "note: "+san(n)), w))
+		top = append(top, s.th.Trunc(th.Text(KindMuted, "note: "+san(n)), w))
 	}
 	if s.notice != "" {
 		top = append(top, noticeLine(th, w, s.notice)...)

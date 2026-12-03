@@ -87,7 +87,10 @@ func (t table) fit(w int) []int {
 // row lays cells out in the widths fit chose. Each cell is cut to its column (cells
 // measure by display width, so styled and wide text is safe) and padded, right-aligned where the
 // column asks. Cells must already be sanitized.
-func (t table) row(widths []int, cells []string) string {
+func (t table) row(widths []int, cells []string) string { return t.rowT(Theme{}, widths, cells) }
+
+// rowT is row with th's ellipsis, so an ASCII theme cuts a cell with a one-cell ASCII mark.
+func (t table) rowT(th Theme, widths []int, cells []string) string {
 	cols, gap := t.cols, t.gap
 	var parts []string
 	for i, c := range cols {
@@ -98,7 +101,7 @@ func (t table) row(widths []int, cells []string) string {
 		if i < len(cells) {
 			cell = cells[i]
 		}
-		cell = trunc(cell, widths[i])
+		cell = th.Trunc(cell, widths[i])
 		if c.right {
 			cell = strings.Repeat(" ", max(widths[i]-lipgloss.Width(cell), 0)) + cell
 		} else {

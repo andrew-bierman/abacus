@@ -545,6 +545,9 @@ func expectedGoldens() map[string]bool {
 	for _, sc := range graphScenarios() {
 		want[sc.name+".ascii.golden"] = true
 	}
+	for _, n := range glyphGoldens {
+		want[glyphGoldenFile(n)] = true
+	}
 	for _, sz := range monitorGoldenSizes {
 		want[fmt.Sprintf("monitor-%dx%d.ascii.golden", sz[0], sz[1])] = true
 	}

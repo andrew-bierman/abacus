@@ -241,7 +241,7 @@ func (s *tasksSection) bulkConfirmLines(inner int) []string {
 	if len(p.Items) == 1 {
 		all = "it"
 	}
-	return append(out, "", th.Text(KindMuted, "y applies "+all+" · n or esc cancels"))
+	return append(out, "", th.Text(KindMuted, "y applies "+all+s.th.GS(" · n or esc cancels")))
 }
 
 // bulkResultLines is the screen after a batch: one line per task, and why for each that was not applied.
@@ -266,7 +266,7 @@ func (s *tasksSection) bulkResultLines(inner int) []string {
 			out = append(out, hang("    ", th.Text(KindMuted, san(it.Detail)), inner)...)
 		}
 	}
-	return append(out, "", th.Text(KindMuted, "batch "+san(r.BatchID)+" · esc closes"))
+	return append(out, "", th.Text(KindMuted, "batch "+san(r.BatchID)+s.th.GS(" · esc closes")))
 }
 
 // bulkRows is how many body lines the confirm and result screens show at this height.
@@ -392,7 +392,7 @@ func (s *tasksSection) bulkApplied(m bulkAppliedMsg) tea.Cmd {
 func (s *tasksSection) bulkView() []string {
 	th, w := s.th, s.width()
 	if s.mode == modeBulkBusy {
-		body := wrap("applying "+core.Plural(len(s.mk.plan.Items), "change")+", one task at a time…", innerW(w))
+		body := wrap("applying "+core.Plural(len(s.mk.plan.Items), "change")+s.th.GS(", one task at a time…"), innerW(w))
 		return box(th, "Applying this batch", body, w, s.h)
 	}
 	title := "Confirm " + core.Plural(len(s.mk.plan.Items), "change")
