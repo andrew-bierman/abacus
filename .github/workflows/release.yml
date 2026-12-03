@@ -205,12 +205,52 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The linux/arm64 archive is built by cross-compilation in build; this runs it on a native arm runner
+  # (free for public repos) so a broken arm64 archive blocks publish. Skipped with the same gate as build.
+  verify-arm64:
+    needs: build
+    if: needs.build.outputs.exists != 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-archives
+          path: dist
+      - name: verify the linux/arm64 archive
+        run: |
+          work="$RUNNER_TEMP/verify-arm64"
+          mkdir -p "$work/home"
+          [ "$(uname -m)" = aarch64 ] || { echo "runner is $(uname -m), not aarch64" >&2; exit 1; }
+          tar -xzf "dist/abacus_${VERSION}_linux_arm64.tar.gz" -C "$work"
+          bin="$(find "$work" -type f -name abacus -perm -u+x | head -n1)"
+          [ -n "$bin" ] || { echo "no abacus binary in the archive" >&2; exit 1; }
+          export HOME="$work/home" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+          # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal: the
+          # built-in tools summary is. The JSON report carries it as `bundled`.
+          out="$("$bin" version)"; echo "$out"
+          grep -qF "$VERSION" <<<"$out" || { echo "version output lacks $VERSION" >&2; exit 1; }
+          "$bin" doctor || true
+          "$bin" doctor --json > "$work/doctor.json" || true
+          jq -e '[.. | objects | select(has("verified") and has("total") and has("embedded"))][0]
+                 | .embedded == true and .total >= 5 and .verified == .total and ((.unusable // []) | length == 0)' \
+            "$work/doctor.json" || { echo "built-in tools are not all ready in the archive" >&2; exit 1; }
+
   publish:
-    needs: [build, sign-macos]
+    needs: [build, sign-macos, verify-arm64]
     # sign-macos is skipped (unsigned release) or succeeded; a failed signing run never publishes.
+    # verify-arm64 runs whenever build is not skipped, so it must succeed for publish to run.
     if: >-
       always() && needs.build.result == 'success' && needs.build.outputs.exists != 'true' &&
-      (needs.sign-macos.result == 'success' || needs.sign-macos.result == 'skipped')
+      (needs.sign-macos.result == 'success' || needs.sign-macos.result == 'skipped') &&
+      needs.verify-arm64.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

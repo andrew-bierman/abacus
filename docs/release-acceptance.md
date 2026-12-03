@@ -20,3 +20,26 @@ TMPDIR="$HOME/.cache/abacus-release-acceptance/tmp" \
 
 The default Go suite skips this test when both environment variables are unset.
 The check uses demo fixtures and reads an existing archive from disk.
+
+## linux/arm64 archive
+
+The release workflow checks `abacus_VERSION_linux_arm64.tar.gz` on a native arm
+runner (`ubuntu-24.04-arm`) before publishing: it runs `version` and
+`doctor --json` from an isolated HOME and requires every built-in tool to be
+verified. A failed check blocks the release. To reproduce on an arm64 Linux box,
+from a directory holding the archive:
+
+```sh
+VERSION=0.11.0
+work="$(mktemp -d)"; mkdir -p "$work/home"
+tar -xzf "abacus_${VERSION}_linux_arm64.tar.gz" -C "$work"
+bin="$(find "$work" -type f -name abacus -perm -u+x | head -n1)"
+export HOME="$work/home" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+"$bin" version | grep -qF "$VERSION" && uname -m
+"$bin" doctor --json > "$work/doctor.json" || true
+jq -e '[.. | objects | select(has("verified") and has("total") and has("embedded"))][0]
+       | .embedded == true and .total >= 5 and .verified == .total and ((.unusable // []) | length == 0)' \
+  "$work/doctor.json"
+```
+
+The amd64 opt-in test above is unchanged.
