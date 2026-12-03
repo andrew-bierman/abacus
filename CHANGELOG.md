@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
 ### Added
 
 - macOS release archives can be signed with a Developer ID certificate and notarized by Apple
