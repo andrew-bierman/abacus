@@ -134,7 +134,16 @@ echo "notarization accepted (submission $id)"
 for f in "${files[@]}"; do
   verdict="$(spctl "${spctl_args[@]}" "$f" 2>&1 || true)"
   echo "$verdict"
-  grep -q ': accepted' <<<"$verdict" || die "${f#"$stage"/}: Gatekeeper does not accept it"
+  if ! grep -q ': accepted' <<<"$verdict"; then
+    # spctl never "accepts" a bare command-line binary: it reports a valid Developer ID signature that "does not
+    # seem to be an app" even when notarized (checked against a real notarization). The notary verdict above is
+    # the proof for those; an app, pkg or dmg must still be accepted outright.
+    case "$kind" in
+      app|pkg|dmg) die "${f#"$stage"/}: Gatekeeper does not accept it" ;;
+      *) { grep -q 'does not seem to be an app' <<<"$verdict" && grep -q 'origin=Developer ID Application' <<<"$verdict"; } \
+        || die "${f#"$stage"/}: Gatekeeper does not accept it" ;;
+    esac
+  fi
 done
 # Only an app, pkg or dmg can carry a ticket; stapling a bare binary or an archive directory is an error.
 case "$kind" in

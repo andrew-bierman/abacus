@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Signing: a notarized bare command-line binary no longer fails the Gatekeeper check (`spctl` reports it as valid but "not an app"); found by a real notarization.
+
 ## [0.12.0] - 2026-12-03
 
 ### Added

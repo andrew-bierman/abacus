@@ -38,7 +38,7 @@ func newSignRig(t *testing.T, files map[string]string) *signRig {
 		"file": `if grep -q MACHO "${@: -1}"; then echo "Mach-O 64-bit executable arm64"; else echo "ASCII text"; fi`,
 		"codesign": `echo "codesign $*" >>"$FAKE_LOG"
 case "$*" in *-dvv*) printf 'CodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Developer ID Application: Test (TEAM)\nTimestamp=now\n' >&2 ;; esac`,
-		"spctl":  `echo "spctl $*" >>"$FAKE_LOG"; if [ -n "$FAKE_SPCTL_REJECT" ]; then echo "$2: rejected"; exit 3; fi; echo "${@: -1}: accepted"`,
+		"spctl":  `echo "spctl $*" >>"$FAKE_LOG"; if [ -n "$FAKE_SPCTL_NOTAPP" ]; then echo "${@: -1}: rejected (the code is valid but does not seem to be an app)"; echo "origin=Developer ID Application: Test (TEAM)"; exit 3; fi; if [ -n "$FAKE_SPCTL_REJECT" ]; then echo "$2: rejected"; exit 3; fi; echo "${@: -1}: accepted"`,
 		"xcrun":  `echo "xcrun $*" >>"$FAKE_LOG"; echo '{}'`,
 		"ditto":  `echo "ditto $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
 		"plutil": `case "$2" in status) echo "${FAKE_STATUS:-Accepted}" ;; id) echo sub-1 ;; esac`,
@@ -48,7 +48,7 @@ case "$*" in *-dvv*) printf 'CodeDirectory v=20500 flags=0x10000(runtime)\nAutho
 	}
 	r.env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE_LOG="+r.log,
 		"CI=", "CODESIGN_IDENTITY=", "CODESIGN_KEYCHAIN=", "NOTARY_KEYCHAIN_PROFILE=", "NOTARY_KEY_ID=", "NOTARY_ISSUER=",
-		"NOTARY_KEY_PATH=", "APPLE_ID=", "APPLE_APP_PASSWORD=", "APPLE_TEAM_ID=", "ABACUS_SKIP_NOTARIZE=", "FAKE_STATUS=", "FAKE_SPCTL_REJECT=")
+		"NOTARY_KEY_PATH=", "APPLE_ID=", "APPLE_APP_PASSWORD=", "APPLE_TEAM_ID=", "ABACUS_SKIP_NOTARIZE=", "FAKE_STATUS=", "FAKE_SPCTL_REJECT=", "FAKE_SPCTL_NOTAPP=")
 	return r
 }
 
@@ -141,6 +141,16 @@ func TestSignMacosNotarizesWithAKeyAndNeverPrintsIt(t *testing.T) {
 	}
 	if !strings.Contains(out, "notarization accepted") {
 		t.Fatalf("no verdict:\n%s", out)
+	}
+}
+
+// spctl reports a notarized bare command-line binary as "valid but does not seem to be an app" (seen against the
+// real notary service); that must not fail the release, while a plain rejection still does (test below).
+func TestSignMacosAcceptsSpctlNotAnAppVerdictForABareBinary(t *testing.T) {
+	r := newSignRig(t, machoOnly)
+	out, err := r.run([]string{"CODESIGN_IDENTITY=ID", "NOTARY_KEYCHAIN_PROFILE=abacus", "FAKE_SPCTL_NOTAPP=1"})
+	if err != nil || !strings.Contains(out, "notarization accepted") {
+		t.Fatalf("want success, got %v\n%s", err, out)
 	}
 }
 
