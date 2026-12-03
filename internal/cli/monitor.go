@@ -64,7 +64,8 @@ func runMonitor(rest []string, d Deps) int {
 		if d.Now != nil {
 			now = d.Now()
 		}
-		fmt.Fprint(d.Out, d.MonitorSnapshot(r, w, min(60, max(24, 14+len(r.Agents))), now))
+		frame := d.MonitorSnapshot(r, w, min(60, max(24, 14+len(r.Agents))), now)
+		fmt.Fprint(d.Out, strings.TrimSuffix(frame, "\n")+"\n") // one trailing newline, so the shell prompt starts on its own line
 		return core.ExitOK
 	}
 	if d.RunMonitor == nil {

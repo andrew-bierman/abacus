@@ -1,5 +1,5 @@
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          shapes · 4 tasks · 1 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          shapes · 4 tasks · 1 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                                     4 tasks · 1 ready
 focus sc-f · depth 2 · blocking links
@@ -14,7 +14,7 @@ focus sc-f · depth 2 · blocking links
 │   └────────────┬────────────┘  └────────────┬────────────┘     │ │ +1 links not drawn            │
 │                └──────────────┬─────────────┘                  │ │                               │
 │                               │                                │ │ ○ open ◐ active ● blocked     │
-│                  ╔════════════╧════════════╗                   │ │ ✓ closed ◇ deferred           │
+│                  ╔════════════╧════════════╗                   │ │ ■ closed ◇ deferred           │
 │                  ║ ○ sc-f Shortcut focus * ║                   │ │ * longest chain · ~ cycle     │
 │                  ╚═════════════════════════╝                   │ │ ^ bottleneck · ! self-dep     │
 │                                                                │ │ ? blocker not in tracker      │
@@ -32,7 +32,7 @@ focus sc-f · depth 2 · blocking links
 ╰────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open · [ ] depth · ↑/↓ move …
 === 80x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                 4 tasks · 1 ready
 focus sc-f · depth 2 · blocking links
@@ -57,7 +57,7 @@ focus sc-f · depth 2 · blocking links
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open …
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights             4 tasks · 1 ready
 focus sc-f · depth 2 · blocking links

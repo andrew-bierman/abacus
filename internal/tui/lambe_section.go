@@ -287,7 +287,7 @@ func runStateGlyph(state core.RunState) string {
 	case core.RunRunning:
 		return "●"
 	case core.RunFailed:
-		return "✕"
+		return "×"
 	case core.RunDeferred:
 		return "◐"
 	case core.RunPending:

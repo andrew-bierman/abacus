@@ -475,10 +475,18 @@ func readDomain[P, B any](ctx context.Context, entries []Entry, d DomainID, call
 	return body
 }
 
+// Count is "N thing" with the noun in its singular for exactly one: Count(1, "cycle", "cycles").
+func Count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
 // Summarize is the one-line summary shown in the overview.
 func (r TasksReport) Summarize() string {
 	c := r.Counts
-	return fmt.Sprintf("%d tasks: %d open, %d in progress, %d blocked, %d ready", c.Total, c.Open, c.InProgress, c.Blocked, c.Ready)
+	return fmt.Sprintf("%s: %d open, %d in progress, %d blocked, %d ready", Count(c.Total, "task", "tasks"), c.Open, c.InProgress, c.Blocked, c.Ready)
 }
 
 // Summarize is the one-line summary shown in the overview.
@@ -497,12 +505,12 @@ func (r QueuesReport) Summarize() string {
 
 // Summarize is the one-line summary shown in the overview.
 func (r BoardReport) Summarize() string {
-	return fmt.Sprintf("%d channels, %d recent threads, %d open tasks", len(r.Channels), len(r.Threads), len(r.Tasks))
+	return fmt.Sprintf("%s, %s, %s", Count(len(r.Channels), "channel", "channels"), Count(len(r.Threads), "recent thread", "recent threads"), Count(len(r.Tasks), "open task", "open tasks"))
 }
 
 // Summarize is the one-line summary shown in the overview.
 func (r InsightsReport) Summarize() string {
-	return fmt.Sprintf("%d actionable, %d blocked, %d cycles", r.TotalActionable, r.TotalBlocked, len(r.Cycles))
+	return fmt.Sprintf("%d actionable, %d blocked, %s", r.TotalActionable, r.TotalBlocked, Count(len(r.Cycles), "cycle", "cycles"))
 }
 
 // Line is the one-line run summary every front-end shows.

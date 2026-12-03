@@ -1,5 +1,5 @@
 === 40x12 ===
- [Agents]  5/5           ✕ 3 blocked · D
+ [Agents]  5/5           × 3 blocked · D
 /orchard  sort: attention  ~ guessed fr…
 ╭─ ▸ Agents 2/6 · 310 tok/s ───────────╮
 │ ▸ ● running   orchard@feat/pear-cou… │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Agents]  5/5           ✕ 3 blocked · D
+ [Agents]  5/5           × 3 blocked · D
 ────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱…
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41…
@@ -43,7 +43,7 @@ Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41…
 
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
 /orchard  sort: attention  ~ guessed from files
 ╭─ ▸ Agents 2/6 · 310 tok/s ───────────────────────────────────────────────────╮
 │ ▸ ● running   Claude Code  orchard@feat/pear-c…  Add a pear …   4s  ▰▰▰▱ 72% │
@@ -56,7 +56,7 @@ abacus   Board  Tasks  Leases  Queues  [Agents]                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
 === 80x30 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱▱▱▱▱▱▱ 12% ↻3d
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
@@ -87,7 +87,7 @@ Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
 === 120x12 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 /orchard  sort: attention  ~ guessed from files
 ╭─ ▸ Agents 2/6 · 310 tok/s ───────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────────────╮
 │ ▸ ● running   Claude Code  orchard@fea…  Add a pear …   4s  ▰▰▰▱ 72% │ │ Claude Code (running)                       │
@@ -100,7 +100,7 @@ abacus   Board  Tasks  Leases  Queues  [Agents]                              fle
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · / filter · f state · H harness · s sort …
 === 120x30 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱▱▱▱▱▱▱ 12% ↻3d
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
@@ -131,7 +131,7 @@ Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · / filter · f state · H harness · s sort …
 === 60x24 ===
- Board  Tasks  Leases  Queues  [Agents]      ✕ 3 blocked · D
+ Board  Tasks  Leases  Queues  [Agents]      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 /orchard  sort: attention  ~ guessed from files
 ╭─ ▸ Agents 2/6 · 310 tok/s ───────────────────────────────╮
@@ -156,7 +156,7 @@ Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
-abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 Claude Code  5h ▰▰▰▱▱▱▱▱ 35% ↻1h  7d ▰▱▱▱▱▱▱▱ 12% ↻3d
 Codex  5h ▰▰▰▰▰▰▰▱ 88%  30d ▰▰▰▱▱▱▱▱ 41%  stale

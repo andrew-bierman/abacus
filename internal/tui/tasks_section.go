@@ -756,7 +756,7 @@ func (s *tasksSection) insightParts(iw int) (string, []string) {
 	case in.State == core.Degraded && in.Reason != "" && len(in.TopPicks) == 0 && len(in.Cycles) == 0 && in.TotalActionable == 0:
 		return "unavailable", wrap(san(in.Reason), iw)
 	}
-	out := []string{fmt.Sprintf("%d actionable · %d blocked · %d cycles", in.TotalActionable, in.TotalBlocked, len(in.Cycles))}
+	out := []string{fmt.Sprintf("%d actionable · %d blocked · %s", in.TotalActionable, in.TotalBlocked, core.Count(len(in.Cycles), "cycle", "cycles"))}
 	for _, p := range in.TopPicks {
 		out = append(out, hang("next     ", san(p.ID)+"  "+san(p.Title)+th.Text(KindMuted, fmt.Sprintf("  (unblocks %d)", p.Unblocks)), iw)...)
 	}

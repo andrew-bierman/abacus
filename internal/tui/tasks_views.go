@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -58,9 +59,9 @@ func (s *tasksSection) strip(w int) string {
 	left := strings.Join(parts, "")
 	ctx := ""
 	if s.list.view != nil {
-		ctx = fmt.Sprintf("%d tasks · %d ready", s.list.rep.Total, s.list.rep.Ready)
+		ctx = fmt.Sprintf("%s · %d ready", core.Count(s.list.rep.Total, "task", "tasks"), s.list.rep.Ready)
 		if s.list.depsUnknown { // dependencies were not read: nothing can be called ready
-			ctx = fmt.Sprintf("%d tasks", s.list.rep.Total)
+			ctx = core.Count(s.list.rep.Total, "task", "tasks")
 		}
 		ctx = th.Text(KindMuted, ctx)
 	}

@@ -6,7 +6,7 @@
 │   id    title              st P  dep │
 │   ac-12 wire the lease he… ◐  P0     │
 │ ▸ ac-09 queue attention d… ○  P2     │
-│   ac-03 retire the old po… ✓  P3     │
+│   ac-03 retire the old po… ■  P3     │
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
@@ -20,7 +20,7 @@
 │   id    title              st P  dep │
 │   ac-12 wire the lease he… ◐  P0     │
 │ ▸ ac-09 queue attention d… ○  P2     │
-│   ac-03 retire the old po… ✓  P3     │
+│   ac-03 retire the old po… ■  P3     │
 │                                      │
 │                                      │
 │                                      │
@@ -39,7 +39,7 @@
 │                                      │
 │                                      │
 │                                      │
-│ ○ open ◐ active ● blocked ✓ closed … │
+│ ○ open ◐ active ● blocked ■ closed … │
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
@@ -50,7 +50,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │   id    title                                         st P  dep type age who │
 │   ac-12 wire the lease heartbeat                      ◐  P0     -    -   -   │
 │ ▸ ac-09 queue attention digest                        ○  P2     -    -   -   │
-│   ac-03 retire the old poller                         ✓  P3     -    -   -   │
+│   ac-03 retire the old poller                         ■  P3     -    -   -   │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -64,7 +64,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │   id    title                                         st P  dep type age who │
 │   ac-12 wire the lease heartbeat                      ◐  P0     -    -   -   │
 │ ▸ ac-09 queue attention digest                        ○  P2     -    -   -   │
-│   ac-03 retire the old poller                         ✓  P3     -    -   -   │
+│   ac-03 retire the old poller                         ■  P3     -    -   -   │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -83,7 +83,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                                │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view …
 === 120x12 ===
@@ -94,7 +94,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │   id    title                                 st P  dep type age who │ │ ac-09                                       │
 │   ac-12 wire the lease heartbeat              ◐  P0     -    -   -   │ │ queue attention digest                      │
 │ ▸ ac-09 queue attention digest                ○  P2     -    -   -   │ │ ○ open  P2                                  │
-│   ac-03 retire the old poller                 ✓  P3     -    -   -   │ │                                             │
+│   ac-03 retire the old poller                 ■  P3     -    -   -   │ │                                             │
 │                                                                      │ │ Workspace                                   │
 │                                                                      │ │   ↕ +3 more                                 │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
@@ -108,7 +108,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │   id    title                                 st P  dep type age who │ │ ac-09                                       │
 │   ac-12 wire the lease heartbeat              ◐  P0     -    -   -   │ │ queue attention digest                      │
 │ ▸ ac-09 queue attention digest                ○  P2     -    -   -   │ │ ○ open  P2                                  │
-│   ac-03 retire the old poller                 ✓  P3     -    -   -   │ │                                             │
+│   ac-03 retire the old poller                 ■  P3     -    -   -   │ │                                             │
 │                                                                      │ │ Workspace                                   │
 │                                                                      │ │ where   Lambe · ac-09                       │
 │                                                                      │ │ session demo:s8                             │
@@ -127,7 +127,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                        │ │                                             │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view · enter details · f quick filter · g graph …
 === 60x24 ===
@@ -139,7 +139,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │   id    title                     st P  dep type age who │
 │   ac-12 wire the lease heartbeat  ◐  P0     -    -   -   │
 │ ▸ ac-09 queue attention digest    ○  P2     -    -   -   │
-│   ac-03 retire the old poller     ✓  P3     -    -   -   │
+│   ac-03 retire the old poller     ■  P3     -    -   -   │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -152,7 +152,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                          │
 │                                                          │
 │                                                          │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │
 ╰──────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter …
 === 140x32 ===
@@ -164,7 +164,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │   id    title                                      st P  dep type age who labels │ │ ac-09                                               │
 │   ac-12 wire the lease heartbeat                   ◐  P0     -    -   -          │ │ queue attention digest                              │
 │ ▸ ac-09 queue attention digest                     ○  P2     -    -   -          │ │ ○ open  P2                                          │
-│   ac-03 retire the old poller                      ✓  P3     -    -   -          │ │                                                     │
+│   ac-03 retire the old poller                      ■  P3     -    -   -          │ │                                                     │
 │                                                                                  │ │ Workspace                                           │
 │                                                                                  │ │ where   Lambe · ac-09                               │
 │                                                                                  │ │ session demo:s8                                     │
@@ -185,6 +185,6 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                                  │ │                                                     │
 │                                                                                  │ │                                                     │
 │                                                                                  │ │                                                     │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                                    │ │                                                     │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                                    │ │                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view · enter details · f quick filter · g graph · ↑/↓ move · n new …

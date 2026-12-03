@@ -551,7 +551,7 @@ func (s *tasksSection) graphInfo(gv core.GraphView, w int) []string {
 	if n := gv.CrossLinks + s.graph.undrawn; n > 0 {
 		lines = append(lines, th.Text(KindMuted, fmt.Sprintf("+%d links not drawn", n)))
 	}
-	lines = append(lines, "", th.Text(KindMuted, "○ open ◐ active ● blocked"), th.Text(KindMuted, "✓ closed ◇ deferred"), th.Text(KindMuted, "* longest chain · ~ cycle"), th.Text(KindMuted, "^ bottleneck · ! self-dep"), th.Text(KindMuted, "? blocker not in tracker"))
+	lines = append(lines, "", th.Text(KindMuted, "○ open ◐ active ● blocked"), th.Text(KindMuted, "■ closed ◇ deferred"), th.Text(KindMuted, "* longest chain · ~ cycle"), th.Text(KindMuted, "^ bottleneck · ! self-dep"), th.Text(KindMuted, "? blocker not in tracker"))
 	if gv.Mode == core.GraphNeighborhood {
 		lines = append(lines, th.Text(KindMuted, "═ focus · ┃ selected"))
 	}

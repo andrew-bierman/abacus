@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
  List [Kanban] Graph  Insights
 group: status · closed 2 hidde… 14 of 14
 ╭─ ▸ ac-01 ────────────────────────────╮
@@ -12,7 +12,7 @@ group: status · closed 2 hidde… 14 of 14
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
  List [Kanban] Graph  Insights
 group: status · closed 2 hidde… 14 of 14
@@ -32,7 +32,7 @@ group: status · closed 2 hidde… 14 of 14
 │                                      │
 │ Children                             │
 │   ██░░░░░░░░ 1/5                     │
-│   ✓ ac-03 retire the old poller      │
+│   ■ ac-03 retire the old poller      │
 │   ○ ac-09 queue attention digest     │
 │   ◐ ac-12 wire the lease heartbeat   │
 │   ○ ac-15 lease holder column        │
@@ -43,7 +43,7 @@ group: status · closed 2 hidde… 14 of 14
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
  List [Kanban] Graph  Insights                                14 tasks · 3 ready
 group: status · closed 2 hidden (Z) · / to filter                       14 of 14
 ╭─ ▸ ac-01 ────────────────────────────────────────────────────────────────────╮
@@ -56,7 +56,7 @@ group: status · closed 2 hidden (Z) · / to filter                       14 of 
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
  List [Kanban] Graph  Insights                                14 tasks · 3 ready
 group: status · closed 2 hidden (Z) · / to filter                       14 of 14
@@ -76,7 +76,7 @@ group: status · closed 2 hidden (Z) · / to filter                       14 of 
 │                                                                              │
 │ Children                                                                     │
 │   ██░░░░░░░░ 1/5                                                             │
-│   ✓ ac-03 retire the old poller                                              │
+│   ■ ac-03 retire the old poller                                              │
 │   ○ ac-09 queue attention digest                                             │
 │   ◐ ac-12 wire the lease heartbeat                                           │
 │   ○ ac-15 lease holder column                                                │
@@ -87,7 +87,7 @@ group: status · closed 2 hidden (Z) · / to filter                       14 of 
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
  List [Kanban] Graph  Insights                                                                        14 tasks · 3 ready
 group: status · closed 2 hidden (Z) · / to filter                                                               14 of 14
 ╭─ ▸ ac-01 ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -100,7 +100,7 @@ group: status · closed 2 hidden (Z) · / to filter                             
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new · o full view · r refresh …
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  List [Kanban] Graph  Insights                                                                        14 tasks · 3 ready
 group: status · closed 2 hidden (Z) · / to filter                                                               14 of 14
@@ -120,7 +120,7 @@ group: status · closed 2 hidden (Z) · / to filter                             
 │                                                                                                                      │
 │ Children                                                                                                             │
 │   ██░░░░░░░░ 1/5                                                                                                     │
-│   ✓ ac-03 retire the old poller                                                                                      │
+│   ■ ac-03 retire the old poller                                                                                      │
 │   ○ ac-09 queue attention digest                                                                                     │
 │   ◐ ac-12 wire the lease heartbeat                                                                                   │
 │   ○ ac-15 lease holder column                                                                                        │
@@ -131,7 +131,7 @@ group: status · closed 2 hidden (Z) · / to filter                             
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new · o full view · r refresh …
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
  List [Kanban] Graph  Insights            14 tasks · 3 ready
 group: status · closed 2 hidden (Z) · / to filter   14 of 14
@@ -151,12 +151,12 @@ group: status · closed 2 hidden (Z) · / to filter   14 of 14
 │                                                          │
 │ Children                                                 │
 │   ██░░░░░░░░ 1/5                                         │
-│   ✓ ac-03 retire the old poller                          │
+│   ■ ac-03 retire the old poller                          │
 │   ↕ +14 more                                             │
 ╰──────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ scroll …
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  List [Kanban] Graph  Insights                                                    14 tasks · 3 ready
 group: status · closed 2 hidden (Z) · / to filter                                           14 of 14
@@ -176,7 +176,7 @@ group: status · closed 2 hidden (Z) · / to filter                             
 │                                                                                                  │
 │ Children                                                                                         │
 │   ██░░░░░░░░ 1/5                                                                                 │
-│   ✓ ac-03 retire the old poller                                                                  │
+│   ■ ac-03 retire the old poller                                                                  │
 │   ○ ac-09 queue attention digest                                                                 │
 │   ◐ ac-12 wire the lease heartbeat                                                               │
 │   ○ ac-15 lease holder column                                                                    │

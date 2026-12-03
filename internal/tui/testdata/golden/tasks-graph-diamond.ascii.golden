@@ -1,11 +1,11 @@
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents             gr · 37 tasks · 5 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents             gr · 37 tasks · 5 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                                    37 tasks · 5 ready
 focus gr-ko8 · depth 2 · blocking links
 ╭─ ▸ Graph · gr-ko8 ─────────────────────────────────────────────╮ ╭─ Chain ───────────────────────╮
 │                  ┌─────────────────────────┐                   │ │ longest chain (4):            │
-│                  │ ✓ gr-9ik Snapshot read… │                   │ │ gr-bac → gr-ko8 → gr-67z →    │
+│                  │ ■ gr-9ik Snapshot read… │                   │ │ gr-bac → gr-ko8 → gr-67z →    │
 │                  └────────────┬────────────┘                   │ │ gr-au4                        │
 │                ┌──────────────┴─────────────┐                  │ │                               │
 │                │                            │                  │ │ cycle gr-syt → gr-tse →       │
@@ -16,7 +16,7 @@ focus gr-ko8 · depth 2 · blocking links
 │                               │                                │ │ freed when closed: 2          │
 │                  ╔════════════╧════════════╗                   │ │                               │
 │                  ║ ○ gr-ko8 Graph layo… *^ ║                   │ │ ○ open ◐ active ● blocked     │
-│                  ╚════════════╤════════════╝                   │ │ ✓ closed ◇ deferred           │
+│                  ╚════════════╤════════════╝                   │ │ ■ closed ◇ deferred           │
 │                ┌──────────────┴─────────────┐                  │ │ * longest chain · ~ cycle     │
 │                │                            │                  │ │ ^ bottleneck · ! self-dep     │
 │   ┌────────────┴────────────┐  ┌────────────┴────────────┐     │ │ ? blocker not in tracker      │
@@ -32,14 +32,14 @@ focus gr-ko8 · depth 2 · blocking links
 ╰────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open · [ ] depth · ↑/↓ move …
 === 80x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights                                37 tasks · 5 ready
 focus gr-ko8 · depth 2 · blocking links
 ╭─ ▸ Graph · gr-ko8 ───────────────────────────────────────────────────────────╮
 │ blocked by                                                                   │
 │   ○ gr-bac Sanitize text                                                →1 * │
-│     ✓ gr-9ik Snapshot reader                                              →2 │
+│     ■ gr-9ik Snapshot reader                                              →2 │
 │   ◐ gr-nqy Parse export                                                   →1 │
 │     gr-9ik (listed above)                                                    │
 │                                                                              │
@@ -57,14 +57,14 @@ focus gr-ko8 · depth 2 · blocking links
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · g whole · enter open …
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
  List  Kanban [Graph] Insights            37 tasks · 5 ready
 focus gr-ko8 · depth 2 · blocking links
 ╭─ ▸ Graph · gr-ko8 ───────────────────────────────────────╮
 │ blocked by                                               │
 │   ○ gr-bac Sanitize text                            →1 * │
-│     ✓ gr-9ik Snapshot reader                          →2 │
+│     ■ gr-9ik Snapshot reader                          →2 │
 │   ◐ gr-nqy Parse export                               →1 │
 │     gr-9ik (listed above)                                │
 │                                                          │

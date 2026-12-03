@@ -561,7 +561,7 @@ func TestBoardRenderHidesUnknownCountsAndShowsTruncation(t *testing.T) {
 	m := newBoardMod()
 	m.trunc = "only the first 50 channels are listed"
 	_, out, _, _ := runIn(t, "", []core.Module{m}, "board")
-	if !strings.Contains(out, "channel dev  (1 threads)") || strings.Contains(out, "(0 threads)") || !strings.Contains(out, "channel work\n") {
+	if !strings.Contains(out, "channel dev  (1 thread)") || strings.Contains(out, "(0 threads)") || !strings.Contains(out, "channel work\n") {
 		t.Fatalf("%s", out)
 	}
 	if !strings.Contains(out, "only the first 50 channels are listed") {

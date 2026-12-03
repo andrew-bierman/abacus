@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 [List] Kanban  Graph  Insights
 [open] /pri▏  2 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────╮
@@ -10,9 +10,9 @@
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-enter keep · esc clear · q quit …
+enter keep · esc clear · ctrl+c quit
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
 [List] Kanban  Graph  Insights
 [open] /pri▏  2 of 14 · sort: priority ↑
@@ -39,11 +39,11 @@ enter keep · esc clear · q quit …
 │                                      │
 │ ▾ open ▹ folded · folds paused       │
 │ ⊘N held by N · →N holds N · ⊘↑ held… │
-│ ○ open ◐ active ● blocked ✓ closed … │
+│ ○ open ◐ active ● blocked ■ closed … │
 ╰──────────────────────────────────────╯
-enter keep · esc clear · q quit …
+enter keep · esc clear · ctrl+c quit
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] /pri▏                                          2 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────────────╮
@@ -54,9 +54,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] /pri▏                                          2 of 14 · sort: priority ↑
@@ -83,11 +83,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 │                                                                              │
 │ ▾ open ▹ folded · folds paused                                               │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                                │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] /pri▏                                                                                  2 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────╮ ╭─ ac-25 ─────────────────────────────────────╮
@@ -98,9 +98,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │ labels  doctor                              │
 │                                                                      │ │   ↕ +8 more                                 │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] /pri▏                                                                                  2 of 14 · sort: priority ↑
@@ -127,11 +127,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │                                             │
 │ ▾ open ▹ folded · folds paused                                       │ │                                             │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                        │ │                                             │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                        │ │                                             │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights            14 tasks · 3 ready
 [open] /pri▏                      2 of 14 · sort: priority ↑
@@ -152,11 +152,11 @@ enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next t
 │                                                          │
 │ ▾ open ▹ folded · folds paused                           │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │
 ╰──────────────────────────────────────────────────────────╯
-enter keep · esc clear · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+c quit
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] /pri▏                                                              2 of 14 · sort: priority ↑
@@ -185,6 +185,6 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │                                                          │ │                                     │
 │ ▾ open ▹ folded · folds paused                           │ │                                     │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │ │                                     │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │ │                                     │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit

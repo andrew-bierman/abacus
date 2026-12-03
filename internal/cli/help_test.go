@@ -69,12 +69,24 @@ func TestHelpTopLevelAndUnknownCommand(t *testing.T) {
 	}{
 		{[]string{"help"}, ""},
 		{[]string{"-h"}, ""},
-		{[]string{"help", "unknown-command"}, "unknown command \"help\"\n"},
-		{[]string{"unknown-command", "--help"}, "unknown command \"unknown-command\"\n"},
 	} {
 		code, out, errOut := run(t, nil, tc.args...)
 		if code != 0 || errOut != "" || out != tc.prefix+usage {
 			t.Errorf("%v: code=%d out=%q err=%q", tc.args, code, out, errOut)
+		}
+	}
+}
+
+// Asking for help on a command that does not exist is a usage error naming that command, with the
+// error as the last line (the usage above it is long and scrolls).
+func TestHelpOnAnUnknownCommandIsAUsageError(t *testing.T) {
+	_, usage, _ := run(t, nil, "--help")
+	for _, args := range [][]string{{"help", "unknown-command"}, {"unknown-command", "--help"}, {"unknown-command"}} {
+		code, out, errOut := run(t, nil, args...)
+		lines := strings.Split(strings.TrimSpace(errOut), "\n")
+		if code != core.ExitUsage || out != "" || !strings.HasPrefix(errOut, usage) ||
+			lines[len(lines)-1] != `abacus: unknown command "unknown-command" (abacus --help lists them)` {
+			t.Errorf("%v: code=%d out=%q err=%q", args, code, out, errOut)
 		}
 	}
 }

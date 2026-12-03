@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ╭─ ▸ Confirm 3 changes ────────────────╮
 │ close 3 tasks                        │
 │                                      │
@@ -10,9 +10,9 @@
 │   ac-12  wire the lease heartbeat    │
 │   ↕ +10 more                         │
 ╰──────────────────────────────────────╯
-↑/↓ scroll · n/esc cancel · q quit …
+↑/↓ scroll · n/esc cancel · ctrl+c quit
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Confirm 3 changes ────────────────╮
 │ close 3 tasks                        │
@@ -41,9 +41,9 @@
 
 
 
-y apply · n/esc cancel · q quit …
+y apply · n/esc cancel · ctrl+c quit
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ╭─ ▸ Confirm 3 changes ────────────────────────────────────────────────────────╮
 │ close 3 tasks                                                                │
 │                                                                              │
@@ -54,9 +54,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 │     command: bd close ac-12                                                  │
 │   ↕ +6 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-↑/↓ scroll · n/esc cancel · q quit · ? help · tab/→ next tab
+↑/↓ scroll · n/esc cancel · ctrl+c quit
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 3 changes ────────────────────────────────────────────────────────╮
 │ close 3 tasks                                                                │
@@ -85,9 +85,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Confirm 3 changes ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ close 3 tasks                                                                                                        │
 │                                                                                                                      │
@@ -98,9 +98,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │   ac-15  lease holder column  (close)                                                                                │
 │   ↕ +5 more                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-↑/↓ scroll · n/esc cancel · q quit · ? help · tab/→ next tab
+↑/↓ scroll · n/esc cancel · ctrl+c quit
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 3 changes ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ close 3 tasks                                                                                                        │
@@ -129,9 +129,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 3 changes ────────────────────────────────────╮
 │ close 3 tasks                                            │
@@ -154,9 +154,9 @@ y apply · n/esc cancel · q quit · ? help · tab/→ next tab
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Confirm 3 changes ────────────────────────────────────────────────────────────────────────────╮
 │ close 3 tasks                                                                                    │
@@ -187,4 +187,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit

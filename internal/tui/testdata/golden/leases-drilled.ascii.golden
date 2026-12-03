@@ -1,5 +1,5 @@
 === 40x12 ===
- [Leases]  3/5           ✕ 3 blocked · D
+ [Leases]  3/5           × 3 blocked · D
 ╭─ ▸ Lease ────────────────────────────╮
 │ dm-zoj (held)                        │
 │                                      │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Leases]  3/5           ✕ 3 blocked · D
+ [Leases]  3/5           × 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Lease ────────────────────────────╮
 │ dm-zoj (held)                        │
@@ -43,7 +43,7 @@
 
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   Board  Tasks  [Leases]  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  Tasks  [Leases]  Queues  Agents                  × 3 blocked · D
 ╭─ ▸ Lease ────────────────────────────────────────────────────────────────────╮
 │ dm-zoj (held)                                                                │
 │                                                                              │
@@ -56,7 +56,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back
 === 80x30 ===
-abacus   Board  Tasks  [Leases]  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  Tasks  [Leases]  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Lease ────────────────────────────────────────────────────────────────────╮
 │ dm-zoj (held)                                                                │
@@ -87,7 +87,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents                  ✕ 3 blocked �
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back
 === 120x12 ===
-abacus   Board  Tasks  [Leases]  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  [Leases]  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Leases · 2 held, 1 stale, 1 free ─────────────────────────────────╮ ╭─ Lease ─────────────────────────────────────╮
 │ ▸ (held)   dm-zoj  bot-scheduler-01                              12m │ │ dm-zoj (held)                               │
 │   (held)   dm-00h  agent-notebook-1                               3m │ │                                             │
@@ -100,7 +100,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move
 === 120x30 ===
-abacus   Board  Tasks  [Leases]  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  [Leases]  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Leases · 2 held, 1 stale, 1 free ─────────────────────────────────╮ ╭─ Lease ─────────────────────────────────────╮
 │ ▸ (held)   dm-zoj  bot-scheduler-01                              12m │ │ dm-zoj (held)                               │
@@ -131,7 +131,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents                              fle
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move
 === 60x24 ===
- Board  Tasks  [Leases]  Queues  Agents      ✕ 3 blocked · D
+ Board  Tasks  [Leases]  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Lease ────────────────────────────────────────────────╮
 │ dm-zoj (held)                                            │
@@ -156,7 +156,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents                              fle
 
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
-abacus   Board  Tasks  [Leases]  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  Tasks  [Leases]  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Leases · 2 held, 1 stale, 1 free ─────────────────────╮ ╭─ Lease ─────────────────────────────╮
 │ ▸ (held)   dm-zoj  bot-scheduler-01                  12m │ │ dm-zoj (held)                       │

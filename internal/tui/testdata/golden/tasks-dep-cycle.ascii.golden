@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ╭─ ▸ Add a blocker to ac-12 ───────────╮
 │ ▸ Waits for (task id)  ac-09▏        │
 │                                      │
@@ -10,9 +10,9 @@
 
 
 
-enter next/review · esc back · q quit …
+enter next/review · esc back …
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Add a blocker to ac-12 ───────────╮
 │ ▸ Waits for (task id)  ac-09▏        │
@@ -41,9 +41,9 @@ enter next/review · esc back · q quit …
 
 
 
-enter next/review · esc back · q quit …
+enter next/review · esc back …
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ╭─ ▸ Add a blocker to ac-12 ───────────────────────────────────────────────────╮
 │ ▸ Waits for (task id)  ac-09▏                                                │
 │                                                                              │
@@ -54,9 +54,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 
 
 
-enter next/review · esc back · q quit · ? help · tab/→ next tab
+enter next/review · esc back · ctrl+c quit
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Add a blocker to ac-12 ───────────────────────────────────────────────────╮
 │ ▸ Waits for (task id)  ac-09▏                                                │
@@ -85,9 +85,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 
 
 
-enter next/review · esc back · q quit · ? help · tab/→ next tab
+enter next/review · esc back · ctrl+c quit
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Add a blocker to ac-12 ───────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▸ Waits for (task id)  ac-09▏                                                                                        │
 │                                                                                                                      │
@@ -98,9 +98,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 
 
 
-enter next/review · esc back · q quit · ? help · tab/→ next tab
+enter next/review · esc back · ctrl+c quit
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Add a blocker to ac-12 ───────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▸ Waits for (task id)  ac-09▏                                                                                        │
@@ -129,9 +129,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 
 
 
-enter next/review · esc back · q quit · ? help · tab/→ next tab
+enter next/review · esc back · ctrl+c quit
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Add a blocker to ac-12 ───────────────────────────────╮
 │ ▸ Waits for (task id)  ac-09▏                            │
@@ -154,9 +154,9 @@ enter next/review · esc back · q quit · ? help · tab/→ next tab
 
 
 
-enter next/review · esc back · q quit · ? help …
+enter next/review · esc back · ctrl+c quit
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Add a blocker to ac-12 ───────────────────────────────────────────────────────────────────────╮
 │ ▸ Waits for (task id)  ac-09▏                                                                    │
@@ -187,4 +187,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 
 
 
-enter next/review · esc back · q quit · ? help · tab/→ next tab
+enter next/review · esc back · ctrl+c quit

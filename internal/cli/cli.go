@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,6 +91,21 @@ exit codes: 0 ok, 1 something failed or is not ready, 2 usage error
 
 func usage(d Deps) { fmt.Fprint(d.Err, usageText()) }
 
+// unknownCommand prints the usage, then the error last, so it is the line left on screen when the usage scrolls.
+func unknownCommand(d Deps, cmd string) int {
+	usage(d)
+	fmt.Fprintf(d.Err, "\nabacus: unknown command %q (abacus --help lists them)\n", core.Sanitize(cmd))
+	return core.ExitUsage
+}
+
+// helpTarget is the command a help request is about: `help X` and `X --help` both name X.
+func helpTarget(args []string) string {
+	if args[0] == "help" && len(args) > 1 {
+		return args[1]
+	}
+	return args[0]
+}
+
 // Run dispatches a command and returns the process exit code. A command that fails with --json
 // also prints one JSON error document (see errors.go).
 func Run(args []string, d Deps) int {
@@ -116,6 +132,9 @@ func run(args []string, d Deps) int {
 	if wantsHelp(args) {
 		if code, ok := runHelp(args, d); ok {
 			return code
+		}
+		if c := helpTarget(args); !slices.Contains(topCommands, c) {
+			return unknownCommand(d, c)
 		}
 		// no text of its own: the command prints its flags, to stdout; asking for help is not an error
 		out := d
@@ -161,9 +180,7 @@ func dispatch(args []string, d Deps) int {
 	case "completion":
 		return runCompletion(rest, d)
 	default:
-		fmt.Fprintf(d.Err, "unknown command %q\n", cmd)
-		usage(d)
-		return core.ExitUsage
+		return unknownCommand(d, cmd)
 	}
 	if cmd == "version" && hasFlag(rest, "demo") {
 		// version has no fixture data: it always reports the real build, so --demo is refused rather than ignored
@@ -177,7 +194,7 @@ func dispatch(args []string, d Deps) int {
 	// Each command takes only the flags usageText and its help name: version takes none of --demo, --tracker
 	// or --lambe-config; tui takes no --tracker.
 	if cmd != "version" {
-		fs.StringVar(&o.LambeConfig, "lambe-config", "", "Lambe config file selecting the daemon")
+		fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	}
 	o.bind(fs, cmd == "doctor" || cmd == "status", cmd != "version")
 	var tab *string
@@ -273,7 +290,7 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 					state = "unavailable"
 				}
 			}
-			fmt.Fprintf(w, "  %-10s %s %s\n", m.ID, state, strings.TrimSpace(m.Detection.Version+" "+detail))
+			fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("  %-12s %-11s %s", m.ID, state, strings.TrimSpace(m.Detection.Version+" "+detail)), " "))
 		}
 		if r.Bundled != nil {
 			fmt.Fprintf(w, "%s\n", r.Bundled.Line)

@@ -21,7 +21,7 @@ func taskGlyph(status string) string {
 	case "blocked":
 		return "●"
 	case "closed":
-		return "✓"
+		return "■"
 	case "deferred":
 		return "◇"
 	case "missing":

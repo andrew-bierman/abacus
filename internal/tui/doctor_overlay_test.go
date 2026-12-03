@@ -91,7 +91,7 @@ func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 				m := press(sized(pm(t, 100, 32), w, 24), k)
 				m, _ = m.Update(healthMsg{level: lvl, n: 3, seq: m.(*Model).healthSeq})
 				h := head(m)
-				if !strings.ContainsAny(h, "●!✕…") {
+				if !strings.ContainsAny(h, "●!×…") {
 					t.Errorf("%s %dx24 tab %s: no indicator in %q", lvl, w, k, h)
 				}
 				if lvl != core.HealthOK && lvl != core.HealthPreparing && !strings.Contains(h, "3") {
@@ -115,14 +115,14 @@ func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 	}
 	// without color the level is still told by glyph and words, not only by the dot's color
 	m, _ = m.Update(healthMsg{level: core.HealthBlocked, n: 2, seq: m.(*Model).healthSeq})
-	if h := head(sized(m, 100, 32)); !strings.Contains(h, "✕ 2 blocked") || strings.Contains(h, "need attention") {
+	if h := head(sized(m, 100, 32)); !strings.Contains(h, "× 2 blocked") || strings.Contains(h, "need attention") {
 		t.Errorf("a blocked level has its own glyph and word: %q", h)
 	}
 }
 
 func TestHealthIndicatorIsAbsentUntilReadAndInADemo(t *testing.T) {
 	m := sized(New(nil, WithTheme(asciiTheme())), 100, 32)
-	if strings.ContainsAny(head(m), "●!✕") {
+	if strings.ContainsAny(head(m), "●!×") {
 		t.Errorf("an unread health is drawn: %q", head(m))
 	}
 	demo := lambe.NewDemo()

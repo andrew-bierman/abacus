@@ -67,7 +67,7 @@ func renderTaskHistory(w io.Writer, r core.TaskHistoryReport) {
 		fmt.Fprintf(w, "%s: no history here\n", r.ID)
 		return
 	}
-	fmt.Fprintf(w, "%s: %d events, newest first\n", r.ID, len(r.Events))
+	fmt.Fprintf(w, "%s: %s, newest first\n", r.ID, core.Count(len(r.Events), "event", "events"))
 	for _, e := range r.Events {
 		at := "-"
 		if !e.At.IsZero() {

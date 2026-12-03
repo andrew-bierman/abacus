@@ -10,7 +10,7 @@
 │ ↕ +11 more: enlarge the terminal to  │
 │ review                               │
 ╰──────────────────────────────────────╯
-n/esc cancel · q quit · ? help …
+n/esc cancel · ctrl+c quit
 === 40x30 ===
  Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ n/esc cancel · q quit · ? help …
 
 
 
-y apply · n/esc cancel · q quit …
+y apply · n/esc cancel · ctrl+c quit
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Switch tracker ───────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │   tracker.                                                                   │
 │ ↕ +5 more: enlarge the terminal to review                                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-n/esc cancel · q quit · ? help · tab/→ next tab
+n/esc cancel · ctrl+c quit
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
 ╭─ ▸ Switch tracker ───────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -98,7 +98,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │   At the next start, ABACUS_BD_DIR or a tracker at or above the working directory still wins.                        │
 │ ↕ +3 more: enlarge the terminal to review                                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-n/esc cancel · q quit · ? help · tab/→ next tab
+n/esc cancel · ctrl+c quit
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit
 === 60x24 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
@@ -154,7 +154,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -187,4 +187,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet 
 
 
 
-y apply · n/esc cancel · q quit · ? help · tab/→ next tab
+y apply · n/esc cancel · ctrl+c quit

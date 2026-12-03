@@ -326,7 +326,7 @@ func agentGlyph(st core.AgentState) string {
 	case core.AgentIdle:
 		return "○"
 	case core.AgentError:
-		return "✕"
+		return "×"
 	case core.AgentStopped:
 		return "·"
 	}

@@ -10,7 +10,7 @@ abacus monitor  6 agents: 1 running, 1 waiting, 1 idle (live)  310 tok/s
 ╭─ ▸ Agents 6 ─────────────────────────────────────────────────────────────────╮
 │   state       agent        where             age  context   turns     ports  │
 │   ◐ waiting   Codex        mill@main          1m  ▰▱▱▱ 18%  ▄▆█       -      │
-│   ✕ error~    Claude Code  attic@chore/deps   3m  ···· ?              -      │
+│   × error~    Claude Code  attic@chore/deps   3m  ···· ?              -      │
 │ ▸ ● running   Claude Code  orchard@feat/pe…   4s  ▰▰▰▱ 72%  ▃▆▄▃▅▇▄…  :5173… │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Agent ──────────────────────────────────────────────────────────────────────╮

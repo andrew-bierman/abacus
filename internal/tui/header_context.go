@@ -73,7 +73,7 @@ func (m *Model) withContext(line string, w, reserve int) string {
 }
 
 // healthForms are the header indicator's wordings, longest first; the first that fits is drawn. The
-// glyph differs by level (● ok, … preparing, ! needs attention, ✕ blocked) and so do the words, so the level
+// glyph differs by level (● ok, … preparing, ! needs attention, × blocked) and so do the words, so the level
 // survives NO_COLOR; the color is additive. Nothing is drawn until the first read arrives, or in a
 // demo session.
 func (m *Model) healthForms() []string {
@@ -92,7 +92,7 @@ func (m *Model) healthForms() []string {
 		words := g + " " + th.Text(KindWarn, n+" need attention")
 		return []string{words + key, words, g + " " + th.Text(KindWarn, n)}
 	case core.HealthBlocked:
-		g := th.Text(KindFail, "✕")
+		g := th.Text(KindFail, "×")
 		words := g + " " + th.Text(KindFail, n+" blocked")
 		return []string{words + key, words, g + " " + th.Text(KindFail, n)}
 	}

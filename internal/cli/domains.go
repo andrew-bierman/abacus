@@ -109,7 +109,7 @@ func renderQueues(w io.Writer, r core.QueuesReport) {
 		fmt.Fprintf(w, "    attention %s  %s  %s\n", x.Issue, x.Reason, x.Detail)
 	}
 	for _, x := range r.History {
-		fmt.Fprintf(w, "    history %s  %s  %s\n", x.Issue, x.Outcome, x.Title)
+		fmt.Fprintf(w, "    history %s\n", strings.Join(nonEmpty(x.Issue, x.Outcome, x.Title), "  "))
 	}
 }
 
@@ -127,13 +127,13 @@ func renderBoard(w io.Writer, r core.BoardReport) {
 	}
 	for _, c := range r.Channels {
 		if c.Threads > 0 { // a board that gives no counts shows none, not (0)
-			fmt.Fprintf(w, "    channel %s  (%d threads)\n", c.Path, c.Threads)
+			fmt.Fprintf(w, "    channel %s  (%s)\n", c.Path, core.Count(c.Threads, "thread", "threads"))
 		} else {
 			fmt.Fprintf(w, "    channel %s\n", c.Path)
 		}
 	}
 	for _, t := range r.Threads {
-		fmt.Fprintf(w, "    thread #%s  %s  %s  %s  (%d replies)\n", t.Root.ID, t.Root.Channel, t.Root.Author, oneLine(t.Root.Text), t.Replies)
+		fmt.Fprintf(w, "    thread #%s  %s  %s  %s  (%s)\n", t.Root.ID, t.Root.Channel, t.Root.Author, oneLine(t.Root.Text), core.Count(t.Replies, "reply", "replies"))
 		if t.Last != nil {
 			fmt.Fprintf(w, "      latest #%s  %s  %s\n", t.Last.ID, t.Last.Author, oneLine(t.Last.Text))
 		}
@@ -187,7 +187,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	fs.SetOutput(d.Err)
 	var o Options
 	asJSON := jsonBool(d, fs, "print JSON")
-	fs.StringVar(&o.LambeConfig, "lambe-config", "", "config file selecting the queues daemon")
+	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	o.bind(fs, cmd == "tasks", true)
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
@@ -534,4 +534,15 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 			res, err := core.NewBoardApplier(w, au).Apply(ctx, plan.Confirm())
 			return res, "done: posted #" + res.ID, err
 		}})
+}
+
+// nonEmpty drops the empty strings, so a missing field leaves no gap in a line.
+func nonEmpty(ss ...string) []string {
+	out := ss[:0:0]
+	for _, s := range ss {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }

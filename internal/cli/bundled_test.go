@@ -75,7 +75,7 @@ func TestDoctorInADevelopmentBuildSaysToolsAreNotBuiltInOnce(t *testing.T) {
 
 func TestVersionSaysTheBuiltInToolsLine(t *testing.T) {
 	out := runBuild(t, true, builtInRegistry(), "version")
-	if !strings.Contains(out, "Built-in tools: 4 of 5 ready; 1 unusable (lambe)") || !strings.Contains(out, "lambe      unavailable") || strings.Contains(out, "bundled copy ignored") {
+	if !strings.Contains(out, "Built-in tools: 4 of 5 ready; 1 unusable (lambe)") || !strings.Contains(out, "lambe        unavailable") || strings.Contains(out, "bundled copy ignored") {
 		t.Errorf("%s", out)
 	}
 	js := runBuild(t, true, builtInRegistry(), "version", "--json")

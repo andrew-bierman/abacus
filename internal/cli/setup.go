@@ -42,7 +42,7 @@ func runSetup(rest []string, d Deps) int {
 	fs.BoolVar(&dry, "dry-run", false, "report only; change nothing")
 	jsonVar(d, fs, &asJSON, "print JSON")
 	fs.BoolVar(&repair, "repair", false, "repair a half-created workspace: show the plan, set the unfinished files aside (nothing is deleted) and create it again")
-	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Lambe config file selecting the queues daemon")
+	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	o.bind(fs, false, true)
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage

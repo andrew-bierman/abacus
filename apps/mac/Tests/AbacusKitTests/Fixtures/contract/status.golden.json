@@ -102,7 +102,7 @@
       "title": "Board",
       "state": "connected",
       "source": "live",
-      "summary": "2 channels, 1 recent threads, 1 open tasks",
+      "summary": "2 channels, 1 recent thread, 1 open task",
       "channels": [
         {
           "path": "dev",
@@ -177,7 +177,7 @@
         "title": "Insights",
         "state": "connected",
         "source": "graph analysis",
-        "summary": "3 actionable, 4 blocked, 1 cycles",
+        "summary": "3 actionable, 4 blocked, 1 cycle",
         "top_picks": [
           {
             "id": "ac-12",

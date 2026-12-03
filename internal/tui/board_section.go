@@ -204,7 +204,7 @@ func threadBody(t core.BoardThread) []string {
 	if t.Replies == 0 {
 		return append(out, "no replies")
 	}
-	out = append(out, fmt.Sprintf("%d replies, latest:", t.Replies))
+	out = append(out, core.Count(t.Replies, "reply", "replies")+", latest:")
 	if t.Last != nil {
 		out = append(out, fmt.Sprintf(hash+"%s by %s %s", san(t.Last.ID), orDash(t.Last.Author), when(t.Last.At)))
 		out = append(out, textLines(t.Last.Text)...)

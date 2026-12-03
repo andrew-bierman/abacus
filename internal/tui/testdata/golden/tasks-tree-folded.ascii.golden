@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 [List] Kanban  Graph  Insights
 [open] / to… 12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────╮
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
 [List] Kanban  Graph  Insights
 [open] / to… 12 of 14 · sort: priority ↑
@@ -39,11 +39,11 @@
 │                                      │
 │ ▾ open ▹ folded                      │
 │ ⊘N held by N · →N holds N · ⊘↑ held… │
-│ ○ open ◐ active ● blocked ✓ closed … │
+│ ○ open ◐ active ● blocked ■ closed … │
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 [List] Kanban  Graph  Insights                                14 tasks · 9 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────────────╮
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort …
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                14 tasks · 9 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑
@@ -83,11 +83,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 │                                                                              │
 │ ▾ open ▹ folded                                                              │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                                │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort …
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 9 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 9 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 9 ready
 [open] / to filter                                                                           12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────╮ ╭─ tr-09k ────────────────────────────────────╮
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat …
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 9 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 9 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                                        14 tasks · 9 ready
 [open] / to filter                                                                           12 of 14 · sort: priority ↑
@@ -122,16 +122,16 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │   ███░░░░░░░ 1/3                            │
 │                                                                      │ │   ○ tr-09k.1 Tree view of epics             │
 │                                                                      │ │   ○ tr-09k.2 Kanban cards show blockers     │
-│                                                                      │ │   ✓ tr-09k.3 Document the write gate        │
+│                                                                      │ │   ■ tr-09k.3 Document the write gate        │
 │                                                                      │ │                                             │
 │                                                                      │ │ no description                              │
 │ ▾ open ▹ folded                                                      │ │                                             │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                        │ │                                             │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                        │ │                                             │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat …
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights            14 tasks · 9 ready
 [open] / to filter               12 of 14 · sort: priority ↑
@@ -152,11 +152,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                          │
 │                                                          │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │
 ╰──────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter …
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 9 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 9 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 9 ready
 [open] / to filter                                                       12 of 14 · sort: priority ↑
@@ -179,17 +179,17 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 9 
 │                                                          │ │   ○ tr-09k.1 Tree view of epics     │
 │                                                          │ │   ○ tr-09k.2 Kanban cards show      │
 │                                                          │ │     blockers                        │
-│                                                          │ │   ✓ tr-09k.3 Document the write     │
+│                                                          │ │   ■ tr-09k.3 Document the write     │
 │                                                          │ │     gate                            │
 │                                                          │ │                                     │
 │                                                          │ │ no description                      │
 │ ▾ open ▹ folded                                          │ │                                     │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │ │                                     │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred            │ │                                     │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred            │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view …
 === 140x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                                                  fleet · 14 tasks · 9 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                                                  fleet · 14 tasks · 9 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                                                            14 tasks · 9 ready
 [open] / to filter                                                                                               12 of 14 · sort: priority ↑
@@ -211,13 +211,13 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                                  │ │   ███░░░░░░░ 1/3                                    │
 │                                                                                  │ │   ○ tr-09k.1 Tree view of epics                     │
 │                                                                                  │ │   ○ tr-09k.2 Kanban cards show blockers             │
-│                                                                                  │ │   ✓ tr-09k.3 Document the write gate                │
+│                                                                                  │ │   ■ tr-09k.3 Document the write gate                │
 │                                                                                  │ │                                                     │
 │                                                                                  │ │ no description                                      │
 │                                                                                  │ │                                                     │
 │                                                                                  │ │                                                     │
 │ ▾ open ▹ folded                                                                  │ │                                                     │
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                    │ │                                                     │
-│ ○ open ◐ active ● blocked ✓ closed ◇ deferred                                    │ │                                                     │
+│ ○ open ◐ active ● blocked ■ closed ◇ deferred                                    │ │                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat · +/- all …

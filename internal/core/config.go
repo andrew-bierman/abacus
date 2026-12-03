@@ -141,7 +141,7 @@ func (c Config) Get(key string) (string, error) {
 		}
 		return agentCommandJSON(c.AgentCommand), nil
 	}
-	return "", fmt.Errorf("unknown setting %q", key)
+	return "", fmt.Errorf("unknown setting %q (known: %s)", key, strings.Join(ConfigKeys, ", "))
 }
 
 // ConfigStore reads and writes the config file at Path.

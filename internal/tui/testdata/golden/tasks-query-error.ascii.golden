@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 [List] Kanban  Graph  Insights
 unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────╮
@@ -10,9 +10,9 @@ unknown field "foo" (col 7)
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-enter keep · esc clear · q quit …
+enter keep · esc clear · ctrl+c quit
 === 40x30 ===
- [Tasks]  2/5            ✕ 3 blocked · D
+ [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
 [List] Kanban  Graph  Insights
 unknown field "foo" (col 7)
@@ -41,9 +41,9 @@ unknown field "foo" (col 7)
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-enter keep · esc clear · q quit …
+enter keep · esc clear · ctrl+c quit
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] /lease foo:x▏                                 unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────────────╮
@@ -54,9 +54,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] /lease foo:x▏                                 unknown field "foo" (col 7)
@@ -85,9 +85,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  ✕ 3 blocked �
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] /lease foo:x▏                                                                         unknown field "foo" (col 7)
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────────────────╮ ╭─ Task ──────────────────────────────────────╮
@@ -98,9 +98,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
 [open] /lease foo:x▏                                                                         unknown field "foo" (col 7)
@@ -129,9 +129,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      ✕ 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights            14 tasks · 3 ready
 [open] /lease foo:x▏             unknown field "foo" (col 7)
@@ -154,9 +154,9 @@ enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next t
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-enter keep · esc clear · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+c quit
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  ✕ 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] /lease foo:x▏                                                     unknown field "foo" (col 7)
@@ -187,4 +187,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │                                                          │ │                                     │
 │                                                          │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-enter keep · esc clear · ctrl+p/n recent · q quit · ? help · tab/→ next tab
+enter keep · esc clear · ctrl+p/n recent · ctrl+c quit

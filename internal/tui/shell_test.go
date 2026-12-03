@@ -115,6 +115,9 @@ func TestFilterModeCapturesGlobalKeys(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("q while typing a filter must not quit")
 	}
+	if f := lines(m)[len(lines(m))-1]; !strings.Contains(f, "ctrl+c quit") || strings.Contains(f, "q quit") || strings.Contains(f, "? help") {
+		t.Fatalf("the footer must offer only the quit that works while typing (ctrl+c), got %q", f)
+	}
 	m = press(m, "2")
 	if !strings.Contains(lines(m)[0], "[Queues]") || !strings.Contains(m.View(), "/q2") {
 		t.Fatalf("digits must go to the filter, not switch tabs:\n%s", m.View())

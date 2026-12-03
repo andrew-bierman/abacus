@@ -18,6 +18,14 @@ may change behavior, and patch versions are fixes and small additions.
 - The release workflow is three jobs (build, sign-macos, publish); `SHA256SUMS` is written after signing, over the
   archives that ship.
 
+### Fixed
+
+- The closed-task mark is now `■` and the error mark `×` (they were `✓` and `✕`, which draw as empty boxes in several common monospace fonts).
+- While a form, the confirm screen or a filter takes keys, the footer offers only `ctrl+c quit`; it listed `q quit`, `? help` and next tab, which do not work there.
+- `abacus help NAME` and `abacus NAME --help` for a command that does not exist now exit 2 with the error on the last line (they printed a wrong name and exited 0); `unknown command` also ends on the error line, so it stays visible under the long usage.
+- Counts say `1 cycle`, `1 thread`, `1 reply`, `1 event`, `1 task` (they said `1 cycles` and so on), in text and in the `summary` and `meta` JSON strings.
+- `abacus monitor --once` ends with a newline; `abacus version` lines up its columns; `config get` of an unknown key lists the known keys; queue history lines have no blank gaps; the `--lambe-config` help reads the same everywhere.
+
 ## [0.10.0] - 2026-12-02
 
 ### Changed

@@ -629,7 +629,7 @@ func (m *Model) ShortHelp() []key.Binding {
 		return m.sectionBindings()
 	}
 	if sec := m.active(); sec.Capturing() {
-		return append(append([]key.Binding(nil), sec.Bindings()...), keyQuit, keyHelp, keyNext)
+		return append(append([]key.Binding(nil), sec.Bindings()...), keyQuitTyping)
 	}
 	return append(append([]key.Binding{keyHelp, keyQuit, keyNext, keyPrompt}, m.sectionBindings()...), m.describeKeys()...)
 }
