@@ -1,4 +1,4 @@
-.PHONY: help screenshots build build-dev release check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures mac-test mac-build
+.PHONY: help screenshots build build-dev release sign-macos-local check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures mac-test mac-build
 
 # help: list the targets (each target's comment above it is the description).
 help:
@@ -43,6 +43,19 @@ screenshots:
 release:
 	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z"; exit 2; }
 	scripts/package-release.sh $(VERSION)
+
+# sign-macos-local: build darwin/arm64 from the working tree into a scratch directory, sign it with the
+# local Developer ID (scripts/sign-macos.sh) and show codesign and Gatekeeper's verdict. Notarization runs
+# only when NOTARY_KEYCHAIN_PROFILE names a stored notarytool profile; otherwise it is skipped, loudly.
+# Built-in tools are included when internal/embedtools/blobs/darwin-arm64 exists (after make build).
+sign-macos-local:
+	@set -e; d="$$(mktemp -d "$${TMPDIR:-/tmp}/abacus-sign.XXXXXX")"; trap 'rm -rf "$$d"' EXIT; \
+	mkdir "$$d/abacus_local_darwin_arm64"; \
+	tags=""; [ -d internal/embedtools/blobs/darwin-arm64 ] && tags="-tags embedtools" || echo "no built-in tools in this build (run make build once to fetch them)"; \
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath $$tags -o "$$d/abacus_local_darwin_arm64/abacus" ./cmd/abacus; \
+	if [ -z "$$NOTARY_KEYCHAIN_PROFILE" ]; then echo "notarization skipped: set NOTARY_KEYCHAIN_PROFILE to a notarytool profile to include it"; skip=--skip-notarize; fi; \
+	scripts/sign-macos.sh "$$d/abacus_local_darwin_arm64" $$skip; \
+	codesign -dv "$$d/abacus_local_darwin_arm64/abacus"
 
 # check-tools: verify, without changing anything, that the fetched tools still match their pins.
 check-tools:

@@ -103,3 +103,48 @@ publishes (see CONTRIBUTING.md, "Releasing"). It skips a tag whose release alrea
 
 Note: the two `signalZero` bodies under `internal/lambe` are kept separate on purpose; they port
 Lambe's own process-liveness logic per platform, and merging them would drift from it.
+
+## Signing and notarizing a release
+
+Without this, the macOS archives ship unsigned and the release notes say so (a browser download then needs
+`xattr -dr com.apple.quarantine <folder>`). With it, the `release` workflow signs `abacus` with the Developer ID
+Application certificate (hardened runtime, secure timestamp) and has Apple notarize it, so Gatekeeper accepts a
+downloaded archive with no extra step. Only `abacus` is in the archive as a program: the built-in tools are
+compressed inside it and are extracted at run time (no quarantine flag, each already ad-hoc signed), so they need
+no signing and hardened runtime needs no entitlements (checked with a signed build: `abacus doctor` and
+`abacus tui --demo` run). A command-line binary cannot be stapled, so there is no ticket in the archive;
+Gatekeeper checks the notarization online on first run.
+
+**One-time owner steps** (all outside the repo; nothing secret is ever committed):
+
+1. Create an App Store Connect API key: App Store Connect, Users and Access, Integrations, Team Keys, add a key
+   with the Developer role. Download the `.p8` once. Note the Key ID and the Issuer ID.
+2. Export the certificate: Keychain Access, My Certificates, "Developer ID Application: ...", right-click, Export
+   as `.p12` with a password.
+3. Set the five repository secrets (all five or none; with only some the release run fails on purpose):
+
+   ```sh
+   base64 -i DeveloperID.p12 | gh secret set MACOS_CERT_P12_BASE64 --repo andrew-bierman/abacus
+   gh secret set MACOS_CERT_PASSWORD --repo andrew-bierman/abacus          # prompts for the .p12 password
+   gh secret set MACOS_NOTARY_KEY_ID --repo andrew-bierman/abacus          # prompts for the Key ID
+   gh secret set MACOS_NOTARY_ISSUER --repo andrew-bierman/abacus          # prompts for the Issuer ID
+   base64 -i AuthKey_XXXXXXXXXX.p8 | gh secret set MACOS_NOTARY_KEY_P8_BASE64 --repo andrew-bierman/abacus
+   ```
+
+4. Prove it with a dry run: `gh workflow run release.yml --ref main -f version=0.0.0-ci`. The `sign-macos`
+   job must pass; `publish` builds `SHA256SUMS` but does not publish.
+
+**Trying it on your Mac** (`make sign-macos-local`): builds darwin/arm64 from the working tree in a scratch
+directory, signs it with the Developer ID in your login keychain, and prints `codesign` and `spctl` results. It
+skips notarization unless a notarytool profile is stored:
+
+```sh
+xcrun notarytool store-credentials abacus --key AuthKey_XXXXXXXXXX.p8 --key-id <KEY_ID> --issuer <ISSUER_ID>
+# or with an app-specific password from appleid.apple.com:
+xcrun notarytool store-credentials abacus --apple-id <APPLE_ID> --team-id 666HGMV2LU
+NOTARY_KEYCHAIN_PROFILE=abacus make sign-macos-local   # spctl must then say "accepted, source=Notarized Developer ID"
+```
+
+`scripts/sign-macos.sh STAGE_DIR` is the one script both paths use; its header lists its environment
+(`CODESIGN_IDENTITY`, `NOTARY_KEYCHAIN_PROFILE` or `NOTARY_KEY_ID`/`NOTARY_ISSUER`/`NOTARY_KEY_PATH`). The
+certificate expires 2027-12-21: renew it and replace `MACOS_CERT_P12_BASE64` before then.
