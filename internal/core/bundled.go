@@ -107,7 +107,7 @@ var unsafeRefused = regexp.MustCompile(`(?i)\b(bd|lambe|beads-lease|bv|abtop|boa
 func DomainProblem(d DomainID, refused string) string {
 	s := domainNeeds[d]
 	if d == DomainTasks && !EmbeddedEnabled() {
-		s = "Tasks need a tracker."
+		s = "Tasks need a tracker; this development build has none built in (make build makes one that does)."
 	}
 	if !EmbeddedEnabled() || refused == "" || unsafeRefused.MatchString(refused) {
 		return s

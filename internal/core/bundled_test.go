@@ -225,7 +225,7 @@ func TestDomainProblemNamesTheNeedNotTheTool(t *testing.T) {
 		want     string
 	}{
 		{false, core.DomainLeases, "", "Leases need a coordination hub."},
-		{false, core.DomainTasks, "could not write", "Tasks need a tracker."},
+		{false, core.DomainTasks, "could not write", "Tasks need a tracker; this development build has none built in (make build makes one that does)."},
 		{false, core.DomainQueues, "", "Queues need a run daemon."},
 		{false, core.DomainBoard, "", "Board needs a message board."},
 		{true, core.DomainTasks, "", "Tasks need a tracker; run abacus setup."},

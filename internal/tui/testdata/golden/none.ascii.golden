@@ -4,10 +4,10 @@
 │ (not connected)                      │
 │                                      │
 │ how to connect: Tasks need a         │
-│ tracker.                             │
+│ tracker; this development build has  │
+│ none built in (make build makes one  │
+│ that does).                          │
 ╰──────────────────────────────────────╯
-
-
 
 
 ? help · q quit · tab/→ next tab …
@@ -18,10 +18,10 @@
 │ (not connected)                      │
 │                                      │
 │ how to connect: Tasks need a         │
-│ tracker.                             │
+│ tracker; this development build has  │
+│ none built in (make build makes one  │
+│ that does).                          │
 ╰──────────────────────────────────────╯
-
-
 
 
 
@@ -47,9 +47,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                              │
 │                                                                              │
-│ how to connect: Tasks need a tracker.                                        │
+│ how to connect: Tasks need a tracker; this development build has none built  │
+│ in (make build makes one that does).                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
 
 
 
@@ -61,9 +61,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                              │
 │                                                                              │
-│ how to connect: Tasks need a tracker.                                        │
+│ how to connect: Tasks need a tracker; this development build has none built  │
+│ in (make build makes one that does).                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
 
 
 
@@ -91,7 +91,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ how to connect: Tasks need a tracker.                                                                                │
+│ how to connect: Tasks need a tracker; this development build has none built in (make build makes one that does).     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -105,7 +105,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ how to connect: Tasks need a tracker.                                                                                │
+│ how to connect: Tasks need a tracker; this development build has none built in (make build makes one that does).     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 
@@ -136,10 +136,10 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Tasks ────────────────────────────────────────────────╮
 │ (not connected)                                          │
 │                                                          │
-│ how to connect: Tasks need a tracker.                    │
+│ how to connect: Tasks need a tracker; this development   │
+│ build has none built in (make build makes one that       │
+│ does).                                                   │
 ╰──────────────────────────────────────────────────────────╯
-
-
 
 
 
@@ -161,9 +161,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 ╭─ ▸ Tasks ────────────────────────────────────────────────────────────────────────────────────────╮
 │ (not connected)                                                                                  │
 │                                                                                                  │
-│ how to connect: Tasks need a tracker.                                                            │
+│ how to connect: Tasks need a tracker; this development build has none built in (make build makes │
+│ one that does).                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
 
 
 
