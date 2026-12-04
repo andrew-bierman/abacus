@@ -6,13 +6,13 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-04
+
 ### Fixed
 
 - The signing action ignores a lone `team-id` (the release workflow always passes the default one), so API-key notarization no longer fails with "1 of 3 set".
-
-### Fixed
-
 - Signing: a notarized bare command-line binary no longer fails the Gatekeeper check (`spctl` reports it as valid but "not an app"); found by a real notarization.
+- macOS release archives are now signed with the Developer ID certificate and notarized by Apple (the signing secrets are set).
 
 ## [0.12.0] - 2026-12-03
 
