@@ -57,9 +57,9 @@ runs:
         [ -n "$PATHS" ] || { echo "::error::paths is empty"; exit 1; }
         [ -n "$CERT" ] && [ -n "$CERT_PW" ] || { echo "::error::cert-p12-base64 and cert-password must both be set (the secrets are missing or empty; fork pull requests get none)"; exit 1; }
         set_of() { n=0; for v in "$@"; do [ -z "$v" ] || n=$((n+1)); done; echo "$n"; }
-        a="$(set_of "$KID" "$ISS" "$P8")"; b="$(set_of "$AID" "$APW" "$TEAM")"
+        a="$(set_of "$KID" "$ISS" "$P8")"; b="$(set_of "$AID" "$APW")"
         [ "$a" = 0 ] || [ "$a" = 3 ] || { echo "::error::key-id, issuer and key-p8-base64 must all be set or all empty ($a of 3 set)"; exit 1; }
-        [ "$b" = 0 ] || [ "$b" = 3 ] || { echo "::error::apple-id, apple-password and team-id must all be set or all empty ($b of 3 set)"; exit 1; }
+        [ "$b" = 0 ] || { [ "$b" = 2 ] && [ -n "$TEAM" ]; } || { echo "::error::apple-id, apple-password and team-id must all be set or all empty (team-id alone is ignored)"; exit 1; }
         if [ "$a" = 0 ] && [ "$b" = 0 ] && [ "$SKIP" != true ]; then
           echo "::error::no notary credentials: set key-id/issuer/key-p8-base64 or apple-id/apple-password/team-id (or skip-notarize: true)"; exit 1
         fi
@@ -98,7 +98,7 @@ runs:
         P8: ${{ inputs.key-p8-base64 }}
         APPLE_ID: ${{ inputs.apple-id }}
         APPLE_APP_PASSWORD: ${{ inputs.apple-password }}
-        APPLE_TEAM_ID: ${{ inputs.team-id }}
+        APPLE_TEAM_ID: ${{ inputs.apple-id != '' && inputs.team-id || '' }}
         SKIP: ${{ inputs.skip-notarize }}
       run: |
         umask 077
