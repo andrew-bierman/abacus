@@ -38,18 +38,28 @@ func newSignRig(t *testing.T, files map[string]string) *signRig {
 		"file": `if grep -q MACHO "${@: -1}"; then echo "Mach-O 64-bit executable arm64"; else echo "ASCII text"; fi`,
 		"codesign": `echo "codesign $*" >>"$FAKE_LOG"
 case "$*" in *-dvv*) printf 'CodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Developer ID Application: Test (TEAM)\nTimestamp=now\n' >&2 ;; esac`,
-		"spctl":   `echo "spctl $*" >>"$FAKE_LOG"; if [ -n "$FAKE_SPCTL_NOTAPP" ]; then echo "${@: -1}: rejected (the code is valid but does not seem to be an app)"; echo "origin=Developer ID Application: Test (TEAM)"; exit 3; fi; if [ -n "$FAKE_SPCTL_REJECT" ]; then echo "$2: rejected"; exit 3; fi; echo "${@: -1}: accepted"`,
-		"xcrun":   `echo "xcrun $*" >>"$FAKE_LOG"; echo '{}'`,
-		"ditto":   `echo "ditto $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
-		"hdiutil": `echo "hdiutil $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
-		"plutil":  `case "$2" in status) echo "${FAKE_STATUS:-Accepted}" ;; id) echo sub-1 ;; CFBundleIdentifier) echo local.abacus.mac ;; esac`,
+		"spctl": `echo "spctl $*" >>"$FAKE_LOG"; if [ -n "$FAKE_SPCTL_NOTAPP" ]; then echo "${@: -1}: rejected (the code is valid but does not seem to be an app)"; echo "origin=Developer ID Application: Test (TEAM)"; exit 3; fi; if [ -n "$FAKE_SPCTL_REJECT" ]; then echo "$2: rejected"; exit 3; fi; echo "${@: -1}: accepted"`,
+		"xcrun": `echo "xcrun $*" >>"$FAKE_LOG"; echo '{}'`,
+		"ditto": `echo "ditto $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
+		"hdiutil": `echo "hdiutil $*" >>"$FAKE_LOG"
+case "$FAKE_HDIUTIL" in
+  busy-once)
+    if [ "$(grep -c '^hdiutil create ' "$FAKE_LOG")" -eq 1 ]; then
+      echo "hdiutil: create failed - Resource busy" >&2
+      exit 1
+    fi ;;
+  busy) echo "hdiutil: create failed - Resource busy" >&2; exit 1 ;;
+  denied) echo "hdiutil: create failed - Permission denied" >&2; exit 1 ;;
+esac
+: >"${@: -1}"`,
+		"plutil": `case "$2" in status) echo "${FAKE_STATUS:-Accepted}" ;; id) echo sub-1 ;; CFBundleIdentifier) echo local.abacus.mac ;; esac`,
 	}
 	for name, body := range fake {
 		must(t, os.WriteFile(filepath.Join(bin, name), []byte("#!/usr/bin/env bash\n"+body+"\n"), 0o755))
 	}
 	r.env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE_LOG="+r.log,
 		"CI=", "CODESIGN_IDENTITY=", "CODESIGN_KEYCHAIN=", "NOTARY_KEYCHAIN_PROFILE=", "NOTARY_KEY_ID=", "NOTARY_ISSUER=",
-		"NOTARY_KEY_PATH=", "APPLE_ID=", "APPLE_APP_PASSWORD=", "APPLE_TEAM_ID=", "ABACUS_SKIP_NOTARIZE=", "FAKE_STATUS=", "FAKE_SPCTL_REJECT=", "FAKE_SPCTL_NOTAPP=")
+		"NOTARY_KEY_PATH=", "APPLE_ID=", "APPLE_APP_PASSWORD=", "APPLE_TEAM_ID=", "ABACUS_SKIP_NOTARIZE=", "FAKE_STATUS=", "FAKE_SPCTL_REJECT=", "FAKE_SPCTL_NOTAPP=", "FAKE_HDIUTIL=")
 	return r
 }
 
@@ -312,5 +322,37 @@ func TestSignNativeDiskImageSignsInsideOutAndNotarizesOnlyTheImage(t *testing.T)
 	}
 	if strings.Count(calls, "notarytool submit") != 1 || !strings.Contains(calls, "xcrun stapler validate "+dmg) {
 		t.Fatalf("expected exactly one submission and a validated staple:\n%s", calls)
+	}
+}
+
+func TestSignNativeDiskImageRetriesOnlyResourceBusy(t *testing.T) {
+	for _, tc := range []struct {
+		mode     string
+		attempts int
+		signed   bool
+	}{
+		{mode: "busy-once", attempts: 2, signed: true},
+		{mode: "busy", attempts: 3},
+		{mode: "denied", attempts: 1},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			r := newSignRig(t, nil)
+			app := filepath.Join(r.stage, "Abacus.app")
+			helper := filepath.Join(app, "Contents", "Helpers", "abacus")
+			must(t, os.MkdirAll(filepath.Dir(helper), 0o755))
+			must(t, os.WriteFile(helper, []byte("MACHO"), 0o755))
+			dmg := filepath.Join(r.stage, "Abacus.dmg")
+			out, err := r.runPath(app, []string{
+				"CODESIGN_IDENTITY=ID", "NOTARY_KEYCHAIN_PROFILE=test", "FAKE_HDIUTIL=" + tc.mode,
+			}, "--dmg-output", dmg)
+			if (err == nil) != tc.signed || !strings.Contains(out, "hdiutil: create failed") {
+				t.Fatalf("unexpected result: %v\n%s", err, out)
+			}
+			calls := r.calls()
+			if strings.Count(calls, "hdiutil create ") != tc.attempts ||
+				strings.Contains(calls, "notarytool submit "+dmg+" ") != tc.signed {
+				t.Fatalf("unexpected image creation or submission:\n%s", calls)
+			}
+		})
 	}
 }
