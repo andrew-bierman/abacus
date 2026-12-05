@@ -48,6 +48,18 @@ apps/mac/scripts/record-demo-transcript.py bin/abacus > apps/mac/Tests/AbacusKit
 The binary is `$ABACUS_BIN` or `bin/abacus` at the repository root (`make mac-test` sets it); the suite is skipped when neither exists.
 `ABACUS_SMOKE_BIN=/path/to/abacus swift test --filter SmokeTests` (in `apps/mac`) additionally runs the old spawn-path smoke test.
 
+To verify task creation through the native backend against a real, disposable Beads tracker, run this with
+an engine that has Beads embedded (for example, an engine built with `make build`) from the repository root:
+
+```sh
+ABACUS_LIVE_TEST_BIN="$PWD/bin/abacus" scripts/with-isolated-env.sh \
+  bash -c 'cd apps/mac && swift test --filter LiveTrackerTests'
+```
+
+The test creates its own temporary HOME and XDG directories, sets up Beads inside that workspace, and checks
+that planning leaves it empty, applying creates exactly one task, and reusing the same plan creates no duplicate.
+The test requires the explicit engine path and is skipped in default CI.
+
 To start the built app on demo data (not done by any test here): `Abacus.app/Contents/MacOS/Abacus --demo`, or set
 `ABACUS_MAC_DEMO=1`, or turn on Settings > Use demo data.
 
@@ -154,9 +166,9 @@ and fail when a serve result type has no recorded exchange. A golden with no mod
   dark/light check, no hands-on keyboard or VoiceOver pass, no check of drag and drop, the Canvas graph, Swift
   Charts rendering, inspector or toolbar layout, or the sheet's scroll-to-end gate in a real window. It compiles,
   the view models and pure helpers are tested, and `xcodebuild` links the app.
-- Writes are covered by transcripts and fakes only. The demo server refuses every plan, and the rules forbid a
-  real tracker, so no `plan.*` + `apply` ran against a live engine. `ConformanceTests` prove the read side, the
-  handshake, cancel, restart, backpressure and shutdown against the real binary.
+- The opt-in `LiveTrackerTests` exercise workspace setup and task creation against a disposable tracker.
+  Other task and Board writes use transcripts, fakes and demo refusal in the Swift suites.
+  `ConformanceTests` cover reads, handshake, cancellation, restart, backpressure and shutdown against the real binary.
 - The spawn fallback's argument forms for create, dependency, bulk and board were written from `--help` and
   the dry-run goldens, not run against a real tracker.
 - Notifications: `changed_ids` narrows only the per-task reads. Lists, boards and graphs are read whole because
