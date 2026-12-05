@@ -193,6 +193,8 @@ Each item is either an existing documented decision or a proposed one marked as 
 
 ## 7. Decisions needed from the owner
 
+**Decided 2026-12-04:** D2 to D12 take the recommendation in the right-hand column. Distribution is a Homebrew tap (X1) plus the existing `curl | bash` installer; D13 stays open. D1 is settled by the signing work (v0.12.1).
+
 | # | Decision | Blocks | Recommendation |
 | --- | --- | --- | --- |
 | D1 | Apple Developer account, identity, who holds the certificates | N1, M1, M4 | Use the existing membership if there is one; keep the key off CI where possible; use an App Store Connect API key for notarization |
