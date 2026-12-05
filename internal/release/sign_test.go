@@ -41,6 +41,7 @@ case "$*" in *-dvv*) printf 'CodeDirectory v=20500 flags=0x10000(runtime)\nAutho
 		"spctl": `echo "spctl $*" >>"$FAKE_LOG"; if [ -n "$FAKE_SPCTL_NOTAPP" ]; then echo "${@: -1}: rejected (the code is valid but does not seem to be an app)"; echo "origin=Developer ID Application: Test (TEAM)"; exit 3; fi; if [ -n "$FAKE_SPCTL_REJECT" ]; then echo "$2: rejected"; exit 3; fi; echo "${@: -1}: accepted"`,
 		"xcrun": `echo "xcrun $*" >>"$FAKE_LOG"; echo '{}'`,
 		"ditto": `echo "ditto $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
+		"du":    `printf '100000\t%s\n' "${@: -1}"`,
 		"hdiutil": `echo "hdiutil $*" >>"$FAKE_LOG"
 case "$FAKE_HDIUTIL" in
   busy-once)
@@ -314,6 +315,9 @@ func TestSignNativeDiskImageSignsInsideOutAndNotarizesOnlyTheImage(t *testing.T)
 	helperSign := strings.Index(calls, "codesign --force --options runtime --timestamp --sign ID "+helper+"\n")
 	appSign := strings.Index(calls, "codesign --force --options runtime --timestamp --sign ID "+app+"\n")
 	imageBuild := strings.Index(calls, "hdiutil create ")
+	if !strings.Contains(calls, "-size 190536k ") {
+		t.Fatalf("expected explicit disk image capacity:\n%s", calls)
+	}
 	imageSign := strings.Index(calls, "codesign --force --identifier local.abacus.mac.dmg --timestamp --sign ID "+dmg+"\n")
 	submit := strings.Index(calls, "xcrun notarytool submit "+dmg+" ")
 	staple := strings.Index(calls, "xcrun stapler staple "+dmg)
