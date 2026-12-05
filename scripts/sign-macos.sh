@@ -116,10 +116,28 @@ if [ -n "$dmg_output" ]; then
 
   image_stage="$(mktemp -d "${TMPDIR:-/tmp}/abacus-dmg-stage.XXXXXX")"
   trap 'rm -rf "$image_stage"' EXIT
-  ditto "$stage" "$image_stage/Abacus.app"
-  ln -s /Applications "$image_stage/Applications"
-  hdiutil create -quiet -volname Abacus -srcfolder "$image_stage" -format UDZO "$dmg_output"
-  bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$stage/Contents/Info.plist")"
+  mkdir "$image_stage/payload"
+  ditto "$stage" "$image_stage/payload/Abacus.app" || die "could not stage Abacus.app"
+  ln -s /Applications "$image_stage/payload/Applications" || die "could not stage the Applications link"
+  bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$stage/Contents/Info.plist")" \
+    || die "could not read the app bundle identifier"
+
+  # Disk arbitration and filesystem scanners can briefly hold the staging volume.
+  # Retry only that transient condition, before signing or submitting anything.
+  for attempt in 1 2 3; do
+    echo "creating disk image (attempt $attempt)"
+    if hdiutil create -volname Abacus -srcfolder "$image_stage/payload" -format UDZO \
+      -ov "$image_stage/Abacus.dmg" >"$image_stage/hdiutil.log" 2>&1; then
+      break
+    fi
+    cat "$image_stage/hdiutil.log" >&2
+    if [ "$attempt" = 3 ] || ! grep -qi 'resource busy' "$image_stage/hdiutil.log"; then
+      die "hdiutil could not create the Abacus disk image"
+    fi
+    sleep "$attempt"
+  done
+  mv -n "$image_stage/Abacus.dmg" "$dmg_output"
+  [ ! -e "$image_stage/Abacus.dmg" ] || die "disk image output already exists"
   sign_code "$dmg_output" --identifier "$bundle_id.dmg"
   stage="$dmg_output"
   kind=dmg
