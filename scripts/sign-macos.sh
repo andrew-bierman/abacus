@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Sign (and notarize) a macOS release: a staged archive directory, an .app bundle, or one file.
 #
-#   scripts/sign-macos.sh PATH [--skip-notarize]
+#   scripts/sign-macos.sh PATH [--skip-notarize] [--dmg-output FILE]
 #
 # PATH is one of: a directory (an extracted release archive: every Mach-O file in it is signed), an
 # .app bundle (the bundle is signed as a whole, hardened runtime, nested code first), or a single file
-# (a binary, .dmg or .pkg). Each is signed with the hardened runtime and a secure timestamp, verified,
-# then submitted to Apple's notary service (a zip, or the .dmg/.pkg itself) and checked with Gatekeeper.
+# (a binary, .dmg or .pkg). Executables use the hardened runtime. Signatures are timestamped and checked
+# before submission to the notary service. With --dmg-output, sign the Abacus helper and app explicitly,
+# create and sign the disk image, then submit only the disk image.
 # An .app, .pkg or .dmg is stapled afterwards; a bare binary or an archive directory cannot be stapled,
 # so Gatekeeper looks the notarization up online the first time. Fails closed: any step that cannot be
 # proven fails the script, and without notary credentials it refuses unless --skip-notarize (or
@@ -28,12 +29,14 @@ set -euo pipefail
 
 die() { echo "sign-macos: $*" >&2; exit 1; }
 
-stage="${1:-}"; [ -n "$stage" ] || die "usage: $0 PATH [--skip-notarize]"
+stage="${1:-}"; [ -n "$stage" ] || die "usage: $0 PATH [--skip-notarize] [--dmg-output FILE]"
 shift
 skip_notarize="${ABACUS_SKIP_NOTARIZE:-}"
+dmg_output=
 while [ $# -gt 0 ]; do
   case "$1" in
     --skip-notarize) skip_notarize=1; shift ;;
+    --dmg-output) dmg_output="${2:?missing DMG output path}"; shift 2 ;;
     *) die "unknown argument $1" ;;
   esac
 done
@@ -87,16 +90,49 @@ else
   files=("$stage")
 fi
 
-for f in "${files[@]}"; do
-  echo "signing ${f#"$stage"/}"
-  deep=(); [ "$kind" != app ] || deep=(--deep)
-  codesign --force ${deep[@]+"${deep[@]}"} --options runtime --timestamp --sign "$identity" ${kc[@]+"${kc[@]}"} "$f"
+sign_code() {
+  local f="$1" info
+  shift
+  echo "signing $(basename "$f")"
+  codesign --force "$@" --timestamp --sign "$identity" ${kc[@]+"${kc[@]}"} "$f"
   codesign --verify --strict --verbose=2 "$f"
   info="$(codesign -dvv "$f" 2>&1)"
-  grep -q 'flags=.*runtime' <<<"$info" || die "${f#"$stage"/}: hardened runtime flag missing"
-  grep -q '^Authority=Developer ID Application' <<<"$info" || die "${f#"$stage"/}: not signed by a Developer ID Application certificate"
-  grep -q '^Timestamp=' <<<"$info" || die "${f#"$stage"/}: no secure timestamp"
-done
+  grep -q '^Authority=Developer ID Application' <<<"$info" || die "not signed by a Developer ID Application certificate"
+  grep -q '^Timestamp=' <<<"$info" || die "no secure timestamp"
+  if [[ "$f" != *.dmg ]]; then
+    grep -q 'flags=.*runtime' <<<"$info" || die "hardened runtime flag missing"
+  fi
+}
+
+if [ -n "$dmg_output" ]; then
+  [ "$kind" = app ] || die "--dmg-output needs an .app"
+  [[ "$dmg_output" == *.dmg && ! -e "$dmg_output" ]] || die "--dmg-output must name a new .dmg"
+  [ "${#notary[@]}" -gt 0 ] || die "--dmg-output requires notarization"
+  helper="$stage/Contents/Helpers/abacus"
+  [ -x "$helper" ] || die "missing embedded Abacus helper"
+  sign_code "$helper" --options runtime
+  sign_code "$stage" --options runtime
+  codesign --verify --deep --strict "$stage"
+
+  image_stage="$(mktemp -d "${TMPDIR:-/tmp}/abacus-dmg-stage.XXXXXX")"
+  trap 'rm -rf "$image_stage"' EXIT
+  ditto "$stage" "$image_stage/Abacus.app"
+  ln -s /Applications "$image_stage/Applications"
+  hdiutil create -quiet -volname Abacus -srcfolder "$image_stage" -format UDZO "$dmg_output"
+  bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$stage/Contents/Info.plist")"
+  sign_code "$dmg_output" --identifier "$bundle_id.dmg"
+  stage="$dmg_output"
+  kind=dmg
+  files=("$stage")
+else
+  for f in "${files[@]}"; do
+    case "$kind" in
+      app) sign_code "$f" --deep --options runtime ;;
+      dmg) sign_code "$f" ;;
+      *) sign_code "$f" --options runtime ;;
+    esac
+  done
+fi
 
 case "$kind" in
   dmg) spctl_args=(-a -t open --context context:primary-signature -vv) ;;
@@ -111,7 +147,7 @@ if [ ${#notary[@]} -eq 0 ]; then
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/abacus-notarize.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" ${image_stage:+"$image_stage"}' EXIT
 # A .dmg or .pkg is submitted as is; everything else is zipped (a bare file is zipped too).
 if [ "$kind" = dmg ] || [ "$kind" = pkg ]; then
   zip="$stage"

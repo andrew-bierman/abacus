@@ -31,6 +31,9 @@ inputs:
   key-p8-base64:
     description: App Store Connect API key (.p8), base64 encoded.
     required: false
+  app-dmg-output:
+    description: Build and notarize this disk image from the single Abacus .app in paths.
+    required: false
   skip-notarize:
     description: Set to "true" to sign only (the result is rejected by Gatekeeper until notarized).
     required: false
@@ -100,6 +103,7 @@ runs:
         APPLE_APP_PASSWORD: ${{ inputs.apple-password }}
         APPLE_TEAM_ID: ${{ inputs.apple-id != '' && inputs.team-id || '' }}
         SKIP: ${{ inputs.skip-notarize }}
+        DMG_OUTPUT: ${{ inputs.app-dmg-output }}
       run: |
         umask 077
         for v in "$APPLE_APP_PASSWORD" "$P8"; do [ -z "$v" ] || echo "::add-mask::$v"; done
@@ -109,6 +113,12 @@ runs:
         fi
         # Key mode wins when both groups are set (the script's order: profile, API key, Apple ID).
         flags=(); [ "$SKIP" != true ] || flags=(--skip-notarize)
+        if [ -n "$DMG_OUTPUT" ]; then
+          [[ "$SKIP" != true && "$PATHS" == *.app && "$PATHS" != *$'\n'* ]] || {
+            echo "::error::app-dmg-output requires exactly one .app and notarization"; exit 1;
+          }
+          flags+=(--dmg-output "$DMG_OUTPUT")
+        fi
         while IFS= read -r p; do
           [ -z "$p" ] || "$GITHUB_ACTION_PATH/../../../scripts/sign-macos.sh" "$p" ${flags[@]+"${flags[@]}"}
         done <<<"$PATHS"

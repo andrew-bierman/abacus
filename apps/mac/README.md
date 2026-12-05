@@ -67,6 +67,29 @@ The app finds abacus at `Contents/Helpers/abacus` inside the bundle, or at the p
 searches `PATH`, and a wrong configured path is an error, not a fallback. The tracker folder (Settings) becomes
 `ABACUS_BD_DIR` for the child; no global config is written.
 
+## Release candidate
+
+From the repository root, build and verify a candidate on the Mac architecture it will run on. Use Go,
+Node and the Board CLI's pinned Bun version as for the CLI release build.
+
+```sh
+ABACUS_PUBLIC_DOWNLOADS=1 scripts/with-isolated-env.sh \
+  apps/mac/scripts/package-native.sh 1.2.3 /path/to/scratch-output
+apps/mac/scripts/verify-native.sh /path/to/scratch-output/Abacus.app 1.2.3
+```
+
+The app includes the versioned engine and all five pinned tools. The verifier uses an empty HOME and
+checks the architectures, app and engine versions, demo status and built-in tool health.
+
+The **Native Mac candidate** workflow builds separately on Apple silicon and Intel. Its optional
+signing run uses the existing release credentials. It signs the helper and app before creating the
+disk image, then signs, notarizes and staples the image. It verifies the exact image and its
+quarantined app copy before printing the image checksum. The workflow has no publishing step.
+
+Before distributing, open a quarantined copy from the verified disk image on a clean Mac and check
+the actual window and first-launch experience. Sparkle updates are a separate release gate and need
+an appcast and EdDSA signing configuration.
+
 ## How the engine is reached
 
 - `AdaptiveBackend` shakes hands once: `initialize` carries the engine's whole `contract` (the `version --json`
@@ -183,7 +206,7 @@ and fail when a serve result type has no recorded exchange. A golden with no mod
   messages) are not in the catalog yet. Only English exists.
 - The countdown uses this Mac's clock against the engine's `expires_at`; a badly skewed clock would show a wrong
   countdown (the engine stays the authority on `expired`).
-- Release packaging is unchanged: the `.app` is not in the release archives yet. Engine embedding is a copy step only: the helper is not signed or notarized, no Developer ID signing, no
-  hardened-runtime exercise with an extracted tool, no universal build, no updater, no sandbox decision.
+- The native app has no published release. The candidate workflow produces separate Apple silicon and
+  Intel builds. Signed disk image acceptance, clean-Mac launch, and updater verification are release gates.
 - No unread/attention badges beyond the mark count. Graph layout is core's layers, not an optimized drawing:
   edges may cross, and a very large whole graph is one big canvas.
