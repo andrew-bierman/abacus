@@ -84,7 +84,13 @@ checks the architectures, app and engine versions, demo status and built-in tool
 The **Native Mac candidate** workflow builds separately on Apple silicon and Intel. Its optional
 signing run uses the existing release credentials. It signs the helper and app before creating the
 disk image, then signs, notarizes and staples the image. It verifies the exact image and its
-quarantined app copy before printing the image checksum. The workflow has no publishing step.
+quarantined app copy before writing the image checksum.
+
+By default the workflow retains no downloads. With both `sign` and `retain` enabled, each successful
+architecture job retains its verified DMG and matching `.sha256` receipt for three days. Signed-in
+GitHub users with read access to this public repository can download them from the run’s **Artifacts**
+section. After extracting an artifact, run `shasum -a 256 -c ./*.sha256` in the
+extracted directory. The workflow creates no Git tag or GitHub Release.
 
 Before distributing, open a quarantined copy from the verified disk image on a clean Mac and check
 the actual window and first-launch experience. Sparkle updates are a separate release gate and need

@@ -11,6 +11,10 @@ on:
         description: Sign, notarize and verify the candidate using existing release signing
         default: false
         type: boolean
+      retain:
+        description: Make verified signed DMGs downloadable as public-repository Actions artifacts for 3 days
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -33,6 +37,11 @@ jobs:
       VERSION: ${{ inputs.version }}
       ARCHIVE_ARCH: ${{ matrix.arch }}
     steps:
+      - name: Require signing for downloadable artifacts
+        if: inputs.retain && !inputs.sign
+        run: |
+          echo "::error::Artifact retention requires sign=true"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -76,4 +85,16 @@ jobs:
         if: inputs.sign
         run: |
           apps/mac/scripts/verify-native.sh "$ABACUS_DMG" "$VERSION"
-          shasum -a 256 "$ABACUS_DMG" | awk '{print $1}'
+          (cd "$(dirname "$ABACUS_DMG")" && shasum -a 256 "$(basename "$ABACUS_DMG")") > "$ABACUS_DMG.sha256"
+          cat "$ABACUS_DMG.sha256"
+      - name: Retain the verified disk image and checksum
+        if: inputs.sign && inputs.retain
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Abacus-${{ env.VERSION }}-${{ matrix.arch }}-candidate-${{ github.run_attempt }}
+          path: |
+            ${{ env.ABACUS_DMG }}
+            ${{ env.ABACUS_DMG }}.sha256
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
