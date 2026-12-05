@@ -122,12 +122,18 @@ if [ -n "$dmg_output" ]; then
   bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$stage/Contents/Info.plist")" \
     || die "could not read the app bundle identifier"
 
+  # Size from logical bytes so compressed input still fits after it is copied into the image.
+  payload_kib="$(du -Aks "$image_stage/payload" | cut -f1)"
+  [[ "$payload_kib" =~ ^[1-9][0-9]*$ ]] || die "could not measure the disk image payload"
+  image_kib=$((payload_kib + payload_kib / 4 + 65536))
+  echo "disk image capacity: ${image_kib} KiB for ${payload_kib} KiB of payload"
+
   # Disk arbitration and filesystem scanners can briefly hold the staging volume.
   # Retry only that transient condition, before signing or submitting anything.
   for attempt in 1 2 3; do
     echo "creating disk image (attempt $attempt)"
     if hdiutil create -volname Abacus -srcfolder "$image_stage/payload" -format UDZO \
-      -ov "$image_stage/Abacus.dmg" >"$image_stage/hdiutil.log" 2>&1; then
+      -size "${image_kib}k" -ov "$image_stage/Abacus.dmg" >"$image_stage/hdiutil.log" 2>&1; then
       break
     fi
     cat "$image_stage/hdiutil.log" >&2
