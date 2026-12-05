@@ -4,7 +4,7 @@ import Testing
 
 /// Optional: runs a real abacus binary (a development build is fine) in an isolated HOME with a scrubbed
 /// environment and decodes its read-only output. Set ABACUS_SMOKE_BIN to enable. Touches no tracker,
-/// hub or board: `version` and `config show` only read.
+/// hub or board: the missing task check uses the demo fixtures.
 @Suite struct SmokeTests {
     static let bin = ProcessInfo.processInfo.environment["ABACUS_SMOKE_BIN"]
 
@@ -20,7 +20,8 @@ import Testing
         let r = try await runner.run(.init(arguments: ["config", "show", "--json"], deadline: 20))
         let cfg = try Contract.decoder.decode(ConfigShow.self, from: r.stdout)
         #expect(cfg.path.hasPrefix(home.path))
-        // a write that cannot be planned comes back as a mapped error, not a crash
-        await #expect(throws: AbacusError.self) { try await client.plan(.close(id: "nope-1", reason: nil)) }
+        // A missing demo task takes the same error path with either an embedded or a development engine.
+        let demo = AbacusClient(runner: runner, settings: .init(demo: true))
+        await #expect(throws: AbacusError.self) { try await demo.taskDetail(id: "nope-1") }
     }
 }

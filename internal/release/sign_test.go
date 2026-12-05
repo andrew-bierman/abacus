@@ -38,10 +38,11 @@ func newSignRig(t *testing.T, files map[string]string) *signRig {
 		"file": `if grep -q MACHO "${@: -1}"; then echo "Mach-O 64-bit executable arm64"; else echo "ASCII text"; fi`,
 		"codesign": `echo "codesign $*" >>"$FAKE_LOG"
 case "$*" in *-dvv*) printf 'CodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Developer ID Application: Test (TEAM)\nTimestamp=now\n' >&2 ;; esac`,
-		"spctl":  `echo "spctl $*" >>"$FAKE_LOG"; if [ -n "$FAKE_SPCTL_NOTAPP" ]; then echo "${@: -1}: rejected (the code is valid but does not seem to be an app)"; echo "origin=Developer ID Application: Test (TEAM)"; exit 3; fi; if [ -n "$FAKE_SPCTL_REJECT" ]; then echo "$2: rejected"; exit 3; fi; echo "${@: -1}: accepted"`,
-		"xcrun":  `echo "xcrun $*" >>"$FAKE_LOG"; echo '{}'`,
-		"ditto":  `echo "ditto $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
-		"plutil": `case "$2" in status) echo "${FAKE_STATUS:-Accepted}" ;; id) echo sub-1 ;; esac`,
+		"spctl":   `echo "spctl $*" >>"$FAKE_LOG"; if [ -n "$FAKE_SPCTL_NOTAPP" ]; then echo "${@: -1}: rejected (the code is valid but does not seem to be an app)"; echo "origin=Developer ID Application: Test (TEAM)"; exit 3; fi; if [ -n "$FAKE_SPCTL_REJECT" ]; then echo "$2: rejected"; exit 3; fi; echo "${@: -1}: accepted"`,
+		"xcrun":   `echo "xcrun $*" >>"$FAKE_LOG"; echo '{}'`,
+		"ditto":   `echo "ditto $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
+		"hdiutil": `echo "hdiutil $*" >>"$FAKE_LOG"; : >"${@: -1}"`,
+		"plutil":  `case "$2" in status) echo "${FAKE_STATUS:-Accepted}" ;; id) echo sub-1 ;; CFBundleIdentifier) echo local.abacus.mac ;; esac`,
 	}
 	for name, body := range fake {
 		must(t, os.WriteFile(filepath.Join(bin, name), []byte("#!/usr/bin/env bash\n"+body+"\n"), 0o755))
@@ -278,5 +279,38 @@ func TestSignMacosStaplesOnlyAppsPkgsAndDmgs(t *testing.T) {
 	_ = os.Remove(r.log)
 	if _, err := r.runPath(filepath.Join(root, "Demo.app"), appleIDEnv, "--skip-notarize"); err != nil || !strings.Contains(r.calls(), "codesign --force --deep --options runtime") {
 		t.Fatalf("app not deep-signed: %v\n%s", err, r.calls())
+	}
+}
+
+func TestSignNativeDiskImageSignsInsideOutAndNotarizesOnlyTheImage(t *testing.T) {
+	r := newSignRig(t, nil)
+	app := filepath.Join(r.stage, "Abacus.app")
+	helper := filepath.Join(app, "Contents", "Helpers", "abacus")
+	must(t, os.MkdirAll(filepath.Dir(helper), 0o755))
+	must(t, os.WriteFile(helper, []byte("MACHO"), 0o755))
+	dmg := filepath.Join(r.stage, "Abacus.dmg")
+
+	if out, err := r.runPath(app, []string{"CODESIGN_IDENTITY=ID"}, "--dmg-output", dmg); err == nil {
+		t.Fatalf("expected missing notarization credentials to fail: %s", out)
+	}
+	if calls := r.calls(); calls != "" {
+		t.Fatalf("signing began before credential validation: %s", calls)
+	}
+	out, err := r.runPath(app, []string{"CODESIGN_IDENTITY=ID", "NOTARY_KEYCHAIN_PROFILE=test"}, "--dmg-output", dmg)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	calls := r.calls()
+	helperSign := strings.Index(calls, "codesign --force --options runtime --timestamp --sign ID "+helper+"\n")
+	appSign := strings.Index(calls, "codesign --force --options runtime --timestamp --sign ID "+app+"\n")
+	imageBuild := strings.Index(calls, "hdiutil create ")
+	imageSign := strings.Index(calls, "codesign --force --identifier local.abacus.mac.dmg --timestamp --sign ID "+dmg+"\n")
+	submit := strings.Index(calls, "xcrun notarytool submit "+dmg+" ")
+	staple := strings.Index(calls, "xcrun stapler staple "+dmg)
+	if !(helperSign >= 0 && helperSign < appSign && appSign < imageBuild && imageBuild < imageSign && imageSign < submit && submit < staple) {
+		t.Fatalf("expected helper, app, image and outer notarization in order:\n%s", calls)
+	}
+	if strings.Count(calls, "notarytool submit") != 1 || !strings.Contains(calls, "xcrun stapler validate "+dmg) {
+		t.Fatalf("expected exactly one submission and a validated staple:\n%s", calls)
 	}
 }

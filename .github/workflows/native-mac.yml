@@ -1,0 +1,79 @@
+name: Native Mac candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Native app version (major.minor.patch)
+        required: true
+        type: string
+      sign:
+        description: Sign, notarize and verify the candidate using existing release signing
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    # Only reviewed default-branch code can reach release signing.
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+      ARCHIVE_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Read pinned Bun version
+        id: bun
+        run: echo "version=$(jq -er '.tools[] | select(.name == "board") | .bun_version' bundled-tools.json)" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ steps.bun.outputs.version }}
+      - name: Build and check the native candidate
+        env:
+          ABACUS_PUBLIC_DOWNLOADS: '1'
+          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+        run: |
+          xcodebuild -version
+          case "$ARCHIVE_ARCH:$(uname -m)" in arm64:arm64|amd64:x86_64) ;; *) exit 1 ;; esac
+          scripts/with-isolated-env.sh apps/mac/scripts/package-native.sh "$VERSION" "$RUNNER_TEMP/native"
+          apps/mac/scripts/verify-native.sh "$RUNNER_TEMP/native/Abacus.app" "$VERSION"
+          echo "ABACUS_DMG=$RUNNER_TEMP/native/Abacus-$VERSION-$ARCHIVE_ARCH.dmg" >> "$GITHUB_ENV"
+      - name: Sign and notarize the disk image
+        if: inputs.sign
+        uses: ./.github/actions/sign-and-notarize
+        with:
+          paths: ${{ runner.temp }}/native/Abacus.app
+          app-dmg-output: ${{ env.ABACUS_DMG }}
+          cert-p12-base64: ${{ secrets.MACOS_CERT_P12_BASE64 || secrets.DEVELOPER_ID_P12_BASE64 }}
+          cert-password: ${{ secrets.MACOS_CERT_PASSWORD || secrets.DEVELOPER_ID_P12_PASSWORD }}
+          key-id: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          issuer: ${{ secrets.MACOS_NOTARY_ISSUER }}
+          key-p8-base64: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+          apple-id: ${{ secrets.MACOS_NOTARY_APPLE_ID || secrets.APPLE_NOTARY_APPLE_ID }}
+          apple-password: ${{ secrets.MACOS_NOTARY_PASSWORD || secrets.APPLE_NOTARY_PASSWORD }}
+          team-id: ${{ secrets.APPLE_TEAM_ID || '666HGMV2LU' }}
+      - name: Verify the exact notarized disk image
+        if: inputs.sign
+        run: |
+          apps/mac/scripts/verify-native.sh "$ABACUS_DMG" "$VERSION"
+          shasum -a 256 "$ABACUS_DMG" | awk '{print $1}'

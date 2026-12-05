@@ -26,6 +26,12 @@ struct LiveTrackerTests {
         let locator = BinaryLocator(configuredPath: engine, bundleURL: nil)
         let setup = ServeBackend(ServeClient { ProcessTransport(.init(locator: locator, baseEnvironment: environment)) })
         do {
+            // A full release engine prepares all its built-in tools on first launch.
+            let offered = await eventually(30) {
+                let steps = try? await setup.setupState().steps
+                return steps?.contains { $0.step == "workspace" && $0.state == "needed" } == true
+            }
+            try #require(offered, "The isolated engine did not offer workspace setup")
             let plan = try await setup.plan(.setup(step: "workspace"))
             try #require(!plan.demo)
             let outcome = await setup.apply(plan)
