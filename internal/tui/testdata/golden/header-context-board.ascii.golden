@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │   ac-09 ├── queue attention digest                  ○  P2 ⊘1   feat  12d -   │
 │   ↕ +8 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
@@ -98,7 +98,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │   ac-09 ├── queue attention digest          ○  P2 ⊘1   feat  12d -   │ │ labels  core, leases                        │
 │   ↕ +8 more                                                          │ │   ↕ +31 more                                │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort · enter details · T tree/flat …
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                        │ │                                             │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │   ↕ +14 more                                │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort · enter details · T tree/flat …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -162,7 +162,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │ │   renew --lease dm-zoj --now        │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred            │ │   ↕ +14 more                        │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort …
 === 140x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                fleet · 14 tasks · 3 ready · board https://board.example/api  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -195,4 +195,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                fleet · 14 tasks
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                    │ │ Uses renew with the --now flag.                     │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                    │ │   ↕ +11 more                                        │
 ╰──────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat · +/- all …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort · enter details · T tree/flat · +/- all …

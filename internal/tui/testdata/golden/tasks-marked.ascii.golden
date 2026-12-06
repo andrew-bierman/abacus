@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │ ▸ ac-16 └── stale lease warning                     ○  P2 ⊘1   task  5d  -   │
 │   ↕ +8 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
@@ -98,7 +98,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │ ▸ ac-16 └── stale lease warning             ○  P2 ⊘1   task  5d  -   │ │ created 5d ago · updated 1d ago             │
 │   ↕ +8 more                                                          │ │   ↕ +10 more                                │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort · enter details · T tree/flat …
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                        │ │                                             │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view · enter details · T tree/flat …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort · enter details · T tree/flat …
 === 60x24 ===
  Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
@@ -187,4 +187,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │ │                                     │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred            │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · s/S sort · v view …
+? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort …
