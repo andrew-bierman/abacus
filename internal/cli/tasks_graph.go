@@ -91,7 +91,7 @@ func renderTaskGraph(w io.Writer, g core.GraphView) {
 		if n.Bottleneck {
 			f += " [bottleneck]"
 		}
-		return fmt.Sprintf("%-12s %-11s %s%s", n.ID, n.Status, n.Title, f)
+		return fmt.Sprintf("%-12s %-11s %s%s", n.ID, statusWord(n.Status), n.Title, f)
 	}
 	if g.Mode == core.GraphWhole {
 		fmt.Fprintf(w, "Dependency graph  %d linked, %d without links, %d groups\n", g.Total-g.Isolated, g.Isolated, g.Components)

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -30,6 +31,9 @@ func (d Deps) getenv(k string) string {
 
 // bind registers the flags a command takes from this group: --demo when the command reads data, and --tracker
 // when it reads a tracker. A command that takes neither (version) keeps them out of its flag set.
+// statusWord is a task status as words in text output ("in progress"); JSON keeps the id.
+func statusWord(s string) string { return strings.ReplaceAll(s, "_", " ") }
+
 func (o *Options) bind(fs *flag.FlagSet, tracker, demo bool) {
 	if demo {
 		fs.BoolVar(&o.Demo, "demo", false, "use invented fixture data: nothing is contacted and nothing can be changed except as a --dry-run plan (also ABACUS_DEMO=1)")

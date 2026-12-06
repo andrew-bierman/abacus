@@ -72,7 +72,7 @@ func renderTasks(w io.Writer, r core.TasksReport) {
 		fmt.Fprintln(w, "  recent changes")
 	}
 	for _, t := range r.Recent {
-		fmt.Fprintf(w, "    %-10s %-11s P%d  %s\n", t.ID, t.Status, t.Priority, t.Title)
+		fmt.Fprintf(w, "    %-10s %-11s P%d  %s\n", t.ID, statusWord(t.Status), t.Priority, t.Title)
 	}
 	renderInsights(w, r.Insights)
 }

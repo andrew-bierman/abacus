@@ -115,10 +115,13 @@ func TestDomainCommandsShowNotConnectedWithHowToConnect(t *testing.T) {
 
 func TestTasksReadShowsCountsAndRecent(t *testing.T) {
 	_, out, _, _ := runIn(t, "", []core.Module{newTaskMod()}, "tasks")
-	for _, want := range []string{"Tasks", "connected", "2 tasks", "t-2", "newer", "in_progress"} {
+	for _, want := range []string{"Tasks", "connected", "2 tasks", "t-2", "newer", "in progress"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "in_progress") { // text says "in progress"; only JSON keeps the id
+		t.Errorf("raw status id in text output:\n%s", out)
 	}
 }
 
