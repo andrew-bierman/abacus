@@ -298,17 +298,20 @@ func (v monitorView) header(w int) []string {
 }
 
 func (v monitorView) footer(w int) string {
-	th := v.th
-	hint := func(b key.Binding) string { return th.Key(b.Help().Key) + " " + th.Text(KindMuted, b.Help().Desc) }
-	parts := []string{hint(keyMonUp), hint(keyReload), hint(keyMonTheme) + th.Text(KindMuted, " ("+v.theme+")"), hint(keyMonQuit)}
+	theme := keyMonTheme
+	theme.SetHelp("t", "theme ("+v.theme+")")
+	out := shortHelp(newHelp(v.th), []key.Binding{keyMonUp, keyReload, theme, keyMonQuit}, w)
 	if !v.readAt.IsZero() {
 		age := max(0, v.now.Sub(v.readAt))
-		parts = append(parts, th.Text(KindMuted, "read "+shortDuration(age)+" ago"))
+		read := "read " + shortDuration(age) + " ago"
 		if age < time.Minute {
-			parts[len(parts)-1] = th.Text(KindMuted, fmt.Sprintf("read %ds ago", int(age.Seconds())))
+			read = fmt.Sprintf("read %ds ago", int(age.Seconds()))
+		}
+		if tail := v.th.GS(" · ") + read; lipgloss.Width(out)+lipgloss.Width(tail) <= w {
+			out += v.th.Text(KindMuted, tail)
 		}
 	}
-	return v.th.Trunc(strings.Join(parts, "  "), w)
+	return v.th.Trunc(out, w)
 }
 
 // main is the body under the header: the host strip, the rate limits, then the agent table with the

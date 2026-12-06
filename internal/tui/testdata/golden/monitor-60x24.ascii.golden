@@ -21,4 +21,4 @@ abacus monitor  6 agents: 1 running, 1 waiting, 1 idle (liv…
 │ seen     4s ago                                          │
 │ changes  2 added  5 modified                             │
 ╰──────────────────────────────────────────────────────────╯
-j/k move  r refresh  t theme (mono)  q quit  read 0s ago
+j/k move · r refresh · t theme (mono) · q quit · read 0s ago

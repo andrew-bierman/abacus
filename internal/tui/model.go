@@ -138,10 +138,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		cfg.recents = core.DefaultRecentTrackers()
 	}
 	m := &Model{th: cfg.th, searchHist: cfg.history}
-	m.help = help.New()
-	m.help.Styles = m.th.HelpStyles()
-	m.help.ShortSeparator = m.th.GS(" · ")
-	m.help.Ellipsis = m.th.G1("…")
+	m.help = newHelp(m.th)
 	prov := core.ResolveProviders(entries)
 	if prov.BoardWriter != nil {
 		m.boardTarget = prov.BoardWriter.Target()
@@ -849,6 +846,15 @@ func configPath() string {
 // nothing to open, and the real tool on PATH is never probed or run.
 func demoFullView(string) tea.Cmd {
 	return func() tea.Msg { return fullViewDoneMsg{err: errors.New("demo data: there is no tracker to open")} }
+}
+
+// newHelp is the footer renderer shared by the cockpit and the monitor.
+func newHelp(th Theme) help.Model {
+	h := help.New()
+	h.Styles = th.HelpStyles()
+	h.ShortSeparator = th.GS(" · ")
+	h.Ellipsis = th.G1("…")
+	return h
 }
 
 // shortHelp renders the footer hints within w cells: whole hints only, then " …" when some were
