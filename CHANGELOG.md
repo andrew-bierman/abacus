@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-06
+
 ### Added
 
 - `abacus update` installs the latest release (or `--version vX.Y.Z`) over the running binary: it checks the archive's sha256 against the release's `SHA256SUMS` and replaces the file atomically, so a failed download leaves the old one working. `--check` only reports whether a newer release exists. It runs only when you type it, refuses a Homebrew-managed copy (run `brew upgrade abacus`) and a directory it cannot write to. It does not verify build attestations yet.
