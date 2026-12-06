@@ -216,3 +216,13 @@ moving tag is a supply-chain hole. Keep the secrets in a protected environment w
 the signing job to tags or `main`. Pull requests from forks get no secrets by design, so the signing step fails
 there (or the repo's unsigned fallback runs); never use `pull_request_target` to work around that. The script and
 action never print a secret value; the keychain password and credentials are masked and removed at the end of the job.
+
+## Agent & Planning Workflow Learnings
+
+When planning, queueing, or landing changes in automated or multi-agent workflows on this repository:
+
+1. **Verify `origin/main` before authoring or branching.** Run `git fetch origin main` and compare against local `main` before writing roadmaps, plans, or creating branches so work is never based on a stale local ref.
+2. **Use clean worktrees and explicit staging.** Branch from `origin/main` into a dedicated worktree (for example under `~/.cache/abacus-worktrees/`) and stage only intended files (`git add <path>`). Never run `git add -A` in a rig checkout that may contain untracked workflow artifacts or local state.
+3. **Require all four shipping gates on `gasgrid-auto` beads.** Every queued implementation bead must pass: (a) isolated repo checks, (b) commit, push, and PR creation, (c) CI green and PR merge, and (d) temporary worktree cleanup.
+4. **Check open beads before filing new work.** Inspect existing open beads (such as `aba-nxm`) before creating new issues so in-flight or queued work is referenced rather than duplicated or disturbed.
+5. **Isolate test environments off `/tmp`.** Run `gofmt -l .`, `go vet ./...`, `shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh`, `go test ./...`, and `scripts/check-embedtools.sh` with `HOME`, `XDG_*`, and `TMPDIR` rooted under `~/.cache/abacus-tests` rather than `/tmp`.
