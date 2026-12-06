@@ -87,7 +87,7 @@ diagnostics:
 
 flags: --json on every command that reads or reports; writes also take --yes and --dry-run
        --demo (invented data; also ABACUS_DEMO=1) on every command that reads data (not version); --tracker DIR on tasks, search, status and doctor
-exit codes: 0 ok, 1 something failed or is not ready, 2 usage error
+exit codes: 0 ok (also no arguments, which print this), 1 something failed or is not ready, 2 usage error
 `, brand.Name)
 }
 
@@ -127,9 +127,9 @@ func Run(args []string, d Deps) int {
 }
 
 func run(args []string, d Deps) int {
-	if len(args) == 0 {
-		usage(d)
-		return core.ExitUsage
+	if len(args) == 0 { // asking what there is to run is not a mistake: usage on stdout, exit 0
+		fprintUsage(d.Out)
+		return core.ExitOK
 	}
 	if wantsHelp(args) {
 		if code, ok := runHelp(args, d); ok {
