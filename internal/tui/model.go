@@ -627,7 +627,13 @@ func (m *Model) ShortHelp() []key.Binding {
 		return m.sectionBindings()
 	}
 	if sec := m.active(); sec.Capturing() {
-		return append(append([]key.Binding(nil), sec.Bindings()...), keyQuitTyping)
+		own := sec.Bindings()
+		all := append(append([]key.Binding(nil), own...), keyQuitTyping)
+		// When the footer would cut, quit ranks above the second and later own keys.
+		if len(own) > 1 && lipgloss.Width(shortHelp(m.help, all, 1<<20)) > m.width() {
+			return append([]key.Binding{own[0], keyQuitTyping}, own[1:]...)
+		}
+		return all
 	}
 	return append(append([]key.Binding{keyHelp, keyQuit, keyNext, keyPrompt}, m.sectionBindings()...), m.describeKeys()...)
 }
