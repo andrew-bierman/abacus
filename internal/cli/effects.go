@@ -75,6 +75,8 @@ var effects = func() map[string]effectRule {
 		m[c] = effectRule{reads, nil}
 	}
 	m["schema"] = effectRule{changes, anyFlag("out")} // `schema --out DIR` writes files
+	// update replaces the binary and has no demo plan; --check only reads
+	m["update"] = effectRule{changes, func(a []string) bool { return !hasFlag(a, "check") }}
 	m["setup"] = effectRule{planned, anyFlag("yes", "repair")}
 	for _, v := range []string{"list", "show", "board", "graph", "history"} {
 		m["tasks "+v] = effectRule{reads, nil}
