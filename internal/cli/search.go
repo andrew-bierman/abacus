@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -49,7 +48,7 @@ func runSearch(rest []string, d Deps) int {
 			break
 		}
 	}
-	fs := flag.NewFlagSet("search", flag.ContinueOnError)
+	fs := newFlagSet("search")
 	fs.SetOutput(d.Err)
 	var o Options
 	var asJSON bool

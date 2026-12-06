@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -18,7 +17,7 @@ func runTaskGraph(rest []string, d Deps) int {
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		id, rest = rest[0], rest[1:]
 	}
-	fs := flag.NewFlagSet("tasks graph", flag.ContinueOnError)
+	fs := newFlagSet("tasks graph")
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)

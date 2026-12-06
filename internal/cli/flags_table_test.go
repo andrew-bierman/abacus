@@ -57,9 +57,9 @@ func runFlagRow(t *testing.T, r flagRow, args []string) (code int, out, errOut s
 	return code, o.String(), e.String(), built
 }
 
-// helpListsFlag reports whether a command's flag help has a line for -name.
+// helpListsFlag reports whether a command's flag help has a line for --name.
 func helpListsFlag(help, name string) bool {
-	return regexp.MustCompile(`(?m)^  -` + regexp.QuoteMeta(name) + `\b`).MatchString(help)
+	return regexp.MustCompile(`(?m)^  --` + regexp.QuoteMeta(name) + `\b`).MatchString(help)
 }
 
 func TestPerCommandFlagTable(t *testing.T) {
@@ -92,9 +92,9 @@ func TestPerCommandFlagTable(t *testing.T) {
 		{name: "status bogus", args: []string{"status", "--bogus"}, wantExit: 2, wantStderr: notDefined + "bogus", flag: "bogus"},
 
 		// tui: --demo, --tab and --lambe-config are kept; --tracker is not in its flag set (rejected today).
-		// --json is accepted and ignored by tui (recorded as an oddity in the PR, not changed here).
+		// tui has no JSON form: --json is rejected and its help does not list it.
 		{name: "tui --demo", args: []string{"tui", "--demo"}, wantExit: 0, wantBuild: true, wantDemo: true, flag: "demo", wantHelp: true},
-		{name: "tui --json", args: []string{"tui", "--json"}, wantExit: 0, wantBuild: true, flag: "json", wantHelp: true},
+		{name: "tui --json", args: []string{"tui", "--json"}, wantExit: 2, wantStderr: notDefined + "json", flag: "json"},
 		{name: "tui --lambe-config", args: []string{"tui", "--lambe-config", "x"}, wantExit: 0, wantBuild: true, flag: "lambe-config", wantHelp: true},
 		{name: "tui --tracker", args: []string{"tui", "--tracker", tracker}, wantExit: 2, wantStderr: notDefined + "tracker", flag: "tracker"},
 		{name: "tui --tab", args: []string{"tui", "--tab", "board"}, wantExit: 0, wantBuild: true, flag: "tab", wantHelp: true},
@@ -124,7 +124,7 @@ func TestPerCommandFlagTable(t *testing.T) {
 				t.Errorf("%s --help wrote to stderr: %q", r.args[0], helpErr)
 			}
 			if got := helpListsFlag(help, r.flag); got != r.wantHelp {
-				t.Errorf("%s --help lists -%s = %v, want %v:\n%s", r.args[0], r.flag, got, r.wantHelp, help)
+				t.Errorf("%s --help lists --%s = %v, want %v:\n%s", r.args[0], r.flag, got, r.wantHelp, help)
 			}
 		})
 	}
@@ -143,9 +143,9 @@ func TestHelpListsExactlyTheAcceptedFlags(t *testing.T) {
 		"version": {"json"},
 		"doctor":  {"demo", "json", "lambe-config", "tracker"},
 		"status":  {"demo", "json", "lambe-config", "tracker"},
-		"tui":     {"demo", "json", "lambe-config", "tab"},
+		"tui":     {"demo", "lambe-config", "tab"},
 	}
-	flagName := regexp.MustCompile(`(?m)^  -([a-z-]+)`)
+	flagName := regexp.MustCompile(`(?m)^  --([a-z-]+)`)
 	for cmd, flags := range want {
 		_, help, _ := run(t, nil, cmd, "--help")
 		var got []string

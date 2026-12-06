@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"strconv"
 	"strings"
@@ -21,7 +20,7 @@ var bulkOps = map[string]core.TaskOp{
 // every task with its exact command, one confirm covers the batch, and each task is read again and
 // guarded right before its own write, so a task that changed is skipped and reported, never written.
 func runTaskBulk(rest []string, d Deps) int {
-	fs := flag.NewFlagSet("tasks bulk", flag.ContinueOnError)
+	fs := newFlagSet("tasks bulk")
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)

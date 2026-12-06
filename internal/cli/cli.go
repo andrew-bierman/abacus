@@ -5,7 +5,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -192,10 +191,13 @@ func dispatch(args []string, d Deps) int {
 		fmt.Fprintln(d.Err, "version: --demo does not apply: version reports this build")
 		return core.ExitUsage
 	}
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs := newFlagSet(cmd)
 	fs.SetOutput(d.Err)
 	o := Options{noEnvDemo: cmd == "version"}
-	asJSON := jsonBool(d, fs, "print JSON")
+	asJSON := new(bool)
+	if cmd != "tui" { // the TUI has no JSON form
+		jsonVar(d, fs, asJSON, "print JSON")
+	}
 	// Each command takes only the flags usageText and its help name: version takes none of --demo, --tracker
 	// or --lambe-config; tui takes no --tracker.
 	if cmd != "version" {

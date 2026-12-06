@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"strings"
 	"time"
@@ -20,7 +19,7 @@ func configStore(d Deps) (core.ConfigStore, error) {
 // runConfig is `abacus config show|get KEY|set KEY VALUE|path`: the user's own settings file,
 // edited by an explicit command.
 func runConfig(rest []string, d Deps) int {
-	fs := flag.NewFlagSet("config", flag.ContinueOnError)
+	fs := newFlagSet("config")
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON (show)")
 	var o Options

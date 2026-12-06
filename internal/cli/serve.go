@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -19,7 +18,7 @@ const serveUsage = "usage: abacus serve --stdio [--demo] [--tracker DIR] [--all]
 // runServe is `abacus serve --stdio`. The engine is the serve package's; this is only the process edge:
 // refuse a terminal or a file on stdin, scrub the environment, ignore SIGPIPE, end on a signal.
 func runServe(rest []string, d Deps) int {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs := newFlagSet("serve")
 	fs.SetOutput(d.Err)
 	var o Options
 	stdio := fs.Bool("stdio", false, "serve one client over stdin and stdout (the only transport)")
