@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -48,7 +47,7 @@ var (
 // runUpdate replaces this binary with a release from GitHub after checking its sha256 against the release's
 // SHA256SUMS. It runs only when a person types it: nothing in abacus checks for updates on its own.
 func runUpdate(args []string, d Deps) int {
-	fs := flag.NewFlagSet("update", flag.ContinueOnError)
+	fs := newFlagSet("update")
 	fs.SetOutput(d.Err)
 	check := fs.Bool("check", false, "report whether a newer release exists; change nothing")
 	pin := fs.String("version", "", "install this release (vX.Y.Z) instead of the latest")
