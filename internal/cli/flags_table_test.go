@@ -162,7 +162,7 @@ func TestHelpListsExactlyTheAcceptedFlags(t *testing.T) {
 // Audit of the other top-level commands, as they stand. accepted is what each takes today; every other flag
 // in the probe set must be refused (exit 2) before the command runs. A command that takes no flags at all
 // (licenses, completion) refuses with its own usage error, which is also exit 2.
-// rex is not probed: `rex --demo` is refused by the demo gate (rex layout changes things), before any flag parse.
+// rex and update are not probed: `rex --demo` and `update --demo` are refused by the demo gate (they change things), before any flag parse.
 var otherCommands = map[string][]string{
 	"tasks":      {"demo", "json", "tracker", "lambe-config"}, // the summary; the verbs take their own flags
 	"leases":     {"demo", "json", "lambe-config"},

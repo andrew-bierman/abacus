@@ -51,6 +51,8 @@ type Deps struct {
 	Now func() time.Time
 	// Getenv reads ABACUS_DEMO; nil means os.Getenv.
 	Getenv func(string) string
+	// Update is where `abacus update` looks for releases; the zero value means GitHub.
+	Update UpdateSource
 
 	base      context.Context // set by Run: what every command's context derives from
 	interrupt context.CancelFunc
@@ -82,6 +84,7 @@ diagnostics:
   status      state summary across providers and fleet domains
   licenses    print the third-party notices and license texts carried in this file
   completion  print a shell completion script (bash, zsh or fish)
+  update      install the latest release over this binary, after checking its sha256; --check, --version vX.Y.Z
 
 flags: --json on every command that reads or reports; writes also take --yes and --dry-run
        --demo (invented data; also ABACUS_DEMO=1) on every command that reads data (not version); --tracker DIR on tasks, search, status and doctor
@@ -179,6 +182,8 @@ func dispatch(args []string, d Deps) int {
 		return runLicenses(rest, d)
 	case "completion":
 		return runCompletion(rest, d)
+	case "update":
+		return runUpdate(rest, d)
 	default:
 		return unknownCommand(d, cmd)
 	}

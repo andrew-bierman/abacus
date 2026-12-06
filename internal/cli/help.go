@@ -10,7 +10,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "monitor", "tui", "search", "rex", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "monitor", "tui", "search", "rex", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"list", "show", "board", "graph", "history", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
@@ -46,6 +46,7 @@ var subHelp = map[string]string{
 	"serve":          serveUsage,
 	"licenses":       "usage: abacus licenses\n\nPrints the third-party notices and license texts carried in this file.",
 	"completion":     "usage: abacus completion bash|zsh|fish\n\nPrints a shell completion script, for example: source <(abacus completion bash)",
+	"update":         "usage: abacus update [--check] [--version vX.Y.Z]\n\nDownloads the latest release (or the one named), checks its sha256 against the release's SHA256SUMS and replaces this binary. It runs only when you type it; abacus never checks for updates on its own.\n--check only reports whether a newer release exists. A copy installed by Homebrew is not changed: run `brew upgrade abacus`.",
 	"help":           "usage: abacus help [command]",
 }
 

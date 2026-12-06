@@ -36,7 +36,7 @@ The installer verifies the release checksum and puts `abacus` in `~/.local/bin`.
 abacus tui --demo
 ```
 
-The demo runs on sample data. Press **Tab** to explore, **?** for shortcuts, and **q** to quit. Run the installer again to update.
+The demo runs on sample data. Press **Tab** to explore, **?** for shortcuts, and **q** to quit. Update later with `abacus update`; it downloads the latest release, checks its sha256 and replaces the binary. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. It runs only when you type it. A copy installed by Homebrew is upgraded with `brew upgrade abacus` instead. Running the installer again also works.
 
 This install is for the terminal app. The planned [native GUI](docs/design/2026-11-24-plan-native-clients.md) will ship separately with its own Abacus helper bundled inside. No terminal install will be required for the GUI.
 
