@@ -2,7 +2,6 @@ package cli
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -26,7 +25,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 		}
 		id, rest = rest[0], rest[1:]
 	}
-	fs := flag.NewFlagSet("tasks "+verb, flag.ContinueOnError)
+	fs := newFlagSet("tasks " + verb)
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)
@@ -219,7 +218,7 @@ func renderTaskList(w io.Writer, r core.TaskListReport) {
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, t := range r.Rows {
-		fmt.Fprintf(tw, "%s\tP%d\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, t.Status, dash(t.Type), dash(t.Assignee), dash(t.Age), deps(t), t.Title)
+		fmt.Fprintf(tw, "%s\tP%d\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, statusWord(t.Status), dash(t.Type), dash(t.Assignee), dash(t.Age), deps(t), t.Title)
 	}
 	_ = tw.Flush()
 }
@@ -245,7 +244,7 @@ func renderTaskTree(w io.Writer, r core.TaskTreeReport) {
 		if t.Context {
 			title += "  (context)"
 		}
-		fmt.Fprintf(tw, "%s\tP%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, t.Status, dash(t.Type), dash(t.Assignee), deps(t.TaskRow), title)
+		fmt.Fprintf(tw, "%s\tP%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, statusWord(t.Status), dash(t.Type), dash(t.Assignee), deps(t.TaskRow), title)
 	}
 	_ = tw.Flush()
 	if r.Orphans > 0 {
@@ -283,7 +282,7 @@ func deps(t core.TaskRow) string {
 func renderTaskDetail(w io.Writer, d core.TaskDetailReport) {
 	r := d.Row
 	fmt.Fprintf(w, "%s  %s\n%s\n", r.ID, dash(r.Type), r.Title)
-	fmt.Fprintf(w, "  %s  P%d  assignee %s  age %s", r.Status, r.Priority, dash(r.Assignee), dash(r.Age))
+	fmt.Fprintf(w, "  %s  P%d  assignee %s  age %s", statusWord(r.Status), r.Priority, dash(r.Assignee), dash(r.Age))
 	if r.Ready {
 		fmt.Fprint(w, "  ready")
 	}
@@ -300,7 +299,7 @@ func renderTaskDetail(w io.Writer, d core.TaskDetailReport) {
 		}
 		fmt.Fprintf(w, "\n%s (%d)\n", name, len(rs))
 		for _, x := range rs {
-			fmt.Fprintf(w, "  %-12s %-11s %s\n", x.ID, x.Status, x.Title)
+			fmt.Fprintf(w, "  %-12s %-11s %s\n", x.ID, statusWord(x.Status), x.Title)
 		}
 	}
 	refs("Blocked by", d.BlockedBy)

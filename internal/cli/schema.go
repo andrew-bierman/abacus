@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,7 +18,7 @@ func runSchema(rest []string, d Deps) int {
 	for len(rest) > 0 && len(rest[0]) > 0 && rest[0][0] != '-' {
 		pos, rest = append(pos, rest[0]), rest[1:]
 	}
-	fs := flag.NewFlagSet("schema", flag.ContinueOnError)
+	fs := newFlagSet("schema")
 	fs.SetOutput(d.Err)
 	var asJSON, force bool
 	var out string

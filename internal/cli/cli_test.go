@@ -116,10 +116,18 @@ func TestVersionJSONListsEveryModuleState(t *testing.T) {
 }
 
 func TestBadFlagAndUnknownCommandExitTwo(t *testing.T) {
-	for _, args := range [][]string{{"doctor", "--nope"}, {"frobnicate"}, {}} {
+	for _, args := range [][]string{{"doctor", "--nope"}, {"frobnicate"}} {
 		if code, _, _ := run(t, nil, args...); code != 2 {
 			t.Errorf("%v: exit %d, want 2", args, code)
 		}
+	}
+}
+
+// No arguments is a request for usage, not a mistake: usage on stdout, nothing on stderr, exit 0.
+func TestNoArgumentsPrintsUsageAndExitsZero(t *testing.T) {
+	code, out, errOut := run(t, nil)
+	if code != 0 || errOut != "" || !strings.Contains(out, "exit codes:") {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
 }
 

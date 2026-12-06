@@ -37,4 +37,4 @@ abacus monitor  6 agents: 1 running, 1 waiting, 1 idle (live)  310 tok/s
 │                                                                                  ││                                                      │
 │                                                                                  ││                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯
-j/k move  r refresh  t theme (mono)  q quit  read 0s ago
+j/k move · r refresh · t theme (mono) · q quit · read 0s ago

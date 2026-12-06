@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view …
+? help · q quit · tab/→ next tab · : command · / filter · v view · s/S sort …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                                              │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view …
+? help · q quit · tab/→ next tab · : command · / filter · v view · s/S sort …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                                                 14 tasks
 [List] Kanban  Graph  Insights                                                                                   3 tasks
@@ -98,7 +98,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view · enter details · f quick filter · g graph …
+? help · q quit · tab/→ next tab · : command · / filter · v view · s/S sort · enter details · f quick filter · g graph …
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                                                 14 tasks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                      │ │                                             │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view · enter details · f quick filter · g graph …
+? help · q quit · tab/→ next tab · : command · / filter · v view · s/S sort · enter details · f quick filter · g graph …
 === 60x24 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
@@ -187,4 +187,4 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                          │ │                                     │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred            │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · s/S sort · v view · enter details …
+? help · q quit · tab/→ next tab · : command · / filter · v view · s/S sort · enter details …

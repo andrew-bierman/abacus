@@ -3,7 +3,6 @@ package cli
 import (
 	"bufio"
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -73,7 +72,7 @@ func renderTasks(w io.Writer, r core.TasksReport) {
 		fmt.Fprintln(w, "  recent changes")
 	}
 	for _, t := range r.Recent {
-		fmt.Fprintf(w, "    %-10s %-11s P%d  %s\n", t.ID, t.Status, t.Priority, t.Title)
+		fmt.Fprintf(w, "    %-10s %-11s P%d  %s\n", t.ID, statusWord(t.Status), t.Priority, t.Title)
 	}
 	renderInsights(w, r.Insights)
 }
@@ -183,7 +182,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	if cmd == "board" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		return runBoardWrite(rest[0], rest[1:], d)
 	}
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs := newFlagSet(cmd)
 	fs.SetOutput(d.Err)
 	var o Options
 	asJSON := jsonBool(d, fs, "print JSON")
@@ -252,7 +251,7 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		}
 		ch.ID, rest = rest[0], rest[1:]
 	}
-	fs := flag.NewFlagSet("tasks "+verb, flag.ContinueOnError)
+	fs := newFlagSet("tasks " + verb)
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)
@@ -471,7 +470,7 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		text, rest = rest[0], rest[1:]
 	}
-	fs := flag.NewFlagSet("board "+verb, flag.ContinueOnError)
+	fs := newFlagSet("board " + verb)
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, false, true)

@@ -10,6 +10,14 @@ may change behavior, and patch versions are fixes and small additions.
 
 - `abacus update` installs the latest release (or `--version vX.Y.Z`) over the running binary: it checks the archive's sha256 against the release's `SHA256SUMS` and replaces the file atomically, so a failed download leaves the old one working. `--check` only reports whether a newer release exists. It runs only when you type it, refuses a Homebrew-managed copy (run `brew upgrade abacus`) and a directory it cannot write to. It does not verify build attestations yet.
 
+### Changed
+
+- Every command's `--help` (and a bad flag) prints `usage:`, one description line and `--flags`; `abacus tui` no longer lists or accepts `--json`, which it ignored.
+- Text output says "in progress" where it printed `in_progress`; `--json` keeps the id.
+- `abacus` with no arguments prints usage on stdout and exits 0; unknown commands still exit 2.
+- The monitor footer uses the cockpit's `key desc · key desc` style.
+- The Tasks footer lists `v view` before `s/S sort`, and a narrow form or confirm footer keeps `ctrl+c quit`.
+
 ## [0.12.1] - 2026-12-04
 
 ### Fixed

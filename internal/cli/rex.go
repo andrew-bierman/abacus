@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,7 +17,7 @@ func runRex(args []string, d Deps) int {
 		fmt.Fprintf(d.Err, "usage: abacus rex layout [--new NAME] [--yes] [--dry-run] [--json]\n")
 		return core.ExitUsage
 	}
-	fs := flag.NewFlagSet("rex layout", flag.ContinueOnError)
+	fs := newFlagSet("rex layout")
 	fs.SetOutput(d.Err)
 	var yes, dry, asJSON bool
 	var name string

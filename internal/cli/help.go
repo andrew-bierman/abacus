@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -48,6 +49,45 @@ var subHelp = map[string]string{
 	"completion":     "usage: abacus completion bash|zsh|fish\n\nPrints a shell completion script, for example: source <(abacus completion bash)",
 	"update":         "usage: abacus update [--check] [--version vX.Y.Z]\n\nDownloads the latest release (or the one named), checks its sha256 against the release's SHA256SUMS and replaces this binary. It runs only when you type it; abacus never checks for updates on its own.\n--check only reports whether a newer release exists. A copy installed by Homebrew is not changed: run `brew upgrade abacus`.",
 	"help":           "usage: abacus help [command]",
+}
+
+// purposes is the one-line description of each command whose help is generated from its flags.
+var purposes = map[string]string{
+	"leases":  "Held, stale and free leases.",
+	"queues":  "Runs, queue, attention and history.",
+	"agents":  "Every running coding agent.",
+	"search":  "Find tasks, board threads, leases and runs. Words and flags may be mixed.",
+	"setup":   "Report first-run setup and, with --yes, perform it.",
+	"version": "Print versions and which providers were detected.",
+	"doctor":  "Health checks across providers.",
+	"status":  "State summary across providers and fleet domains.",
+	"tui":     "The interactive cockpit.",
+}
+
+// newFlagSet is a flag set whose help (on --help and after a bad flag) is the command's usage:
+// the subHelp text when there is one, else a description and the flags with two dashes.
+func newFlagSet(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.Usage = func() {
+		w := fs.Output()
+		if t, ok := subHelp[name]; ok {
+			fmt.Fprintln(w, t)
+			return
+		}
+		fmt.Fprintf(w, "usage: abacus %s [flags]\n", name)
+		if p := purposes[name]; p != "" {
+			fmt.Fprintf(w, "\n%s\n", p)
+		}
+		fmt.Fprintln(w, "\nflags:")
+		fs.VisitAll(func(f *flag.Flag) {
+			v, u := flag.UnquoteUsage(f)
+			if v != "" {
+				v = " " + v
+			}
+			fmt.Fprintf(w, "  --%s%s  %s\n", f.Name, v, u)
+		})
+	}
+	return fs
 }
 
 func wantsHelp(args []string) bool {

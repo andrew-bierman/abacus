@@ -49,7 +49,7 @@ func assertHelpParity(t *testing.T, command []string) {
 			if code != 0 || errOut.Len() != 0 || !strings.Contains(strings.ToLower(got), "usage") {
 				t.Errorf("%v: code=%d out=%q err=%q", args, code, got, errOut.String())
 			}
-			if command[0] == "search" && (!strings.Contains(got, "-domain") || !strings.Contains(got, "-limit")) {
+			if command[0] == "search" && (!strings.Contains(got, "--domain") || !strings.Contains(got, "--limit")) {
 				t.Errorf("%v: missing search flags in %q", args, got)
 			}
 			if want == "" {

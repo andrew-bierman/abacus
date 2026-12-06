@@ -318,10 +318,10 @@ func (s *tasksSection) listBindings() []key.Binding {
 	if inDetail {
 		return []key.Binding{key.NewBinding(key.WithKeys("up", "k", "down", "j"), key.WithHelp("↑/↓", "scroll")), back}
 	}
-	// The filter, sort and view keys lead: a narrow footer is cut from the right, and these are
+	// The filter, view and sort keys lead: a narrow footer is cut from the right, and these are
 	// the ones a new user has to find.
 	bs := append([]key.Binding{keyFilter}, s.treeLead()...)
-	bs = append(bs, keySort, keyView, enter, back)
+	bs = append(bs, keyView, keySort, enter, back)
 	bs = append(bs, s.treeBindings()...)
 	return append(bs, keyPreset, keyGraph, moveBindings()[0])
 }

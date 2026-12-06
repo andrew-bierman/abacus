@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -33,7 +32,7 @@ type setupResult = core.SetupResult
 // only when asked (--yes, or a y at the prompt), perform them through the same confirmed,
 // single-use, audited gate the TUI uses. It starts nothing.
 func runSetup(rest []string, d Deps) int {
-	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
+	fs := newFlagSet("setup")
 	fs.SetOutput(d.Err)
 	var o Options
 	var yes, dry, asJSON, repair bool

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -18,7 +17,7 @@ func runTaskGraph(rest []string, d Deps) int {
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		id, rest = rest[0], rest[1:]
 	}
-	fs := flag.NewFlagSet("tasks graph", flag.ContinueOnError)
+	fs := newFlagSet("tasks graph")
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)
@@ -92,7 +91,7 @@ func renderTaskGraph(w io.Writer, g core.GraphView) {
 		if n.Bottleneck {
 			f += " [bottleneck]"
 		}
-		return fmt.Sprintf("%-12s %-11s %s%s", n.ID, n.Status, n.Title, f)
+		return fmt.Sprintf("%-12s %-11s %s%s", n.ID, statusWord(n.Status), n.Title, f)
 	}
 	if g.Mode == core.GraphWhole {
 		fmt.Fprintf(w, "Dependency graph  %d linked, %d without links, %d groups\n", g.Total-g.Isolated, g.Isolated, g.Components)

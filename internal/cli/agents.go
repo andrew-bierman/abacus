@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -14,7 +13,7 @@ import (
 // running coding agent, from one read of the Agents domain. Read-only. Words after the flags are
 // matched against the task, repository, branch and harness.
 func runAgents(rest []string, d Deps) int {
-	fs := flag.NewFlagSet("agents", flag.ContinueOnError)
+	fs := newFlagSet("agents")
 	fs.SetOutput(d.Err)
 	var o Options
 	var asJSON bool

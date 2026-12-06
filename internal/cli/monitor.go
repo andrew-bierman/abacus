@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"slices"
@@ -19,7 +18,7 @@ const monitorUsage = "usage: abacus monitor [--once] [--interval D] [--theme aut
 
 // runMonitor handles `monitor`: a read, so it is allowed in demo mode, where it shows the demo agents.
 func runMonitor(rest []string, d Deps) int {
-	fs := flag.NewFlagSet("monitor", flag.ContinueOnError)
+	fs := newFlagSet("monitor")
 	fs.SetOutput(d.Err)
 	var o Options
 	var once bool

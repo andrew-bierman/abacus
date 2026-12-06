@@ -5,7 +5,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -88,7 +87,7 @@ diagnostics:
 
 flags: --json on every command that reads or reports; writes also take --yes and --dry-run
        --demo (invented data; also ABACUS_DEMO=1) on every command that reads data (not version); --tracker DIR on tasks, search, status and doctor
-exit codes: 0 ok, 1 something failed or is not ready, 2 usage error
+exit codes: 0 ok (also no arguments, which print this), 1 something failed or is not ready, 2 usage error
 `, brand.Name)
 }
 
@@ -128,9 +127,9 @@ func Run(args []string, d Deps) int {
 }
 
 func run(args []string, d Deps) int {
-	if len(args) == 0 {
-		usage(d)
-		return core.ExitUsage
+	if len(args) == 0 { // asking what there is to run is not a mistake: usage on stdout, exit 0
+		fprintUsage(d.Out)
+		return core.ExitOK
 	}
 	if wantsHelp(args) {
 		if code, ok := runHelp(args, d); ok {
@@ -192,10 +191,13 @@ func dispatch(args []string, d Deps) int {
 		fmt.Fprintln(d.Err, "version: --demo does not apply: version reports this build")
 		return core.ExitUsage
 	}
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs := newFlagSet(cmd)
 	fs.SetOutput(d.Err)
 	o := Options{noEnvDemo: cmd == "version"}
-	asJSON := jsonBool(d, fs, "print JSON")
+	asJSON := new(bool)
+	if cmd != "tui" { // the TUI has no JSON form
+		jsonVar(d, fs, asJSON, "print JSON")
+	}
 	// Each command takes only the flags usageText and its help name: version takes none of --demo, --tracker
 	// or --lambe-config; tui takes no --tracker.
 	if cmd != "version" {

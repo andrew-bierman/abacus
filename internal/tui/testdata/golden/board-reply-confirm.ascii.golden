@@ -10,7 +10,7 @@
 │   803bf93ff9cfd4da (a retry of this  │
 │ ↕ lines 1-7 of 19: j/k or pgup/pgdn… │
 ╰──────────────────────────────────────╯
-n/esc edit · pgup/pgdn scroll …
+n/esc edit · ctrl+c quit …
 === 40x30 ===
  [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ n/esc edit · pgup/pgdn scroll …
 
 
 
-y apply · n/esc edit …
+y apply · ctrl+c quit · n/esc edit …
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Confirm this reply ───────────────────────────────────────────────────────╮

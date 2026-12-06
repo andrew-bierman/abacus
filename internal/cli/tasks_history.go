@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -18,7 +17,7 @@ func runTaskHistory(rest []string, d Deps) int {
 		return core.ExitUsage
 	}
 	id, rest := rest[0], rest[1:]
-	fs := flag.NewFlagSet("tasks history", flag.ContinueOnError)
+	fs := newFlagSet("tasks history")
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)

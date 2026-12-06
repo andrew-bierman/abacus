@@ -10,7 +10,7 @@
 
 
 
-enter next/review · esc back …
+enter next/review · ctrl+c quit …
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ enter next/review · esc back …
 
 
 
-enter next/review · esc back …
+enter next/review · ctrl+c quit …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ╭─ ▸ Assign ac-12 ─────────────────────────────────────────────────────────────╮
