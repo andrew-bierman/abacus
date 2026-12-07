@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Three colors on 256-color terminals with a light background (warn, and the teal and magenta name tints) are darker so text in them reaches a 4.5:1 contrast ratio. The accessibility review is in `docs/design/2026-12-07-tui-accessibility-review.md`.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

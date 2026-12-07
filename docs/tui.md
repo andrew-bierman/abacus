@@ -561,6 +561,12 @@ mark in a legend and `...` in running text. Text from your own tasks, threads an
 shown as it is. An unset locale keeps the Unicode glyphs unless `TERM` is `dumb`. Set
 `ABACUS_ASCII=1` to force ASCII, or `ABACUS_ASCII=0` to force Unicode.
 
+## Accessibility
+
+The review of `NO_COLOR`, ASCII mode, focus markers, contrast and width is in
+`docs/design/2026-12-07-tui-accessibility-review.md`. For a screen reader, prefer the linear commands
+(`abacus tasks list`, `abacus agents`, and the rest, with `--json` for typed output) over the full-screen cockpit.
+
 ## Visual language
 
 Color means something, and every color is backed by a word or glyph so `NO_COLOR` loses nothing.
