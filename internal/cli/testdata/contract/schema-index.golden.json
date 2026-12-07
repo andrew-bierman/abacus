@@ -42,6 +42,11 @@
       "file": "workspaces.json"
     },
     {
+      "name": "where",
+      "commands": "where",
+      "file": "where.json"
+    },
+    {
       "name": "tasks-list",
       "commands": "tasks list",
       "file": "tasks-list.json"

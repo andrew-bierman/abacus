@@ -143,8 +143,16 @@ func Build(o cli.Options, e Env) *core.Registry {
 			lambeCfg = cfg.LambeConfig
 		}
 	}
+	// A new workspace tracker is never offered by default: abacus finds the trackers in your
+	// projects. ABACUS_NEW_WORKSPACE=1 (advanced) offers it, and a half-made one is still repaired.
+	offer := choice.Offer
+	if offer != "" && e.Getenv("ABACUS_NEW_WORKSPACE") != "1" {
+		if h, _ := core.InspectWorkspace(offer); h != core.WorkspaceHalfBuilt {
+			offer = ""
+		}
+	}
 	bdMod := bd.New(bd.Options{
-		Bin: e.Getenv("ABACUS_BD_BIN"), Ref: ref, InitDir: choice.Offer, ConfigMissing: choice.Missing,
+		Bin: e.Getenv("ABACUS_BD_BIN"), Ref: ref, InitDir: offer, ConfigMissing: choice.Missing,
 		OnInit: saveTracker(e.Config),
 	})
 	rexHosts, rexFromRex := rex.ParseHostSetting(e.Getenv("ABACUS_REX_HOSTS"))

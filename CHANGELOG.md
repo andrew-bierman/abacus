@@ -6,6 +6,15 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `abacus where` (and `where --json`, schema `where`): every path abacus reads or writes, the app home and why it is there, and what it never touches. New `docs/where-abacus-writes.md`; setup output points at it before any write.
+- One app home. Everything abacus owns (settings, audit log, recent trackers, tools) now defaults to `~/.abacus`, moved with `ABACUS_HOME`; you are never asked for a folder. Installs that already have the XDG folders keep using them untouched. (The global `home` setting is read, but `config set home` is added with the settings work; until then edit the key by hand.)
+
+### Changed
+
+- abacus no longer offers to create a tracker of its own: it finds the trackers in your projects (the folder you run it in, `--tracker`, or `roots`). A workspace tracker made by an earlier version keeps working; `ABACUS_NEW_WORKSPACE=1` offers creating one again. The Mac welcome row reads "Projects".
+
 ### Fixed
 
 - Reading no longer leaves files in your home directory. The tracker tool abacus runs wrote `~/.beads/machine-id`, `~/.beads/eventsData/` and `~/.config/bd/config.yaml` (usage metrics) as a side effect of any run; abacus now turns that off for every tool it starts (`BD_DISABLE_METRICS=1`, `DO_NOT_TRACK=1`; your own shell is untouched), and does not start the tracker tool at all for a read when no tracker is selected. In a clean home, `doctor`, `status`, `tasks list` and `setup --dry-run` write nothing outside abacus's own folders. Reading a tracker still lets the tool keep its own `~/.dolt/config_global.json` and lock files inside that tracker.

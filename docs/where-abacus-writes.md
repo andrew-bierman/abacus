@@ -1,0 +1,56 @@
+# Where abacus writes
+
+abacus finds the project trackers you already have and shows them together. It does not create
+one. `abacus where` prints everything below for your machine (`--json` for agents) and writes
+nothing itself.
+
+## The app home
+
+Everything abacus owns lives in one folder, never asked for:
+
+| How it is chosen | Folder |
+|---|---|
+| `ABACUS_HOME` (absolute path) | that folder |
+| the global `home` setting | that folder (the settings file itself stays where it started: it is how the move is found) |
+| folders an earlier version already made | the XDG folders (`~/.config/abacus`, `~/.local/state/abacus`, `~/.local/share/abacus`, or whatever `XDG_*_HOME` names), kept as they are |
+| otherwise | `~/.abacus` |
+
+Why `~/.abacus` on every OS: one visible place that the terminal and the Mac app share. The macOS
+Application Support folder is hidden from users and means nothing on Linux. Nothing is moved when
+you upgrade, so no data is orphaned. If you set `home` while an older layout exists, the old
+folders are left as they are, are not read, and are listed by `abacus where` as not used any more.
+
+Inside the home: `config.json`, `saved-filters.json`, `lambe.yaml`, `state/` (`audit.jsonl`,
+`recent-trackers.json`, `tasks-tree.json`, `search-history.json`) and `tools/` (the built-in tools,
+unpacked from the program the first time one is needed).
+
+## Your repositories
+
+- Read: the trackers you point at (the working directory, `--tracker`, `tracker_dir`, or the
+  folders in `roots`, which are scanned read only).
+- Written: only when you confirm a task change, by the tracker tool, in that project's own tracker.
+  In the all-workspaces view a change always goes to the project that owns the task
+  (`workspace:id`).
+- Per-project settings: `.abacus/config.json` beside a tracker, written only by
+  `config set --project`.
+- The tracker tool keeps its own lock and temporary files inside that tracker's `.beads` folder
+  while it reads, and `~/.dolt/config_global.json` (the database engine's own file).
+
+## What a read leaves behind
+
+`doctor`, `status`, `tasks list`, `workspaces`, `where` and `setup --dry-run` write nothing to your
+home directory. abacus turns off the tracker tool's usage metrics for every tool it starts
+(`BD_DISABLE_METRICS=1`, `DO_NOT_TRACK=1`; your own shell is unchanged), which is what used to
+create `~/.beads` and `~/.config/bd`, and it does not start the tracker tool at all when no tracker
+is selected. The built-in tools unpack into `tools/` on first use, not on `doctor` or `where`.
+
+## A fleet workspace tracker
+
+Earlier versions offered to create a tracker of their own. That is no longer offered. One that
+already exists keeps working and is listed by `abacus where`. `ABACUS_NEW_WORKSPACE=1` offers it
+again, for tasks that belong to no repository.
+
+## Never
+
+Your repositories beyond the confirmed task changes above, shell startup files, `PATH`, anything
+outside these paths. abacus starts no background process and opens no network port.

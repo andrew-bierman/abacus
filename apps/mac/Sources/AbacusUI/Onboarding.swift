@@ -54,8 +54,8 @@ public struct Onboarding: Equatable, Sendable {
         let ws = steps["repair"].flatMap { $0.state == "repair" ? $0 : nil } ?? steps["workspace"]
         let wsNeedsWork = ws.map { $0.state != "done" } ?? false
         if let ws {
-            rows.append(Row(id: "workspace", title: "Workspace", detail: Self.detail(ws, done: "Your tasks have a home.",
-                needed: "A folder where Abacus keeps your tasks. Create one here, or choose a project folder, or a folder that holds several projects."),
+            rows.append(Row(id: "workspace", title: "Projects", detail: Self.detail(ws, done: "Your project trackers are found.",
+                needed: "Abacus finds the task trackers in your projects and brings them together here; it does not create one. Open it from inside a project, or tell it the folder that holds your projects."),
                 status: Self.status(ws)))
         }
         if let a = steps["actor"] {

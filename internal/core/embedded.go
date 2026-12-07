@@ -17,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/embedtools"
 	"github.com/klauspost/compress/zstd"
 )
@@ -118,8 +117,8 @@ func EmbeddedFS() (fs.FS, *embedtools.Manifest) {
 	return nil, nil
 }
 
-// ToolsDir is the extraction root: ABACUS_TOOLS_DIR, else $XDG_DATA_HOME/abacus/tools, else
-// ~/.local/share/abacus/tools. A relative path is refused (it would depend on the working directory).
+// ToolsDir is the extraction root: ABACUS_TOOLS_DIR, else the tools folder of the app home
+// (~/.abacus/tools by default). A relative path is refused (it would depend on the working directory).
 func ToolsDir() (string, error) {
 	if d := os.Getenv(ToolsDirEnv); d != "" {
 		if !filepath.IsAbs(d) {
@@ -127,15 +126,11 @@ func ToolsDir() (string, error) {
 		}
 		return filepath.Clean(d), nil
 	}
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" || !filepath.IsAbs(base) {
-		home, err := os.UserHomeDir()
-		if err != nil || !filepath.IsAbs(home) {
-			return "", errors.New("there is no home folder to keep the tools in")
-		}
-		base = filepath.Join(home, ".local", "share")
+	d, err := DefaultDataDir()
+	if err != nil {
+		return "", errors.New("there is no home folder to keep the tools in")
 	}
-	return filepath.Join(base, brand.Name, "tools"), nil
+	return filepath.Join(d, "tools"), nil
 }
 
 // Tunables, variables so tests can shorten them.

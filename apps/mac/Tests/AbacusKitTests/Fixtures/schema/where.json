@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "HomeInfo": {
+      "properties": {
+        "config_dir": {
+          "type": "string"
+        },
+        "data_dir": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "state_dir": {
+          "type": "string"
+        },
+        "unused": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "config_dir",
+        "data_dir",
+        "dir",
+        "mode",
+        "state_dir"
+      ],
+      "type": "object"
+    },
+    "WhereEntry": {
+      "properties": {
+        "access": {
+          "type": "string"
+        },
+        "exists": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "access",
+        "exists",
+        "path",
+        "what",
+        "when"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: where",
+  "properties": {
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/WhereEntry"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "home": {
+      "$ref": "#/$defs/HomeInfo"
+    },
+    "never": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "entries",
+    "home",
+    "never",
+    "schema_version"
+  ],
+  "title": "where",
+  "type": "object",
+  "x-abacus-schema": 1
+}
