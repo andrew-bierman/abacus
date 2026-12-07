@@ -2268,6 +2268,17 @@
         }
       }
     },
+    "Setup (demo data: nothing is created)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup (demo data: nothing is created)"
+          }
+        }
+      }
+    },
     "Setup is complete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2840,6 +2851,17 @@
         }
       }
     },
+    "demo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "demo"
+          }
+        }
+      }
+    },
     "holds back" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2902,17 +2924,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "preparing"
-          }
-        }
-      }
-    },
-    "resets %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "resets %@"
           }
         }
       }

@@ -44,6 +44,7 @@ struct AbacusMacApp: App {
             RootView(model: model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
                 .frame(minWidth: 960, minHeight: 600)
         }
+        .defaultSize(width: 1180, height: 720)
         .commands { AbacusCommands() }
         Settings {
             SettingsView(settings: Binding(

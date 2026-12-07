@@ -50,7 +50,7 @@ Press **Tab** to explore, **?** for shortcuts, and **q** to quit.
 
 **Update.** `abacus update` downloads the latest release, checks its sha256 and replaces the binary; it runs only when you type it. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. A Homebrew install is upgraded with `brew upgrade abacus`.
 
-**Verify a download.** Each release archive has a build provenance attestation from this repository's release workflow, and releases include an SPDX SBOM of the Go modules (`abacus_<version>_sbom.spdx.json`):
+**Verify a download.** Each release archive has a build provenance attestation from this repository's release workflow, and releases include an SPDX SBOM of the Go modules and the bundled tools, with each tool's version, license and sha256 (`abacus_<version>_sbom.spdx.json`):
 
 ```sh
 gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus
@@ -98,14 +98,20 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 
 ## Connect a workspace
 
-Open a terminal in your workspace. Start with Doctor if you want to see which connections need setup.
+The first time, Abacus has nothing to show until it has a workspace: a folder where your tasks live. The Mac app and the terminal lead you through the same steps, from the same setup report:
+
+1. **Workspace.** Create one for Abacus, or choose a project folder (or a folder that holds several projects). In the Mac app the welcome screen has a button for it; in the terminal, `abacus setup` shows what it will do and `abacus setup --yes` does it. Nothing is written without your confirmation. An existing Beads tracker in your folder is found automatically.
+2. **Your name.** The name your claims are held under; `abacus config set actor NAME` changes it later.
+3. **Board and queues (optional).** `abacus config set board_url <url>` points at a team board; queues are optional and start separately.
+4. **Look around first, if you like.** `abacus tui --demo` shows invented data and reads nothing of yours.
 
 ```sh
-abacus doctor
-abacus tui --tab tasks
+abacus setup        # shows the steps; add --yes to create your workspace
+abacus doctor       # explains anything still missing, with the next step
+abacus tui          # the cockpit (--demo to look around first)
 ```
 
-Abacus detects an existing Beads tracker in your workspace. For a new workspace, run `abacus setup` and review the setup steps before confirming. Use `abacus setup --dry-run` to preview them in your terminal. Queue supervision is optional and starts separately.
+Run with no arguments, `abacus` prints this same short list first.
 
 | View | What you can see or do |
 | --- | --- |
@@ -144,11 +150,11 @@ abacus monitor            # full-screen view of running coding agents (--once fo
 abacus search release
 ```
 
-Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports, and the [stdio protocol](docs/serve-protocol.md) covers native clients.
+Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports (what stays stable and when releases ship: [stability policy](docs/stability-policy.md)), and the [stdio protocol](docs/serve-protocol.md) covers native clients.
 
 ## Native app
 
-A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install.
+A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen shows the checklist above and a button for the next step (create a workspace, choose a folder, or try demo data).
 
 ```sh
 brew install --cask andrew-bierman/tap/abacus-app

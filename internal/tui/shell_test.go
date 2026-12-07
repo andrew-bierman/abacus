@@ -243,7 +243,7 @@ func TestHelpOverlayIsAFocusedPanelWhenItFits(t *testing.T) {
 
 func TestHelpOverlayDropsItsFrameRatherThanLoseRowsWhenShort(t *testing.T) {
 	var m tea.Model = New(entriesFor(fake("a", core.Ready)), WithTheme(asciiTheme()))
-	m = sized(m, 100, 14) // body of 12 rows: the help text needs 11, a frame would need 13
+	m = sized(m, 100, 17) // body of 15 rows: the help text needs 13 or 14, a frame would need 2 more
 	m = press(m, "?")
 	if strings.Contains(m.View(), "╭") || !strings.Contains(m.View(), "quit") {
 		t.Fatalf("a short help overlay must stay a plain list:\n%s", m.View())
@@ -311,5 +311,29 @@ func TestDemoSessionDoesNotWriteTheRealAuditLog(t *testing.T) {
 	real := auditFor([]core.Entry{{Module: fake("a", core.Ready), Detection: core.Detection{State: core.Ready}}})
 	if _, discards := real.(discardAudit); discards {
 		t.Fatal("a real session must keep its audit")
+	}
+}
+
+// The overlay is generated from FullHelp, so every key a view binds appears in it: the view's own
+// keys first, then the global ones.
+func TestHelpOverlayListsEveryBoundKeyViewFirst(t *testing.T) {
+	var m tea.Model = New(entriesFor(fake("a", core.Ready)), WithTheme(asciiTheme()))
+	m = sized(m, 100, 200)
+	for i := range m.(*Model).tabs {
+		m = press(m, "esc")
+		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune('1' + i)}})
+		mm := m.(*Model)
+		groups := mm.FullHelp()
+		out := strings.Join(mm.overlayLines(100, 0), "\n")
+		for _, g := range groups {
+			for _, b := range g {
+				if b.Enabled() && !strings.Contains(out, b.Help().Key) {
+					t.Errorf("tab %s: bound key %q (%s) missing from help", mm.tabs[i].name, b.Help().Key, b.Help().Desc)
+				}
+			}
+		}
+		if own := strings.Index(out, mm.tabs[i].name+" keys"); own < 0 || own > strings.Index(out, "Everywhere") {
+			t.Errorf("tab %s: view keys must come before global keys:\n%s", mm.tabs[i].name, out)
+		}
 	}
 }
