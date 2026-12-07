@@ -9,6 +9,7 @@ may change behavior, and patch versions are fixes and small additions.
 ### Added
 
 - Optional Rex plugin `integrations/rex/abacus.lua` with the actions `abacus_cockpit`, `abacus_layout`, `abacus_monitor` and `abacus_jump`, installed by copying the file and adding one `dofile` line to your own `init.lua` (see the README). Checked against Rex 0.1.0-preview.25 on a throwaway server: `rex config check` loads it and `rex actions` lists it.
+- Inside a Rex terminal the cockpit and `abacus monitor` report their state to the Rex tab header (Program Status Protocol, OSC 7501): blocked when Queues has runs that need you, the Doctor indicator is red, or (monitor) an agent waits for you; working while a read is in flight; otherwise idle. Reported only on a change, at most once a second, and cleared on exit and on Ctrl+C. Never outside Rex, on a dumb terminal or when stdout is not a terminal; `ABACUS_REX_STATUS=0` turns it off. Checked against Rex 0.1.0-preview.25.
 
 ## [0.14.0] - 2026-12-07
 
