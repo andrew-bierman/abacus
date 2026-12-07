@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
+
 ### Changed
 
 - Three colors on 256-color terminals with a light background (warn, and the teal and magenta name tints) are darker so text in them reaches a 4.5:1 contrast ratio. The accessibility review is in `docs/design/2026-12-07-tui-accessibility-review.md`.
