@@ -11,19 +11,20 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "monitor", "tui", "search", "rex", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "workspaces", "monitor", "tui", "search", "rex", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
-var taskVerbs = []string{"list", "show", "board", "graph", "history", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
+var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
 
 const writeFlags = "[--yes] [--dry-run] [--expect-digest DIGEST] [--json]"
 
 // subHelp is the usage of each subcommand that has its own words; --help prints it (stdout, exit 0).
 var subHelp = map[string]string{
-	"tasks":          "usage: abacus tasks [--json]\n       abacus tasks " + strings.Join(taskVerbs, "|") + " ...\n\nWith no verb, print the task summary. Run `abacus tasks VERB --help` for a verb.",
-	"tasks list":     "usage: abacus tasks list [--query Q] [--sort KEY] [--reverse] [--preset open|ready|blocked|closed|all] [--tree] [--json]",
+	"tasks":          "usage: abacus tasks [summary] [--all [--root DIR]] [--json]\n       abacus tasks " + strings.Join(taskVerbs, "|") + " ...\n\nWith no verb, print the task summary. Run `abacus tasks VERB --help` for a verb.",
+	"tasks summary":  "usage: abacus tasks summary [--all [--root DIR]] [--json]   (the same as abacus tasks)",
+	"tasks list":     "usage: abacus tasks list [--all [--root DIR]] [--query Q] [--sort KEY] [--reverse] [--preset open|ready|blocked|closed|all] [--tree] [--json]",
 	"tasks show":     "usage: abacus tasks show ID [--json]",
-	"tasks board":    "usage: abacus tasks board [--query Q] [--group status|priority|type] [--closed] [--json]",
+	"tasks board":    "usage: abacus tasks board [--all [--root DIR]] [--query Q] [--group status|priority|type] [--closed] [--json]",
 	"tasks graph":    "usage: abacus tasks graph [ID | --whole] [--depth 1-6] [--json]",
 	"tasks history":  "usage: abacus tasks history ID [--limit N] [--json]",
 	"tasks create":   "usage: abacus tasks create --title TITLE [--description TEXT] [--type TYPE] [--priority 0-4] " + writeFlags,
@@ -53,15 +54,16 @@ var subHelp = map[string]string{
 
 // purposes is the one-line description of each command whose help is generated from its flags.
 var purposes = map[string]string{
-	"leases":  "Held, stale and free leases.",
-	"queues":  "Runs, queue, attention and history.",
-	"agents":  "Every running coding agent.",
-	"search":  "Find tasks, board threads, leases and runs. Words and flags may be mixed.",
-	"setup":   "Report first-run setup and, with --yes, perform it.",
-	"version": "Print versions and which providers were detected.",
-	"doctor":  "Health checks across providers.",
-	"status":  "State summary across providers and fleet domains.",
-	"tui":     "The interactive cockpit.",
+	"leases":     "Held, stale and free leases.",
+	"queues":     "Runs, queue, attention and history.",
+	"agents":     "Every running coding agent.",
+	"workspaces": "Every workspace (tracker) under the roots, with counts and whether it could be read. --root DIR, or the roots setting.",
+	"search":     "Find tasks, board threads, leases and runs. Words and flags may be mixed.",
+	"setup":      "Report first-run setup and, with --yes, perform it.",
+	"version":    "Print versions and which providers were detected.",
+	"doctor":     "Health checks across providers.",
+	"status":     "State summary across providers and fleet domains.",
+	"tui":        "The interactive cockpit.",
 }
 
 // newFlagSet is a flag set whose help (on --help and after a bad flag) is the command's usage:

@@ -1,0 +1,65 @@
+package cli_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// The global view on the demo fixtures: ids are qualified by workspace so the two "ac-01" stay apart, a
+// workspace that cannot be read is a warning (not a failure), and --all never mixes with --tracker or a bare --root.
+func TestGlobalViewDemo(t *testing.T) {
+	code, out, errOut := contractRun(t, contractMods(), "tasks", "list", "--all", "--demo", "--json")
+	if code != 0 || errOut != "" {
+		t.Fatalf("%d %q", code, errOut)
+	}
+	var rep struct {
+		Rows []struct{ ID, Workspace string } `json:"rows"`
+		Warn []string                         `json:"warnings"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, r := range rep.Rows {
+		if seen[r.ID] || !strings.HasPrefix(r.ID, r.Workspace+":") {
+			t.Errorf("id %q workspace %q", r.ID, r.Workspace)
+		}
+		seen[r.ID] = true
+	}
+	if !seen["fleet:ac-01"] || !seen["docs-site:ac-01"] || len(rep.Warn) != 1 || !strings.HasPrefix(rep.Warn[0], "legacy-api:") {
+		t.Errorf("rows %v warnings %v", seen, rep.Warn)
+	}
+	// the workspace filter is part of the query language
+	_, out, _ = contractRun(t, contractMods(), "tasks", "list", "--all", "--demo", "--query", "workspace:docs-site", "--json")
+	if !strings.Contains(out, `"matched": 3`) {
+		t.Errorf("workspace: filter:\n%s", out)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"tasks", "list", "--root", "/x", "--demo"}, "--root needs --all"},
+		{[]string{"status", "--all", "--tracker", trackerFolder(t)}, "opposites"},
+		{[]string{"tasks", "show", "ac-01", "--all", "--demo"}, "all"},
+	} {
+		if code, _, e := contractRun(t, contractMods(), c.args...); code != 2 || !strings.Contains(e, c.want) {
+			t.Errorf("%v: %d %q", c.args, code, e)
+		}
+	}
+	for _, args := range [][]string{{"tasks", "summary", "--all", "--demo", "--json"}, {"status", "--all", "--demo", "--json"}, {"tasks", "board", "--all", "--demo", "--json"}} {
+		if code, out, e := contractRun(t, contractMods(), args...); code != 0 || !strings.Contains(out, "legacy-api") && args[1] != "board" {
+			t.Errorf("%v: %d %q %q", args, code, out, e)
+		}
+	}
+}
+
+// Without roots the global view says how to set them, and does not guess a folder.
+func TestGlobalViewWithoutRootsIsAUsageError(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	code, out, e := contractRun(t, contractMods(), "workspaces")
+	if code != 2 || out != "" || !strings.Contains(e, "roots are not set") {
+		t.Errorf("%d %q %q", code, out, e)
+	}
+}

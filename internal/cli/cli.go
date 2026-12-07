@@ -25,6 +25,9 @@ type Options struct {
 	// Tracker is the validated tracker folder from --tracker ("" means the usual choice).
 	Tracker    string
 	trackerSet bool // --tracker was given, even with an empty value
+	// All reads every workspace under the roots instead of one tracker; Roots are the --root folders.
+	All   bool
+	Roots []string
 	// noEnvDemo keeps ABACUS_DEMO out: version reports this build, so the environment cannot change it.
 	noEnvDemo bool
 }
@@ -71,6 +74,7 @@ fleet:
   leases      held, stale and free leases
   queues      runs, queue, attention and history
   agents      every running coding agent; --harness, --state, --repo, --all
+  workspaces  every workspace under the roots with counts; --root DIR (tasks list|summary|board and status take --all)
   monitor     full-screen monitor of running coding agents; --once, --interval, --theme
   tui         interactive cockpit; --demo, --tab NAME
   search      find tasks, board threads, leases and runs; --domain, --limit
@@ -178,6 +182,8 @@ func dispatch(args []string, d Deps) int {
 		return runRex(rest, d)
 	case "config":
 		return runConfig(rest, d)
+	case "workspaces":
+		return runWorkspaces(rest, d)
 	case "schema":
 		return runSchema(rest, d)
 	case "serve":
@@ -209,6 +215,9 @@ func dispatch(args []string, d Deps) int {
 		fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	}
 	o.bind(fs, cmd == "doctor" || cmd == "status", cmd != "version")
+	if cmd == "status" {
+		o.bindAll(fs)
+	}
 	var tab *string
 	if cmd == "tui" {
 		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; doctor opens the Doctor panel")
@@ -221,6 +230,9 @@ func dispatch(args []string, d Deps) int {
 		return core.ExitUsage
 	}
 	if code, ok := o.resolve(d); !ok {
+		return code
+	}
+	if code, ok := o.checkAll(d); !ok {
 		return code
 	}
 	if tab != nil && *tab != "" && !core.ValidTab(*tab) {
@@ -274,6 +286,21 @@ func dispatch(args []string, d Deps) int {
 		r = core.DoctorReport(ctx, d.Version, entries)
 	case "status":
 		r = core.FleetStatusReport(ctx, d.Version, entries)
+		if o.All {
+			gctx, gcancel := d.withTimeout(globalTimeout)
+			defer gcancel()
+			g, code, ok := readGlobal(gctx, d, o, entries)
+			if !ok {
+				return code
+			}
+			wr := g.report(d.now(), o.Demo)
+			r.Workspaces = &wr
+			if r.Domains != nil { // Tasks is the one per-tracker domain: show the whole instead of one
+				r.Domains.Tasks.Counts = wr.Totals
+				r.Domains.Tasks.Workspaces = wr.Workspaces
+				r.Domains.Tasks.Summary = fmt.Sprintf("%d workspaces, %d tasks, %d ready", len(wr.Workspaces), wr.Totals.Total, wr.Totals.Ready)
+			}
+		}
 	}
 	r.Demo = o.Demo
 	return renderReport(d.Out, cmd, *asJSON, r)
@@ -325,6 +352,10 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 	}
 	if r.Domains != nil {
 		renderDomains(w, *r.Domains)
+		if r.Workspaces != nil {
+			fmt.Fprintln(w)
+			renderWorkspaces(w, *r.Workspaces)
+		}
 		if len(r.Modules) > 0 {
 			fmt.Fprintln(w, "\nProviders")
 		} else {

@@ -137,3 +137,41 @@ func TestSnapshotNamesTheDirectoryThatHoldsTheTracker(t *testing.T) {
 		t.Errorf("root from the working directory: %q", snap.Root)
 	}
 }
+
+// SourceFor reads each project with its own -C directory, with the allowlisted read-only export, and refuses a
+// directory that is no longer a tracker.
+func TestSourceForReadsEachProjectWithItsOwnDirectory(t *testing.T) {
+	mk := func(name string) core.Project {
+		dir := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(filepath.Join(dir, ".beads"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".beads", "metadata.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return core.Project{Name: name, Dir: dir, Source: "root"}
+	}
+	a, b := mk("alpha"), mk("beta")
+	f := &fakeRun{resp: map[string]string{
+		"--readonly version --json":          verJSON,
+		"-C " + a.Dir + " --readonly export": exportFixture(t),
+		"-C " + b.Dir + " --readonly export": exportFixture(t),
+	}}
+	m := mod(f, Options{Dir: "/elsewhere"})
+	m.Detect(context.Background())
+	for _, p := range []core.Project{a, b} {
+		snap, err := m.SourceFor(p).Snapshot(context.Background())
+		if err != nil || snap.Tracker != p.Name || len(snap.Issues) != 9 {
+			t.Fatalf("%s: tracker %q, %d issues, %v", p.Name, snap.Tracker, len(snap.Issues), err)
+		}
+	}
+	if got := f.calls[len(f.calls)-1]; got != "-C "+b.Dir+" --readonly export" {
+		t.Errorf("last argv %q", got)
+	}
+	if err := os.Remove(filepath.Join(a.Dir, ".beads", "metadata.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SourceFor(a).Snapshot(context.Background()); err == nil {
+		t.Error("a directory that stopped being a tracker must be refused")
+	}
+}

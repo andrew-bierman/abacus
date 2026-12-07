@@ -46,6 +46,8 @@ type TaskIssue struct {
 	CloseReason string
 	Deps        []TaskDep
 	Comments    []TaskComment
+	// Workspace is the project the issue came from in the global view; "" in a single tracker.
+	Workspace string `json:"workspace,omitempty"` // omitted when empty so a single tracker's issue hash is unchanged
 	// What the export itself said it holds, to notice a snapshot that lost records.
 	ReportedDeps     int // blocking dependencies
 	ReportedComments int
@@ -100,6 +102,9 @@ type TaskRow struct {
 	ChildDone  int    `json:"child_done,omitempty"`
 	ChildTotal int    `json:"child_total,omitempty"`
 	Comments   int    `json:"comments,omitempty"`
+	// Workspace names the project the task belongs to in the global view (and then ID is qualified as
+	// "workspace:id"); omitted for a single tracker.
+	Workspace string `json:"workspace,omitempty"`
 }
 
 // TaskListReport is the filtered, sorted task list. Matched of Total is what "N of M" shows.
@@ -208,6 +213,8 @@ type KanbanCard struct {
 	Blocks    int    `json:"blocks,omitempty"`
 	Blocked   bool   `json:"blocked,omitempty"`
 	Ready     bool   `json:"ready,omitempty"`
+	// Workspace is the project the card is from in the global view; omitted for a single tracker.
+	Workspace string `json:"workspace,omitempty"`
 }
 
 // KanbanColumn is one column: its key (a stored status, a priority "p1" or a type), the cards in it

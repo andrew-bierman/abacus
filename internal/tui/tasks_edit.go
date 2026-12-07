@@ -43,7 +43,7 @@ func (s *tasksSection) openEdit(k tea.KeyMsg) {
 	t, ok := s.current()
 	switch {
 	case s.applier == nil:
-		s.notice = "writes are not available: no task provider can write"
+		s.notice = s.noWriteNotice()
 		return
 	case !ok:
 		s.notice = "no task selected"

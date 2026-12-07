@@ -20,6 +20,16 @@ import Testing
         #expect(r.rows.first?.id == "tk-tbr") // order of the report, not re-sorted
     }
 
+    @Test func allWorkspacesAsksForTheGlobalReadAndDecodesTheTable() async throws {
+        #expect(TaskQuery(all: true).params["scope"] == .string("all") && TaskQuery().params["scope"] == nil)
+        #expect(KanbanQuery(all: true).arguments.contains("--all") && !KanbanQuery().arguments.contains("--all"))
+        let json = #"{"schema_version":1,"roots":["/r"],"workspaces":[{"name":"a","dir":"/r/a","source":"root","state":"ready","tasks":3,"open":2,"ready":1,"blocked":0},{"name":"b","dir":"/r/b","source":"root","state":"error","error":"x","tasks":0,"open":0,"ready":0,"blocked":0}],"totals":{"blocked":0,"closed":0,"deferred":0,"in_progress":0,"open":2,"ready":1,"total":3}}"#
+        let fake = FakeRunner([.result(.init(exitCode: 0, stdout: Data(json.utf8)))])
+        let r = try await AbacusClient(runner: fake).workspaces()
+        #expect(await fake.requests[0].arguments == ["workspaces", "--json"])
+        #expect(r.workspaces.map(\.name) == ["a", "b"] && r.workspaces[1].error == "x")
+    }
+
     @Test func errorDocumentMapsToACode() async throws {
         let fake = FakeRunner([try .golden("contract/error-not-connected.golden.json", exit: 1)])
         await #expect(throws: AbacusError.self) { try await AbacusClient(runner: fake).board() }

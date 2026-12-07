@@ -166,17 +166,23 @@ is described by.
 | `queues` | none | `queues` | `queues --json` |
 | `agents` | `harness`, `state`, `repo`, `query` | `agents` | `agents --json` |
 | `tasks.summary` | none | `tasks` | `tasks --json` |
-| `tasks.list` | `query`, `sort`, `reverse`, `preset` | `tasks-list` | `tasks list --json` |
+| `tasks.list` | `query`, `sort`, `reverse`, `preset`, `scope` | `tasks-list` | `tasks list --json` |
 | `tasks.tree` | the same | `tasks-tree` | `tasks list --tree --json` |
-| `tasks.board` | `query`, `group`, `closed` | `tasks-board` | `tasks board --json` |
+| `tasks.board` | `query`, `group`, `closed`, `scope` | `tasks-board` | `tasks board --json` |
 | `tasks.show` | `id` (required) | `tasks-show` | `tasks show ID --json` |
 | `tasks.since` | `fingerprint` (optional) | `serve-tasks-since` | none (see below) |
 | `tasks.graph` | `id` or `whole`, `depth` (1 to 6, default 2) | `tasks-graph` | `tasks graph --json` |
 | `tasks.history` | `id` (required), `limit` | `tasks-history` | `tasks history ID --json` |
 | `search` | `query` (required), `domains`, `limit` | `search` | `search QUERY --json` |
 | `workspace` | none | `workspace` | `status --json`, `domains.workspace` (an empty report when there is none) |
+| `workspaces` | none | `workspaces` | `workspaces --json` (every workspace under the roots, with counts) |
 | `setup.state` | none | `setup` (steps and `plan_digest`; nothing is applied) | `setup --json` |
 | `config.show` | none | `config-show` | `config show --json` |
+
+`scope` on `tasks.list`, `tasks.tree` and `tasks.board` is `"this"` (default, the one tracker) or `"all"`: every
+workspace under the roots (the `roots` setting or `ABACUS_ROOTS`), merged, with ids written `workspace:id` and a
+`workspace` field on each row or card. Any other value is a usage error. The global read only reads;
+`tasks.since` and the writes stay on the one tracker.
 
 `tasks.since {fingerprint?}` is the incremental refetch: it returns the task rows that changed since a state
 this server handed out, instead of the whole list. The answer is `{kind, fingerprint, rows, removed, total}`:

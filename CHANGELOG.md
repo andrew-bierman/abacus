@@ -6,16 +6,12 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
-### Changed
-
-- First-run wording in the terminal: `abacus` with no arguments starts with a short "new here" list (setup, tui --demo, doctor); `abacus setup` ends by pointing at `abacus tui --demo`; and the guided lines no longer name tools ("No workspace yet" and "Queues need a starter setup" instead of the Beads and supervisor jargon). The README's "Connect a workspace" section lists the same steps the Mac welcome screen shows.
-
-### Fixed
-
-- Mac app: the window opens at 1180 by 720; Tasks columns flex with minimum widths (the title no longer truncates at the default width, and the inspector is narrower); the Agents table has minimum widths, "Last activity" and rate-limit reset times read as "5m ago" and "resets in 1h 12m" instead of raw ISO text; Doctor on demo data no longer reports "needs attention" or a setup problem, and a repeated line shows once; the sidebar Doctor count stays on one line; Kanban columns share the width (220 to 320) instead of a fixed 250; Tasks, Leases and Agents no longer draw striped empty rows under a short list.
-
 ### Added
 
+- Mac app: the Tasks tab has a "This workspace / All workspaces" menu. All workspaces lists and boards the tasks of every workspace under your project folders (ids as `workspace:id`), read only: no changes and no detail pane there. Needs the `roots` setting (`abacus config set roots ~/Code`); there is no setup step for it in the app yet. The engine side is the new `workspaces` method and a `scope` of `all` on `tasks.list`, `tasks.tree` and `tasks.board` (see docs/serve-protocol.md).
+- Tasks tab: `A` switches between this workspace and all workspaces (needs your project folders: `abacus config set roots ~/Code`). The list and kanban then show every tracker with ids as `workspace:id`, the `workspace:NAME` filter narrows to one, a workspace that cannot be read is a warning, edit keys say it is read only, and refreshes read only the trackers that changed.
+- All workspaces: `abacus workspaces` lists every Beads tracker under the folders you name (`--root DIR`, `ABACUS_ROOTS`, or the new global-only `roots` setting) with task counts and whether it could be read; `abacus tasks list|board|summary --all` and `abacus status --all` show them as one, with ids qualified as `workspace:id`, a `workspace` field in the JSON and a `workspace:NAME` filter. Read only, depth-capped, never follows links out of the folders you name; a workspace that cannot be read is a warning, not a failure. `abacus tasks summary` is the same as `abacus tasks`. Measured on 200 copies of a real tracker: see the pull request.
+- Settings at two levels: a project file `.abacus/config.json` beside the tracker can override `actor`, `tracker_dir`, `lambe_config` and `board_url` for that project; the project value wins over the global one, flags and environment win over both. `abacus config show|get|set` take `--global` and `--project` (`set` still writes the global file by default), `show` marks where each value came from, and a project file that sets a global-only key (`agent_command`, `search_history`), is a symlink or is writable by others is ignored with a note.
 - `docs/stability-policy.md`: what `--json` and serve clients can rely on within `schema_version` 1, how it is tested, and the release cadence (monthly minor, patches as needed until 1.0).
 - Audit entries say which front end made the write: a new `via` field (`cli`, `tui`, `mac` or `serve`). Additive; entries written before this have no `via`. Over `abacus serve --stdio` the handshake's `client.name` decides: `Abacus` (the Mac app) is `mac`, any other client is `serve`.
 - A test drives a task create, update and close through `abacus serve --stdio` against a throwaway tracker and reads each result back (skips when `bd` is not installed).
@@ -27,13 +23,15 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
+- First-run wording in the terminal: `abacus` with no arguments starts with a short "new here" list (setup, tui --demo, doctor); `abacus setup` ends by pointing at `abacus tui --demo`; and the guided lines no longer name tools ("No workspace yet" and "Queues need a starter setup" instead of the Beads and supervisor jargon). The README's "Connect a workspace" section lists the same steps the Mac welcome screen shows.
 - The release SBOM (`abacus_<version>_sbom.spdx.json`) now also lists the bundled tools from `bundled-tools.json` (name, version, license, sha256 of each pinned download), and a test checks the list equals `bundled-tools.json`. Takes effect with the next release.
 - Three colors on 256-color terminals with a light background (warn, and the teal and magenta name tints) are darker so text in them reaches a 4.5:1 contrast ratio. The accessibility review is in `docs/design/2026-12-07-tui-accessibility-review.md`.
 - The `?` overlay lists the current view's keys first, under the tab's name, then the keys that work everywhere. A test checks that every key a view binds appears in it.
-
-### Changed
-
 - The Mac app opens on a welcome screen, not five empty tabs, until it has a workspace: one line on what Abacus does, a checklist built from the engine's own setup report (engine, workspace, your name, queues, board, agents), one primary button for the next step (create a workspace, fix a half-created one, or try again when the engine did not start; each opens the usual review sheet first), "Choose a folder..." (a project folder, or a folder of projects), "Try demo data", "Read the guide" and "Skip for now". Tabs that have nothing to show link back with "Finish setup...", and demo data has a "Use my own data" link. A missing engine is explained in plain words with what to do, not as a raw error.
+
+### Fixed
+
+- Mac app: the window opens at 1180 by 720; Tasks columns flex with minimum widths (the title no longer truncates at the default width, and the inspector is narrower); the Agents table has minimum widths, "Last activity" and rate-limit reset times read as "5m ago" and "resets in 1h 12m" instead of raw ISO text; Doctor on demo data no longer reports "needs attention" or a setup problem, and a repeated line shows once; the sidebar Doctor count stays on one line; Kanban columns share the width (220 to 320) instead of a fixed 250; Tasks, Leases and Agents no longer draw striped empty rows under a short list.
 
 ## [0.15.0] - 2026-12-08
 

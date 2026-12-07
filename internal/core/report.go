@@ -28,6 +28,8 @@ type Report struct {
 	Modules       []ModuleReport `json:"modules"`
 	// Domains is the fleet-domain view; additive, so schema_version stays 1. Set by `status`.
 	Domains *DomainsReport `json:"domains,omitempty"`
+	// Workspaces is the global view's projects and their totals, set by `status --all`. Additive.
+	Workspaces *WorkspacesReport `json:"workspaces,omitempty"`
 	// Overview leads `doctor`: ready or needs attention, each domain and tool in one line.
 	// Additive, so schema_version stays 1.
 	Overview *Overview `json:"overview,omitempty"`

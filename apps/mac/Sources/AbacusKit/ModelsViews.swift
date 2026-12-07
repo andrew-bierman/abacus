@@ -17,6 +17,7 @@ public struct KanbanCard: Codable, Sendable, Equatable, Identifiable {
     public var blockedBy: Int?
     public var blocks: Int?
     public var ready: Bool?
+    public var workspace: String?
 }
 
 public struct KanbanColumn: Codable, Sendable, Equatable, Identifiable {
@@ -78,6 +79,7 @@ public struct TaskTreeRow: Codable, Sendable, Equatable, Identifiable {
     public var comments: Int?
     public var heldBy: String?
     public var context: Bool?
+    public var workspace: String?
     public var folded: Bool?
     public var hasChildren: Bool?
     public var hidden: Int?

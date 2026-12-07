@@ -326,13 +326,13 @@ func (s *tasksSection) dropStale(msg tea.Msg) (tea.Cmd, bool) {
 // liveBindings are the keys of this unit, shown after the section's own.
 func (s *tasksSection) liveBindings() []key.Binding {
 	if s.list.cur != viewList {
-		return []key.Binding{keySwitch}
+		return append([]key.Binding{keySwitch}, s.scopeBinding()...)
 	}
 	var bs []key.Binding
 	if s.live.newest != "" {
 		bs = append(bs, keyFollow)
 	}
-	return append(bs, keyHistory, keyFilterSave, keySwitch)
+	return append(append(bs, keyHistory, keyFilterSave, keySwitch), s.scopeBinding()...)
 }
 
 // Bindings adds the live, history, saved-filter and switcher keys to the section's own, and gives
@@ -368,6 +368,8 @@ func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	switch k.String() {
 	case "P":
 		return s.openSwitch(), true
+	case "A":
+		return s.toggleScope(), true
 	}
 	if s.list.cur != viewList {
 		return nil, false

@@ -19,7 +19,10 @@ public struct TaskQuery: Sendable, Equatable {
     public var sort: String?
     public var reverse: Bool
     public var preset: String
-    public init(query: String = "", sort: String? = nil, reverse: Bool = false, preset: String = "open") {
+    /// Read every workspace under the roots instead of the one tracker (read only).
+    public var all: Bool
+    public init(query: String = "", sort: String? = nil, reverse: Bool = false, preset: String = "open", all: Bool = false) {
+        self.all = all
         self.query = query
         self.sort = sort
         self.reverse = reverse
@@ -30,12 +33,14 @@ public struct TaskQuery: Sendable, Equatable {
         if !query.isEmpty { a.append("--query=\(query)") }
         if let s = sort, !s.isEmpty { a.append("--sort=\(s)") }
         if reverse { a.append("--reverse") }
+        if all { a.append("--all") }
         return a
     }
     var params: Params {
         var p: Params = ["preset": .string(preset)]
         p.put("query", query); p.put("sort", sort)
         if reverse { p["reverse"] = .bool(true) }
+        if all { p["scope"] = .string("all") }
         return p
     }
 }
@@ -44,19 +49,22 @@ public struct KanbanQuery: Sendable, Equatable {
     public var query: String
     public var group: String
     public var closed: Bool
-    public init(query: String = "", group: String = "status", closed: Bool = false) {
-        self.query = query; self.group = group; self.closed = closed
+    public var all: Bool
+    public init(query: String = "", group: String = "status", closed: Bool = false, all: Bool = false) {
+        self.query = query; self.group = group; self.closed = closed; self.all = all
     }
     var arguments: [String] {
         var a = ["tasks", "board", "--group=\(group)"]
         if !query.isEmpty { a.append("--query=\(query)") }
         if closed { a.append("--closed") }
+        if all { a.append("--all") }
         return a
     }
     var params: Params {
         var p: Params = ["group": .string(group)]
         p.put("query", query)
         if closed { p["closed"] = .bool(true) }
+        if all { p["scope"] = .string("all") }
         return p
     }
 }
@@ -106,6 +114,7 @@ public protocol AbacusAPI: Sendable {
     func search(_ input: SearchInput, limit: Int?) async throws -> SearchReport
     func setupState() async throws -> SetupReport
     func configShow() async throws -> ConfigShow
+    func workspaces() async throws -> WorkspacesReport
 
     func plan(_ change: TaskChange) async throws -> WritePlan
     func apply(_ plan: WritePlan) async -> WriteOutcome
@@ -145,6 +154,7 @@ public actor AbacusClient: AbacusAPI {
     public func tasksSummary() async throws -> TasksReport { try await read(["tasks"]) }
     public func setupState() async throws -> SetupReport { try await read(["setup"]) }
     public func configShow() async throws -> ConfigShow { try await read(["config", "show"]) }
+    public func workspaces() async throws -> WorkspacesReport { try await read(["workspaces"]) }
     public func taskList(_ q: TaskQuery) async throws -> TaskListReport { try await read(q.arguments) }
     public func taskTree(_ q: TaskQuery) async throws -> TaskTreeReport {
         var a = q.arguments; a.insert("--tree", at: 2); return try await read(a)

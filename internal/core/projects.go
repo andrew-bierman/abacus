@@ -1,0 +1,284 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// Global view: every tracker below one or more root folders read as one list. Users call a project folder
+// that holds its own tracker a "workspace" (the JSON field and the screens); the code says Project because
+// Workspace is already the terminal-workspace domain. See docs/design/2026-12-07-plan-global-view.md.
+
+// Discovery limits. They are constants, not settings: a scan that can be widened by a setting is a scan a
+// cloned repository could widen.
+const (
+	MaxScanDepth    = 4    // directories below a root that are looked into
+	MaxScanDirs     = 2000 // directories visited in one scan
+	MaxProjects     = 200  // trackers listed in one scan
+	MaxRoots        = 16
+	ProjectReaders  = 4 // trackers read at once
+	scanEntryBudget = 5000
+)
+
+// scanSkip are directories never entered: dependencies and build output, which hold copies of trackers
+// at best. Hidden directories are skipped too (a tracker's own .beads is only tested, never entered).
+var scanSkip = map[string]bool{"node_modules": true, "vendor": true, "target": true, "dist": true, "build": true, "Pods": true}
+
+// Project is one discovered tracker: the folder that holds .beads.
+type Project struct {
+	Name   string `json:"name"`   // short, unique among the list (a parent folder is added on a clash)
+	Dir    string `json:"dir"`    // absolute
+	Source string `json:"source"` // root (found by the scan) or recent (a tracker the user opened)
+}
+
+// ProjectDiscovery is the outcome of a scan.
+type ProjectDiscovery struct {
+	Roots     []string // the folders that were scanned
+	Projects  []Project
+	Truncated bool     // a limit was reached: the list may be incomplete
+	Notes     []string // roots that could not be read, trackers that were refused
+}
+
+// ProjectSource is what a Tasks provider offers for the global view: which trackers there are and a reader
+// for each. bd implements it from disk; the demo provider from fixtures.
+type ProjectSource interface {
+	DiscoverProjects(roots, extra []string) ProjectDiscovery
+	SourceFor(p Project) TaskSource
+}
+
+// ErrNoRoots says the global view has nothing to scan.
+var ErrNoRoots = errors.New("roots are not set: pass --root DIR, set ABACUS_ROOTS, or run: abacus config set roots DIR")
+
+// ResolveRoots is the folders to scan: --root, else ABACUS_ROOTS, else the global setting.
+func ResolveRoots(flag []string, env string, cfg Config) ([]string, error) {
+	raw := flag
+	if len(raw) == 0 && env != "" {
+		raw = filepath.SplitList(env)
+	}
+	if len(raw) == 0 {
+		raw = cfg.Roots
+	}
+	var out []string
+	for _, r := range raw {
+		r, err := cleanRoot(r)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return nil, ErrNoRoots
+	}
+	if len(out) > MaxRoots {
+		return nil, fmt.Errorf("at most %d roots", MaxRoots)
+	}
+	return out, nil
+}
+
+func cleanRoot(r string) (string, error) {
+	if r == "" || !filepath.IsAbs(r) || Sanitize(r) != r {
+		return "", fmt.Errorf("a root is an absolute folder path, got %q", Sanitize(r))
+	}
+	return filepath.Clean(r), nil
+}
+
+// DiscoverProjects scans roots breadth first for folders that hold a tracker (.beads/metadata.json), within
+// the limits above, and adds the extra single trackers (the recent list). It never follows a symlink, never
+// enters a tracker it found, and reads nothing but directory listings and one stat per candidate. A root that
+// is itself a symlink is resolved once, because the user named it.
+func DiscoverProjects(roots, extra []string) ProjectDiscovery {
+	d := ProjectDiscovery{Roots: roots}
+	seen := map[string]bool{}
+	add := func(dir, source string) bool {
+		if seen[dir] {
+			return true
+		}
+		if len(d.Projects) >= MaxProjects {
+			d.Truncated = true
+			return false
+		}
+		seen[dir] = true
+		d.Projects = append(d.Projects, Project{Dir: dir, Source: source})
+		return true
+	}
+	visited := 0
+	for _, root := range roots {
+		real, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(root)), Sanitize(shortErr(err))))
+			continue
+		}
+		type item struct {
+			dir   string
+			depth int
+		}
+		queue := []item{{real, 0}}
+		for len(queue) > 0 {
+			it := queue[0]
+			queue = queue[1:]
+			if visited++; visited > MaxScanDirs {
+				d.Truncated = true
+				break
+			}
+			if HasOwnTracker(it.dir) {
+				if !add(it.dir, "root") {
+					break
+				}
+				continue // a tracker's own subfolders are not scanned
+			}
+			if it.depth >= MaxScanDepth {
+				continue
+			}
+			ents, err := os.ReadDir(it.dir)
+			if err != nil {
+				if it.depth == 0 {
+					d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(root)), Sanitize(shortErr(err))))
+				}
+				continue
+			}
+			if len(ents) > scanEntryBudget {
+				ents = ents[:scanEntryBudget]
+				d.Truncated = true
+			}
+			for _, e := range ents {
+				n := e.Name()
+				// DirEntry.Type does not follow links: a symlink is never a directory here.
+				if !e.IsDir() || scanSkip[n] || strings.HasPrefix(n, ".") {
+					continue
+				}
+				queue = append(queue, item{filepath.Join(it.dir, n), it.depth + 1})
+			}
+		}
+	}
+	for _, x := range extra {
+		if x = filepath.Clean(x); filepath.IsAbs(x) && HasOwnTracker(x) {
+			if real, err := filepath.EvalSymlinks(x); err == nil && !add(real, "recent") {
+				break
+			}
+		}
+	}
+	var ok []Project
+	for _, p := range d.Projects {
+		if _, err := ValidateTrackerDir(p.Dir); err != nil {
+			d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(p.Dir)), Sanitize(err.Error())))
+			continue
+		}
+		ok = append(ok, p)
+	}
+	d.Projects = nameProjects(ok)
+	return d
+}
+
+func shortErr(err error) string {
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		err = pe.Err
+	}
+	return err.Error()
+}
+
+// nameProjects sorts by directory and gives each a short unique name: the folder name, with the parent
+// folder in brackets when two share one, and a number when even that clashes.
+func nameProjects(ps []Project) []Project {
+	sort.Slice(ps, func(i, j int) bool { return ps[i].Dir < ps[j].Dir })
+	count := map[string]int{}
+	for _, p := range ps {
+		count[Sanitize(filepath.Base(p.Dir))]++
+	}
+	used := map[string]int{}
+	for i, p := range ps {
+		n := Sanitize(filepath.Base(p.Dir))
+		if count[n] > 1 {
+			n = fmt.Sprintf("%s (%s)", n, Sanitize(filepath.Base(filepath.Dir(p.Dir))))
+		}
+		if used[n]++; used[n] > 1 {
+			n = fmt.Sprintf("%s #%d", n, used[n])
+		}
+		ps[i].Name = n
+	}
+	return ps
+}
+
+// ProjectRead is one project's snapshot, or why there is none.
+type ProjectRead struct {
+	Project  Project
+	Snapshot TaskSnapshot
+	Err      error
+}
+
+// ReadProjects reads every project with at most ProjectReaders at once. A project that fails is its own
+// error in the result; the others are still read. The result is in the order of projects.
+func ReadProjects(ctx context.Context, projects []Project, source func(Project) TaskSource) []ProjectRead {
+	out := make([]ProjectRead, len(projects))
+	sem := make(chan struct{}, ProjectReaders)
+	var wg sync.WaitGroup
+	for i, p := range projects {
+		out[i].Project = p
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				out[i].Err = ctx.Err()
+				return
+			}
+			src := source(p)
+			if src == nil {
+				out[i].Err = errors.New("no reader")
+				return
+			}
+			out[i].Snapshot, out[i].Err = src.Snapshot(ctx)
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// QualifiedID is how a task is named in the global view: ids repeat across trackers, so the project
+// name goes in front. A project name never contains a colon (Sanitize keeps it, folder names rarely have
+// one) and the first colon always ends it.
+func QualifiedID(project, id string) string { return project + ":" + id }
+
+// MergeProjects is the union of the successful reads as one snapshot: every id and every dependency target
+// is qualified with its project (a dependency never crosses trackers), and each issue carries its Workspace,
+// so the usual list, board and tree code works on it unchanged. Warnings name the projects that failed.
+func MergeProjects(reads []ProjectRead) TaskSnapshot {
+	var snap TaskSnapshot
+	snap.Tracker = "all workspaces"
+	snap.Root = "all workspaces" // not a directory: the key per-tracker state (tree folds) is kept under for the whole
+	for _, r := range reads {
+		name := r.Project.Name
+		if r.Err != nil {
+			snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %s", name, Sanitize(r.Err.Error())))
+			continue
+		}
+		if r.Snapshot.ReadAt.After(snap.ReadAt) {
+			snap.ReadAt = r.Snapshot.ReadAt
+		}
+		for _, w := range r.Snapshot.Warnings {
+			snap.Warnings = append(snap.Warnings, name+": "+w)
+		}
+		snap.DepsUnknown = snap.DepsUnknown || r.Snapshot.DepsUnknown
+		for _, it := range r.Snapshot.Issues {
+			it.Workspace = name
+			it.ID = QualifiedID(name, it.ID)
+			deps := make([]TaskDep, len(it.Deps))
+			for i, d := range it.Deps {
+				deps[i] = TaskDep{DependsOn: QualifiedID(name, d.DependsOn), Type: d.Type}
+			}
+			it.Deps = deps
+			snap.Issues = append(snap.Issues, it)
+		}
+	}
+	return snap
+}

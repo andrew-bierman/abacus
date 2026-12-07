@@ -161,6 +161,9 @@ func renderDomains(w io.Writer, d core.DomainsReport) {
 
 // runDomain handles `board|tasks|leases|queues [--json]` and `tasks create|update|close`.
 func runDomain(cmd string, rest []string, d Deps) int {
+	if cmd == "tasks" && firstOf(rest) == "summary" { // `tasks summary` is `tasks`
+		rest = rest[1:]
+	}
 	if cmd == "tasks" && len(rest) > 0 && (rest[0] == "list" || rest[0] == "show" || rest[0] == "board") {
 		return runTaskView(rest[0], rest[1:], d)
 	}
@@ -188,6 +191,9 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	asJSON := jsonBool(d, fs, "print JSON")
 	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	o.bind(fs, cmd == "tasks", true)
+	if cmd == "tasks" {
+		o.bindAll(fs)
+	}
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
 	}
@@ -197,6 +203,12 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	}
 	if code, ok := o.resolve(d); !ok {
 		return code
+	}
+	if code, ok := o.checkAll(d); !ok {
+		return code
+	}
+	if o.All {
+		return runTasksSummaryAll(d, o, *asJSON)
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()

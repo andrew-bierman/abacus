@@ -1,0 +1,131 @@
+{
+  "$defs": {
+    "ProjectInfo": {
+      "properties": {
+        "blocked": {
+          "type": "integer"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "type": "integer"
+        },
+        "ready": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "tasks": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blocked",
+        "dir",
+        "name",
+        "open",
+        "ready",
+        "source",
+        "state",
+        "tasks"
+      ],
+      "type": "object"
+    },
+    "TaskCounts": {
+      "properties": {
+        "blocked": {
+          "type": "integer"
+        },
+        "closed": {
+          "type": "integer"
+        },
+        "deferred": {
+          "type": "integer"
+        },
+        "in_progress": {
+          "type": "integer"
+        },
+        "open": {
+          "type": "integer"
+        },
+        "ready": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blocked",
+        "closed",
+        "deferred",
+        "in_progress",
+        "open",
+        "ready",
+        "total"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: workspaces",
+  "properties": {
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "roots": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "totals": {
+      "$ref": "#/$defs/TaskCounts"
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "workspaces": {
+      "items": {
+        "$ref": "#/$defs/ProjectInfo"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "roots",
+    "schema_version",
+    "totals",
+    "workspaces"
+  ],
+  "title": "workspaces",
+  "type": "object",
+  "x-abacus-schema": 1
+}

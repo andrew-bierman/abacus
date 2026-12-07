@@ -117,7 +117,13 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if o.Demo {
 		return core.NewRegistry(lambe.NewDemo(), demo.NewLeases(), demo.NewTasks(), demo.NewBoard(), demo.NewAgents())
 	}
-	cfg, _ := e.Config.Load() // an unreadable file reads as empty here; Doctor reports it
+	eff, _ := core.LoadEffective(e.Config, e.Cwd) // an unreadable file reads as empty here; Doctor reports it
+	cfg := eff.Config
+	for _, n := range eff.Notes {
+		if e.Warn != nil {
+			e.Warn(n)
+		}
+	}
 	// --tracker (already validated by the CLI) wins over ABACUS_BD_DIR, the working directory and the settings.
 	envDir := e.Getenv("ABACUS_BD_DIR")
 	if o.Tracker != "" {
@@ -155,7 +161,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		}),
 		beadslease.New(beadslease.Options{
 			Bin:   e.Getenv("ABACUS_BEADSLEASE_BIN"),
-			Actor: func() string { c, _ := e.Config.Load(); return c.Actor },
+			Actor: func() string { c, _ := core.LoadEffective(e.Config, e.Cwd); return c.Actor },
 		}),
 		bdMod,
 		insights(ref, bdMod.Export),

@@ -37,6 +37,11 @@
       "file": "search.json"
     },
     {
+      "name": "workspaces",
+      "commands": "workspaces",
+      "file": "workspaces.json"
+    },
+    {
       "name": "tasks-list",
       "commands": "tasks list",
       "file": "tasks-list.json"

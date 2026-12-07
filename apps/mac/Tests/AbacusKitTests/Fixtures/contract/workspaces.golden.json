@@ -1,0 +1,59 @@
+{
+  "demo": true,
+  "roots": [
+    "/demo/projects"
+  ],
+  "schema_version": 1,
+  "totals": {
+    "total": 20,
+    "open": 10,
+    "in_progress": 4,
+    "blocked": 3,
+    "deferred": 1,
+    "closed": 2,
+    "ready": 6
+  },
+  "workspaces": [
+    {
+      "name": "fleet",
+      "dir": "/demo/projects/fleet",
+      "source": "root",
+      "state": "ready",
+      "tasks": 14,
+      "open": 9,
+      "ready": 3,
+      "blocked": 6
+    },
+    {
+      "name": "docs-site",
+      "dir": "/demo/projects/docs-site",
+      "source": "root",
+      "state": "ready",
+      "tasks": 3,
+      "open": 3,
+      "ready": 1,
+      "blocked": 1
+    },
+    {
+      "name": "mobile-app",
+      "dir": "/demo/projects/mobile-app",
+      "source": "root",
+      "state": "ready",
+      "tasks": 3,
+      "open": 2,
+      "ready": 2,
+      "blocked": 1
+    },
+    {
+      "name": "legacy-api",
+      "dir": "/demo/projects/legacy-api",
+      "source": "root",
+      "state": "error",
+      "error": "not readable: .beads is owned by another user",
+      "tasks": 0,
+      "open": 0,
+      "ready": 0,
+      "blocked": 0
+    }
+  ]
+}

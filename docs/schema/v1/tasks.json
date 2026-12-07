@@ -152,6 +152,48 @@
       ],
       "type": "object"
     },
+    "ProjectInfo": {
+      "properties": {
+        "blocked": {
+          "type": "integer"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "type": "integer"
+        },
+        "ready": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "tasks": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blocked",
+        "dir",
+        "name",
+        "open",
+        "ready",
+        "source",
+        "state",
+        "tasks"
+      ],
+      "type": "object"
+    },
     "Ranked": {
       "properties": {
         "id": {
@@ -309,6 +351,12 @@
     },
     "title": {
       "type": "string"
+    },
+    "workspaces": {
+      "items": {
+        "$ref": "#/$defs/ProjectInfo"
+      },
+      "type": "array"
     }
   },
   "required": [

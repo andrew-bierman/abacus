@@ -102,9 +102,11 @@ type Task struct {
 // TasksReport is the typed view of the Tasks domain: tasks, counts and where they came from.
 type TasksReport struct {
 	Header
-	Counts   TaskCounts      `json:"counts"`
-	Recent   []Task          `json:"recent,omitempty"`
-	Insights *InsightsReport `json:"insights,omitempty"`
+	Counts TaskCounts `json:"counts"`
+	// Workspaces is each project's share in the global view (`tasks summary --all`); omitted otherwise.
+	Workspaces []ProjectInfo   `json:"workspaces,omitempty"`
+	Recent     []Task          `json:"recent,omitempty"`
+	Insights   *InsightsReport `json:"insights,omitempty"`
 }
 
 // Ranked is an issue with a metric value (bottleneck, critical path).
@@ -711,6 +713,8 @@ type Providers struct {
 	// Source reads the whole tracker for the Tasks list and detail; nil means only the compact
 	// summary is available.
 	Source TaskSource
+	// Projects lists and reads every tracker for the global view; nil when the provider has no such ability.
+	Projects ProjectSource
 	// History reads one task's event log; Fingerprint is the cheap change check behind live refresh;
 	// Switcher re-points Tasks at another tracker. Each is nil when the provider has no such ability.
 	History     TaskHistorySource
@@ -761,6 +765,7 @@ func ResolveProviders(entries []Entry) Providers {
 		p.Missing[DomainBoard] = notConnected(DomainBoard, why)
 	}
 	p.Source, _, _ = pick[TaskSource](entries)
+	p.Projects, _, _ = pick[ProjectSource](entries)
 	p.History, _, _ = pick[TaskHistorySource](entries)
 	p.Fingerprint, _, _ = pick[TaskFingerprinter](entries)
 	p.Switcher, _, _ = pick[TrackerSwitcher](entries)

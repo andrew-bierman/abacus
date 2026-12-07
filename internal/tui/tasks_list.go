@@ -407,6 +407,10 @@ func (s *tasksSection) listLines(iw int) ([]string, int) {
 		styled[i], plain[i] = s.listCells(r)
 	}
 	tb := listTable
+	if s.sc.global { // ids read workspace:id
+		tb.cols = append([]column(nil), tb.cols...)
+		tb.cols[0].max = 28
+	}
 	hdr := append([]string(nil), listHeader...)
 	if s.width() >= bpUltra {
 		tb = table{cols: append(append([]column(nil), tb.cols...), labelsCol), gap: tb.gap}

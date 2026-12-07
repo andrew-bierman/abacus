@@ -28,12 +28,14 @@ type Config struct {
 	// AgentCommand is the argv "work on this" runs in a new terminal: the program and its
 	// arguments, with {task_id} and {title} filled in as separate arguments (see agentcmd.go).
 	AgentCommand []string `json:"agent_command,omitempty"`
+	// Roots are the folders the global view scans for trackers (global level only, see configlevels.go).
+	Roots []string `json:"roots,omitempty"`
 }
 
 var actorRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
 
 // ConfigKeys are the settable keys, in display order.
-var ConfigKeys = []string{"actor", "tracker_dir", "lambe_config", "board_url", "search_history", "agent_command"}
+var ConfigKeys = []string{"actor", "tracker_dir", "lambe_config", "board_url", "search_history", "agent_command", "roots"}
 
 // Set validates and sets one key; on error the config is unchanged.
 func (c *Config) Set(key, val string) error {
@@ -76,6 +78,21 @@ func (c *Config) Set(key, val string) error {
 		default:
 			return errors.New("search_history must be on or off")
 		}
+	case "roots":
+		var roots []string
+		if val != "" {
+			for _, r := range filepath.SplitList(val) {
+				r, err := cleanRoot(r)
+				if err != nil {
+					return err
+				}
+				roots = append(roots, r)
+			}
+			if len(roots) > MaxRoots {
+				return fmt.Errorf("at most %d roots", MaxRoots)
+			}
+		}
+		c.Roots = roots
 	case "agent_command":
 		argv, err := ParseAgentCommand(val)
 		if err != nil {
@@ -135,6 +152,8 @@ func (c Config) Get(key string) (string, error) {
 			return "off", nil
 		}
 		return "on", nil
+	case "roots":
+		return strings.Join(c.Roots, string(os.PathListSeparator)), nil
 	case "agent_command":
 		if len(c.AgentCommand) == 0 {
 			return "", nil
