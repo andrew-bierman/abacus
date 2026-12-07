@@ -23,6 +23,7 @@ may change behavior, and patch versions are fixes and small additions.
 ### Changed
 
 - The release SBOM (`abacus_<version>_sbom.spdx.json`) now also lists the bundled tools from `bundled-tools.json` (name, version, license, sha256 of each pinned download), and a test checks the list equals `bundled-tools.json`. Takes effect with the next release.
+- The `?` overlay lists the current view's keys first, under the tab's name, then the keys that work everywhere. A test checks that every key a view binds appears in it.
 
 ## [0.15.0] - 2026-12-08
 
