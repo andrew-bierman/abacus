@@ -1,14 +1,31 @@
+<div align="center">
+
+<img src="docs/images/abacus-logo.png" alt="Abacus app icon: a rainbow abacus mascot" width="140">
+
 # Abacus
 
-**A terminal and Mac cockpit for coding agents and the work they share.**
+**See every agent, every task, every repo. One window.** 🧮
 
-See which Beads tasks are ready, where work is blocked, and which agents are on it. Follow leases, queues, and Board conversations from the same terminal.
+[![CI](https://github.com/andrew-bierman/abacus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andrew-bierman/abacus/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/andrew-bierman/abacus)](https://github.com/andrew-bierman/abacus/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-[Install](#install) · [Connect a workspace](#connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
+</div>
+
+Abacus is a terminal and Mac cockpit for coding agents and the work they share. It shows which [Beads](https://github.com/gastownhall/beads) tasks are ready, where work is blocked, and which agents are on it, then follows leases, queues and Board conversations from the same window.
+
+[Install](#-install) · [Connect a workspace](#-connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
+
+## ✨ Why Abacus
+
+- **One window, every repo.** Global mode finds the Beads trackers across your projects and brings them together. It creates nothing in your repos. Prefer one window per project? That works too.
+- **Know who is on what.** Running agents, their rate limits, and who holds which task lease, live.
+- **Terminal or Mac.** The same data in a fast TUI, a plain-text CLI with `--json`, and a native app.
+- **Plays well with Rex.** Lay the cockpit out as tabs and see blocked, working or idle in the tab header.
 
 ![Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right](docs/images/abacus-tasks.png)
 
-## A quick tour
+## 👀 A quick tour
 
 Every screen below is the built-in demo (`abacus tui --demo`): invented data, nothing from a real machine.
 
@@ -22,7 +39,7 @@ Every screen below is the built-in demo (`abacus tui --demo`): invented data, no
 
 ![Output of abacus agents --demo: one line per agent, the rate limits and an orphaned port](docs/images/abacus-cli-agents.png)
 
-## Install
+## 📦 Install
 
 **Terminal app** (macOS and Linux). Homebrew:
 
@@ -38,7 +55,7 @@ curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/
 
 Or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). macOS archives are signed with a Developer ID certificate and notarized by Apple. If Gatekeeper ever flags a downloaded archive, run `xattr -dr com.apple.quarantine <folder>` once, or use Homebrew or the installer, which set no quarantine flag.
 
-**Mac app** (Apple silicon): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#native-app).
+**Mac app** (Apple silicon): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#-native-app).
 
 Try it on sample data:
 
@@ -96,7 +113,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 
 </details>
 
-## Connect a workspace
+## 🔌 Connect a workspace
 
 The first time, Abacus has nothing to show until it has a workspace: a folder where your tasks live. The Mac app and the terminal lead you through the same steps, from the same setup report:
 
@@ -125,7 +142,7 @@ Doctor checks provider connections and finds setup steps. It is not a tab: a hea
 
 The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
-### All workspaces
+### 🌍 All workspaces
 
 Beads trackers are per project. To see every project's tasks in one list, name the folder that holds them and add `--all`:
 
@@ -139,7 +156,7 @@ abacus status --all
 
 The scan goes at most four folders deep, skips `node_modules`, `vendor`, build folders and hidden folders, never follows a link out of a folder you named and never reads outside them. It only reads: a task is changed in one workspace at a time, with `--tracker DIR`. A workspace that cannot be read is listed with the reason and does not stop the others. Settings also have a project level: `abacus config set --project actor ada` writes `.abacus/config.json` beside the tracker; see [the contract](docs/tool-contract.md).
 
-### Optional: Rex
+### 🦖 Optional: Rex
 
 If you use Rex, Abacus can lay out the cockpit there: `abacus rex layout` opens Board, Tasks, Leases, Queues and Agents as tabs (skipping ones already open). Inside a Rex terminal, the cockpit and `abacus monitor` also report their state to the tab header (blocked, working or idle); `ABACUS_REX_STATUS=0` turns that off. Checked against Rex 0.1.0-preview.25.
 
@@ -155,7 +172,7 @@ dofile(os.getenv("HOME") .. "/.config/rex/abacus.lua")
 
 Then `rex config check` and `rex config reload`. If `abacus` is not on the Rex host's PATH, set the `abacus` variable at the top of the file to its full path.
 
-## Use Abacus from the CLI
+## ⌨️ Use Abacus from the CLI
 
 ```sh
 abacus tasks list --json
@@ -166,7 +183,7 @@ abacus search release
 
 Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports (what stays stable and when releases ship: [stability policy](docs/stability-policy.md)), and the [stdio protocol](docs/serve-protocol.md) covers native clients.
 
-## Native app
+## 🍎 Native app
 
 A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen shows the checklist above and a button for the next step (create a workspace, choose a folder, or try demo data).
 
@@ -176,7 +193,7 @@ brew install --cask andrew-bierman/tap/abacus-app
 
 Or download `Abacus-<version>-arm64.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. To build from source: `make build-dev && make mac-build` (needs Xcode).
 
-## Contribute
+## 🤝 Contribute
 
 Start with the [development guide](docs/development.md) and [contribution guide](CONTRIBUTING.md). Abacus is licensed under [GPL-3.0-or-later](LICENSE).
 
