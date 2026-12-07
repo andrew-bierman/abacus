@@ -277,7 +277,7 @@ func (s *tasksSection) helpNotes() (string, []string) {
 		return "", nil
 	}
 	return "What the Insights numbers mean", []string{
-		"Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts the tasks waiting on it; the reasons show under the selected row.",
+		"Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N when narrow) counts the tasks waiting on it; the reasons show under the selected row.",
 		"Blockers to clear: open work other tasks are waiting on, the most-blocking first.",
 		"Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a delay here ripples through many chains.",
 		"Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum time left.",
@@ -306,7 +306,7 @@ func insBar(th Theme, v, top float64) string {
 	if top > 0 && v > 0 {
 		n = max(1, min(w, int(math.Round(v/top*w))))
 	}
-	return strings.Repeat(th.GS("█"), n) + strings.Repeat(th.GS("░"), w-n)
+	return strings.Repeat(th.GS("▰"), n) + strings.Repeat(th.GS("▱"), w-n)
 }
 
 // insightLines draws the sections: a heading per section, one row per entry (the cursor row on the selection
@@ -388,7 +388,7 @@ func (s *tasksSection) insightRow(e insightEntry, sec insightSection, idW, iw in
 			rightStyled = th.Text(KindMuted, right)
 		}
 	case e.unblocks > 0:
-		t := fmt.Sprintf("+%d", e.unblocks)
+		t := fmt.Sprintf("u%d", e.unblocks) // 'u2' = unblocks 2, spelled out in the ? notes
 		if wide {
 			t = fmt.Sprintf("unblocks %d", e.unblocks)
 		}
@@ -418,7 +418,8 @@ func (s *tasksSection) insightsView() string {
 	if bar := th.stackBar(min(iw, taskBarMax), taskBarSegments(c)); bar != "" {
 		head = append(head, bar)
 	}
-	head = append(head, wrap(fmt.Sprintf(s.th.GS("%d tasks: %d open · %d in progress · %d blocked · %d deferred · %d closed"), c.Total, c.Open, c.InProgress, c.Blocked, c.Deferred, c.Closed), iw)...)
+	// the glyph before each count is the bar's legend
+	head = append(head, wrap(s.th.GS(fmt.Sprintf("%d tasks: ▒ %d open  █ %d in progress  ▓ %d blocked  ░ %d deferred  · %d closed", c.Total, c.Open, c.InProgress, c.Blocked, c.Deferred, c.Closed)), iw)...)
 	sub, ins := s.insightParts(iw)
 	title := "Insights"
 	if sub != "" {

@@ -118,7 +118,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                d
 │                                                                      │ │   none                                      │
 │                                                                      │ │                                             │
 │                                                                      │ │ Children                                    │
-│                                                                      │ │   ░░░░░░░░░░ 0/1                            │
+│                                                                      │ │   ▱▱▱▱▱▱▱▱▱▱ 0/1                            │
 │                                                                      │ │   ○ tr-abcd.1.1.1.1.1 Title at level 5      │
 │                                                                      │ │                                             │
 │                                                                      │ │ no description                              │
@@ -200,7 +200,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents            dots · 9 tasks · 9 
 │                                                          │ │   none                              │
 │                                                          │ │                                     │
 │                                                          │ │ Children                            │
-│                                                          │ │   ░░░░░░░░░░ 0/1                    │
+│                                                          │ │   ▱▱▱▱▱▱▱▱▱▱ 0/1                    │
 │                                                          │ │   ○ tr-abcd.1.1.1.1.1 Title at      │
 │                                                          │ │     level 5                         │
 │                                                          │ │                                     │

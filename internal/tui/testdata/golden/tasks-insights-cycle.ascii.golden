@@ -17,8 +17,9 @@
  List  Kanban  Graph [Insights]
 ╭─ ▸ Insights · graph analysis ────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒████████▓▓▓▓▓▓░░░····· │
-│ 14 tasks: 6 open · 3 in progress · 2 │
-│ blocked · 1 deferred · 2 closed      │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  │
+│ ▓ 2 blocked  ░ 1 deferred  · 2       │
+│ closed                               │
 │ 3 actionable · 4 blocked · 1 cycle · │
 │ ready 3                              │
 │ Longest chain                        │
@@ -40,14 +41,13 @@
 
 
 
-
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
  List  Kanban  Graph [Insights]                               14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                     │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed         │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed   │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                 │
 │                                                                              │
 │ Cycles  1                                                                    │
@@ -61,7 +61,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
  List  Kanban  Graph [Insights]                               14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                     │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed         │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed   │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                 │
 │ Longest chain                                                                │
 │   critical path skipped: the graph has a dependency cycle                    │
@@ -91,7 +91,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]                                                                       14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                                             │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                                                 │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                                           │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                                         │
 │                                                                                                                      │
 │ Cycles  1                                                                                                            │
@@ -105,7 +105,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]                                                                       14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                                             │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                                                 │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                                           │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                                         │
 │ Longest chain                                                                                                        │
 │   critical path skipped: the graph has a dependency cycle                                                            │
@@ -136,8 +136,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]           14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                 │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1         │
-│ deferred · 2 closed                                      │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1    │
+│ deferred  · 2 closed                                     │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3             │
 │ Longest chain                                            │
 │   critical path skipped: the graph has a dependency      │
@@ -161,7 +161,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
  List  Kanban  Graph [Insights]                                                   14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                         │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                             │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                       │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                     │
 │ Longest chain                                                                                    │
 │   critical path skipped: the graph has a dependency cycle                                        │

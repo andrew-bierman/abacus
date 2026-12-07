@@ -77,7 +77,6 @@ func graphBoxes(w int, whole bool) bool { return w >= bpWide && !whole }
 // graphGeom splits a wide body into the graph panel and the Chain panel beside it.
 func graphGeom(w, h int) duoGeom {
 	g := duoLayout(w, h)
-	g.fill = true
 	if g.wide {
 		g.detail = min(graphInfoW, w/3)
 		g.list = w - g.detail - 1
@@ -407,7 +406,6 @@ func (s *tasksSection) graphView() string {
 	}
 	body := []string{s.strip(w), s.graphLine(w, gv)}
 	g := graphGeom(w, panelH)
-	g.fill = true
 	iw := g.listInner()
 	title := "Graph"
 	if gv.Focus != "" && gv.Mode == core.GraphNeighborhood {

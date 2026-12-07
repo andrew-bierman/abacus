@@ -31,7 +31,7 @@ group: status · closed 2 hidde… 14 of 14
 │   none                               │
 │                                      │
 │ Children                             │
-│   ██░░░░░░░░ 1/5                     │
+│   ▰▰▱▱▱▱▱▱▱▱ 1/5                     │
 │   ■ ac-03 retire the old poller      │
 │   ○ ac-09 queue attention digest     │
 │   ◐ ac-12 wire the lease heartbeat   │
@@ -75,7 +75,7 @@ group: status · closed 2 hidden (Z) · / to filter                       14 of 
 │   none                                                                       │
 │                                                                              │
 │ Children                                                                     │
-│   ██░░░░░░░░ 1/5                                                             │
+│   ▰▰▱▱▱▱▱▱▱▱ 1/5                                                             │
 │   ■ ac-03 retire the old poller                                              │
 │   ○ ac-09 queue attention digest                                             │
 │   ◐ ac-12 wire the lease heartbeat                                           │
@@ -119,7 +119,7 @@ group: status · closed 2 hidden (Z) · / to filter                             
 │   none                                                                                                               │
 │                                                                                                                      │
 │ Children                                                                                                             │
-│   ██░░░░░░░░ 1/5                                                                                                     │
+│   ▰▰▱▱▱▱▱▱▱▱ 1/5                                                                                                     │
 │   ■ ac-03 retire the old poller                                                                                      │
 │   ○ ac-09 queue attention digest                                                                                     │
 │   ◐ ac-12 wire the lease heartbeat                                                                                   │
@@ -150,7 +150,7 @@ group: status · closed 2 hidden (Z) · / to filter   14 of 14
 │   none                                                   │
 │                                                          │
 │ Children                                                 │
-│   ██░░░░░░░░ 1/5                                         │
+│   ▰▰▱▱▱▱▱▱▱▱ 1/5                                         │
 │   ■ ac-03 retire the old poller                          │
 │   ↕ +14 more                                             │
 ╰──────────────────────────────────────────────────────────╯
@@ -175,7 +175,7 @@ group: status · closed 2 hidden (Z) · / to filter                             
 │   none                                                                                           │
 │                                                                                                  │
 │ Children                                                                                         │
-│   ██░░░░░░░░ 1/5                                                                                 │
+│   ▰▰▱▱▱▱▱▱▱▱ 1/5                                                                                 │
 │   ■ ac-03 retire the old poller                                                                  │
 │   ○ ac-09 queue attention digest                                                                 │
 │   ◐ ac-12 wire the lease heartbeat                                                               │

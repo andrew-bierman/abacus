@@ -93,11 +93,11 @@ func TestDuoNeverExceedsWidthOrHeight(t *testing.T) {
 
 // The two panels of a wide body are always the same height, never taller than the body, and no
 // taller than their content plus a little air: a short list in a tall terminal is a compact box.
-func TestDuoPanelsAreCompactAndEqualHeight(t *testing.T) {
+func TestDuoPanelsFillTheBodyAndAreEqualHeight(t *testing.T) {
 	th := NewTheme(rendererFor(0, true))
 	out := duoLayout(120, 40).draw(th, "L", []string{"a"}, "D", []string{"b", "c", "d"}, false)
-	if want := duoMinRows + panelChromeH; len(out) != want {
-		t.Fatalf("short content gets %d rows, got %d\n%s", want, len(out), strings.Join(out, "\n"))
+	if want := 40; len(out) != want {
+		t.Fatalf("short content fills the %d-row body, got %d\n%s", want, len(out), strings.Join(out, "\n"))
 	}
 	var many []string
 	for i := 0; i < 60; i++ {

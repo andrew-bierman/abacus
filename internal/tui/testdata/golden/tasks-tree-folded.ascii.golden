@@ -119,7 +119,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │   none                                      │
 │                                                                      │ │                                             │
 │                                                                      │ │ Children                                    │
-│                                                                      │ │   ███░░░░░░░ 1/3                            │
+│                                                                      │ │   ▰▰▰▱▱▱▱▱▱▱ 1/3                            │
 │                                                                      │ │   ○ tr-09k.1 Tree view of epics             │
 │                                                                      │ │   ○ tr-09k.2 Kanban cards show blockers     │
 │                                                                      │ │   ■ tr-09k.3 Document the write gate        │
@@ -175,7 +175,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 9 
 │                                                          │ │   none                              │
 │                                                          │ │                                     │
 │                                                          │ │ Children                            │
-│                                                          │ │   ███░░░░░░░ 1/3                    │
+│                                                          │ │   ▰▰▰▱▱▱▱▱▱▱ 1/3                    │
 │                                                          │ │   ○ tr-09k.1 Tree view of epics     │
 │                                                          │ │   ○ tr-09k.2 Kanban cards show      │
 │                                                          │ │     blockers                        │
@@ -208,7 +208,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                                  │ │   none                                              │
 │                                                                                  │ │                                                     │
 │                                                                                  │ │ Children                                            │
-│                                                                                  │ │   ███░░░░░░░ 1/3                                    │
+│                                                                                  │ │   ▰▰▰▱▱▱▱▱▱▱ 1/3                                    │
 │                                                                                  │ │   ○ tr-09k.1 Tree view of epics                     │
 │                                                                                  │ │   ○ tr-09k.2 Kanban cards show blockers             │
 │                                                                                  │ │   ■ tr-09k.3 Document the write gate                │

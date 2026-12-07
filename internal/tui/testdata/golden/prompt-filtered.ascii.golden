@@ -119,7 +119,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │   none                                      │
 │                                                                      │ │                                             │
 │                                                                      │ │ Children                                    │
-│                                                                      │ │   ██░░░░░░░░ 1/5                            │
+│                                                                      │ │   ▰▰▱▱▱▱▱▱▱▱ 1/5                            │
 │                                                                      │ │   ■ ac-03 retire the old poller             │
 │                                                                      │ │   ○ ac-09 queue attention digest            │
 │                                                                      │ │   ◐ ac-12 wire the lease heartbeat          │
@@ -175,7 +175,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │                                                          │ │   none                              │
 │                                                          │ │                                     │
 │                                                          │ │ Children                            │
-│                                                          │ │   ██░░░░░░░░ 1/5                    │
+│                                                          │ │   ▰▰▱▱▱▱▱▱▱▱ 1/5                    │
 │                                                          │ │   ■ ac-03 retire the old poller     │
 │                                                          │ │   ○ ac-09 queue attention digest    │
 │                                                          │ │   ◐ ac-12 wire the lease heartbeat  │

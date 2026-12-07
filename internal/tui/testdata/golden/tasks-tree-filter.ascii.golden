@@ -119,7 +119,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │                                                                      │ │   none                                      │
 │                                                                      │ │                                             │
 │                                                                      │ │ Children                                    │
-│                                                                      │ │   ░░░░░░░░░░ 0/3                            │
+│                                                                      │ │   ▱▱▱▱▱▱▱▱▱▱ 0/3                            │
 │                                                                      │ │   ○ tr-jbt.1 Leases surface                 │
 │                                                                      │ │   ○ tr-jbt.2 Queues surface                 │
 │                                                                      │ │   ○ tr-jbt.3 Doctor stale export warning    │
@@ -175,7 +175,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 9 
 │                                                          │ │   none                              │
 │                                                          │ │                                     │
 │                                                          │ │ Children                            │
-│                                                          │ │   ░░░░░░░░░░ 0/3                    │
+│                                                          │ │   ▱▱▱▱▱▱▱▱▱▱ 0/3                    │
 │                                                          │ │   ○ tr-jbt.1 Leases surface         │
 │                                                          │ │   ○ tr-jbt.2 Queues surface         │
 │                                                          │ │   ○ tr-jbt.3 Doctor stale export    │
@@ -208,7 +208,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 │                                                                                  │ │   none                                              │
 │                                                                                  │ │                                                     │
 │                                                                                  │ │ Children                                            │
-│                                                                                  │ │   ░░░░░░░░░░ 0/3                                    │
+│                                                                                  │ │   ▱▱▱▱▱▱▱▱▱▱ 0/3                                    │
 │                                                                                  │ │   ○ tr-jbt.1 Leases surface                         │
 │                                                                                  │ │   ○ tr-jbt.2 Queues surface                         │
 │                                                                                  │ │   ○ tr-jbt.3 Doctor stale export warning            │

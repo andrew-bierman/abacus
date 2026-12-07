@@ -44,7 +44,7 @@ func progressBar(th Theme, done, total int) string {
 		return ""
 	}
 	n := min(done*w/total, w)
-	return strings.Repeat(th.G("█"), n) + strings.Repeat(th.G("░"), w-n) + fmt.Sprintf(" %d/%d", done, total)
+	return strings.Repeat(th.G("▰"), n) + strings.Repeat(th.G("▱"), w-n) + fmt.Sprintf(" %d/%d", done, total)
 }
 
 var (
