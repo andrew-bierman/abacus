@@ -98,14 +98,20 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 
 ## Connect a workspace
 
-Open a terminal in your workspace. Start with Doctor if you want to see which connections need setup.
+The first time, Abacus has nothing to show until it has a workspace: a folder where your tasks live. The Mac app and the terminal lead you through the same steps, from the same setup report:
+
+1. **Workspace.** Create one for Abacus, or choose a project folder (or a folder that holds several projects). In the Mac app the welcome screen has a button for it; in the terminal, `abacus setup` shows what it will do and `abacus setup --yes` does it. Nothing is written without your confirmation. An existing Beads tracker in your folder is found automatically.
+2. **Your name.** The name your claims are held under; `abacus config set actor NAME` changes it later.
+3. **Board and queues (optional).** `abacus config set board_url <url>` points at a team board; queues are optional and start separately.
+4. **Look around first, if you like.** `abacus tui --demo` shows invented data and reads nothing of yours.
 
 ```sh
-abacus doctor
-abacus tui --tab tasks
+abacus setup        # shows the steps; add --yes to create your workspace
+abacus doctor       # explains anything still missing, with the next step
+abacus tui          # the cockpit (--demo to look around first)
 ```
 
-Abacus detects an existing Beads tracker in your workspace. For a new workspace, run `abacus setup` and review the setup steps before confirming. Use `abacus setup --dry-run` to preview them in your terminal. Queue supervision is optional and starts separately.
+Run with no arguments, `abacus` prints this same short list first.
 
 | View | What you can see or do |
 | --- | --- |
@@ -148,7 +154,7 @@ Task changes and Board posts show a plan for confirmation. Add `--dry-run` to pr
 
 ## Native app
 
-A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install.
+A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen shows the checklist above and a button for the next step (create a workspace, choose a folder, or try demo data).
 
 ```sh
 brew install --cask andrew-bierman/tap/abacus-app

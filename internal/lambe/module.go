@@ -422,8 +422,8 @@ func (m *Module) Guide(ctx context.Context) *core.Guide {
 	return g
 }
 
-var queuesGuide = core.Guide{Domain: core.DomainQueues, Step: core.StepQueues, Message: "Queues need a supervisor config", Action: "set up",
-	Detail: "Writes a starter Lambe config for your fleet workspace. Nothing is started: you run the supervisor yourself."}
+var queuesGuide = core.Guide{Domain: core.DomainQueues, Step: core.StepQueues, Message: "Queues need a starter setup", Action: "set up",
+	Detail: "Writes a starter configuration for your fleet workspace. Nothing is started."}
 
 // BuildInitArgv is the one argv the init write may run, for a config at configPath.
 func (m *Module) BuildInitArgv(configPath string) ([]string, error) {

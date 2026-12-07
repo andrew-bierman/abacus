@@ -241,7 +241,7 @@ func renderSetup(w io.Writer, steps []core.StepInfo, results []setupResult, demo
 		fmt.Fprintf(w, "Try the preview-only fixture demo with `%s setup --demo --dry-run`.\n", brand.Name)
 	}
 	if !demo && needed > 0 && !canAsk {
-		fmt.Fprintf(w, "Run `%s setup --yes` to apply available steps, or press the key shown in the TUI.\n", brand.Name)
+		fmt.Fprintf(w, "Run `%s setup --yes` to apply available steps, or press the key shown in the TUI. To look around first: `%s tui --demo`.\n", brand.Name, brand.Name)
 	}
 }
 
