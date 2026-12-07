@@ -55,6 +55,7 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
         add(GraphReport.self, ["testdata/tasks-graph", "testdata/tasks-graph-whole"])
         add(HistoryReport.self, ["contract/tasks-history"])
         add(SearchReport.self, ["contract/search", "testdata/search", "testdata/search-excerpt", "testdata/search-limit"])
+        add(WorkspacesReport.self, ["contract/workspaces"])
         return m
     }()
 

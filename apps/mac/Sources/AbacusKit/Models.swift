@@ -551,6 +551,31 @@ public struct Ambiguity: Codable, Sendable, Equatable {
     public var truncated: Bool?
 }
 
+/// One workspace (a tracker found under the roots) in the all-workspaces view.
+public struct WorkspaceRow: Codable, Sendable, Equatable, Identifiable {
+    public var name: String
+    public var dir: String
+    public var source: String
+    public var state: String
+    public var error: String?
+    public var tasks: Int
+    public var open: Int
+    public var ready: Int
+    public var blocked: Int
+    public var id: String { dir }
+}
+
+/// `workspaces`: every workspace under the roots, with counts.
+public struct WorkspacesReport: Codable, Sendable, Equatable {
+    public var schemaVersion: Int?
+    public var demo: Bool?
+    public var roots: [String]
+    public var truncated: Bool?
+    public var notes: [String]?
+    public var workspaces: [WorkspaceRow]
+    public var totals: TasksCounts
+}
+
 public struct WorkspaceReport: Codable, Sendable, Equatable {
     public var schemaVersion: Int?
     public var demo: Bool?
