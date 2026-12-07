@@ -13,6 +13,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Mac app: updates in place. Abacus checks GitHub for a new version at launch and about once a day without opening a window, shows "Update available" in the sidebar and the app menu, and a click opens the update window with what changed in that version, Install and Relaunch, Skip This Version and Remind Me Later. Check for Updates is in the app menu (Shift-Command-U); Settings > Updates shows the app and engine versions, when it last checked, Check Now, and two switches (check automatically: on; download and install automatically: off). An update waits to restart while a change is being applied or a review is open, and never touches running agents or leases. The first release with this is installed by hand (or with brew) once. Built on Sparkle 2; the release adds a signed `appcast.xml`. Design: `docs/design/2026-12-07-mac-updates.md`.
 
 ### Changed
+
 - abacus no longer offers to create a tracker of its own: it finds the trackers in your projects (the folder you run it in, `--tracker`, or `roots`). A workspace tracker made by an earlier version keeps working; `ABACUS_NEW_WORKSPACE=1` offers creating one again. The Mac welcome row reads "Projects".
 - `abacus update` refuses for the engine inside the Mac app (it updates with the app) and says so.
 - The `abacus-app` Homebrew cask declares `auto_updates true`.
