@@ -20,7 +20,7 @@
 - [Contributing](../CONTRIBUTING.md) covers setup, isolated tests, and pull requests.
 - [Dependency policy](dependency-policy.md) covers Go modules, Actions and bundled tools.
 - [Development reference](development.md) covers packaging and updating contract fixtures.
-- [Security](../SECURITY.md), [Code of Conduct](../CODE_OF_CONDUCT.md), and [Changelog](../CHANGELOG.md).
+- [Support](../SUPPORT.md), [good-first-issue drafts](good-first-issues.md), [Security](../SECURITY.md), [Code of Conduct](../CODE_OF_CONDUCT.md), and [Changelog](../CHANGELOG.md).
 
 [Roadmap](ROADMAP.md) lists what is shipped, what is proposed next, and what is deliberately not planned.
 

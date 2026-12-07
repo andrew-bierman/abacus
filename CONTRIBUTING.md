@@ -2,7 +2,7 @@
 
 Thanks for helping. abacus is pre-1.0, so open an issue before a large change; small fixes can go
 straight to a pull request. By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
-Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
+Questions go to [Discussions](SUPPORT.md). Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
 ## Build and check
 

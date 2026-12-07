@@ -13,6 +13,7 @@ may change behavior, and patch versions are fixes and small additions.
 - A test drives a task create, update and close through `abacus serve --stdio` against a throwaway tracker and reads each result back (skips when `bd` is not installed).
 - `scripts/release-acceptance-macos.sh` and a section of `docs/release-acceptance.md`: a headless acceptance check of the darwin arm64 release archive (checksum, version, demo status, built-in tools, signature).
 - Docs: a threat model (`docs/threat-model.md`), a dependency policy (`docs/dependency-policy.md`) and a flaky-test rule in `CONTRIBUTING.md`.
+- `SUPPORT.md` and an issue chooser link to GitHub Discussions for questions.
 - A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
 ### Changed
