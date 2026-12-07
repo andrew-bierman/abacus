@@ -111,3 +111,28 @@ type ConfigShow struct {
 	ProjectPath string            `json:"project_path,omitempty"`
 	Notes       []string          `json:"notes,omitempty"`
 }
+
+// ProjectInfo is one project of the global view: where it is, whether it could be read, and its task
+// counts. Counts are zero when State is "error", and Error then says why.
+type ProjectInfo struct {
+	Name    string `json:"name"`
+	Dir     string `json:"dir"`
+	Source  string `json:"source"`          // root (found by the scan) or recent (a tracker you opened)
+	State   string `json:"state"`           // ready or error
+	Error   string `json:"error,omitempty"` // why the tracker could not be read
+	Tasks   int    `json:"tasks"`
+	Open    int    `json:"open"`
+	Ready   int    `json:"ready"`
+	Blocked int    `json:"blocked"`
+}
+
+// WorkspacesReport is `abacus workspaces --json`: the folders scanned, the trackers found under them and their
+// totals. Truncated says a scan limit was reached, so the list may be incomplete.
+type WorkspacesReport struct {
+	Roots      []string      `json:"roots"`
+	Truncated  bool          `json:"truncated,omitempty"`
+	Notes      []string      `json:"notes,omitempty"`
+	Workspaces []ProjectInfo `json:"workspaces"`
+	Totals     TaskCounts    `json:"totals"`
+	Demo       bool          `json:"demo,omitempty"`
+}

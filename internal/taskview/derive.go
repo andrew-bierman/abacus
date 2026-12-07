@@ -139,7 +139,7 @@ func (v *View) rowOf(it core.TaskIssue) row {
 		Labels: it.Labels, CreatedAt: rfc(it.CreatedAt), UpdatedAt: rfc(it.UpdatedAt), DeferUntil: rfc(it.DeferUntil),
 		Age: Age(it.CreatedAt, v.now), BlockedBy: open, Blocks: dependents, Blocked: blocked, HeldBy: held,
 		Ready:  !v.snap.DepsUnknown && it.Status == "open" && !blocked && !deferred,
-		Parent: v.parent[it.ID], Comments: len(it.Comments),
+		Parent: v.parent[it.ID], Comments: len(it.Comments), Workspace: it.Workspace,
 	}
 	for _, k := range v.kids[it.ID] {
 		r.ChildTotal++
@@ -219,6 +219,8 @@ func (r row) Field(name string) (query.Value, bool) {
 		return one(r.Assignee), true
 	case "type":
 		return one(r.Type), true
+	case "workspace":
+		return one(r.Workspace), true
 	case "parent":
 		return one(r.Parent), true
 	case "label":

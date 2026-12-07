@@ -681,3 +681,33 @@ func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, e
 	}
 	return core.TaskResult{ID: brand.Name, Title: "fleet workspace in " + dir, Status: "initialized"}, nil
 }
+
+// DiscoverProjects lists the trackers below roots (and the extra single ones) for the global view.
+func (m *Module) DiscoverProjects(roots, extra []string) core.ProjectDiscovery {
+	return core.DiscoverProjects(roots, extra)
+}
+
+// SourceFor reads one project's tracker with the same binary and runners as this module, read only (a
+// snapshot is `bd --readonly export`). The project's directory is validated again here, so a folder swapped
+// for a link since the scan is refused.
+func (m *Module) SourceFor(p core.Project) core.TaskSource {
+	o := m.o
+	o.Ref, o.Dir, o.InitDir, o.ConfigMissing, o.OnInit = nil, p.Dir, "", "", nil
+	c := New(o)
+	c.SetFound(m.Located())
+	return projectSource{m: c, p: p}
+}
+
+type projectSource struct {
+	m *Module
+	p core.Project
+}
+
+func (s projectSource) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	if _, err := core.ValidateTrackerDir(s.p.Dir); err != nil {
+		return core.TaskSnapshot{}, err
+	}
+	snap, err := s.m.Snapshot(ctx)
+	snap.Tracker = s.p.Name
+	return snap, err
+}

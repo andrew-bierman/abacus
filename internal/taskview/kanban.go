@@ -48,7 +48,7 @@ func statusTitle(s string) string {
 
 func card(r row) core.KanbanCard {
 	return core.KanbanCard{ID: r.ID, Title: r.Title, Status: r.Status, Priority: r.Priority, Type: r.Type, Assignee: r.Assignee, Age: r.Age,
-		BlockedBy: r.BlockedBy, Blocks: r.Blocks, Blocked: r.Blocked, Ready: r.Ready}
+		BlockedBy: r.BlockedBy, Blocks: r.Blocks, Blocked: r.Blocked, Ready: r.Ready, Workspace: r.Workspace}
 }
 
 // Board groups the snapshot into columns (KTD2). Status grouping has a column per stored status

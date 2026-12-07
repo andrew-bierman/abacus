@@ -57,6 +57,7 @@ func TestIssueHashStableAndSensitiveToEveryField(t *testing.T) {
 		"ClosedAt": func(i *core.TaskIssue) { i.ClosedAt = i.UpdatedAt }, "DeferUntil": func(i *core.TaskIssue) { i.DeferUntil = i.UpdatedAt },
 		"CloseReason": func(i *core.TaskIssue) { i.CloseReason = "done" },
 		"Deps":        func(i *core.TaskIssue) { i.Deps = i.Deps[:1] },
+		"Workspace":   func(i *core.TaskIssue) { i.Workspace = "other" },
 		"Comments":    func(i *core.TaskIssue) { i.Comments = []core.TaskComment{{Author: "ada", Text: "hi"}} },
 	}
 	rt := reflect.TypeOf(core.TaskIssue{})

@@ -998,6 +998,48 @@
       ],
       "type": "object"
     },
+    "ProjectInfo": {
+      "properties": {
+        "blocked": {
+          "type": "integer"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "type": "integer"
+        },
+        "ready": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "tasks": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blocked",
+        "dir",
+        "name",
+        "open",
+        "ready",
+        "source",
+        "state",
+        "tasks"
+      ],
+      "type": "object"
+    },
     "QueueItem": {
       "properties": {
         "blocked": {
@@ -1336,6 +1378,12 @@
         },
         "title": {
           "type": "string"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/ProjectInfo"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -1508,6 +1556,49 @@
         }
       },
       "type": "object"
+    },
+    "WorkspacesReport": {
+      "properties": {
+        "demo": {
+          "type": "boolean"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "roots": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "totals": {
+          "$ref": "#/$defs/TaskCounts"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/ProjectInfo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "roots",
+        "totals",
+        "workspaces"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1543,6 +1634,9 @@
     },
     "version": {
       "type": "string"
+    },
+    "workspaces": {
+      "$ref": "#/$defs/WorkspacesReport"
     }
   },
   "required": [

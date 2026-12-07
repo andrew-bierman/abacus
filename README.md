@@ -119,6 +119,20 @@ Doctor checks provider connections and finds setup steps. It is not a tab: a hea
 
 The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
+### All workspaces
+
+Beads trackers are per project. To see every project's tasks in one list, name the folder that holds them and add `--all`:
+
+```sh
+abacus config set roots ~/Code        # once; or pass --root DIR, or set ABACUS_ROOTS
+abacus workspaces                     # every tracker found, with counts and whether it could be read
+abacus tasks list --all               # one list; ids read workspace:id, filter with workspace:NAME
+abacus tasks summary --all
+abacus status --all
+```
+
+The scan goes at most four folders deep, skips `node_modules`, `vendor`, build folders and hidden folders, never follows a link out of a folder you named and never reads outside them. It only reads: a task is changed in one workspace at a time, with `--tracker DIR`. A workspace that cannot be read is listed with the reason and does not stop the others. Settings also have a project level: `abacus config set --project actor ada` writes `.abacus/config.json` beside the tracker; see [the contract](docs/tool-contract.md).
+
 ### Optional: Rex
 
 If you use Rex, Abacus can lay out the cockpit there: `abacus rex layout` opens Board, Tasks, Leases, Queues and Agents as tabs (skipping ones already open). Inside a Rex terminal, the cockpit and `abacus monitor` also report their state to the tab header (blocked, working or idle); `ABACUS_REX_STATUS=0` turns that off. Checked against Rex 0.1.0-preview.25.

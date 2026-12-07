@@ -729,6 +729,7 @@ serve it is text too, and for `agent_command` also a list of strings. Every key 
 | `lambe_config` | an absolute path, or `""` to clear | the Lambe config Queues reads. Editable: set by the setup step for Queues, or by hand; a relative path is refused. The path is only remembered, never read at set time |
 | `board_url` | an `https` URL (`http` only for localhost, `127.0.0.1` or `::1`) with no credentials, query or fragment, or `""` to clear | the board Board reads |
 | `search_history` | `"on"`, `"off"` or `""` (the same as `on`) | `off` keeps no search history; queries are stored in plain text while it is on. Text only: a JSON boolean is `usage`. `config show` prints it as `"on"` or `"off"` (stored as absent for on) |
+| `roots` | absolute folders as a path list (`:` separated on unix), at most 16, `""` clears; global level only | the folders `workspaces` and `--all` scan; `--root` and `ABACUS_ROOTS` win over it. Read back as the same path list |
 | `agent_command` | a JSON list of strings (the program and its arguments, 1 to 16 words, each at most 512 characters, `{task_id}` and `{title}` filled in per word, never in the program word, never split or run by a shell), given as that JSON text or, over serve, as a list; `""` clears | what "work on this" runs; changing it is audited (the argv, an attempt before the write and the outcome after) on the command line and over serve |
 
 `config show --json` returns the typed `Config` (`config-show.json`): the same keys, with `agent_command` as a
@@ -743,6 +744,21 @@ ignored with a note, never applied. `config show|get` print the effective values
 `project_path` and `notes`, all optional); `--global` and `--project` read one file only (`level` is then set); `set`
 writes the global file unless `--project` is given, and `--project` outside a project is `usage`. Flags go before the key
 (`config set --project actor ada`). Over serve, `config.show` still answers from the global file only.
+
+## All workspaces
+
+`abacus workspaces --json` (`workspaces.json`) is the table of contents of the global view: `roots` (scanned), `truncated`,
+`notes`, `workspaces` (`name`, `dir`, `source` root|recent, `state` ready|error, `error`, `tasks`, `open`, `ready`,
+`blocked`) and `totals` (the task counts of all of them). `tasks list|board|summary --all`, `status --all` use the same scan.
+In those, a task's `id` is `workspace:id` (ids repeat across trackers) and its `workspace` is set; rows and cards of a single
+tracker are unchanged. A workspace that cannot be read is a line in `warnings` (and `state: "error"` in `workspaces`), the
+others are still shown. `tasks summary --all` and `status --all` add `workspaces` (the same rows) and set `counts` to the totals.
+The query language has `workspace:NAME`. Roots come from `--root` (repeatable), else `ABACUS_ROOTS` (a path list), else the
+global `roots` setting (a path list, `:` separated on unix); `--root` without `--all` is `usage`, `--all` with `--tracker` is
+`usage`, and with no roots at all `workspaces` and `--all` fail with `usage` and the command that sets them. Discovery
+reads directory listings only, goes 4 folders deep, visits at most 2,000 folders and lists at most 200 trackers (`truncated`
+says a limit was hit), skips `node_modules`, `vendor`, `target`, `dist`, `build`, `Pods` and hidden folders, never follows a
+symlink and never enters a tracker it found. Writes are not offered in global mode.
 
 ## Clients
 

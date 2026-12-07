@@ -142,7 +142,7 @@ func TestHelpListsExactlyTheAcceptedFlags(t *testing.T) {
 	want := map[string][]string{
 		"version": {"json"},
 		"doctor":  {"demo", "json", "lambe-config", "tracker"},
-		"status":  {"demo", "json", "lambe-config", "tracker"},
+		"status":  {"all", "demo", "json", "lambe-config", "root", "tracker"},
 		"tui":     {"demo", "lambe-config", "tab"},
 	}
 	flagName := regexp.MustCompile(`(?m)^  --([a-z-]+)`)

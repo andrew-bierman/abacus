@@ -90,6 +90,9 @@
         },
         "updated_at": {
           "type": "string"
+        },
+        "workspace": {
+          "type": "string"
         }
       },
       "required": [

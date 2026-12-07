@@ -99,6 +99,7 @@ func TestContractReadGoldens(t *testing.T) {
 		{"queues", []string{"queues", "--json"}},
 		{"agents", []string{"agents", "--json"}},
 		{"search", []string{"search", "lease", "--json"}},
+		{"workspaces", []string{"workspaces", "--demo", "--json"}},
 		{"tasks-history", []string{"tasks", "history", "ac-12", "--json"}},
 		{"config-show", []string{"config", "show", "--json"}},
 	} {

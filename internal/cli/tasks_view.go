@@ -29,6 +29,9 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)
+	if verb == "list" || verb == "board" {
+		o.bindAll(fs)
+	}
 	var asJSON, reverse, tree, closed bool
 	var q, sortKey, preset, group string
 	jsonVar(d, fs, &asJSON, "print JSON")
@@ -98,15 +101,29 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	if code, ok := o.resolve(d); !ok {
 		return code
 	}
-	ctx, cancel := d.withTimeout(cliTimeout)
-	defer cancel()
-	src := core.ResolveProviders(d.detect(ctx, o)).Source
-	if src == nil {
-		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
+	if code, ok := o.checkAll(d); !ok {
+		return code
 	}
-	snap, err := src.Snapshot(ctx)
-	if err != nil {
-		return failf(d, core.CodeFor(err), "tasks %s: %s\n", verb, describeReadError(err))
+	var snap core.TaskSnapshot
+	if o.All {
+		ctx, cancel := d.withTimeout(globalTimeout)
+		defer cancel()
+		g, code, ok := readGlobal(ctx, d, o, d.detect(ctx, o))
+		if !ok {
+			return code
+		}
+		snap = g.Snap
+	} else {
+		ctx, cancel := d.withTimeout(cliTimeout)
+		defer cancel()
+		src := core.ResolveProviders(d.detect(ctx, o)).Source
+		if src == nil {
+			return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
+		}
+		var err error
+		if snap, err = src.Snapshot(ctx); err != nil {
+			return failf(d, core.CodeFor(err), "tasks %s: %s\n", verb, describeReadError(err))
+		}
 	}
 	now := time.Now()
 	if d.Now != nil {
