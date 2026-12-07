@@ -1,9 +1,7 @@
 package core
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 
@@ -128,17 +126,10 @@ func ResolveHome() (HomeInfo, error) {
 	return i, nil
 }
 
-// homeSetting reads only the `home` key of the settings file at path: an absolute folder, else "".
+// homeSetting is the global `home` setting at path (an absolute folder), else "".
 func homeSetting(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	var c struct {
-		Home string `json:"home"`
-	}
-	if json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&c) != nil || !filepath.IsAbs(c.Home) {
+	c, err := ConfigStore{Path: path}.Load()
+	if err != nil || !filepath.IsAbs(c.Home) {
 		return ""
 	}
 	return filepath.Clean(c.Home)
