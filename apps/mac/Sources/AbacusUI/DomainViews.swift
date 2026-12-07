@@ -60,6 +60,7 @@ struct LeasesView: View {
                 TableColumn("Holder") { l in Safe(l.holder) }
                 TableColumn("Expires") { l in Safe(l.expiresAt) }
             }
+            .alternatingRowBackgrounds(.disabled)
             .overlay { if r.leases.isEmpty { ContentUnavailableView("No leases", systemImage: "key") } }
         }
     }
@@ -108,16 +109,17 @@ struct AgentsView: View {
                 if let h = r.host, HostStrip.hasAny(h) { HostStrip(host: h) }
                 if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits, tokenRate: r.tokenRate) }
                 Table(r.agents, selection: $model.selectedAgentID) {
-                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }
-                    TableColumn("State") { a in Label { Text(verbatim: a.state.label) } icon: { Image(systemName: a.state.symbol) } }
-                    TableColumn("Repo") { a in Safe(a.repo) }
-                    TableColumn("Branch") { a in Safe(a.branch) }
-                    TableColumn("Task") { a in Safe(a.task) }
+                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }.width(min: 70, ideal: 100)
+                    TableColumn("State") { a in Label { Text(verbatim: a.state.label) } icon: { Image(systemName: a.state.symbol) } }.width(min: 90, ideal: 100)
+                    TableColumn("Repo") { a in Safe(a.repo) }.width(min: 60, ideal: 90)
+                    TableColumn("Branch") { a in Safe(a.branch) }.width(min: 70, ideal: 120)
+                    TableColumn("Task") { a in Safe(a.task) }.width(min: 90, ideal: 180)
                     TableColumn("Context") { a in
                         if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: 90) } else { Text(verbatim: "") }
-                    }.width(100)
-                    TableColumn("Last activity") { a in Safe(a.lastActivity) }
+                    }.width(min: 70, ideal: 100)
+                    TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).help(Sanitize.line($0)) } }.width(min: 70, ideal: 90)
                 }
+                .alternatingRowBackgrounds(.disabled)
                 .overlay { if r.agents.isEmpty { ContentUnavailableView("No agents running", systemImage: "terminal") } }
                 .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
                     if let a = r.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
@@ -199,7 +201,7 @@ struct LimitGauge: View {
             .gaugeStyle(.accessoryLinearCapacity)
             .tint(Self.tint(pct))
             .opacity(stale ? 0.55 : 1)
-            if let r = resets { Text("resets \(Sanitize.line(r))").font(.caption2).foregroundStyle(.secondary) }
+            if let r = resets { Text(verbatim: Sanitize.line(TimeText.resets(r))).font(.caption2).foregroundStyle(.secondary).help(Sanitize.line(r)) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(A11y.gauge(title, pct: pct, stale: stale))
@@ -276,15 +278,16 @@ struct DoctorView: View {
     let model: AppModel
     var body: some View {
         VStack(spacing: 0) {
-            SetupStateView(loader: model.setup) { id in Task { await model.write.start(.setup(step: id)) } }
+            SetupStateView(loader: model.setup, demo: model.isDemo) { id in Task { await model.write.start(.setup(step: id)) } }
             DomainScreen(loader: model.doctor, notice: { _ in nil }) { r in
                 List {
                     if let o = r.overview {
                         Section {
                             Label { Safe(o.headline).font(.headline) } icon: { Image(systemName: o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle(o.ready ? .green : .orange) }
                             ForEach(Array((o.attention ?? []).enumerated()), id: \.offset) { _, a in Safe(a).foregroundStyle(.secondary) }
+                            let shown = Set(DoctorLines.distinct(o.domainLines.map(\.line), besides: o.attention ?? []))
                             ForEach(Array(o.domainLines.enumerated()), id: \.offset) { _, d in
-                                if case .connected = d.state {} else {
+                                if case .connected = d.state {} else if shown.contains(d.line) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Label { Safe(d.line) } icon: { Image(systemName: "info.circle") }
                                         if let g = d.guide { Safe(g.detail ?? g.message).font(.caption).foregroundStyle(.secondary) }
@@ -318,14 +321,16 @@ struct DoctorView: View {
 /// review sheet as every other change; a step it cannot offer shows its message and the command to run.
 struct SetupStateView: View {
     let loader: Loader<SetupReport>
+    /// Demo data has no real workspace to set up: the steps stay reviewable, but they are not a problem.
+    var demo = false
     var onSetup: ((String) -> Void)?
     var body: some View {
         if let r = loader.value, let steps = r.steps, !steps.isEmpty {
             let pending = steps.filter { $0.state != "done" }
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label { (pending.isEmpty ? Text("Setup is complete") : Text("Setup needs attention")).font(.headline) } icon: {
-                        Image(systemName: pending.isEmpty ? "checkmark.seal.fill" : "wrench.and.screwdriver.fill").foregroundStyle(pending.isEmpty ? .green : .orange)
+                    Label { (pending.isEmpty ? Text("Setup is complete") : demo ? Text("Setup (demo data: nothing is created)") : Text("Setup needs attention")).font(.headline) } icon: {
+                        Image(systemName: pending.isEmpty ? "checkmark.seal.fill" : "wrench.and.screwdriver.fill").foregroundStyle(pending.isEmpty ? .green : (demo ? .secondary : .orange))
                     }
                     ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
                         VStack(alignment: .leading, spacing: 2) {
