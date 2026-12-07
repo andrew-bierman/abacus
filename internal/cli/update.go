@@ -175,6 +175,26 @@ func runUpdate(args []string, d Deps) int {
 	return core.ExitOK
 }
 
+const (
+	installPlain = iota
+	installBrew
+	installApp
+)
+
+// installKind says who owns the binary at path. The engine inside the Mac app is part of its signed bundle (replacing
+// it would break the signature, and the app's updater would replace it again); a Homebrew copy belongs to brew.
+func installKind(path string) int {
+	if strings.Contains(path, ".app/Contents/Helpers/") {
+		return installApp
+	}
+	for _, pre := range brewPrefixes {
+		if strings.HasPrefix(path, pre) {
+			return installBrew
+		}
+	}
+	return installPlain
+}
+
 // updateTarget is the real path of the running binary, or the refusal for a package-managed one.
 func updateTarget(d Deps) (string, int) {
 	exeFn := d.Exe
@@ -190,15 +210,11 @@ func updateTarget(d Deps) (string, int) {
 		real = p
 	}
 	for _, c := range []string{p, real} {
-		// The engine inside the Mac app is part of its signed bundle: replacing it would break the signature and
-		// Sparkle (the app's updater) would replace it again. The app updates the engine together with itself.
-		if strings.Contains(c, ".app/Contents/Helpers/") {
+		switch installKind(c) {
+		case installApp:
 			return "", failf(d, core.CodeRefused, "update: this copy of abacus is inside the Abacus app and updates with it (Abacus > Check for Updates). Nothing was changed.\n")
-		}
-		for _, pre := range brewPrefixes {
-			if strings.HasPrefix(c, pre) {
-				return "", failf(d, core.CodeRefused, "update: this copy of abacus is managed by Homebrew (%s); run `brew upgrade abacus` instead. Nothing was changed.\n", c)
-			}
+		case installBrew:
+			return "", failf(d, core.CodeRefused, "update: this copy of abacus is managed by Homebrew (%s); run `brew upgrade abacus` instead. Nothing was changed.\n", c)
 		}
 	}
 	return real, core.ExitOK

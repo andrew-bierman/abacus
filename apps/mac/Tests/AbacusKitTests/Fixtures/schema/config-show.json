@@ -99,6 +99,9 @@
     },
     "ui": {
       "$ref": "#/$defs/UIConfig"
+    },
+    "update_check": {
+      "type": "string"
     }
   },
   "required": [

@@ -44,6 +44,8 @@ type Model struct {
 	search     *searchOverlay // global search (ctrl+k) while it is open
 	searchHist core.SearchHistory
 	note       string // one footer line after a jump that needed saying something
+	updateFn   func(context.Context) string
+	updateText string // the footer's "update available" line, once known
 
 	prompt      *prompt // the `:` command prompt while it is open (prompt.go)
 	promptHist  []string
@@ -82,7 +84,8 @@ type config struct {
 	ui          core.UIConfig  // what to leave out; read from the settings unless WithUI gave it
 	uiSet       bool
 	agent       func() []string
-	cwd         func() string // the folder "work on this" opens its terminal in
+	updateHint  func(context.Context) string // the one-line "update available" text, or ""; nil never looks
+	cwd         func() string                // the folder "work on this" opens its terminal in
 	// where gives the global view its folders; nil reads the roots setting and ABACUS_ROOTS. Tests and the
 	// demo set it (the demo scans nothing, so any folder will do).
 	where func() ([]string, []string, error)
@@ -111,6 +114,12 @@ func WithUI(u core.UIConfig) Option { return func(c *config) { c.ui, c.uiSet = u
 // WithAgentCommand replaces how the configured agent command is read (tests inject one; the default
 // reads the abacus config each time "work on this" is pressed, so a change needs no restart).
 func WithAgentCommand(f func() []string) Option { return func(c *config) { c.agent = f } }
+
+// WithUpdateHint asks f, once in the background after the cockpit starts, for the one line to show on the footer when a
+// newer release exists ("" shows nothing). A demo session never asks.
+func WithUpdateHint(f func(context.Context) string) Option {
+	return func(c *config) { c.updateHint = f }
+}
 
 // WithWorkDir replaces where "work on this" opens its terminal (the default is the current folder).
 func WithWorkDir(f func() string) Option { return func(c *config) { c.cwd = f } }
@@ -162,6 +171,9 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
 	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui}
+	if !isDemo(entries) {
+		m.updateFn = cfg.updateHint
+	}
 	m.help = newHelp(m.th)
 	prov := core.ResolveProviders(entries)
 	if prov.BoardWriter != nil {
@@ -303,9 +315,9 @@ var (
 // Run starts the program on the alternate screen. Adaptive colors query the terminal for its
 // background the first time they render; doing that once here, before Bubble Tea owns stdin,
 // keeps the reply from being read as keystrokes.
-func Run(entries []core.Entry, tab string) error {
+func Run(entries []core.Entry, tab string, opts ...Option) error {
 	probeBackground()
-	m := New(entries, WithTab(tab))
+	m := New(entries, append([]Option{WithTab(tab)}, opts...)...)
 	defer m.Close()
 	return runWithStatus(m, programOptions()...)
 }
@@ -361,6 +373,10 @@ func (m *Model) Init() tea.Cmd {
 		cmds = append(cmds, a.activate())
 	}
 	cmds = append(cmds, m.watch.start())
+	if m.updateFn != nil {
+		f := m.updateFn
+		cmds = append(cmds, func() tea.Msg { return updateHintMsg(f(context.Background())) })
+	}
 	if m.doctorOpen {
 		cmds = append(cmds, m.doctor.open())
 	}
@@ -370,6 +386,9 @@ func (m *Model) Init() tea.Cmd {
 // healthEvery is how often the header indicator is read again while the shell is idle: an external
 // fix (a tracker created in another terminal) shows up within this long.
 var healthEvery = 30 * time.Second
+
+// updateHintMsg is the answer of the background update check ("" when there is nothing to say).
+type updateHintMsg string
 
 // healthTickMsg is the timer that re-reads the header health.
 type healthTickMsg struct{}
@@ -479,6 +498,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.healthAgain = false
 			return m, m.healthCmd()
 		}
+		return m, nil
+	case updateHintMsg:
+		m.updateText = string(msg)
 		return m, nil
 	case healthTickMsg:
 		if m.healthQuiet() {
@@ -855,6 +877,9 @@ func (m *Model) View() string {
 	foot := m.th.GS(shortHelp(m.help, m.ShortHelp(), w))
 	if m.ui.FooterHintsHidden() && m.browsing() {
 		foot = ""
+	}
+	if m.updateText != "" && foot != "" && m.note == "" && m.prompt == nil && lipgloss.Width(foot)+2+lipgloss.Width(san(m.updateText)) <= w {
+		foot += "  " + m.th.Text(KindMuted, san(m.updateText)) // only when it fits: the keys keep their place
 	}
 	if m.note != "" {
 		foot = m.th.Text(KindWarn, m.th.Ell(san(m.note)))

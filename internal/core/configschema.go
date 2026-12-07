@@ -41,6 +41,8 @@ var configSchema = []ConfigKeyInfo{
 		Description: "The team board to read and post to. A URL with credentials in it is refused."},
 	{Key: "search_history", Format: "on or off", Enum: []string{"on", "off"}, Default: "on", Example: `"off"`,
 		Description: "off keeps no search history (queries are stored in plain text on this machine)."},
+	{Key: "update_check", Format: "on or off", Enum: []string{"on", "off"}, Default: "on", Env: "ABACUS_UPDATE_CHECK", Example: `"off"`,
+		Description: "off turns off the one-line \"update available\" hint in the terminal cockpit (ABACUS_UPDATE_CHECK=0 does the same). The hint reads the latest release number from github.com at most once a day, and never in demo mode, in CI or without a terminal. Global only."},
 	{Key: "home", Format: "absolute path", Env: "ABACUS_HOME", Example: `"/path/to/abacus-home"`,
 		Description: "The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only."},
 	{Key: "ui.hidden_tabs", Array: true, Format: "list of tab names", Enum: UITabNames(), Project: true, Example: `["leases"]`,
@@ -141,6 +143,8 @@ func (c *Config) Unset(key string) error {
 		c.BoardURL = ""
 	case "search_history":
 		c.SearchHistory = ""
+	case "update_check":
+		c.UpdateCheck = ""
 	case "agent_command":
 		c.AgentCommand = nil
 	case "home":

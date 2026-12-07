@@ -65,7 +65,7 @@ abacus tui --demo
 
 Press **Tab** to explore, **?** for shortcuts, and **q** to quit.
 
-**Update.** `abacus update` downloads the latest release, checks its sha256 and replaces the binary; it runs only when you type it. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. A Homebrew install is upgraded with `brew upgrade abacus`.
+**Update.** `abacus update` downloads the latest release, checks its sha256 and replaces the binary; it runs only when you type it. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. A Homebrew install is upgraded with `brew upgrade abacus`. The terminal cockpit shows a one-line "Update available" hint on its footer when a newer release exists (it asks github.com for the release number at most once a day, and never in demo mode, in CI or without a terminal); turn it off with `abacus config set update_check off` or `ABACUS_UPDATE_CHECK=0`.
 
 **Verify a download.** Each release archive has a build provenance attestation from this repository's release workflow, and releases include an SPDX SBOM of the Go modules and the bundled tools, with each tool's version, license and sha256 (`abacus_<version>_sbom.spdx.json`):
 

@@ -26,6 +26,8 @@ type Config struct {
 	BoardURL    string `json:"board_url,omitempty"`
 	// SearchHistory is "off" to keep no search history (queries are stored in plain text).
 	SearchHistory string `json:"search_history,omitempty"`
+	// UpdateCheck is "off" to turn off the one-line "update available" hint in the terminal cockpit.
+	UpdateCheck string `json:"update_check,omitempty"`
 	// AgentCommand is the argv "work on this" runs in a new terminal: the program and its
 	// arguments, with {task_id} and {title} filled in as separate arguments (see agentcmd.go).
 	AgentCommand []string `json:"agent_command,omitempty"`
@@ -93,6 +95,15 @@ func (c *Config) Set(key, val string) error {
 			c.SearchHistory = "off"
 		default:
 			return errors.New("search_history must be on or off")
+		}
+	case "update_check":
+		switch val {
+		case "on", "":
+			c.UpdateCheck = ""
+		case "off":
+			c.UpdateCheck = "off"
+		default:
+			return errors.New("update_check must be on or off")
 		}
 	case "roots":
 		var roots []string
@@ -173,6 +184,11 @@ func (c Config) Get(key string) (string, error) {
 		return "on", nil
 	case "home":
 		return c.Home, nil
+	case "update_check":
+		if c.UpdateCheck == "off" {
+			return "off", nil
+		}
+		return "on", nil
 	case "roots":
 		return strings.Join(c.Roots, string(os.PathListSeparator)), nil
 	case "agent_command":

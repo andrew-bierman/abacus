@@ -148,3 +148,13 @@ func (r RecentTrackers) Touch(dir string, now time.Time) error {
 	}
 	return nil
 }
+
+// DefaultUpdateCheckPath is $XDG_STATE_HOME/abacus/update-check.json or ~/.local/state/abacus/update-check.json:
+// when the terminal cockpit last asked GitHub for the latest release, and what it said.
+func DefaultUpdateCheckPath() (string, error) {
+	d, err := xdgDir("XDG_STATE_HOME", filepath.Join(".local", "state"))
+	if err != nil {
+		return "", errors.New("update check: no home directory to keep it in")
+	}
+	return filepath.Join(d, "update-check.json"), nil
+}
