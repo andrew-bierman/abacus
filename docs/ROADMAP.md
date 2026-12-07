@@ -206,6 +206,24 @@ Each item is either an existing documented decision or a proposed one marked as 
 | A second Agents-like domain | Two reports for the same agents would disagree | agents.md "Why one Agents domain" [doc] |
 | Showing tool names in tab bodies | Wording rule | 0.9.0 [code] |
 
+## Known gaps (0.16.0)
+
+Product gaps found while shipping 0.12 to 0.16, stated plainly. "Unverified" means shipped on tests, CI and reading code, never seen working end to end.
+
+| # | Gap | Kind | Severity |
+| --- | --- | --- | --- |
+| G2 | The Mac app's 0.16.0 layouts and first-run welcome have not been seen on a clean Mac, and the `.dmg` has not been opened on one | unverified | high |
+| G3 | The all-workspaces view has only run on throwaway trackers and demo data; scale beyond about 200 trackers is unmeasured | unverified | high |
+| G4 | Rex tab status (OSC 7501): how the tab header draws it, and the `working` state, were never seen; `rex -S` to a remote host and `ssh://` untested | unverified | medium |
+| G5 | TUI mouse support is covered by unit tests only | unverified | low |
+| G6 | The TUI has no first-run screen and no in-app switch to demo data (the Mac app has both) | missing | medium |
+| G7 | The Mac app has no setup step to pick a folder of projects and no workspace column in All workspaces; users set `roots` by command | missing | medium |
+| G8 | The SBOM lists Go modules and the bundled tools but not the bundled tools' own dependencies | missing | low |
+| G9 | Release builds are not reproducible; the Mac app is arm64 only; no native Windows build | missing | medium |
+| G10 | `abacus update` verifies the checksum but not the build attestation | missing | medium |
+| G11 | The macOS archive acceptance script is not run by the release workflow (runner cost) | missing | low |
+| G12 | bd, Board, abtop have no verified project/global scope support or machine-wide listing; only lambe and beads-lease are ours to change (see the sub-tool scope matrix) | dependency | medium |
+
 ## 7. Decisions needed from the owner
 
 **Decided 2026-12-04:** D2 to D12 take the recommendation in the right-hand column. Distribution is a Homebrew tap (X1) plus the existing `curl | bash` installer; D13 is deprioritized by the owner (below). D1 is settled by the signing work (v0.12.1).
