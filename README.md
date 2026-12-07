@@ -1,4 +1,6 @@
-# Abacus
+<p align="center"><img src="docs/images/abacus-logo.png" alt="Abacus app icon: a rainbow abacus mascot" width="128" height="128"></p>
+
+<h1 align="center">Abacus</h1>
 
 **A terminal and Mac cockpit for coding agents and the work they share.**
 
