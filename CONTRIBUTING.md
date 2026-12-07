@@ -2,7 +2,7 @@
 
 Thanks for helping. abacus is pre-1.0, so open an issue before a large change; small fixes can go
 straight to a pull request. By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
-Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
+Questions go to [Discussions](SUPPORT.md). Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
 ## Build and check
 
@@ -82,6 +82,16 @@ Build and test in a subshell with isolated state, cache, and temporary files. Ch
 )
 ```
 
+## Flaky tests
+
+A test that fails and then passes with no code change is a flake. Do not rerun it silently.
+
+- Within one working day of seeing one, open an issue (the test name and the failing output) and either fix
+  it or quarantine it with a `t.Skip("flaky: <issue url>")`. Never merge by rerunning until green.
+- A quarantined test that is quarantined a second time is rewritten or deleted, not skipped again.
+- One rerun of a CI job is allowed for a known runner problem (a lost runner, a download that timed out),
+  and the pull request says so.
+
 ## Architecture rules
 
 - Logic lives in `internal/core` and `internal/taskview` as pure code with typed JSON
@@ -101,9 +111,11 @@ repository-level `LICENSE` and the generated `THIRD_PARTY_NOTICES.md` are the no
 `scripts/embed-tools.sh` writes the notices into the git-ignored blob folder; they ship in each release
 archive and inside the binary (`abacus licenses` prints them). Contributions are accepted under the same
 license. A new dependency or built-in tool needs a compatible license and an entry in
-`docs/built-in-tools.md`.
+`docs/built-in-tools.md`; see [docs/dependency-policy.md](docs/dependency-policy.md).
 
 ## Releasing
+
+What may change between releases, and how often they ship, is in [docs/stability-policy.md](docs/stability-policy.md).
 
 Cut the release with a tag; the `release` workflow does the rest:
 
@@ -114,7 +126,7 @@ git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z
 The workflow builds the four archives, runs the linux/amd64 one (`abacus version` must name the version; `abacus doctor --json` must report
 every built-in tool ready, since `doctor` itself exits 1 on a fresh HOME), signs and notarizes the two macOS archives when the signing secrets are set (see docs/development.md, "Signing and notarizing a release"), and publishes the GitHub release with `SHA256SUMS` and `EMBEDDED_TOOLS.md`. If a release for that tag
 already exists (for example made by hand) it logs that and stops: it never replaces existing assets.
-To rebuild, delete the release first. To exercise the workflow without a tag, run it by hand
+To rebuild, delete the release first. To exercise the workflow without a tag (this also runs `govulncheck`, see `SECURITY.md`), run it by hand
 (`gh workflow run release.yml --ref <branch> -f version=0.0.0-ci`): `publish` defaults to false, which builds
 and verifies but publishes nothing.
 

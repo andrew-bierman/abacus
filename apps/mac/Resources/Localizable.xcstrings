@@ -210,6 +210,17 @@
         }
       }
     },
+    "%@: %@. %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %@. %@"
+          }
+        }
+      }
+    },
     "%lld need attention" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -240,6 +251,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A filter sent to the tracker, for example status:open label:ui"
+          }
+        }
+      }
+    },
+    "A project folder, or a folder that holds several projects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A project folder, or a folder that holds several projects"
+          }
+        }
+      }
+    },
+    "Abacus shows your tasks, your coding agents and your team board in one place." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus shows your tasks, your coding agents and your team board in one place."
           }
         }
       }
@@ -559,6 +592,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Channels"
+          }
+        }
+      }
+    },
+    "Checking your setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking your setup"
+          }
+        }
+      }
+    },
+    "Choose a folder..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a folder..."
           }
         }
       }
@@ -992,6 +1047,17 @@
         }
       }
     },
+    "Finish setup..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish setup..."
+          }
+        }
+      }
+    },
     "Fix: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1278,6 +1344,17 @@
         }
       }
     },
+    "Look around with invented data. Nothing real is read." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look around with invented data. Nothing real is read."
+          }
+        }
+      }
+    },
     "Mark" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1531,6 +1608,17 @@
         }
       }
     },
+    "Nothing is written until you review and confirm it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is written until you review and confirm it."
+          }
+        }
+      }
+    },
     "Nothing loaded yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1604,6 +1692,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open tasks"
+          }
+        }
+      }
+    },
+    "Opens the setup guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the setup guide"
           }
         }
       }
@@ -1791,6 +1890,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Re-plan"
+          }
+        }
+      }
+    },
+    "Read the guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read the guide"
           }
         }
       }
@@ -2169,6 +2279,28 @@
         }
       }
     },
+    "Setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup"
+          }
+        }
+      }
+    },
+    "Setup (demo data: nothing is created)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup (demo data: nothing is created)"
+          }
+        }
+      }
+    },
     "Setup is complete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2242,6 +2374,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shows exactly what will happen. Nothing is written yet."
+          }
+        }
+      }
+    },
+    "Skip for now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip for now"
           }
         }
       }
@@ -2532,6 +2675,17 @@
         }
       }
     },
+    "Try demo data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try demo data"
+          }
+        }
+      }
+    },
     "Type" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2616,6 +2770,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use demo data"
+          }
+        }
+      }
+    },
+    "Use my own data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use my own data"
           }
         }
       }
@@ -2730,6 +2895,17 @@
         }
       }
     },
+    "demo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "demo"
+          }
+        }
+      }
+    },
     "holds back" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2792,17 +2968,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "preparing"
-          }
-        }
-      }
-    },
-    "resets %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "resets %@"
           }
         }
       }

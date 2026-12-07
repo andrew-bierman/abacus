@@ -10,9 +10,9 @@ recent threads and open tasks, with the selected thread or task shown in full be
 are named only in the Doctor panel and in "how to connect" or error messages, never in navigation.
 
 A domain with no usable provider is still a tab: it says "not connected", why, and how to connect.
-A domain whose tool is present but not set up shows one guided line instead ("No tracker here,
-press `i` to create your fleet workspace (bd init)", "Leases need an actor name, press `s`",
-"Queues need a supervisor config, press `s`"). The key opens a confirm screen with the exact
+A domain whose tool is present but not set up shows one guided line instead ("No workspace yet,
+press `i` to create a workspace", "Leases need an actor name, press `s`",
+"Queues need a starter setup, press `s`"). The key opens a confirm screen with the exact
 command; `y` applies it once (audited), `n` or `esc` cancels. While a tab is guided, its other
 keys do nothing. Nothing is created or started without that `y`.
 
@@ -45,7 +45,7 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | `h` `l`, `H` `L`, `Z`, `s` | Tasks Kanban: previous, next column (the arrow keys stay tab navigation); move the card one column left or right (a confirmed write); show or hide the closed column; next grouping (status, priority, type); `g` opens the graph on the card, `v` and `V` change view |
 | `:` | the command prompt (see "Command prompt"); not offered while a form, the confirm screen or a filter is open |
 | `d` `y` | Tasks (List and Graph): describe the selected task in a read-only panel; show it as typed JSON (the same report `abacus tasks show ID --json` prints). `esc` closes. `y` only means apply on the confirm screen, which keeps every key |
-| `?` | full help overlay (keys, then the prompt commands; `j` `k` scroll it); `?` or `esc` closes it |
+| `?` | full help overlay (the current view's keys first, then the global keys, then the prompt commands; `j` `k` scroll it); `?` or `esc` closes it |
 | `F`, `H`, `P` | Tasks list: `F` moves the cursor to the task that changed most recently (see "Live refresh"); `H` shows or hides the history of the selected task in its detail; `P` switches tracker (any Tasks view) |
 | `A` | Tasks (any view): switch between this workspace and all workspaces (see "All workspaces"); the footer says which one `A` goes to |
 | `ctrl+s`, `ctrl+o` | Tasks list: save the query on screen under a name; pick a saved filter to apply, `d` deletes one after a `y` or `n`. While typing a `/` query, `ctrl+p` and `ctrl+n` walk the recent queries (from 80 columns the footer says so) |
@@ -53,6 +53,15 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 
 While a form, the confirm screen or the filter is open, every key (including `q`, digits and `?`)
 goes to it. Nothing writes except `y` on the confirm screen.
+
+**Mouse.** In the cockpit (not `abacus monitor`) a left click on a tab switches to it, a click on a
+row in a list selects it, the wheel moves the selection (or scrolls the help, describe and Doctor
+panels), and on the Tasks list a click on a column heading (`title`, `st`, `P`, `dep`, `type`, `age`)
+sorts by it; a second click reverses. Clicks do nothing while an overlay, a form or the filter is open.
+Clicking never writes anything. Mouse reporting is on only when stdout is a terminal. With reporting on,
+most terminals need Shift (Option in some) held to select and copy text; `ABACUS_MOUSE=0` turns reporting
+off so selection and copy work as usual. Rows are found from the rendered screen, so a click acts on lists
+(Board, Tasks list, Leases, Queues, Agents); the Kanban, Graph and Insights views take the wheel and tabs only.
 
 ## Agents
 
@@ -562,6 +571,12 @@ glyph it replaces, so columns and frames line up; the two exceptions are `<>` fo
 mark in a legend and `...` in running text. Text from your own tasks, threads and terminals is
 shown as it is. An unset locale keeps the Unicode glyphs unless `TERM` is `dumb`. Set
 `ABACUS_ASCII=1` to force ASCII, or `ABACUS_ASCII=0` to force Unicode.
+
+## Accessibility
+
+The review of `NO_COLOR`, ASCII mode, focus markers, contrast and width is in
+`docs/design/2026-12-07-tui-accessibility-review.md`. For a screen reader, prefer the linear commands
+(`abacus tasks list`, `abacus agents`, and the rest, with `--json` for typed output) over the full-screen cockpit.
 
 ## Visual language
 

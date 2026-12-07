@@ -2,8 +2,10 @@ package tui
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -225,6 +227,69 @@ func TestSixteenColorTintsAreBalanced(t *testing.T) {
 	for s, n := range count {
 		if n < 140 || n > 260 {
 			t.Errorf("tint %q covers %d of 400 names: the split is skewed", s, n)
+		}
+	}
+}
+
+// lum is the WCAG relative luminance of an sRGB color given as 0-255 channels.
+func lum(r, g, b float64) float64 {
+	f := func(c float64) float64 {
+		c /= 255
+		if c <= 0.03928 {
+			return c / 12.92
+		}
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+	return 0.2126*f(r) + 0.7152*f(g) + 0.0722*f(b)
+}
+
+func wcagRatio(a, b float64) float64 {
+	if a < b {
+		a, b = b, a
+	}
+	return (a + 0.05) / (b + 0.05)
+}
+
+func hexLum(h string) float64 {
+	n, _ := strconv.ParseUint(strings.TrimPrefix(h, "#"), 16, 32)
+	return lum(float64(n>>16&255), float64(n>>8&255), float64(n&255))
+}
+
+// xtermLum is the luminance of a 16-231 color-cube index or grayscale ramp index.
+func xtermLum(t *testing.T, s string) float64 {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 16 || n > 255 {
+		t.Fatalf("not a cube or grayscale index: %q", s)
+	}
+	if n >= 232 {
+		v := float64(8 + 10*(n-232))
+		return lum(v, v, v)
+	}
+	n -= 16
+	lv := []float64{0, 95, 135, 175, 215, 255}
+	return lum(lv[n/36], lv[n/6%6], lv[n%6])
+}
+
+// Every text color reads at WCAG AA (4.5:1) on a white and on a near-black background, in truecolor
+// and in the 256-color palette. The cursor row's fill is not text and is exempt: it is also marked.
+func TestTextColorsMeetContrastAA(t *testing.T) {
+	roles := map[string]lipgloss.CompleteAdaptiveColor{"ok": colOK, "warn": colWarn, "fail": colFail, "muted": colMuted, "accent": colAccent}
+	for i, c := range colTint {
+		roles["tint"+strconv.Itoa(i)] = c
+	}
+	for name, c := range roles {
+		for _, cc := range []struct {
+			what  string
+			l, bg float64
+		}{
+			{"light truecolor", hexLum(c.Light.TrueColor), hexLum("#ffffff")},
+			{"dark truecolor", hexLum(c.Dark.TrueColor), hexLum("#0d1117")},
+			{"light 256", xtermLum(t, c.Light.ANSI256), 1},
+			{"dark 256", xtermLum(t, c.Dark.ANSI256), 0},
+		} {
+			if r := wcagRatio(cc.l, cc.bg); r < 4.5 {
+				t.Errorf("%s on %s: contrast %.2f, want >= 4.5", name, cc.what, r)
+			}
 		}
 	}
 }

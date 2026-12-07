@@ -559,7 +559,7 @@ checked (the status it was planned against, then the edit's own check); a task t
 read is skipped, never written. A failure does not stop the rest; a timeout makes that task
 and every task after it `unknown`, while an interrupt makes the tasks that were never started `not_run` ("interrupted; nothing was sent") and only the one in flight `unknown`; an audit log that cannot be written stops the batch (`not_run`), so
 nothing is sent unrecorded. The batch plan and each of its tasks are single use. Every audit line
-carries the same `batch` id (additive field of the audit entry). `abacus tasks bulk --json` prints
+carries the same `batch` id (additive field of the audit entry). Every audit entry also carries `via`, the front end that made the write: `cli`, `tui`, `mac` or `serve` (additive; older lines have none). `abacus tasks bulk --json` prints
 `{schema_version: 1, batch_id, op, applied, skipped, failed, unknown, not_run, items: [{id, outcome,
 detail, argv}]}`; the exit code is 0 only when every task was applied: tasks left out at plan time (already closed, already that priority, ...) are in `items` as `skipped`, so a batch with any of them exits 1. `--ids` must be whole task ids: one the tracker resolves to another id (a prefix) is refused. The verbs are close, status,
 priority, label add or remove and assign; never delete, comment or dependency edits.

@@ -34,7 +34,7 @@ func pal(lt, l256, l16, dk, d256, d16 string) lipgloss.CompleteAdaptiveColor {
 
 var (
 	colOK     = pal("#1a7f37", "28", "2", "#56d364", "78", "10")
-	colWarn   = pal("#9a6700", "136", "3", "#e3b341", "179", "11")
+	colWarn   = pal("#9a6700", "130", "3", "#e3b341", "179", "11")
 	colFail   = pal("#cf222e", "160", "1", "#ff7b72", "203", "9")
 	colMuted  = pal("#57606a", "240", "8", "#8b949e", "245", "8")
 	colAccent = pal("#0969da", "26", "4", "#58a6ff", "75", "12")
@@ -51,8 +51,8 @@ var (
 // on a 16-color terminal, which is all that profile gets: it has no other neutral hue.
 var colTint = []lipgloss.CompleteAdaptiveColor{
 	pal("#8250df", "98", "5", "#d2a8ff", "183", "13"),  // purple
-	pal("#1b7c83", "30", "6", "#76e3ea", "117", "14"),  // teal
-	pal("#bf3989", "169", "5", "#ff9bce", "211", "13"), // magenta
+	pal("#1b7c83", "23", "6", "#76e3ea", "117", "14"),  // teal
+	pal("#bf3989", "162", "5", "#ff9bce", "211", "13"), // magenta
 	pal("#5b4fcf", "62", "5", "#aab4ff", "147", "13"),  // lilac
 }
 

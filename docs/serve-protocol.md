@@ -115,6 +115,8 @@ needs it to answer (`tasks.list`, `tasks.show`, a plan).
 <- {"jsonrpc":"2.0","id":1,"result":{"abacus_version":"0.5.0","capabilities":{"limits":{...},"methods":[...],"notifications":["tasks.changed","workspace.changed","engine.degraded"],"topics":["tasks","workspace"]},"protocol_version":1,"schema_version":1}}
 ```
 
+`client.name` is optional and also marks the audit: `Abacus` (the Mac app) makes its writes `via: "mac"`, any other name or none `via: "serve"`.
+
 `protocol_version` is required and must be 1 (else `unsupported`, and the gate stays shut). The result
 (`serve-initialize.json`) carries `schema_version` (the report contract this server prints),
 `abacus_version`, `capabilities` (every method name, the notifications, the subscribable topics and the

@@ -63,6 +63,11 @@ type Deps struct {
 func usageText() string {
 	return fmt.Sprintf(`usage: %[1]s <command> [flags]       (%[1]s help COMMAND, or COMMAND --help, for one command)
 
+new here:
+  %[1]s setup --yes     create your workspace (plain %[1]s setup first shows what it will do)
+  %[1]s tui --demo      look around with invented data first
+  %[1]s doctor          explains anything still missing, and the next step
+
 fleet:
   board       channels and recent threads; board post|reply send a message
   tasks       task summary; list|show|board|graph|history browse; create|update|close|reopen|label|assign|priority|dep|comment change one task; bulk changes up to 25

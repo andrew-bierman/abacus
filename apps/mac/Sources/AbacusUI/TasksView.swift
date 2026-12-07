@@ -10,7 +10,7 @@ struct TasksView: View {
         }
         .toolbar { TasksToolbar(model: model) }
         .inspector(isPresented: $model.inspectorShown) {
-            TaskInspector(model: model).inspectorColumnWidth(min: 300, ideal: 380, max: 600)
+            TaskInspector(model: model).inspectorColumnWidth(min: 280, ideal: 340, max: 600)
         }
         .onChange(of: model.preset) { Task { await model.refreshTasks() } }
         .onChange(of: model.sort) { Task { await model.refreshTasks() } }
@@ -35,13 +35,14 @@ struct TasksView: View {
                         .foregroundStyle(model.marks.contains(t.id) ? Color.accentColor : .secondary.opacity(0.5))
                         .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
                 }.width(24)
-                TableColumn("ID") { t in Safe(t.id).monospaced() }.width(min: 70, ideal: 90)
-                TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }
+                TableColumn("ID") { t in Safe(t.id).monospaced() }.width(min: 60, ideal: 70)
+                TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(min: 140, ideal: 320)
                 TableColumn("Status") { t in StatusLabel(status: t.status) }.width(min: 90, ideal: 110)
-                TableColumn("Priority") { t in Text("P\(t.priority)") }.width(60)
-                TableColumn("Assignee") { t in Safe(t.assignee) }
-                TableColumn("Age") { t in Safe(t.age) }.width(50)
+                TableColumn("Priority") { t in Text("P\(t.priority)") }.width(min: 44, ideal: 56)
+                TableColumn("Assignee") { t in Safe(t.assignee) }.width(min: 50, ideal: 80)
+                TableColumn("Age") { t in Safe(t.age) }.width(min: 40, ideal: 50)
             }
+            .alternatingRowBackgrounds(.disabled)
             .contextMenu(forSelectionType: String.self) { ids in
                 TaskContextMenu(model: model, ids: ids)
             }

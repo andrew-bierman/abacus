@@ -40,8 +40,9 @@ type Engine struct {
 	told        atomic.Bool // a request was answered "preparing"
 	prepCh      chan struct{}
 
-	writeMu chan struct{} // one write at a time: the client's applies are serialized here
-	closing atomic.Bool   // the server is shutting down: no apply that has not started may start
+	writeMu   chan struct{} // one write at a time: the client's applies are serialized here
+	macClient atomic.Bool   // the handshake named the native app, so its writes are audited via "mac"
+	closing   atomic.Bool   // the server is shutting down: no apply that has not started may start
 
 	root context.Context
 	wmu  sync.Mutex
@@ -145,10 +146,14 @@ func (e *Engine) audit() core.Audit {
 	if e.cfg.Demo {
 		return demoAudit{}
 	}
-	if e.cfg.Audit != nil {
-		return e.cfg.Audit
+	via := core.ViaServe
+	if e.macClient.Load() {
+		via = core.ViaMac
 	}
-	return core.DefaultAudit()
+	if e.cfg.Audit != nil {
+		return core.WithVia(e.cfg.Audit, via)
+	}
+	return core.WithVia(core.DefaultAudit(), via)
 }
 
 // decodeParams reads the params object strictly: an unknown field is an error, not ignored.

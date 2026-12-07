@@ -83,6 +83,8 @@ public final class AppModel {
     public var selectedAgentID: String?
     public var searchFocusToken = 0
     public var inspectorShown = true
+    /// "Skip for now" on the first-run screen; lasts until the app is opened again.
+    public var welcomeDismissed = false
 
     // engine state
     public private(set) var settings: AppSettings
@@ -142,6 +144,23 @@ public final class AppModel {
             guard let self else { return }
             Task { await self.refreshAfterWrite() }
         }
+    }
+
+    // MARK: first run
+
+    /// The first-run checklist, once the engine has answered (or failed). Never in demo data.
+    public var onboarding: Onboarding? {
+        guard !isDemo, setup.value != nil || setup.error != nil else { return nil }
+        return Onboarding(setup: setup.value, setupError: setup.error, overview: doctor.value?.overview)
+    }
+    /// The welcome screen replaces the tabs while there is nothing for them to show.
+    public var showsWelcome: Bool { !welcomeDismissed && (onboarding?.blocksApp ?? false) }
+    /// First read of the setup report is still running: show a short wait, not five empty tabs.
+    public var checkingSetup: Bool { !isDemo && !welcomeDismissed && setup.value == nil && setup.error == nil }
+
+    public func refreshSetup() async {
+        await setup.refresh()
+        await doctor.refresh()
     }
 
     // MARK: derived
@@ -340,6 +359,7 @@ public final class AppModel {
     public func refreshCurrent() async { await refresh(selection) }
 
     func refreshAfterWrite() async {
+        await refreshSetup() // the first-run screen moves on once the step landed
         await refreshCurrent()
         if selection != .tasks { await refreshDetail() }
     }

@@ -612,3 +612,42 @@ func (s *tasksSection) noticeText() string {
 	}
 	return ""
 }
+
+// headingSorts maps a list column heading to the sort it picks.
+var headingSorts = map[string]taskview.SortKey{
+	"title": taskview.SortTitle, "st": taskview.SortStatus, "P": taskview.SortPriority,
+	"dep": taskview.SortDeps, "type": taskview.SortType, "age": taskview.SortCreated,
+}
+
+// headingClick sorts the list by the heading at column col of the clicked line, like s: a new key
+// starts in its natural direction, the key already in use flips. Only the list's heading row counts.
+func (s *tasksSection) headingClick(plain string, col int) bool {
+	l := &s.list
+	if l.cur != viewList || l.typing || s.inDetail() || s.treeOn() {
+		return false
+	}
+	fields := strings.Fields(strings.ReplaceAll(plain, "│", " "))
+	if len(fields) < 2 || fields[0] != "id" || fields[1] != "title" {
+		return false
+	}
+	off := 0
+	for _, f := range strings.Fields(plain) {
+		at := off + strings.Index(plain[off:], f)
+		off = at + len(f)
+		if c := lipgloss.Width(plain[:at]); col >= c && col < c+lipgloss.Width(f) {
+			k, ok := headingSorts[f]
+			if !ok {
+				return false
+			}
+			if k == l.sort.Key {
+				l.sort = l.sort.Flip()
+			} else {
+				l.sort = taskview.Sort{Key: k, Desc: k.DefaultDesc()}
+			}
+			s.recompute()
+			s.moved()
+			return true
+		}
+	}
+	return false
+}
