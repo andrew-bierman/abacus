@@ -185,7 +185,7 @@ Task changes and Board posts show a plan for confirmation. Add `--dry-run` to pr
 
 ## 🍎 Native app
 
-A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen shows the checklist above and a button for the next step (create a workspace, choose a folder, or try demo data).
+A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen shows the checklist above and a button for the next step (use a tracker abacus found, point it at your projects, or try demo data; choosing a single folder is an advanced link).
 
 ```sh
 brew install --cask andrew-bierman/tap/abacus-app

@@ -163,6 +163,12 @@
         "error": {
           "type": "string"
         },
+        "lambe_config": {
+          "type": "string"
+        },
+        "lease_config": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },

@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -61,5 +63,44 @@ func TestGlobalViewWithoutRootsIsAUsageError(t *testing.T) {
 	code, out, e := contractRun(t, contractMods(), "workspaces")
 	if code != 2 || out != "" || !strings.Contains(e, "roots are not set") {
 		t.Errorf("%d %q %q", code, out, e)
+	}
+}
+
+// A change in the global view goes to the tracker of the project that owns the task, never to an implicit
+// "global" tracker: --project or a qualified id picks it, and a create with no tracker in reach asks (here: refuses, as
+// there is nobody to ask) instead of guessing.
+func TestTaskWritesAreRoutedToTheOwningProject(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	for _, p := range []string{"alpha", "beta"} {
+		if err := os.MkdirAll(filepath.Join(root, p, ".beads"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, p, ".beads", "metadata.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("ABACUS_ROOTS", root)
+	t.Setenv("ABACUS_BD_DIR", "")
+	t.Chdir(t.TempDir()) // not inside a tracker
+	run := func(args ...string) (int, string, string) { return contractRun(t, contractMods(), args...) }
+
+	if code, _, e := run("tasks", "create", "--title", "x", "--dry-run", "--json"); code == 0 || !strings.Contains(e, "which project") || !strings.Contains(e, "alpha") || !strings.Contains(e, "beta") {
+		t.Errorf("a create with no project must ask, not guess: %d %q", code, e)
+	}
+	if code, _, e := run("tasks", "create", "--title", "x", "--project", "nope", "--dry-run", "--json"); code != 2 || !strings.Contains(e, "no project") {
+		t.Errorf("unknown project: %d %q", code, e)
+	}
+	if code, _, e := run("tasks", "create", "--title", "x", "--project", "beta", "--dry-run", "--json"); code != 0 {
+		t.Errorf("create in a named project: %d %q", code, e)
+	}
+	code, out, e := run("tasks", "update", "alpha:ac-9", "--title", "y", "--dry-run", "--json")
+	if code != 0 || strings.Contains(out, "alpha:") {
+		t.Errorf("a qualified id is routed to its project and the tracker sees the plain id: %d %q %q", code, out, e)
+	}
+	if code, _, e := run("tasks", "update", "alpha:ac-9", "--project", "beta", "--title", "y", "--dry-run", "--json"); code != 2 || !strings.Contains(e, "but --project says") {
+		t.Errorf("a qualified id and a different --project must disagree loudly: %d %q", code, e)
 	}
 }

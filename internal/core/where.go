@@ -74,5 +74,22 @@ func Where(cfg Config) (WhereReport, error) {
 	for _, r := range cfg.Roots {
 		add(r, "a folder scanned for project trackers (the roots setting)", "read", "when the all-workspaces view refreshes; nothing is written")
 	}
+	if len(cfg.Roots) > 0 {
+		// The projects found under the roots: each one's tracker and the Queues and Leases files beside it
+		// are only read. Capped so the list stays readable.
+		const maxShown = 20
+		d := DiscoverProjects(cfg.Roots, nil)
+		for i, p := range d.Projects {
+			if i == maxShown {
+				break
+			}
+			add(filepath.Join(p.Dir, ".beads"), "project "+p.Name+": its tracker", "read", "changed only by a task change you confirm, in this project")
+			add(p.LambeConfig, "project "+p.Name+": its Queues config", "read", "never written by abacus")
+			add(p.LeaseConfig, "project "+p.Name+": its Leases config", "read", "never written by abacus")
+		}
+		if len(d.Projects) > maxShown {
+			rep.Entries = append(rep.Entries, WhereEntry{Path: "...", What: "more projects: `abacus workspaces` lists all of them", Access: "read", When: "-"})
+		}
+	}
 	return rep, nil
 }

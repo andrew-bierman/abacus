@@ -164,7 +164,7 @@ The app never builds a `bd` argv. Closing a review sheet tells the engine to for
 
 ## Screens
 
-First run: until the engine reports a workspace (or while it does not answer) the window shows a welcome screen instead of the tabs (`Onboarding`, `WelcomeView`): a checklist from the engine's `setup.state` and Doctor overview, one primary button (create or repair the workspace through the usual review sheet, or Try again), Choose a folder (sets the engine's `tracker_dir`, also through review), Try demo data, Read the guide and Skip for now. Not shown on demo data.
+First run: until the engine reports a workspace (or while it does not answer) the window shows a welcome screen instead of the tabs (`Onboarding`, `WelcomeView`): a checklist from the engine's `setup.state` and Doctor overview, one primary button (create or repair the workspace through the usual review sheet, or Try again), Choose a folder (an advanced link: it pins one project by setting the engine's `tracker_dir`, also through review; Abacus finds project trackers on its own), Try demo data, Read the guide and Skip for now. Not shown on demo data.
 
 Work: Tasks (list or tree, filter, presets, sort, multi-select, marks, inspector with a Change menu), Kanban
 (columns from `tasks.board`, drag is a gated move), Graph (a `Canvas` layout of the server's layers, edges,

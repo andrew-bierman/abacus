@@ -36,6 +36,22 @@ unpacked from the program the first time one is needed).
 - The tracker tool keeps its own lock and temporary files inside that tracker's `.beads` folder
   while it reads, and `~/.dolt/config_global.json` (the database engine's own file).
 
+## Queues and Leases are found per project too
+
+`abacus workspaces` and `where` list, next to each project's tracker, the project-level files of the
+other tools when the project has them: `.lambe/config.yaml` (Queues) and `.beads-lease/config.json`
+(Leases). They are only read, never created or written by abacus. Leases themselves live on a shared
+hub, not in a project, so they are not split per project; Queues daemons are not yet matched to
+projects (that needs the `project_dir` field of lambe's `global --json`, which the pinned lambe does not
+print yet: a follow-up once it is released and re-pinned).
+
+## Where a change goes
+
+A task change is made in one project's own tracker, never in a shared "global" one. Name the project
+with `--project NAME` or write the id as `NAME:id` (as the all-workspaces view prints it); both must
+agree. `tasks create` with no tracker in reach asks which project (default: the one used most
+recently), or refuses with the list when it cannot ask (`--yes`, `--json`, `--dry-run`).
+
 ## What a read leaves behind
 
 `doctor`, `status`, `tasks list`, `workspaces`, `where` and `setup --dry-run` write nothing to your
