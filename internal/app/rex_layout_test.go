@@ -71,7 +71,7 @@ func TestRexLayoutPlansTheTabsAndRunsNothingOnADryRun(t *testing.T) {
 	if strings.Contains(out, "--tab tasks") {
 		t.Errorf("an open tab is not opened again:\n%s", out)
 	}
-	if n := strings.Count(out, "command: rex --autostart=false window new"); n != 3 {
+	if n := strings.Count(out, "command: rex --autostart=false window new"); n != 4 {
 		t.Errorf("one command per new tab: %d\n%s", n, out)
 	}
 	if _, err := os.Stat(log); err == nil || len(au.lines) != 0 {
@@ -84,8 +84,29 @@ func TestRexLayoutPlansTheTabsAndRunsNothingOnADryRun(t *testing.T) {
 		Argv   []string   `json:"argv"`
 		Steps  [][]string `json:"steps"`
 	}
-	if err := json.Unmarshal([]byte(jout), &v); err != nil || !v.DryRun || len(v.Steps) != 2 || v.Argv[0] != "rex" {
+	if err := json.Unmarshal([]byte(jout), &v); err != nil || !v.DryRun || len(v.Steps) != 3 || v.Argv[0] != "rex" {
 		t.Fatalf("%v %s", err, jout)
+	}
+}
+
+// Inside a real Rex terminal only REX_SERVER, REX_BLOCK and REX_BIN_DIR are set: the layout goes to
+// the session that holds REX_BLOCK.
+func TestRexLayoutFromARexTerminalUsesTheSessionOfRexBlock(t *testing.T) {
+	bin, log := stubWorkspace(t, "")
+	e := env(t, map[string]string{"ABACUS_REX_PROBE_TIMEOUT": "30s", "ABACUS_REX_BIN": bin, "REX_SERVER": "unix:///run/rex.sock", "REX_BLOCK": layoutPane, "REX_BIN_DIR": "/opt/rex/bin"})
+	code, out, errOut, _ := runRexLayout(t, e, "", "layout", "--dry-run")
+	if code != core.ExitOK || errOut != "" || !strings.Contains(out, "add the cockpit tabs to the session this terminal is in") {
+		t.Fatalf("%d %q\n%s", code, errOut, out)
+	}
+	if n := strings.Count(out, "command: rex --autostart=false window new -s "+layoutPane+" "); n != 5 {
+		t.Errorf("%d\n%s", n, out)
+	}
+	if code, _, errOut, _ = runRexLayout(t, e, "", "layout", "--yes"); code != core.ExitOK {
+		t.Fatalf("%d %q", code, errOut)
+	}
+	b, _ := os.ReadFile(log)
+	if n := strings.Count(string(b), "window new -s "+layoutPane); n != 5 {
+		t.Errorf("%d writes:\n%s", n, b)
 	}
 }
 
@@ -100,12 +121,12 @@ func TestRexLayoutAppliesOnlyAfterAYesAndAuditsEveryStep(t *testing.T) {
 		t.Fatalf("declining runs nothing: %v %v", err, au.lines)
 	}
 	code, out, errOut, au := runRexLayout(t, e, "y\n", "layout")
-	if code != core.ExitOK || !strings.Contains(out, "done: opened 4 tabs") {
+	if code != core.ExitOK || !strings.Contains(out, "done: opened 5 tabs") {
 		t.Fatalf("%d %q %q", code, out, errOut)
 	}
 	b, _ := os.ReadFile(log)
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lines) != 4 || !strings.Contains(lines[0], "window new -s "+layoutSession+" Board") || strings.Contains(lines[0], "--focus=false") || !strings.Contains(lines[1], "Tasks") || !strings.Contains(lines[1], "--focus=false") {
+	if len(lines) != 5 || !strings.Contains(lines[0], "window new -s "+layoutSession+" Board") || strings.Contains(lines[0], "--focus=false") || !strings.Contains(lines[1], "Tasks") || !strings.Contains(lines[1], "--focus=false") {
 		t.Fatalf("%q", lines)
 	}
 	for _, l := range lines {
@@ -114,7 +135,7 @@ func TestRexLayoutAppliesOnlyAfterAYesAndAuditsEveryStep(t *testing.T) {
 		}
 	}
 	// Attempt for the first step, then an attempt per later step, then the plan's outcome.
-	if len(au.lines) != 5 || au.lines[0].Phase != "attempt" || au.lines[4].Phase != "ok" || au.lines[0].Domain != "workspace" || au.lines[0].Verb != "layout" {
+	if len(au.lines) != 6 || au.lines[0].Phase != "attempt" || au.lines[5].Phase != "ok" || au.lines[0].Domain != "workspace" || au.lines[0].Verb != "layout" {
 		t.Fatalf("%+v", au.lines)
 	}
 }
@@ -166,7 +187,7 @@ func TestStatusAndDoctorJSONCarryTheTypedWorkspaceState(t *testing.T) {
 			w = m.Status.Workspace
 		}
 	}
-	if w == nil || w.Connection != core.Connected || w.APIRevision != 14 || w.SupportedMin != 10 || w.SupportedMax != 14 || !w.Compatible || !w.InSession || w.Server != "environment" {
+	if w == nil || w.Connection != core.Connected || w.APIRevision != 14 || w.SupportedMin != 10 || w.SupportedMax != 24 || !w.Compatible || !w.InSession || w.Server != "environment" {
 		t.Fatalf("%+v\n%s", w, o.String())
 	}
 	if rep.SchemaVersion != 1 {

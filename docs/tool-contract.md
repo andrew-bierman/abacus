@@ -244,35 +244,59 @@ row lives as a terminal session. It is optional and pre-1.0 (the Rex CLI is clos
 nothing else depends on it. The UI says "workspace"; "Rex" appears only in Doctor, how-to-connect
 and error text (and in commands you are shown to copy).
 
-**Verified** against the Rex server API reference (`help.json`, API revision 13) as a local file,
-never against a running Rex (no `rex` was run to write this):
-- `session.list` returns `{"sessions":[{"session_id","label"}]}` (fixture `ls-help-example.json` is
-  its response example, verbatim). `server.version` has `api_revision` (the newest revision the
-  server supports) and `api_min_revision` (the oldest).
-- Rex advertises API revisions 10 to 13 and the API has only added methods so far.
+**Verified** against a real Rex, 0.1.0-preview.25 (API revision 24, macOS arm64), by running read-only
+commands against a live server and the write commands in a throwaway session that was killed afterwards
+(fixtures are in `internal/rex/testdata`, see its README):
+- `rex --autostart=false ls --json` prints `{"sessions":[{"session_id","label"}]}` and exits 0. With no
+  server it prints an error and exits 4 (the same for `window ls`, and for `-S <unreachable host>`,
+  including an unresolvable name or `ssh://` host). A unix socket path over 103 bytes also exits 4, with
+  a different message. Exit 2 is a usage error (an unknown flag); exit 3 is a session or block target that
+  was not found (`session:<unknown>`, an unknown `-b`). Rex does not document its exit codes. A case where
+  more than one server answers was not reproduced, so what exit that gives is unverified.
+- `rex --autostart=false version --json` prints `rex_version`, `platform`, `commit`, `built_at`, `dirty`
+  and `api_revision`, and has no `api_min_revision`. It exits 0 even with no server (it describes the
+  installed program), so it cannot tell whether a server is running; the `ls` probe does.
+- The argv order `rex -S HOST --autostart=false ls --json` (global flags first, `-S` first) is accepted.
+  A working remote host was not tried, so `-S` to a reachable host is unverified.
+- A terminal opened by Rex has `REX_SERVER` (`unix:///<socket path>` here), `REX_BLOCK` (a full block id)
+  and `REX_BIN_DIR`. `REX_SESSION` is not set. Rex's skill says commands act in the session that holds
+  `$REX_BLOCK`, and that a full pane id also names its session where a session is expected: `-s <block id>`
+  worked with `window ls`, `block ls`, `capture`, `run`, `split` and `window new`. abacus therefore uses
+  `REX_BLOCK` as the current session, and `REX_SESSION` (never set by Rex) only as an override.
+- `rex whoami --json` prints the connection (`endpoint`, `rex_version`, `api_revision`, `session_count`, ...)
+  and, inside a terminal, the caller's `session_id`, `window_id` and `block_id`. abacus does not use it
+  for the session: Rex's skill warns it "may describe another pane" when Rex cannot tell which pane the
+  caller is in, and a block id as `-s` costs no extra call and is resolved by Rex itself. It is the
+  right call for a person (or a future doctor line) to check the connection. `rex --version` does not
+  exist; the version is `rex version --json`.
+- Terminology: a Rex session holds windows (tabs; `window new NAME` names one) and a window holds blocks
+  (panes; `run --label` and `split --label` name one). abacus's `session`, `tab` and `block` fields mean
+  those. `window ls -s` and `block ls -s` print `label` for each.
+- The write shapes below ran: `window new -s SESSION TAB [-c DIR] --keep-open [--focus=false] --json -- CMD...`
+  opened four tabs (each ran `abacus tui --tab X`, the tab names were the window labels), and `run -s` and
+  `split -s ... -b` with a block id as `-s` made labelled panes. `focus -s SESSION BLOCK` exits 0.
+  `events --json` connects and streams; its event content was only checked on preview.19.
+- The compatible range of API revisions is 10 to 24 (14 and 24 were run). The API has only added
+  methods and fields so far (`window ls` gained `layout.split` objects between 14 and 24; nothing was
+  removed), so a server that reports a revision above 24 is accepted, and Doctor says it is newer than
+  abacus was checked against. A server that does report `api_min_revision` above 24 is incompatible; a
+  missing minimum is 0. No real Rex reports one.
 
-**Unverified assumptions** (second-hand: Lambe's working code and research notes, never re-run
-here). Each is a place a real Rex could differ, so check them before relying on the layer:
-- `rex --autostart=false ls --json` prints exactly the `session.list` result and exits 0 when a
-  server answers and 4 when none is reachable; 3 means more than one server answers; any other
-  non-zero exit is an error even if it printed JSON.
-- `rex version --json` prints the `server.version` shape (`api_revision`, `api_min_revision`,
-  `rex_version`).
-- The argv order `rex -S HOST --autostart=false ls --json` (global flags before the subcommand,
-  `-S` first) is accepted, and `--autostart=false` is honored together with `-S`.
-- `REX_SESSION` and `REX_SERVER` are set in every Rex terminal; Lambe treats either as "inside
-  Rex" and otherwise probes with a deadline (500 ms by default). abacus does the same, and
-  `ABACUS_REX_PROBE_TIMEOUT` changes it (see Time and ownership).
-- Session labels follow Lambe's conventions (a window is `Lambe · <ISSUE>`, a session is the
-  agent's name). The machine a run carries equals the Rex host name (not enforced anywhere).
-- A bare `rex` opens the workspace on this machine (used only as a command to copy).
+**Not verified**: more than one server answering, `-S` to a reachable remote host, `ssh://` servers that
+do answer, `session.select`, window labels as placements, `rex hosts`, and `rex-tui`.
+
+**Session of a write.** "Work on this" and `rex layout` open terminals in the current session:
+`REX_SESSION` when it is a session id, else `REX_BLOCK` when it is a full block id, passed to Rex as
+`-s <block id>`. The confirm screen says "the session this terminal is in". Neither set (or `REX_BLOCK`
+malformed) is "not running inside a workspace session"; `rex layout --new NAME` still works there.
+`REX_BLOCK` is passed to rex like every `REX_*` variable.
 
 **What abacus runs**, element by element, nothing else (the argv allowlist test lists refused forms):
 `rex --autostart=false ls --json`, `rex --autostart=false version --json` and
 `rex -S HOST --autostart=false ls --json`. HOST is a name, `user@name` or `name:port`: dot-separated
 labels of letters, digits, hyphens and underscores (a label starts and ends with a letter or digit),
 an optional user of up to 32 characters, an optional port from 1 to 65535, at most 253 characters in
-all, never a leading dash, never an IPv6 literal. `--autostart=false` is always there, so a read can
+all, never a leading dash, never an IPv6 literal. A session slot (`-s`) holds a session id, the name of a session abacus is about to create, or a full block id (`block:` and 8 to 64 letters, digits or hyphens). `--autostart=false` is always there, so a read can
 never start a server. Never `new`, `send`, `capture`, `api call`, `window`, `server`, `config`, `do`
 or `hosts`.
 
@@ -303,14 +327,16 @@ slow Rex cannot lengthen them; a read that runs out is a degraded report. Each c
 3 s within one process (a TUI refresh, or several reads in one command), so a hung Rex costs one
 call per 3 s, not one per read; a reused list marks the report `stale`. A new detection clears it.
 
-**Detection and states.** No `rex` binary (`ABACUS_REX_BIN`, bundled, then PATH): absent, and quiet
+**Detection and states.** Inside a Rex terminal (`REX_SERVER`, `REX_BLOCK` or `REX_SESSION` set) the probe
+is skipped and `version --json` gates the revision. No `rex` binary (`ABACUS_REX_BIN`, bundled, then PATH): absent, and quiet
 (not in `version`, Doctor or the tool list). Binary but no server (the probe, or `version`, exits 4):
 ready, with a `skip` check ("no Rex server running (optional)"); a read then says "not connected"
 with how to start one. Incompatible, which Doctor shows as a `warn` and `version` lists: a probe
-that cannot run, times out, exits other than 0 or 4 (including 3, more than one server), or prints
+that cannot run, times out, exits other than 0 or 4 (including 3), or prints
 an unrecognized shape; a failing or unreadable `version --json`; or an API revision range that does
 not overlap ours. The gate is on interval overlap: compatible iff `api_revision >= 10` and
-`api_min_revision` (0 when absent) `<= 13`. `{14, min 10}` is ready; `{14, min 14}` is incompatible.
+`api_min_revision` (0 when absent) `<= 24`. `{24}` and `{99}` (no minimum, as a real Rex prints) are ready;
+`{25, min 25}` is incompatible.
 A revision or minimum that is a string, a fraction, null or negative is reported as "not a whole
 number", a missing `api_revision` as missing. Never `fail`, so Rex never changes the exit code or
 says "needs attention".
@@ -363,10 +389,9 @@ rung (focusing or selecting a session is unverified), the command to open the wo
 and a note naming the session to pick. Core and the adapter only build the plan; a front-end runs it
 on an explicit keypress.
 
-**Verified against a real Rex** (0.1.0-preview.19, API revision 14, run as an isolated server on a
-temporary socket; fixtures are in `internal/rex/testdata`): `ls`, `version`, `block ls -s`, `window ls
--s`, `capture -s -b --trim`, `focus`, `run`, `split`, `new`, `window new` (each with `--json` where
-it exists) and `events --json`. The supported revision window is 10 to 14.
+Earlier verification (0.1.0-preview.19, API revision 14, an isolated server on a temporary socket):
+`ls`, `version`, `block ls -s`, `window ls -s`, `capture -s -b --trim`, `focus`, `run`, `split`, `new`,
+`window new` (each with `--json` where it exists) and `events --json`.
 
 **Pane placements.** A pane whose own label names an item (a pane opened by "work on this" carries the
 item id as its label) is the item's placement, with the session that holds it; `Placement.block` is
@@ -380,8 +405,8 @@ that sends input, closes, moves or renames, `api call` unreachable:
 `split -s SESSION [-b BLOCK] --split=right --label ID [-c DIR] --keep-open --json -- CMD...`;
 `new NAME --json --window TAB [-c DIR] --keep-open -- CMD...`;
 `window new -s SESSION TAB [-c DIR] --keep-open [--focus=false] --json -- CMD...`. Only focus takes `-S`,
-and only for a host in `ABACUS_REX_HOSTS`; work and the layout use the current session
-(`REX_SESSION`) or a session they create. The agent command (`config set agent_command
+and only for a host in `ABACUS_REX_HOSTS`; work and the layout use the current session (above) or a
+session they create. `rex layout` opens Board, Tasks, Leases, Queues and Agents tabs, leaving open ones alone. The agent command (`config set agent_command
 '["prog","Work on {task_id}: {title}"]'`) keeps every word one argument; a title that would start a word
 with `-` is refused.
 

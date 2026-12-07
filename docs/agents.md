@@ -166,7 +166,7 @@ but it must match on a path boundary: `@github/copilot-language-server`, `@githu
 - *Terminals*: `tmux list-panes -a` (one fixed read-only argv, short deadline, scrubbed environment).
   The agent's process, or an ancestor, is matched to a pane's process. Every pane id is validated
   before it is put in a command line a person copies. `cmux surface` and `rex session` exist as
-  `term.kind` values for later; v1 detects tmux only.
+  `term.kind` values for later; v1 detects tmux only (Rex terminals are reached through the workspace layer, see below).
 
 - *Gemini CLI*: `~/.gemini/tmp/<project>/chats/session-*.jsonl`, where `<project>` is the slug that
   `~/.gemini/projects.json` gives the process's directory (older installs: the SHA-256 of the directory; a slug that
@@ -252,7 +252,7 @@ Re-pinning the monitor means re-reading its `snapshot.rs` and updating the fixtu
 - Tests use fixtures and temporary directories only: every outside source (process list, files,
   terminals, the monitor) is injected, so no test reads the real `~/.claude`, `~/.codex` or process list.
 
-## Terminal kinds: tmux now, cmux and rex later (design note)
+## Terminal kinds: tmux detected, rex through the workspace layer, cmux later (design note)
 
 `term` is `{kind, ref, command}`. `kind` is one of `tmux pane`, `cmux surface`, `rex session`; `ref` is
 the address in that tool's own terms; `command` is a line a person can copy to get there. Only
@@ -263,9 +263,12 @@ the address in that tool's own terms; `command` is a line a person can copy to g
   ancestors) and emit `kind: cmux surface`, `ref: <workspace>/<surface>` and a focus command from
   cmux's own CLI. It is read only, like the tmux match, and needs a verified list of the variable
   names and CLI verbs before it is written; none is guessed here.
-- **rex session**: wired through the workspace layer the other tabs use. An agent is a workspace item of
+- **rex session**: wired through the workspace layer the other tabs use (verified against Rex
+  0.1.0-preview.25, see `docs/tool-contract.md`), not detected from the agent's process, so `term.kind`
+  never carries it. In Rex's words a session holds tabs (windows) and a tab holds panes (blocks); abacus
+  reads session labels and pane labels (a tab's label is not read yet). An agent is a workspace item of
   kind `agent`, named by its worktree or else its repository (an agent with neither has none, and
-  nothing is guessed from a path). Where a Rex tab or pane is named for that, the detail shows its
+  nothing is guessed from a path). Where a Rex session or pane is named for that, the detail shows its
   placement, `w` offers the usual open plan, and `m` brings its pane forward after the same confirm
   screen. `W` (work on this) is refused on an agent row: it starts a new agent for a task. Two agents in
   the same repository share a name, so a placement can be ambiguous, and the layer then says so rather

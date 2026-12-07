@@ -12,6 +12,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
+- The optional Rex integration now matches a real Rex (0.1.0-preview.25, API revision 24): inside a Rex terminal, `abacus rex layout` and "work on this" use the session that holds `REX_BLOCK` (Rex sets no `REX_SESSION`; it still works as an override), instead of failing with "not running inside a workspace session". API revisions above the checked range (now 10 to 24) are accepted, a missing `api_min_revision` is fine, and Doctor says when Rex is newer than abacus was checked against. `abacus rex layout` also opens the Agents tab. `docs/tool-contract.md` records what was verified and what was not.
 - The Board, Leases, Queues and Agents panels fill the body the way Tasks does, instead of stopping at their content.
 - One progress-bar style (`▰▱`) for a ratio in the Tasks detail and Insights, matching the list; the Insights task-count line leads each count with its bar glyph as a legend; a narrow Insights row shows `u2` for "unblocks 2" (explained under `?`).
 

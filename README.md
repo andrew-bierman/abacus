@@ -103,7 +103,7 @@ Abacus detects an existing Beads tracker in your workspace. For a new workspace,
 
 Doctor checks provider connections and finds setup steps. It is not a tab: a health indicator at the right of the TUI's tab bar shows when something needs attention, and `D` (or `:doctor`) opens it.
 
-The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. Optional Rex integration connects tasks and runs to terminal sessions. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
+The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. Optional Rex integration (checked against Rex 0.1.0-preview.25) connects tasks and runs to terminal sessions and opens the cockpit tabs with `abacus rex layout`. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
 ## Use Abacus from the CLI
 
