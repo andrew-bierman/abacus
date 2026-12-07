@@ -25,22 +25,22 @@
 │ actor      lambe@operators-mac       │
 │ last event 30s                       │
 │                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
 ╰──────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents                  × 3 blocked · D
@@ -69,22 +69,22 @@ abacus   Board  Tasks  Leases  [Queues]  Agents                  × 3 blocked ·
 │ actor      lambe@operators-mac                                               │
 │ last event 30s                                                               │
 │                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · / filter …
 === 120x12 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -113,20 +113,20 @@ abacus   Board  Tasks  Leases  [Queues]  Agents                              fle
 │                                                                      │ │ actor      lambe@operators-mac              │
 │ Needs attention 1                                                    │ │ last event 30s                              │
 │   T-2  gate_failed  gh:pr rejected: merge conflict                   │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · o open session

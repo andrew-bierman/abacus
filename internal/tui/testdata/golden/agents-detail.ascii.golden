@@ -32,15 +32,15 @@ sort: attention  ~ guessed from files
 │ seen by    monitor                   │
 │ tmux pane  work:2.1                  │
 │ go there   tmux switch-client -t %5  │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
 ╰──────────────────────────────────────╯
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
@@ -76,15 +76,15 @@ sort: attention  ~ guessed from files
 │ seen by    monitor                                                           │
 │ tmux pane  work:2.1                                                          │
 │ go there   tmux switch-client -t %5                                          │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · / filter …
 === 120x12 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -120,15 +120,15 @@ sort: attention  ~ guessed from files
 │                                                                      │ │ seen by    monitor                          │
 │                                                                      │ │ tmux pane  work:2.1                         │
 │                                                                      │ │ go there   tmux switch-client -t %5         │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail …
 === 60x24 ===
  Board  Tasks  Leases  Queues  [Agents]      × 3 blocked · D
@@ -148,12 +148,12 @@ sort: attention  ~ guessed from files
 │ seen by    monitor                                       │
 │ tmux pane  work:2.1                                      │
 │ go there   tmux switch-client -t %5                      │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -176,15 +176,15 @@ sort: attention  ~ guessed from files
 │                                                          │ │ seen by    monitor                  │
 │                                                          │ │ tmux pane  work:2.1                 │
 │                                                          │ │ go there   tmux switch-client -t %5 │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort …

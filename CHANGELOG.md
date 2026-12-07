@@ -10,6 +10,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Releases carry a build provenance attestation for every archive, `SHA256SUMS` and the SBOM, and an SPDX SBOM (`abacus_<version>_sbom.spdx.json`) of the Go modules. Check an archive with `gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus`. The SBOM does not list the bundled tools yet (see `EMBEDDED_TOOLS.md`). Takes effect with the next release.
 
+### Changed
+
+- The Board, Leases, Queues and Agents panels fill the body the way Tasks does, instead of stopping at their content.
+- One progress-bar style (`▰▱`) for a ratio in the Tasks detail and Insights, matching the list; the Insights task-count line leads each count with its bar glyph as a legend; a narrow Insights row shows `u2` for "unblocks 2" (explained under `?`).
+
 ## [0.13.0] - 2026-12-06
 
 ### Added

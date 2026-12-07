@@ -173,10 +173,10 @@ func TestQueuesRowsAlignIntoColumns(t *testing.T) {
 	}
 }
 
-func TestQueuesPanelsAreCompactInATallTerminal(t *testing.T) {
+func TestQueuesPanelsFillATallTerminal(t *testing.T) {
 	v := strings.Split(strings.TrimRight(demoSection(t, 120, 50).View(), "\n"), "\n")
-	if len(v) > duoMinRows+panelChromeH+1 {
-		t.Fatalf("a short run list in a 50-row body is a compact box, got %d rows", len(v))
+	if len(v) < 49 {
+		t.Fatalf("a short run list in a 50-row body fills it, got %d rows", len(v))
 	}
 }
 

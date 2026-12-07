@@ -14,18 +14,18 @@ abacus   [Board]  Tasks  Leases  Queues  Agents          fleet , 14 tasks , 3 re
 | Tasks                                                    | |                                     |
 |    #16  claimed  codex via ada  fix CVE-123 in acme/web  | |                                     |
 |    #6   ready    -              review the fix           | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
 +----------------------------------------------------------+ +-------------------------------------+
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help , q quit , tab/> next tab , : command , ^/v move , r refresh , pgup/pgdn scroll

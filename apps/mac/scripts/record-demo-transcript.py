@@ -19,7 +19,7 @@ reqs = [
     ("version", None), ("doctor", None), ("status", None), ("workspace", None), ("setup.state", None),
     ("config.show", None), ("board", None), ("leases", None), ("queues", None), ("agents", None),
     ("tasks.summary", None), ("tasks.list", {"preset": "open"}), ("tasks.tree", {"preset": "open"}),
-    ("tasks.board", {"group": "status"}), ("tasks.show", {"id": "ac-12"}), ("tasks.graph", {"whole": True, "depth": 2}),
+    ("tasks.board", {"group": "status"}), ("tasks.since", None), ("tasks.show", {"id": "ac-12"}), ("tasks.graph", {"whole": True, "depth": 2}),
     ("tasks.graph", {"id": "ac-12", "depth": 2}), ("tasks.history", {"id": "ac-12"}),
     ("search", {"query": "lease"}), ("search", {"query": "lease", "domains": ["tasks"]}),
     ("plan.task.close", {"id": "ac-12"}), ("plan.task.priority", {"id": "ac-12", "priority": 1}),

@@ -30,17 +30,17 @@
 │ Tasks                                │
 │    #16  claimed  codex vi…  fix CVE… │
 │    #6   ready    -          review … │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
 ╰──────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
@@ -72,19 +72,19 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │ Tasks                                                                        │
 │    #16  claimed  codex via ada  fix CVE-123 in acme/web                      │
 │    #6   ready    -              review the fix                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · n new thread · c reply …
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
@@ -116,19 +116,19 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 │ Tasks                                                                │ │                                             │
 │    #16  claimed  codex via ada  fix CVE-123 in acme/web              │ │                                             │
 │    #6   ready    -              review the fix                       │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll
 === 60x24 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
@@ -147,13 +147,13 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │ Tasks                                                    │
 │    #16  claimed  codex via ada  fix CVE-123 in acme/web  │
 │    #6   ready    -              review the fix           │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command …
 === 100x32 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.0.0.1:4100/api/board
@@ -172,19 +172,19 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.
 │ Tasks                                                    │ │                                     │
 │    #16  claimed  codex via ada  fix CVE-123 in acme/web  │ │                                     │
 │    #6   ready    -              review the fix           │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh …

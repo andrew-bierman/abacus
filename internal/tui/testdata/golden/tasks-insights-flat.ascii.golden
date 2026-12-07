@@ -17,14 +17,14 @@
  List  Kanban  Graph [Insights]
 ╭─ ▸ Insights · graph analysis ────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒████████▓▓▓▓▓▓░░░····· │
-│ 14 tasks: 6 open · 3 in progress · 2 │
-│ blocked · 1 deferred · 2 closed      │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  │
+│ ▓ 2 blocked  ░ 1 deferred  · 2       │
+│ closed                               │
 │ 3 actionable · 0 blocked · 0 cycles  │
 │ · ready 3                            │
 │ nothing to rank yet: no open task    │
 │ depends on another                   │
 ╰──────────────────────────────────────╯
-
 
 
 
@@ -47,7 +47,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
  List  Kanban  Graph [Insights]                               14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                     │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed         │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed   │
 │ 3 actionable · 0 blocked · 0 cycles · ready 3                                │
 │ nothing to rank yet: no open task depends on another                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -61,7 +61,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
  List  Kanban  Graph [Insights]                               14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                     │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed         │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed   │
 │ 3 actionable · 0 blocked · 0 cycles · ready 3                                │
 │ nothing to rank yet: no open task depends on another                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -91,7 +91,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]                                                                       14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                                             │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                                                 │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                                           │
 │ 3 actionable · 0 blocked · 0 cycles · ready 3                                                                        │
 │ nothing to rank yet: no open task depends on another                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -105,7 +105,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]                                                                       14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                                             │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                                                 │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                                           │
 │ 3 actionable · 0 blocked · 0 cycles · ready 3                                                                        │
 │ nothing to rank yet: no open task depends on another                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -136,8 +136,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]           14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                 │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1         │
-│ deferred · 2 closed                                      │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1    │
+│ deferred  · 2 closed                                     │
 │ 3 actionable · 0 blocked · 0 cycles · ready 3            │
 │ nothing to rank yet: no open task depends on another     │
 ╰──────────────────────────────────────────────────────────╯
@@ -161,7 +161,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
  List  Kanban  Graph [Insights]                                                   14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                         │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                             │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                       │
 │ 3 actionable · 0 blocked · 0 cycles · ready 3                                                    │
 │ nothing to rank yet: no open task depends on another                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
