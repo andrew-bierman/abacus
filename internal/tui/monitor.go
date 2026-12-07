@@ -203,7 +203,19 @@ func RunMonitor(entries []core.Entry, interval time.Duration, theme string) erro
 	}
 	probeBackground()
 	m := newMonitorModel(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, interval, theme, time.Now)
-	return startProgram(m, tea.WithAltScreen())
+	return runWithStatus(m, tea.WithAltScreen())
+}
+
+// programStatus is what the Rex tab header shows: blocked when an agent waits for a person, working
+// while a read is in flight, otherwise idle.
+func (m *monitorModel) programStatus() progStatus {
+	switch n := m.rep.Counts()[core.AgentWaiting]; {
+	case n > 0:
+		return progStatus{"blocked", "question", fmt.Sprintf("%d waiting for you", n)}
+	case m.busy:
+		return progStatus{state: "working", msg: "Refreshing"}
+	}
+	return progStatus{state: "idle"}
 }
 
 func validMonitorTheme(name string) bool {

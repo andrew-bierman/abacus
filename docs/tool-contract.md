@@ -300,6 +300,21 @@ all, never a leading dash, never an IPv6 literal. A session slot (`-s`) holds a 
 never start a server. Never `new`, `send`, `capture`, `api call`, `window`, `server`, `config`, `do`
 or `hosts`.
 
+**Program status (OSC 7501).** The cockpit (`tui`) and `monitor` write one report to their own terminal, in
+the format of the Rex docs page "Program Status Protocol (OSC 7501)" (revision 0.4):
+`ESC ] 7501 ; state=S[:kind=K]:app=abacus[:msg=BASE64] ESC \`, a root record. States used: `blocked`
+with `kind=question` (Queues runs needing a person, a red Doctor indicator; in `monitor`, agents waiting),
+`working` ("Refreshing") while a read is in flight, `idle`; `clear` on exit. It is written only when
+`REX_BLOCK` is set, `TERM_PROGRAM=rex`, stdout is a terminal, `TERM` is set and not `dumb`, and
+`ABACUS_REX_STATUS` is not `0`. It goes through the same locked writer as the screen, so it never lands
+inside a frame; a change is held until a second has passed since the last report. Feature detection
+(`OSC 7501 ; ?`) is not used (it needs a reply read from the terminal); terminals that do not know the
+sequence ignore it. `clear` without an id removes every record of that terminal. A process killed with
+SIGKILL cannot clear; Rex drops `blocked` and `working` records when the shell prompt returns.
+Verified on Rex 0.1.0-preview.25: `rex block call -b BLOCK program_status` shows the record
+(`state`, `kind`, `app`, `msg`) while the cockpit and the monitor run, and an empty list after Ctrl+C
+(SIGINT) of the cockpit. Not verified: how a tab header draws it (read only through that method).
+
 **Network egress.** `rex -S HOST` makes Rex talk to HOST, which may mean opening an ssh connection
 to it. The machine names come from run data (any program can write them), so abacus contacts only
 (a) this machine (compared by short host name, read without `-S`) and (b) hosts you list in
