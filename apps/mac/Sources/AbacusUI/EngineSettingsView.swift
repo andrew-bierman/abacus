@@ -91,8 +91,8 @@ private struct InterfaceSettings: View {
     private func change(_ c: TaskChange?) { if let c { Task { await model.write.start(c) } } }
 
     private func list(_ title: LocalizedStringKey, names: [String], key: String, hidden: [String]?, label: @escaping (String) -> String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(title).font(.rowTitle)
             ForEach(names, id: \.self) { name in
                 Toggle(LocalizedStringKey(label(name)), isOn: Binding(
                     get: { InterfaceEdit.isShown(name, hidden: hidden) },
@@ -100,20 +100,19 @@ private struct InterfaceSettings: View {
                 ))
             }
             if InterfaceEdit.overriddenByProject(key, in: model.config.value) {
-                Text("This project's settings file overrides this list here.").font(.footnote).foregroundStyle(.secondary)
+                Text("This project's settings file overrides this list here.").hint()
             }
         }
     }
 
     var body: some View {
         GroupBox("Interface") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Choose what to show. Hidden parts are not drawn and not read. Changes are reviewed first and saved for every project.")
-                    .font(.footnote).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: Space.md) {
+                Text("Choose what to show. Hidden parts are not drawn and not read. Changes are reviewed first and saved for every project.").hint()
                 list("Tabs", names: InterfaceEdit.tabs, key: InterfaceEdit.hiddenTabs, hidden: ui?.hiddenTabs) { $0.capitalized }
                 list("Tasks views", names: InterfaceEdit.views, key: InterfaceEdit.hiddenViews, hidden: ui?.hiddenViews) { $0.capitalized }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Terminal cockpit").font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Terminal cockpit").font(.rowTitle)
                     Toggle("Key hints on the bottom line", isOn: Binding(
                         get: { !(ui?.hideFooterHints ?? false) },
                         set: { change(InterfaceEdit.setHidden(!$0, key: InterfaceEdit.hideFooterHints)) }))
@@ -128,7 +127,7 @@ private struct InterfaceSettings: View {
                         .accessibilityHint("Shows every tab, view and column again. Opens a review first.")
                 }
             }
-            .padding(4)
+            .padding(Space.xs)
         }
     }
 }
