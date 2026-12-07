@@ -181,6 +181,7 @@ struct RateLimitStrip: View {
             .screenInset()
         }
         .scrollIndicators(.hidden)
+        .fixedSize(horizontal: false, vertical: true) // as tall as its cards, so the table below keeps the room
     }
     func windowTitle(_ minutes: Int?) -> String {
         guard let m = minutes else { return "7 days" }
