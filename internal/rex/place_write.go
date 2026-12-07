@@ -73,7 +73,7 @@ func (m *Module) serverOK() error {
 		h = rest
 	}
 	h, _, _ = strings.Cut(strings.SplitN(h, "/", 2)[0], ":")
-	for _, a := range m.o.Hosts {
+	for _, a := range m.allowedHosts() {
 		if strings.EqualFold(a, h) {
 			return nil
 		}

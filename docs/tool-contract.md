@@ -283,7 +283,7 @@ commands against a live server and the write commands in a throwaway session tha
   missing minimum is 0. No real Rex reports one.
 
 **Not verified**: more than one server answering, `-S` to a reachable remote host, `ssh://` servers that
-do answer, `session.select`, window labels as placements, `rex hosts`, and `rex-tui`.
+do answer, `session.select`, `-S` to a host named by `@rex` (only the `hosts list --json` read and window and pane placement ran, against 0.1.0-preview.25 in a throwaway session), and `rex-tui`.
 
 **Session of a write.** "Work on this" and `rex layout` open terminals in the current session:
 `REX_SESSION` when it is a session id, else `REX_BLOCK` when it is a full block id, passed to Rex as
@@ -293,12 +293,13 @@ malformed) is "not running inside a workspace session"; `rex layout --new NAME` 
 
 **What abacus runs**, element by element, nothing else (the argv allowlist test lists refused forms):
 `rex --autostart=false ls --json`, `rex --autostart=false version --json` and
-`rex -S HOST --autostart=false ls --json`. HOST is a name, `user@name` or `name:port`: dot-separated
+`rex -S HOST --autostart=false ls --json`, and only with `ABACUS_REX_HOSTS=@rex` (below)
+`rex --autostart=false hosts list --json`. HOST is a name, `user@name` or `name:port`: dot-separated
 labels of letters, digits, hyphens and underscores (a label starts and ends with a letter or digit),
 an optional user of up to 32 characters, an optional port from 1 to 65535, at most 253 characters in
 all, never a leading dash, never an IPv6 literal. A session slot (`-s`) holds a session id, the name of a session abacus is about to create, or a full block id (`block:` and 8 to 64 letters, digits or hyphens). `--autostart=false` is always there, so a read can
-never start a server. Never `new`, `send`, `capture`, `api call`, `window`, `server`, `config`, `do`
-or `hosts`.
+never start a server. Never `new`, `send`, `capture`, `api call`, `window`, `server`, `config`, `do`,
+`hosts add` or `hosts remove`; `hosts list` is never given `-S` and never runs without `@rex`.
 
 **Program status (OSC 7501).** The cockpit (`tui`) and `monitor` write one report to their own terminal, in
 the format of the Rex docs page "Program Status Protocol (OSC 7501)" (revision 0.4):
@@ -319,7 +320,12 @@ Verified on Rex 0.1.0-preview.25: `rex block call -b BLOCK program_status` shows
 to it. The machine names come from run data (any program can write them), so abacus contacts only
 (a) this machine (compared by short host name, read without `-S`) and (b) hosts you list in
 `ABACUS_REX_HOSTS` (comma-separated, validated as above, at most 16; an invalid entry is dropped,
-never widened). A run on any other machine gets a placement with match `host-not-configured`, no
+never widened). The entry `@rex` is the one way to use the host labels Rex keeps: abacus then also runs
+`rex hosts list --json` (no `-S`, at most every 30 s, only before a workspace read) and adds each label
+that passes the same validation (Rex allows labels such as "Pretty Name", which `-S` cannot take; they
+are dropped), within the same 16. Without `@rex` that command is never run, and a label Rex keeps but
+you did not list is never contacted. A failing or unreadable `hosts list` leaves the configured list as
+it was. A run on any other machine gets a placement with match `host-not-configured`, no
 session, and a copy-only plan (the handoff command to run yourself). At most 8 hosts are read per
 call, in parallel.
 
@@ -361,8 +367,12 @@ else (a missing or mistyped `sessions`, a session with no id) is "unrecognized r
 read is degraded, never a healthy empty list. At most 500 sessions per host are looked at; more
 sets `truncated` on the report and `500+ sessions` in status.
 
-**Placement.** Only `ls --json` is read, so only session labels are visible: window (tab) labels
-need `session.view` and are deferred, so `tab` is empty. A label matches an item id exactly (one of
+**Placement.** Session labels come from `ls --json`, pane labels from `block ls -s` and window (tab) labels
+from `window ls -s` (the label and the pane the tab focuses). A pane claim outranks a tab claim, which outranks
+the session's own name; a tab placement has `tab` set and `block` the focused pane, so a jump goes there.
+Beyond the plain match, two labels from other Rex tools count: `wt.<slug>.agent` (the agent pane of a
+rex-worktree-ops worktree; its `dev` and `tests` panes claim nothing) and `fm-<id>` (a firstmate tab), each
+matched by its slug or id like a label of its own, so the slug must be the whole item id (`bd-7`, not `bd-7-fix`). A label matches an item id exactly (one of
 the label conventions, by default the id, `Lambe · <id>`, `Lambe: <id>` and `Lambe - <id>`, as
 `{id}` templates in `Options.LabelConventions`) or by containing it as a whole word (`LAM-1` does not
 match `LAM-12`, and `bd-1` does not match `bd-1.2`: a dot followed by a letter or digit continues an
@@ -434,7 +444,7 @@ rex command makes, are ignored so reads cannot cause reads). While it is connect
 60 s; otherwise 3 s polling as before. It reconnects with back-off (1 s to 1 min, 5 min if it never
 connected) and never starts a server.
 
-**Not done**: `session.select` (needs a client), window labels as placements, `rex hosts`.
+**Not done**: `session.select` (needs a client).
 
 **Deferred** until someone runs them against a real Rex and records argv and JSON: `rex window
 focus`, `session.select` (also needs a client with Remote control on; `rex-tui`

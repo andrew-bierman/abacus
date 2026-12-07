@@ -1,6 +1,8 @@
 package rex
 
 import (
+	"strings"
+
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
@@ -26,6 +28,32 @@ type block struct {
 	text string
 }
 
+// window is one Rex window (a tab) with its label made safe, and the pane it focuses (what a jump goes to).
+type window struct {
+	Focused string
+	text    string
+}
+
+// matchLabel says how a pane, window or session label names an item. Beyond the plain match it knows
+// two labels other Rex tools give their work: rex-worktree-ops names the agent pane of a worktree
+// `wt.<slug>.agent` (the slug is the branch, lower-cased), and firstmate names a window `fm-<id>`.
+// The slug or id is then matched like a label of its own, so the item's id must be the whole slug
+// (`bd-7` for slug `bd-7`, not `bd-7-fix`). The dev and tests panes of a worktree claim nothing, so
+// one worktree never makes an item ambiguous. The prefix `wt` is the tool's default.
+func matchLabel(text, id string, conventions []string) (core.PlacementMatch, bool) {
+	if m, ok := core.MatchSessionLabel(text, id, conventions); ok {
+		return m, true
+	}
+	l := strings.TrimSpace(text)
+	switch {
+	case strings.HasPrefix(l, "wt.") && strings.HasSuffix(l, ".agent") && len(l) > len("wt..agent"):
+		return core.MatchSessionLabel(l[len("wt."):len(l)-len(".agent")], id, conventions)
+	case strings.HasPrefix(l, "fm-") && len(l) > len("fm-"):
+		return core.MatchSessionLabel(l[len("fm-"):], id, conventions)
+	}
+	return "", false
+}
+
 // maxBlockSessions bounds how many sessions of one host have their panes read, and maxBlocks how
 // many panes of one session are looked at.
 const (
@@ -39,11 +67,17 @@ const (
 // One claimant is a placement; two or more is an ambiguity with every candidate, never a silent
 // pick; none is neither.
 func place(it core.WorkspaceItem, sessions []session, blocks map[string][]block, conventions []string) (*core.Placement, *core.Ambiguity) {
+	return placeIn(it, sessions, blocks, nil, conventions)
+}
+
+// placeIn is place that also looks at window (tab) labels: after the panes, before the session's own
+// name, a window named for the item is the claim, and a jump goes to the pane it focuses.
+func placeIn(it core.WorkspaceItem, sessions []session, blocks map[string][]block, windows map[string][]window, conventions []string) (*core.Placement, *core.Ambiguity) {
 	var cands []core.Placement
 	for _, s := range sessions {
 		found := false
 		for _, b := range blocks[s.ID] {
-			m, ok := core.MatchSessionLabel(b.text, it.ID, conventions)
+			m, ok := matchLabel(b.text, it.ID, conventions)
 			if !ok {
 				continue
 			}
@@ -53,7 +87,16 @@ func place(it core.WorkspaceItem, sessions []session, blocks map[string][]block,
 		if found {
 			continue
 		}
-		if m, ok := core.MatchSessionLabel(s.text, it.ID, conventions); ok {
+		for _, w := range windows[s.ID] {
+			if m, ok := matchLabel(w.text, it.ID, conventions); ok {
+				found = true
+				cands = append(cands, core.Placement{ID: core.PlacementID(it, it.Host, s.ID+"/"+w.Focused), Item: it, Host: it.Host, Session: s.ID, Tab: core.ClipRunes(w.text, core.MaxLabelRunes), Label: s.Label, Block: w.Focused, Match: m})
+			}
+		}
+		if found {
+			continue
+		}
+		if m, ok := matchLabel(s.text, it.ID, conventions); ok {
 			cands = append(cands, core.Placement{ID: core.PlacementID(it, it.Host, s.ID), Item: it, Host: it.Host, Session: s.ID, Label: s.Label, Match: m})
 		}
 	}

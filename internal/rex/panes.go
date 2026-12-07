@@ -19,8 +19,9 @@ const maxCapture = 128 << 10
 const readParallel = 4
 
 type cachedBlocks struct {
-	at time.Time
-	by map[string][]block
+	at  time.Time
+	by  map[string][]block
+	win map[string][]window
 }
 
 // Invalidate drops what was read, so a front-end that just changed something sees it at once.
@@ -63,10 +64,40 @@ func parseBlocks(out []byte) ([]block, bool) {
 	return bs, true
 }
 
+// parseWindows reads `window ls --json`: {"windows": null | [{"label": string, "focused_block_id": string, ...}]}.
+// Only the label and the focused pane are kept; a focused id that is not a pane id is dropped.
+func parseWindows(out []byte) ([]window, bool) {
+	var top struct {
+		Windows []struct {
+			Label   string `json:"label"`
+			Focused string `json:"focused_block_id"`
+		} `json:"windows"`
+	}
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(out, &raw) != nil || raw == nil {
+		return nil, false
+	}
+	if _, ok := raw["windows"]; !ok || json.Unmarshal(out, &top) != nil {
+		return nil, false
+	}
+	var ws []window
+	for _, w := range top.Windows {
+		if len(ws) >= maxBlocks {
+			break
+		}
+		f := w.Focused
+		if !blockRE.MatchString(f) {
+			f = ""
+		}
+		ws = append(ws, window{Focused: f, text: core.Sanitize(w.Label)})
+	}
+	return ws, true
+}
+
 // readBlocks reads the panes of a host's sessions (at most maxBlockSessions, a few at a time) for
-// one workspace read. It is best effort: a session whose panes cannot be read, or that did not
+// one workspace read, and their windows (tabs) beside them. It is best effort: a session whose panes cannot be read, or that did not
 // answer within blockReadTime, simply has none, and the read still stands on the session names.
-func (m *Module) readBlocks(ctx context.Context, host string, ss []session) map[string][]block {
+func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map[string][]block, map[string][]window) {
 	ttl := blockCacheTTL
 	if m.live.Load() {
 		ttl = liveCacheTTL
@@ -76,7 +107,7 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) map[
 		c, ok := m.bcache[host]
 		m.mu.Unlock()
 		if ok && m.o.Now().Sub(c.at) < ttl {
-			return c.by
+			return c.by, c.win
 		}
 	}
 	g := m.gen.Load()
@@ -86,6 +117,7 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) map[
 		mu  sync.Mutex
 		wg  sync.WaitGroup
 		by  = map[string][]block{}
+		win = map[string][]window{}
 		sem = make(chan struct{}, readParallel)
 	)
 	for i, s := range ss {
@@ -97,6 +129,19 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) map[
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
+			var inner sync.WaitGroup
+			inner.Add(1)
+			go func() { // the tabs, beside the panes
+				defer inner.Done()
+				if out, exit, err := m.run.Run(ctx, m.Bin(), windowsArgv(host, s.ID)...); err == nil && exit == 0 {
+					if ws, ok := parseWindows(out); ok {
+						mu.Lock()
+						win[s.ID] = ws
+						mu.Unlock()
+					}
+				}
+			}()
+			defer inner.Wait()
 			out, exit, err := m.run.Run(ctx, m.Bin(), blocksArgv(host, s.ID)...)
 			if err != nil || exit != 0 {
 				return
@@ -115,11 +160,11 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) map[
 			if m.bcache == nil {
 				m.bcache = map[string]cachedBlocks{}
 			}
-			m.bcache[host] = cachedBlocks{at: m.o.Now(), by: by}
+			m.bcache[host] = cachedBlocks{at: m.o.Now(), by: by, win: win}
 		}
 		m.mu.Unlock()
 	}
-	return by
+	return by, win
 }
 
 // targetHost is the machine a write or terminal read for a placement goes to: this one (""), or a

@@ -729,7 +729,7 @@ func TestHostPropagationIsOnlyTheOneMachineARunCarries(t *testing.T) {
 	var calls []string
 	counts := map[string]int{}
 	for _, c := range f.called() {
-		if !strings.Contains(c, "block ls") { // the pane reads are covered by the panes tests
+		if !strings.Contains(c, "block ls") && !strings.Contains(c, "window ls") { // the pane and tab reads are covered by their own tests
 			calls = append(calls, c)
 			counts[c]++
 		}
