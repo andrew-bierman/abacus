@@ -32,6 +32,8 @@ curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/
 
 The installer verifies the release checksum and puts `abacus` in `~/.local/bin`. It prints the PATH command if your shell needs it. You can also [browse the installer](scripts/install.sh) or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). On macOS, release archives are signed with a Developer ID certificate and notarized by Apple, so a downloaded archive opens without any extra step. A release whose notes say the macOS archives are **not signed or notarized** (signing was not set up for that build) needs `xattr -dr com.apple.quarantine <folder>` once after extracting a browser download, so Gatekeeper lets `abacus` start. The install command above sets no quarantine flag, so it never needs this, signed or not.
 
+Each release archive has a build provenance attestation made by this repository's release workflow. To check a downloaded archive: `gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus`. Releases also include an SPDX SBOM of the Go modules, `abacus_<version>_sbom.spdx.json`.
+
 ```sh
 abacus tui --demo
 ```
