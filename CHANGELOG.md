@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Optional Rex plugin `integrations/rex/abacus.lua` with the actions `abacus_cockpit`, `abacus_layout`, `abacus_monitor` and `abacus_jump`, installed by copying the file and adding one `dofile` line to your own `init.lua` (see the README). Checked against Rex 0.1.0-preview.25 on a throwaway server: `rex config check` loads it and `rex actions` lists it.
+
 ## [0.14.0] - 2026-12-07
 
 ### Added

@@ -105,6 +105,20 @@ Doctor checks provider connections and finds setup steps. It is not a tab: a hea
 
 The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. Optional Rex integration (checked against Rex 0.1.0-preview.25) connects tasks and runs to terminal sessions and opens the cockpit tabs with `abacus rex layout`. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
+### Optional Rex actions
+
+`integrations/rex/abacus.lua` adds four actions to Rex's command palette and `rex do`: `abacus_cockpit` (one window with the cockpit, or `tab=queues`), `abacus_layout` (Board, Tasks, Leases, Queues and Agents as tabs, skipping open ones), `abacus_monitor`, and `abacus_jump item=bd-7` (focus the pane or tab labelled with an item id; two matches are refused, not guessed). It only opens windows and focuses a pane; it types into nothing. abacus never edits your `init.lua`. To install it, copy the file and add one line to `init.lua` yourself:
+
+```sh
+cp integrations/rex/abacus.lua ~/.config/rex/abacus.lua
+```
+
+```lua
+dofile(os.getenv("HOME") .. "/.config/rex/abacus.lua")
+```
+
+Then `rex config check` and `rex config reload`. If `abacus` is not on the Rex host's PATH, set the `abacus` variable at the top of the file to its full path.
+
 ## Use Abacus from the CLI
 
 ```sh
