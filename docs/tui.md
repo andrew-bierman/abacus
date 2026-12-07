@@ -53,6 +53,15 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 While a form, the confirm screen or the filter is open, every key (including `q`, digits and `?`)
 goes to it. Nothing writes except `y` on the confirm screen.
 
+**Mouse.** In the cockpit (not `abacus monitor`) a left click on a tab switches to it, a click on a
+row in a list selects it, the wheel moves the selection (or scrolls the help, describe and Doctor
+panels), and on the Tasks list a click on a column heading (`title`, `st`, `P`, `dep`, `type`, `age`)
+sorts by it; a second click reverses. Clicks do nothing while an overlay, a form or the filter is open.
+Clicking never writes anything. Mouse reporting is on only when stdout is a terminal. With reporting on,
+most terminals need Shift (Option in some) held to select and copy text; `ABACUS_MOUSE=0` turns reporting
+off so selection and copy work as usual. Rows are found from the rendered screen, so a click acts on lists
+(Board, Tasks list, Leases, Queues, Agents); the Kanban, Graph and Insights views take the wheel and tabs only.
+
 ## Agents
 
 Every running coding agent, from one merged read (see `docs/agents.md`). The list sits beside the
