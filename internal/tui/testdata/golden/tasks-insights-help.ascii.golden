@@ -9,7 +9,7 @@ Keys
   counts the tasks waiting on it; the
   reasons show under the selected row.
   Blockers to clear: open work other
-  ↕ +62 more
+  ↕ +63 more
 ?/esc close · ↑/↓ scroll
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
@@ -40,7 +40,7 @@ Keys
   on a task. It finds well-connected
   keystones the other two can miss.
   Cycles: tasks that wait on each
-  ↕ +45 more
+  ↕ +46 more
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
@@ -53,7 +53,7 @@ Keys
   Blockers to clear: open work other tasks are waiting on, the most-blocking
   first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks
-  ↕ +46 more
+  ↕ +47 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
@@ -81,10 +81,10 @@ Keys
   s changes the row order (rank, id, title), S reverses it, enter opens the
   task in the List, g shows its graph.
 
-  tab/→         next tab
-  shift+tab/←   prev tab
-  1-5           jump to tab
-  ↕ +29 more
+  Tasks keys
+  v             view
+  enter         open task
+  ↕ +30 more
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -97,7 +97,7 @@ Keys
   Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
   delay here ripples through many chains.
   Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum
-  ↕ +40 more
+  ↕ +41 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -119,16 +119,16 @@ Keys
   Parallel tracks: groups of ready work that do not depend on each other, so they can proceed side by side.
   s changes the row order (rank, id, title), S reverses it, enter opens the task in the List, g shows its graph.
 
-  tab/→         next tab
-  shift+tab/←   prev tab
-  1-5           jump to tab
-  ctrl+k        search everything
-  :             command
-  D             doctor
-  ?             help
-  q             quit
-
-  ↕ +23 more
+  Tasks keys
+  v             view
+  enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
+  o             full view
+  r             refresh
+  ↕ +24 more
 ?/esc close · ↑/↓ scroll
 === 60x24 ===
  Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
@@ -153,7 +153,7 @@ Keys
   task. It finds well-connected keystones the other two
   can miss.
   Cycles: tasks that wait on each other in a loop. None of
-  ↕ +39 more
+  ↕ +40 more
 ?/esc close · ↑/↓ scroll
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -177,14 +177,14 @@ Keys
   s changes the row order (rank, id, title), S reverses it, enter opens the task in the List, g
   shows its graph.
 
-  tab/→         next tab
-  shift+tab/←   prev tab
-  1-5           jump to tab
-  ctrl+k        search everything
-  :             command
-  D             doctor
-  ?             help
-  q             quit
-
-  ↕ +23 more
+  Tasks keys
+  v             view
+  enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
+  o             full view
+  r             refresh
+  ↕ +24 more
 ?/esc close · ↑/↓ scroll

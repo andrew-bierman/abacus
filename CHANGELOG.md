@@ -19,11 +19,13 @@ may change behavior, and patch versions are fixes and small additions.
 - Docs: a threat model (`docs/threat-model.md`), a dependency policy (`docs/dependency-policy.md`) and a flaky-test rule in `CONTRIBUTING.md`.
 - `SUPPORT.md` and an issue chooser link to GitHub Discussions for questions.
 - A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
+- Mouse in the cockpit: click a tab to switch to it, click a list row to select it, the wheel moves the selection, and on the Tasks list a click on a column heading sorts by it. Only on a terminal; `ABACUS_MOUSE=0` turns mouse reporting off so your terminal's own text selection and copy work as before.
 
 ### Changed
 
 - The release SBOM (`abacus_<version>_sbom.spdx.json`) now also lists the bundled tools from `bundled-tools.json` (name, version, license, sha256 of each pinned download), and a test checks the list equals `bundled-tools.json`. Takes effect with the next release.
 - Three colors on 256-color terminals with a light background (warn, and the teal and magenta name tints) are darker so text in them reaches a 4.5:1 contrast ratio. The accessibility review is in `docs/design/2026-12-07-tui-accessibility-review.md`.
+- The `?` overlay lists the current view's keys first, under the tab's name, then the keys that work everywhere. A test checks that every key a view binds appears in it.
 
 ## [0.15.0] - 2026-12-08
 
