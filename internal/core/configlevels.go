@@ -62,7 +62,7 @@ func LoadEffective(global ConfigStore, cwd string) (EffectiveConfig, error) {
 	}
 	out := EffectiveConfig{Config: g, Sources: map[string]string{}}
 	for _, k := range ConfigKeys {
-		if v, _ := g.Get(k); v != "" && !(k == "search_history" && v == "on") {
+		if v, _ := g.Get(k); v != "" && !((k == "search_history" || k == "update_check") && v == "on") {
 			out.Sources[k] = LevelGlobal
 		}
 	}

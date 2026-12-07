@@ -66,6 +66,18 @@
       "description": "off keeps no search history (queries are stored in plain text on this machine)."
     },
     {
+      "key": "update_check",
+      "value": "on",
+      "source": "default",
+      "default": "on",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_UPDATE_CHECK",
+      "description": "off turns off the one-line \"update available\" hint in the terminal cockpit (ABACUS_UPDATE_CHECK=0 does the same). The hint reads the latest release number from github.com at most once a day, and never in demo mode, in CI or without a terminal. Global only."
+    },
+    {
       "key": "home",
       "value": "",
       "source": "default",

@@ -41,6 +41,7 @@ The file is a flat JSON object. Lines that start with `//` are read as comments,
 | `lambe_config` | absolute path | none | global, project | `ABACUS_LAMBE_CONFIG` | The Queues config file to read. |
 | `board_url` | URL | none | global, project | `ABACUS_BOARD_URL` | The team board to read and post to. A URL with credentials in it is refused. |
 | `search_history` | on or off | `on` | global | - | off keeps no search history (queries are stored in plain text on this machine). |
+| `update_check` | on or off | `on` | global | `ABACUS_UPDATE_CHECK` | off turns off the one-line "update available" hint in the terminal cockpit (ABACUS_UPDATE_CHECK=0 does the same). The hint reads the latest release number from github.com at most once a day, and never in demo mode, in CI or without a terminal. Global only. |
 | `home` | absolute path | `~/.abacus` | global | `ABACUS_HOME` | The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only. |
 | `ui.hidden_tabs` | list of tab names | none | global, project | - | Tabs to leave out of the cockpit and the Mac app sidebar; hidden tabs are not read. At least one tab always stays. A project value replaces the global one. |
 | `ui.hidden_views` | list of view names | none | global, project | - | Tasks views and panels to leave out (the List view always stays): kanban, graph, insights, history (the H panel) and search (ctrl+k). |
