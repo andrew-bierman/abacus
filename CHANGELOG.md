@@ -31,6 +31,10 @@ may change behavior, and patch versions are fixes and small additions.
 - Three colors on 256-color terminals with a light background (warn, and the teal and magenta name tints) are darker so text in them reaches a 4.5:1 contrast ratio. The accessibility review is in `docs/design/2026-12-07-tui-accessibility-review.md`.
 - The `?` overlay lists the current view's keys first, under the tab's name, then the keys that work everywhere. A test checks that every key a view binds appears in it.
 
+### Changed
+
+- The Mac app opens on a welcome screen, not five empty tabs, until it has a workspace: one line on what Abacus does, a checklist built from the engine's own setup report (engine, workspace, your name, queues, board, agents), one primary button for the next step (create a workspace, fix a half-created one, or try again when the engine did not start; each opens the usual review sheet first), "Choose a folder..." (a project folder, or a folder of projects), "Try demo data", "Read the guide" and "Skip for now". Tabs that have nothing to show link back with "Finish setup...", and demo data has a "Use my own data" link. A missing engine is explained in plain words with what to do, not as a raw error.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

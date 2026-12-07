@@ -16,11 +16,13 @@ struct Safe: View {
 /// Shown above a domain's content when it is not plainly connected.
 struct NoticeView: View {
     let notice: DomainNotice
+    @Environment(\.openSetup) private var openSetup
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(LocalizedStringKey(notice.headline), systemImage: "info.circle").font(.headline)
             if let d = notice.detail { Safe(d).foregroundStyle(.secondary) }
             if let h = notice.howToConnect { Safe(h).foregroundStyle(.secondary) }
+            Button("Finish setup...") { openSetup() }.buttonStyle(.link).accessibilityHint("Opens the setup guide")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

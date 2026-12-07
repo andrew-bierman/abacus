@@ -10,7 +10,14 @@ public struct RootView: View {
     @SceneStorage("abacus.restoration") private var restored = ""
     @FocusState private var searchFocused: Bool
 
-    public init(model: AppModel) { self.model = model }
+    var onTryDemo: (() -> Void)?
+    var onLeaveDemo: (() -> Void)?
+
+    public init(model: AppModel, onTryDemo: (() -> Void)? = nil, onLeaveDemo: (() -> Void)? = nil) {
+        self.model = model
+        self.onTryDemo = onTryDemo
+        self.onLeaveDemo = onLeaveDemo
+    }
 
     public var body: some View {
         NavigationSplitView {
@@ -23,7 +30,11 @@ public struct RootView: View {
             .accessibilityLabel("Sections")
             .safeAreaInset(edge: .bottom, spacing: 0) { DoctorFooter(model: model) }
         } detail: {
-            detail
+            Group {
+                if model.checkingSetup { ProgressView("Checking your setup").frame(maxWidth: .infinity, maxHeight: .infinity) }
+                else if model.showsWelcome { WelcomeView(model: model) }
+                else { detail }
+            }
                 .navigationTitle(model.selection.title)
                 .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar(model: model) }
                 .toolbar {
@@ -44,6 +55,10 @@ public struct RootView: View {
             WriteSheet(flow: model.write, channels: (model.board.value?.channels ?? []).map(\.path))
         }
         .focusedSceneValue(\.appModel, model)
+        .environment(\.openSetup, { model.welcomeDismissed = false })
+        .environment(\.tryDemo, onTryDemo)
+        .environment(\.leaveDemo, onLeaveDemo)
+        .task { await model.refreshSetup() }
         .task { model.start() }
         .task { // the footer's health dot: once now, then on a timer (and after every live change, in `flushLive`)
             while !Task.isCancelled {
@@ -139,9 +154,13 @@ struct DoctorFooter: View {
 /// Bottom line: how the data stays fresh, whether it is demo data, and any engine trouble.
 struct StatusBar: View {
     let model: AppModel
+    @Environment(\.leaveDemo) private var leave
     var body: some View {
         HStack(spacing: 10) {
-            if model.isDemo { Label("Demo data", systemImage: "theatermasks").foregroundStyle(.purple) }
+            if model.isDemo {
+                Label("Demo data", systemImage: "theatermasks").foregroundStyle(.purple)
+                if let leave { Button("Use my own data") { leave() }.buttonStyle(.link) }
+            }
             Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
                 Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
             }
