@@ -36,6 +36,19 @@ type Project struct {
 	Name   string `json:"name"`   // short, unique among the list (a parent folder is added on a clash)
 	Dir    string `json:"dir"`    // absolute
 	Source string `json:"source"` // root (found by the scan) or recent (a tracker the user opened)
+	// LambeConfig and LeaseConfig are the project-level files of the other tools, when the project has
+	// them (.lambe/config.yaml, .beads-lease/config.json): found, never created, never written.
+	LambeConfig string `json:"lambe_config,omitempty"`
+	LeaseConfig string `json:"lease_config,omitempty"`
+}
+
+// projectSidecar is path when it is a regular file, else "".
+func projectSidecar(dir ...string) string {
+	p := filepath.Join(dir...)
+	if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+		return p
+	}
+	return ""
 }
 
 // ProjectDiscovery is the outcome of a scan.
@@ -172,6 +185,8 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 			d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(p.Dir)), Sanitize(err.Error())))
 			continue
 		}
+		p.LambeConfig = projectSidecar(p.Dir, ".lambe", "config.yaml")
+		p.LeaseConfig = projectSidecar(p.Dir, ".beads-lease", "config.json")
 		ok = append(ok, p)
 	}
 	d.Projects = nameProjects(ok)

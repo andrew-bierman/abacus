@@ -273,6 +273,8 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	fs.BoolVar(&yes, "yes", false, "skip the confirmation prompt")
 	fs.BoolVar(&dry, "dry-run", false, "print the change and the command; run nothing")
 	jsonVar(d, fs, &asJSON, "print JSON")
+	var project string
+	fs.StringVar(&project, "project", "", "the project, as `abacus workspaces` names it, whose tracker the change is made in (an id may also be written project:id)")
 	fs.StringVar(&title, "title", "", "title")
 	fs.StringVar(&desc, "description", "", "description")
 	fs.StringVar(&prio, "priority", "", "priority 0-4")
@@ -295,6 +297,11 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	if asJSON && !yes && !dry {
 		fmt.Fprintf(d.Err, "tasks %s: --json needs --yes or --dry-run (it cannot prompt)\n", verb)
 		return core.ExitUsage
+	}
+	var code int
+	var routed bool
+	if ch.ID, code, routed = routeTaskWrite(d, &o, verb, project, ch.ID, op == core.TaskCreate, !asJSON && !yes && !dry && d.In != nil && interactive(d.In)); !routed {
+		return code
 	}
 	if code, ok := o.resolve(d); !ok {
 		return code

@@ -66,13 +66,14 @@ struct WelcomeView: View {
             } label: { Text(LocalizedStringKey(o.nextTitle)) }
                 .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
                 .accessibilityHint("Nothing is written until you review and confirm it.")
-            if o.problem == nil {
-                Button("Choose a folder...") { choosingFolder = true }.controlSize(.large)
-                    .help("A project folder, or a folder that holds several projects")
-            }
             if let tryDemo { Button("Try demo data") { tryDemo() }.controlSize(.large).help("Look around with invented data. Nothing real is read.") }
         }
         HStack(spacing: 16) {
+            if o.problem == nil {
+                // Advanced: Abacus finds your project trackers on its own; this pins one project instead.
+                Button("Choose a folder...") { choosingFolder = true }.buttonStyle(.link)
+                    .help("Advanced: use a single project's tracker instead of finding them all")
+            }
             Button("Read the guide") { openURL(Self.docs) }.buttonStyle(.link)
             Button("Skip for now") { model.welcomeDismissed = true }.buttonStyle(.link)
         }

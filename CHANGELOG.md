@@ -12,7 +12,15 @@ may change behavior, and patch versions are fixes and small additions.
 - One app home. Everything abacus owns (settings, audit log, recent trackers, tools) now defaults to `~/.abacus`, moved with `ABACUS_HOME`; you are never asked for a folder. Installs that already have the XDG folders keep using them untouched. (The global `home` setting is read, but `config set home` is added with the settings work; until then edit the key by hand.)
 - Mac app: updates in place. Abacus checks GitHub for a new version at launch and about once a day without opening a window, shows "Update available" in the sidebar and the app menu, and a click opens the update window with what changed in that version, Install and Relaunch, Skip This Version and Remind Me Later. Check for Updates is in the app menu (Shift-Command-U); Settings > Updates shows the app and engine versions, when it last checked, Check Now, and two switches (check automatically: on; download and install automatically: off). An update waits to restart while a change is being applied or a review is open, and never touches running agents or leases. The first release with this is installed by hand (or with brew) once. Built on Sparkle 2; the release adds a signed `appcast.xml`. Design: `docs/design/2026-12-07-mac-updates.md`.
 
+- Setup offers a tracker that already exists (the ones you opened recently, then those found under your project folders or `~/Code`) as "use this tracker" before anything else; it only remembers the path.
+- `abacus workspaces` shows, per project, whether it has its own Queues (`.lambe/config.yaml`) or Leases (`.beads-lease/config.json`) config (new `lambe_config` and `lease_config` fields); `where` lists them read only.
+- Task changes are routed to the project that owns the task: `tasks create|update|close|reopen|label|assign|priority|dep|comment|bulk --project NAME`, or an id written `NAME:id`. `tasks create` with no tracker in reach asks which project (default: most recent) and never creates in an implicit global tracker.
+- `home` is a registered global-only setting (`config set home DIR`; `ABACUS_HOME` wins). Existing files are not moved: `where` lists the folders left behind.
+- A test runs the real program in a clean home and asserts that read commands leave nothing outside abacus's own folder.
+
 ### Changed
+
+- Mac welcome: "Choose a folder..." is now an advanced link; the checklist leads with finding your project trackers.
 
 - abacus no longer offers to create a tracker of its own: it finds the trackers in your projects (the folder you run it in, `--tracker`, or `roots`). A workspace tracker made by an earlier version keeps working; `ABACUS_NEW_WORKSPACE=1` offers creating one again. The Mac welcome row reads "Projects".
 - `abacus update` refuses for the engine inside the Mac app (it updates with the app) and says so.

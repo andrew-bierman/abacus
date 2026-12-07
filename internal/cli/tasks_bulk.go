@@ -25,7 +25,8 @@ func runTaskBulk(rest []string, d Deps) int {
 	var o Options
 	o.bind(fs, true, true)
 	var yes, dry, asJSON, clear bool
-	var ids, op, value string
+	var ids, op, value, project string
+	fs.StringVar(&project, "project", "", "the project, as `abacus workspaces` names it, whose tracker the changes are made in")
 	expectRaw := expectFlag(fs)
 	fs.BoolVar(&yes, "yes", false, "skip the confirmation prompt")
 	fs.BoolVar(&dry, "dry-run", false, "print the plan and every command; run nothing")
@@ -36,6 +37,11 @@ func runTaskBulk(rest []string, d Deps) int {
 	fs.StringVar(&value, "value", "", "the status, priority, label or assignee")
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
+	}
+	if project != "" {
+		if _, code, routed := routeTaskWrite(d, &o, "bulk", project, "", false, false); !routed {
+			return code
+		}
 	}
 	if code, ok := o.resolve(d); !ok {
 		return code

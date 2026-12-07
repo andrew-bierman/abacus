@@ -15,7 +15,7 @@ func WorkspacesReport(disc core.ProjectDiscovery, reads []core.ProjectRead, merg
 	}
 	r.Workspaces = make([]core.ProjectInfo, 0, len(reads))
 	for _, pr := range reads {
-		in := core.ProjectInfo{Name: pr.Project.Name, Dir: pr.Project.Dir, Source: pr.Project.Source, State: "ready"}
+		in := core.ProjectInfo{Name: pr.Project.Name, Dir: pr.Project.Dir, Source: pr.Project.Source, State: "ready", LambeConfig: pr.Project.LambeConfig, LeaseConfig: pr.Project.LeaseConfig}
 		if pr.Err != nil {
 			in.State, in.Error = "error", core.Sanitize(pr.Err.Error())
 		} else {
