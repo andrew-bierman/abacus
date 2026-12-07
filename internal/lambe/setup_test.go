@@ -32,7 +32,7 @@ func TestNoConfigAnywhereOffersTheQueuesSetupStep(t *testing.T) {
 	f := &fakeRunner{resp: map[string]result{"doctor -json": {out: doctorNoConfig, exit: 1}, "status -json": {exit: 2}}}
 	m := guideModule(t, f)
 	g := m.Guide(context.Background())
-	if g == nil || g.Step != core.StepQueues || g.Message != "Queues need a supervisor config" || g.Action != "set up" {
+	if g == nil || g.Step != core.StepQueues || g.Message != "Queues need a starter setup" || g.Action != "set up" {
 		t.Fatalf("%+v", g)
 	}
 	_, err := m.Queues(context.Background())

@@ -10,9 +10,9 @@ recent threads and open tasks, with the selected thread or task shown in full be
 are named only in the Doctor panel and in "how to connect" or error messages, never in navigation.
 
 A domain with no usable provider is still a tab: it says "not connected", why, and how to connect.
-A domain whose tool is present but not set up shows one guided line instead ("No tracker here,
-press `i` to create your fleet workspace (bd init)", "Leases need an actor name, press `s`",
-"Queues need a supervisor config, press `s`"). The key opens a confirm screen with the exact
+A domain whose tool is present but not set up shows one guided line instead ("No workspace yet,
+press `i` to create a workspace", "Leases need an actor name, press `s`",
+"Queues need a starter setup, press `s`"). The key opens a confirm screen with the exact
 command; `y` applies it once (audited), `n` or `esc` cancels. While a tab is guided, its other
 keys do nothing. Nothing is created or started without that `y`.
 
