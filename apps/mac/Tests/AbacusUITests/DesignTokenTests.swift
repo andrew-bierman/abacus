@@ -1,0 +1,32 @@
+import SwiftUI
+import Testing
+@testable import AbacusKit
+@testable import AbacusUI
+
+struct DesignTokenTests {
+    @Test func spacingIsAFourPointGrid() {
+        let steps = [Space.xs, Space.sm, Space.md, Space.lg, Space.xl, Space.xxl]
+        for s in steps { #expect(s.truncatingRemainder(dividingBy: 4) == 0, "\(s) is off the 4 pt grid") }
+        #expect(steps == steps.sorted() && Space.xxs < Space.xs)
+    }
+
+    @Test func radiiNestOutward() {
+        #expect(Radius.sm < Radius.card && Radius.card < Radius.panel)
+    }
+
+    @Test func everyStatusHasATone() {
+        #expect(TaskStatus.blocked.tone == .danger && TaskStatus.closed.tone == .success && TaskStatus.open.tone == .neutral)
+        #expect(CheckStatus.warn.tone == .warning && CheckStatus.fail.tone == .danger)
+        #expect(HealthLevel.attention.tone == .warning && HealthLevel.preparing.tone == .neutral)
+        #expect(Onboarding.Status.unavailable.tone == .warning)
+    }
+
+    @Test func usageToneGrowsWithUse() {
+        #expect(Tone.usage(nil) == .neutral && Tone.usage(10) == .success && Tone.usage(60) == .warning && Tone.usage(85) == .danger)
+    }
+
+    @Test func windowMinimumFitsTheWidestScreen() {
+        // sidebar + inspector + the agents table's column minimums (70+90+60+70+90+70+70) with room for gaps.
+        #expect(Layout.windowMinWidth >= Layout.sidebar.min + Layout.inspector.min + 520 + 3 * Space.xl)
+    }
+}

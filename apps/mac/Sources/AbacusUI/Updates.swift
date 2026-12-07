@@ -142,15 +142,14 @@ struct UpdateIndicator: View {
     var body: some View {
         if updates.hasUpdate {
             Button { updates.showUpdate() } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: "arrow.down.circle.fill").foregroundStyle(.tint)
                     if waiting { Text("Update ready") } else { Text("Update available") }
                     Spacer()
                     if case .available(let v) = updates.state { Text(verbatim: v).foregroundStyle(.secondary) }
                     if case .deferred(let v, _) = updates.state { Text(verbatim: v).foregroundStyle(.secondary) }
                 }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .barInsets()
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -112,6 +112,17 @@ public extension LeaseState {
     var label: String { raw.capitalized }
 }
 
+extension AgentState {
+    var tone: Tone {
+        switch self {
+        case .running: .success
+        case .waiting: .warning
+        case .error: .danger
+        case .idle, .stopped, .unknown: .neutral
+        }
+    }
+}
+
 public extension AgentState {
     var symbol: String {
         switch self {

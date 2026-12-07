@@ -21,33 +21,32 @@ struct WelcomeView: View {
     var body: some View {
         if let o = model.onboarding {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(LocalizedStringKey(o.headline)).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(LocalizedStringKey(o.headline)).font(.hero).accessibilityAddTraits(.isHeader)
                         Text("Abacus shows your tasks, your coding agents and your team board in one place.").font(.title3).foregroundStyle(.secondary)
                     }
                     if let p = o.problem {
-                        Label { Text(verbatim: p) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        Label { Text(verbatim: p) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+                            .panel()
                     }
                     GroupBox("Setup") {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: Space.md) {
                             ForEach(o.rows) { r in
                                 Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(LocalizedStringKey(r.title)).font(.headline)
+                                    RowContainer {
+                                        Text(LocalizedStringKey(r.title)).font(.sectionTitle)
                                         Text(verbatim: r.detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                                     }
-                                } icon: { Image(systemName: Self.symbol(r.status)).foregroundStyle(Self.tint(r.status)) }
+                                } icon: { Image(systemName: Self.symbol(r.status)).foregroundStyle(r.status.tone.color) }
                                 .accessibilityElement(children: .combine)
                                 .accessibilityLabel("\(r.title): \(Self.spoken(r.status)). \(r.detail)")
                             }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(4)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(Space.xs)
                     }
                     actions(o)
                 }
-                .padding(32).frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity)
+                .padding(Space.xxl).frame(maxWidth: Layout.readableWidth, alignment: .leading).frame(maxWidth: .infinity)
             }
             .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) {
                 if case .success(let u) = $0 { Task { await model.write.start(.configSet(key: "tracker_dir", value: u.path)) } }
@@ -56,7 +55,7 @@ struct WelcomeView: View {
     }
 
     @ViewBuilder func actions(_ o: Onboarding) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.md) {
             Button {
                 switch o.next {
                 case .retry: Task { await model.reconnect(); await model.refreshSetup() }
@@ -68,7 +67,7 @@ struct WelcomeView: View {
                 .accessibilityHint("Nothing is written until you review and confirm it.")
             if let tryDemo { Button("Try demo data") { tryDemo() }.controlSize(.large).help("Look around with invented data. Nothing real is read.") }
         }
-        HStack(spacing: 16) {
+        HStack(spacing: Space.lg) {
             if o.problem == nil {
                 // Advanced: Abacus finds your project trackers on its own; this pins one project instead.
                 Button("Choose a folder...") { choosingFolder = true }.buttonStyle(.link)
@@ -81,9 +80,6 @@ struct WelcomeView: View {
 
     static func symbol(_ s: Onboarding.Status) -> String {
         switch s { case .done: "checkmark.circle.fill"; case .todo: "circle.dashed"; case .optional: "circle"; case .unavailable: "exclamationmark.triangle.fill" }
-    }
-    static func tint(_ s: Onboarding.Status) -> Color {
-        switch s { case .done: .green; case .todo: .accentColor; case .optional: .secondary; case .unavailable: .orange }
     }
     static func spoken(_ s: Onboarding.Status) -> String {
         switch s { case .done: "done"; case .todo: "to do"; case .optional: "optional"; case .unavailable: "not available" }

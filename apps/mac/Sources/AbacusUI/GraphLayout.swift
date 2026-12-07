@@ -5,9 +5,9 @@ import Foundation
 /// Where each task sits on the dependency canvas: layers left to right (as core ordered them), the order
 /// within a layer top to bottom. Pure and deterministic, so it can be tested without a window.
 struct GraphLayout {
-    static let nodeSize = CGSize(width: 190, height: 52)
-    static let gap = CGSize(width: 72, height: 20)
-    static let margin: CGFloat = 24
+    static let nodeSize = GraphMetrics.nodeSize
+    static let gap = GraphMetrics.gap
+    static let margin = GraphMetrics.margin
 
     let rects: [String: CGRect]
     let nodes: [GraphNode]

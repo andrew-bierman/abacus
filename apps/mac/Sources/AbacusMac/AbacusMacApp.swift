@@ -44,9 +44,9 @@ struct AbacusMacApp: App {
     var body: some Scene {
         WindowGroup(AppBrand.name) {
             RootView(model: model, updates: updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
-                .frame(minWidth: 960, minHeight: 600)
+                .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
         }
-        .defaultSize(width: 1180, height: 720)
+        .defaultSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight)
         .commands { AbacusCommands(updates: updater.model) }
         Settings {
             SettingsView(settings: Binding(

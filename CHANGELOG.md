@@ -26,6 +26,7 @@ may change behavior, and patch versions are fixes and small additions.
 - abacus no longer offers to create a tracker of its own: it finds the trackers in your projects (the folder you run it in, `--tracker`, or `roots`). A workspace tracker made by an earlier version keeps working; `ABACUS_NEW_WORKSPACE=1` offers creating one again. The Mac welcome row reads "Projects".
 - `abacus update` refuses for the engine inside the Mac app (it updates with the app) and says so.
 - The `abacus-app` Homebrew cask declares `auto_updates true`.
+- Mac app: one design system for spacing, type, color and motion (tokens and shared components), so every tab uses the same insets, row rhythm, radii and status colors; footers and the Doctor bar line up; the task and agent inspectors share a width; the graph text follows the system text size; the window's minimum size is 1080 by 600 so the Agents table is no longer clipped. `make check` fails on a hard-coded spacing, size or color in a view.
 
 ### Fixed
 
