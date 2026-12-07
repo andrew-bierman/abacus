@@ -16,6 +16,11 @@ struct TasksView: View {
         .onChange(of: model.sort) { Task { await model.refreshTasks() } }
         .onChange(of: model.reverse) { Task { await model.refreshTasks() } }
         .onChange(of: model.tasksMode) { Task { await model.refreshTasks() } }
+        .onChange(of: model.allWorkspaces) {
+            model.selectedTaskIDs = []
+            model.clearMarks()
+            Task { await model.refreshTasks() }
+        }
         .onChange(of: model.selectedTaskIDs) {
             model.detail.reset()
             Task { await model.refreshDetail() }
@@ -86,6 +91,14 @@ struct TasksToolbar: ToolbarContent {
                 .help("A filter sent to the tracker, for example status:open label:ui")
         }
         ToolbarItem {
+            Picker("Workspaces", selection: $model.allWorkspaces) {
+                Text("This workspace").tag(false)
+                Text("All workspaces").tag(true)
+            }
+            .pickerStyle(.menu)
+            .help("All workspaces shows the tasks of every workspace under your project folders. Read only.")
+        }
+        ToolbarItem {
             Picker("Show", selection: $model.preset) {
                 ForEach(UIStrings.presets, id: \.self) { Text(UIStrings.key($0)).tag($0) }
             }
@@ -112,6 +125,7 @@ struct TasksToolbar: ToolbarContent {
         }
         ToolbarItem {
             Button { model.write.begin(.create) } label: { Label("New Task", systemImage: "plus") }
+                .disabled(model.allWorkspaces)
                 .help("Create a task. You review the exact change first.")
         }
         ToolbarItem { MarksMenu(model: model) }
@@ -124,7 +138,7 @@ struct MarksMenu: View {
     var body: some View {
         Menu {
             Button("Mark Selected") { model.toggleMarks(model.selectedTaskIDs.sorted()) }.disabled(model.selectedTaskIDs.isEmpty)
-            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty)
+            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty || model.allWorkspaces)
             Button("Clear Marks") { model.clearMarks() }.disabled(model.marks.isEmpty)
         } label: {
             Label {
@@ -142,7 +156,7 @@ struct TaskContextMenu: View {
     var body: some View {
         if ids.allSatisfy(model.marks.contains) { Button("Unmark") { model.toggleMarks(ids.sorted()) } }
         else { Button("Mark") { model.toggleMarks(ids.sorted()) } }
-        if ids.count == 1, let id = ids.first {
+        if ids.count == 1, let id = ids.first, !model.allWorkspaces {
             Divider()
             ForEach(ChangeKind.forTask) { k in
                 Button(LocalizedStringKey(k.title + "...")) { model.write.begin(k, taskID: id) }

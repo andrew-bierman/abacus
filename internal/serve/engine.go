@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -185,6 +186,7 @@ func (e *Engine) methods() map[string]method {
 		"tasks.graph":   {fn: e.tasksGraph, domain: "tasks"},
 		"tasks.history": {fn: e.tasksHistory, domain: "tasks"},
 		"workspace":     {fn: e.workspace, domain: "workspace"},
+		"workspaces":    {fn: e.workspaces, domain: "tasks"},
 		"setup.state":   {fn: e.setupState, domain: "setup"},
 		"config.show":   {fn: e.configShow, domain: "config"},
 
@@ -331,7 +333,84 @@ func (e *Engine) snapshot(ctx context.Context) (core.TaskSnapshot, core.Provider
 	return snap, pr, nil
 }
 
+// scopeAll reads the scope parameter of the task reads: "" and "this" mean the one tracker, "all" every
+// workspace under the roots (read only).
+func scopeAll(scope string) (bool, error) {
+	switch scope {
+	case "", "this":
+		return false, nil
+	case "all":
+		return true, nil
+	}
+	return false, usageErr("unknown scope %q (this, all)", core.Sanitize(scope))
+}
+
+// globalRead scans the configured roots and reads every workspace found; one that cannot be read is
+// reported in its row, not fatal. The settings file is not read in demo mode.
+func (e *Engine) globalRead(ctx context.Context) (core.ProjectDiscovery, []core.ProjectRead, core.TaskSnapshot, error) {
+	ps := core.ResolveProviders(e.entries(ctx)).Projects
+	if ps == nil {
+		return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, failErr(core.CodeNotConnected, "workspaces: not connected. %s", core.HowToConnectFor(core.DomainTasks))
+	}
+	var roots, extra []string
+	if !e.cfg.Demo {
+		st := e.cfg.Config
+		if st.Path == "" {
+			p, err := core.DefaultConfigPath()
+			if err != nil {
+				return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, fromErr(err)
+			}
+			st = core.ConfigStore{Path: p}
+		}
+		cwd, _ := os.Getwd()
+		eff, err := core.LoadEffective(st, cwd)
+		if err != nil {
+			return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, fromErr(err)
+		}
+		if roots, err = core.ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), eff.Config); err != nil {
+			return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, usageErr("workspaces: %v", err)
+		}
+		for _, t := range core.DefaultRecentTrackers().List() {
+			extra = append(extra, t.Dir)
+		}
+	}
+	disc := ps.DiscoverProjects(roots, extra)
+	reads := core.ReadProjects(ctx, disc.Projects, ps.SourceFor)
+	snap := core.MergeProjects(reads)
+	if snap.ReadAt.IsZero() {
+		snap.ReadAt = e.cfg.Now()
+	}
+	return disc, reads, snap, nil
+}
+
+// workspaces is the table of contents of the global view: each workspace found with its counts.
+func (e *Engine) workspaces(ctx context.Context, raw json.RawMessage) (any, error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
+	disc, reads, snap, err := e.globalRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return taskview.WorkspacesReport(disc, reads, snap, e.cfg.Now(), e.cfg.Demo), nil
+}
+
+// taskSnapshot is the snapshot a task read works on: the one tracker, or every workspace.
+func (e *Engine) taskSnapshot(ctx context.Context, scope string) (core.TaskSnapshot, error) {
+	all, err := scopeAll(scope)
+	if err != nil {
+		return core.TaskSnapshot{}, err
+	}
+	if all {
+		_, _, snap, err := e.globalRead(ctx)
+		return snap, err
+	}
+	snap, _, err := e.snapshot(ctx)
+	return snap, err
+}
+
 type listParams struct {
+	Scope   string `json:"scope"`
 	Query   string `json:"query"`
 	Sort    string `json:"sort"`
 	Reverse bool   `json:"reverse"`
@@ -365,7 +444,7 @@ func (e *Engine) tasksList(tree bool) handler {
 				return nil, usageErr("unknown preset %q (open, ready, blocked, closed, all)", core.Sanitize(p.Preset))
 			}
 		}
-		snap, _, err := e.snapshot(ctx)
+		snap, err := e.taskSnapshot(ctx, p.Scope)
 		if err != nil {
 			return nil, err
 		}
@@ -379,6 +458,7 @@ func (e *Engine) tasksList(tree bool) handler {
 
 func (e *Engine) tasksBoard(ctx context.Context, raw json.RawMessage) (any, error) {
 	var p struct {
+		Scope  string `json:"scope"`
 		Query  string `json:"query"`
 		Group  string `json:"group"`
 		Closed bool   `json:"closed"`
@@ -398,7 +478,7 @@ func (e *Engine) tasksBoard(ctx context.Context, raw json.RawMessage) (any, erro
 		return nil, usageErr("bad query: %v", err)
 	}
 	bo.Query = pq
-	snap, _, err := e.snapshot(ctx)
+	snap, err := e.taskSnapshot(ctx, p.Scope)
 	if err != nil {
 		return nil, err
 	}

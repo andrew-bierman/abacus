@@ -321,6 +321,28 @@
         }
       }
     },
+    "All workspaces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All workspaces"
+          }
+        }
+      }
+    },
+    "All workspaces shows the tasks of every workspace under your project folders. Read only." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All workspaces shows the tasks of every workspace under your project folders. Read only."
+          }
+        }
+      }
+    },
     "Apply" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -427,6 +449,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Built in"
+          }
+        }
+      }
+    },
+    "CPU" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
           }
         }
       }
@@ -1212,6 +1245,17 @@
         }
       }
     },
+    "Load" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load"
+          }
+        }
+      }
+    },
     "Loading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1296,6 +1340,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marks"
+          }
+        }
+      }
+    },
+    "Memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory"
           }
         }
       }
@@ -2389,6 +2444,17 @@
         }
       }
     },
+    "This workspace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This workspace"
+          }
+        }
+      }
+    },
     "Title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2620,6 +2686,17 @@
         }
       }
     },
+    "Workspaces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workspaces"
+          }
+        }
+      }
+    },
     "Your name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2686,17 +2763,6 @@
         }
       }
     },
-    "preparing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "preparing"
-          }
-        }
-      }
-    },
     "ok" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2715,6 +2781,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "out of date"
+          }
+        }
+      }
+    },
+    "preparing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "preparing"
           }
         }
       }
@@ -2759,39 +2836,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "your-name"
-          }
-        }
-      }
-    },
-    "CPU" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CPU"
-          }
-        }
-      }
-    },
-    "Memory" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Memory"
-          }
-        }
-      }
-    },
-    "Load" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load"
           }
         }
       }

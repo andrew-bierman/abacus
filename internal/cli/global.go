@@ -91,33 +91,8 @@ func (d Deps) now() time.Time {
 	return time.Now()
 }
 
-// workspacesReport is the per-project table and its totals.
 func (g globalRead) report(now time.Time, demo bool) core.WorkspacesReport {
-	r := core.WorkspacesReport{Roots: g.Disc.Roots, Truncated: g.Disc.Truncated, Notes: g.Disc.Notes, Workspaces: []core.ProjectInfo{}, Demo: demo}
-	if r.Roots == nil {
-		r.Roots = []string{}
-	}
-	r.Workspaces = g.infos(now)
-	r.Totals = taskview.Build(g.Snap, now).Counts()
-	return r
-}
-
-func (g globalRead) infos(now time.Time) []core.ProjectInfo {
-	out := make([]core.ProjectInfo, 0, len(g.Reads))
-	for _, pr := range g.Reads {
-		in := core.ProjectInfo{Name: pr.Project.Name, Dir: pr.Project.Dir, Source: pr.Project.Source, State: "ready"}
-		if pr.Err != nil {
-			in.State, in.Error = "error", core.Sanitize(pr.Err.Error())
-		} else {
-			v := taskview.Build(pr.Snapshot, now)
-			c := v.Counts()
-			in.Tasks, in.Ready = c.Total, c.Ready
-			in.Open = c.Open + c.InProgress
-			in.Blocked = v.List(taskview.ListOptions{Preset: taskview.PresetBlocked}).Matched
-		}
-		out = append(out, in)
-	}
-	return out
+	return taskview.WorkspacesReport(g.Disc, g.Reads, g.Snap, now, demo)
 }
 
 // runWorkspaces is `abacus workspaces [--root DIR] [--json] [--demo]`: the trackers found under the roots with

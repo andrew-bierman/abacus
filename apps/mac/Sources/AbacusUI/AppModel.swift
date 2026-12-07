@@ -72,6 +72,8 @@ public final class AppModel {
     public var sort = ""
     public var reverse = false
     public var tasksMode: TasksMode = .list
+    /// Tasks of every workspace under the roots instead of the one tracker. Read only: no changes, no detail.
+    public var allWorkspaces = false
     public var kanbanGroup = "status"
     public var graphDepth = 2
     public var graphWhole = true
@@ -148,9 +150,9 @@ public final class AppModel {
     /// The single selected task, when exactly one row is selected.
     public var selectedTaskID: String? { selectedTaskIDs.count == 1 ? selectedTaskIDs.first : nil }
     public var taskQuery: TaskQuery {
-        TaskQuery(query: searchText.trimmingCharacters(in: .whitespaces), sort: sort.isEmpty ? nil : sort, reverse: reverse, preset: preset)
+        TaskQuery(query: searchText.trimmingCharacters(in: .whitespaces), sort: sort.isEmpty ? nil : sort, reverse: reverse, preset: preset, all: allWorkspaces)
     }
-    public var kanbanQuery: KanbanQuery { KanbanQuery(query: searchText.trimmingCharacters(in: .whitespaces), group: kanbanGroup) }
+    public var kanbanQuery: KanbanQuery { KanbanQuery(query: searchText.trimmingCharacters(in: .whitespaces), group: kanbanGroup, all: allWorkspaces) }
     public var graphRequest: GraphRequest { GraphRequest(id: graphWhole ? nil : (selectedTaskID ?? historyTaskID), depth: graphDepth) }
 
     // MARK: lifecycle and live refresh
@@ -280,7 +282,7 @@ public final class AppModel {
     }
 
     public func refreshDetail() async {
-        guard let id = selectedTaskID else { detail.reset(); return }
+        guard !allWorkspaces, let id = selectedTaskID else { detail.reset(); return }
         let a = api
         detail.fetch = { try await a.taskDetail(id: id) }
         await detail.refresh()

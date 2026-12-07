@@ -49,6 +49,8 @@ public struct TaskRow: Codable, Sendable, Equatable, Identifiable {
     public var childTotal: Int?
     public var comments: Int?
     public var heldBy: String?
+    /// The workspace a task belongs to; set only in the all-workspaces view (where `id` is `workspace:id`).
+    public var workspace: String?
 }
 
 public struct TaskListReport: Codable, Sendable, Equatable {

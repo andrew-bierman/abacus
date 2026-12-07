@@ -45,7 +45,7 @@ func TestInitializeHandshakeAndGate(t *testing.T) {
 		t.Errorf("initialize: %+v", init)
 	}
 	for _, m := range []string{"initialize", "shutdown", "version", "doctor", "status", "board", "leases", "queues", "agents", "search", "tasks.summary", "tasks.list", "tasks.tree", "tasks.board",
-		"tasks.show", "tasks.graph", "tasks.history", "workspace", "setup.state", "config.show", "subscribe", "unsubscribe", "plan.task.create", "plan.task.update", "plan.task.close", "plan.task.reopen",
+		"tasks.show", "tasks.graph", "tasks.history", "workspace", "workspaces", "setup.state", "config.show", "subscribe", "unsubscribe", "plan.task.create", "plan.task.update", "plan.task.close", "plan.task.reopen",
 		"plan.task.label-add", "plan.task.label-remove", "plan.task.assign", "plan.task.priority", "plan.task.dep-add", "plan.task.dep-remove", "plan.task.comment", "plan.tasks.bulk",
 		"plan.board.post", "plan.board.reply", "plan.cancel", "apply"} {
 		found := false
@@ -700,4 +700,33 @@ func TestDemoModeServesReadsMarkedDemo(t *testing.T) {
 			t.Errorf("%s: %+v %s", m, r.Error, r.Result)
 		}
 	}
+}
+
+// The global view over the demo workspaces: `workspaces` lists them, scope "all" merges their tasks under
+// qualified ids, scope "this" is the plain read, and an unknown scope is a usage error.
+func TestWorkspacesAndScopeAll(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.Demo = true
+	c := startClient(t, f.cfg)
+	c.init()
+	r := c.call("workspaces", nil)
+	if r.Error != nil {
+		t.Fatalf("workspaces: %+v", r.Error)
+	}
+	var rep core.WorkspacesReport
+	if err := json.Unmarshal(r.Result, &rep); err != nil || len(rep.Workspaces) < 2 || !rep.Demo {
+		t.Fatalf("workspaces: %v %+v", err, rep)
+	}
+	all := c.call("tasks.list", map[string]any{"scope": "all"})
+	if all.Error != nil || !strings.Contains(string(all.Result), rep.Workspaces[0].Name+":") {
+		t.Errorf("scope all: %+v %.300s", all.Error, all.Result)
+	}
+	this, plain := c.call("tasks.list", map[string]any{"scope": "this"}), c.call("tasks.list", nil)
+	if string(this.Result) != string(plain.Result) {
+		t.Error("scope this differs from the plain read")
+	}
+	if b := c.call("tasks.board", map[string]any{"scope": "all"}); b.Error != nil {
+		t.Errorf("board all: %+v", b.Error)
+	}
+	c.call("tasks.list", map[string]any{"scope": "everywhere"}).wantErr(t, core.CodeUsage)
 }
