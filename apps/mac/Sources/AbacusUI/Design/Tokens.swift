@@ -73,6 +73,8 @@ public enum RowMetrics {
 
 /// Window, column and control widths. One place, so the screens agree on their minimums.
 public enum Layout {
+    /// The toolbar's height: macOS 26 draws a non-scrolling view at the top of an inspector's container under it.
+    public static let toolbarClearance: CGFloat = 52
     public static let windowMinWidth: CGFloat = 1080
     public static let windowMinHeight: CGFloat = 600
     public static let windowDefaultWidth: CGFloat = 1180

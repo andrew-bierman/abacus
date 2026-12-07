@@ -105,23 +105,27 @@ struct AgentsView: View {
     @Bindable var model: AppModel
     var body: some View {
         DomainScreen(loader: model.agents, notice: { notice($0) }) { r in
-            VStack(spacing: Space.sm) {
-                if let h = r.host, HostStrip.hasAny(h) { HostStrip(host: h) }
-                if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits, tokenRate: r.tokenRate) }
-                Table(r.agents, selection: $model.selectedAgentID) {
-                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }.width(Column.name)
-                    TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
-                    TableColumn("Repo") { a in Safe(a.repo) }.width(Column.person)
-                    TableColumn("Branch") { a in Safe(a.branch) }.width(Column.branch)
-                    TableColumn("Task") { a in Safe(a.task) }.width(Column.wide)
-                    TableColumn("Context") { a in
-                        if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: RowMetrics.cellGauge) } else { Text(verbatim: "") }
-                    }.width(Column.name)
-                    TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).help(Sanitize.line($0)) } }.width(Column.age)
-                }
-                .alternatingRowBackgrounds(.disabled)
-                .overlay { if r.agents.isEmpty { EmptyState("No agents running", symbol: "terminal") } }
+        Table(r.agents, selection: $model.selectedAgentID) {
+                TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }.width(Column.name)
+                TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
+                TableColumn("Repo") { a in Safe(a.repo) }.width(Column.person)
+                TableColumn("Branch") { a in Safe(a.branch) }.width(Column.branch)
+                TableColumn("Task") { a in Safe(a.task) }.width(Column.wide)
+                TableColumn("Context") { a in
+                    if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: RowMetrics.cellGauge) } else { Text(verbatim: "") }
+                }.width(Column.name)
+                TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).help(Sanitize.line($0)) } }.width(Column.age)
             }
+            .alternatingRowBackgrounds(.disabled)
+            // An inset, not a stack row: the system keeps it below the toolbar and scrolls the table under it.
+            .safeAreaInset(edge: .top, spacing: Space.sm) {
+                VStack(spacing: Space.sm) {
+                    if let h = r.host, HostStrip.hasAny(h) { HostStrip(host: h) }
+                    if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits, tokenRate: r.tokenRate) }
+                }
+                .padding(.top, Layout.toolbarClearance)
+            }
+            .overlay { if r.agents.isEmpty { EmptyState("No agents running", symbol: "terminal") } }
             // On the whole screen, as the tasks screen does, so the table sits in the same place with or without it.
             .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
                 if let a = r.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
