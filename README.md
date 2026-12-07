@@ -53,6 +53,8 @@ Or the installer, which verifies the release checksum and puts `abacus` in `~/.l
 curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash
 ```
 
+If Homebrew already manages abacus, the installer stops and points you to `brew upgrade abacus`; add `-s -- --force` after `bash` to install anyway. Two copies on PATH drift apart in version, so the installer (and `abacus doctor`) warns when it sees one.
+
 Or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). macOS archives are signed with a Developer ID certificate and notarized by Apple. If Gatekeeper ever flags a downloaded archive, run `xattr -dr com.apple.quarantine <folder>` once, or use Homebrew or the installer, which set no quarantine flag.
 
 **Mac app** (Apple silicon): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#-native-app).
