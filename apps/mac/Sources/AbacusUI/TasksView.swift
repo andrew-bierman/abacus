@@ -10,7 +10,7 @@ struct TasksView: View {
         }
         .toolbar { TasksToolbar(model: model) }
         .inspector(isPresented: $model.inspectorShown) {
-            TaskInspector(model: model).inspectorColumnWidth(min: 280, ideal: 340, max: 600)
+            TaskInspector(model: model).inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
         }
         .onChange(of: model.preset) { Task { await model.refreshTasks() } }
         .onChange(of: model.sort) { Task { await model.refreshTasks() } }
@@ -32,27 +32,27 @@ struct TasksView: View {
             Table(r.rows, selection: $model.selectedTaskIDs) {
                 TableColumn("") { t in
                     Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(model.marks.contains(t.id) ? Color.accentColor : .secondary.opacity(0.5))
+                        .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : Color.secondary.opacity(Fade.quiet))
                         .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
-                }.width(24)
-                TableColumn("ID") { t in Safe(t.id).monospaced() }.width(min: 60, ideal: 70)
-                TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(min: 140, ideal: 320)
-                TableColumn("Status") { t in StatusLabel(status: t.status) }.width(min: 90, ideal: 110)
-                TableColumn("Priority") { t in Text("P\(t.priority)") }.width(min: 44, ideal: 56)
-                TableColumn("Assignee") { t in Safe(t.assignee) }.width(min: 50, ideal: 80)
-                TableColumn("Age") { t in Safe(t.age) }.width(min: 40, ideal: 50)
+                }.width(IconSize.tableMark)
+                TableColumn("ID") { t in Safe(t.id).monospaced() }.width(Column.id)
+                TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
+                TableColumn("Status") { t in StatusLabel(status: t.status) }.width(Column.state)
+                TableColumn("Priority") { t in Text("P\(t.priority)") }.width(Column.short)
+                TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person)
+                TableColumn("Age") { t in Safe(t.age) }.width(Column.short)
             }
             .alternatingRowBackgrounds(.disabled)
             .contextMenu(forSelectionType: String.self) { ids in
                 TaskContextMenu(model: model, ids: ids)
             }
             .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: Space.none) {
                 Group {
                     if model.marks.isEmpty { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready") }
                     else { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready, \(model.marks.count) marked") }
                 }
-                .font(.footnote).foregroundStyle(.secondary).padding(6)
+                .hint().footerBar()
             }
         }
     }
@@ -60,22 +60,22 @@ struct TasksView: View {
     @ViewBuilder var treeContent: some View {
         DomainScreen(loader: model.tree, notice: { notice($0) }) { r in
             List(r.rows ?? [], selection: $model.selectedTaskIDs) { t in
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : t.status.symbol)
-                        .foregroundStyle(model.marks.contains(t.id) ? Color.accentColor : t.status.tint)
+                        .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : t.status.tone.color)
                     Safe(t.title).foregroundStyle(t.context == true ? .secondary : .primary)
                     Spacer()
-                    Safe(t.id).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Safe(t.id).font(.codeCaption).foregroundStyle(.secondary)
                     Text("P\(t.priority)").foregroundStyle(.secondary)
                 }
-                .padding(.leading, CGFloat(min(t.depth, 8)) * 16)
+                .padding(.leading, CGFloat(min(t.depth, Layout.treeDepthMax)) * Space.lg)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(A11y.treeRow(t, marked: model.marks.contains(t.id)))
                 .tag(t.id)
             }
             .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
-            .safeAreaInset(edge: .bottom) {
-                Text("\(r.shown) rows of \(r.total) tasks").font(.footnote).foregroundStyle(.secondary).padding(6)
+            .safeAreaInset(edge: .bottom, spacing: Space.none) {
+                Text("\(r.shown) rows of \(r.total) tasks").hint().footerBar()
             }
         }
     }
@@ -86,7 +86,7 @@ struct TasksToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem {
             TextField("Filter tasks", text: $model.searchText, prompt: Text("status:open label:ui"))
-                .textFieldStyle(.roundedBorder).frame(width: 180)
+                .filterField()
                 .onSubmit { Task { await model.refreshTasks() } }
                 .accessibilityLabel("Filter tasks")
                 .help("A filter sent to the tracker, for example status:open label:ui")
@@ -174,19 +174,18 @@ struct TaskInspector: View {
         let d = model.detail.value.flatMap { $0.row.id == model.selectedTaskID ? $0 : nil }
         Group {
             if model.selectedTaskIDs.count > 1 {
-                ContentUnavailableView("\(model.selectedTaskIDs.count) tasks selected", systemImage: "checklist",
-                                       description: Text("Mark them to change them all at once."))
+                EmptyState("\(model.selectedTaskIDs.count) tasks selected", symbol: "checklist", detail: "Mark them to change them all at once.")
             } else if let d {
                 Form {
                     Section {
-                        Safe(d.row.title).font(.title3.weight(.semibold))
-                        LabeledContent("ID") { Safe(d.row.id).monospaced() }
+                        Safe(d.row.title).font(.cardTitle)
+                        KeyValueRow("ID", d.row.id, mono: true)
                         LabeledContent("Status") { StatusLabel(status: d.row.status) }
                         LabeledContent("Priority") { Text("P\(d.row.priority)") }
-                        if let a = d.row.assignee { LabeledContent("Assignee") { Safe(a) } }
-                        if let t = d.row.type { LabeledContent("Type") { Safe(t) } }
-                        if let l = d.row.labels, !l.isEmpty { LabeledContent("Labels") { Safe(l.joined(separator: ", ")) } }
-                        if let r = d.closeReason { LabeledContent("Closed because") { Safe(r) } }
+                        if let a = d.row.assignee { KeyValueRow("Assignee", a) }
+                        if let t = d.row.type { KeyValueRow("Type", t) }
+                        if let l = d.row.labels, !l.isEmpty { KeyValueRow("Labels", l.joined(separator: ", ")) }
+                        if let r = d.closeReason { KeyValueRow("Closed because", r) }
                     }
                     textSection("Description", d.description)
                     textSection("Design", d.design)
@@ -198,8 +197,8 @@ struct TaskInspector: View {
                     if let c = d.comments, !c.isEmpty {
                         Section("Comments") {
                             ForEach(Array(c.enumerated()), id: \.offset) { _, x in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack { Safe(x.author).font(.headline); Spacer(); Safe(x.age).foregroundStyle(.secondary) }
+                                RowContainer {
+                                    HStack { Safe(x.author).font(.sectionTitle); Spacer(); Safe(x.age).foregroundStyle(.secondary) }
                                     Safe(x.text, multiline: true)
                                 }
                             }
@@ -208,11 +207,11 @@ struct TaskInspector: View {
                 }
                 .formStyle(.grouped)
             } else if let e = model.detail.error, model.selectedTaskID != nil {
-                ErrorBanner(error: e).padding()
+                ErrorBanner(error: e).padding(Space.lg)
             } else if model.selectedTaskID == nil {
-                ContentUnavailableView("No task selected", systemImage: "checklist")
+                EmptyState("No task selected", symbol: "checklist")
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingState("Loading")
             }
         }
         .toolbar {
@@ -240,7 +239,7 @@ struct TaskInspector: View {
                 ForEach(r) { x in
                     Button { model.reveal(task: x.id) } label: {
                         LabeledContent { StatusLabel(status: x.status).foregroundStyle(.secondary) } label: {
-                            VStack(alignment: .leading) { Safe(x.title ?? x.id); Safe(x.id).font(.caption).monospaced().foregroundStyle(.secondary) }
+                            RowContainer { Safe(x.title ?? x.id); Safe(x.id).font(.codeCaption).foregroundStyle(.secondary) }
                         }
                     }.buttonStyle(.plain)
                 }

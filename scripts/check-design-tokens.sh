@@ -26,6 +26,7 @@ spacing: *$num
 [sS]pacing: *$num
 \.frame\([^)]*(width|height|Width|Height): *$num
 cornerRadius: *$num
+\.width\((min: *)?$num
 lineWidth: *$num
 \.font\(\.system\(
 Font\.system\(

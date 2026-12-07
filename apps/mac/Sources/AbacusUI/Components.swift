@@ -67,11 +67,6 @@ struct StatusLabel: View {
     var body: some View { StatusBadge(LocalizedStringKey(status.label), symbol: status.symbol, tone: status.tone) }
 }
 
-extension TaskStatus {
-    /// Until the graph and tree views move to `tone`.
-    var tint: Color { tone.color }
-}
-
 func notice(_ r: some DomainHeaderLike) -> DomainNotice? {
     DomainNotice(state: r.state, reason: r.reason, howToConnect: r.howToConnect, setup: r.setup)
 }

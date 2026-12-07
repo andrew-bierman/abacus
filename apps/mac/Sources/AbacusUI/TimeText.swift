@@ -38,9 +38,9 @@ public enum TimeText {
 
 /// Column sizing for the Kanban board: columns share the width when they fit and scroll sideways when they do not.
 public enum KanbanLayout {
-    public static let minColumn: Double = 220
-    public static let maxColumn: Double = 320
-    public static func columnWidth(available: Double, count: Int, spacing: Double = 12, padding: Double = 24) -> Double {
+    public static let minColumn = Double(Layout.kanbanColumn.min)
+    public static let maxColumn = Double(Layout.kanbanColumn.max)
+    public static func columnWidth(available: Double, count: Int, spacing: Double = Space.md, padding: Double = 2 * Space.md) -> Double {
         guard count > 0 else { return maxColumn }
         let share = (available - padding - spacing * Double(count - 1)) / Double(count)
         return min(maxColumn, max(minColumn, share))

@@ -1,4 +1,2 @@
 DomainViews.swift
-TasksView.swift
-WorkViews.swift
 WriteSheets.swift

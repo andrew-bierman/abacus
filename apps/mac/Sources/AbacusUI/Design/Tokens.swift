@@ -97,6 +97,25 @@ public enum Layout {
     public static let kanbanColumn: (min: CGFloat, max: CGFloat) = (220, 320)
 }
 
+/// Table column bounds, so the same kind of column has the same width in every table.
+public enum Column {
+    public struct Bounds: Sendable { public let min: CGFloat; public let ideal: CGFloat }
+    public static let id = Bounds(min: 60, ideal: 70)
+    public static let title = Bounds(min: 140, ideal: 320)
+    public static let state = Bounds(min: 90, ideal: 110)
+    public static let short = Bounds(min: 44, ideal: 56)
+    public static let person = Bounds(min: 60, ideal: 90)
+    public static let age = Bounds(min: 70, ideal: 90)
+    public static let name = Bounds(min: 70, ideal: 100)
+    public static let branch = Bounds(min: 70, ideal: 120)
+    public static let wide = Bounds(min: 90, ideal: 180)
+}
+
+public extension TableColumn {
+    /// The column's width from a shared `Column` bound.
+    func width(_ b: Column.Bounds) -> TableColumn<RowValue, Sort, Content, Label> { width(min: b.min, ideal: b.ideal) }
+}
+
 /// The dependency graph's canvas geometry.
 public enum GraphMetrics {
     public static let nodeSize = CGSize(width: 190, height: 52)
