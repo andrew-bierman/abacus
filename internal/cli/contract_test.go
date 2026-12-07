@@ -102,6 +102,7 @@ func TestContractReadGoldens(t *testing.T) {
 		{"workspaces", []string{"workspaces", "--demo", "--json"}},
 		{"tasks-history", []string{"tasks", "history", "ac-12", "--json"}},
 		{"config-show", []string{"config", "show", "--json"}},
+		{"config-list", []string{"config", "list", "--demo", "--json"}},
 	} {
 		code, out, errOut := contractRun(t, contractMods(), c.args...)
 		if code != 0 || errOut != "" {

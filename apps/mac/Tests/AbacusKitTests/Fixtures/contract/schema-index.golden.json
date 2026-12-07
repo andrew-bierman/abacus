@@ -92,6 +92,11 @@
       "file": "config-show.json"
     },
     {
+      "name": "config-list",
+      "commands": "config list",
+      "file": "config-list.json"
+    },
+    {
       "name": "write-dry-run",
       "commands": "every single write with --dry-run",
       "file": "write-dry-run.json"

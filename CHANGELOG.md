@@ -10,6 +10,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Settings are first-class for people and agents: plain `abacus config` says where the files are, what is set and what to run next; `config list [--json]` shows every setting with its value and the level it came from (new `config-list` schema); `config unset KEY`; `config edit` (opens `$VISUAL`/`$EDITOR`, needs a terminal, checks the result); `config schema` (JSON Schema of the file, with default, description and the levels that may set each key); `config example` (a commented file). Unknown keys, wrong types and refused values in a settings file are reported (in `config`, `config list` and Doctor) and ignored instead of silently dropped; a wrong type in the global file now names the key. Lines starting with `//` in a settings file are comments. New reserved global setting `home` (`ABACUS_HOME`), not read yet. See `docs/config.md`, whose settings table is generated from the schema and checked by a test.
 - Mac app: an app icon (the rainbow abacus) in the macOS icon style, generated from `apps/mac/Icon/source.png` by `scripts/make-app-icon.sh` (see "Changing the app icon" in `apps/mac/README.md`).
 
 ## [0.16.0] - 2026-12-09

@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,8 +20,12 @@ func configStore(d Deps) (core.ConfigStore, error) {
 	return core.ConfigStore{Path: p}, err
 }
 
-// runConfig is `abacus config show|get KEY|set KEY VALUE|path`: the user's own settings file,
-// edited by an explicit command.
+const configUsage = "usage: config [--json]  (where the files are, what is set, what to run next)\n" +
+	"       config list [--json] | show [--json] | get KEY | set KEY VALUE | unset KEY | edit | path | schema | example\n" +
+	"       list, show, get take --global or --project to read one file; set, unset, edit and path take them to pick the file\n"
+
+// runConfig is `abacus config [list|show|get|set|unset|edit|path|schema|example]`: the user's own settings
+// files, edited by an explicit command.
 func runConfig(rest []string, d Deps) int {
 	fs := newFlagSet("config")
 	fs.SetOutput(d.Err)
@@ -27,11 +34,10 @@ func runConfig(rest []string, d Deps) int {
 	project := fs.Bool("project", false, "use this project's settings file ("+core.ProjectConfigDir+"/config.json beside the tracker) only")
 	var o Options
 	o.bind(fs, false, true)
-	if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-		fmt.Fprintln(d.Err, "usage: config show [--json] [--global|--project] | get [--global|--project] KEY | set [--global|--project] KEY VALUE | path [--project]\nkeys: "+strings.Join(core.ConfigKeys, ", ")+"\nproject keys: "+strings.Join(core.ProjectConfigKeys, ", "))
-		return core.ExitUsage
+	verb, args := "", rest // no verb: the overview
+	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		verb, args = rest[0], rest[1:]
 	}
-	verb, args := rest[0], rest[1:]
 	if fs.Parse(args) != nil {
 		return core.ExitUsage
 	}
@@ -43,6 +49,15 @@ func runConfig(rest []string, d Deps) int {
 		fmt.Fprintln(d.Err, "config: --global and --project are two different files: give one")
 		return core.ExitUsage
 	}
+	switch { // these read no file
+	case verb == "schema" && len(args) == 0:
+		b, _ := json.MarshalIndent(core.ConfigSchemaDoc(), "", "  ")
+		fmt.Fprintf(d.Out, "%s\n", b)
+		return core.ExitOK
+	case verb == "example" && len(args) == 0:
+		fmt.Fprint(d.Out, core.ConfigExample())
+		return core.ExitOK
+	}
 	if demoRun(d) { // the real settings file is never read in demo mode
 		return runConfigDemo(verb, args, *asJSON, d)
 	}
@@ -53,7 +68,7 @@ func runConfig(rest []string, d Deps) int {
 	}
 	cwd, _ := os.Getwd()
 	projPath := core.ProjectConfigPath(cwd)
-	if *project && projPath == "" && (verb == "set" || verb == "path") {
+	if *project && projPath == "" && (verb == "set" || verb == "unset" || verb == "edit" || verb == "path") {
 		fmt.Fprintln(d.Err, "config: --project needs a project: run it inside a folder with a tracker (.beads), not the home directory")
 		return core.ExitUsage
 	}
@@ -62,15 +77,36 @@ func runConfig(rest []string, d Deps) int {
 		switch {
 		case *global:
 			c, err := st.Load()
-			return core.ConfigShow{Path: st.Path, Config: c, Level: core.LevelGlobal}, err
+			return core.ConfigShow{Path: st.Path, Config: c, Level: core.LevelGlobal, Notes: globalIssues(st.Path)}, err
 		case *project:
 			eff, err := core.LoadEffective(core.ConfigStore{}, cwd)
 			return core.ConfigShow{Path: projPath, Config: eff.Config, Level: core.LevelProject, Notes: eff.Notes}, err
 		}
 		eff, err := core.LoadEffective(st, cwd)
-		return core.ConfigShow{Path: st.Path, Config: eff.Config, Sources: eff.Sources, ProjectPath: eff.ProjectPath, Notes: eff.Notes}, err
+		return core.ConfigShow{Path: st.Path, Config: eff.Config, Sources: eff.Sources, ProjectPath: eff.ProjectPath, Notes: append(globalIssues(st.Path), eff.Notes...)}, err
 	}
 	switch {
+	case (verb == "" || verb == "list") && len(args) == 0:
+		cs, err := view()
+		if err != nil {
+			fmt.Fprintf(d.Err, "config: %v\n", err)
+			return core.ExitFail
+		}
+		list := configList(cs, d.getenv, !*global && !*project)
+		if *asJSON {
+			jsonOut(d.Out, list)
+		} else if verb == "" {
+			configOverview(d, st.Path, projPath, list)
+		} else {
+			configListText(d, list)
+		}
+		for _, n := range cs.Notes {
+			fmt.Fprintln(d.Err, "config: "+n)
+		}
+	case verb == "unset" && len(args) == 1:
+		return configUnset(d, st, projPath, *project, args[0])
+	case verb == "edit" && len(args) == 0:
+		return configEdit(d, st.Path, projPath, *project)
 	case verb == "path" && len(args) == 0:
 		if *project {
 			fmt.Fprintln(d.Out, projPath)
@@ -133,41 +169,27 @@ func runConfig(rest []string, d Deps) int {
 		}
 		// The agent command is what "work on this" later runs, so changing it is recorded like any
 		// other write, before it happens (a failed record stops it), and shown back as the argv.
-		var au core.Audit
-		if args[0] == "agent_command" {
-			if au = d.Audit; au == nil {
-				au = core.DefaultAudit()
-			}
-			au = core.WithVia(au, core.ViaCLI)
-			if err := au.Record(core.AuditEntry{Time: time.Now().UTC(), Domain: "config", Verb: "set agent_command", Phase: "attempt", Argv: scratch.AgentCommand}); err != nil {
-				return failf(d, core.CodeAuditFailed, "config: not set: %v\n", err)
-			}
+		var audited bool
+		note, code, err := writeConfig(d, "set", args[0], scratch.AgentCommand, func() (string, error) {
+			return target.UpdateNote(func(c *core.Config) error { return c.Set(args[0], args[1]) })
+		})
+		if err != nil || code != 0 {
+			return code
 		}
-		note, err := target.UpdateNote(func(c *core.Config) error { return c.Set(args[0], args[1]) })
-		if au != nil {
-			e := core.AuditEntry{Time: time.Now().UTC(), Domain: "config", Verb: "set agent_command", Phase: "ok", Argv: scratch.AgentCommand}
-			if err != nil {
-				e.Phase, e.Error = "error", core.Sanitize(err.Error())
-			}
-			_ = au.Record(e)
-		}
-		if err != nil { // the file, the lock or the disk: not the user's typing
-			fmt.Fprintf(d.Err, "config: %v\n", err)
-			return core.ExitFail
-		}
+		audited = args[0] == "agent_command"
 		if *project {
 			fmt.Fprintf(d.Out, "%s set for this project\n", args[0])
 		} else {
 			fmt.Fprintf(d.Out, "%s set\n", args[0])
 		}
-		if au != nil {
+		if audited {
 			fmt.Fprintf(d.Out, "work on this will run: %s\n", core.DisplayArgv(scratch.AgentCommand))
 		}
 		if note != "" {
 			fmt.Fprintln(d.Err, "config: "+note)
 		}
 	default:
-		fmt.Fprintln(d.Err, "usage: config show [--json] | get KEY | set KEY VALUE | path")
+		fmt.Fprint(d.Err, configUsage)
 		return core.ExitUsage
 	}
 	return core.ExitOK
@@ -180,6 +202,13 @@ func runConfigDemo(verb string, args []string, asJSON bool, d Deps) int {
 	switch {
 	case verb == "path" && len(args) == 0:
 		fmt.Fprintln(d.Out, c.Path)
+	case (verb == "" || verb == "list") && len(args) == 0:
+		l := configList(c, func(string) string { return "" }, false)
+		if asJSON {
+			jsonOut(d.Out, l)
+		} else {
+			configListText(d, l)
+		}
 	case verb == "show" && len(args) == 0:
 		if asJSON {
 			jsonOut(d.Out, c)
@@ -201,8 +230,233 @@ func runConfigDemo(verb string, args []string, asJSON bool, d Deps) int {
 		}
 		fmt.Fprintln(d.Out, core.Sanitize(v))
 	default:
-		fmt.Fprintln(d.Err, "usage: config show [--json] | get KEY | set KEY VALUE | path")
+		fmt.Fprint(d.Err, configUsage)
 		return core.ExitUsage
 	}
+	return core.ExitOK
+}
+
+// globalIssues is what is wrong in the global file (unknown keys, wrong types, refused values), as notes.
+func globalIssues(path string) []string {
+	raw, err := core.ReadConfigRaw(path)
+	if err != nil { // an unreadable file is the caller's error, not a note
+		return nil
+	}
+	var out []string
+	for _, n := range core.ConfigIssues(raw, core.LevelGlobal) {
+		out = append(out, "global settings: "+n)
+	}
+	return out
+}
+
+// writeConfig runs one change of a setting. The agent command is what "work on this" later runs, so changing
+// it is recorded like any other write, before it happens (a failed record stops it).
+func writeConfig(d Deps, verb, key string, argv []string, write func() (string, error)) (note string, code int, err error) {
+	var au core.Audit
+	if key == "agent_command" {
+		if au = d.Audit; au == nil {
+			au = core.DefaultAudit()
+		}
+		au = core.WithVia(au, core.ViaCLI)
+		e := core.AuditEntry{Time: time.Now().UTC(), Domain: "config", Verb: verb + " agent_command", Phase: "attempt", Argv: argv}
+		if err := au.Record(e); err != nil {
+			return "", failf(d, core.CodeAuditFailed, "config: not changed: %v\n", err), err
+		}
+	}
+	note, err = write()
+	if au != nil {
+		e := core.AuditEntry{Time: time.Now().UTC(), Domain: "config", Verb: verb + " agent_command", Phase: "ok", Argv: argv}
+		if err != nil {
+			e.Phase, e.Error = "error", core.Sanitize(err.Error())
+		}
+		_ = au.Record(e)
+	}
+	if err != nil { // the file, the lock or the disk: not the user's typing
+		fmt.Fprintf(d.Err, "config: %v\n", err)
+		return note, core.ExitFail, err
+	}
+	if note != "" {
+		fmt.Fprintln(d.Err, "config: "+note)
+	}
+	return note, 0, nil
+}
+
+// configList is every setting with its effective value and where it came from. withEnv lets an environment
+// variable stand in for a setting (the effective view only: a single file shows only what is in it).
+func configList(cs core.ConfigShow, getenv func(string) string, withEnv bool) core.ConfigList {
+	out := core.ConfigList{Path: cs.Path, ProjectPath: cs.ProjectPath, Settings: []core.ConfigListEntry{}, Notes: cs.Notes}
+	for _, k := range core.ConfigSchema() {
+		e := core.ConfigListEntry{Key: k.Key, Value: core.ConfigValue(cs.Config, k.Key), Source: "default", Default: k.DefaultValue(),
+			Type: "string", Levels: k.Levels(), Env: k.Env, Description: k.Description}
+		if k.Array {
+			e.Type = "array"
+		}
+		if k.Key == "home" && cs.Path != core.DemoConfigPath { // the effective default today is the data folder; setup will choose it per OS
+			if dir, err := core.DefaultDataDir(); err == nil {
+				e.Default = dir
+				if cs.Config.Home == "" {
+					e.Value = dir
+				}
+			}
+		}
+		if src, ok := cs.Sources[k.Key]; ok {
+			e.Source = src
+		} else if v, _ := cs.Config.Get(k.Key); v != "" && v != k.Default && cs.Level != "" {
+			e.Source = cs.Level
+		}
+		if v := ""; withEnv && k.Env != "" {
+			if v = getenv(k.Env); v != "" {
+				e.Source = "env"
+				e.Value = v
+				if k.Array {
+					e.Value = filepath.SplitList(v)
+				}
+			}
+		}
+		out.Settings = append(out.Settings, e)
+	}
+	return out
+}
+
+func settingText(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case []string:
+		return strings.Join(x, ", ")
+	}
+	return fmt.Sprint(v)
+}
+
+func configListText(d Deps, l core.ConfigList) {
+	fmt.Fprintln(d.Out, l.Path)
+	for _, e := range l.Settings {
+		v := core.Sanitize(settingText(e.Value))
+		if v == "" {
+			v = "(not set)"
+		}
+		fmt.Fprintf(d.Out, "  %-15s %-28s [%s]\n", e.Key, v, e.Source)
+	}
+}
+
+func fileState(p string) string {
+	if _, err := os.Stat(p); err != nil {
+		return "not created yet"
+	}
+	return "exists"
+}
+
+// configOverview is plain `abacus config`: where the files are, what is set, what to run next.
+func configOverview(d Deps, global, project string, l core.ConfigList) {
+	fmt.Fprintln(d.Out, "abacus settings")
+	fmt.Fprintf(d.Out, "\n  global file   %s (%s)\n", global, fileState(global))
+	if project == "" {
+		fmt.Fprintln(d.Out, "  project file  (not in a project: run it in a folder with a tracker)")
+	} else {
+		fmt.Fprintf(d.Out, "  project file  %s (%s)\n", project, fileState(project))
+	}
+	var set, unset []string
+	fmt.Fprintln(d.Out, "\nset:")
+	for _, e := range l.Settings {
+		if e.Source == "default" {
+			unset = append(unset, e.Key)
+			continue
+		}
+		set = append(set, e.Key)
+		fmt.Fprintf(d.Out, "  %-15s %-28s [%s]\n", e.Key, core.Sanitize(settingText(e.Value)), e.Source)
+	}
+	if len(set) == 0 {
+		fmt.Fprintln(d.Out, "  (nothing: every setting has its default)")
+	}
+	if len(unset) > 0 {
+		fmt.Fprintf(d.Out, "\nnot set: %s\n", strings.Join(unset, ", "))
+	}
+	fmt.Fprint(d.Out, `
+next:
+  abacus config list              every setting, its value and where it came from (--json for scripts)
+  abacus config set KEY VALUE     change one (--project for this project only)
+  abacus config unset KEY         back to the default
+  abacus config edit              open the file in $EDITOR
+  abacus config schema            every setting's type, default and meaning, as JSON Schema
+  abacus config example           a commented example file
+`)
+}
+
+// configUnset removes one key from the global file or, with --project, the project file.
+func configUnset(d Deps, st core.ConfigStore, projPath string, project bool, key string) int {
+	var scratch core.Config
+	if err := scratch.Unset(key); err != nil {
+		fmt.Fprintf(d.Err, "config: %v\n", err)
+		return core.ExitUsage
+	}
+	target := st
+	if project {
+		if err := core.ProjectSetAllowed(key); err != nil {
+			fmt.Fprintf(d.Err, "config: %v\n", err)
+			return core.ExitUsage
+		}
+		target = core.ConfigStore{Path: projPath}
+	}
+	if _, err := os.Stat(target.Path); err != nil { // nothing to remove it from: do not create the file
+		fmt.Fprintf(d.Out, "%s is not set (no file at %s)\n", key, target.Path)
+		return core.ExitOK
+	}
+	if _, code, err := writeConfig(d, "unset", key, nil, func() (string, error) {
+		return target.UpdateNote(func(c *core.Config) error { return c.Unset(key) })
+	}); err != nil || code != 0 {
+		return code
+	}
+	fmt.Fprintf(d.Out, "%s unset\n", key)
+	return core.ExitOK
+}
+
+// configEdit opens the settings file in $VISUAL or $EDITOR, then checks what was saved. It needs a terminal.
+// shortcut: the file is edited in place, not on a copy under the file's lock; a concurrent `config set`
+// during the edit is lost if the editor saves over it.
+func configEdit(d Deps, global, projPath string, project bool) int {
+	if d.In == nil || !interactive(d.In) || !interactive(d.Out) {
+		fmt.Fprintln(d.Err, "config: edit needs a terminal; from a script use `config set KEY VALUE`, or edit "+global+" directly")
+		return core.ExitUsage
+	}
+	path := global
+	if project {
+		path = projPath
+	}
+	editor := strings.Fields(d.getenv("VISUAL"))
+	if len(editor) == 0 {
+		editor = strings.Fields(d.getenv("EDITOR"))
+	}
+	if len(editor) == 0 {
+		editor = []string{"vi"}
+	}
+	if _, err := os.Stat(path); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			fmt.Fprintf(d.Err, "config: %v\n", err)
+			return core.ExitFail
+		}
+		if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+			fmt.Fprintf(d.Err, "config: %v\n", err)
+			return core.ExitFail
+		}
+	}
+	cmd := exec.Command(editor[0], append(editor[1:], path)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.In, d.Out, d.Err
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintf(d.Err, "config: the editor %q did not finish cleanly: %v\n", editor[0], err)
+		return core.ExitFail
+	}
+	raw, err := core.ReadConfigRaw(path)
+	if err != nil {
+		fmt.Fprintf(d.Err, "config: %v\nconfig: fix it with `abacus config edit`; until then the file is not read\n", err)
+		return core.ExitFail
+	}
+	level := core.LevelGlobal
+	if project {
+		level = core.LevelProject
+	}
+	for _, n := range core.ConfigIssues(raw, level) {
+		fmt.Fprintln(d.Err, "config: "+n)
+	}
+	fmt.Fprintf(d.Out, "saved %s\n", path)
 	return core.ExitOK
 }

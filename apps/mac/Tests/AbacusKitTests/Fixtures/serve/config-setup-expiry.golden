@@ -5,7 +5,7 @@
 -> {"id":3,"jsonrpc":"2.0","method":"apply","params":{"plan_id":"plan_00000000000000000000000000000001"}}
 <- {"jsonrpc":"2.0","id":3,"result":{"config":{"step":"search_history","message":"search_history set"},"kind":"config","outcome":"applied","plan_digest":"3d25e7382932e7e669cf0e847ca2e083dd5493a053b18679c9650104040a10f9","plan_id":"plan_00000000000000000000000000000001","schema_version":1}}
 -> {"id":4,"jsonrpc":"2.0","method":"plan.config.set","params":{"key":"nosuch","value":"x"}}
-<- {"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"unknown setting \"nosuch\" (known: actor, tracker_dir, lambe_config, board_url, search_history, agent_command, roots)","data":{"code":"usage","message":"unknown setting \"nosuch\" (known: actor, tracker_dir, lambe_config, board_url, search_history, agent_command, roots)"}}}
+<- {"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"unknown setting \"nosuch\" (known: actor, tracker_dir, lambe_config, board_url, search_history, home, agent_command, roots)","data":{"code":"usage","message":"unknown setting \"nosuch\" (known: actor, tracker_dir, lambe_config, board_url, search_history, home, agent_command, roots)"}}}
 -> {"id":5,"jsonrpc":"2.0","method":"plan.setup","params":{"step":"actor"}}
 <- {"jsonrpc":"2.0","id":5,"result":{"argv":["abacus","config","set","actor","me-mac"],"expires_at":"2026-11-24T09:10:00Z","kind":"setup","lines":["set the actor name leases are held under: me-mac","change it any time with: abacus config set actor NAME"],"op":"actor","plan_digest":"d695ded5d1d459363c20bd6f16012f6ba332f5db138caf17c8ebe43261cab74b","plan_id":"plan_00000000000000000000000000000002","schema_version":1}}
 -> {"id":6,"jsonrpc":"2.0","method":"apply","params":{"plan_id":"plan_00000000000000000000000000000002"}}

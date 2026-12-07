@@ -41,7 +41,7 @@ func TestConfigVerbsRoundTripAndExitCodes(t *testing.T) {
 	if code != 0 || json.Unmarshal([]byte(out), &v) != nil || v["path"] != path || v["actor"] != "ada" {
 		t.Fatalf("show --json: %d %q", code, out)
 	}
-	for _, c := range [][]string{{}, {"--json"}, {"frob"}, {"get"}, {"get", "nope"}, {"set", "nope", "x"}, {"set", "actor"}, {"path", "extra"}} {
+	for _, c := range [][]string{{"frob"}, {"get"}, {"get", "nope"}, {"set", "nope", "x"}, {"set", "actor"}, {"path", "extra"}} {
 		if code, out, e := configRun(t, path, c...); code != 2 || (out != "") != (len(c) > 0 && c[0] == "--json") || e == "" {
 			t.Errorf("%v: code=%d out=%q err=%q", c, code, out, e)
 		}
@@ -143,5 +143,87 @@ func TestConfigProjectAndGlobalLevels(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if code, _, e := configRun(t, path, "set", "--project", "actor", "x"); code != 2 || !strings.Contains(e, "needs a project") {
 		t.Errorf("no project: %d %q", code, e)
+	}
+}
+
+func configRunEnv(t *testing.T, path string, env map[string]string, in *strings.Reader, args ...string) (int, string, string) {
+	t.Helper()
+	var o, e bytes.Buffer
+	d := cli.Deps{Out: &o, Err: &e, Version: "t", Config: core.ConfigStore{Path: path}, Getenv: func(k string) string { return env[k] }}
+	if in != nil {
+		d.In = in
+	}
+	code := cli.Run(append([]string{"config"}, args...), d)
+	return code, o.String(), e.String()
+}
+
+// Plain `config` explains where things are and what to run next; list --json gives every key with its source.
+func TestConfigOverviewAndList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	configRun(t, path, "set", "actor", "ada")
+	code, out, _ := configRun(t, path)
+	if code != 0 || !strings.Contains(out, path) || !strings.Contains(out, "ada") || !strings.Contains(out, "abacus config edit") {
+		t.Fatalf("overview: %d %q", code, out)
+	}
+	code, out, _ = configRunEnv(t, path, map[string]string{"ABACUS_BOARD_URL": "http://127.0.0.1:1/x"}, nil, "list", "--json")
+	var l core.ConfigList
+	if code != 0 || json.Unmarshal([]byte(out), &l) != nil || len(l.Settings) != len(core.ConfigKeys) {
+		t.Fatalf("list: %d %q", code, out)
+	}
+	src := map[string]string{}
+	for _, s := range l.Settings {
+		src[s.Key] = s.Source
+	}
+	if src["actor"] != "global" || src["board_url"] != "env" || src["roots"] != "default" {
+		t.Errorf("sources: %v", src)
+	}
+	if code, out, _ := configRun(t, path, "schema"); code != 0 || !strings.Contains(out, `"additionalProperties": false`) || !strings.Contains(out, `"x-levels"`) {
+		t.Errorf("schema: %d %q", code, out)
+	}
+	if code, out, _ := configRun(t, path, "example"); code != 0 || !strings.Contains(out, `"actor"`) {
+		t.Errorf("example: %d %q", code, out)
+	}
+}
+
+func TestConfigUnsetAndUnknownKeyWarning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	if code, out, _ := configRun(t, path, "unset", "actor"); code != 0 || !strings.Contains(out, "not set") {
+		t.Fatalf("unset without a file: %d %q", code, out)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("unset created a file")
+	}
+	_ = os.WriteFile(path, []byte(`{"actor":"ada","bogus":"x"}`), 0o600)
+	if code, _, e := configRun(t, path, "list"); code != 0 || !strings.Contains(e, `"bogus" is not a setting`) {
+		t.Fatalf("list should warn: %d %q", code, e)
+	}
+	if code, out, _ := configRun(t, path, "unset", "actor"); code != 0 || out != "actor unset\n" {
+		t.Fatalf("unset: %d %q", code, out)
+	}
+	if _, out, _ := configRun(t, path, "get", "actor"); out != "\n" {
+		t.Fatalf("still set: %q", out)
+	}
+	if code, _, _ := configRun(t, path, "unset", "nope"); code != 2 {
+		t.Errorf("unknown key: %d", code)
+	}
+}
+
+func TestConfigEditNeedsATerminalAndChecksTheResult(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	if code, _, e := configRunEnv(t, path, nil, nil, "edit"); code != 2 || !strings.Contains(e, "terminal") {
+		t.Fatalf("no input: %d %q", code, e)
+	}
+	ed := filepath.Join(t.TempDir(), "ed.sh")
+	_ = os.WriteFile(ed, []byte("#!/bin/sh\necho '{\"actor\": \"edited\", \"zzz\": 1}' > \"$1\"\n"), 0o700)
+	code, out, e := configRunEnv(t, path, map[string]string{"EDITOR": ed}, strings.NewReader(""), "edit")
+	if code != 0 || !strings.Contains(out, "saved") || !strings.Contains(e, `"zzz" is not a setting`) {
+		t.Fatalf("edit: %d %q %q", code, out, e)
+	}
+	if _, out, _ := configRun(t, path, "get", "actor"); out != "edited\n" {
+		t.Errorf("actor = %q", out)
+	}
+	_ = os.WriteFile(ed, []byte("#!/bin/sh\necho '{nope' > \"$1\"\n"), 0o700)
+	if code, _, e := configRunEnv(t, path, map[string]string{"EDITOR": ed}, strings.NewReader(""), "edit"); code != 1 || !strings.Contains(e, "not valid JSON") {
+		t.Errorf("bad save: %d %q", code, e)
 	}
 }

@@ -1,0 +1,55 @@
+# Settings
+
+Abacus keeps its settings in a small JSON file. You can change them with commands, by editing the file, or (for scripts and agents) with machine-readable output.
+
+Run `abacus config` with no arguments to see where the files are, what is set, and what to run next.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `abacus config` | Where the files are, what is set, and the next useful commands. |
+| `abacus config list [--json]` | Every setting with its value in force and the level it came from (`env`, `project`, `global` or `default`). |
+| `abacus config get KEY` | One value. |
+| `abacus config set KEY VALUE` | Change one setting in the global file; `--project` writes this project's file. The value is checked first. |
+| `abacus config unset KEY` | Remove a setting so it goes back to its default (`--project` for the project file). |
+| `abacus config edit` | Open the file in `$VISUAL` or `$EDITOR`, then check what you saved. Needs a terminal. |
+| `abacus config path` | The global file's path (`--project` for the project file). |
+| `abacus config schema` | A JSON Schema of the file: every key with its type, default, description and the levels that may set it. |
+| `abacus config example` | A commented example file you can save and edit. |
+
+`list`, `show` and `get` take `--global` or `--project` to read one file only. `list --json` is described by `abacus schema config-list`.
+
+## Files and levels
+
+- The global file is `config.json` in abacus's config folder (`abacus config path`).
+- A project file is `.abacus/config.json` beside the project's tracker. It is read when you run abacus inside the project, and may set only the keys marked "project" below. A project file comes with a repository you may have just cloned, so anything else in it (and anything invalid) is ignored with a note, never applied.
+
+For each setting the first of these wins: a command-line flag, the environment variable, the project file, the global file, the default.
+
+## File format
+
+The file is a flat JSON object. Lines that start with `//` are read as comments, so `abacus config example > "$(abacus config path)"` gives you a documented starting point. A key that is not a setting, or a value of the wrong type or that `config set` would refuse, is reported and ignored: `abacus config`, `abacus config list` and `abacus doctor` show it. `config set` and `config unset` rewrite the file and drop comment lines (they say so); `config edit` does not.
+
+## Settings
+
+<!-- settings-table:begin (generated: go test ./internal/core -run TestConfigDoc -update-config-doc) -->
+| Key | Value | Default | Levels | Environment | What it does |
+|---|---|---|---|---|---|
+| `actor` | name | none | global, project | - | Your name: the actor your leases and board posts are held under. 1-64 characters: letters, digits, . _ @ -. |
+| `tracker_dir` | absolute path | none | global, project | `ABACUS_BD_DIR` | The folder whose tracker Tasks reads when the working folder is not in one. |
+| `lambe_config` | absolute path | none | global, project | `ABACUS_LAMBE_CONFIG` | The Queues config file to read. |
+| `board_url` | URL | none | global, project | `ABACUS_BOARD_URL` | The team board to read and post to. A URL with credentials in it is refused. |
+| `search_history` | on or off | `on` | global | - | off keeps no search history (queries are stored in plain text on this machine). |
+| `home` | absolute path | chosen per OS (see `config list`) | global | `ABACUS_HOME` | Reserved: the one folder abacus keeps its own files in (workspace, state). Not read yet; the default is chosen per OS by setup, and `config list` shows it. Global only. |
+| `agent_command` | list of words | none | global | - | What "work on this" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you. |
+| `roots` | list of absolute paths | none | global | `ABACUS_ROOTS` | The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read. |
+<!-- settings-table:end -->
+
+`home` is reserved: nothing reads it yet.
+
+## For scripts and agents
+
+- `abacus config list --json` is stable and typed: text settings are strings, list settings are arrays, and `source` says where each value came from.
+- `abacus config schema` is the machine-readable description; `abacus config set` exits 2 on a bad key or value and writes nothing.
+- `abacus config edit` refuses without a terminal; use `set` and `unset`.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,12 +31,14 @@ type Config struct {
 	AgentCommand []string `json:"agent_command,omitempty"`
 	// Roots are the folders the global view scans for trackers (global level only, see configlevels.go).
 	Roots []string `json:"roots,omitempty"`
+	// Home is reserved for the app home (global level only); nothing reads it yet.
+	Home string `json:"home,omitempty"`
 }
 
 var actorRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
 
 // ConfigKeys are the settable keys, in display order.
-var ConfigKeys = []string{"actor", "tracker_dir", "lambe_config", "board_url", "search_history", "agent_command", "roots"}
+var ConfigKeys = schemaKeys(false)
 
 // Set validates and sets one key; on error the config is unchanged.
 func (c *Config) Set(key, val string) error {
@@ -45,6 +48,14 @@ func (c *Config) Set(key, val string) error {
 			return errors.New("actor must be 1-64 characters: letters, digits, . _ @ - (no spaces)")
 		}
 		c.Actor = val
+	case "home":
+		if val != "" && (!filepath.IsAbs(val) || Sanitize(val) != val) {
+			return errors.New("home must be an absolute path")
+		}
+		if val != "" {
+			val = filepath.Clean(val)
+		}
+		c.Home = val
 	case "tracker_dir", "lambe_config":
 		if val == "" { // clearing is how a saved path is dropped on purpose
 			if key == "tracker_dir" {
@@ -152,6 +163,8 @@ func (c Config) Get(key string) (string, error) {
 			return "off", nil
 		}
 		return "on", nil
+	case "home":
+		return c.Home, nil
 	case "roots":
 		return strings.Join(c.Roots, string(os.PathListSeparator)), nil
 	case "agent_command":
@@ -173,27 +186,41 @@ type errCorrupt struct {
 }
 
 func (e *errCorrupt) Error() string {
+	var te *json.UnmarshalTypeError
+	if errors.As(e.err, &te) && te.Field != "" {
+		want := "text"
+		if te.Type != nil && te.Type.Kind() == reflect.Slice {
+			want = "a list of text"
+		}
+		return fmt.Sprintf("config %s: %q must be %s (see: abacus config schema)", e.path, te.Field, want)
+	}
 	return fmt.Sprintf("config %s is not valid JSON: %v", e.path, e.err)
 }
 func (e *errCorrupt) Unwrap() error { return e.err }
 
 // Load reads the config; a missing file is an empty config and an unreadable one an error.
 func (s ConfigStore) Load() (Config, error) {
-	var c Config
+	c, _, err := s.load()
+	return c, err
+}
+
+// load is Load that also says whether the file held // comment lines (a rewrite drops them).
+func (s ConfigStore) load() (c Config, hadComments bool, err error) {
 	if s.Path == "" {
-		return c, nil
+		return c, false, nil
 	}
 	b, err := os.ReadFile(s.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return c, nil
+		return c, false, nil
 	}
 	if err != nil {
-		return c, fmt.Errorf("config: %w", err)
+		return c, false, fmt.Errorf("config: %w", err)
 	}
+	b, hadComments = stripLineComments(b)
 	if err := json.Unmarshal(b, &c); err != nil {
-		return Config{}, &errCorrupt{s.Path, err}
+		return Config{}, false, &errCorrupt{s.Path, err}
 	}
-	return c, nil
+	return c, hadComments, nil
 }
 
 // Update is UpdateNote without the note.
@@ -219,7 +246,7 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 		return "", fmt.Errorf("config: %w", err)
 	}
 	defer unlock()
-	c, err := s.Load()
+	c, hadComments, err := s.load()
 	var corrupt *errCorrupt
 	isCorrupt := errors.As(err, &corrupt)
 	switch {
@@ -230,6 +257,9 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 	}
 	if err := fn(&c); err != nil {
 		return "", err
+	}
+	if hadComments {
+		note = "the // comment lines in the file were dropped by this change"
 	}
 	if isCorrupt {
 		kept := s.Path + ".corrupt"
@@ -300,6 +330,11 @@ func (m *ConfigCheck) Doctor(context.Context) []Check {
 			fix += " (the next setup step keeps a copy as " + filepath.Base(m.store.Path) + ".corrupt and starts clean)"
 		}
 		return []Check{{Name: "settings", Status: StatusWarn, Detail: Sanitize(err.Error()), Fix: Sanitize(fix)}}
+	}
+	if raw, err := ReadConfigRaw(m.store.Path); err == nil {
+		if issues := ConfigIssues(raw, LevelGlobal); len(issues) > 0 {
+			return []Check{{Name: "settings", Status: StatusWarn, Detail: Sanitize(strings.Join(issues, "; ")), Fix: "fix or remove it in " + Sanitize(m.store.Path) + " (abacus config edit)"}}
+		}
 	}
 	return []Check{{Name: "settings", Status: StatusOK, Detail: m.store.Path}}
 }

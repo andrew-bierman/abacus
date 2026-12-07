@@ -118,7 +118,7 @@ func TestConfigSetGetShow(t *testing.T) {
 	if code, out, _ := do("show", "--json"); code != 0 || !strings.Contains(out, `"actor": "fleet-a1"`) {
 		t.Fatalf("%d %s", code, out)
 	}
-	for _, bad := range [][]string{{"set", "actor", "has space"}, {"set", "nope", "x"}, {"get", "nope"}, {"set", "actor"}, {}} {
+	for _, bad := range [][]string{{"set", "actor", "has space"}, {"set", "nope", "x"}, {"get", "nope"}, {"set", "actor"}} {
 		if code, _, _ := do(bad...); code != core.ExitUsage {
 			t.Errorf("%v should be a usage error, got %d", bad, code)
 		}

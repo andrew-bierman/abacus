@@ -101,7 +101,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 The first time, Abacus has nothing to show until it has a workspace: a folder where your tasks live. The Mac app and the terminal lead you through the same steps, from the same setup report:
 
 1. **Workspace.** Create one for Abacus, or choose a project folder (or a folder that holds several projects). In the Mac app the welcome screen has a button for it; in the terminal, `abacus setup` shows what it will do and `abacus setup --yes` does it. Nothing is written without your confirmation. An existing Beads tracker in your folder is found automatically.
-2. **Your name.** The name your claims are held under; `abacus config set actor NAME` changes it later.
+2. **Your name.** The name your claims are held under; `abacus config set actor NAME` changes it later. `abacus config` shows all settings and how to change them ([docs/config.md](docs/config.md)).
 3. **Board and queues (optional).** `abacus config set board_url <url>` points at a team board; queues are optional and start separately.
 4. **Look around first, if you like.** `abacus tui --demo` shows invented data and reads nothing of yours.
 

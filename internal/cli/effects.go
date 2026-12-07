@@ -62,7 +62,7 @@ var verbCommands = map[string]bool{"tasks": true, "board": true, "config": true,
 // boardVerbs, configVerbs and rexVerbs are the verbs of those commands, besides the tasks verbs (taskVerbs).
 var (
 	boardVerbs  = []string{"post", "reply"}
-	configVerbs = []string{"show", "get", "set", "path"}
+	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path"}
 	rexVerbs    = []string{"layout"}
 )
 
@@ -91,6 +91,8 @@ var effects = func() map[string]effectRule {
 		m["config "+v] = effectRule{reads, nil}
 	}
 	m["config set"] = effectRule{changes, nil}
+	m["config unset"] = effectRule{changes, nil}
+	m["config edit"] = effectRule{changes, nil}
 	m["rex layout"] = effectRule{changes, nil} // there is no demo terminal workspace to plan against
 	return m
 }()

@@ -82,7 +82,7 @@ fleet:
 first run:
   setup       report and (with --yes) perform first-run setup; --dry-run, --repair fixes a half-created workspace
   rex         layout: open the cockpit tabs in a terminal workspace (optional); --new NAME
-  config      show|get|set|path: settings (actor, tracker_dir, lambe_config, board_url, ...)
+  config      settings: list|get|set|unset|edit|schema|example|path; plain config says where the files are
   schema      the JSON Schemas of every --json output, for clients; --out DIR writes them
   serve       --stdio: a line-delimited JSON-RPC server for a native client (no network port)
 

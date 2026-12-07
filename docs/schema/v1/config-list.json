@@ -1,0 +1,84 @@
+{
+  "$defs": {
+    "ConfigListEntry": {
+      "properties": {
+        "default": {},
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "levels": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "value": {}
+      },
+      "required": [
+        "default",
+        "description",
+        "key",
+        "levels",
+        "source",
+        "type",
+        "value"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: config list",
+  "properties": {
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "path": {
+      "type": "string"
+    },
+    "project_path": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "settings": {
+      "items": {
+        "$ref": "#/$defs/ConfigListEntry"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "path",
+    "schema_version",
+    "settings"
+  ],
+  "title": "config-list",
+  "type": "object",
+  "x-abacus-schema": 1
+}

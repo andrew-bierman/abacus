@@ -112,6 +112,28 @@ type ConfigShow struct {
 	Notes       []string          `json:"notes,omitempty"`
 }
 
+// ConfigListEntry is one setting of `config list --json`.
+type ConfigListEntry struct {
+	Key string `json:"key"`
+	// Value is what is in force: text, or a list of text for a list setting (never null).
+	Value any `json:"value"`
+	// Source is where Value came from: "env", "project", "global" or "default".
+	Source      string   `json:"source"`
+	Default     any      `json:"default"`
+	Type        string   `json:"type"` // "string" or "array"
+	Levels      []string `json:"levels"`
+	Env         string   `json:"env,omitempty"`
+	Description string   `json:"description"`
+}
+
+// ConfigList is `config list --json`: every setting with its effective value and the level it came from.
+type ConfigList struct {
+	Path        string            `json:"path"`
+	ProjectPath string            `json:"project_path,omitempty"`
+	Settings    []ConfigListEntry `json:"settings"`
+	Notes       []string          `json:"notes,omitempty"`
+}
+
 // ProjectInfo is one project of the global view: where it is, whether it could be read, and its task
 // counts. Counts are zero when State is "error", and Error then says why.
 type ProjectInfo struct {
