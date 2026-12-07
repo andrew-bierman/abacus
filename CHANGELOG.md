@@ -6,9 +6,18 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac app: the window opens at 1180 by 720; Tasks columns flex with minimum widths (the title no longer truncates at the default width, and the inspector is narrower); the Agents table has minimum widths, "Last activity" and rate-limit reset times read as "5m ago" and "resets in 1h 12m" instead of raw ISO text; Doctor on demo data no longer reports "needs attention" or a setup problem, and a repeated line shows once; the sidebar Doctor count stays on one line; Kanban columns share the width (220 to 320) instead of a fixed 250; Tasks, Leases and Agents no longer draw striped empty rows under a short list.
+
 ### Added
 
 - `docs/stability-policy.md`: what `--json` and serve clients can rely on within `schema_version` 1, how it is tested, and the release cadence (monthly minor, patches as needed until 1.0).
+- Audit entries say which front end made the write: a new `via` field (`cli`, `tui`, `mac` or `serve`). Additive; entries written before this have no `via`. Over `abacus serve --stdio` the handshake's `client.name` decides: `Abacus` (the Mac app) is `mac`, any other client is `serve`.
+- A test drives a task create, update and close through `abacus serve --stdio` against a throwaway tracker and reads each result back (skips when `bd` is not installed).
+- `scripts/release-acceptance-macos.sh` and a section of `docs/release-acceptance.md`: a headless acceptance check of the darwin arm64 release archive (checksum, version, demo status, built-in tools, signature).
+- Docs: a threat model (`docs/threat-model.md`), a dependency policy (`docs/dependency-policy.md`) and a flaky-test rule in `CONTRIBUTING.md`.
+- `SUPPORT.md` and an issue chooser link to GitHub Discussions for questions.
 - A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
 ### Changed

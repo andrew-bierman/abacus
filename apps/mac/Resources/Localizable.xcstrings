@@ -431,6 +431,17 @@
         }
       }
     },
+    "CPU" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1212,6 +1223,17 @@
         }
       }
     },
+    "Load" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load"
+          }
+        }
+      }
+    },
     "Loading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1296,6 +1318,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marks"
+          }
+        }
+      }
+    },
+    "Memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory"
           }
         }
       }
@@ -2114,6 +2147,17 @@
         }
       }
     },
+    "Setup (demo data: nothing is created)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup (demo data: nothing is created)"
+          }
+        }
+      }
+    },
     "Setup is complete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2653,6 +2697,17 @@
         }
       }
     },
+    "demo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "demo"
+          }
+        }
+      }
+    },
     "holds back" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2686,17 +2741,6 @@
         }
       }
     },
-    "preparing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "preparing"
-          }
-        }
-      }
-    },
     "ok" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2719,13 +2763,13 @@
         }
       }
     },
-    "resets %@" : {
+    "preparing" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "resets %@"
+            "value" : "preparing"
           }
         }
       }
@@ -2759,39 +2803,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "your-name"
-          }
-        }
-      }
-    },
-    "CPU" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CPU"
-          }
-        }
-      }
-    },
-    "Memory" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Memory"
-          }
-        }
-      }
-    },
-    "Load" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load"
           }
         }
       }

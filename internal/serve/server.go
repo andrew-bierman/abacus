@@ -731,6 +731,7 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 		return nil, failErr(core.CodeUnsupported, "this server speaks protocol version %d; the client asked for %d", core.ServeProtocolVersion, p.ProtocolVersion)
 	}
 	s.initialized.Store(true)
+	s.eng.macClient.Store(p.Client != nil && p.Client.Name == "Abacus")
 	names := make([]string, 0, len(s.ms)+1)
 	for n := range s.ms {
 		names = append(names, n)
