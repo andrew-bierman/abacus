@@ -222,7 +222,7 @@ Product gaps found while shipping 0.12 to 0.16, stated plainly. "Unverified" mea
 | G9 | Release builds are not reproducible; the Mac app is arm64 only; no native Windows build | missing | medium |
 | G10 | `abacus update` verifies the checksum but not the build attestation | missing | medium |
 | G11 | The macOS archive acceptance script is not run by the release workflow (runner cost) | missing | low |
-| G12 | bd, Board, abtop have no verified project/global scope support or machine-wide listing; only lambe and beads-lease are ours to change (see the sub-tool scope matrix) | dependency | medium |
+| G12 | ~~bd, Board, abtop have no verified project/global scope support or machine-wide listing~~ Closed: every row run against the real tools, Queues now merges every live daemon ([scope matrix](design/2026-12-09-subtool-scope-matrix.md#verified-2026-12-07-every-row-run-two-throwaway-projects)) | verified | medium |
 
 ## 7. Decisions needed from the owner
 

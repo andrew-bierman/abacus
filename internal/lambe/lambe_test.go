@@ -545,9 +545,35 @@ func TestReadReturnsSentinelErrorsThatErrorsIsCanMatch(t *testing.T) {
 	dir := t.TempDir()
 	writeDescriptor(t, dir, "stateapi-a.json", baseDesc("lambe-a", "/a.yaml"))
 	writeDescriptor(t, dir, "stateapi-b.json", baseDesc("lambe-b", "/b.yaml"))
-	m = New(Options{StateDir: dir, PidAlive: func(int) bool { return true }, Identity: func(int) (string, error) { return "id-ok", nil }})
-	if _, err := m.Read(context.Background()); !errors.Is(err, ErrAmbiguous) {
+	if _, err := Discover(discoverOpts(dir, Selector{})); !errors.Is(err, ErrAmbiguous) {
 		t.Fatalf("want ErrAmbiguous, got %v", err)
+	}
+}
+
+// Several live daemons (one per project) are the machine-wide set: Read merges them; a selector still picks one.
+func TestReadMergesEveryLiveDaemonUnlessOneIsSelected(t *testing.T) {
+	var posts atomic.Int32
+	srv := fixtureServer(t, &posts)
+	dir := t.TempDir()
+	for _, n := range []string{"a", "b"} {
+		d := baseDesc("lambe-"+n, "/"+n+".yaml")
+		d.Addr, d.BearerToken = strings.TrimPrefix(srv.URL, "http://"), secret
+		writeDescriptor(t, dir, "stateapi-"+n+".json", d)
+	}
+	o := Options{StateDir: dir, PidAlive: func(int) bool { return true }, Identity: func(int) (string, error) { return "id-ok", nil }}
+	one, err := New(Options{StateDir: dir, PidAlive: o.PidAlive, Identity: o.Identity, Selector: Selector{ConfigPath: "/a.yaml"}}).Read(context.Background())
+	if err != nil || one.Daemons != 0 {
+		t.Fatalf("selected: %v daemons=%d", err, one.Daemons)
+	}
+	all, err := New(o).Read(context.Background())
+	if err != nil || all.Daemons != 2 {
+		t.Fatalf("merged: %v daemons=%d", err, all.Daemons)
+	}
+	if len(all.Snapshot.Runs) != 2*len(one.Snapshot.Runs) || len(all.Queue.Rows) != 2*len(one.Queue.Rows) {
+		t.Fatalf("runs %d vs %d, rows %d vs %d", len(all.Snapshot.Runs), len(one.Snapshot.Runs), len(all.Queue.Rows), len(one.Queue.Rows))
+	}
+	if r := queuesReport(all, false); !strings.Contains(r.Reason, "2 run daemons") {
+		t.Fatalf("reason = %q", r.Reason)
 	}
 }
 

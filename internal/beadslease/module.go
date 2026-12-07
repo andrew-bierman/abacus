@@ -196,7 +196,7 @@ func (m *Module) readLeases(ctx context.Context) ([]lease, error) {
 		case env.Error.Reason == "hub-failure" && strings.Contains(env.Error.Message, "no such file"):
 			return nil, &core.NotConnectedError{
 				Reason:       "Leases are shared through a coordination hub, and there is none on this machine.",
-				HowToConnect: "Point beads-lease at your hub's coord wrapper with BEADS_LEASE_COORD. Nothing else in abacus depends on Leases."}
+				HowToConnect: "Point beads-lease at your hub's coord wrapper with BEADS_LEASE_COORD, or coordPath in its config file (the built-in 0.1.0 reads only the file). Nothing else in abacus depends on Leases."}
 		}
 		return nil, errors.New("beads-lease: " + env.Error.Message)
 	}

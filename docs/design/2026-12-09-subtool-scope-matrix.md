@@ -3,7 +3,7 @@ title: Sub-tool scope matrix - project level, global level, and what the all-wor
 type: plan
 date: 2026-12-09
 execution: none
-status: open
+status: done
 ---
 
 # Sub-tool scope matrix
@@ -28,6 +28,29 @@ Evidence tags: **verified** = run in this session from the bundled darwin-arm64 
 | **Point at a project dir** | `-C, --directory DIR` (like `git -C`). verified: from an unrelated cwd, `bd -C DIR --readonly list --json` read the demo tracker. `bd context` refused `BEADS_DIR` under `/private/tmp` as an "unsafe location". verified | `--config FILE`; `init --tracker PATH`; **PR: `init --project`**. No `-C`. | None needed: hub-wide. **PR: project file found from the cwd.** | `--url`, `--scope TEAM`, `BOARD_URL`; or run inside a linked Vercel project. verified | No |
 | **Machine-readable list of items with their project dir** | `bd -C DIR list --json` / `export` per project; rows carry no project dir (the caller knows it). Cross-project: `bd --global`, `bd repo` hydration. verified (list shape), unverified (global/repo content) | `lambe global --json` (master): queues with `state_dir`, `instance`, `machine`, rows. **PR adds `config_path` and `project_dir` per queue.** Run DTO has `workspace` = the run's work directory, not the project. source | `--json list`: `{leases:[{resource,holder,state,expiresAt,task}], ...}`; no project per lease. `bd list --json` has no notes (verified on bd 1.3.4), so a project cannot be read back from a lease note. **PR adds envelope `hub` and `projectDir`.** | `board read --json` etc. return threads, not project dirs. source (help) | The TUI is the only output (`--once` prints a one-line summary). verified; no JSON seen |
 | **"Everything on this machine" vs "this project"** | Machine: abacus walks roots, runs `-C` per project (what the global view does). Project: `-C` / cwd. verified | Machine: `lambe global` over a state dir (default: every daemon of this user). **PR: `lambe global --project`** = daemons that loaded this project's config. | Machine: `list` (the whole hub, shared by all projects). Project: none per lease (see proposal). | One board per URL or project; a machine has several. | Machine only |
+
+## Verified 2026-12-07 (every row run, two throwaway projects)
+
+Run with the bundled binaries (bd 1.3.4, board 0.54.0, abtop 0.5.5, beads-lease 0.1.0), lambe v0.13.0 from the PATH (newer than the pinned 0.10.1), an isolated HOME and XDG dirs, two projects `p1` and `p2` made with `bd init`, demo titles only. Where this section disagrees with the matrix above, this section is right.
+
+| Tool | Project scope (seen) | Machine-wide listing (seen) | What abacus does |
+| --- | --- | --- | --- |
+| bd | `bd list --json` in `p1` shows only `p1-*`; `bd -C p2 list --json` from an unrelated folder shows only `p2-*`. `bd where --json` and `bd context --json` exist and print `path`, `database_path`, `prefix`, `beads_dir`, `repo_root` (the upstream ask for them is not needed). | `bd --global` is a **separate database** (`beads_global`): it needs shared-server mode, `bd dolt start` and `bd init --global`; after that it lists only issues created with `--global`, never the issues of `p1`, `p2` or a `--shared-server` project `p3` (all three seen). `bd repo add p2` plus `bd repo sync` in `p1` finished, but `p2`'s issues did not appear in `p1`'s `bd list --json`. There is no bd command that lists every project on a machine. | Walks the roots and runs `bd -C DIR` per workspace (already the all-workspaces view). Not delegated to `--global` or `repo`. |
+| lambe (v0.13.0 on PATH; pinned 0.10.1) | A daemon is tied to its config; two daemons with `stateapi.enable: true` ran side by side, each with its own `config_path` in `lambe state-dir -json`. | `lambe state-dir -json` lists every live daemon of the user's state dir (both seen). **No `lambe global` command in 0.13.0** (`unknown command`; the pinned 0.10.1 prints usage). | **Changed:** with several live daemons and no `--lambe-config`, Queues used to fail with "several live daemons found". It now reads all of them and merges runs, queue, attention and history ("2 run daemons on this machine, merged"); `--lambe-config` still reads one. Seen against the two live daemons. |
+| beads-lease | None: run from `p1` and from `p2` it lists the same hub. | `list` is hub-wide (a lease made from `p1` showed from `p2`). The hub is whichever tracker the coord wrapper points at; the lease is a task in that tracker. The 0.1.0 binary **ignores `BEADS_LEASE_COORD`** (it fell back to `~/Code/agent-coordination/bin/coord`); only `coordPath` in `~/.config/beadle/config.json` worked. | Leases was already hub-wide, so there is nothing to merge. The how-to-connect text now names `coordPath` as well as the variable. |
+| board | `board serve --port N --dir DIR` makes a separate local board per project folder; `board --url URL channels list` showed the `p1` board's channel and an empty list for the `p2` board. `BOARD_URL` from another folder selected the `p1` board. Local boards live at `http://127.0.0.1:PORT/api/board` (the bare host answers 404). `board whoami --json` exists and prints the resolved `board` URL, the `principal` and a `source` ("vb serve" here); the ask for it is not needed. | None: one board per URL, and no command lists the boards a machine knows. | One board per abacus setting; boards are separate message stores, so Board does not merge them. Pin a different one per project with `board_url` in the project file, or choose with `--url`. |
+| abtop | None: it takes no folder. | Machine only. `abtop --once --json` exists in 0.5.5 and prints `sessions`, `rate_limits`, `orphan_ports`, `mcp_servers` and an `aggregate` (empty in the isolated HOME, so the session fields were not seen). `abtop --help` without a terminal fails with `Os { code: 6 }`; `--once` works without one. | The Agents domain is abacus's own machine-wide scan, so it does not depend on abtop. |
+
+### What the tools cannot do, and the workaround
+
+- **bd has no machine-wide list of projects.** Workaround: abacus's roots (`abacus config set roots DIR`); `abacus tasks list --all`.
+- **board and bd's `--global` are single stores**, not views over projects. Workaround: one `board_url` per project (project file), `bd -C` per project.
+- **lambe has no `global` in the released 0.13.0.** Workaround: abacus merges the live daemons itself. Limit: ids are not qualified per daemon, so an id held by two daemons shows twice.
+- **beads-lease leases carry no project.** Workaround: none on the tool side; Leases shows the hub as it is.
+- **abtop gives no folder scoping.** Workaround: Agents attributes agents to workspaces by working directory.
+- Upstream asks left in this note stay unfiled; two of them (bd `where --json`, board `whoami --json`) and abtop's `--json` turned out to exist.
+
+Not verified: abtop `sessions` fields (no live coding agent in the isolated HOME), `bd repo` hydration beyond the one run above, `board whoami` against a team board (needs `vercel login`), and lambe `global` / beads-lease project files (owner's unreleased work).
 
 ## What abacus needs from each, and where it stands
 
