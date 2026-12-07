@@ -11,6 +11,10 @@ may change behavior, and patch versions are fixes and small additions.
 - `docs/stability-policy.md`: what `--json` and serve clients can rely on within `schema_version` 1, how it is tested, and the release cadence (monthly minor, patches as needed until 1.0).
 - A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
+### Changed
+
+- The release SBOM (`abacus_<version>_sbom.spdx.json`) now also lists the bundled tools from `bundled-tools.json` (name, version, license, sha256 of each pinned download), and a test checks the list equals `bundled-tools.json`. Takes effect with the next release.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added
