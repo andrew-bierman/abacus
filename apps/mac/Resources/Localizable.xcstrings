@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (built in, updates with the app)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (built in, updates with the app)"
+          }
+        }
+      }
+    },
     "%@ Marked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -262,6 +273,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A project folder, or a folder that holds several projects"
+          }
+        }
+      }
+    },
+    "Abacus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus"
+          }
+        }
+      }
+    },
+    "Abacus %@ is available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus %@ is available"
+          }
+        }
+      }
+    },
+    "Abacus %@ is ready. It will restart as soon as the change being applied is done." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus %@ is ready. It will restart as soon as the change being applied is done."
+          }
+        }
+      }
+    },
+    "Abacus %@ is ready. It will restart once you close the change review." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus %@ is ready. It will restart once you close the change review."
+          }
+        }
+      }
+    },
+    "Abacus checks GitHub for new versions; nothing else is sent. An update never stops running agents or changes leases: they run on their own. Automatic installs are off unless you turn them on, and an update never restarts the app while a change is open." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus checks GitHub for new versions; nothing else is sent. An update never stops running agents or changes leases: they run on their own. Automatic installs are off unless you turn them on, and an update never restarts the app while a change is open."
           }
         }
       }
@@ -596,6 +662,50 @@
         }
       }
     },
+    "Check Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Now"
+          }
+        }
+      }
+    },
+    "Check for Updates..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates..."
+          }
+        }
+      }
+    },
+    "Check for updates automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for updates automatically"
+          }
+        }
+      }
+    },
+    "Checking for updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking for updates"
+          }
+        }
+      }
+    },
     "Checking your setup" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -750,6 +860,28 @@
         }
       }
     },
+    "Couldn't check for updates. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't check for updates. Try again later."
+          }
+        }
+      }
+    },
+    "Couldn't reach GitHub. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't reach GitHub. Try again later."
+          }
+        }
+      }
+    },
     "Create a task. You review the exact change first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -768,6 +900,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Created"
+          }
+        }
+      }
+    },
+    "Custom location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom location"
           }
         }
       }
@@ -966,6 +1109,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Double tap to open. Drag to another column to change its status after review."
+          }
+        }
+      }
+    },
+    "Download and install updates automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download and install updates automatically"
           }
         }
       }
@@ -1245,6 +1399,17 @@
         }
       }
     },
+    "Last checked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last checked"
+          }
+        }
+      }
+    },
     "Leases" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1487,6 +1652,17 @@
         }
       }
     },
+    "Never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        }
+      }
+    },
     "New Board Post..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1703,6 +1879,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens the setup guide"
+          }
+        }
+      }
+    },
+    "Opens the update window with what is new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the update window with what is new"
           }
         }
       }
@@ -2356,6 +2543,17 @@
         }
       }
     },
+    "Show Update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Update"
+          }
+        }
+      }
+    },
     "Show or Hide Inspector" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2565,6 +2763,17 @@
         }
       }
     },
+    "This build has no updater (a development build)." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no updater (a development build)."
+          }
+        }
+      }
+    },
     "This is exactly what will happen" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2583,6 +2792,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This task"
+          }
+        }
+      }
+    },
+    "This update could not be verified, so it was not installed. Nothing on your Mac changed. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This update could not be verified, so it was not installed. Nothing on your Mac changed. Try again later."
           }
         }
       }
@@ -2741,6 +2961,39 @@
         }
       }
     },
+    "Update Available..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Available..."
+          }
+        }
+      }
+    },
+    "Update available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update available"
+          }
+        }
+      }
+    },
+    "Update ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update ready"
+          }
+        }
+      }
+    },
     "Updated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2748,6 +3001,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Updated"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates"
           }
         }
       }
@@ -2858,6 +3122,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Workspaces"
+          }
+        }
+      }
+    },
+    "You're up to date (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're up to date (%@)"
           }
         }
       }

@@ -6,6 +6,9 @@ options:
 packages:
   AbacusMac:
     path: .
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.1
 targets:
   AbacusMacApp:
     type: application
@@ -19,9 +22,26 @@ targets:
         product: AbacusUI
       - package: AbacusMac
         product: AbacusKit
+      - package: Sparkle
+        product: Sparkle
+    # The app is not sandboxed (no entitlements), so Sparkle needs no XPC or sandbox exceptions. The public key
+    # verifies every update; the matching private key is the SPARKLE_ED_PRIVATE_KEY Actions secret.
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SUFeedURL: https://github.com/andrew-bierman/abacus/releases/latest/download/appcast.xml
+        SUPublicEDKey: 0UP2oEirYPwVJO1fm76h2z3lcsf7fZg/Nk7YbOItZVU=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
+        SUAllowsAutomaticUpdates: true
+        SUVerifyUpdateBeforeExtraction: true
     settings:
       base:
         PRODUCT_NAME: Abacus
+        MARKETING_VERSION: "0.0.0"
+        CURRENT_PROJECT_VERSION: "0"
         PRODUCT_BUNDLE_IDENTIFIER: local.abacus.mac
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Abacus

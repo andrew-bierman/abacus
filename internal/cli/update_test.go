@@ -154,6 +154,15 @@ func TestUpdateRefusesAHomebrewInstall(t *testing.T) {
 	}
 }
 
+func TestUpdateRefusesTheEngineInsideTheMacApp(t *testing.T) {
+	for _, p := range []string{"/Applications/Abacus.app/Contents/Helpers/abacus", "/Users/me/Downloads/Abacus.app/Contents/Helpers/abacus"} {
+		code, out, errOut := runUpdateCmd(nil, p, "1.1.0") // refuses before any request
+		if code != core.ExitFail || out != "" || !strings.Contains(errOut, "inside the Abacus app") || !strings.Contains(errOut, "Check for Updates") {
+			t.Errorf("%s: code=%d out=%q err=%q", p, code, out, errOut)
+		}
+	}
+}
+
 func TestUpdateRefusesAnUnwritableDirectory(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root can write anywhere")

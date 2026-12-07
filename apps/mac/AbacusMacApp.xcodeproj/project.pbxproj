@@ -8,9 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		0E23DDD1843F14D7B4E40BDE /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 23ABB178DA7F77426BDEEE41 /* Localizable.xcstrings */; };
+		14D9D39CBD2327B0C4C2AA49 /* SparkleUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEA11FC832537D9C7CEF311C /* SparkleUpdater.swift */; };
 		79CB472769E2FE4D27368593 /* AbacusKit in Frameworks */ = {isa = PBXBuildFile; productRef = 17D2A620FE0093E032063FFA /* AbacusKit */; };
 		7C92BA9B30BBF4E4137CA391 /* AbacusUI in Frameworks */ = {isa = PBXBuildFile; productRef = 15F2A8AE232B1BE5898EA9E1 /* AbacusUI */; };
 		973A5B078FC2A7AE560B7AF9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7691D6E9D34319066CED388C /* Assets.xcassets */; };
+		9749342C6BF5FEB9D3C546DB /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 366DE5E53066E20CE702D76B /* Sparkle */; };
 		D9E3E8039D8BF84949250770 /* AbacusMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6195103C769DCAB96A4CFC68 /* AbacusMacApp.swift */; };
 /* End PBXBuildFile section */
 
@@ -20,6 +22,7 @@
 		6195103C769DCAB96A4CFC68 /* AbacusMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AbacusMacApp.swift; sourceTree = "<group>"; };
 		7691D6E9D34319066CED388C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A4E35D98AEA20C32FBCFAADF /* mac */ = {isa = PBXFileReference; lastKnownFileType = folder; name = mac; path = .; sourceTree = SOURCE_ROOT; };
+		FEA11FC832537D9C7CEF311C /* SparkleUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparkleUpdater.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -29,6 +32,7 @@
 			files = (
 				7C92BA9B30BBF4E4137CA391 /* AbacusUI in Frameworks */,
 				79CB472769E2FE4D27368593 /* AbacusKit in Frameworks */,
+				9749342C6BF5FEB9D3C546DB /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -64,6 +68,7 @@
 			isa = PBXGroup;
 			children = (
 				6195103C769DCAB96A4CFC68 /* AbacusMacApp.swift */,
+				FEA11FC832537D9C7CEF311C /* SparkleUpdater.swift */,
 			);
 			name = AbacusMac;
 			path = Sources/AbacusMac;
@@ -99,6 +104,7 @@
 			packageProductDependencies = (
 				15F2A8AE232B1BE5898EA9E1 /* AbacusUI */,
 				17D2A620FE0093E032063FFA /* AbacusKit */,
+				366DE5E53066E20CE702D76B /* Sparkle */,
 			);
 			productName = AbacusMacApp;
 			productReference = 2929AD2E7136AE31F1E7223A /* AbacusMacApp.app */;
@@ -128,6 +134,7 @@
 			mainGroup = FCDFD1052FD8576C3814C9D1;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				70D4557EC87658B1C6FFEEE3 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				7E941FAEF34C4BE4A6DA0527 /* XCLocalSwiftPackageReference "." */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -180,6 +187,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D9E3E8039D8BF84949250770 /* AbacusMacApp.swift in Sources */,
+				14D9D39CBD2327B0C4C2AA49 /* SparkleUpdater.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -193,14 +201,17 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 0;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Abacus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MARKETING_VERSION = 0.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = local.abacus.mac;
 				PRODUCT_NAME = Abacus;
 				SDKROOT = macosx;
@@ -215,14 +226,17 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 0;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Abacus;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MARKETING_VERSION = 0.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = local.abacus.mac;
 				PRODUCT_NAME = Abacus;
 				SDKROOT = macosx;
@@ -379,6 +393,17 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		70D4557EC87658B1C6FFEEE3 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		15F2A8AE232B1BE5898EA9E1 /* AbacusUI */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -387,6 +412,11 @@
 		17D2A620FE0093E032063FFA /* AbacusKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AbacusKit;
+		};
+		366DE5E53066E20CE702D76B /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 70D4557EC87658B1C6FFEEE3 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

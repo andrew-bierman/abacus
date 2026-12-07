@@ -111,6 +111,15 @@ if [ -n "$dmg_output" ]; then
   helper="$stage/Contents/Helpers/abacus"
   [ -x "$helper" ] || die "missing embedded Abacus helper"
   sign_code "$helper" --options runtime
+  # Embedded frameworks (Sparkle) are signed inside out, as Sparkle documents: its XPC services, helper apps and
+  # Autoupdate first, then each framework, then the app. A plain signature of the app would leave them as shipped.
+  fw="$stage/Contents/Frameworks"
+  if [ -d "$fw" ]; then
+    while IFS= read -r -d '' f; do sign_code "$f" --options runtime --preserve-metadata=entitlements; done < <(find "$fw" -type d -name '*.xpc' -print0)
+    while IFS= read -r -d '' f; do sign_code "$f" --options runtime; done < <(find "$fw" -type d -name '*.app' -print0)
+    while IFS= read -r -d '' f; do sign_code "$f" --options runtime; done < <(find "$fw" -type f -name Autoupdate -print0)
+    while IFS= read -r -d '' f; do sign_code "$f" --options runtime; done < <(find "$fw" -maxdepth 1 -type d -name '*.framework' -print0)
+  fi
   sign_code "$stage" --options runtime
   codesign --verify --deep --strict "$stage"
 

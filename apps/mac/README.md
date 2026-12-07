@@ -200,8 +200,24 @@ is absent from the model. `ServeContractTests` do the same for the result of eve
 transcripts (real demo server output plus abacus's own handshake, plan/apply and unknown-outcome transcripts)
 and fail when a serve result type has no recorded exchange. A golden with no model must be listed by name.
 
+## Updates
+
+Sparkle 2 updates the app in place (design: `docs/design/2026-12-07-mac-updates.md`). A quiet check runs at launch and about
+daily; when a version exists the sidebar shows "Update available" (and the app menu "Update Available..."), and Check for
+Updates (Shift-Command-U) is in the app menu. Both open Sparkle's sheet with the version's CHANGELOG notes, Install and
+Relaunch, Skip This Version and Remind Me Later. Settings > Updates shows the app and engine versions, last checked, Check Now
+and two toggles: check automatically (on) and download and install automatically (off). An update waits to relaunch while a
+change is being applied or a review is open. The engine inside the app is the app's own version, so updating the app updates
+it; `abacus update` refuses for that copy. The cask declares `auto_updates true`.
+
+Code: `UpdateModel` and its views (`Sources/AbacusUI/Updates.swift`, tested without Sparkle) and `SparkleUpdater`
+(`Sources/AbacusMac`, the only file that imports it). The feed URL and public key live in `project.yml` (`Config/Info.plist`
+is generated from it). A build without a feed (`swift run`) disables the controls. Release side: `docs/development.md`.
+
 ## Not done, and not verified (honest list)
 
+- Updates: the sheet, the indicator and an install were never run (no window by rule, and an end-to-end update needs two
+  published releases). The state model, the relaunch hold, the Info.plist keys, the appcast and the signing order are tested.
 - Never looked at: no window was opened (by rule), so there has been no visual review at any size, no
   dark/light check, no hands-on keyboard or VoiceOver pass, no check of drag and drop, the Canvas graph, Swift
   Charts rendering, inspector or toolbar layout, or the sheet's scroll-to-end gate in a real window. It compiles,

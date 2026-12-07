@@ -157,6 +157,10 @@ public final class WriteFlow {
     }
 
     public var isPresented: Bool { phase != .idle }
+    /// Why the app must not restart right now (a self-update waits on this), or nil.
+    public var updateWait: UpdateModel.Wait? {
+        switch phase { case .idle: nil; case .applying: .applying; default: .reviewing }
+    }
     public var canConfirm: Bool {
         if case .review = phase { return reviewedAll }
         return false

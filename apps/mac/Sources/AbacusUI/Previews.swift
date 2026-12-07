@@ -66,6 +66,22 @@ private struct ReviewPreview: View {
     }
 }
 
+/// The sidebar indicator over the Updates settings, for one state of `UpdateModel`.
+@MainActor
+private struct UpdatePreview: View {
+    let model: UpdateModel
+    var body: some View {
+        VStack(spacing: 0) {
+            UpdateIndicator(updates: model).frame(width: 220)
+            Divider()
+            SettingsView(settings: .constant(AppSettings()), updates: model)
+        }
+    }
+    static func make(_ state: UpdateModel.State) -> UpdatePreview {
+        UpdatePreview(model: UpdateModel(appVersion: "0.17.0", lastChecked: .now.addingTimeInterval(-3600), state: state))
+    }
+}
+
 #Preview("Tasks light") { RootView(model: PreviewModels.model(.tasks)).preferredColorScheme(.light).frame(width: 1000, height: 640) }
 #Preview("Tasks dark") { RootView(model: PreviewModels.model(.tasks)).preferredColorScheme(.dark).frame(width: 1000, height: 640) }
 #Preview("Kanban light") { RootView(model: PreviewModels.model(.kanban)).preferredColorScheme(.light).frame(width: 1000, height: 640) }
@@ -96,4 +112,12 @@ private struct ReviewPreview: View {
 #Preview("Expired plan dark") { ReviewPreview(flow: PreviewModels.review(expiresIn: -5)).preferredColorScheme(.dark).frame(width: 600, height: 480) }
 #Preview("App settings light") { SettingsView(settings: .constant(AppSettings())).preferredColorScheme(.light).frame(width: 520, height: 360) }
 #Preview("App settings dark") { SettingsView(settings: .constant(AppSettings())).preferredColorScheme(.dark).frame(width: 520, height: 360) }
+#Preview("Update available light") { UpdatePreview.make(.available(version: "0.18.0")).preferredColorScheme(.light).frame(width: 520, height: 620) }
+#Preview("Update available dark") { UpdatePreview.make(.available(version: "0.18.0")).preferredColorScheme(.dark).frame(width: 520, height: 620) }
+#Preview("Update up to date light") { UpdatePreview.make(.upToDate(version: "0.17.0")).preferredColorScheme(.light).frame(width: 520, height: 620) }
+#Preview("Update up to date dark") { UpdatePreview.make(.upToDate(version: "0.17.0")).preferredColorScheme(.dark).frame(width: 520, height: 620) }
+#Preview("Update error light") { UpdatePreview.make(.failed(.unreachable)).preferredColorScheme(.light).frame(width: 520, height: 620) }
+#Preview("Update error dark") { UpdatePreview.make(.failed(.unreachable)).preferredColorScheme(.dark).frame(width: 520, height: 620) }
+#Preview("Update deferred light") { UpdatePreview.make(.deferred(version: "0.18.0", wait: .applying)).preferredColorScheme(.light).frame(width: 520, height: 620) }
+#Preview("Update deferred dark") { UpdatePreview.make(.deferred(version: "0.18.0", wait: .applying)).preferredColorScheme(.dark).frame(width: 520, height: 620) }
 #endif

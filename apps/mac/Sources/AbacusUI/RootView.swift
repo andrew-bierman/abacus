@@ -12,9 +12,11 @@ public struct RootView: View {
 
     var onTryDemo: (() -> Void)?
     var onLeaveDemo: (() -> Void)?
+    var updates: UpdateModel?
 
-    public init(model: AppModel, onTryDemo: (() -> Void)? = nil, onLeaveDemo: (() -> Void)? = nil) {
+    public init(model: AppModel, updates: UpdateModel? = nil, onTryDemo: (() -> Void)? = nil, onLeaveDemo: (() -> Void)? = nil) {
         self.model = model
+        self.updates = updates
         self.onTryDemo = onTryDemo
         self.onLeaveDemo = onLeaveDemo
     }
@@ -28,7 +30,12 @@ public struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
             .accessibilityLabel("Sections")
-            .safeAreaInset(edge: .bottom, spacing: 0) { DoctorFooter(model: model) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if let updates { UpdateIndicator(updates: updates) }
+                    DoctorFooter(model: model)
+                }
+            }
         } detail: {
             Group {
                 if model.checkingSetup { ProgressView("Checking your setup").frame(maxWidth: .infinity, maxHeight: .infinity) }
@@ -55,6 +62,7 @@ public struct RootView: View {
             WriteSheet(flow: model.write, channels: (model.board.value?.channels ?? []).map(\.path))
         }
         .focusedSceneValue(\.appModel, model)
+        .task(id: ObjectIdentifier(model)) { updates?.busy = { [model] in model.write.updateWait } } // the model is replaced when settings change
         .environment(\.openSetup, { model.welcomeDismissed = false })
         .environment(\.tryDemo, onTryDemo)
         .environment(\.leaveDemo, onLeaveDemo)
@@ -215,6 +223,7 @@ public enum Shortcuts {
     public static let history = b("history", "y")
     public static let markSelected = b("markSelected", "m", [.command, .shift])
     public static let changeMarked = b("changeMarked", "b", [.command, .shift])
+    public static let checkForUpdates = b("checkForUpdates", "u", [.command, .shift])
 
     /// Sections get Command-1 ... Command-9, then Command-0; one past ten takes Shift-Command-0. Search has its own.
     public static let sections: [(AppSection, Binding)] = {
@@ -224,7 +233,7 @@ public enum Shortcuts {
         }
     }()
 
-    public static var all: [Binding] { [newTask, newPost, searchAll, listOrTree, inspector, refresh, history, markSelected, changeMarked] + sections.map(\.1) }
+    public static var all: [Binding] { [newTask, newPost, searchAll, listOrTree, inspector, refresh, history, markSelected, changeMarked, checkForUpdates] + sections.map(\.1) }
 
     /// What the standard macOS menus (App, File, Edit, View, Window, Help) already use. The app replaces New (Command-N)
     /// and uses Refresh (Command-R) on purpose, so those two are not listed.
@@ -240,9 +249,19 @@ public enum Shortcuts {
 /// Menu commands and their keyboard shortcuts. They act on the focused window's model.
 public struct AbacusCommands: Commands {
     @FocusedValue(\.appModel) private var model: AppModel?
-    public init() {}
+    private let updates: UpdateModel?
+    public init(updates: UpdateModel? = nil) { self.updates = updates }
 
     public var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if let u = updates {
+                if u.hasUpdate {
+                    Button("Update Available...") { u.showUpdate() }.keyboardShortcut(Shortcuts.checkForUpdates.keyboardShortcut)
+                } else {
+                    Button("Check for Updates...") { u.checkNow() }.keyboardShortcut(Shortcuts.checkForUpdates.keyboardShortcut).disabled(!u.enabled)
+                }
+            }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Task...") { model?.write.begin(.create) }.keyboardShortcut(Shortcuts.newTask.keyboardShortcut)
             Button("New Board Post...") { model?.write.begin(.boardPost) }.keyboardShortcut(Shortcuts.newPost.keyboardShortcut)
@@ -275,9 +294,10 @@ public struct AbacusCommands: Commands {
 
 public struct SettingsView: View {
     @Binding var settings: AppSettings
+    var updates: UpdateModel?
     @State private var choosingBinary = false
 
-    public init(settings: Binding<AppSettings>) { _settings = settings }
+    public init(settings: Binding<AppSettings>, updates: UpdateModel? = nil) { _settings = settings; self.updates = updates }
 
     public var body: some View {
         Form {
@@ -290,6 +310,7 @@ public struct SettingsView: View {
                 }
                 Text("Leave empty to use the engine inside the app.").font(.footnote).foregroundStyle(.secondary)
             }
+            if let updates { UpdatesSection(updates: updates, engineIsBuiltIn: settings.binaryPath.isEmpty) }
             Section("Data") {
                 Toggle("Use demo data", isOn: $settings.demo)
                 Text("Invented data for screenshots and trying the app. Nothing real is read. You can review a change, but applying it is refused.").font(.footnote).foregroundStyle(.secondary)

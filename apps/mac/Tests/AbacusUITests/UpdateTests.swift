@@ -1,0 +1,95 @@
+import Foundation
+import Testing
+@testable import AbacusUI
+
+@MainActor @Suite struct UpdateModelTests {
+    func model(_ state: UpdateModel.State = .idle) -> UpdateModel { UpdateModel(appVersion: "0.17.0", state: state, poll: .milliseconds(10)) }
+
+    @Test func aScheduledCheckNeverShowsCheckingOrAFailure() {
+        let m = model()
+        m.checkStarted(userInitiated: false); #expect(m.state == .idle)
+        m.failed(.unreachable, userInitiated: false); #expect(m.state == .idle)
+        m.noUpdate(userInitiated: false); #expect(m.state == .idle)
+    }
+
+    @Test func aManualCheckSaysWhatHappened() {
+        let m = model()
+        m.checkStarted(userInitiated: true); #expect(m.state == .checking)
+        m.noUpdate(userInitiated: true); #expect(m.state == .upToDate(version: "0.17.0"))
+        m.checkStarted(userInitiated: true)
+        m.failed(.unreachable, userInitiated: true); #expect(m.state == .failed(.unreachable))
+        m.failed(.unverified, userInitiated: true); #expect(m.state == .failed(.unverified))
+    }
+
+    @Test func anAvailableUpdateSurvivesLaterQuietChecksAndSkipClearsIt() {
+        let m = model()
+        m.foundUpdate(version: "0.18.0")
+        #expect(m.hasUpdate)
+        m.noUpdate(userInitiated: false); m.failed(.other, userInitiated: true)
+        #expect(m.state == .available(version: "0.18.0"))
+        m.skipped(); #expect(m.state == .idle && !m.hasUpdate)
+    }
+
+    @Test func theWordsAreThePlainOnes() {
+        #expect(UpdateModel.State.idle.message == nil)
+        for s in [UpdateModel.State.checking, .available(version: "1"), .upToDate(version: "1"), .failed(.unreachable), .failed(.unverified), .failed(.other),
+                  .deferred(version: "1", wait: .applying), .deferred(version: "1", wait: .reviewing)] { #expect(s.message != nil) }
+    }
+
+    @Test func relaunchGoesAheadWhenNothingIsOpen() {
+        let m = model()
+        var ran = 0
+        #expect(m.postponeRelaunch(version: "0.18.0") { ran += 1 } == false)
+        #expect(ran == 0)  // Sparkle relaunches itself when told not to wait
+    }
+
+    @Test func relaunchWaitsForAChangeThenRuns() async throws {
+        let m = model()
+        var wait: UpdateModel.Wait? = .applying
+        m.busy = { wait }
+        var ran = 0
+        #expect(m.postponeRelaunch(version: "0.18.0") { ran += 1 })
+        #expect(m.state == .deferred(version: "0.18.0", wait: .applying))
+        wait = .reviewing
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(m.state == .deferred(version: "0.18.0", wait: .reviewing) && ran == 0)
+        wait = nil
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(ran == 1)
+    }
+
+    @Test func togglesReachTheUpdater() {
+        let m = model()
+        var seen: [String] = []
+        m.bind(automaticChecks: { seen.append("checks=\($0)") }, automaticInstall: { seen.append("install=\($0)") })
+        m.automaticInstall = true; m.automaticChecks = false; m.automaticChecks = false
+        #expect(seen == ["install=true", "checks=false"])
+    }
+
+    @Test func updatesAreCheckedAutomaticallyAndInstalledOnlyByChoice() {
+        let m = UpdateModel(appVersion: "0.17.0")
+        #expect(m.automaticChecks && !m.automaticInstall)
+    }
+}
+
+@Suite struct UpdateConfigTests {
+    static var plist: [String: Any] {
+        let url = ViewSource.root.appendingPathComponent("Config/Info.plist")
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any] ?? [:]
+    }
+
+    @Test func theFeedAndPublicKeyAreInTheInfoPlist() throws {
+        #expect(Self.plist["SUFeedURL"] as? String == "https://github.com/andrew-bierman/abacus/releases/latest/download/appcast.xml")
+        let key = try #require(Self.plist["SUPublicEDKey"] as? String)
+        #expect(Data(base64Encoded: key)?.count == 32) // an Ed25519 public key
+        #expect(Self.plist["SUEnableAutomaticChecks"] as? Bool == true)
+        #expect(Self.plist["SUAutomaticallyUpdate"] == nil) // automatic install stays the person's choice
+    }
+
+    @Test func theBundleVersionIsTheReleaseVersion() {
+        // Sparkle compares CFBundleVersion; the release workflow stamps both keys with the release's X.Y.Z.
+        #expect(Self.plist["CFBundleVersion"] as? String == "$(CURRENT_PROJECT_VERSION)")
+        #expect(Self.plist["CFBundleShortVersionString"] as? String == "$(MARKETING_VERSION)")
+    }
+}

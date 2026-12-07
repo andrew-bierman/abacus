@@ -190,6 +190,11 @@ func updateTarget(d Deps) (string, int) {
 		real = p
 	}
 	for _, c := range []string{p, real} {
+		// The engine inside the Mac app is part of its signed bundle: replacing it would break the signature and
+		// Sparkle (the app's updater) would replace it again. The app updates the engine together with itself.
+		if strings.Contains(c, ".app/Contents/Helpers/") {
+			return "", failf(d, core.CodeRefused, "update: this copy of abacus is inside the Abacus app and updates with it (Abacus > Check for Updates). Nothing was changed.\n")
+		}
 		for _, pre := range brewPrefixes {
 			if strings.HasPrefix(c, pre) {
 				return "", failf(d, core.CodeRefused, "update: this copy of abacus is managed by Homebrew (%s); run `brew upgrade abacus` instead. Nothing was changed.\n", c)
