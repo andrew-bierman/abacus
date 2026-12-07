@@ -64,7 +64,7 @@ Summary of what was assumed versus supported: Beads and Lambe are the two tools 
 
 ## Discovery
 
-- **Roots.** An explicit list of absolute folders. There is no implicit root: with none configured, global mode says so and offers one step. Sources, first wins per run: `--root DIR` (repeatable), `ABACUS_ROOTS` (path-list separated), the `roots` setting (a list, like `agent_command`). The recent-trackers list is also included as extra single workspaces, so a tracker the user opened outside any root is not lost; it is deduplicated by real path.
+- **Roots.** An explicit list of absolute folders. There is no implicit root: with none configured, global mode says so and offers one step. Sources, first wins per run: `--root DIR` (repeatable), `ABACUS_ROOTS` (path-list separated), the `roots` setting (a list, like `agent_command`). The recent-trackers list is also included as extra single workspaces, so a tracker the user opened outside any root is not lost; it is deduplicated by real path. **As built:** only when no `--root` was given (an explicit `--root` means exactly those folders).
 - **A workspace** is a directory for which `core.HasOwnTracker` is true (`.beads/metadata.json` is a regular file). Validated with the same trust rules as `core.ValidateTrackerDir` (owner, not group or world writable) before any read; one that fails is listed as `unreadable` with the reason, not silently dropped.
 - **Walk.** Breadth first, depth cap 4 below a root (a root that is itself a tracker is depth 0), at most 2,000 directories visited and 200 workspaces per run (the report says `truncated` when a cap hit). A found workspace is not descended into, so nested trackers inside one are not listed twice.
 - **Skip list.** `node_modules`, `.git`, `vendor`, and every hidden directory except `.beads` (which is only tested at its parent, never entered by the walk). `target`, `dist`, `build`, `.venv`, `Pods` are added to the skip list as they only hold build output; the list is a constant, not a setting, in phase 2.
@@ -90,7 +90,7 @@ Summary of what was assumed versus supported: Beads and Lambe are the two tools 
 
 ## Config surface
 
-- Setting `roots` (global level only, see above): list of absolute folders, set with `abacus config set roots /a /b` (like `agent_command`; empty clears). Added to `ConfigKeys`, `config show|get|set`, `schemas/config-show.json` (additive).
+- Setting `roots` (global level only, see above): absolute folders as a path list, set with `abacus config set roots /a:/b` (`:` on unix; empty clears; at most 16). Added to `ConfigKeys`, `config show|get|set`, `schemas/config-show.json` (additive).
 - Flag `--root DIR` (repeatable) on `tasks list|summary|board`, `status`, `workspaces`; `--all` turns global mode on. `--root` alone does not turn it on (so a typo cannot widen a read); `--all` with no root anywhere fails with `roots are not set; pass --root DIR or run: abacus config set roots DIR`.
 - Env `ABACUS_ROOTS`, path-list separated.
 - `--all` cannot be combined with `--tracker` (one means a single tracker, the other every one) and is refused for every write command.
@@ -98,7 +98,7 @@ Summary of what was assumed versus supported: Beads and Lambe are the two tools 
 
 ## JSON contract (additive, `schema_version` stays 1)
 
-- `TaskRow`, `KanbanCard`, `Lease`, `QueueRun`, `QueueItem` and `Agent` gain optional `workspace` (string, short name) and, on tasks, `qualified_id` (`workspace:id`); both omitted in single-workspace output, so existing output is byte-identical.
+- `TaskRow`, `KanbanCard`, `Lease`, `QueueRun`, `QueueItem` and `Agent` gain optional `workspace` (string, short name), omitted in single-workspace output, so existing output is byte-identical. **As built (phase 2):** in the global view a task's `id` is itself the qualified `workspace:id` (a separate `qualified_id` was dropped: tree, dependency and query code all need the unique id), and only tasks and cards carry `workspace` so far.
 - `TaskListReport` gains `workspaces` (array of `{name, dir, total, matched, state, error?}`) and `scope: "all"`; `Header` is unchanged.
 - New report `WorkspacesReport` for `abacus workspaces --json`: `{schema_version, roots, truncated, workspaces: [{name, dir, source (root|recent), tasks, open, ready, blocked, state (ready|unreadable|error), error?, read_at}]}`; schema `docs/schema/v1/workspaces.json`, a fixture and golden test, and the Mac fixture check (`make check-mac-fixtures`).
 - `capabilities` in `abacus version --json` gains `"workspaces"`. `abacus serve` gains an additive `workspaces` method and an optional `scope: "all"` on `tasks/list` in phase 4 only.
