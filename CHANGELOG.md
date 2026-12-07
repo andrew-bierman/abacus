@@ -9,6 +9,7 @@ may change behavior, and patch versions are fixes and small additions.
 ### Added
 
 - `SUPPORT.md` and an issue chooser link to GitHub Discussions for questions.
+- A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
 ## [0.15.0] - 2026-12-08
 
