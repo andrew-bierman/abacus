@@ -189,7 +189,7 @@ func (s *leasesSection) listLines(g duoGeom) []string {
 	th := s.th
 	ls := s.leases()
 	if len(ls) == 0 {
-		return []string{th.Text(KindMuted, "no leases held")}
+		return centerBody([]string{th.Text(KindMuted, "no leases held")}, g.listInner(), 0)
 	}
 	rows := make([][]string, len(ls))
 	for i, l := range ls {
@@ -257,11 +257,11 @@ func (s *leasesSection) View() string {
 	w := s.width()
 	switch {
 	case !s.loaded:
-		return joinLines([]string{th.Text(KindMuted, s.th.GS("loading…"))})
+		return loadingView(th, "Leases", w, s.h)
 	case s.got.unavailable != "" && s.got.howToConnect != "":
 		return joinLines(notConnectedBox(th, "Leases", s.got.unavailable, s.got.howToConnect, w, s.h))
 	case s.got.unavailable != "":
-		return joinLines(box(th, "Leases", unavailableBody(th, s.got.unavailable, innerW(w)), w, s.h))
+		return joinLines(stateBox(th, "Leases", unavailableBody(th, s.got.unavailable, innerW(w)), w, s.h))
 	}
 	if box, ok := s.ws.noteBox(th, w, s.h); ok {
 		return joinLines(box)

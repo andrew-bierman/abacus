@@ -2,8 +2,8 @@
  [Agents]  5/5           × 3 blocked · D
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────╮
-│ no agents detected — start a local   │
-│ coding agent                         │
+│  no agents detected — start a local  │
+│             coding agent             │
 │                                      │
 │                                      │
 │                                      │
@@ -16,8 +16,8 @@ sort: attention  ~ guessed from files
 ────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────╮
-│ no agents detected — start a local   │
-│ coding agent                         │
+│  no agents detected — start a local  │
+│             coding agent             │
 │                                      │
 │                                      │
 │                                      │
@@ -46,7 +46,7 @@ sort: attention  ~ guessed from files
 abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────────────╮
-│ no agents detected — start a local coding agent                              │
+│               no agents detected — start a local coding agent                │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -60,7 +60,7 @@ abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked ·
 ────────────────────────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────────────╮
-│ no agents detected — start a local coding agent                              │
+│               no agents detected — start a local coding agent                │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -90,7 +90,7 @@ sort: attention  ~ guessed from files
 abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────────────╮
-│ no agents detected — start a local coding agent                      │ │                                             │
+│           no agents detected — start a local coding agent            │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
@@ -104,7 +104,7 @@ abacus   Board  Tasks  Leases  Queues  [Agents]                              fle
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────────────╮
-│ no agents detected — start a local coding agent                      │ │                                             │
+│           no agents detected — start a local coding agent            │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
@@ -135,7 +135,7 @@ sort: attention  ~ guessed from files
 ────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────╮
-│ no agents detected — start a local coding agent          │
+│     no agents detected — start a local coding agent      │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -160,7 +160,7 @@ abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 sort: attention  ~ guessed from files
 ╭─ ▸ Agents 0 ─────────────────────────────────────────────╮ ╭─ Agent ─────────────────────────────╮
-│ no agents detected — start a local coding agent          │ │                                     │
+│     no agents detected — start a local coding agent      │ │                                     │
 │                                                          │ │                                     │
 │                                                          │ │                                     │
 │                                                          │ │                                     │

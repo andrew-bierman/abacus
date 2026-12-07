@@ -1,190 +1,190 @@
 === 40x12 ===
  [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Board ────────────────────────────╮
-│ (not connected)                      │
 │                                      │
-│ No board is configured.              │
+│           (not connected)            │
 │                                      │
-│ how to connect: Run abacus config    │
-│ set board_url <url>.                 │
+│       No board is configured.        │
+│                                      │
+│  how to connect: Run abacus config   │
+│         set board_url <url>.         │
+│                                      │
 ╰──────────────────────────────────────╯
-
-
 ? help · q quit · tab/→ next tab …
 === 40x30 ===
  [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────╮
-│ (not connected)                      │
 │                                      │
-│ No board is configured.              │
 │                                      │
-│ how to connect: Run abacus config    │
-│ set board_url <url>.                 │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│           (not connected)            │
+│                                      │
+│       No board is configured.        │
+│                                      │
+│  how to connect: Run abacus config   │
+│         set board_url <url>.         │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
 ╰──────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────╮
-│ (not connected)                                                              │
 │                                                                              │
-│ No board is configured.                                                      │
+│                               (not connected)                                │
 │                                                                              │
-│ how to connect: Run abacus config set board_url <url>.                       │
+│                           No board is configured.                            │
+│                                                                              │
+│            how to connect: Run abacus config set board_url <url>.            │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────╮
-│ (not connected)                                                              │
 │                                                                              │
-│ No board is configured.                                                      │
 │                                                                              │
-│ how to connect: Run abacus config set board_url <url>.                       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                               (not connected)                                │
+│                                                                              │
+│                           No board is configured.                            │
+│                                                                              │
+│            how to connect: Run abacus config set board_url <url>.            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ No board is configured.                                                                                              │
+│                                                   (not connected)                                                    │
 │                                                                                                                      │
-│ how to connect: Run abacus config set board_url <url>.                                                               │
+│                                               No board is configured.                                                │
+│                                                                                                                      │
+│                                how to connect: Run abacus config set board_url <url>.                                │
+│                                                                                                                      │
+│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ (not connected)                                                                                                      │
 │                                                                                                                      │
-│ No board is configured.                                                                                              │
 │                                                                                                                      │
-│ how to connect: Run abacus config set board_url <url>.                                                               │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                   (not connected)                                                    │
+│                                                                                                                      │
+│                                               No board is configured.                                                │
+│                                                                                                                      │
+│                                how to connect: Run abacus config set board_url <url>.                                │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
 === 60x24 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────╮
-│ (not connected)                                          │
 │                                                          │
-│ No board is configured.                                  │
 │                                                          │
-│ how to connect: Run abacus config set board_url <url>.   │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                     (not connected)                      │
+│                                                          │
+│                 No board is configured.                  │
+│                                                          │
+│  how to connect: Run abacus config set board_url <url>.  │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────────────────────────╮
-│ (not connected)                                                                                  │
 │                                                                                                  │
-│ No board is configured.                                                                          │
 │                                                                                                  │
-│ how to connect: Run abacus config set board_url <url>.                                           │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                         (not connected)                                          │
+│                                                                                                  │
+│                                     No board is configured.                                      │
+│                                                                                                  │
+│                      how to connect: Run abacus config set board_url <url>.                      │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh
