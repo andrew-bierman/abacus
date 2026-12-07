@@ -80,6 +80,11 @@ func parseNameList(key, val string, allowed []string) ([]string, error) {
 // setUI sets one ui.* key from its text; ok is false when key is not a ui key.
 func (c *Config) setUI(key, val string) (ok bool, err error) {
 	switch {
+	case key == "ui": // the whole object: only "" is accepted, and it shows everything again
+		if strings.TrimSpace(val) != "" {
+			return true, fmt.Errorf(`"ui" only takes "" (it resets every ui.* setting: show everything)`)
+		}
+		c.UI = UIConfig{}
 	case key == "ui.hidden_tabs":
 		l, err := parseNameList(key, val, UITabNames())
 		if err == nil && len(l) >= len(DomainOrder) {
@@ -135,6 +140,13 @@ func (c *Config) setUI(key, val string) (ok bool, err error) {
 // getUI is the text of one ui.* key ("" when not set).
 func (c Config) getUI(key string) (string, bool) {
 	switch {
+	case key == "ui": // a stable one-line summary, for the plan's "before" guard
+		var parts []string
+		for _, k := range []string{"ui.hidden_tabs", "ui.hidden_views", "ui.hide_footer_hints", "ui.hide_doctor_details", "ui.columns.tasks"} {
+			v, _ := c.getUI(k)
+			parts = append(parts, k+"="+v)
+		}
+		return strings.Join(parts, ";"), true
 	case key == "ui.hidden_tabs":
 		return strings.Join(c.UI.HiddenTabs, ","), true
 	case key == "ui.hidden_views":

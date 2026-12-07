@@ -373,6 +373,8 @@ public final class AppModel {
     public func refreshCurrent() async { await refresh(selection) }
 
     func refreshAfterWrite() async {
+        await config.refresh() // the sidebar follows a changed Interface setting at once
+        leaveHiddenSelection()
         await refreshSetup() // the first-run screen moves on once the step landed
         await refreshCurrent()
         if selection != .tasks { await refreshDetail() }
