@@ -11,6 +11,7 @@ may change behavior, and patch versions are fixes and small additions.
 - `docs/stability-policy.md`: what `--json` and serve clients can rely on within `schema_version` 1, how it is tested, and the release cadence (monthly minor, patches as needed until 1.0).
 - Audit entries say which front end made the write: a new `via` field (`cli`, `tui`, `mac` or `serve`). Additive; entries written before this have no `via`. Over `abacus serve --stdio` the handshake's `client.name` decides: `Abacus` (the Mac app) is `mac`, any other client is `serve`.
 - A test drives a task create, update and close through `abacus serve --stdio` against a throwaway tracker and reads each result back (skips when `bd` is not installed).
+- `scripts/release-acceptance-macos.sh` and a section of `docs/release-acceptance.md`: a headless acceptance check of the darwin arm64 release archive (checksum, version, demo status, built-in tools, signature).
 - A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
 ### Changed
