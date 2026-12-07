@@ -39,6 +39,11 @@ done
 for key in CFBundleShortVersionString CFBundleVersion; do
   [ "$(plutil -extract "$key" raw -o - "$app/Contents/Info.plist")" = "$version" ]
 done
+# Self-update: the framework is embedded and the feed and public key are in the bundle.
+[ -d "$app/Contents/Frameworks/Sparkle.framework" ]
+[ "$(plutil -extract SUFeedURL raw -o - "$app/Contents/Info.plist")" = "https://github.com/andrew-bierman/abacus/releases/latest/download/appcast.xml" ]
+[ -n "$(plutil -extract SUPublicEDKey raw -o - "$app/Contents/Info.plist")" ]
+[ "$(plutil -extract SUEnableAutomaticChecks raw -o - "$app/Contents/Info.plist")" = true ]
 mkdir "$work/home" "$work/tmp"
 isolated() (
   cd "$work"

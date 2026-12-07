@@ -17,7 +17,7 @@ import Testing
                 #expect(s.contains("RootView(model: PreviewModels.model(.\(section.rawValue)))"), "\(section.title) previews the wrong screen")
             }
         }
-        for extra in ["Confirm sheet", "Expired plan", "App settings"] {
+        for extra in ["Confirm sheet", "Expired plan", "App settings", "Update available", "Update up to date", "Update error", "Update deferred"] {
             for scheme in ["light", "dark"] { #expect(s.contains("#Preview(\"\(extra) \(scheme)\")"), "\(extra) \(scheme)") }
         }
         #expect(s.components(separatedBy: "preferredColorScheme(.dark)").count - 1 == s.components(separatedBy: "preferredColorScheme(.light)").count - 1)

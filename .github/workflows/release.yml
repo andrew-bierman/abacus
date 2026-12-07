@@ -12,7 +12,8 @@ name: release
 # the reusable .github/actions/sign-and-notarize action and re-archives them. publish (ubuntu): takes the signed darwin archives when
 # there are any, else the unsigned ones (the release notes then say so), writes SHA256SUMS over exactly
 # what ships and publishes. SHA256SUMS is written last so it always matches the final archives. With
-# only some of the secrets set the run fails rather than quietly shipping unsigned. publish also writes an
+# only some of the secrets set the run fails rather than quietly shipping unsigned. appcast (macOS runner, after mac-app) signs the disk
+# image with the Sparkle EdDSA key and writes appcast.xml (the feed the Mac app's updater reads); publish attaches it. publish also writes an
 # SPDX SBOM of the Go modules (anchore/sbom-action) plus the bundled tools (scripts/sbom-add-tools.sh) and attests the final archives, SHA256SUMS and the SBOM
 # (actions/attest-build-provenance) just before creating the release, so the attestation covers the exact
 # files that ship, signed darwin archives included. A manual run is a dry run: it builds the SBOM but
@@ -280,6 +281,47 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+  # The Sparkle feed for the Mac app: signs the notarized disk image with the EdDSA key (the SPARKLE_ED_PRIVATE_KEY
+  # secret, held by this job alone) and writes appcast.xml with the version's CHANGELOG section as release notes
+  # (scripts/make-appcast.sh), then checks it (scripts/verify-appcast.sh). Sparkle's tools come from the pinned
+  # Sparkle package (apps/mac/Package.resolved). It only builds a file: publish attaches it, a dry run never does.
+  appcast:
+    needs: [build, mac-app]
+    if: needs.mac-app.result == 'success'
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-mac-dmg
+          path: dmg
+      - name: Sparkle tools
+        run: |
+          swift package resolve --package-path apps/mac
+          echo "SPARKLE_BIN=$PWD/apps/mac/.build/artifacts/sparkle/Sparkle/bin" >> "$GITHUB_ENV"
+      - name: sign the disk image and write appcast.xml
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          [ -n "$SPARKLE_ED_PRIVATE_KEY" ] || { echo "::error::SPARKLE_ED_PRIVATE_KEY is not set: the Mac app updates through the appcast, so a release with the app cannot ship without it (docs/development.md)."; exit 1; }
+          mkdir appcast
+          scripts/make-appcast.sh "$VERSION" "dmg/Abacus-$VERSION-arm64.dmg" appcast/appcast.xml
+      - name: keep the appcast
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appcast
+          path: appcast/appcast.xml
+          if-no-files-found: error
+          retention-days: 7
+
   # The linux/arm64 archive is built by cross-compilation in build; this runs it on a native arm runner
   # (free for public repos) so a broken arm64 archive blocks publish. Skipped with the same gate as build.
   verify-arm64:
@@ -319,13 +361,14 @@ jobs:
             "$work/doctor.json" || { echo "built-in tools are not all ready in the archive" >&2; exit 1; }
 
   publish:
-    needs: [build, sign-macos, mac-app, verify-arm64]
+    needs: [build, sign-macos, mac-app, appcast, verify-arm64]
     # sign-macos is skipped (unsigned release) or succeeded; a failed signing run never publishes.
     # verify-arm64 runs whenever build is not skipped, so it must succeed for publish to run.
     if: >-
       always() && needs.build.result == 'success' && needs.build.outputs.exists != 'true' &&
       (needs.sign-macos.result == 'success' || needs.sign-macos.result == 'skipped') &&
       (needs.mac-app.result == 'success' || needs.mac-app.result == 'skipped') &&
+      (needs.appcast.result == 'success' || needs.appcast.result == 'skipped') &&
       needs.verify-arm64.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -356,6 +399,12 @@ jobs:
         with:
           name: signed-mac-dmg
           path: dist
+      # The update feed for that image, only ever alongside it.
+      - if: needs.appcast.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appcast
+          path: dist
       - name: checksums
         run: |
           cd dist
@@ -365,8 +414,10 @@ jobs:
           dmgs=(Abacus-*.dmg)
           if [ "$APP" = true ]; then
             [ "${#dmgs[@]}" = 1 ] && [ "${dmgs[0]}" = "Abacus-${VERSION}-arm64.dmg" ] || { echo "expected Abacus-${VERSION}-arm64.dmg, found ${dmgs[*]}" >&2; exit 1; }
+            [ -s appcast.xml ] || { echo "the disk image has no appcast.xml" >&2; exit 1; }
           else
             [ "${#dmgs[@]}" = 0 ] || { echo "unexpected disk image without a signed app build" >&2; exit 1; }
+            [ ! -e appcast.xml ] || { echo "unexpected appcast.xml without a disk image" >&2; exit 1; }
           fi
           sha256sum "${archives[@]}" ${dmgs[@]+"${dmgs[@]}"} > SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -388,6 +439,7 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.dmg
+            dist/appcast.xml
             dist/SHA256SUMS
             dist/*_sbom.spdx.json
       - name: publish
@@ -405,6 +457,6 @@ jobs:
           fi
           printf '%s\n\n%s\n' "$banner" "$notes" > dist/notes.md
           shopt -s nullglob
-          assets=(dist/*.tar.gz dist/*.dmg dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
+          assets=(dist/*.tar.gz dist/*.dmg dist/appcast.xml dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
           gh release create "v$VERSION" "${assets[@]}" \
             --title "abacus v$VERSION" --notes-file dist/notes.md --target "$GITHUB_SHA"

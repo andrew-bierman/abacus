@@ -27,6 +27,11 @@ enum UIStrings {
         let bar = ["Starting", "Refreshes every 30 seconds", "Reconnecting", "Disconnected", "Live"]
         let notice = ["Not connected", "Partly available", "Needs setup"]
         let counts = ["Total", "Open", "In progress", "Blocked", "Deferred", "Closed", "Ready"]
-        return Array(Set(words.map(display) + sections + menu + bulk + status + bar + notice + counts)).sorted()
+        let updates = ["Checking for updates", "Abacus %@ is available", "You're up to date (%@)", "Couldn't reach GitHub. Try again later.",
+                       "This update could not be verified, so it was not installed. Nothing on your Mac changed. Try again later.",
+                       "Couldn't check for updates. Try again later.",
+                       "Abacus %@ is ready. It will restart as soon as the change being applied is done.",
+                       "Abacus %@ is ready. It will restart once you close the change review."]
+        return Array(Set(words.map(display) + sections + menu + bulk + status + bar + notice + counts + updates)).sorted()
     }
 }

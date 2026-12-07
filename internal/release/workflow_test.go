@@ -50,7 +50,7 @@ func TestReleaseWorkflowGrantsAttestationPermissionsOnlyToPublish(t *testing.T) 
 	if strings.Contains(top, "id-token") || strings.Contains(top, "attestations") || strings.Contains(top, "contents: write") {
 		t.Error("workflow-level permissions must stay read-only")
 	}
-	for _, job := range []string{"build", "sign-macos", "mac-app", "verify-arm64"} {
+	for _, job := range []string{"build", "sign-macos", "mac-app", "appcast", "verify-arm64"} {
 		b := jobBlock(t, wf, job)
 		if strings.Contains(b, "id-token") || strings.Contains(b, "attestations") || strings.Contains(b, "contents: write") {
 			t.Errorf("job %s must not get write or attestation permissions", job)
@@ -117,10 +117,51 @@ func TestReleaseWorkflowMacAppJob(t *testing.T) {
 	}
 }
 
+func TestReleaseWorkflowAppcastJob(t *testing.T) {
+	wf := releaseWorkflow(t)
+	job := jobBlock(t, wf, "appcast")
+	for _, want := range []string{
+		"needs: [build, mac-app]", "needs.mac-app.result == 'success'", // only with the signed image
+		"runs-on: macos-15", "contents: read",
+		"name: signed-mac-dmg",           // signs the exact notarized image that ships
+		"secrets.SPARKLE_ED_PRIVATE_KEY", // the private key reaches only this job
+		"scripts/make-appcast.sh",        // generate_appcast, release notes from CHANGELOG.md, then verify-appcast.sh
+		"name: appcast",
+	} {
+		if !strings.Contains(job, want) {
+			t.Errorf("appcast lacks %q", want)
+		}
+	}
+	if strings.Contains(job, "inputs.publish") || strings.Contains(job, "gh release") {
+		t.Error("appcast must not depend on or perform publishing")
+	}
+	if n := strings.Count(wf, "SPARKLE_ED_PRIVATE_KEY:"); n != 1 || strings.Count(wf, "secrets.SPARKLE_ED_PRIVATE_KEY") != 1 {
+		t.Error("the Sparkle private key must be referenced exactly once, in the appcast job")
+	}
+	pub := jobBlock(t, wf, "publish")
+	for _, want := range []string{"appcast", "name: appcast", "dist/appcast.xml"} {
+		if !strings.Contains(pub, want) {
+			t.Errorf("publish lacks %q", want)
+		}
+	}
+	if strings.Contains(pub, "SPARKLE_ED_PRIVATE_KEY") {
+		t.Error("publish must never see the Sparkle private key")
+	}
+	// attested with the other files, and attached in the same `gh release create` as the image
+	att := pub[strings.Index(pub, "attest-build-provenance@"):]
+	att = att[:strings.Index(att, "- name: publish")]
+	if !strings.Contains(att, "dist/appcast.xml") {
+		t.Error("the appcast must be attested")
+	}
+	if !strings.Contains(pub[strings.Index(pub, "assets=("):], "dist/appcast.xml") {
+		t.Error("the appcast must be a release asset")
+	}
+}
+
 func TestVerifyNativeRequiresDeveloperIDOrigin(t *testing.T) {
 	b, err := os.ReadFile("../../apps/mac/scripts/verify-native.sh")
 	must(t, err)
-	for _, want := range []string{"stapler validate", "codesign --verify --deep --strict", "spctl -a -t exec", "origin=Developer ID Application"} {
+	for _, want := range []string{"stapler validate", "codesign --verify --deep --strict", "spctl -a -t exec", "origin=Developer ID Application", "Sparkle.framework", "SUFeedURL", "SUPublicEDKey"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("verify-native.sh lacks %q", want)
 		}

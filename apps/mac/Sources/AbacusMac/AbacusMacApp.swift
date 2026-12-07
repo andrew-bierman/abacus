@@ -6,8 +6,10 @@ import SwiftUI
 struct AbacusMacApp: App {
     @State private var settings: AppSettings
     @State private var model: AppModel
+    @State private var updater: SparkleUpdater
 
     init() {
+        _updater = State(initialValue: SparkleUpdater(appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"))
         let d = UserDefaults.standard
         // `--demo` on the command line (or ABACUS_MAC_DEMO=1) starts on invented data, for screenshots and tests.
         let demoFlag = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["ABACUS_MAC_DEMO"] == "1"
@@ -41,11 +43,11 @@ struct AbacusMacApp: App {
 
     var body: some Scene {
         WindowGroup(AppBrand.name) {
-            RootView(model: model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
+            RootView(model: model, updates: updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
                 .frame(minWidth: 960, minHeight: 600)
         }
         .defaultSize(width: 1180, height: 720)
-        .commands { AbacusCommands() }
+        .commands { AbacusCommands(updates: updater.model) }
         Settings {
             SettingsView(settings: Binding(
                 get: { settings },
@@ -57,7 +59,7 @@ struct AbacusMacApp: App {
                     d.set(new.demo, forKey: "demo")
                     model = Self.makeModel(new)
                     Task { await old.stop() } // the old engine shuts down cleanly
-                }))
+                }), updates: updater.model)
         }
     }
 }
