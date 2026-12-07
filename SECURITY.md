@@ -29,3 +29,12 @@ described in `docs/tool-contract.md` and `docs/built-in-tools.md` (including the
 Out of scope: vulnerabilities in the built-in tools themselves (report those to their projects;
 `THIRD_PARTY_NOTICES.md` lists them), and attacks that already require write access to the
 user's own account, home directory or tracker.
+
+## Vulnerability scanning
+
+`govulncheck` (the Go team's tool, run through its official action pinned by commit SHA) scans abacus
+and the Go modules it links every Monday (`.github/workflows/govulncheck.yml`) and on every release
+dry run. It fails only when a known vulnerability is in code abacus can reach, so a finding is a real
+one to fix, not a list of every advisory in `go.sum`. Dependabot opens the bump PRs. It does not scan
+the bundled tools; those are pinned in `bundled-tools.json` and re-pinned with
+`scripts/update-bundled-tools.sh`.
