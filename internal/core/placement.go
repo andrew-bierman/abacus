@@ -30,7 +30,7 @@ type LayoutTab struct{ Name, Arg string }
 
 // LayoutTabs are the cockpit tabs in order. The first is the one left in front.
 func LayoutTabs() []LayoutTab {
-	return []LayoutTab{{"Board", "board"}, {"Tasks", "tasks"}, {"Leases", "leases"}, {"Queues", "queues"}}
+	return []LayoutTab{{"Board", "board"}, {"Tasks", "tasks"}, {"Leases", "leases"}, {"Queues", "queues"}, {"Agents", "agents"}}
 }
 
 // ValidTab reports whether name is a value `tui --tab` accepts: a fleet domain, or doctor, which opens

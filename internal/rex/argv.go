@@ -226,8 +226,8 @@ func slotOK(k kind, v string) bool {
 	switch k {
 	case kHost:
 		return ValidHost(v)
-	case kSession:
-		return sessionRE.MatchString(v)
+	case kSession: // a full block id names the session that holds it
+		return sessionRE.MatchString(v) || blockRE.MatchString(v)
 	case kBlock:
 		return blockRE.MatchString(v)
 	case kLabel:
@@ -305,7 +305,7 @@ func (r readOnly) Run(ctx context.Context, name string, args ...string) ([]byte,
 
 // scrubbed are the variables rex needs to find its server: HOME and PATH, the XDG base
 // directories (the server socket lives under XDG_RUNTIME_DIR), and the REX_* variables Rex sets
-// itself (REX_SESSION, REX_SERVER, REX_BLOCK, ...).
+// itself (REX_SERVER, REX_BLOCK, REX_BIN_DIR; REX_SESSION is only an override).
 var scrubbed = map[string]bool{"HOME": true, "PATH": true, "XDG_RUNTIME_DIR": true, "XDG_CONFIG_HOME": true,
 	"XDG_STATE_HOME": true, "XDG_DATA_HOME": true, "XDG_CACHE_HOME": true}
 

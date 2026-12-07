@@ -23,18 +23,19 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// Supported Rex API revisions. The server API is additive so far; 10 to 14 is the window checked
-// against: revision 13 from the API reference, and 14 from a real Rex (0.1.0-preview.19) whose
-// ls, version, block ls, window ls, capture, focus, run, split, new, window new and events were
-// run for this module. A revision outside the window is reported incompatible rather than guessed at.
+// Supported Rex API revisions. The server API has only added methods so far; 10 to 24 is the window
+// checked against: 14 from a real Rex 0.1.0-preview.19 and 24 from 0.1.0-preview.25, whose ls, version,
+// block ls, window ls, capture, focus, run, split, new, window new and events were run for this
+// module. A revision below the window is incompatible; one above it is accepted (additive API) and
+// Doctor says it is newer than checked.
 const (
 	MinAPIRevision = 10
-	MaxAPIRevision = 14
+	MaxAPIRevision = 24
 )
 
-// Exit codes of `rex ls` and `rex version` that mean something here (second-hand, see
-// docs/tool-contract.md): no server is reachable (absent, not an error), or more than one server
-// answers and Rex cannot choose.
+// Exit codes that mean something here (observed on Rex 0.1.0-preview.25, see docs/tool-contract.md):
+// 4 no server is reachable (absent, not an error); 3 a session or block target was not found. Rex
+// does not document its exit codes, so 3 from a probe is treated as "Rex could not choose".
 const (
 	exitNoServer  = 4
 	exitAmbiguous = 3
@@ -190,7 +191,7 @@ func (m *Module) set(s core.State, server string, rev int, ver string) {
 	m.mu.Unlock()
 }
 
-// Detect finds the rex binary and a server. REX_SESSION or REX_SERVER in the environment says
+// Detect finds the rex binary and a server. REX_SERVER or REX_BLOCK (or REX_SESSION) in the environment says
 // this process runs inside Rex; otherwise a short probe of `ls --json` decides. A missing
 // binary is absent; a missing server is still ready (the CLI works; Doctor says there is no
 // server); a probe that fails, or an API revision outside the supported window, is incompatible
@@ -202,7 +203,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 		return core.Detection{State: core.Absent, Detail: why}
 	}
 	server := ""
-	if m.o.Getenv("REX_SESSION") != "" || m.o.Getenv("REX_SERVER") != "" {
+	if m.inRex() {
 		server = "environment"
 	} else {
 		pctx, cancel := context.WithTimeout(ctx, m.o.ProbeTimeout)
@@ -254,7 +255,18 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	return core.Detection{State: core.Ready, Version: v.ver, APIVersion: v.rev}
 }
 
-const ambiguousServer = "Rex found more than one server (exit 3) and cannot choose; set REX_SERVER to pick one. The workspace layer is off."
+// inRex is whether the environment says this process runs in a Rex terminal. Rex sets REX_SERVER,
+// REX_BLOCK and REX_BIN_DIR there; REX_SESSION is the manual override.
+func (m *Module) inRex() bool {
+	for _, k := range []string{"REX_SERVER", "REX_BLOCK", "REX_SESSION"} {
+		if m.o.Getenv(k) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+const ambiguousServer = "Rex could not choose a server (exit 3); set REX_SERVER to pick one. The workspace layer is off."
 
 // noServer is a usable Rex with no server running: ready, and Doctor says so.
 func (m *Module) noServer() core.Detection {
@@ -346,7 +358,11 @@ func (m *Module) Doctor(context.Context) []core.Check {
 	if m.live.Load() {
 		live = "live updates on"
 	}
-	return []core.Check{{Name: "rex", Status: core.StatusOK, Detail: fmt.Sprintf("Rex detected (%s), API revision %d (checked against %d to %d), %s", server, rev, MinAPIRevision, MaxAPIRevision, live)}}
+	newer := ""
+	if rev > MaxAPIRevision {
+		newer = ", newer than abacus was checked against; the API is additive, so it should work"
+	}
+	return []core.Check{{Name: "rex", Status: core.StatusOK, Detail: fmt.Sprintf("Rex detected (%s), API revision %d (checked against %d to %d%s), %s", server, rev, MinAPIRevision, MaxAPIRevision, newer, live)}}
 }
 
 // errUnrecognized is `ls --json` printing something other than the documented shape. It is
@@ -414,7 +430,7 @@ func (m *Module) info(c core.Connection) core.WorkspaceInfo {
 	state, server, rev := m.state, m.server, m.rev
 	m.mu.Unlock()
 	return core.WorkspaceInfo{Connection: c, Server: server, APIRevision: rev, SupportedMin: MinAPIRevision, SupportedMax: MaxAPIRevision,
-		Compatible: state == core.Ready, Live: m.live.Load(), InSession: m.o.Getenv("REX_SESSION") != ""}
+		Compatible: state == core.Ready, Live: m.live.Load(), InSession: m.inRex()}
 }
 
 var errNoServer = errors.New("no Rex server running")

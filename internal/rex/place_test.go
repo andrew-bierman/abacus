@@ -336,8 +336,8 @@ func TestLayoutInTheCurrentSessionLeavesOpenTabsAloneAndFocusesTheFirstNew(t *te
 	f.resp["--autostart=false window ls -s "+sessA+" --json"] = resp{out: `{"windows":[{"window_id":"w1","label":"Tasks"},{"window_id":"w2","label":"shell"}]}`}
 	m := readyMod(t, f, inSession(nil))
 	p := plan(t, m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus", Cwd: "/work"})
-	if len(p.Steps) != 3 {
-		t.Fatalf("Board, Leases and Queues are new, Tasks is open: %q", p.Steps)
+	if len(p.Steps) != 4 {
+		t.Fatalf("Board, Leases, Queues and Agents are new, Tasks is open: %q", p.Steps)
 	}
 	var tabs []string
 	for i, s := range p.Steps {
@@ -349,22 +349,70 @@ func TestLayoutInTheCurrentSessionLeavesOpenTabsAloneAndFocusesTheFirstNew(t *te
 			t.Errorf("%q", tail)
 		}
 	}
-	if strings.Join(tabs, ",") != "Board,Leases,Queues" {
+	if strings.Join(tabs, ",") != "Board,Leases,Queues,Agents" {
 		t.Fatalf("%v", tabs)
 	}
 	if !strings.Contains(strings.Join(p.Lines, "\n"), "already open, left alone: Tasks") {
 		t.Fatalf("%q", p.Lines)
 	}
-	f.resp["--autostart=false window ls -s "+sessA+" --json"] = resp{out: `{"windows":[{"label":"board"},{"label":"Tasks"},{"label":"LEASES"},{"label":"Queues"}]}`}
+	f.resp["--autostart=false window ls -s "+sessA+" --json"] = resp{out: `{"windows":[{"label":"board"},{"label":"Tasks"},{"label":"LEASES"},{"label":"Queues"},{"label":"agents"}]}`}
 	if _, err := core.PlanPlacement(context.Background(), m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus"}); err == nil || !strings.Contains(err.Error(), "already open") {
 		t.Fatalf("every tab open (any case) is nothing to do: %v", err)
+	}
+}
+
+// A real Rex terminal sets REX_SERVER, REX_BLOCK and REX_BIN_DIR, never REX_SESSION: the session is
+// the one that holds REX_BLOCK, which Rex accepts as a session target. REX_SESSION only overrides.
+func rexTerminalEnv() map[string]string {
+	return map[string]string{"REX_SERVER": "unix:///run/rex.sock", "REX_BLOCK": blkAnch, "REX_BIN_DIR": "/opt/rex/bin"}
+}
+
+func TestTheSessionComesFromRexBlockWhenRexSessionIsNotSet(t *testing.T) {
+	f := paneFake(t)
+	f.resp["--autostart=false window ls -s "+blkAnch+" --json"] = resp{out: `{"windows":[{"label":"Tasks"}]}`}
+	m := readyMod(t, f, rexTerminalEnv())
+	if !m.info(core.Connected).InSession {
+		t.Fatal("REX_BLOCK alone says this runs in a Rex terminal")
+	}
+	p := plan(t, m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus", Cwd: "/work"})
+	if len(p.Steps) != 4 {
+		t.Fatalf("%q", p.Steps)
+	}
+	for _, s := range p.Steps {
+		want := []string{"rex", "--autostart=false", "window", "new", "-s", blkAnch}
+		if strings.Join(s[:6], "\x00") != strings.Join(want, "\x00") || !allowedWriteArgv(s[1:]) {
+			t.Errorf("a block id names the session, and the write allowlist accepts it: %q", s)
+		}
+	}
+	if l := strings.Join(p.Lines, "\n"); !strings.Contains(l, "the session this terminal is in") || strings.Contains(l, "block:") {
+		t.Errorf("a person reads the session, not an id: %q", p.Lines)
+	}
+	w := plan(t, m, core.PlacementRequest{Action: core.PlaceWork, Item: item("bd-7"), Title: "t", Template: []string{"agent"}, Split: true}).Steps[0]
+	if w[2] != "split" || w[indexOf(w, "-s")+1] != blkAnch || w[indexOf(w, "-b")+1] != blkAnch {
+		t.Errorf("%q", w)
+	}
+	// REX_SESSION, when set, is the override.
+	env := rexTerminalEnv()
+	env["REX_SESSION"] = sessB
+	f.resp["--autostart=false window ls -s "+sessB+" --json"] = resp{out: `{"windows":[]}`}
+	if s := plan(t, readyMod(t, f, env), core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus"}).Steps[0]; s[5] != sessB {
+		t.Errorf("REX_SESSION overrides REX_BLOCK: %q", s)
+	}
+	// What is not a block id is not used, and with nothing else there is no session.
+	env = rexTerminalEnv()
+	env["REX_BLOCK"] = "block:x; rm"
+	if _, err := core.PlanPlacement(context.Background(), readyMod(t, f, env), core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus"}); err == nil || !strings.Contains(err.Error(), "inside a workspace session") {
+		t.Errorf("%v", err)
+	}
+	if allowedWriteArgv(newWindowArgv("block:x y", "Tasks", "", true, []string{"/bin/abacus"})) {
+		t.Error("a malformed block id is refused as a session")
 	}
 }
 
 func TestLayoutInANewSessionRefusesAnExistingNameAndNeverStartsAServer(t *testing.T) {
 	m := readyMod(t, paneFake(t), nil)
 	p := plan(t, m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus", NewSession: "abacus"})
-	if len(p.Steps) != 4 || p.Steps[0][2] != "new" || p.Steps[1][2] != "window" || p.Steps[1][6] != "Tasks" {
+	if len(p.Steps) != 5 || p.Steps[0][2] != "new" || p.Steps[1][2] != "window" || p.Steps[1][6] != "Tasks" {
 		t.Fatalf("%q", p.Steps)
 	}
 	for _, s := range p.Steps {
@@ -525,7 +573,7 @@ func TestStatusCarriesTypedStateAndTheWindow(t *testing.T) {
 	if st.Workspace == nil || st.Workspace.Connection != core.NotConnected || st.Workspace.InSession || !strings.Contains(st.HowToConnect, "optional") {
 		t.Fatalf("%+v", st)
 	}
-	if c := m.Doctor(context.Background()); !strings.Contains(c[0].Detail, "checked against 10 to 14") {
+	if c := m.Doctor(context.Background()); !strings.Contains(c[0].Detail, "checked against 10 to 24") {
 		t.Fatalf("%+v", c)
 	}
 }

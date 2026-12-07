@@ -8,7 +8,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// runRex handles `rex layout`: open the cockpit tabs (Board, Tasks, Leases, Queues, each running
+// runRex handles `rex layout`: open the cockpit tabs (Board, Tasks, Leases, Queues, Agents, each running
 // `tui --tab X`) in the current terminal-workspace session, or in a new one with --new NAME. It
 // goes through the same plan, confirm, single-use and audit gate as every other write, and only
 // opens tabs: nothing is typed into an existing terminal.

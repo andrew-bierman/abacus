@@ -197,8 +197,30 @@ func TestTheVersionCallHasItsOwnBound(t *testing.T) {
 	}
 }
 
+// A real Rex 0.1.0-preview.25 prints api_revision 24 and no api_min_revision. A revision above the
+// checked range is tolerated (the API has only added methods), and Doctor says it is newer.
+func TestARealRexVersionWithoutAMinimumAndANewerRevisionAreReady(t *testing.T) {
+	f := &fake{resp: map[string]resp{verLocal: {out: fixture(t, "version-25.json")}}}
+	m := newMod(f, map[string]string{"REX_BLOCK": "block:01a24ec7-e583-7098-8570-8a4909f1d054"})
+	d := detect(m)
+	if d.State != core.Ready || d.APIVersion != 24 || d.Version != "0.1.0-preview.25" {
+		t.Fatalf("%+v", d)
+	}
+	if c := m.Doctor(context.Background()); c[0].Status != core.StatusOK || strings.Contains(c[0].Detail, "newer") {
+		t.Fatalf("%+v", c)
+	}
+	f = &fake{resp: map[string]resp{verLocal: {out: `{"rex_version":"9","api_revision":99}`}}}
+	m = newMod(f, map[string]string{"REX_BLOCK": "block:01a24ec7-e583-7098-8570-8a4909f1d054"})
+	if d := detect(m); d.State != core.Ready || d.APIVersion != 99 {
+		t.Fatalf("a newer revision is not refused: %+v", d)
+	}
+	if c := m.Doctor(context.Background()); c[0].Status != core.StatusOK || !strings.Contains(c[0].Detail, "newer than abacus was checked against") {
+		t.Fatalf("%+v", c)
+	}
+}
+
 func TestEnvironmentDetectionSkipsTheProbeButStillGatesTheRevision(t *testing.T) {
-	for _, env := range []map[string]string{{"REX_SESSION": "session:x"}, {"REX_SERVER": "unix:///x"}} {
+	for _, env := range []map[string]string{{"REX_SESSION": "session:x"}, {"REX_SERVER": "unix:///x"}, {"REX_BLOCK": "block:01a24ec7-e583-7098-8570-8a4909f1d054"}} {
 		f := &fake{resp: map[string]resp{verLocal: {out: fixture(t, "version-13.json")}}}
 		m := newMod(f, env)
 		d := detect(m)
@@ -224,11 +246,11 @@ func TestRevisionGate(t *testing.T) {
 		want core.State
 	}{
 		{"min", resp{out: ver("10")}, core.Ready},
-		{"max", resp{out: ver("14")}, core.Ready},
+		{"max", resp{out: ver("24")}, core.Ready},
 		{"below", resp{out: ver("9")}, core.Incompatible},
 		{"zero", resp{out: ver("0")}, core.Incompatible},
-		{"newer server, still speaks 14", resp{out: ver("15")}, core.Ready},
-		{"newer server, oldest it speaks is 15", resp{out: `{"api_revision":15,"api_min_revision":15}`}, core.Incompatible},
+		{"newer server, still speaks 24", resp{out: ver("25")}, core.Ready},
+		{"newer server, oldest it speaks is 25", resp{out: `{"api_revision":25,"api_min_revision":25}`}, core.Incompatible},
 		{"no revision", resp{out: fixture(t, "version-no-revision.json")}, core.Incompatible},
 		{"garbage", resp{out: "nope"}, core.Incompatible},
 		{"exit 1", resp{exit: 1}, core.Incompatible},
@@ -256,16 +278,16 @@ func TestRevisionGate(t *testing.T) {
 }
 
 // help.json: api_revision is the newest revision the server supports, api_min_revision the oldest.
-// The two ranges must overlap: compatible iff api_revision >= 10 and api_min_revision <= 14.
+// The two ranges must overlap: compatible iff api_revision >= 10 and api_min_revision <= 24.
 func TestRevisionGateIsAnIntervalOverlap(t *testing.T) {
 	for _, tc := range []struct {
 		body string
 		want core.State
 	}{
-		{`{"api_revision":15,"api_min_revision":10}`, core.Ready},
-		{`{"api_revision":15,"api_min_revision":14}`, core.Ready}, // min == 14: boundary, overlaps
-		{`{"api_revision":15,"api_min_revision":15}`, core.Incompatible},
-		{`{"api_revision":14,"api_min_revision":14}`, core.Ready}, // a real Rex 0.1.0-preview.19 is revision 14
+		{`{"api_revision":25,"api_min_revision":10}`, core.Ready},
+		{`{"api_revision":25,"api_min_revision":24}`, core.Ready}, // min == 24: boundary, overlaps
+		{`{"api_revision":25,"api_min_revision":25}`, core.Incompatible},
+		{`{"api_revision":24,"api_min_revision":24}`, core.Ready}, // a real Rex 0.1.0-preview.25 is revision 24 or 14
 		{`{"api_revision":99,"api_min_revision":99}`, core.Incompatible},
 		{`{"api_revision":99}`, core.Ready}, // no min means 0
 		{`{"api_revision":10,"api_min_revision":0}`, core.Ready},
@@ -278,8 +300,8 @@ func TestRevisionGateIsAnIntervalOverlap(t *testing.T) {
 		}
 	}
 	// The detail names the cause.
-	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":15,"api_min_revision":15}`}}}
-	if d := detect(newMod(f, nil)); !strings.Contains(d.Detail, "15 or newer") || d.APIVersion != 15 {
+	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":25,"api_min_revision":25}`}}}
+	if d := detect(newMod(f, nil)); !strings.Contains(d.Detail, "25 or newer") || d.APIVersion != 25 {
 		t.Errorf("%+v", d)
 	}
 	f.resp[verLocal] = resp{out: `{"api_revision":9}`}
@@ -337,7 +359,7 @@ func TestExitCodesWithValidJSONAreStillErrors(t *testing.T) {
 	}
 }
 
-// Exit 4 is "no server", wherever it shows up; exit 3 is Rex saying more than one server answers.
+// Exit 4 is "no server", wherever it shows up; exit 3 is Rex not finding or choosing a target.
 func TestNoServerAndAmbiguousServerExitsOnTheVersionCall(t *testing.T) {
 	env := map[string]string{"REX_SESSION": "s"}
 	f := &fake{resp: map[string]resp{verLocal: {exit: 4}}}
@@ -351,25 +373,25 @@ func TestNoServerAndAmbiguousServerExitsOnTheVersionCall(t *testing.T) {
 	}
 	f = &fake{resp: map[string]resp{verLocal: {exit: 3}}}
 	d = detect(newMod(f, env))
-	if d.State != core.Incompatible || !strings.Contains(d.Detail, "more than one") {
+	if d.State != core.Incompatible || !strings.Contains(d.Detail, "exit 3") {
 		t.Fatalf("version exit 3: %+v", d)
 	}
 	f = &fake{resp: map[string]resp{lsLocal: {exit: 3}}}
 	d = detect(newMod(f, nil))
-	if d.State != core.Incompatible || !strings.Contains(d.Detail, "more than one") {
+	if d.State != core.Incompatible || !strings.Contains(d.Detail, "exit 3") {
 		t.Fatalf("probe exit 3: %+v", d)
 	}
 	f = fleetFake(t)
 	m = readyMod(t, f, nil)
 	f.resp[lsLocal] = resp{exit: 3}
 	rep, _ := m.Workspace(context.Background(), []core.WorkspaceItem{{ID: "LAM-1"}})
-	if rep.State != core.Degraded || !strings.Contains(rep.Reason, "more than one") {
+	if rep.State != core.Degraded || !strings.Contains(rep.Reason, "exit 3") {
 		t.Fatalf("ls exit 3: %+v", rep)
 	}
 }
 
 func TestAnIncompatibleRexIsListedByVersionAndDoctorAsAWarning(t *testing.T) {
-	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":15,"api_min_revision":15}`}}}
+	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":25,"api_min_revision":25}`}}}
 	m := newMod(f, nil)
 	entries := core.NewRegistry(m).Detect(context.Background())
 	if m.Quiet() {
