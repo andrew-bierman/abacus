@@ -86,6 +86,11 @@ signing run uses the existing release credentials. It signs the helper and app b
 disk image, then signs, notarizes and staples the image. It verifies the exact image and its
 quarantined app copy before writing the image checksum.
 
+The release workflow's `mac-app` job does the same for Apple silicon on every release with signing secrets: it embeds the exact
+engine archive it ships, signs, notarizes and staples the image, verifies it (including `spctl -a -t exec` on a quarantined copy,
+which must say Developer ID) and attaches `Abacus-<version>-arm64.dmg` to the release (design:
+`docs/design/2026-12-06-mac-dmg.md`). Install it with `brew install --cask andrew-bierman/tap/abacus-app`.
+
 By default the workflow retains no downloads. With both `sign` and `retain` enabled, each successful
 architecture job retains its verified DMG and matching `.sha256` receipt for three days. Signed-in
 GitHub users with read access to this public repository can download them from the run’s **Artifacts**
@@ -212,7 +217,7 @@ and fail when a serve result type has no recorded exchange. A golden with no mod
   messages) are not in the catalog yet. Only English exists.
 - The countdown uses this Mac's clock against the engine's `expires_at`; a badly skewed clock would show a wrong
   countdown (the engine stays the authority on `expired`).
-- The native app has no published release. The candidate workflow produces separate Apple silicon and
+- The native app has no published release yet (the first `.dmg` ships with the release after this change). The candidate workflow produces separate Apple silicon and
   Intel builds. Signed disk image acceptance, clean-Mac launch, and updater verification are release gates.
 - No unread/attention badges beyond the mark count. Graph layout is core's layers, not an optimized drawing:
   edges may cross, and a very large whole graph is one big canvas.

@@ -118,7 +118,13 @@ Task changes and Board posts show a plan for confirmation. Add `--dry-run` to pr
 
 ## Native app
 
-A native macOS app (SwiftUI) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio` and has no bundled release yet: build it from source with `make build-dev && make mac-build` (needs Xcode). Release archives do not include the `.app` yet.
+A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install.
+
+```sh
+brew install --cask andrew-bierman/tap/abacus-app
+```
+
+Or download `Abacus-<version>-arm64.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. To build from source instead: `make build-dev && make mac-build` (needs Xcode).
 
 ## Contribute
 

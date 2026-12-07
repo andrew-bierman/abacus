@@ -6,7 +6,7 @@ name: release
 # EMBEDDED_TOOLS.md. If a release for the tag already exists (made by hand), the run logs that and
 # stops without touching its assets. Every pinned tool is a public release, so downloads are anonymous.
 #
-# Three jobs. build (ubuntu): cross-compiles all four archives, verifies linux/amd64, uploads them.
+# Jobs. build (ubuntu): cross-compiles all four archives, verifies linux/amd64, uploads them.
 # sign-macos (macOS runner): only when a complete set of macOS signing secrets is set (see docs/development.md,
 # "Signing and notarizing a release"); it signs and notarizes the two darwin archives with
 # the reusable .github/actions/sign-and-notarize action and re-archives them. publish (ubuntu): takes the signed darwin archives when
@@ -44,6 +44,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       exists: ${{ steps.exists.outputs.exists }}
       signing: ${{ steps.signing.outputs.signing }}
+      app: ${{ steps.v.outputs.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +57,8 @@ jobs:
           v="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "bad version '$v'" >&2; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          # The Mac app's bundle version must be numeric, so a pre-release tag ships without the app.
+          if [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
       - name: existing release
         id: exists
         env:
@@ -210,6 +213,65 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The Mac app: Abacus.app (Apple silicon) with the exact darwin/arm64 engine from the build job embedded
+  # at Contents/Helpers/abacus. Order: helper, app, then disk image, each signed (hardened runtime), the
+  # image notarized and stapled (scripts/sign-macos.sh --dmg-output, through the same action as sign-macos).
+  # Only with a complete set of signing secrets and a numeric version; a dry run builds and notarizes it
+  # too but never publishes it. No provisioning profile: Developer ID needs none.
+  mac-app:
+    needs: build
+    if: needs.build.outputs.exists != 'true' && needs.build.outputs.signing == 'true' && needs.build.outputs.app == 'true'
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-archives
+          path: unsigned
+      - name: build Abacus.app with the shipped engine
+        run: |
+          [ "$(uname -m)" = arm64 ] || { echo "runner is $(uname -m), not arm64" >&2; exit 1; }
+          xcodebuild -version
+          ABACUS_ARCHIVE="$PWD/unsigned/abacus_${VERSION}_darwin_arm64.tar.gz" \
+            apps/mac/scripts/package-native.sh "$VERSION" "$RUNNER_TEMP/native"
+          apps/mac/scripts/verify-native.sh "$RUNNER_TEMP/native/Abacus.app" "$VERSION"
+          mkdir dmg
+          echo "ABACUS_DMG=$PWD/dmg/Abacus-$VERSION-arm64.dmg" >> "$GITHUB_ENV"
+      - name: sign and notarize
+        uses: ./.github/actions/sign-and-notarize
+        with:
+          paths: ${{ runner.temp }}/native/Abacus.app
+          app-dmg-output: ${{ env.ABACUS_DMG }}
+          cert-p12-base64: ${{ secrets.MACOS_CERT_P12_BASE64 || secrets.DEVELOPER_ID_P12_BASE64 }}
+          cert-password: ${{ secrets.MACOS_CERT_PASSWORD || secrets.DEVELOPER_ID_P12_PASSWORD }}
+          key-id: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          issuer: ${{ secrets.MACOS_NOTARY_ISSUER }}
+          key-p8-base64: ${{ secrets.MACOS_NOTARY_KEY_P8_BASE64 }}
+          apple-id: ${{ secrets.MACOS_NOTARY_APPLE_ID || secrets.APPLE_NOTARY_APPLE_ID }}
+          apple-password: ${{ secrets.MACOS_NOTARY_PASSWORD || secrets.APPLE_NOTARY_PASSWORD }}
+          team-id: ${{ secrets.APPLE_TEAM_ID || '666HGMV2LU' }}
+      # The exact image that ships: image signature, staple, a quarantined copy of the app passes
+      # codesign --verify --deep --strict and spctl -a -t exec (accepted, Developer ID origin), and the
+      # helper reports this version on demo data.
+      - name: verify the notarized disk image
+        run: apps/mac/scripts/verify-native.sh "$ABACUS_DMG" "$VERSION"
+      - name: keep the disk image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-mac-dmg
+          path: ${{ env.ABACUS_DMG }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
   # The linux/arm64 archive is built by cross-compilation in build; this runs it on a native arm runner
   # (free for public repos) so a broken arm64 archive blocks publish. Skipped with the same gate as build.
   verify-arm64:
@@ -249,12 +311,13 @@ jobs:
             "$work/doctor.json" || { echo "built-in tools are not all ready in the archive" >&2; exit 1; }
 
   publish:
-    needs: [build, sign-macos, verify-arm64]
+    needs: [build, sign-macos, mac-app, verify-arm64]
     # sign-macos is skipped (unsigned release) or succeeded; a failed signing run never publishes.
     # verify-arm64 runs whenever build is not skipped, so it must succeed for publish to run.
     if: >-
       always() && needs.build.result == 'success' && needs.build.outputs.exists != 'true' &&
       (needs.sign-macos.result == 'success' || needs.sign-macos.result == 'skipped') &&
+      (needs.mac-app.result == 'success' || needs.mac-app.result == 'skipped') &&
       needs.verify-arm64.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -265,6 +328,7 @@ jobs:
     env:
       VERSION: ${{ needs.build.outputs.version }}
       SIGNED: ${{ needs.sign-macos.result == 'success' }}
+      APP: ${{ needs.mac-app.result == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -279,12 +343,24 @@ jobs:
         with:
           name: signed-darwin-archives
           path: dist
+      - if: needs.mac-app.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-mac-dmg
+          path: dist
       - name: checksums
         run: |
           cd dist
           archives=(abacus_"${VERSION}"_*.tar.gz)
           [ "${#archives[@]}" = 4 ] || { echo "expected 4 archives, found ${#archives[@]}" >&2; exit 1; }
-          sha256sum "${archives[@]}" > SHA256SUMS
+          shopt -s nullglob
+          dmgs=(Abacus-*.dmg)
+          if [ "$APP" = true ]; then
+            [ "${#dmgs[@]}" = 1 ] && [ "${dmgs[0]}" = "Abacus-${VERSION}-arm64.dmg" ] || { echo "expected Abacus-${VERSION}-arm64.dmg, found ${dmgs[*]}" >&2; exit 1; }
+          else
+            [ "${#dmgs[@]}" = 0 ] || { echo "unexpected disk image without a signed app build" >&2; exit 1; }
+          fi
+          sha256sum "${archives[@]}" ${dmgs[@]+"${dmgs[@]}"} > SHA256SUMS
           sha256sum -c SHA256SUMS
       # Go modules only: the bundled tools are pinned in bundled-tools.json and listed in EMBEDDED_TOOLS.md.
       - name: sbom
@@ -301,6 +377,7 @@ jobs:
         with:
           subject-path: |
             dist/*.tar.gz
+            dist/*.dmg
             dist/SHA256SUMS
             dist/*_sbom.spdx.json
       - name: publish
@@ -312,10 +389,12 @@ jobs:
           [ -n "$notes" ] || notes="abacus v$VERSION"
           if [ "$SIGNED" = true ]; then
             banner="The macOS archives are signed with a Developer ID certificate and notarized by Apple."
+            [ "$APP" != true ] || banner="$banner The Mac app (Abacus-$VERSION-arm64.dmg, Apple silicon) is signed, notarized and stapled, with the matching abacus engine inside."
           else
             banner="**The macOS archives in this release are NOT signed or notarized.** After extracting one on a Mac, run \`xattr -dr com.apple.quarantine <folder>\` once so Gatekeeper lets abacus start (the install script does not need it)."
           fi
           printf '%s\n\n%s\n' "$banner" "$notes" > dist/notes.md
-          assets=(dist/*.tar.gz dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
+          shopt -s nullglob
+          assets=(dist/*.tar.gz dist/*.dmg dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
           gh release create "v$VERSION" "${assets[@]}" \
             --title "abacus v$VERSION" --notes-file dist/notes.md --target "$GITHUB_SHA"

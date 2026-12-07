@@ -26,7 +26,8 @@ if [[ "$input" == *.dmg ]]; then
   ditto "$work/volume/Abacus.app" "$app"
   xattr -w com.apple.quarantine '0083;00000000;AbacusReleaseCheck;' "$app"
   codesign --verify --deep --strict "$app"
-  spctl -a -t exec "$app"
+  spctl -a -t exec -vv "$app" 2>&1 | tee "$work/spctl.txt"
+  grep -q "origin=Developer ID Application" "$work/spctl.txt"
 fi
 
 helper="$app/Contents/Helpers/abacus"
