@@ -161,11 +161,11 @@ The contract is ready; the work is shipping it. See the stale-status note in sec
 
 | ID | Outcome | Why it matters | Size | Depends on | Risks | Acceptance check | Plan |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Q1 | One threat-model document | The pieces exist: [built-in tools](built-in-tools.md) has a "Threat model, honestly" section and `SECURITY.md` lists scope, but nothing covers serve, the write gate, session-file readers and the Mac app together | S | none | Overclaiming; keep the "same user is out of scope" honesty | A single doc with assets, trust boundaries, attacker types and what is explicitly out of scope; `SECURITY.md` links it | none |
+| Q1 | One threat-model document | The pieces exist: [built-in tools](built-in-tools.md) has a "Threat model, honestly" section and `SECURITY.md` lists scope, but nothing covers serve, the write gate, session-file readers and the Mac app together | S | none | Overclaiming; keep the "same user is out of scope" honesty | A single doc with assets, trust boundaries, attacker types and what is explicitly out of scope; `SECURITY.md` links it | [doc, unreleased] `docs/threat-model.md` |
 | Q2 | Fuzzing the parsers that read untrusted input | One fuzz target exists (`FuzzSnippetAround`) [code]. Untrusted text enters through serve lines, the query language, the `bd` export, and the Claude, Codex, Gemini, Copilot and Qwen session readers | M | none | Fuzz minutes on hosted CI; run short targets per PR and long ones on a schedule, or locally | Native Go fuzz targets for serve line framing, query parse, export parse and each session reader, each with a checked-in seed corpus; a scheduled run files nothing silently | none |
 | Q3 | Vulnerability scanning in CI | Dependabot opens bumps; nothing checks for known vulnerabilities in the built binary | S | none | Noise; fail only on reachable findings | `govulncheck` runs in the test job or on a schedule; a seeded vulnerable version fails it in a throwaway branch | none |
-| Q4 | A dependency policy | Weekly Go bumps capped at three open PRs, monthly Actions bumps pinned by SHA [code]; the rule for adding a dependency, and for the bundled tools, is not written down | S | N4 | Policy theatre | A short doc: who may add a dependency, license rule from N4, how pins are refreshed (`scripts/update-bundled-tools.sh`) | none |
-| Q5 | A flaky-test policy | There is evidence of flakes (`fix/search-perf-test-flake`) and of macOS runner cost | S | none | none | Written rule: a flake is quarantined within a day with an issue, never retried silently, and a test that was quarantined twice is rewritten or deleted | none |
+| Q4 | A dependency policy | Weekly Go bumps capped at three open PRs, monthly Actions bumps pinned by SHA [code]; the rule for adding a dependency, and for the bundled tools, is not written down | S | N4 | Policy theatre | A short doc: who may add a dependency, license rule from N4, how pins are refreshed (`scripts/update-bundled-tools.sh`) | [doc, unreleased] `docs/dependency-policy.md` |
+| Q5 | A flaky-test policy | There is evidence of flakes (`fix/search-perf-test-flake`) and of macOS runner cost | S | none | none | Written rule: a flake is quarantined within a day with an issue, never retried silently, and a test that was quarantined twice is rewritten or deleted | [doc, unreleased] `CONTRIBUTING.md`, "Flaky tests" |
 | Q6 | CI cost visibility | The Mac job is path-filtered and Turborepo caches locally; there is no number for minutes per pull request | S | none | none | A weekly figure (from the Actions usage API) in the maintainer notes, and a budget line in the release checklist | none |
 | O1 | Optional OpenTelemetry export of Abacus's own behavior (never of task content) | Anyone running Abacus as a long-lived `serve` process wants to see request rates and errors | M | Q1 first, because it is a privacy surface | Telemetry is off by default and sends nothing unless configured; spans carry method names and durations only, never task text, argv, or paths | With no endpoint set, a network trace shows zero connections; with one set, a fake collector receives method, duration and code, and a test greps the payload for demo task titles and finds none | none |
 | O2 | `serve` health and counters over the existing protocol | A client cannot ask "how busy are you" today beyond `busy` answers and `engine.degraded` | S | none | Additive method; protocol version stays 1 | A `stats` method returns in-flight, queued and rejected counts; added to the schema drift tests and the Mac app's transcripts | [serve protocol](serve-protocol.md) |
@@ -207,7 +207,7 @@ Each item is either an existing documented decision or a proposed one marked as 
 
 ## 7. Decisions needed from the owner
 
-**Decided 2026-12-04:** D2 to D12 take the recommendation in the right-hand column. Distribution is a Homebrew tap (X1) plus the existing `curl | bash` installer; D13 stays open. D1 is settled by the signing work (v0.12.1).
+**Decided 2026-12-04:** D2 to D12 take the recommendation in the right-hand column. Distribution is a Homebrew tap (X1) plus the existing `curl | bash` installer; D13 is deprioritized by the owner (below). D1 is settled by the signing work (v0.12.1).
 
 | # | Decision | Blocks | Recommendation |
 | --- | --- | --- | --- |
@@ -223,7 +223,7 @@ Each item is either an existing documented decision or a proposed one marked as 
 | D10 | Is the license policy "GPL-3.0-or-later compatible only", and are weak-copyleft and Apache-2.0 tools (the Board CLI) accepted? | N4 | Compatible only; the allowlist is the file the CI reads |
 | D11 | Telemetry: allowed as an opt-in export (O1) at all? | O1 | Yes, opt-in, no task content |
 | D12 | First public Mac release: read-only or with writes | M1 | With writes; the confirm sheet and the gate are already built [code] |
-| D13 | The Board CLI is compiled with bun, whose JavaScript engine is LGPL; a hosted asset is the source of a pinned tool. The assessment asked for a legal reading and none is recorded | N4 | Record the decision in `built-in-tools.md` [doc, board bundling assessment "Owner decisions needed"] |
+| D13 | The Board CLI is compiled with bun, whose JavaScript engine is LGPL; a hosted asset is the source of a pinned tool. The assessment asked for a legal reading and none is recorded | N4 | **Deprioritized by owner, 2026-12-08: no legal reading needed now; revisit only if a distributor or user asks.** The facts stay in `built-in-tools.md` [doc, board bundling assessment \"Owner decisions needed\"] |
 
 ## 8. 1.0 checklist
 
@@ -232,7 +232,7 @@ Abacus is pre-1.0: minor versions may change behavior [CHANGELOG]. 1.0 means a p
 - [ ] **Contract.** The stability policy (N5) is published; `schema_version` 1 has been additive-only for at least two releases; every report and every serve method has a schema and a golden (met today for reports and serve [code]); a removal needs a version bump and one release of overlap.
 - [ ] **Distribution.** Signed and notarized macOS archives (N1 — shipped in `0.12.1`); attested archives (N2 — shipped in `0.14.0`, effective next release); an SBOM (N3 — Go modules shipped in `0.14.0`, `bundled-tools.json` merge open); checksum (`0.13.0`) and attestation (open) verified by `abacus update` (X2); a Homebrew tap (X1).
 - [ ] **Safety.** Threat model published (Q1); every parser that reads untrusted input has a fuzz target (Q2); `govulncheck` clean (Q3); non-unix fallbacks fail closed (N6).
-- [ ] **Licensing.** The license gate is in CI and green (N4 — shipped in `0.12.0`); `THIRD_PARTY_NOTICES.md` matches the binary; D10 answered, D13 still open.
+- [ ] **Licensing.** The license gate is in CI and green (N4 — shipped in `0.12.0`); `THIRD_PARTY_NOTICES.md` matches the binary; D10 answered.
 - [ ] **Quality.** Performance budgets at 20,000 tasks are enforced in CI (N7); a flaky-test policy exists (Q5); a macOS archive is smoke-tested before publishing (N8).
 - [ ] **Mac app.** Shipped as a signed `.dmg` (M1 — in release workflow as of `0.14.0`, effective next release) with updates (M4), a reviewed set of screens (M2) and one verified write (M3). Or it is explicitly labelled beta and excluded from the 1.0 promise.
 - [ ] **Docs.** README, `docs/` and the landing page agree (W1); every command in `abacus --help` has a documented JSON shape or says it has none.

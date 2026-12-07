@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Docs: a threat model (`docs/threat-model.md`), a dependency policy (`docs/dependency-policy.md`) and a flaky-test rule in `CONTRIBUTING.md`.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

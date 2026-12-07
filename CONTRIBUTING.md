@@ -82,6 +82,16 @@ Build and test in a subshell with isolated state, cache, and temporary files. Ch
 )
 ```
 
+## Flaky tests
+
+A test that fails and then passes with no code change is a flake. Do not rerun it silently.
+
+- Within one working day of seeing one, open an issue (the test name and the failing output) and either fix
+  it or quarantine it with a `t.Skip("flaky: <issue url>")`. Never merge by rerunning until green.
+- A quarantined test that is quarantined a second time is rewritten or deleted, not skipped again.
+- One rerun of a CI job is allowed for a known runner problem (a lost runner, a download that timed out),
+  and the pull request says so.
+
 ## Architecture rules
 
 - Logic lives in `internal/core` and `internal/taskview` as pure code with typed JSON
@@ -101,7 +111,7 @@ repository-level `LICENSE` and the generated `THIRD_PARTY_NOTICES.md` are the no
 `scripts/embed-tools.sh` writes the notices into the git-ignored blob folder; they ship in each release
 archive and inside the binary (`abacus licenses` prints them). Contributions are accepted under the same
 license. A new dependency or built-in tool needs a compatible license and an entry in
-`docs/built-in-tools.md`.
+`docs/built-in-tools.md`; see [docs/dependency-policy.md](docs/dependency-policy.md).
 
 ## Releasing
 

@@ -24,7 +24,7 @@ abacus is pre-1.0. Only the latest released minor version (see the releases page
 In scope: the write gate (plan, confirm, single-use apply, audit log), the allowlists and scrubbed
 environment child tools run with, the built-in tool cache (permissions, hash checks), and anything
 that makes abacus run a command, write a file or send data the user did not confirm. The design is
-described in `docs/tool-contract.md` and `docs/built-in-tools.md` (including the threat model).
+described in `docs/threat-model.md`, `docs/tool-contract.md` and `docs/built-in-tools.md` (including the threat model).
 
 Out of scope: vulnerabilities in the built-in tools themselves (report those to their projects;
 `THIRD_PARTY_NOTICES.md` lists them), and attacks that already require write access to the
