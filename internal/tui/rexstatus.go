@@ -10,6 +10,8 @@ import (
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/andrew-bierman/abacus/internal/brand"
 )
 
 // Program status for the Rex tab header: OSC 7501, `ESC ] 7501 ; key=value:key=value ESC \`, as
@@ -18,7 +20,7 @@ import (
 // inside Rex on a real terminal.
 
 const (
-	statusApp      = "abacus"
+	statusApp      = brand.Name
 	statusMinGap   = time.Second // reports are at most this far apart
 	statusMsgLimit = 2048        // the spec's limit for a decoded msg
 )
