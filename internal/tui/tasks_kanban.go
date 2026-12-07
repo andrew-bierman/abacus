@@ -206,7 +206,7 @@ func (s *tasksSection) kbMove(cols []core.KanbanColumn, ci int, card core.Kanban
 		s.notice = "cards move between status columns only: press s until the grouping is status"
 		return nil
 	case s.applier == nil:
-		s.notice = "writes are not available: no task provider can write"
+		s.notice = s.noWriteNotice()
 		return nil
 	case !has:
 		s.notice = "no card selected"

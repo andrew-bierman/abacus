@@ -120,6 +120,8 @@ type tasksSection struct {
 	sw    switchUI
 	extra []tea.Cmd // commands queued by code that cannot return one
 
+	sc scopeState // this workspace or all workspaces (tasks_scope.go)
+
 	th Theme
 	geom
 }
@@ -182,6 +184,10 @@ func newTasksSection(p core.Providers, cfg *config) *tasksSection {
 	s.sw.sw = cfg.switcher
 	if s.sw.sw == nil && p.Switcher != nil {
 		s.sw.sw = core.NewSwitcher(core.ConfigStore{Path: configPath()}, cfg.recents, p.Switcher, trackerDirOf(p.Writer), cfg.audit)
+	}
+	s.sc.projects, s.sc.where = p.Projects, cfg.where
+	if s.sc.where == nil {
+		s.sc.where = defaultWhere(cfg.recents)
 	}
 	s.tick = func() tea.Cmd { return tea.Tick(tasksPollEvery, func(time.Time) tea.Msg { return tasksTickMsg{} }) }
 	return s
@@ -528,7 +534,7 @@ func (s *tasksSection) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return s, s.fullView(core.FullViewDir(dir))
 	case key.Matches(k, keyNew):
 		if s.applier == nil {
-			s.notice = "writes are not available: no task provider can write"
+			s.notice = s.noWriteNotice()
 			return s, nil
 		}
 		s.op, s.target = core.TaskCreate, core.Task{}
@@ -537,7 +543,7 @@ func (s *tasksSection) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		t, ok := s.current()
 		switch {
 		case s.applier == nil:
-			s.notice = "writes are not available: no task provider can write"
+			s.notice = s.noWriteNotice()
 		case !ok:
 			s.notice = "no task selected"
 		default:
@@ -551,7 +557,7 @@ func (s *tasksSection) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		t, ok := s.current()
 		switch {
 		case s.applier == nil:
-			s.notice = "writes are not available: no task provider can write"
+			s.notice = s.noWriteNotice()
 		case !ok:
 			s.notice = "no task selected"
 		default:

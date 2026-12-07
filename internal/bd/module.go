@@ -711,3 +711,6 @@ func (s projectSource) Snapshot(ctx context.Context) (core.TaskSnapshot, error) 
 	snap.Tracker = s.p.Name
 	return snap, err
 }
+
+// Fingerprint is the project's change check (no process), so the global view reads only trackers that changed.
+func (s projectSource) Fingerprint(ctx context.Context) (string, error) { return s.m.Fingerprint(ctx) }

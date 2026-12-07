@@ -47,6 +47,7 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | `d` `y` | Tasks (List and Graph): describe the selected task in a read-only panel; show it as typed JSON (the same report `abacus tasks show ID --json` prints). `esc` closes. `y` only means apply on the confirm screen, which keeps every key |
 | `?` | full help overlay (keys, then the prompt commands; `j` `k` scroll it); `?` or `esc` closes it |
 | `F`, `H`, `P` | Tasks list: `F` moves the cursor to the task that changed most recently (see "Live refresh"); `H` shows or hides the history of the selected task in its detail; `P` switches tracker (any Tasks view) |
+| `A` | Tasks (any view): switch between this workspace and all workspaces (see "All workspaces"); the footer says which one `A` goes to |
 | `ctrl+s`, `ctrl+o` | Tasks list: save the query on screen under a name; pick a saved filter to apply, `d` deletes one after a `y` or `n`. While typing a `/` query, `ctrl+p` and `ctrl+n` walk the recent queries (from 80 columns the footer says so) |
 | `q`, `ctrl+c` | quit (while a form or the filter is open, only `ctrl+c`) |
 
@@ -119,6 +120,7 @@ differ by a refresh.)
   the way bd finds it, so it is the project the list and the `n` `e` `x` writes really use); a read
   older than two polls adds `stale 3m`, and a snapshot that may have lost records, or that saw
   duplicate ids (the later record is used; an export's order is not stable), says so under the panel.
+- **All workspaces.** `A` reads every tracker under your project folders (`abacus config set roots ~/Code`, or `ABACUS_ROOTS`) as one list and one kanban: ids read `workspace:id` (two trackers can both have an `ac-12`), `workspace:NAME` in the `/` filter narrows to one, and a workspace that cannot be read is a line in the list's warnings, not an error. It is read only (the edit keys say so; press `A` again to change a task in its own workspace), the dependency graph and insights stay per workspace, and later refreshes read only the trackers that changed. Leases, Queues and Agents are not per tracker and look the same in both scopes. Without roots, `A` says how to set them and changes nothing.
 - **Tree.** When the tracker has at least one parent-child link the list opens as a tree (`T` switches
   to the flat list and back; with no links there is nothing to fold and `T` says so). An epic and its
   children are drawn with branch lines (`├─`, `└─`, `│`), `▾` marks an open parent and `▹` a folded

@@ -159,7 +159,7 @@ func (s *tasksSection) bulkKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	}
 	switch shown, _ := s.markCount(); {
 	case s.applier == nil:
-		s.notice = "writes are not available: no task provider can write"
+		s.notice = s.noWriteNotice()
 		return nil, true
 	case shown == 0:
 		s.notice = "none of the marked tasks is listed now: clear the filter or the marks (U)"

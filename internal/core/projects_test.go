@@ -157,3 +157,66 @@ func TestReadAndMergeProjects(t *testing.T) {
 		}
 	}
 }
+
+type fpSrc struct {
+	fakeSrc
+	fp string
+}
+
+func (f fpSrc) Fingerprint(context.Context) (string, error) { return f.fp, nil }
+
+type fakePS struct {
+	fps   map[string]string
+	reads map[string]*atomic.Int32
+	found []core.Project
+}
+
+func (f *fakePS) DiscoverProjects(_, _ []string) core.ProjectDiscovery {
+	return core.ProjectDiscovery{Projects: f.found}
+}
+func (f *fakePS) SourceFor(p core.Project) core.TaskSource {
+	return countSrc{fpSrc{fakeSrc{live: new(atomic.Int32), peak: new(atomic.Int32),
+		snap: core.TaskSnapshot{Issues: []core.TaskIssue{{ID: "t-1", Status: "open"}}}}, f.fps[p.Name]}, f.reads[p.Name]}
+}
+
+type countSrc struct {
+	fpSrc
+	n *atomic.Int32
+}
+
+func (c countSrc) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	c.n.Add(1)
+	return c.fpSrc.Snapshot(ctx)
+}
+
+// A refresh reads only the projects whose fingerprint moved, and the whole's fingerprint moves with any of them.
+func TestGlobalSourceReadsOnlyChangedProjects(t *testing.T) {
+	ps := &fakePS{fps: map[string]string{"a": "1", "b": "1"}, reads: map[string]*atomic.Int32{"a": new(atomic.Int32), "b": new(atomic.Int32)},
+		found: []core.Project{{Name: "a", Dir: "/a"}, {Name: "b", Dir: "/b"}}}
+	g := &core.GlobalSource{Source: ps, Where: func() ([]string, []string, error) { return []string{"/r"}, nil, nil }}
+	ctx := context.Background()
+	if s, err := g.Snapshot(ctx); err != nil || len(s.Issues) != 2 {
+		t.Fatalf("%v %v", s, err)
+	}
+	fp0, _ := g.Fingerprint(ctx)
+	if _, err := g.Snapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ps.reads["a"].Load() != 1 || ps.reads["b"].Load() != 1 {
+		t.Errorf("an unchanged project was read again: %d %d", ps.reads["a"].Load(), ps.reads["b"].Load())
+	}
+	ps.fps["b"] = "2"
+	if fp1, _ := g.Fingerprint(ctx); fp1 == fp0 {
+		t.Error("the whole's fingerprint did not move")
+	}
+	if _, err := g.Snapshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ps.reads["a"].Load() != 1 || ps.reads["b"].Load() != 2 {
+		t.Errorf("reads a=%d b=%d, want 1 and 2", ps.reads["a"].Load(), ps.reads["b"].Load())
+	}
+	bad := &core.GlobalSource{Source: ps, Where: func() ([]string, []string, error) { return nil, nil, core.ErrNoRoots }}
+	if _, err := bad.Snapshot(ctx); !errors.Is(err, core.ErrNoRoots) {
+		t.Errorf("no roots: %v", err)
+	}
+}

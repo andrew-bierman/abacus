@@ -79,6 +79,9 @@ type config struct {
 	tab         string         // the tab shown first ("" is the first one)
 	agent       func() []string
 	cwd         func() string // the folder "work on this" opens its terminal in
+	// where gives the global view its folders; nil reads the roots setting and ABACUS_ROOTS. Tests and the
+	// demo set it (the demo scans nothing, so any folder will do).
+	where func() ([]string, []string, error)
 }
 
 // Option customises the shell.
@@ -136,6 +139,9 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	}
 	if !cfg.recentsSet && !isDemo(entries) {
 		cfg.recents = core.DefaultRecentTrackers()
+	}
+	if cfg.where == nil && isDemo(entries) {
+		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
 	m := &Model{th: cfg.th, searchHist: cfg.history}
 	m.help = newHelp(m.th)

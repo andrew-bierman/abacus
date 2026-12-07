@@ -255,6 +255,7 @@ func QualifiedID(project, id string) string { return project + ":" + id }
 func MergeProjects(reads []ProjectRead) TaskSnapshot {
 	var snap TaskSnapshot
 	snap.Tracker = "all workspaces"
+	snap.Root = "all workspaces" // not a directory: the key per-tracker state (tree folds) is kept under for the whole
 	for _, r := range reads {
 		name := r.Project.Name
 		if r.Err != nil {
