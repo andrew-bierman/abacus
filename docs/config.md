@@ -54,7 +54,7 @@ The file is a flat JSON object. Lines that start with `//` are read as comments,
 
 ### The `ui` object
 
-The `ui.*` settings are stored as one `ui` object in the file and dotted on the command line (`ui.columns.tasks` is `{"ui": {"columns": {"tasks": [...]}}}`). Lists are comma-separated text (`abacus config set ui.hidden_tabs leases,queues`); booleans are `true` or `false`. They are allowed in the global and the project file, per key the project wins. A project file can put `false` or an empty list `[]` over a global value to show everything again in that project. See [Leaving things out](tui.md#leaving-things-out).
+The `ui.*` settings are stored as one `ui` object in the file and dotted on the command line (`ui.columns.tasks` is `{"ui": {"columns": {"tasks": [...]}}}`). Lists are comma-separated text (`abacus config set ui.hidden_tabs leases,queues`); booleans are `true` or `false`. They are allowed in the global and the project file, per key the project wins. `abacus config unset ui` (or `config set ui ""`) resets every `ui.*` setting in a file at once: show everything. A project file can put `false` or an empty list `[]` over a global value to show everything again in that project. See [Leaving things out](tui.md#leaving-things-out).
 
 ## For scripts and agents
 

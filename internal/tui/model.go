@@ -28,6 +28,7 @@ import (
 type tab struct {
 	name string
 	sec  section
+	host wsHost // the section that hosts the workspace layer, when it does
 }
 
 // Model is the shell.
@@ -49,11 +50,16 @@ type Model struct {
 
 	prompt      *prompt // the `:` command prompt while it is open (prompt.go)
 	promptHist  []string
-	over        *viewer  // the describe or JSON panel while it is open (describe.go)
-	helpOff     int      // scroll of the help overlay
-	boardTarget string   // where the Board writes to, for the header context (never a credential)
-	hosts       []wsHost // the sections that host the workspace layer, found by their tag
-	watch       *wsWatch // the workspace change feed; nil without one
+	over        *viewer                   // the describe or JSON panel while it is open (describe.go)
+	helpOff     int                       // scroll of the help overlay
+	boardTarget string                    // where the Board writes to, for the header context (never a credential)
+	hosts       []wsHost                  // the sections that host the workspace layer, found by their tag
+	build       func(d core.DomainID) tab // builds one tab's section; the settings overlay uses it to show a tab again
+	audit       core.Audit                // where settings changes are recorded
+	cfgStore    core.ConfigStore          // the global settings file the overlay writes
+	cwd         func() string             // the folder whose project file is the project level
+	settings    *settingsOverlay          // the `,` settings overlay while it is open (settings_overlay.go)
+	watch       *wsWatch                  // the workspace change feed; nil without one
 
 	ui          core.UIConfig  // what the user left out (settings: ui.*), already normalized
 	doctor      *doctorSection // the Doctor panel; opened by D, :doctor, search or `tui --tab doctor`
@@ -83,6 +89,7 @@ type config struct {
 	tab         string         // the tab shown first ("" is the first one)
 	ui          core.UIConfig  // what to leave out; read from the settings unless WithUI gave it
 	uiSet       bool
+	store       core.ConfigStore // the global settings file; the default path when zero
 	agent       func() []string
 	updateHint  func(context.Context) string // the one-line "update available" text, or ""; nil never looks
 	cwd         func() string                // the folder "work on this" opens its terminal in
@@ -110,6 +117,10 @@ func WithTab(name string) Option { return func(c *config) { c.tab = strings.ToLo
 // WithUI sets what the cockpit leaves out (tabs, Tasks views, footer hints, Doctor wording, columns). Without
 // it the settings are read: the project file over the global one. A demo session shows everything.
 func WithUI(u core.UIConfig) Option { return func(c *config) { c.ui, c.uiSet = u, true } }
+
+// WithConfigStore replaces the global settings file the cockpit reads its interface settings from and writes
+// them to (tests inject a temporary one).
+func WithConfigStore(s core.ConfigStore) Option { return func(c *config) { c.store = s } }
 
 // WithAgentCommand replaces how the configured agent command is read (tests inject one; the default
 // reads the abacus config each time "work on this" is pressed, so a change needs no restart).
@@ -151,12 +162,15 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			cfg.history = core.SearchHistory{}
 		}
 	}
+	if cfg.store.Path == "" {
+		cfg.store = core.ConfigStore{Path: configPath()}
+	}
 	if !cfg.uiSet && !isDemo(entries) {
 		cwd, _ := os.Getwd()
 		if cfg.cwd != nil {
 			cwd = cfg.cwd()
 		}
-		if eff, err := core.LoadEffective(core.ConfigStore{Path: configPath()}, cwd); err == nil {
+		if eff, err := core.LoadEffective(cfg.store, cwd); err == nil {
 			cfg.ui = eff.Config.UI
 		}
 	}
@@ -170,7 +184,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	if cfg.where == nil && isDemo(entries) {
 		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
-	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui}
+	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd}
 	if !isDemo(entries) {
 		m.updateFn = cfg.updateHint
 	}
@@ -200,25 +214,31 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			present = append(present, e)
 		}
 	}
-	for _, d := range core.DomainOrder {
-		if cfg.ui.TabHidden(string(d)) { // a hidden tab is not built: nothing of it is read or polled
-			continue
-		}
+	m.audit = cfg.audit
+	m.build = func(d core.DomainID) tab {
 		sec := domainSection(d, prov, handoff, cfg)
 		if d == core.DomainAgents {
 			sec = newAgentsSection(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) })
 		}
+		var host wsHost
 		if h, ok := sec.(wsHost); ok { // the optional workspace layer; never runs without a key
 			l := newWsLayer(string(d), prov.Workspace, isDemo(entries), handoff)
 			l.attach(prov, cfg.audit, cfg.agent, cfg.cwd)
 			h.setWorkspace(l)
-			m.hosts = append(m.hosts, h)
+			host = h
 		}
 		if prov.Guiders[d] != nil && d != core.DomainBoard {
 			sec = newGuidedSection(d, sec, cfg.setup)
 		}
-		m.tabs = append(m.tabs, tab{name: d.Title(), sec: sec})
+		return tab{name: d.Title(), sec: sec, host: host}
 	}
+	for _, d := range core.DomainOrder {
+		if cfg.ui.TabHidden(string(d)) { // a hidden tab is not built: nothing of it is read or polled
+			continue
+		}
+		m.tabs = append(m.tabs, m.build(d))
+	}
+	m.syncHosts()
 	m.doctor = newDoctorSection(present)
 	m.doctor.th = m.th
 	m.entries = entries
@@ -357,6 +377,16 @@ func agentCommand() []string {
 func (m *Model) step(from, dir int) int {
 	n := len(m.tabs)
 	return ((from+dir)%n + n) % n
+}
+
+// syncHosts lists the sections that host the workspace layer, from the tabs there are.
+func (m *Model) syncHosts() {
+	m.hosts = m.hosts[:0]
+	for _, t := range m.tabs {
+		if t.host != nil {
+			m.hosts = append(m.hosts, t.host)
+		}
+	}
 }
 
 func (m *Model) active() section { return m.tabs[m.sel].sec }
@@ -601,7 +631,7 @@ func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
 
 func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	sec := m.active()
-	if key.Matches(k, keyQuit) && (k.String() == "ctrl+c" || !(sec.Capturing() || m.search != nil || m.prompt != nil || m.over != nil || m.doctorOpen || m.layerModal())) {
+	if key.Matches(k, keyQuit) && (k.String() == "ctrl+c" || !(sec.Capturing() || m.search != nil || m.prompt != nil || m.over != nil || m.settings != nil || m.doctorOpen || m.layerModal())) {
 		return m, tea.Quit
 	}
 	hidden := tooSmall(m.width(), m.h) // the section is not drawn, so it must not act on keys
@@ -614,6 +644,9 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.over != nil {
 		return m.viewerKey(k, hidden)
+	}
+	if m.settings != nil {
+		return m.settingsKey(k, hidden)
 	}
 	if m.doctorOpen {
 		if key.Matches(k, keyDoctorClose) {
@@ -659,6 +692,8 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.openSearch()
 	case key.Matches(k, keyPrompt) && !hidden:
 		m.openPrompt()
+	case key.Matches(k, keyOpenSettings) && !hidden:
+		m.openSettings()
 	case key.Matches(k, keyDoctor) && !hidden:
 		return m, m.openDoctor()
 	case key.Matches(k, keyDescribe, keyJSON) && !hidden && m.describes():
@@ -694,6 +729,9 @@ func (m *Model) ShortHelp() []key.Binding {
 	if m.over != nil {
 		return viewerBindings()
 	}
+	if m.settings != nil {
+		return m.settings.bindings()
+	}
 	if m.doctorOpen {
 		return m.doctor.Bindings()
 	}
@@ -728,7 +766,7 @@ func (m *Model) describeKeys() []key.Binding {
 }
 
 func (m *Model) FullHelp() [][]key.Binding {
-	global := []key.Binding{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyHelp, keyQuit}
+	global := []key.Binding{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyOpenSettings, keyHelp, keyQuit}
 	global[2] = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5"), key.WithHelp("1-"+strconv.Itoa(len(m.tabs)), "jump to tab"))
 	global[3].SetEnabled(!m.ui.ViewHidden("search"))
 	if len(m.tabs) < 2 { // nothing to move between
@@ -864,6 +902,8 @@ func (m *Model) View() string {
 		body = m.search.view(m, w, bh)
 	case m.over != nil:
 		body = m.over.view(m.th, w, bh)
+	case m.settings != nil:
+		body = m.settings.view(w, bh)
 	case m.doctorOpen:
 		body = m.doctor.view(w, bh)
 	case m.showHelp:
@@ -901,7 +941,7 @@ func (m *Model) View() string {
 // browsing is the plain state of the cockpit: no form, confirm screen, prompt, overlay or help is open. Only then
 // may the footer hints be left out; a decision on the screen always shows its keys.
 func (m *Model) browsing() bool {
-	return m.search == nil && m.over == nil && m.prompt == nil && !m.doctorOpen && !m.showHelp && !m.layerModal() && !m.active().Capturing()
+	return m.search == nil && m.over == nil && m.settings == nil && m.prompt == nil && !m.doctorOpen && !m.showHelp && !m.layerModal() && !m.active().Capturing()
 }
 
 // fit enforces the width on every line and the height on the whole screen, header first.

@@ -15,6 +15,7 @@ struct EngineSettingsView: View {
                     Label("Demo data has no settings of its own. You can open the review, but the engine refuses the change.", systemImage: "theatermasks")
                         .foregroundStyle(Tone.demo.color)
                 }
+                InterfaceSettings(model: model)
                 GroupBox("Your name") {
                     SettingRow(model: model, key: "actor", title: "Name leases are held under", prompt: "your-name",
                                help: "Shown to other agents and people when you claim a task.")
@@ -77,5 +78,57 @@ private struct SettingRow: View {
         .onAppear { draft = current; edited = false }
         .onChange(of: current) { draft = current; edited = false } // the engine's value moved (a change landed, a refresh)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { if case .success(let u) = $0 { draft = u.path } }
+    }
+}
+
+/// What to leave out of the app's sidebar and of the terminal cockpit. A change is written to the global settings
+/// through the same review as every other setting; a project file can still override it for one project.
+private struct InterfaceSettings: View {
+    let model: AppModel
+
+    private var ui: UISettings? { model.config.value?.ui }
+
+    private func change(_ c: TaskChange?) { if let c { Task { await model.write.start(c) } } }
+
+    private func list(_ title: LocalizedStringKey, names: [String], key: String, hidden: [String]?, label: @escaping (String) -> String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline.weight(.semibold))
+            ForEach(names, id: \.self) { name in
+                Toggle(LocalizedStringKey(label(name)), isOn: Binding(
+                    get: { InterfaceEdit.isShown(name, hidden: hidden) },
+                    set: { change(InterfaceEdit.setShown($0, name: name, key: key, hidden: hidden, all: names).change) }
+                ))
+            }
+            if InterfaceEdit.overriddenByProject(key, in: model.config.value) {
+                Text("This project's settings file overrides this list here.").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    var body: some View {
+        GroupBox("Interface") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Choose what to show. Hidden parts are not drawn and not read. Changes are reviewed first and saved for every project.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                list("Tabs", names: InterfaceEdit.tabs, key: InterfaceEdit.hiddenTabs, hidden: ui?.hiddenTabs) { $0.capitalized }
+                list("Tasks views", names: InterfaceEdit.views, key: InterfaceEdit.hiddenViews, hidden: ui?.hiddenViews) { $0.capitalized }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Terminal cockpit").font(.subheadline.weight(.semibold))
+                    Toggle("Key hints on the bottom line", isOn: Binding(
+                        get: { !(ui?.hideFooterHints ?? false) },
+                        set: { change(InterfaceEdit.setHidden(!$0, key: InterfaceEdit.hideFooterHints)) }))
+                    Toggle("Doctor indicator wording", isOn: Binding(
+                        get: { !(ui?.hideDoctorDetails ?? false) },
+                        set: { change(InterfaceEdit.setHidden(!$0, key: InterfaceEdit.hideDoctorDetails)) }))
+                }
+                list("Tasks list columns (terminal)", names: InterfaceEdit.columns, key: InterfaceEdit.tasksColumns, hidden: ui?.columns?["tasks"]) { $0 }
+                HStack {
+                    Spacer()
+                    Button("Show everything") { change(InterfaceEdit.showEverything) }
+                        .accessibilityHint("Shows every tab, view and column again. Opens a review first.")
+                }
+            }
+            .padding(4)
+        }
     }
 }

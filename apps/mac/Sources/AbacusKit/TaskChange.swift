@@ -30,7 +30,7 @@ public enum TaskChange: Sendable, Equatable {
 
     public static let setupSteps = ["workspace", "queues", "actor", "repair"]
     /// The settings the app edits. `agent_command` runs a program: its sheet carries a danger notice.
-    public static let configKeys = ["actor", "board_url", "tracker_dir", "agent_command"]
+    public static let configKeys = ["actor", "board_url", "tracker_dir", "agent_command"] + InterfaceEdit.keys
     public static let dangerousConfigKeys: Set<String> = ["agent_command"]
     /// True for the changes that exist only on the serve connection.
     public var needsServe: Bool {

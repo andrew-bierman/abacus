@@ -630,8 +630,12 @@ public struct ConfigShow: Codable, Sendable, Equatable {
     public var lambeConfig: String?
     public var searchHistory: String?
     public var trackerDir: String?
-    /// What the user chose to leave out of the front ends; absent when nothing is hidden.
+    /// What the user chose to leave out of the front ends; absent when nothing is hidden. This is the setting in
+    /// force: the project file (at the engine's working folder) over the global one.
     public var ui: UISettings?
+    /// Which level each set value came from (`global` or `project`), keyed by setting name (`ui.hidden_tabs`).
+    public var sources: [String: String]?
+    public var projectPath: String?
 }
 
 // MARK: - Write envelopes

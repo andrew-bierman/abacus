@@ -243,7 +243,7 @@ func TestHelpOverlayIsAFocusedPanelWhenItFits(t *testing.T) {
 
 func TestHelpOverlayDropsItsFrameRatherThanLoseRowsWhenShort(t *testing.T) {
 	var m tea.Model = New(entriesFor(fake("a", core.Ready)), WithTheme(asciiTheme()))
-	m = sized(m, 100, 17) // body of 15 rows: the help text needs 13 or 14, a frame would need 2 more
+	m = sized(m, 100, 18) // body of 16 rows: the help text needs 14 or 15, a frame would need 2 more
 	m = press(m, "?")
 	if strings.Contains(m.View(), "╭") || !strings.Contains(m.View(), "quit") {
 		t.Fatalf("a short help overlay must stay a plain list:\n%s", m.View())

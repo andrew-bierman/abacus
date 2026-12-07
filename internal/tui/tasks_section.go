@@ -195,6 +195,14 @@ func newTasksSection(p core.Providers, cfg *config) *tasksSection {
 }
 
 func (s *tasksSection) SetTheme(t Theme) { s.th = t }
+
+// setUI applies new interface settings; a view that is now hidden gives way to the list.
+func (s *tasksSection) setUI(u core.UIConfig) {
+	s.ui = u
+	if s.viewHidden(s.list.cur) {
+		s.list.cur = viewList
+	}
+}
 func (s *tasksSection) Capturing() bool {
 	return s.mode != modeList || s.list.typing || s.overlayOpen()
 }

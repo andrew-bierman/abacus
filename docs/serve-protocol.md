@@ -177,7 +177,7 @@ is described by.
 | `workspace` | none | `workspace` | `status --json`, `domains.workspace` (an empty report when there is none) |
 | `workspaces` | none | `workspaces` | `workspaces --json` (every workspace under the roots, with counts) |
 | `setup.state` | none | `setup` (steps and `plan_digest`; nothing is applied) | `setup --json` |
-| `config.show` | none | `config-show` | `config show --json` |
+| `config.show` | none | `config-show` | `config show --json` (the settings in force: the global file with the project file at the engine's working folder over it; `sources`, `project_path` and `notes` say how) |
 
 `scope` on `tasks.list`, `tasks.tree` and `tasks.board` is `"this"` (default, the one tracker) or `"all"`: every
 workspace under the roots (the `roots` setting or `ABACUS_ROOTS`), merged, with ids written `workspace:id` and a

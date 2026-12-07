@@ -25,6 +25,7 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | --- | --- |
 | `tab`, `right` / `shift+tab`, `left` | next / previous domain |
 | `1`-`5` | jump to Board, Tasks, Leases, Queues, Agents |
+| `,` | open the settings checklist (not while a form or filter is taking text): tabs, Tasks views, footer hints, Doctor wording and Tasks columns, `[x]` shown and `[ ]` hidden. `space` stages a change and shows it, `y` applies it and `n` or `esc` cancels; `l` switches between the global file and this project's file, `R` shows everything again, `esc` closes. Applied changes take effect at once and are recorded in the audit log |
 | `D` | open the Doctor panel over the current tab (not while a form or filter is taking text). In the panel: `esc`, `q` or `D` close it, `j` `k` and `pgup` `pgdn` scroll, `r` runs doctor again |
 | `j` `k`, `down` `up` | move the cursor (scroll elsewhere); on the Board it selects the next thread or task; on a Tasks detail they scroll it |
 | `n` `e` `x` | Tasks: new task, edit, close the selected task. Each opens a form (`enter` next field and, on the last, review; `tab`/`shift+tab` move; `esc` cancels) and then a confirm screen showing the exact change and command: `y` applies, `n` or `esc` cancels |
@@ -559,7 +560,7 @@ Anything you do not want to see can be hidden with settings (see [settings](conf
 | `ui.hide_doctor_details` | The Doctor indicator's wording; it keeps a mark, and a problem keeps its count. |
 | `ui.columns.tasks` | Optional Tasks list columns (`dep`, `type`, `age`, `who`, `labels`). |
 
-Example: `abacus config set ui.hidden_tabs leases,queues`. They work in the global file and in a project file; the project's value replaces the global one. `abacus tui --tab leases` for a hidden tab says so and does not start; `abacus rex layout` leaves hidden tabs out. The Mac app sidebar honors the tabs and views too.
+Press `,` to change them from the cockpit, or run `abacus config set ui.hidden_tabs leases,queues`; `abacus config unset ui` shows everything again. They work in the global file and in a project file; the project's value replaces the global one. `abacus tui --tab leases` for a hidden tab says so and does not start; `abacus rex layout` leaves hidden tabs out. The Mac app sidebar honors the tabs and views too.
 
 ## Theme and NO_COLOR
 

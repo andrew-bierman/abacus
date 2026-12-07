@@ -617,9 +617,12 @@ func (e *Engine) configShow(_ context.Context, raw json.RawMessage) (any, error)
 		}
 		st = core.ConfigStore{Path: p}
 	}
-	c, err := st.Load()
+	// the settings in force: the global file with the project file (the project at the engine's working folder)
+	// over it, so a front end honors a project's overrides; sources says which level each value came from
+	cwd, _ := os.Getwd()
+	eff, err := core.LoadEffective(st, cwd)
 	if err != nil {
 		return nil, fromErr(err)
 	}
-	return core.ConfigShow{Path: st.Path, Config: c}, nil
+	return core.ConfigShow{Path: st.Path, Config: eff.Config, Sources: eff.Sources, ProjectPath: eff.ProjectPath, Notes: eff.Notes}, nil
 }

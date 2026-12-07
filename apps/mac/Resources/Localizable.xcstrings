@@ -728,6 +728,17 @@
         }
       }
     },
+    "Choose what to show. Hidden parts are not drawn and not read. Changes are reviewed first and saved for every project." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose what to show. Hidden parts are not drawn and not read. Changes are reviewed first and saved for every project."
+          }
+        }
+      }
+    },
     "Choose..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1080,6 +1091,17 @@
         }
       }
     },
+    "Doctor indicator wording" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doctor indicator wording"
+          }
+        }
+      }
+    },
     "Doctor: check connections and find setup steps" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1344,6 +1366,17 @@
         }
       }
     },
+    "Interface" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interface"
+          }
+        }
+      }
+    },
     "Invented data for screenshots and trying the app. Nothing real is read. You can review a change, but applying it is refused." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1362,6 +1395,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kanban"
+          }
+        }
+      }
+    },
+    "Key hints on the bottom line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key hints on the bottom line"
           }
         }
       }
@@ -2554,6 +2598,17 @@
         }
       }
     },
+    "Show everything" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show everything"
+          }
+        }
+      }
+    },
     "Show or Hide Inspector" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2561,6 +2616,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show or Hide Inspector"
+          }
+        }
+      }
+    },
+    "Shows every tab, view and column again. Opens a review first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows every tab, view and column again. Opens a review first."
           }
         }
       }
@@ -2719,6 +2785,17 @@
         }
       }
     },
+    "Terminal cockpit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminal cockpit"
+          }
+        }
+      }
+    },
     "The engine runs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2781,6 +2858,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This is exactly what will happen"
+          }
+        }
+      }
+    },
+    "This project's settings file overrides this list here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This project's settings file overrides this list here."
           }
         }
       }
