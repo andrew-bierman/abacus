@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Releases carry a build provenance attestation for every archive, `SHA256SUMS` and the SBOM, and an SPDX SBOM (`abacus_<version>_sbom.spdx.json`) of the Go modules. Check an archive with `gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus`. The SBOM does not list the bundled tools yet (see `EMBEDDED_TOOLS.md`). Takes effect with the next release.
+
 ## [0.13.0] - 2026-12-06
 
 ### Added
