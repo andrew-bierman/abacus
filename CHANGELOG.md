@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Reading no longer leaves files in your home directory. The tracker tool abacus runs wrote `~/.beads/machine-id`, `~/.beads/eventsData/` and `~/.config/bd/config.yaml` (usage metrics) as a side effect of any run; abacus now turns that off for every tool it starts (`BD_DISABLE_METRICS=1`, `DO_NOT_TRACK=1`; your own shell is untouched), and does not start the tracker tool at all for a read when no tracker is selected. In a clean home, `doctor`, `status`, `tasks list` and `setup --dry-run` write nothing outside abacus's own folders. Reading a tracker still lets the tool keep its own `~/.dolt/config_global.json` and lock files inside that tracker.
+
 ## [0.17.0] - 2026-12-10
 
 ### Added

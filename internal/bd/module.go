@@ -139,8 +139,19 @@ func (m *Module) dirArgs(a ...string) []string {
 	return a
 }
 
+// errNoTracker is what a read says when no tracker is selected. bd is not run then: even a read
+// makes bd create state of its own where it finds none.
+var errNoTracker = errors.New("no tracker selected: run `" + brand.Name + " setup` or pass --tracker DIR")
+
+// noTracker reports that nothing names a tracker: no directory was chosen and the working
+// directory is not inside one.
+func (m *Module) noTracker() bool { return m.TrackerDir() == "" && !core.HasTracker("") }
+
 // read runs one allowlisted read.
 func (m *Module) read(ctx context.Context, a []string) ([]byte, int, error) {
+	if m.noTracker() {
+		return nil, -1, errNoTracker
+	}
 	args := m.dirArgs(a...)
 	if !readAllowed(args, m.TrackerDir()) {
 		return nil, -1, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
@@ -563,6 +574,9 @@ func requestedID(a []string, dir string) string {
 // Stdout is capped at ExportMaxOut: past it the error wraps core.ErrOutputTooLarge. A failure
 // carries the tail of bd's stderr, sanitized, so Doctor can say why.
 func (m *Module) Export(ctx context.Context) ([]byte, error) {
+	if m.noTracker() {
+		return nil, errNoTracker
+	}
 	args := m.dirArgs(readExport...)
 	if !readAllowed(args, m.TrackerDir()) {
 		return nil, fmt.Errorf("bd %q is not allowed: reads are fixed", args)

@@ -134,7 +134,7 @@ func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) (
 	if r.Env != nil {
 		env = append(env, r.Env()...)
 	}
-	cmd.Env = SidecarEnv(env)
+	cmd.Env = SidecarEnv(NoTelemetryEnv(env))
 	cmd.WaitDelay = waitDelay
 	var stderr capBuf
 	cmd.Stderr = &stderr
@@ -201,7 +201,7 @@ func ExecStream(scrub func([]string) []string) StreamFunc {
 		if scrub != nil {
 			env = scrub(env)
 		}
-		cmd.Env = SidecarEnv(env)
+		cmd.Env = SidecarEnv(NoTelemetryEnv(env))
 		cmd.WaitDelay = waitDelay
 		out, err := cmd.StdoutPipe()
 		if err != nil {
@@ -244,4 +244,12 @@ func ExecStream(scrub func([]string) []string) StreamFunc {
 		}
 		return 0, nil
 	}
+}
+
+// NoTelemetryEnv adds the variables that stop a tool abacus runs from keeping usage metrics: bd
+// otherwise writes ~/.beads/machine-id, ~/.beads/eventsData and ~/.config/bd/config.yaml on any
+// run (and may send metrics), as a side effect of abacus merely reading. They apply to every tool
+// abacus starts, never to the user's own shell.
+func NoTelemetryEnv(env []string) []string {
+	return append(env, "BD_DISABLE_METRICS=1", "DO_NOT_TRACK=1")
 }

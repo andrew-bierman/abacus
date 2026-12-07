@@ -278,3 +278,27 @@ func TestExportStreamsThroughACappedRunnerAndDoesNotBufferPastTheCap(t *testing.
 		t.Fatalf("allocated %d MiB for a 768 MiB output: it was buffered", grown>>20)
 	}
 }
+
+type countRunner struct{ n int }
+
+func (r *countRunner) Run(context.Context, string, ...string) ([]byte, int, error) {
+	r.n++
+	return nil, 0, nil
+}
+
+// With no tracker selected (and none above the working directory) a read must not start bd at
+// all: bd creates state of its own in the home directory when it finds nothing.
+func TestReadsDoNotRunBdWithoutATracker(t *testing.T) {
+	t.Chdir(t.TempDir())
+	r := &countRunner{}
+	m := New(Options{Runner: r, ExportRunner: r, LookPath: func(string) (string, error) { return "/x/bd", nil }})
+	if _, _, err := m.read(context.Background(), readStatus); err == nil {
+		t.Error("read without a tracker should fail")
+	}
+	if _, err := m.Export(context.Background()); err == nil {
+		t.Error("export without a tracker should fail")
+	}
+	if r.n != 0 {
+		t.Errorf("bd was run %d times with no tracker selected", r.n)
+	}
+}

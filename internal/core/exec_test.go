@@ -113,6 +113,18 @@ func TestExecRunnerScrubsTheInheritedEnvironmentBeforeAddingItsOwn(t *testing.T)
 	}
 }
 
+func TestExecRunnerKeepsToolsFromWritingUsageMetrics(t *testing.T) {
+	out, _, err := core.ExecRunner{}.Run(context.Background(), writeScript(t, `env`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"BD_DISABLE_METRICS=1", "DO_NOT_TRACK=1"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("%s missing from the child environment:\n%s", want, out)
+		}
+	}
+}
+
 func TestExecRunnerKillsTheWholeProcessGroupOnTimeout(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	script := writeScript(t, `sleep 30 &
