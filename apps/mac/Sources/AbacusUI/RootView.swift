@@ -37,13 +37,17 @@ public struct RootView: View {
                 }
             }
         } detail: {
-            Group {
-                if model.checkingSetup { LoadingState("Checking your setup") }
-                else if model.showsWelcome { WelcomeView(model: model) }
-                else { detail }
+            // A stack, not a safe-area inset: an inspector inside a screen extends under an inset bar and hides its bottom.
+            VStack(spacing: Space.none) {
+                Group {
+                    if model.checkingSetup { LoadingState("Checking your setup") }
+                    else if model.showsWelcome { WelcomeView(model: model) }
+                    else { detail }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                StatusBar(model: model)
             }
                 .navigationTitle(model.selection.title)
-                .safeAreaInset(edge: .bottom, spacing: Space.none) { StatusBar(model: model) }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button { Task { await model.refreshCurrent() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
