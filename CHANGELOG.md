@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-09
+
 ### Added
 
 - Mac app: the Tasks tab has a "This workspace / All workspaces" menu. All workspaces lists and boards the tasks of every workspace under your project folders (ids as `workspace:id`), read only: no changes and no detail pane there. Needs the `roots` setting (`abacus config set roots ~/Code`); there is no setup step for it in the app yet. The engine side is the new `workspaces` method and a `scope` of `all` on `tasks.list`, `tasks.tree` and `tasks.board` (see docs/serve-protocol.md).
