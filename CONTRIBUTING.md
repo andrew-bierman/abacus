@@ -105,6 +105,8 @@ license. A new dependency or built-in tool needs a compatible license and an ent
 
 ## Releasing
 
+What may change between releases, and how often they ship, is in [docs/stability-policy.md](docs/stability-policy.md).
+
 Cut the release with a tag; the `release` workflow does the rest:
 
 ```

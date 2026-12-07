@@ -11,6 +11,7 @@
 - [Native macOS app](../apps/mac/README.md) is the SwiftUI client in this repository (`apps/mac`).
 - [Tool contract](tool-contract.md) covers provider commands, typed reports, and how writes are confirmed.
 - [Stdio protocol](serve-protocol.md) describes the JSON-RPC interface for native clients.
+- [Stability and release policy](stability-policy.md) says what clients can rely on and how often releases ship.
 - [Built-in tools](built-in-tools.md) explains which tools ship in the binary and how they are verified.
 
 ## Contribute
