@@ -1,11 +1,17 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
+	"github.com/andrew-bierman/abacus/internal/brand"
 	"io"
 	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -53,22 +59,9 @@ func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (g
 	if ps == nil {
 		return globalRead{}, failf(d, core.CodeNotConnected, "workspaces: not connected. %s\n", core.HowToConnectFor(core.DomainTasks)), false
 	}
-	var roots, extra []string
-	if !o.Demo {
-		cwd, _ := os.Getwd()
-		eff, err := core.LoadEffective(d.configStoreOrDefault(), cwd)
-		if err != nil {
-			return globalRead{}, failf(d, core.CodeFor(err), "workspaces: %v\n", err), false
-		}
-		if roots, err = core.ResolveRoots(o.Roots, d.getenv("ABACUS_ROOTS"), eff.Config); err != nil {
-			fmt.Fprintf(d.Err, "workspaces: %v\n", err)
-			return globalRead{}, core.ExitUsage, false
-		}
-		if len(o.Roots) == 0 { // an explicit --root means exactly those folders
-			for _, t := range core.DefaultRecentTrackers().List() {
-				extra = append(extra, t.Dir)
-			}
-		}
+	roots, extra, code, ok := scanRoots(d, o)
+	if !ok {
+		return globalRead{}, code, false
 	}
 	g := globalRead{Disc: ps.DiscoverProjects(roots, extra)}
 	g.Reads = core.ReadProjects(ctx, g.Disc.Projects, ps.SourceFor)
@@ -77,6 +70,28 @@ func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (g
 		g.Snap.ReadAt = now
 	}
 	return g, 0, true
+}
+
+// scanRoots is what the global view scans: the folders from --root, ABACUS_ROOTS or the roots setting,
+// plus (unless --root was given) the trackers opened recently.
+func scanRoots(d Deps, o Options) (roots, extra []string, code int, ok bool) {
+	if !o.Demo {
+		cwd, _ := os.Getwd()
+		eff, err := core.LoadEffective(d.configStoreOrDefault(), cwd)
+		if err != nil {
+			return nil, nil, failf(d, core.CodeFor(err), "workspaces: %v\n", err), false
+		}
+		if roots, err = core.ResolveRoots(o.Roots, d.getenv("ABACUS_ROOTS"), eff.Config); err != nil {
+			fmt.Fprintf(d.Err, "workspaces: %v\n", err)
+			return nil, nil, core.ExitUsage, false
+		}
+		if len(o.Roots) == 0 { // an explicit --root means exactly those folders
+			for _, t := range core.DefaultRecentTrackers().List() {
+				extra = append(extra, t.Dir)
+			}
+		}
+	}
+	return roots, extra, 0, true
 }
 
 func (d Deps) configStoreOrDefault() core.ConfigStore {
@@ -145,13 +160,20 @@ func renderWorkspaces(w io.Writer, r core.WorkspacesReport) {
 		fmt.Fprintln(w, "  note: a scan limit was reached; the list may be incomplete")
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "WORKSPACE\tTASKS\tOPEN\tREADY\tBLOCKED\tSTATE")
+	fmt.Fprintln(tw, "WORKSPACE\tTASKS\tOPEN\tREADY\tBLOCKED\tSTATE\tALSO")
 	for _, p := range r.Workspaces {
 		state := p.State
 		if p.Error != "" {
 			state = "error: " + p.Error
 		}
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\n", p.Name, p.Tasks, p.Open, p.Ready, p.Blocked, state)
+		var also []string
+		if p.LambeConfig != "" {
+			also = append(also, "queues")
+		}
+		if p.LeaseConfig != "" {
+			also = append(also, "leases")
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\t%s\n", p.Name, p.Tasks, p.Open, p.Ready, p.Blocked, state, strings.Join(also, ", "))
 	}
 	_ = tw.Flush()
 }
@@ -185,4 +207,107 @@ func runTasksSummaryAll(d Deps, o Options, asJSON bool) int {
 	renderTasks(d.Out, rep)
 	renderWorkspaces(d.Out, wr)
 	return core.ExitOK
+}
+
+// taskProjects lists the trackers a Tasks write may be routed to, most recently used first.
+func taskProjects(d Deps, o Options) ([]core.Project, int, bool) {
+	roots, extra, code, ok := scanRoots(d, o)
+	if !ok {
+		return nil, code, false
+	}
+	ps := core.DiscoverProjects(roots, extra).Projects
+	recent := map[string]int{}
+	for i, t := range core.DefaultRecentTrackers().List() { // List is newest first
+		if real, err := filepath.EvalSymlinks(t.Dir); err == nil {
+			recent[real] = i + 1
+		}
+	}
+	sort.SliceStable(ps, func(i, j int) bool {
+		a, b := recent[ps[i].Dir], recent[ps[j].Dir]
+		return a != 0 && (b == 0 || a < b)
+	})
+	return ps, 0, true
+}
+
+// routeTaskWrite points a Tasks write at the tracker of the project that owns the task: --project NAME, or
+// the NAME: in a qualified id (workspace:id as the all-workspaces view prints it). A create with no tracker
+// in reach asks which project (default: the one used most recently), or refuses when it cannot ask: a
+// change never goes to an implicit "global" tracker. It sets o.Tracker; id is the id without the qualifier.
+func routeTaskWrite(d Deps, o *Options, verb, project, id string, create, canAsk bool) (newID string, code int, ok bool) {
+	if o.Demo {
+		return id, 0, true
+	}
+	if !create {
+		if name, rest, found := strings.Cut(id, ":"); found {
+			if project != "" && project != name {
+				fmt.Fprintf(d.Err, "tasks %s: %q is in project %q but --project says %q\n", verb, id, name, project)
+				return "", core.ExitUsage, false
+			}
+			project, id = name, rest
+		}
+	}
+	if project != "" && o.Tracker != "" {
+		fmt.Fprintf(d.Err, "tasks %s: --project and --tracker both name where the change goes: use one\n", verb)
+		return "", core.ExitUsage, false
+	}
+	needsAsk := false
+	if project == "" && create && o.Tracker == "" && core.TrackerRoot("") == "" && d.getenv("ABACUS_BD_DIR") == "" {
+		eff, _ := core.LoadEffective(d.configStoreOrDefault(), "")
+		needsAsk = eff.TrackerDir == ""
+	}
+	if project == "" && !needsAsk {
+		return id, 0, true
+	}
+	ps, code, ok := taskProjects(d, *o)
+	if !ok {
+		return "", code, false
+	}
+	if project == "" && len(ps) == 0 { // nothing to choose from: the usual "no tracker" answer follows
+		return id, 0, true
+	}
+	var names []string
+	for _, p := range ps {
+		names = append(names, p.Name)
+	}
+	pick := func(name string) bool {
+		for _, p := range ps {
+			if p.Name == name {
+				o.Tracker, o.trackerSet = p.Dir, true
+				return true
+			}
+		}
+		return false
+	}
+	if project != "" {
+		if !pick(project) {
+			fmt.Fprintf(d.Err, "tasks %s: no project %q (found: %s; `%s workspaces` lists them)\n", verb, core.Sanitize(project), strings.Join(names, ", "), brand.Name)
+			return "", core.ExitUsage, false
+		}
+		return id, 0, true
+	}
+	if !canAsk {
+		return "", failf(d, core.CodeRefused, "tasks %s: which project? Use --project NAME (one of: %s); a task is never created outside a project's own tracker\n", verb, strings.Join(names, ", ")), false
+	}
+	fmt.Fprintln(d.Err, "Which project is this task for?")
+	for i, n := range names {
+		def := ""
+		if i == 0 {
+			def = "  (default)"
+		}
+		fmt.Fprintf(d.Err, "  %d. %s%s\n", i+1, n, def)
+	}
+	fmt.Fprint(d.Err, "Number or name [1]: ")
+	line, _ := bufio.NewReader(orEmpty(d.In)).ReadString('\n')
+	line = strings.TrimSpace(line)
+	if line == "" {
+		line = "1"
+	}
+	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(names) {
+		line = names[n-1]
+	}
+	if !pick(line) {
+		fmt.Fprintf(d.Err, "tasks %s: no project %q: nothing was changed\n", verb, core.Sanitize(line))
+		return "", core.ExitUsage, false
+	}
+	return id, 0, true
 }

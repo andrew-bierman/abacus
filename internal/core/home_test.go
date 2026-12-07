@@ -3,6 +3,7 @@ package core_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -79,5 +80,30 @@ func TestWhereWritesNothing(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(h); len(es) != 0 {
 		t.Fatalf("where created %d entries in HOME", len(es))
+	}
+}
+
+func TestWhereListsEachProjectsFilesReadOnly(t *testing.T) {
+	cleanEnv(t)
+	root := t.TempDir()
+	proj := filepath.Join(root, "repo")
+	mkOwnTracker(t, proj)
+	if err := os.MkdirAll(filepath.Join(proj, ".lambe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proj, ".lambe", "config.yaml"), []byte("x: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := core.Where(core.Config{Roots: []string{root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tracker, queues bool
+	for _, e := range rep.Entries {
+		tracker = tracker || strings.HasSuffix(e.Path, filepath.Join("repo", ".beads")) && e.Access == "read"
+		queues = queues || strings.HasSuffix(e.Path, filepath.Join(".lambe", "config.yaml")) && e.Access == "read"
+	}
+	if !tracker || !queues {
+		t.Fatalf("tracker %v queues %v: %+v", tracker, queues, rep.Entries)
 	}
 }

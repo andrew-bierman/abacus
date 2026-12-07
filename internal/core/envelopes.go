@@ -146,6 +146,9 @@ type ProjectInfo struct {
 	Open    int    `json:"open"`
 	Ready   int    `json:"ready"`
 	Blocked int    `json:"blocked"`
+	// LambeConfig and LeaseConfig: this project's own Queues and Leases config files, when it has them.
+	LambeConfig string `json:"lambe_config,omitempty"`
+	LeaseConfig string `json:"lease_config,omitempty"`
 }
 
 // WorkspacesReport is `abacus workspaces --json`: the folders scanned, the trackers found under them and their
