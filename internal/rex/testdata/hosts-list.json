@@ -1,0 +1,11 @@
+{
+  "home": {"label": "", "endpoint": "unix:///run/user/1000/rex/server.sock", "this_machine": true, "reached": true},
+  "hosts": [
+    {"host": {"id": "host:00000000-0000-0000-0000-000000000001", "label": "work-box", "endpoints": ["https://work-box.example.ts.net"], "updated_at": "2026-11-16T05:32:45.629573Z"}, "from": "home", "held": false},
+    {"host": {"endpoints": ["https:\/\/work-box.example.ts.net"], "icon": "globe", "id": "host:00000000-0000-0000-0000-000000000002", "label": "work-box.example.ts.net", "updated_at": "2026-11-16T05:34:10.819559Z"}, "from": "home", "held": false},
+    {"host": {"endpoints": ["rex-pc.example.ts.net"], "icon": "server.rack", "id": "host:00000000-0000-0000-0000-000000000003", "label": "Pretty Name", "updated_at": "2026-12-06T05:38:02.98715Z"}, "from": "home", "held": false},
+    {"host": {"id": "host:00000000-0000-0000-0000-000000000004", "label": "-oProxyCommand=x", "endpoints": ["ssh://me@box"]}, "from": "home", "held": true},
+    {"host": {"id": "host:00000000-0000-0000-0000-000000000005", "label": "work-box"}, "from": "home", "held": false}
+  ],
+  "warnings": []
+}
