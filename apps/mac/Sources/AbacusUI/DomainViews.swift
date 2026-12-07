@@ -121,9 +121,10 @@ struct AgentsView: View {
                 }
                 .alternatingRowBackgrounds(.disabled)
                 .overlay { if r.agents.isEmpty { EmptyState("No agents running", symbol: "terminal") } }
-                .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
-                    if let a = r.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
-                }
+            }
+            // On the whole screen, as the tasks screen does, so the table sits in the same place with or without it.
+            .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
+                if let a = r.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
             }
         }
     }
