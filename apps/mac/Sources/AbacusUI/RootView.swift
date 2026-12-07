@@ -100,17 +100,24 @@ struct DoctorFooter: View {
     var body: some View {
         Button { model.selection = .doctor } label: {
             HStack(spacing: 6) {
-                if let level {
+                if model.isDemo {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
+                } else if let level {
                     Image(systemName: level.symbol).foregroundStyle(tint(level))
                 } else {
                     Image(systemName: AppSection.doctor.symbol).foregroundStyle(.secondary)
                 }
                 Text("Doctor")
                 Spacer()
-                if let level {
-                    if level == .ok { Text("ok").foregroundStyle(.secondary) }
-                    else if level == .preparing { Text("preparing").foregroundStyle(.secondary) }
-                    else { Text("\(HealthLevel.count(level, attention: overview?.attention?.count ?? 0)) need attention").foregroundStyle(.secondary) }
+                if model.isDemo {
+                    Text("demo").foregroundStyle(.secondary)
+                } else if let level {
+                    Group {
+                        if level == .ok { Text("ok") }
+                        else if level == .preparing { Text("preparing") }
+                        else { Text("\(HealthLevel.count(level, attention: overview?.attention?.count ?? 0)) need attention") }
+                    }
+                    .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
                 }
             }
             .font(.callout)

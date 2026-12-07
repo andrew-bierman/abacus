@@ -13,11 +13,15 @@ struct KanbanView: View {
         DomainScreen(loader: model.kanban, notice: { notice($0) }) { r in
             VStack(spacing: 6) {
                 if let m = refusal { Label { Text(verbatim: m) } icon: { Image(systemName: "hand.raised.fill") }.padding(.horizontal).transition(.opacity) }
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(r.columns ?? []) { col in column(col, report: r) }
+                GeometryReader { geo in
+                    let cols = r.columns ?? []
+                    let width = KanbanLayout.columnWidth(available: geo.size.width, count: cols.count)
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(cols) { col in column(col, report: r, width: width) }
+                        }
+                        .padding(12)
                     }
-                    .padding(12)
                 }
                 if let h = r.closedHidden, h > 0 {
                     Text("\(h) closed tasks hidden").font(.footnote).foregroundStyle(.secondary).padding(.bottom, 6)
@@ -36,7 +40,7 @@ struct KanbanView: View {
         .onChange(of: model.kanbanGroup) { Task { await model.refreshKanban() } }
     }
 
-    func column(_ col: KanbanColumn, report: KanbanReport) -> some View {
+    func column(_ col: KanbanColumn, report: KanbanReport, width: Double) -> some View {
         let draggable = report.group == "status"
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -58,7 +62,7 @@ struct KanbanView: View {
             }
         }
         .padding(10)
-        .frame(width: 250)
+        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(targeted == col.key ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
         .dropDestination(for: String.self) { items, _ in

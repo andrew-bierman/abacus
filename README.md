@@ -50,7 +50,7 @@ Press **Tab** to explore, **?** for shortcuts, and **q** to quit.
 
 **Update.** `abacus update` downloads the latest release, checks its sha256 and replaces the binary; it runs only when you type it. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. A Homebrew install is upgraded with `brew upgrade abacus`.
 
-**Verify a download.** Each release archive has a build provenance attestation from this repository's release workflow, and releases include an SPDX SBOM of the Go modules (`abacus_<version>_sbom.spdx.json`):
+**Verify a download.** Each release archive has a build provenance attestation from this repository's release workflow, and releases include an SPDX SBOM of the Go modules and the bundled tools, with each tool's version, license and sha256 (`abacus_<version>_sbom.spdx.json`):
 
 ```sh
 gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus
@@ -144,7 +144,7 @@ abacus monitor            # full-screen view of running coding agents (--once fo
 abacus search release
 ```
 
-Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports, and the [stdio protocol](docs/serve-protocol.md) covers native clients.
+Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports (what stays stable and when releases ship: [stability policy](docs/stability-policy.md)), and the [stdio protocol](docs/serve-protocol.md) covers native clients.
 
 ## Native app
 

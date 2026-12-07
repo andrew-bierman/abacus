@@ -91,6 +91,7 @@ func runConfig(rest []string, d Deps) int {
 			if au = d.Audit; au == nil {
 				au = core.DefaultAudit()
 			}
+			au = core.WithVia(au, core.ViaCLI)
 			if err := au.Record(core.AuditEntry{Time: time.Now().UTC(), Domain: "config", Verb: "set agent_command", Phase: "attempt", Argv: scratch.AgentCommand}); err != nil {
 				return failf(d, core.CodeAuditFailed, "config: not set: %v\n", err)
 			}

@@ -149,6 +149,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	if cfg.audit == nil {
 		cfg.audit = auditFor(entries)
 	}
+	cfg.audit = core.WithVia(cfg.audit, core.ViaTUI)
 	if cfg.treeState == nil && !isDemo(entries) {
 		cfg.treeState = core.DefaultTreeState()
 	}
