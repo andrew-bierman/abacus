@@ -45,7 +45,7 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | `h` `l`, `H` `L`, `Z`, `s` | Tasks Kanban: previous, next column (the arrow keys stay tab navigation); move the card one column left or right (a confirmed write); show or hide the closed column; next grouping (status, priority, type); `g` opens the graph on the card, `v` and `V` change view |
 | `:` | the command prompt (see "Command prompt"); not offered while a form, the confirm screen or a filter is open |
 | `d` `y` | Tasks (List and Graph): describe the selected task in a read-only panel; show it as typed JSON (the same report `abacus tasks show ID --json` prints). `esc` closes. `y` only means apply on the confirm screen, which keeps every key |
-| `?` | full help overlay (keys, then the prompt commands; `j` `k` scroll it); `?` or `esc` closes it |
+| `?` | full help overlay (the current view's keys first, then the global keys, then the prompt commands; `j` `k` scroll it); `?` or `esc` closes it |
 | `F`, `H`, `P` | Tasks list: `F` moves the cursor to the task that changed most recently (see "Live refresh"); `H` shows or hides the history of the selected task in its detail; `P` switches tracker (any Tasks view) |
 | `ctrl+s`, `ctrl+o` | Tasks list: save the query on screen under a name; pick a saved filter to apply, `d` deletes one after a `y` or `n`. While typing a `/` query, `ctrl+p` and `ctrl+n` walk the recent queries (from 80 columns the footer says so) |
 | `q`, `ctrl+c` | quit (while a form or the filter is open, only `ctrl+c`) |

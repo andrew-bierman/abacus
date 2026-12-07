@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- The `?` overlay lists the current view's keys first, under the tab's name, then the keys that work everywhere. A test checks that every key a view binds appears in it.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

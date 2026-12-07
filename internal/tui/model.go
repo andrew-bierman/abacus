@@ -627,6 +627,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// FullHelp's first group is the current view's own keys, the second the global ones.
 // ShortHelp and FullHelp make the model a help.KeyMap: the footer and overlay are generated
 // from the same bindings the keys use. Escape hatches come first so a narrow footer keeps them.
 // While the section captures keys (a form, a confirm screen) its own keys come first: the decision
@@ -672,7 +673,7 @@ func (m *Model) describeKeys() []key.Binding {
 }
 
 func (m *Model) FullHelp() [][]key.Binding {
-	return [][]key.Binding{{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyHelp, keyQuit}, append(append([]key.Binding(nil), m.sectionBindings()...), m.describeKeys()...)}
+	return [][]key.Binding{append(append([]key.Binding(nil), m.sectionBindings()...), m.describeKeys()...), {keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyHelp, keyQuit}}
 }
 
 // headerLines is the tab bar with the health indicator on its right (and a rule under it when tall enough). When the tabs do not
@@ -749,9 +750,11 @@ func (m *Model) overlayLines(w, h int) []string {
 		}
 	}
 	for gi, g := range m.FullHelp() {
-		if gi > 0 {
-			rows = append(rows, "")
+		title := "Everywhere" // the group's heading is also the gap above it
+		if gi == 0 {
+			title = m.tabs[m.sel].name + " keys"
 		}
+		rows = append(rows, m.th.Section(title))
 		for _, b := range g {
 			if b.Enabled() {
 				hp := b.Help()
