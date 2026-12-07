@@ -124,7 +124,7 @@ git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z
 The workflow builds the four archives, runs the linux/amd64 one (`abacus version` must name the version; `abacus doctor --json` must report
 every built-in tool ready, since `doctor` itself exits 1 on a fresh HOME), signs and notarizes the two macOS archives when the signing secrets are set (see docs/development.md, "Signing and notarizing a release"), and publishes the GitHub release with `SHA256SUMS` and `EMBEDDED_TOOLS.md`. If a release for that tag
 already exists (for example made by hand) it logs that and stops: it never replaces existing assets.
-To rebuild, delete the release first. To exercise the workflow without a tag, run it by hand
+To rebuild, delete the release first. To exercise the workflow without a tag (this also runs `govulncheck`, see `SECURITY.md`), run it by hand
 (`gh workflow run release.yml --ref <branch> -f version=0.0.0-ci`): `publish` defaults to false, which builds
 and verifies but publishes nothing.
 

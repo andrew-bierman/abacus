@@ -9,6 +9,7 @@ may change behavior, and patch versions are fixes and small additions.
 ### Added
 
 - Docs: a threat model (`docs/threat-model.md`), a dependency policy (`docs/dependency-policy.md`) and a flaky-test rule in `CONTRIBUTING.md`.
+- A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
 ## [0.15.0] - 2026-12-08
 
