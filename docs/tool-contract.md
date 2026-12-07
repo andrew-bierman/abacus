@@ -749,7 +749,9 @@ writes the global file unless `--project` is given, and `--project` outside a pr
 
 `abacus workspaces --json` (`workspaces.json`) is the table of contents of the global view: `roots` (scanned), `truncated`,
 `notes`, `workspaces` (`name`, `dir`, `source` root|recent, `state` ready|error, `error`, `tasks`, `open`, `ready`,
-`blocked`) and `totals` (the task counts of all of them). `tasks list|board|summary --all`, `status --all` use the same scan.
+`blocked`, and optionally `lambe_config`, `lease_config` and `queues`: the Queues daemons tied to the project,
+each `instance`, `machine`, `queued`, matched by `project_dir` or `config_path` from `lambe global --json`; absent with an older tool)
+and `totals` (the task counts of all of them). `tasks list|board|summary --all`, `status --all` use the same scan.
 In those, a task's `id` is `workspace:id` (ids repeat across trackers) and its `workspace` is set; rows and cards of a single
 tracker are unchanged. A workspace that cannot be read is a line in `warnings` (and `state: "error"` in `workspaces`), the
 others are still shown. `tasks summary --all` and `status --all` add `workspaces` (the same rows) and set `counts` to the totals.

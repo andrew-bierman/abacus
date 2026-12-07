@@ -41,9 +41,14 @@ unpacked from the program the first time one is needed).
 `abacus workspaces` and `where` list, next to each project's tracker, the project-level files of the
 other tools when the project has them: `.lambe/config.yaml` (Queues) and `.beads-lease/config.json`
 (Leases). They are only read, never created or written by abacus. Leases themselves live on a shared
-hub, not in a project, so they are not split per project; Queues daemons are not yet matched to
-projects (that needs the `project_dir` field of lambe's `global --json`, which the pinned lambe does not
-print yet: a follow-up once it is released and re-pinned).
+hub, not in a project, and a lease row names no project, so they are not split per project.
+
+Queues daemons are matched to projects with what `lambe global --json` reports for each daemon: its
+`project_dir` (the folder of the project config it loaded), or, when that is absent, its `config_path`
+compared with the project's `.lambe/config.yaml`. `abacus workspaces` then lists the daemons under each project
+(`queues`). A daemon that loaded a user-level config has no `project_dir` and belongs to no project; nothing
+is guessed from tracker paths. With a Queues tool that lacks the command or the fields, nothing is matched and
+the output is as before. This is read only: abacus runs `lambe global --json` and never starts or changes a daemon.
 
 ## Where a change goes
 

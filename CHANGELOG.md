@@ -6,6 +6,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Built-in tools re-pinned: Lambe 0.15.0 and beads-lease 0.3.0 (beads-lease now ships as `beads-lease-OS-ARCH` archives).
+- `abacus workspaces` lists, per project, the Queues daemons that belong to it (new optional `queues` field: `instance`, `machine`, `queued`), matched by the `project_dir` and `config_path` that `lambe global --json` now reports. Daemons on a user-level config belong to no project, and an older Queues tool shows what it showed before. Read only; see `docs/where-abacus-writes.md`.
+
 ### Added
 
 - Doctor warns when more than one `abacus` is on PATH (for example `~/.local/bin` from the installer and `/opt/homebrew/bin` from Homebrew), since the copies drift apart in version. The warning shows which copy is running, which one wins on PATH, each copy's version and a one-line fix; symlinks to the same file count once and a single install shows nothing. It appears in `abacus doctor`, the terminal Doctor panel and the Mac app's Doctor.

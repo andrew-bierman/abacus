@@ -81,7 +81,8 @@ type Module struct {
 }
 
 // allowedArgv is the whole set of lambe argvs this module may run, all read-only:
-// version --json, state-dir -json, and doctor/status -json with an optional -config FILE.
+// version --json, state-dir -json, global --json [--state-dir DIR], and doctor/status -json with an
+// optional -config FILE.
 func allowedArgv(a []string) bool {
 	if len(a) < 2 {
 		return false
@@ -91,6 +92,8 @@ func allowedArgv(a []string) bool {
 		return len(a) == 2 && a[1] == "--json"
 	case "state-dir":
 		return len(a) == 2 && a[1] == "-json"
+	case "global":
+		return a[1] == "--json" && (len(a) == 2 || len(a) == 4 && a[2] == "--state-dir" && a[3] != "")
 	case "doctor", "status":
 		return a[1] == "-json" && (len(a) == 2 || len(a) == 4 && a[2] == "-config" && a[3] != "")
 	}
@@ -489,3 +492,31 @@ func (m *Module) StartHint() string {
 
 // RunState is the run's state as the typed core value, read once here so no front end matches strings.
 func (r Run) RunState() core.RunState { return core.ParseRunState(r.State) }
+
+// GlobalQueues lists every Queues daemon of this machine with the project it belongs to, from
+// `lambe global --json` (lambe 0.15 adds project_dir and config_path; older ones lack the command or the
+// fields, and the error or empty fields then mean "no project known"). Read only.
+func (m *Module) GlobalQueues(ctx context.Context) ([]core.GlobalQueue, error) {
+	if m.o.Demo || m.Bin() == "" {
+		return nil, nil
+	}
+	out, exit, err := m.o.Runner.Run(ctx, m.Bin(), "global", "--json", "--state-dir", m.stateDir(ctx))
+	if err != nil || exit != 0 {
+		return nil, fmt.Errorf("lambe global --json failed")
+	}
+	var raw []struct {
+		Instance   string            `json:"instance"`
+		Machine    string            `json:"machine"`
+		ConfigPath string            `json:"config_path"`
+		ProjectDir string            `json:"project_dir"`
+		Rows       []json.RawMessage `json:"rows"`
+	}
+	if err := json.Unmarshal(out, &raw); err != nil {
+		return nil, fmt.Errorf("lambe global --json: %w", err)
+	}
+	qs := make([]core.GlobalQueue, 0, len(raw))
+	for _, r := range raw {
+		qs = append(qs, core.GlobalQueue{Instance: r.Instance, Machine: r.Machine, ConfigPath: r.ConfigPath, ProjectDir: r.ProjectDir, Queued: len(r.Rows)})
+	}
+	return qs, nil
+}

@@ -175,6 +175,12 @@
         "open": {
           "type": "integer"
         },
+        "queues": {
+          "items": {
+            "$ref": "#/$defs/ProjectQueue"
+          },
+          "type": "array"
+        },
         "ready": {
           "type": "integer"
         },
@@ -197,6 +203,24 @@
         "source",
         "state",
         "tasks"
+      ],
+      "type": "object"
+    },
+    "ProjectQueue": {
+      "properties": {
+        "instance": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "queued": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "instance",
+        "queued"
       ],
       "type": "object"
     },

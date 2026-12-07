@@ -135,11 +135,17 @@ func runWorkspaces(rest []string, d Deps) int {
 	ctx, cancel := d.withTimeout(globalTimeout)
 	defer cancel()
 	o.All = true
-	g, code, ok := readGlobal(ctx, d, o, d.detect(ctx, o))
+	entries := d.detect(ctx, o)
+	g, code, ok := readGlobal(ctx, d, o, entries)
 	if !ok {
 		return code
 	}
 	rep := g.report(d.now(), o.Demo)
+	if src, ok := core.ResolveProviders(entries).Queues.(core.GlobalQueueSource); ok {
+		if qs, err := src.GlobalQueues(ctx); err == nil {
+			core.MatchQueues(rep.Workspaces, qs)
+		}
+	}
 	if *asJSON {
 		jsonOut(d.Out, rep)
 		return core.ExitOK
@@ -167,7 +173,9 @@ func renderWorkspaces(w io.Writer, r core.WorkspacesReport) {
 			state = "error: " + p.Error
 		}
 		var also []string
-		if p.LambeConfig != "" {
+		if len(p.Queues) > 0 {
+			also = append(also, fmt.Sprintf("queues (%d running)", len(p.Queues)))
+		} else if p.LambeConfig != "" {
 			also = append(also, "queues")
 		}
 		if p.LeaseConfig != "" {
