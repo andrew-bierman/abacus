@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-10
+
 ### Added
 
 - Mac app: an app icon (the rainbow abacus) in the macOS icon style, generated from `apps/mac/Icon/source.png` by `scripts/make-app-icon.sh` (see "Changing the app icon" in `apps/mac/README.md`).
