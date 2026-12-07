@@ -23,18 +23,19 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// Supported Rex API revisions. The server API is additive so far; 10 to 14 is the window checked
-// against: revision 13 from the API reference, and 14 from a real Rex (0.1.0-preview.19) whose
-// ls, version, block ls, window ls, capture, focus, run, split, new, window new and events were
-// run for this module. A revision outside the window is reported incompatible rather than guessed at.
+// Supported Rex API revisions. The server API has only added methods so far; 10 to 24 is the window
+// checked against: 14 from a real Rex 0.1.0-preview.19 and 24 from 0.1.0-preview.25, whose ls, version,
+// block ls, window ls, capture, focus, run, split, new, window new and events were run for this
+// module. A revision below the window is incompatible; one above it is accepted (additive API) and
+// Doctor says it is newer than checked.
 const (
 	MinAPIRevision = 10
-	MaxAPIRevision = 14
+	MaxAPIRevision = 24
 )
 
-// Exit codes of `rex ls` and `rex version` that mean something here (second-hand, see
-// docs/tool-contract.md): no server is reachable (absent, not an error), or more than one server
-// answers and Rex cannot choose.
+// Exit codes that mean something here (observed on Rex 0.1.0-preview.25, see docs/tool-contract.md):
+// 4 no server is reachable (absent, not an error); 3 a session or block target was not found. Rex
+// does not document its exit codes, so 3 from a probe is treated as "Rex could not choose".
 const (
 	exitNoServer  = 4
 	exitAmbiguous = 3
@@ -80,6 +81,9 @@ type Options struct {
 	// open a connection to it, so a name not listed here is never contacted. Invalid entries are
 	// dropped.
 	Hosts []string
+	// HostsFromRex (ABACUS_REX_HOSTS=@rex) adds the labels `rex hosts list` prints to Hosts. It is the
+	// owner's explicit choice to trust the hosts Rex keeps; without it that command is never run.
+	HostsFromRex bool
 	// PassEnv names extra environment variables to hand to rex (ABACUS_REX_PASS_ENV, for example
 	// SSH_AUTH_SOCK so -S can authenticate). Everything not named here or in ScrubEnv is dropped.
 	PassEnv []string
@@ -117,6 +121,9 @@ type Module struct {
 	live   atomic.Bool // the change feed is connected
 	// gen counts invalidations: a read that started before one must not be stored after it.
 	gen atomic.Uint64
+	// found are the labels `rex hosts list` printed (HostsFromRex only) and foundAt when they were read.
+	found   []string
+	foundAt time.Time
 }
 
 // New returns a Rex module with defaults filled in.
@@ -185,12 +192,13 @@ func (m *Module) Quiet() bool {
 func (m *Module) set(s core.State, server string, rev int, ver string) {
 	m.mu.Lock()
 	m.state, m.server, m.rev, m.ver = s, server, rev, ver
+	m.found, m.foundAt = nil, time.Time{}
 	m.cache, m.bcache = nil, nil // a new detection starts from a clean slate
 	m.gen.Add(1)
 	m.mu.Unlock()
 }
 
-// Detect finds the rex binary and a server. REX_SESSION or REX_SERVER in the environment says
+// Detect finds the rex binary and a server. REX_SERVER or REX_BLOCK (or REX_SESSION) in the environment says
 // this process runs inside Rex; otherwise a short probe of `ls --json` decides. A missing
 // binary is absent; a missing server is still ready (the CLI works; Doctor says there is no
 // server); a probe that fails, or an API revision outside the supported window, is incompatible
@@ -202,7 +210,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 		return core.Detection{State: core.Absent, Detail: why}
 	}
 	server := ""
-	if m.o.Getenv("REX_SESSION") != "" || m.o.Getenv("REX_SERVER") != "" {
+	if m.inRex() {
 		server = "environment"
 	} else {
 		pctx, cancel := context.WithTimeout(ctx, m.o.ProbeTimeout)
@@ -254,7 +262,18 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	return core.Detection{State: core.Ready, Version: v.ver, APIVersion: v.rev}
 }
 
-const ambiguousServer = "Rex found more than one server (exit 3) and cannot choose; set REX_SERVER to pick one. The workspace layer is off."
+// inRex is whether the environment says this process runs in a Rex terminal. Rex sets REX_SERVER,
+// REX_BLOCK and REX_BIN_DIR there; REX_SESSION is the manual override.
+func (m *Module) inRex() bool {
+	for _, k := range []string{"REX_SERVER", "REX_BLOCK", "REX_SESSION"} {
+		if m.o.Getenv(k) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+const ambiguousServer = "Rex could not choose a server (exit 3); set REX_SERVER to pick one. The workspace layer is off."
 
 // noServer is a usable Rex with no server running: ready, and Doctor says so.
 func (m *Module) noServer() core.Detection {
@@ -346,7 +365,11 @@ func (m *Module) Doctor(context.Context) []core.Check {
 	if m.live.Load() {
 		live = "live updates on"
 	}
-	return []core.Check{{Name: "rex", Status: core.StatusOK, Detail: fmt.Sprintf("Rex detected (%s), API revision %d (checked against %d to %d), %s", server, rev, MinAPIRevision, MaxAPIRevision, live)}}
+	newer := ""
+	if rev > MaxAPIRevision {
+		newer = ", newer than abacus was checked against; the API is additive, so it should work"
+	}
+	return []core.Check{{Name: "rex", Status: core.StatusOK, Detail: fmt.Sprintf("Rex detected (%s), API revision %d (checked against %d to %d%s), %s", server, rev, MinAPIRevision, MaxAPIRevision, newer, live)}}
 }
 
 // errUnrecognized is `ls --json` printing something other than the documented shape. It is
@@ -414,7 +437,7 @@ func (m *Module) info(c core.Connection) core.WorkspaceInfo {
 	state, server, rev := m.state, m.server, m.rev
 	m.mu.Unlock()
 	return core.WorkspaceInfo{Connection: c, Server: server, APIRevision: rev, SupportedMin: MinAPIRevision, SupportedMax: MaxAPIRevision,
-		Compatible: state == core.Ready, Live: m.live.Load(), InSession: m.o.Getenv("REX_SESSION") != ""}
+		Compatible: state == core.Ready, Live: m.live.Load(), InSession: m.inRex()}
 }
 
 var errNoServer = errors.New("no Rex server running")
@@ -506,7 +529,7 @@ func (m *Module) classify(it core.WorkspaceItem) (hostKind, string) {
 	case !ValidHost(h):
 		return hostInvalid, ""
 	}
-	for _, a := range m.o.Hosts {
+	for _, a := range m.allowedHosts() {
 		if strings.EqualFold(a, h) {
 			return hostAllowed, a
 		}
@@ -514,11 +537,55 @@ func (m *Module) classify(it core.WorkspaceItem) (hostKind, string) {
 	return hostNotAllowed, ""
 }
 
+// hostsEvery is how long the labels read from Rex are reused.
+const hostsEvery = 30 * time.Second
+
+// allowedHosts are the machines other than this one that may be contacted: ABACUS_REX_HOSTS, then (only
+// with @rex) the labels last read from Rex, at most maxConfiguredHosts in all. It never runs anything.
+func (m *Module) allowedHosts() []string {
+	if !m.o.HostsFromRex {
+		return m.o.Hosts
+	}
+	m.mu.Lock()
+	found := m.found
+	m.mu.Unlock()
+	return ParseHosts(strings.Join(append(append([]string(nil), m.o.Hosts...), found...), ","))
+}
+
+// refreshHosts reads Rex's host labels when @rex was asked for and the last read is older than
+// hostsEvery. It is best effort: a Rex that cannot answer leaves the configured list alone.
+func (m *Module) refreshHosts(ctx context.Context) {
+	if !m.o.HostsFromRex || m.Bin() == "" {
+		return
+	}
+	m.mu.Lock()
+	fresh := !m.foundAt.IsZero() && m.o.Now().Sub(m.foundAt) < hostsEvery
+	g := m.gen.Load()
+	m.mu.Unlock()
+	if fresh {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, m.o.CallTimeout)
+	defer cancel()
+	out, exit, err := m.run.Run(ctx, m.Bin(), hostsArgv()...)
+	if err != nil || exit != 0 {
+		return
+	}
+	if labels, ok := parseHostLabels(out); ok {
+		m.mu.Lock()
+		if m.gen.Load() == g {
+			m.found, m.foundAt = labels, m.o.Now()
+		}
+		m.mu.Unlock()
+	}
+}
+
 type hostRead struct {
 	host   string
 	items  []core.WorkspaceItem
 	res    lsResult
 	blocks map[string][]block
+	wins   map[string][]window
 	stale  bool
 }
 
@@ -528,6 +595,7 @@ type hostRead struct {
 // claimed twice is reported as ambiguous with its candidates. An item on a machine nobody
 // configured is not contacted: it gets a placement saying so, with the command to copy.
 func (m *Module) Workspace(ctx context.Context, items []core.WorkspaceItem) (core.WorkspaceReport, error) {
+	m.refreshHosts(ctx)
 	var reads []*hostRead
 	byHost := map[string]*hostRead{}
 	var unconfigured []core.WorkspaceItem
@@ -562,7 +630,7 @@ func (m *Module) Workspace(ctx context.Context, items []core.WorkspaceItem) (cor
 			defer wg.Done()
 			r.res, r.stale = m.read(ctx, r.host)
 			if r.res.err == nil && len(r.res.ss) > 0 {
-				r.blocks = m.readBlocks(ctx, r.host, r.res.ss)
+				r.blocks, r.wins = m.readBlocks(ctx, r.host, r.res.ss)
 			}
 		}()
 	}
@@ -584,7 +652,7 @@ func (m *Module) Workspace(ctx context.Context, items []core.WorkspaceItem) (cor
 		rep.Stale = rep.Stale || r.stale
 		rep.Truncated = rep.Truncated || r.res.truncated
 		for _, it := range r.items {
-			p, amb := place(it, r.res.ss, r.blocks, m.o.LabelConventions)
+			p, amb := placeIn(it, r.res.ss, r.blocks, r.wins, m.o.LabelConventions)
 			if p != nil {
 				rep.Placements = append(rep.Placements, *p)
 			}

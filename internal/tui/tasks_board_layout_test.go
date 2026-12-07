@@ -249,7 +249,7 @@ func TestHostileTextNeverReachesTheTasksPanels(t *testing.T) {
 	}
 }
 
-func TestTasksAndBoardPanelsAreCompactInATallTerminal(t *testing.T) {
+func TestBoardPanelsFillATallTerminal(t *testing.T) {
 	for name, v := range map[string]string{
 		"board": boardAt(120, 60, demo.BoardReport()).View(),
 	} {
@@ -259,8 +259,8 @@ func TestTasksAndBoardPanelsAreCompactInATallTerminal(t *testing.T) {
 				last = i
 			}
 		}
-		if last > 24 {
-			t.Errorf("%s: a short list in a 60-row body is a compact box, but its frame ends at row %d", name, last)
+		if last < 55 {
+			t.Errorf("%s: a short list in a 60-row body fills it, but its frame ends at row %d", name, last)
 		}
 	}
 }

@@ -6,6 +6,30 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Optional Rex plugin `integrations/rex/abacus.lua` with the actions `abacus_cockpit`, `abacus_layout`, `abacus_monitor` and `abacus_jump`, installed by copying the file and adding one `dofile` line to your own `init.lua` (see the README). Checked against Rex 0.1.0-preview.25 on a throwaway server: `rex config check` loads it and `rex actions` lists it.
+- Inside a Rex terminal the cockpit and `abacus monitor` report their state to the Rex tab header (Program Status Protocol, OSC 7501): blocked when Queues has runs that need you, the Doctor indicator is red, or (monitor) an agent waits for you; working while a read is in flight; otherwise idle. Reported only on a change, at most once a second, and cleared on exit and on Ctrl+C. Never outside Rex, on a dumb terminal or when stdout is not a terminal; `ABACUS_REX_STATUS=0` turns it off. Checked against Rex 0.1.0-preview.25.
+
+### Fixed
+
+- `abacus update` no longer fails with "403 Forbidden" when the shared GitHub API quota is used up: it finds the latest release from github.com, which has no such quota, and `--version` needs no lookup at all. A rate-limit answer now says so ("GitHub rate limit reached; try again later") instead of a bare status.
+
+## [0.14.0] - 2026-12-07
+
+### Added
+
+- Rex placement also reads tab labels: a tab named for a task or run (including firstmate's `fm-<id>`) is its placement and a jump goes to the pane the tab focuses; the agent pane of a worktree opened by rex-worktree-ops (`wt.<slug>.agent`, slug the whole id) is matched too, while its dev and tests panes are not, so one worktree is never ambiguous.
+- `ABACUS_REX_HOSTS=@rex` also allows the host labels Rex keeps (`rex hosts list --json`, read without `-S`, only with this entry; labels `-S` cannot take are dropped). Without it that command never runs and a label you did not list is never contacted.
+- The release includes the Mac app as `Abacus-<version>-arm64.dmg` (Apple silicon): signed, notarized and stapled, with the matching abacus engine inside, listed in `SHA256SUMS` and covered by the build attestation. Install with `brew install --cask andrew-bierman/tap/abacus-app` or download the image. Takes effect with the next release (pre-release versions ship without it).
+- Releases carry a build provenance attestation for every archive, `SHA256SUMS` and the SBOM, and an SPDX SBOM (`abacus_<version>_sbom.spdx.json`) of the Go modules. Check an archive with `gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus`. The SBOM does not list the bundled tools yet (see `EMBEDDED_TOOLS.md`). Takes effect with the next release.
+
+### Changed
+
+- The optional Rex integration now matches a real Rex (0.1.0-preview.25, API revision 24): inside a Rex terminal, `abacus rex layout` and "work on this" use the session that holds `REX_BLOCK` (Rex sets no `REX_SESSION`; it still works as an override), instead of failing with "not running inside a workspace session". API revisions above the checked range (now 10 to 24) are accepted, a missing `api_min_revision` is fine, and Doctor says when Rex is newer than abacus was checked against. `abacus rex layout` also opens the Agents tab. `docs/tool-contract.md` records what was verified and what was not.
+- The Board, Leases, Queues and Agents panels fill the body the way Tasks does, instead of stopping at their content.
+- One progress-bar style (`▰▱`) for a ratio in the Tasks detail and Insights, matching the list; the Insights task-count line leads each count with its bar glyph as a legend; a narrow Insights row shows `u2` for "unblocks 2" (explained under `?`).
+
 ## [0.13.0] - 2026-12-06
 
 ### Added

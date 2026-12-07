@@ -497,7 +497,6 @@ func (s *tasksSection) listView() string {
 		panelH = max(h-2, 1)
 	}
 	g := duoLayout(w, panelH)
-	g.fill = true
 	title := "Tasks"
 	dot := " " + th.G("·") + " "
 	if t := san(l.rep.Tracker); t != "" {

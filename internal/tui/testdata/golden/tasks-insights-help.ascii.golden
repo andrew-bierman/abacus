@@ -5,9 +5,9 @@ Keys
   What the Insights numbers mean
   Next picks: ready work ranked by how
   much it unblocks and how urgent it
-  is. 'unblocks N' counts the tasks
-  waiting on it; the reasons show
-  under the selected row.
+  is. 'unblocks N' (u N when narrow)
+  counts the tasks waiting on it; the
+  reasons show under the selected row.
   Blockers to clear: open work other
   ↕ +62 more
 ?/esc close · ↑/↓ scroll
@@ -19,9 +19,9 @@ Keys
   What the Insights numbers mean
   Next picks: ready work ranked by how
   much it unblocks and how urgent it
-  is. 'unblocks N' counts the tasks
-  waiting on it; the reasons show
-  under the selected row.
+  is. 'unblocks N' (u N when narrow)
+  counts the tasks waiting on it; the
+  reasons show under the selected row.
   Blockers to clear: open work other
   tasks are waiting on, the most-
   blocking first.
@@ -48,8 +48,8 @@ Keys
 
   What the Insights numbers mean
   Next picks: ready work ranked by how much it unblocks and how urgent it is.
-  'unblocks N' counts the tasks waiting on it; the reasons show under the
-  selected row.
+  'unblocks N' (u N when narrow) counts the tasks waiting on it; the reasons
+  show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking
   first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks
@@ -62,8 +62,8 @@ Keys
 
   What the Insights numbers mean
   Next picks: ready work ranked by how much it unblocks and how urgent it is.
-  'unblocks N' counts the tasks waiting on it; the reasons show under the
-  selected row.
+  'unblocks N' (u N when narrow) counts the tasks waiting on it; the reasons
+  show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking
   first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks
@@ -91,8 +91,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 Keys
 
   What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts the tasks waiting on
-  it; the reasons show under the selected row.
+  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N when narrow) counts
+  the tasks waiting on it; the reasons show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
   delay here ripples through many chains.
@@ -105,8 +105,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 Keys
 
   What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts the tasks waiting on
-  it; the reasons show under the selected row.
+  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N when narrow) counts
+  the tasks waiting on it; the reasons show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
   delay here ripples through many chains.
@@ -137,8 +137,9 @@ Keys
 
   What the Insights numbers mean
   Next picks: ready work ranked by how much it unblocks
-  and how urgent it is. 'unblocks N' counts the tasks
-  waiting on it; the reasons show under the selected row.
+  and how urgent it is. 'unblocks N' (u N when narrow)
+  counts the tasks waiting on it; the reasons show under
+  the selected row.
   Blockers to clear: open work other tasks are waiting on,
   the most-blocking first.
   Bottlenecks: tasks that sit on the most dependency paths
@@ -152,8 +153,7 @@ Keys
   task. It finds well-connected keystones the other two
   can miss.
   Cycles: tasks that wait on each other in a loop. None of
-  them can become ready until one link is removed; the
-  ↕ +38 more
+  ↕ +39 more
 ?/esc close · ↑/↓ scroll
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -161,8 +161,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 Keys
 
   What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' counts
-  the tasks waiting on it; the reasons show under the selected row.
+  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N
+  when narrow) counts the tasks waiting on it; the reasons show under the selected row.
   Blockers to clear: open work other tasks are waiting on, the most-blocking first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A
   high value means a delay here ripples through many chains.

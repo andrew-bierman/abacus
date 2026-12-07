@@ -36,11 +36,11 @@ sort: attention  ~ guessed from files
 │                                      │
 │ Subagents                            │
 │  └─ x[2J]0;pwnedtxty 日本語 [redact… │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
 ╰──────────────────────────────────────╯
-
-
-
-
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
@@ -76,15 +76,15 @@ sort: attention  ~ guessed from files
 │                                                                              │
 │ Subagents                                                                    │
 │  └─ x[2J]0;pwnedtxty 日本語 [redacted] --token [redacted]  x[2J]0;pwnedtxty… │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · / filter …
 === 120x12 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -122,13 +122,13 @@ sort: attention  ~ guessed from files
 │                                                                      │ │                                             │
 │                                                                      │ │ Subagents                                   │
 │                                                                      │ │  └─ x[2J]0;pwnedtxty 日本語 [redacted] --t… │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail …
 === 60x24 ===
  Board  Tasks  Leases  Queues  [Agents]      × 3 blocked · D
@@ -151,9 +151,9 @@ sort: attention  ~ guessed from files
 │                                                          │
 │ Subagents                                                │
 │  └─ x[2J]0;pwnedtxty 日本語 [redacted] --token [redacte… │
+│                                                          │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 100x32 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -180,11 +180,11 @@ sort: attention  ~ guessed from files
 │                                                          │ │                                     │
 │                                                          │ │ Subagents                           │
 │                                                          │ │  └─ x[2J]0;pwnedtxty 日本語 [redac… │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
+│                                                          │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort …

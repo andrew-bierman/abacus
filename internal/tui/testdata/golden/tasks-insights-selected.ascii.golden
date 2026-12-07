@@ -2,8 +2,8 @@
  [Tasks]  2/5            × 3 blocked · D
  List  Kanban  Graph [Insights]
 ╭─ ▸ Insights · graph analysis ────────╮
-│   ac-12  ◐ wire the lease heartb… +2 │
-│   ac-15  ○ lease holder column    +1 │
+│   ac-12  ◐ wire the lease heartb… u2 │
+│   ac-15  ○ lease holder column    u1 │
 │                                      │
 │ Bottlenecks: tasks many paths run t… │
 │   ac-12  ◐ wire the lease hea…  4.50 │
@@ -17,18 +17,19 @@
  List  Kanban  Graph [Insights]
 ╭─ ▸ Insights · graph analysis ────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒████████▓▓▓▓▓▓░░░····· │
-│ 14 tasks: 6 open · 3 in progress · 2 │
-│ blocked · 1 deferred · 2 closed      │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  │
+│ ▓ 2 blocked  ░ 1 deferred  · 2       │
+│ closed                               │
 │ 3 actionable · 4 blocked · 1 cycle · │
 │ ready 3                              │
 │ Next picks  3                        │
-│   ac-12  ◐ wire the lease heartb… +2 │
-│   ac-15  ○ lease holder column    +1 │
+│   ac-12  ◐ wire the lease heartb… u2 │
+│   ac-15  ○ lease holder column    u1 │
 │   ac-30  ○ saved filters             │
 │                                      │
 │ Blockers to clear  2                 │
-│   ac-12  ◐ wire the lease heartb… +2 │
-│   ac-15  ○ lease holder column    +1 │
+│   ac-12  ◐ wire the lease heartb… u2 │
+│   ac-15  ○ lease holder column    u1 │
 │                                      │
 │ Bottlenecks: tasks many paths run t… │
 │   ac-12  ◐ wire the lease hea…  4.50 │
@@ -38,8 +39,7 @@
 │ Longest chain  4                     │
 │   ac-12  ◐ wire the lease hea…     3 │
 │   ac-09  ○ queue attention di…     2 │
-│   ac-15  ○ lease holder column     2 │
-│   ↕ +13 more                         │
+│   ↕ +14 more                         │
 ╰──────────────────────────────────────╯
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
@@ -47,11 +47,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
  List  Kanban  Graph [Insights]                               14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                     │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed         │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed   │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                 │
 │ Bottlenecks: tasks many paths run through  3                                 │
-│   ac-12  ◐ wire the lease heartbeat                              █████  4.50 │
-│ ▸ ac-15  ○ lease holder column                                   ██░░░     2 │
+│   ac-12  ◐ wire the lease heartbeat                              ▰▰▰▰▰  4.50 │
+│ ▸ ac-15  ○ lease holder column                                   ▰▰▱▱▱     2 │
 │   ↕ +28 more                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · v view · enter open task …
@@ -61,7 +61,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
  List  Kanban  Graph [Insights]                               14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                     │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed         │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed   │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                 │
 │ Next picks  3                                                                │
 │   ac-12  ◐ wire the lease heartbeat                               unblocks 2 │
@@ -73,15 +73,15 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │   ac-15  ○ lease holder column                                    unblocks 1 │
 │                                                                              │
 │ Bottlenecks: tasks many paths run through  3                                 │
-│   ac-12  ◐ wire the lease heartbeat                              █████  4.50 │
-│ ▸ ac-15  ○ lease holder column                                   ██░░░     2 │
-│   ac-09  ○ queue attention digest                                █░░░░  0.50 │
+│   ac-12  ◐ wire the lease heartbeat                              ▰▰▰▰▰  4.50 │
+│ ▸ ac-15  ○ lease holder column                                   ▰▰▱▱▱     2 │
+│   ac-09  ○ queue attention digest                                ▰▱▱▱▱  0.50 │
 │                                                                              │
 │ Longest chain  4                                                             │
-│   ac-12  ◐ wire the lease heartbeat                              █████     3 │
-│   ac-09  ○ queue attention digest                                ███░░     2 │
-│   ac-15  ○ lease holder column                                   ███░░     2 │
-│   ac-16  ○ stale lease warning                                   ██░░░     1 │
+│   ac-12  ◐ wire the lease heartbeat                              ▰▰▰▰▰     3 │
+│   ac-09  ○ queue attention digest                                ▰▰▰▱▱     2 │
+│   ac-15  ○ lease holder column                                   ▰▰▰▱▱     2 │
+│   ac-16  ○ stale lease warning                                   ▰▰▱▱▱     1 │
 │                                                                              │
 │   ↕ +11 more                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -91,11 +91,11 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]                                                                       14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                                             │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                                                 │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                                           │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                                         │
 │ Bottlenecks: tasks many paths run through  3                                                                         │
-│   ac-12  ◐ wire the lease heartbeat                                                                      █████  4.50 │
-│ ▸ ac-15  ○ lease holder column                                                                           ██░░░     2 │
+│   ac-12  ◐ wire the lease heartbeat                                                                      ▰▰▰▰▰  4.50 │
+│ ▸ ac-15  ○ lease holder column                                                                           ▰▰▱▱▱     2 │
 │   ↕ +28 more                                                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · v view · enter open task · g graph · s/S sort · ↑/↓ move · n new …
@@ -105,7 +105,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]                                                                       14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                                             │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                                                 │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                                           │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                                         │
 │ Next picks  3                                                                                                        │
 │   ac-12  ◐ wire the lease heartbeat                                                                       unblocks 2 │
@@ -117,15 +117,15 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │   ac-15  ○ lease holder column                                                                            unblocks 1 │
 │                                                                                                                      │
 │ Bottlenecks: tasks many paths run through  3                                                                         │
-│   ac-12  ◐ wire the lease heartbeat                                                                      █████  4.50 │
-│ ▸ ac-15  ○ lease holder column                                                                           ██░░░     2 │
-│   ac-09  ○ queue attention digest                                                                        █░░░░  0.50 │
+│   ac-12  ◐ wire the lease heartbeat                                                                      ▰▰▰▰▰  4.50 │
+│ ▸ ac-15  ○ lease holder column                                                                           ▰▰▱▱▱     2 │
+│   ac-09  ○ queue attention digest                                                                        ▰▱▱▱▱  0.50 │
 │                                                                                                                      │
 │ Longest chain  4                                                                                                     │
-│   ac-12  ◐ wire the lease heartbeat                                                                      █████     3 │
-│   ac-09  ○ queue attention digest                                                                        ███░░     2 │
-│   ac-15  ○ lease holder column                                                                           ███░░     2 │
-│   ac-16  ○ stale lease warning                                                                           ██░░░     1 │
+│   ac-12  ◐ wire the lease heartbeat                                                                      ▰▰▰▰▰     3 │
+│   ac-09  ○ queue attention digest                                                                        ▰▰▰▱▱     2 │
+│   ac-15  ○ lease holder column                                                                           ▰▰▰▱▱     2 │
+│   ac-16  ○ stale lease warning                                                                           ▰▰▱▱▱     1 │
 │                                                                                                                      │
 │   ↕ +11 more                                                                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -136,8 +136,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
  List  Kanban  Graph [Insights]           14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                 │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1         │
-│ deferred · 2 closed                                      │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1    │
+│ deferred  · 2 closed                                     │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3             │
 │ Next picks  3                                            │
 │   ac-12  ◐ wire the lease heartbeat           unblocks 2 │
@@ -149,9 +149,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │   ac-15  ○ lease holder column                unblocks 1 │
 │                                                          │
 │ Bottlenecks: tasks many paths run through  3             │
-│   ac-12  ◐ wire the lease heartbeat          █████  4.50 │
-│ ▸ ac-15  ○ lease holder column               ██░░░     2 │
-│   ac-09  ○ queue attention digest            █░░░░  0.50 │
+│   ac-12  ◐ wire the lease heartbeat          ▰▰▰▰▰  4.50 │
+│ ▸ ac-15  ○ lease holder column               ▰▰▱▱▱     2 │
+│   ac-09  ○ queue attention digest            ▰▱▱▱▱  0.50 │
 │   ↕ +18 more                                             │
 ╰──────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · v view …
@@ -161,7 +161,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
  List  Kanban  Graph [Insights]                                                   14 tasks · 3 ready
 ╭─ ▸ Insights · graph analysis ────────────────────────────────────────────────────────────────────╮
 │ ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████▓▓▓▓▓▓░░░······                                                         │
-│ 14 tasks: 6 open · 3 in progress · 2 blocked · 1 deferred · 2 closed                             │
+│ 14 tasks: ▒ 6 open  █ 3 in progress  ▓ 2 blocked  ░ 1 deferred  · 2 closed                       │
 │ 3 actionable · 4 blocked · 1 cycle · ready 3                                                     │
 │ Next picks  3                                                                                    │
 │   ac-12  ◐ wire the lease heartbeat                                                   unblocks 2 │
@@ -173,18 +173,18 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │   ac-15  ○ lease holder column                                                        unblocks 1 │
 │                                                                                                  │
 │ Bottlenecks: tasks many paths run through  3                                                     │
-│   ac-12  ◐ wire the lease heartbeat                                                  █████  4.50 │
-│ ▸ ac-15  ○ lease holder column                                                       ██░░░     2 │
-│   ac-09  ○ queue attention digest                                                    █░░░░  0.50 │
+│   ac-12  ◐ wire the lease heartbeat                                                  ▰▰▰▰▰  4.50 │
+│ ▸ ac-15  ○ lease holder column                                                       ▰▰▱▱▱     2 │
+│   ac-09  ○ queue attention digest                                                    ▰▱▱▱▱  0.50 │
 │                                                                                                  │
 │ Longest chain  4                                                                                 │
-│   ac-12  ◐ wire the lease heartbeat                                                  █████     3 │
-│   ac-09  ○ queue attention digest                                                    ███░░     2 │
-│   ac-15  ○ lease holder column                                                       ███░░     2 │
-│   ac-16  ○ stale lease warning                                                       ██░░░     1 │
+│   ac-12  ◐ wire the lease heartbeat                                                  ▰▰▰▰▰     3 │
+│   ac-09  ○ queue attention digest                                                    ▰▰▰▱▱     2 │
+│   ac-15  ○ lease holder column                                                       ▰▰▰▱▱     2 │
+│   ac-16  ○ stale lease warning                                                       ▰▰▱▱▱     1 │
 │                                                                                                  │
 │ Most depended on  3                                                                              │
-│   ac-12  ◐ wire the lease heartbeat                                                  █████  0.61 │
+│   ac-12  ◐ wire the lease heartbeat                                                  ▰▰▰▰▰  0.61 │
 │   ↕ +9 more                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · v view · enter open task · g graph · s/S sort …

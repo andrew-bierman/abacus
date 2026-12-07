@@ -25,22 +25,22 @@
 │                                      │
 │ Needs attention 1                    │
 │   T-2  gate_failed  gh:pr rejected:… │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
 ╰──────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab …
 === 80x12 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents
@@ -69,22 +69,22 @@ abacus   Board  Tasks  Leases  [Queues]  Agents
 │                                                                              │
 │ Needs attention 1                                                            │
 │   T-2  gate_failed  gh:pr rejected: merge conflict                           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
 === 120x12 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents                                                                 14 tasks
@@ -117,18 +117,18 @@ abacus   Board  Tasks  Leases  [Queues]  Agents                                 
 │                                                                      │ │ host       operators-mac                    │
 │                                                                      │ │ session    demo:s1                          │
 │                                                                      │ │ match      exact                            │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
+│                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · o open session
 === 60x24 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents
@@ -144,16 +144,16 @@ abacus   Board  Tasks  Leases  [Queues]  Agents
 │                                                          │
 │ Needs attention 1                                        │
 │   T-2  gate_failed  gh:pr rejected: merge conflict       │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
 ╰──────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move …
 === 140x32 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents                                                                                     14 tasks
@@ -173,18 +173,18 @@ abacus   Board  Tasks  Leases  [Queues]  Agents                                 
 │                                                                                  │ │ host       operators-mac                            │
 │                                                                                  │ │ session    demo:s1                                  │
 │                                                                                  │ │ match      exact                                    │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
+│                                                                                  │ │                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
 ? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · o open session

@@ -276,7 +276,28 @@ func Run(entries []core.Entry, tab string) error {
 	probeBackground()
 	m := New(entries, WithTab(tab))
 	defer m.Close()
-	return startProgram(m, tea.WithAltScreen())
+	return runWithStatus(m, tea.WithAltScreen())
+}
+
+// programStatus is what the Rex tab header shows: blocked when Queues has runs that need a person or
+// the Doctor indicator is red, working while a read is in flight, otherwise idle.
+func (m *Model) programStatus() progStatus {
+	busy := m.healthBusy
+	for _, t := range m.tabs {
+		if l, ok := inner(t.sec).(*lambeSection); ok {
+			if n := len(l.view.Snapshot.NeedsHuman); n > 0 {
+				return progStatus{"blocked", "question", fmt.Sprintf("%d need attention", n)}
+			}
+			busy = busy || l.busy
+		}
+	}
+	switch {
+	case m.health.level == core.HealthBlocked:
+		return progStatus{"blocked", "question", "Doctor needs attention"}
+	case busy:
+		return progStatus{state: "working", msg: "Refreshing"}
+	}
+	return progStatus{state: "idle"}
 }
 
 // Close stops what the shell started in the background (the workspace change feed and the command

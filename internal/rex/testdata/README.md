@@ -20,3 +20,14 @@ server on a temporary socket with its own state directory, so no real session wa
 `split-json.json`, `new-json.json` (the `--json` answers of `run`, `split` and `new`),
 `capture.txt` (`capture --trim` of one of its panes) and `events.jsonl` (`events --json` while a
 session and its panes were created, renamed and killed; client connections are in it on purpose).
+
+## Captured from a real Rex (2026-12-06)
+
+`version-25.json` is `rex version --json` of 0.1.0-preview.25 (API revision 24): no `api_min_revision`.
+The other commands were re-run against that version (read-only on the live server, writes in a throwaway
+session) and their shapes matched the preview.19 fixtures, except that `window ls` also prints
+`layers[].layout.split` objects; no live session data is stored here.
+
+`hosts-list.json` has the shape of `rex hosts list --json` of 0.1.0-preview.25 (captured on 2026-12-06), with the
+owner's host names, endpoints and ids replaced by made-up ones and two hand-added hostile labels (a label with a
+space, as Rex allows, and one that looks like an option). It is a shape fixture, not a recording.

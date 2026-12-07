@@ -1,6 +1,6 @@
 # Abacus roadmap
 
-Written 2026-12-03 against `main` at 0.10.0 (`e634a59`) and updated 2026-12-06 against `main` at 0.12.1+ (`5cb1a2f`). This is a proposal for the owner to accept, change or drop. Nothing here
+Written 2026-12-03 against `main` at 0.10.0 (`e634a59`) and updated 2026-12-07 against `main` at 0.14.0 (`4f8d000`). This is a proposal for the owner to accept, change or drop. Nothing here
 is a promise, and nothing here changes behavior. For what Abacus does today, use the [README](../README.md) and the guides in
 [docs/](README.md).
 
@@ -33,9 +33,9 @@ The product rules. Each one is already enforced somewhere in the repository, so 
 | Read-only by default | Reads run on every start; a write needs a keypress or `--yes` and has a `--dry-run` | [tool contract](tool-contract.md) |
 | No tool names in the UI | Tabs are Board, Tasks, Leases, Queues, Agents; Doctor is a header indicator and panel; tool names appear only in Doctor, docs and error text | [CHANGELOG 0.9.0](../CHANGELOG.md), `internal/app/wording_test.go` |
 
-## 2. Where we are (0.12.1+)
+## 2. Where we are (0.14.0)
 
-Thirteen releases in two weeks (`0.1.0` on 2026-11-22 through `0.12.1` on 2026-12-04; the `0.3.0` section was never tagged and shipped in `0.4.0`). The [CHANGELOG](../CHANGELOG.md) is the source for
+Fifteen releases in two weeks (`0.1.0` on 2026-11-22 through `0.14.0` on 2026-12-07; the `0.3.0` section was never tagged and shipped in `0.4.0`). The [CHANGELOG](../CHANGELOG.md) is the source for
 every row.
 
 | Domain | Shipped | Evidence | Not there yet |
@@ -49,8 +49,8 @@ every row.
 | Monitor | `abacus monitor`, a btop-style live view; `--once`, `--theme auto\|basic\|mono` | [code] 0.8.0 | none planned |
 | Serve protocol | `abacus serve --stdio`, JSON-RPC 2.0, handshake, `plan.*` and `apply`, notifications, `tasks.since`, cancellation, limits | [code] 0.6.0 to 0.8.0, [serve protocol](serve-protocol.md) | `snapshot_id`, `domain.changed`, workspace-action writes [doc, native clients plan section 9] |
 | Contract | JSON Schemas for every report (29 files in `docs/schema/v1`), contract goldens, closed error codes, `--expect-digest` plan tokens, `--demo` and `--tracker` | [code] 0.5.0 to 0.7.0 | A written stability policy |
-| Mac app | SwiftUI app in `apps/mac`: every read screen, every write verb through a native confirm sheet, live refresh over serve with a spawn fallback, Doctor status item, setup and settings sheets, VoiceOver labels, localization catalog (English only) | [code] 0.8.0, [apps/mac/README](../apps/mac/README.md) | Not in release archives; unsigned; never visually reviewed in a window; writes covered by transcripts, not a live engine [doc, README "Not done"] |
-| Installer and release | Four archives (darwin and linux, amd64 and arm64), `SHA256SUMS`, user-local installer that verifies the checksum, idempotent release workflow with native `linux/arm64` runner and macOS Developer ID signing + Apple notarization (N1), plus CI license gate (N4, `docs/license-policy.json`) | [code] 0.7.0, 0.9.0, 0.11.0–0.12.1, `scripts/install.sh`, `.github/workflows/release.yml` | Update command (X2), provenance (N2), SBOM (N3), Homebrew tap (X1), Windows |
+| Mac app | SwiftUI app in `apps/mac`: every read screen, every write verb through a native confirm sheet, live refresh over serve with a spawn fallback, Doctor status item, setup and settings sheets, VoiceOver labels, localization catalog (English only); `Abacus-<version>-arm64.dmg` (signed, notarized and stapled, M1) added to the release workflow in PR #144 (takes effect with the next release) | [code] 0.8.0, 0.14.0, [apps/mac/README](../apps/mac/README.md) | Clean-Mac visual/accessibility check; writes covered by transcripts, not a live engine [doc, README "Not done"] |
+| Installer and release | Four archives (darwin and linux, amd64 and arm64), `SHA256SUMS`, user-local installer that verifies the checksum, `abacus update` with `SHA256SUMS` verification (`0.13.0`, PR #139), idempotent release workflow with native `linux/arm64` runner, macOS Developer ID signing + Apple notarization (N1), build provenance attestations (N2, `0.14.0`), Go-module SPDX SBOM (`0.14.0`, PR #142), Rex alignment (PRs #145–#146), plus CI license gate (N4, `docs/license-policy.json`) | [code] 0.7.0, 0.9.0, 0.11.0–0.14.0, `scripts/install.sh`, `.github/workflows/release.yml` | `abacus update` attestation verification (X2), `bundled-tools.json` SBOM merge (N3), Homebrew tap (X1), Windows |
 | In-house graph engine | Insights, bottlenecks, longest chain, cycles, tracks computed in `internal/graph`; exact bottlenecks to 1,000 issues, centrality skipped above 50,000; the `bv` dependency is gone | [code] 0.10.0, [tool contract "Graph engine"](tool-contract.md) | Measured budgets for 20k+ tasks (see N7) |
 | Community | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` (private reporting), issue forms, PR template, `CODEOWNERS`, Dependabot for Go modules and Actions | [code] | Good-first-issue labels; see N9 |
 
@@ -65,14 +65,14 @@ Two statements in older docs are stale and are corrected here rather than rewrit
 
 ## 3. Now
 
-The next one or two releases (0.11, 0.12). Theme: make what exists trustworthy to download, and stop licence and supply-chain risk
+The next one or two releases (0.14+ / 1.0 readiness). Theme: make what exists trustworthy to download, and stop licence and supply-chain risk
 from growing.
 
 | ID | Outcome (user terms) | Why it matters | Size | Depends on | Risks | Acceptance check | Plan |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | N1 | A Mac user downloads the archive and runs `abacus` with no `xattr` step. **[shipped in 0.12.1]**: macOS release archives are signed with Developer ID and notarized by Apple (`scripts/sign-macos.sh`, `.github/actions/sign-and-notarize`) | The README tells every Mac user to clear quarantine by hand, which is the worst first minute a security-minded user can have | M | Owner: Developer ID account (D1) | Extracted tools must stay runnable under hardened runtime; credentials must never enter the repository | On a clean Mac, a downloaded archive passes `codesign --verify --strict`, `spctl --assess` and `xcrun stapler validate`, and `abacus doctor` runs without a Gatekeeper prompt. The README quarantine note is deleted | [distribution stub](design/2026-12-03-plan-distribution-and-updates.md) |
-| N2 | Anyone can prove a release came from this repository's workflow | Today the only integrity signal is `SHA256SUMS` published next to the archives, so it proves nothing if the release is replaced | S | none | Attestation needs `id-token` and `attestations` permissions in the release workflow, which currently has `contents` only [code]; keep them on that one job | `gh attestation verify abacus_VERSION_linux_amd64.tar.gz --repo andrew-bierman/abacus` succeeds for every archive of the next release; the doc says how to run it | stub |
-| N3 | A downloadable SBOM per release | Users and scanners can see exactly what is inside, including the pinned tools | S | none | Two inventories exist (Go modules and `bundled-tools.json`); the SBOM must merge them or it is half true | Release assets include one SPDX or CycloneDX file listing every Go module and every bundled tool with its version, license and sha256; a CI step diffs it against `bundled-tools.json` | stub |
+| N2 | Anyone can prove a release came from this repository's workflow. **[shipped in 0.14.0]**: the publish job attests every archive, `SHA256SUMS` and the SBOM (`.github/workflows/release.yml`, takes effect with the next release); verify with `gh attestation verify abacus_VERSION_linux_amd64.tar.gz -R andrew-bierman/abacus` | Today the only integrity signal is `SHA256SUMS` published next to the archives, so it proves nothing if the release is replaced | S | none | Attestation needs `id-token` and `attestations` permissions in the release workflow, which currently has `contents` only [code]; keep them on that one job | `gh attestation verify abacus_VERSION_linux_amd64.tar.gz --repo andrew-bierman/abacus` succeeds for every archive of the next release; the doc says how to run it | stub |
+| N3 | A downloadable SBOM per release. **[in progress — bundled-tools gap]**: each release carries `abacus_VERSION_sbom.spdx.json` (SPDX, Go modules only, generated by `anchore/sbom-action` in PR #142 / 0.14.0); `bundled-tools.json` is not merged yet, so the acceptance check below is not met | Users and scanners can see exactly what is inside, including the pinned tools | S | none | Two inventories exist (Go modules and `bundled-tools.json`); the SBOM must merge them or it is half true | Release assets include one SPDX or CycloneDX file listing every Go module and every bundled tool with its version, license and sha256; a CI step diffs it against `bundled-tools.json` | stub |
 | N4 | The release cannot ship a dependency whose license conflicts with GPL-3.0-or-later. **[shipped in 0.12.0]**: CI license gate is live (`docs/license-policy.json`, `internal/release`) | Abacus links third-party Go code and embeds five tools; the 0.10.0 removal of the `bv` dependency (PR #116) shows what a dependency problem found late costs: an engine rewrite and a differential test | S | none | False positives on dual-licensed modules; an allowlist that nobody maintains | CI fails on a fixture module with a disallowed license (a test proves the gate can fail), passes on `main`, and compares `go.mod` and `bundled-tools.json` `license` fields with `THIRD_PARTY_NOTICES.md` | none |
 | N5 | A written schema-stability and release-cadence policy | Clients need to know what may change before 1.0, and the maintainer needs a rule for when to cut a release | S | none | A policy that is not tested decays | `docs/` has the policy; the existing contract tests are named as the enforcement; a PR that changes a golden key outside the additive rules fails review by checklist (add to the PR template) | stub |
 | N6 | Non-unix builds refuse unsafe actions instead of failing open | `owner_other.go` reports "unknown", so the sidecar owner check passes on a non-unix build [doc, Windows plan] | S | none | Refusing breaks a Windows build that works today by accident; there are no users on it yet | A `GOOS=windows` test shows each `_other.go` seam either implements its guarantee or refuses with a plain message; Doctor says so | [Windows plan](design/2026-11-22-1900-plan-windows-support.md) |
@@ -80,17 +80,19 @@ from growing.
 | N8 | The packaged-archive acceptance test runs on a Mac archive too | `docs/release-acceptance.md` covers linux amd64 only; the macOS archives are never run before publishing | S | N1 for the signed case | macOS runner minutes are the costly ones [doc, ci.yml] | The release workflow runs `abacus version` and `status --demo --json` from the darwin-arm64 archive before publishing | [release acceptance](release-acceptance.md) |
 | N9 | Good-first-issues and a Discussions or SUPPORT route | The community files exist; there is no visible way in for a new contributor | S | none | Maintenance load on one person | At least five open issues labelled `good first issue`, each with files named and an acceptance check; `SUPPORT.md` or the issue-form `config.yml` points to where questions go | none |
 
-### 3.1 Next go-live slice (v0.13.0 / 1.0 readiness)
+### 3.1 Next go-live slice (0.14+ / 1.0 readiness)
 
-Active queued work in the `abacus` rig for the next go-live slice:
+Newly queued `gasgrid-auto` beads in the `abacus` rig for the next go-live slice:
 
 | Bead | Roadmap IDs | Scope |
 | --- | --- | --- |
-| `aba-nxm` | — | Port the Abacus standalone monitor against current `main` (`ac-n59n1`) |
-| `aba-n12a` | N6 | Make non-unix sidecar owner check fail closed (`internal/core/owner_other.go`) |
-| `aba-0qnb` | Q2, Q3 | Add CI `govulncheck` and untrusted-input parser fuzz targets |
-| `aba-1f7t` | N2, N3 | Add build provenance attestation and SBOM generation to `.github/workflows/release.yml` |
-| `aba-r1rg` | N5, X2 | Publish contract stability policy (`docs/tool-contract.md`) and `abacus update` checksum/attestation verification |
+| `aba-zdyk` | N3 | Merge `bundled-tools.json` into release SPDX SBOM (`abacus_<version>_sbom.spdx.json`) and add CI drift check |
+| `aba-im51` | N5, X2 | Publish contract stability policy (`docs/tool-contract.md`, PR template) and add attestation verification to `abacus update` |
+| `aba-8mir` | N6 | Make all 9 non-unix `_other.go` fallbacks fail closed with `GOOS=windows` tests and surface status in Doctor |
+| `aba-obuq` | Q2, Q3 | Add CI `govulncheck` job and untrusted-input parser fuzz targets with seed corpora |
+| `aba-54ju` | N8 | Add packaged macOS `darwin-arm64` archive acceptance smoke test to `.github/workflows/release.yml` and `docs/release-acceptance.md` |
+
+Existing open beads in the `abacus` rig (`aba-nxm`, `aba-n12a`, `aba-0qnb`, `aba-1f7t`, `aba-r1rg`) remain tracked separately and untouched.
 
 ## 4. Next
 
@@ -101,7 +103,7 @@ Roughly the next quarter. Theme: reach more users and give the Mac app a release
 | ID | Outcome | Why it matters | Size | Depends on | Risks | Acceptance check | Plan |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | X1 | `brew install abacus` works on macOS and Linux | The channel Mac and Linux developers expect; a formula installs a binary with no quarantine flag, so it does not need N1, but should still verify the sha256 [unverified] | S | A tap repository under `andrew-bierman` (D2); release asset names stay stable | A second place to update each release; automate the formula bump from the release workflow | `brew install andrew-bierman/tap/abacus && abacus version` prints the released version on a clean macOS and a clean Linux container; `brew audit --strict` passes | stub |
-| X2 | `abacus update` upgrades in place and verifies the checksum | The README says "run the installer again", which needs `curl` and `bash`; users on a tap or a package manager should not run it at all | M | N2 (verify attestation as well as checksum); X1 (detect a brew-managed install and refuse, pointing to brew) | The only command that touches the network on purpose, so it must be explicit: no background check, no telemetry. Replacing a running binary; a failed download must leave the old one working | Against a local release server fixture: a tampered archive is refused and the old binary still runs; a good one replaces atomically; `--dry-run` prints the version and URL only; a brew-managed path is refused with advice | stub |
+| X2 | `abacus update` upgrades in place and verifies the checksum. **[checksum shipped in 0.13.0]**: `abacus update` verifies `SHA256SUMS` and replaces the binary atomically (PR #139); build-provenance attestation verification remains open | The README says "run the installer again", which needs `curl` and `bash`; users on a tap or a package manager should not run it at all | M | N2 (verify attestation as well as checksum); X1 (detect a brew-managed install and refuse, pointing to brew) | The only command that touches the network on purpose, so it must be explicit: no background check, no telemetry. Replacing a running binary; a failed download must leave the old one working | Against a local release server fixture: a tampered archive is refused and the old binary still runs; a good one replaces atomically; `--dry-run` prints the version and URL only; a brew-managed path is refused with advice | stub |
 | X3 | `.deb` and `.rpm` packages for Linux | Distro users and CI images | S to M | nfpm or similar; owner decision whether to host a repository (D3) | An apt repository is an operations commitment; start with attached packages only | `dpkg -i` and `rpm -i` on clean containers give a working `abacus version`; the package contains the same sha256 as the archive | stub |
 | X4 | Reproducible release builds | Anyone can rebuild an archive and compare hashes; pairs with N2 | M | N2 | The five bundled tools come from upstream binaries, so only the abacus binary can be reproducible; the board CLI is compiled with bun at build time [doc, built-in tools], which may not reproduce | Two independent builds of the abacus binary from the same tag give the same sha256 (`-trimpath` is already used [code]); the document lists which parts are not reproducible and why | none |
 
@@ -111,7 +113,7 @@ The contract is ready; the work is shipping it. See the stale-status note in sec
 
 | ID | Outcome | Why it matters | Size | Depends on | Risks | Acceptance check | Plan |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| M1 | The Mac app is in the release as a signed, notarized `.dmg` with the abacus helper inside | The README says the app has "no bundled release yet"; the plan promises "one download, no setup" | M | N1, D1, D4 (app name and repo) | The helper unpacks about 250 MB of tools on first run [doc, native clients plan]; each extracted tool must run under hardened runtime, the biggest unknown | Clean Mac, quarantined download: the app opens, shows the `preparing` state, then the demo, with no Gatekeeper dialog; `codesign --verify --deep --strict` passes on the bundle | [native clients plan](design/2026-11-24-plan-native-clients.md) section 11 |
+| M1 | The Mac app is in the release as a signed, notarized `.dmg` with the abacus helper inside. **[shipped in 0.14.0]**: release job `mac-app` builds signed, notarized and stapled `Abacus-<version>-arm64.dmg` (Apple silicon, PR #144), cask `abacus-app` in the tap; takes effect with the next release; the clean-Mac check below is still open | The README says the app has "no bundled release yet"; the plan promises "one download, no setup" | M | N1, D1, D4 (app name and repo) | The helper unpacks about 250 MB of tools on first run [doc, native clients plan]; each extracted tool must run under hardened runtime, the biggest unknown | Clean Mac, quarantined download: the app opens, shows the `preparing` state, then the demo, with no Gatekeeper dialog; `codesign --verify --deep --strict` passes on the bundle | [native clients plan](design/2026-11-24-plan-native-clients.md) section 11, [mac dmg design](design/2026-12-06-mac-dmg.md) |
 | M2 | A visual and accessibility review of every screen | The app README states no window was ever opened by the tests: no light and dark check, no VoiceOver pass, no review of drag, the graph `Canvas` or the confirm sheet's scroll gate | M | none (a person with a Mac) | Findings may reorder everything below | A checklist per screen at three window sizes in light and dark, run with VoiceOver on; every finding is an issue; the README "Not done" list shrinks accordingly | none |
 | M3 | One write verified end to end against a throwaway tracker | Writes are covered by transcripts and fakes only | S | M2 helps | Must use a `mktemp` tracker and isolated HOME, never a real one | A test (or a recorded session) runs `plan.task.create` then `apply` against a temporary `bd init` tracker and the new task appears in the next read | none |
 | M4 | Updates arrive without a manual download | A Mac app that cannot update is abandoned within a month | M | M1; D5 (Sparkle or manual) | Sparkle adds the app's first network call and an EdDSA key to guard; the plan requires that call to be explicit and only to the release host [doc, native clients plan section 11] | An older signed build offers the next build, verifies its signature, and a build with a bad signature is refused | stub |
@@ -228,11 +230,11 @@ Each item is either an existing documented decision or a proposed one marked as 
 Abacus is pre-1.0: minor versions may change behavior [CHANGELOG]. 1.0 means a promise, so each line below is testable.
 
 - [ ] **Contract.** The stability policy (N5) is published; `schema_version` 1 has been additive-only for at least two releases; every report and every serve method has a schema and a golden (met today for reports and serve [code]); a removal needs a version bump and one release of overlap.
-- [ ] **Distribution.** Signed and notarized macOS archives (N1 — shipped in `0.12.1`); attested archives (N2); an SBOM (N3); checksum and attestation verified by `abacus update` (X2); a Homebrew tap (X1).
+- [ ] **Distribution.** Signed and notarized macOS archives (N1 — shipped in `0.12.1`); attested archives (N2 — shipped in `0.14.0`, effective next release); an SBOM (N3 — Go modules shipped in `0.14.0`, `bundled-tools.json` merge open); checksum (`0.13.0`) and attestation (open) verified by `abacus update` (X2); a Homebrew tap (X1).
 - [ ] **Safety.** Threat model published (Q1); every parser that reads untrusted input has a fuzz target (Q2); `govulncheck` clean (Q3); non-unix fallbacks fail closed (N6).
 - [ ] **Licensing.** The license gate is in CI and green (N4 — shipped in `0.12.0`); `THIRD_PARTY_NOTICES.md` matches the binary; D10 answered, D13 still open.
 - [ ] **Quality.** Performance budgets at 20,000 tasks are enforced in CI (N7); a flaky-test policy exists (Q5); a macOS archive is smoke-tested before publishing (N8).
-- [ ] **Mac app.** Shipped as a signed `.dmg` (M1) with updates (M4), a reviewed set of screens (M2) and one verified write (M3). Or it is explicitly labelled beta and excluded from the 1.0 promise.
+- [ ] **Mac app.** Shipped as a signed `.dmg` (M1 — in release workflow as of `0.14.0`, effective next release) with updates (M4), a reviewed set of screens (M2) and one verified write (M3). Or it is explicitly labelled beta and excluded from the 1.0 promise.
 - [ ] **Docs.** README, `docs/` and the landing page agree (W1); every command in `abacus --help` has a documented JSON shape or says it has none.
 - [ ] **Community.** Good-first-issues exist (N9); the security reporting path has been exercised once with a test report.
 - [ ] **Cadence.** At least three consecutive releases cut on the policy's schedule with no hot-fix patch.
@@ -240,7 +242,7 @@ Abacus is pre-1.0: minor versions may change behavior [CHANGELOG]. 1.0 means a p
 
 ## 9. How this roadmap was checked
 
-Facts came from the README, the CHANGELOG (0.1.0 to 0.12.1), every file in `docs/` and `docs/design/`, `apps/mac/README.md`,
+Facts came from the README, the CHANGELOG (0.1.0 to 0.14.0), every file in `docs/` and `docs/design/`, `apps/mac/README.md`,
 `bundled-tools.json`, `.github/`, the `internal/` package list, `abacus --help`, and `grep` for TODO, FIXME, fuzz targets and mouse handling.
 `GOOS=windows go build ./cmd/abacus` with `CGO_ENABLED=0` still succeeds. Nothing was run against a real tracker, hub or board, and no
 Mac window was opened. Every link and path in this file was checked by a script before the pull request was opened.

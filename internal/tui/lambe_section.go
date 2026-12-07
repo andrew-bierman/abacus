@@ -39,6 +39,7 @@ type lambeSection struct {
 	view   lambe.View
 	err    error
 	loaded bool
+	busy   bool      // a read is in flight (the program status says working)
 	readAt time.Time // when the last read arrived (global search marks a stale one)
 	// listNav's selected is the identity of the chosen run (runKey), so a poll refresh that
 	// reorders or removes rows cannot move the selection (and the Rex handoff) onto a different run.
@@ -94,6 +95,7 @@ func (s *lambeSection) Bindings() []key.Binding {
 }
 
 func (s *lambeSection) fetch() tea.Cmd {
+	s.busy = true
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
@@ -130,6 +132,7 @@ func (s *lambeSection) runs() []lambe.Run {
 func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case lambeViewMsg:
+		s.busy = false
 		s.view, s.err, s.loaded, s.readAt = msg.view, msg.err, true, nowFn()
 		s.reanchor(s.ids(), false)
 		return s, s.ws.fetch(s.wsItems())

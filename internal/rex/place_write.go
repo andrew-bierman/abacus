@@ -17,7 +17,7 @@ var (
 )
 
 // notInSession is why work cannot be placed when this process is not inside a workspace session.
-const notInSession = "abacus is not running inside a workspace session, so there is no session to open this in. Start abacus from a Rex terminal."
+const notInSession = "abacus is not running inside a workspace session, so there is no session to open this in. Start abacus from a Rex terminal (REX_BLOCK names it)."
 
 // PlacementTarget names where a write goes, for the audit log: how the server was found and, when
 // the environment names one, which.
@@ -36,13 +36,25 @@ func (m *Module) PlacementTarget() string {
 }
 
 // currentSession is the session this process runs in, from its environment: the one "work" and the
-// layout open terminals in. It is validated, since it ends up in a command.
+// layout open terminals in. REX_SESSION (an override; Rex itself does not set it) wins; otherwise
+// REX_BLOCK, which Rex sets in every terminal, stands for the session that holds it: Rex accepts a
+// full block id wherever a session is named. It is validated, since it ends up in a command.
 func (m *Module) currentSession() (string, error) {
-	s := m.o.Getenv("REX_SESSION")
-	if !strings.HasPrefix(s, "session:") || !sessionRE.MatchString(s) {
-		return "", errors.New(notInSession)
+	if s := m.o.Getenv("REX_SESSION"); strings.HasPrefix(s, "session:") && sessionRE.MatchString(s) {
+		return s, nil
 	}
-	return s, nil
+	if b := m.o.Getenv("REX_BLOCK"); blockRE.MatchString(b) {
+		return b, nil
+	}
+	return "", errors.New(notInSession)
+}
+
+// sessionText names a session for a person: a block id stands for the session holding that terminal.
+func sessionText(s string) string {
+	if strings.HasPrefix(s, "block:") {
+		return "the session this terminal is in"
+	}
+	return "session " + s
 }
 
 // serverOK refuses a server named by the environment (REX_SERVER) that is not this machine's own
@@ -61,7 +73,7 @@ func (m *Module) serverOK() error {
 		h = rest
 	}
 	h, _, _ = strings.Cut(strings.SplitN(h, "/", 2)[0], ":")
-	for _, a := range m.o.Hosts {
+	for _, a := range m.allowedHosts() {
 		if strings.EqualFold(a, h) {
 			return nil
 		}
@@ -141,7 +153,7 @@ func (m *Module) BuildPlacement(ctx context.Context, r core.PlacementRequest) (c
 			argv, where = splitArgv(session, anchor, label, cwd, r.Command), "a split beside this terminal"
 		}
 		b.Steps = [][]string{m.command(argv)}
-		b.Lines = []string{"open " + where + " named " + label + " in session " + session, "it runs: " + core.DisplayArgv(r.Command), m.serverLine("")}
+		b.Lines = []string{"open " + where + " named " + label + " in " + sessionText(session), "it runs: " + core.DisplayArgv(r.Command), m.serverLine("")}
 		if cwd != "" {
 			b.Lines = append(b.Lines, "in folder: "+cwd)
 		}
@@ -222,7 +234,7 @@ func (m *Module) buildLayout(ctx context.Context, r core.PlacementRequest) (core
 		if len(b.Steps) == 0 {
 			return b, errors.New("all of the cockpit tabs are already open in this session")
 		}
-		b.Lines = append(b.Lines, "add the cockpit tabs to session "+session)
+		b.Lines = append(b.Lines, "add the cockpit tabs to "+sessionText(session))
 		if len(skipped) > 0 {
 			b.Lines = append(b.Lines, "already open, left alone: "+strings.Join(skipped, ", "))
 		}
@@ -297,7 +309,7 @@ func (m *Module) RunPlacement(ctx context.Context, argv []string) (core.StepResu
 	case exit == exitNoServer:
 		return core.StepResult{}, errors.New("no workspace server is running")
 	case exit == exitAmbiguous:
-		return core.StepResult{}, errors.New("the terminal or session was not found, or more than one server answers")
+		return core.StepResult{}, errors.New("the terminal or session was not found")
 	case exit == 2:
 		return core.StepResult{}, errors.New("Rex did not accept the command (exit 2)")
 	case exit != 0:

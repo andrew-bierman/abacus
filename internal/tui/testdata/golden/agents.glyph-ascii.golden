@@ -19,13 +19,13 @@ sort: attention  ~ guessed from files
 |                                                          | | seen by    monitor                  |
 |                                                          | | tmux pane  work:2.1                 |
 |                                                          | | go there   tmux switch-client -t %5 |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
+|                                                          | |                                     |
 +----------------------------------------------------------+ +-------------------------------------+
-
-
-
-
-
-
-
-
 ? help , q quit , tab/> next tab , : command , ^/v move , / filter , f state , H harness , s sort ~

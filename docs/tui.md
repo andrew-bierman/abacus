@@ -601,6 +601,9 @@ where the selected item lives. Nothing changes anywhere without workspace data.
   is dropped when the body is too small to draw.
 - **Demo.** The demo workspace places some demo items (one ambiguous). A demo session never runs a
   step: `o` and `w` only show the command, including `o` on a run the workspace does not place.
+- **Tab status.** Inside a Rex terminal the cockpit (and `abacus monitor`) reports blocked, working or
+  idle to the Rex tab header, and clears it on exit; `ABACUS_REX_STATUS=0` turns it off (see
+  `docs/tool-contract.md`, "Program status").
 
 ## Demo
 
