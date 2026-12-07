@@ -184,6 +184,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 			Hosts: rexHosts, HostsFromRex: rexFromRex, PassEnv: rex.ParsePassEnv(e.Getenv("ABACUS_REX_PASS_ENV")),
 			ProbeTimeout: probe}),
 		core.NewConfigCheck(e.Config),
+		core.NewInstallCheck(core.InstallOptions{Path: e.Getenv("PATH")}),
 	}
 	return core.NewRegistry(append(mods, agentFeeds(e, o.AllUsers)...)...)
 }

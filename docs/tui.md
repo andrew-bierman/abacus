@@ -545,6 +545,12 @@ run is pending; a report from an older run is dropped); it is never
 polled because doctor shells out to each tool. Lambe polls every 5 seconds (not in demo), Tasks
 checks every 5 seconds while its tab is shown (see "Live refresh"), other modules every 30 seconds.
 
+When more than one `abacus` is on PATH (say the installer's copy in `~/.local/bin` and a Homebrew one),
+Doctor adds an "installs" warning naming each copy with its version (read with `<path> version`, 3 second
+limit; a copy that cannot answer reads "version unknown"), the copy this run is, and the one that wins on
+PATH, with the fix: keep one and delete the other (keep the Homebrew copy to update with `brew upgrade abacus`).
+Symlinks to one file count once; with a single install the check is not shown. It is a warning, never a failure.
+
 In demo mode, the panel explains that the workspace uses sample data and points to `abacus doctor`
 for live checks. It does not probe tools or connections.
 

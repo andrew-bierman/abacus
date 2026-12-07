@@ -7,6 +7,41 @@ die() {
   exit 1
 }
 
+# brew_managed: Homebrew has an abacus in its Cellar. Only a `brew` on PATH is asked.
+brew_managed() {
+  local prefix
+  command -v brew >/dev/null 2>&1 || return 1
+  prefix="$(brew --prefix 2>/dev/null)" || return 1
+  [ -n "$prefix" ] && [ -d "$prefix/Cellar/abacus" ]
+}
+
+# warn_duplicates TARGET: print a warning for every other abacus on PATH (not the same file as TARGET).
+warn_duplicates() {
+  local target="$1" dir cand others=()
+  local -a dirs
+  IFS=: read -r -a dirs <<< "${PATH:-}"
+  for dir in "${dirs[@]}"; do
+    cand="$dir/abacus"
+    [ -n "$dir" ] && [ -f "$cand" ] && [ -x "$cand" ] && [ ! "$cand" -ef "$target" ] || continue
+    [[ " ${others[*]:-} " == *" $cand "* ]] || others+=("$cand")
+  done
+  [ "${#others[@]}" -gt 0 ] || return 0
+  printf '\nWarning: another abacus is on your PATH, so two copies can drift apart in version:\n' >&2
+  printf '  %s\n' "${others[@]}" >&2
+  printf 'Keep one: delete the extra copy (for example: rm %s), or keep Homebrew and run brew upgrade abacus.\n' "${others[0]}" >&2
+}
+
+# Tests source this file for the functions above.
+[ "${ABACUS_INSTALL_SOURCE_ONLY:-}" != 1 ] || return 0 2>/dev/null || exit 0
+
+force=0
+for arg in "$@"; do
+  case "$arg" in
+    --force) force=1 ;;
+    *) die "unknown option $arg (only --force is accepted)" ;;
+  esac
+done
+
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
@@ -17,6 +52,13 @@ case "$(uname -m)" in
   arm64|aarch64) arch=arm64 ;;
   *) die "releases are available for x86-64 and ARM64" ;;
 esac
+
+if [ "$force" != 1 ] && brew_managed; then
+  printf 'Abacus is already installed by Homebrew. Update it with:\n\n  brew upgrade abacus\n\n' >&2
+  printf 'To install the release into ~/.local/bin anyway, run this script again with --force\n' >&2
+  printf '(that leaves two copies on your PATH).\n' >&2
+  exit 1
+fi
 
 bin_dir="${HOME:?}/.local/bin"
 target="$bin_dir/abacus"
@@ -61,6 +103,7 @@ fi
 chmod 0755 "$stage/abacus"
 mv -f "$stage/abacus" "$target"
 printf 'Installed Abacus %s at %s\n' "$version" "$target"
+warn_duplicates "$target"
 
 if [ "$(command -v abacus || true)" = "$target" ]; then
   printf 'Try: abacus tui --demo\n'
