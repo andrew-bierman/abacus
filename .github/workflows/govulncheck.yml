@@ -1,0 +1,24 @@
+name: govulncheck
+
+# Known-vulnerability scan of the Go code and its modules. govulncheck reports (and fails on) only
+# vulnerabilities whose vulnerable code abacus can actually call, not every advisory for a module in
+# go.sum. It runs weekly and by hand, never on a pull request (the release dry run runs it too).
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: golang/govulncheck-action@b625fbe08f3bccbe446d94fbf87fcc875a4f50ee # v1.0.4
+        with:
+          go-version-file: go.mod
+          go-package: ./...

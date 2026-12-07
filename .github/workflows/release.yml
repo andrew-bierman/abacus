@@ -100,6 +100,13 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # Reachable known vulnerabilities only; a dry run (manual dispatch) is the pre-release check.
+      - name: govulncheck
+        if: github.event_name == 'workflow_dispatch' && steps.exists.outputs.exists != 'true'
+        uses: golang/govulncheck-action@b625fbe08f3bccbe446d94fbf87fcc875a4f50ee # v1.0.4
+        with:
+          go-version-file: go.mod
+          go-package: ./...
       # package-release.sh builds the Board CLI with bun and refuses any version but the one
       # bundled-tools.json pins; the runner image does not carry it.
       - name: bun version
