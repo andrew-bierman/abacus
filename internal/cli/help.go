@@ -11,7 +11,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "workspaces", "monitor", "tui", "search", "rex", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "workspaces", "where", "monitor", "tui", "search", "rex", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
@@ -57,6 +57,7 @@ var purposes = map[string]string{
 	"leases":     "Held, stale and free leases.",
 	"queues":     "Runs, queue, attention and history.",
 	"agents":     "Every running coding agent.",
+	"where":      "Everything abacus reads and writes, and where; --json for agents.",
 	"workspaces": "Every workspace (tracker) under the roots, with counts and whether it could be read. --root DIR, or the roots setting.",
 	"search":     "Find tasks, board threads, leases and runs. Words and flags may be mixed.",
 	"setup":      "Report first-run setup and, with --yes, perform it.",

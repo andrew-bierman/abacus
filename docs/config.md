@@ -41,7 +41,7 @@ The file is a flat JSON object. Lines that start with `//` are read as comments,
 | `lambe_config` | absolute path | none | global, project | `ABACUS_LAMBE_CONFIG` | The Queues config file to read. |
 | `board_url` | URL | none | global, project | `ABACUS_BOARD_URL` | The team board to read and post to. A URL with credentials in it is refused. |
 | `search_history` | on or off | `on` | global | - | off keeps no search history (queries are stored in plain text on this machine). |
-| `home` | absolute path | chosen per OS (see `config list`) | global | `ABACUS_HOME` | Reserved: the one folder abacus keeps its own files in (workspace, state). Not read yet; the default is chosen per OS by setup, and `config list` shows it. Global only. |
+| `home` | absolute path | `~/.abacus` | global | `ABACUS_HOME` | The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only. |
 | `agent_command` | list of words | none | global | - | What "work on this" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you. |
 | `roots` | list of absolute paths | none | global | `ABACUS_ROOTS` | The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read. |
 <!-- settings-table:end -->

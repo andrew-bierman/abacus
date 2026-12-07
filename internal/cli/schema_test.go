@@ -127,7 +127,7 @@ func TestContractGoldensValidateAgainstTheSchemas(t *testing.T) {
 		}
 	}
 	for _, s := range core.SchemaSpecs() {
-		if !covered[s.Name] && s.Name != "setup-repair" && !strings.HasPrefix(s.Name, "serve-") && s.Name != "workspace" { // setup-repair needs a half-built workspace on disk; the serve ones: TestServeTranscriptsValidateAgainstTheSchemas
+		if !covered[s.Name] && s.Name != "setup-repair" && !strings.HasPrefix(s.Name, "serve-") && s.Name != "workspace" && s.Name != "where" { // where lists this machine's paths: no portable golden; // setup-repair needs a half-built workspace on disk; the serve ones: TestServeTranscriptsValidateAgainstTheSchemas
 			t.Errorf("no golden validates against the %s schema", s.Name)
 		}
 	}

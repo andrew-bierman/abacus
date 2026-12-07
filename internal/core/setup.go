@@ -130,7 +130,7 @@ func (s *Setup) Plan(step StepID) (SetupPlan, error) {
 	case StepWorkspace:
 		d, ok := s.writer.(InitDirer)
 		if s.writer == nil || !ok || d.InitDir() == "" {
-			return SetupPlan{}, errors.New("a tracker is already set up (or abacus's own bd is unavailable: see `abacus doctor`): nothing to create")
+			return SetupPlan{}, errors.New("abacus does not create a tracker: it finds the ones in your projects (run it inside a project, pass --tracker DIR, or `" + brand.Name + " config set roots ~/Code`)")
 		}
 		if HasOwnTracker(d.InitDir()) {
 			return SetupPlan{}, errors.New("the workspace already has a tracker: nothing to create")

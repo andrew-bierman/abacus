@@ -184,6 +184,8 @@ func dispatch(args []string, d Deps) int {
 		return runConfig(rest, d)
 	case "workspaces":
 		return runWorkspaces(rest, d)
+	case "where":
+		return runWhere(rest, d)
 	case "schema":
 		return runSchema(rest, d)
 	case "serve":

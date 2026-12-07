@@ -696,7 +696,7 @@ func TestDefaultRunnerScrubsTheEnvironmentOfARealProcess(t *testing.T) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		name, _, _ := strings.Cut(line, "=")
-		if name == "PWD" || name == "SHLVL" || name == "_" { // set by /bin/sh itself, not passed by abacus
+		if name == "PWD" || name == "SHLVL" || name == "_" || name == "BD_DISABLE_METRICS" || name == "DO_NOT_TRACK" { // the first three are set by /bin/sh itself; the last two are abacus's own switches that stop a tool keeping usage metrics
 			continue
 		}
 		if name != "HOME" && name != "PATH" && !strings.HasPrefix(name, "XDG_") && !strings.HasPrefix(name, "REX_") {

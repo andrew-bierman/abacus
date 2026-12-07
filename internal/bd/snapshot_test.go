@@ -48,8 +48,11 @@ func TestSnapshotWithoutADirNamesNoTracker(t *testing.T) {
 	m := mod(f, Options{})
 	m.Detect(context.Background())
 	snap, err := m.Snapshot(context.Background())
-	if err != nil || snap.Tracker != "" {
-		t.Fatalf("tracker %q err %v", snap.Tracker, err)
+	if err == nil || snap.Tracker != "" {
+		t.Fatalf("tracker %q err %v: with no tracker the snapshot is refused", snap.Tracker, err)
+	}
+	if got := f.calls[len(f.calls)-1]; strings.Contains(got, "export") {
+		t.Fatalf("bd export ran with no tracker: %q", got)
 	}
 }
 

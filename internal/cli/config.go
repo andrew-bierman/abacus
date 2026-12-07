@@ -291,7 +291,7 @@ func configList(cs core.ConfigShow, getenv func(string) string, withEnv bool) co
 		if k.Array {
 			e.Type = "array"
 		}
-		if k.Key == "home" && cs.Path != core.DemoConfigPath { // the effective default today is the data folder; setup will choose it per OS
+		if k.Key == "home" && cs.Path != core.DemoConfigPath { // the effective home: the data folder of the resolved app home
 			if dir, err := core.DefaultDataDir(); err == nil {
 				e.Default = dir
 				if cs.Config.Home == "" {

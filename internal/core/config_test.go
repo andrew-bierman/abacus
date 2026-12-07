@@ -74,12 +74,14 @@ func TestDefaultPathsFollowXDGAndNeverRelative(t *testing.T) {
 		t.Errorf("workspace %q", p)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "relative")
+	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("ABACUS_HOME", "")
 	t.Setenv("HOME", "/h")
-	if p, _ := core.DefaultConfigPath(); p != "/h/.config/abacus/config.json" {
+	if p, _ := core.DefaultConfigPath(); p != "/h/.abacus/config.json" {
 		t.Errorf("config path %q", p)
 	}
-	if p, _ := core.DefaultWorkspaceDir(); p != "/h/.local/share/abacus/workspace" {
+	if p, _ := core.DefaultWorkspaceDir(); p != "/h/.abacus/workspace" {
 		t.Errorf("workspace %q", p)
 	}
 }

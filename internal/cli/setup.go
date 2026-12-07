@@ -240,6 +240,9 @@ func renderSetup(w io.Writer, steps []core.StepInfo, results []setupResult, demo
 		fmt.Fprintln(w, "Live setup needs a provider-capable build or configured tools for the unavailable steps.")
 		fmt.Fprintf(w, "Try the preview-only fixture demo with `%s setup --demo --dry-run`.\n", brand.Name)
 	}
+	if !demo && remaining > 0 {
+		fmt.Fprintf(w, "What abacus writes, and where: `%s where` (docs/where-abacus-writes.md). Nothing is written until you confirm a step.\n", brand.Name)
+	}
 	if !demo && needed > 0 && !canAsk {
 		fmt.Fprintf(w, "Run `%s setup --yes` to apply available steps, or press the key shown in the TUI. To look around first: `%s tui --demo`.\n", brand.Name, brand.Name)
 	}

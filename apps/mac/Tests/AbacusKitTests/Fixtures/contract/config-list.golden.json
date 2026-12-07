@@ -75,7 +75,7 @@
         "global"
       ],
       "env": "ABACUS_HOME",
-      "description": "Reserved: the one folder abacus keeps its own files in (workspace, state). Not read yet; the default is chosen per OS by setup, and `config list` shows it. Global only."
+      "description": "The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only."
     },
     {
       "key": "agent_command",

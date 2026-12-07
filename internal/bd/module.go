@@ -118,15 +118,20 @@ func (m *Module) configMissing() *core.NotConnectedError {
 }
 
 func (m *Module) Guide(context.Context) *core.Guide {
-	if m.o.InitDir == "" || m.TrackerDir() != "" || core.HasTracker("") {
+	if m.TrackerDir() != "" || core.HasTracker("") || m.o.ConfigMissing != "" {
 		return nil
+	}
+	if m.o.InitDir == "" {
+		// abacus finds the trackers in your projects; it does not make one.
+		return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No project found yet", Action: "point abacus at your projects",
+			Detail: "abacus finds the trackers in your repositories and does not create one. Run it inside a project, pass --tracker DIR, or set the folder that holds your projects: " + brand.Name + " config set roots ~/Code"}
 	}
 	if h, _ := core.InspectWorkspace(m.o.InitDir); h == core.WorkspaceHalfBuilt {
 		return &core.Guide{Domain: core.DomainTasks, Step: core.StepRepair, Message: "Your fleet workspace was only partly created", Action: "repair it (nothing is deleted)",
 			Detail: "The unfinished files in " + m.o.InitDir + " will be moved aside, not deleted, and the workspace created again."}
 	}
 	return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No workspace yet", Action: "create a workspace",
-		Detail: "It will be created in " + m.o.InitDir + " and abacus will use it from then on."}
+		Detail: "Only for tasks that belong to no repository. It will be created in " + m.o.InitDir + " and abacus will use it from then on."}
 }
 
 // supportedSchema is the only `bd version --json` schema_version this module reads.
@@ -139,8 +144,19 @@ func (m *Module) dirArgs(a ...string) []string {
 	return a
 }
 
+// errNoTracker is what a read says when no tracker is selected. bd is not run then: even a read
+// makes bd create state of its own where it finds none.
+var errNoTracker = errors.New("no project tracker found: run abacus inside a project, pass --tracker DIR, or set roots (`" + brand.Name + " config set roots ~/Code`)")
+
+// noTracker reports that nothing names a tracker: no directory was chosen and the working
+// directory is not inside one.
+func (m *Module) noTracker() bool { return m.TrackerDir() == "" && !core.HasTracker("") }
+
 // read runs one allowlisted read.
 func (m *Module) read(ctx context.Context, a []string) ([]byte, int, error) {
+	if m.noTracker() {
+		return nil, -1, errNoTracker
+	}
 	args := m.dirArgs(a...)
 	if !readAllowed(args, m.TrackerDir()) {
 		return nil, -1, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
@@ -563,6 +579,9 @@ func requestedID(a []string, dir string) string {
 // Stdout is capped at ExportMaxOut: past it the error wraps core.ErrOutputTooLarge. A failure
 // carries the tail of bd's stderr, sanitized, so Doctor can say why.
 func (m *Module) Export(ctx context.Context) ([]byte, error) {
+	if m.noTracker() {
+		return nil, errNoTracker
+	}
 	args := m.dirArgs(readExport...)
 	if !readAllowed(args, m.TrackerDir()) {
 		return nil, fmt.Errorf("bd %q is not allowed: reads are fixed", args)

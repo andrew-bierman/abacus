@@ -339,17 +339,9 @@ func (m *ConfigCheck) Doctor(context.Context) []Check {
 	return []Check{{Name: "settings", Status: StatusOK, Detail: m.store.Path}}
 }
 
-// xdgDir is $<env>/abacus when env is an absolute path, else $HOME/<fallback>/abacus.
-func xdgDir(env, fallback string) (string, error) {
-	if x := os.Getenv(env); filepath.IsAbs(x) {
-		return filepath.Join(x, brand.Name), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || !filepath.IsAbs(home) {
-		return "", errors.New("no home directory")
-	}
-	return filepath.Join(home, fallback, brand.Name), nil
-}
+// xdgDir is the abacus folder for one XDG kind (env names it): the app home's folder for it
+// (see ResolveHome). fallback is kept for the callers' sake; the home decides the default.
+func xdgDir(env, _ string) (string, error) { return appDir(env) }
 
 // DefaultConfigPath is $XDG_CONFIG_HOME/abacus/config.json or ~/.config/abacus/config.json.
 func DefaultConfigPath() (string, error) {

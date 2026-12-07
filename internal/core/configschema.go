@@ -39,7 +39,7 @@ var configSchema = []ConfigKeyInfo{
 	{Key: "search_history", Format: "on or off", Enum: []string{"on", "off"}, Default: "on", Example: `"off"`,
 		Description: "off keeps no search history (queries are stored in plain text on this machine)."},
 	{Key: "home", Format: "absolute path", Env: "ABACUS_HOME", Example: `"/path/to/abacus-home"`,
-		Description: "Reserved: the one folder abacus keeps its own files in (workspace, state). Not read yet; the default is chosen per OS by setup, and `config list` shows it. Global only."},
+		Description: "The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only."},
 	{Key: "agent_command", Array: true, Format: "list of words", Example: `["claude", "Work on {task_id}: {title}"]`,
 		Description: "What \"work on this\" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you."},
 	{Key: "roots", Array: true, Format: "list of absolute paths", Env: "ABACUS_ROOTS", Example: `["/path/to/code"]`,
@@ -303,7 +303,7 @@ func ConfigDocTable() string {
 			def = "`" + k.Default + "`"
 		}
 		if k.Key == "home" {
-			def = "chosen per OS (see `config list`)"
+			def = "`~/.abacus`"
 		}
 		if k.Env != "" {
 			env = "`" + k.Env + "`"

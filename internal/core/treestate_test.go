@@ -54,8 +54,11 @@ func TestTreeStateIsAbacusStateNotTheTracker(t *testing.T) {
 		t.Fatalf("path %q err %v", p, err)
 	}
 	t.Setenv("XDG_STATE_HOME", "relative/dir")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("ABACUS_HOME", "")
 	t.Setenv("HOME", dir)
-	if p, _ := DefaultTreeStatePath(); !filepath.IsAbs(p) || filepath.Dir(p) != filepath.Join(dir, ".local", "state", "abacus") {
+	if p, _ := DefaultTreeStatePath(); !filepath.IsAbs(p) || filepath.Dir(p) != filepath.Join(dir, ".abacus", "state") {
 		t.Errorf("a relative XDG_STATE_HOME is ignored: %q", p)
 	}
 }
