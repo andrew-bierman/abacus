@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-07
+
 ### Added
 
 - Settings screens for what to show. In the terminal, `,` opens Settings: tick or untick tabs, Tasks views, columns, key hints and the Doctor wording; changes are reviewed, saved to this project's file (or the global one outside a project) and applied at once. Mac Settings has an Interface section with the same choices and a Show everything button; `abacus config unset ui` (or `config set ui ""`) does the same from the command line. The Mac app now sees a project's overrides too: `config.show` returns the settings in effect for the engine's folder, with where each came from.
