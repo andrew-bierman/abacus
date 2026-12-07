@@ -1,0 +1,109 @@
+import SwiftUI
+
+// The design tokens: every number a view needs lives here, once. Views never write a raw spacing, radius,
+// stroke, opacity or size; `scripts/check-design-tokens.sh` fails the build when one slips in.
+
+/// A 4 pt grid. Pick the step by the relationship, not by the pixels: `xs` inside a row, `sm` between related
+/// controls, `md` inside a card, `lg` the screen inset, `xl` between sections.
+public enum Space {
+    public static let xxs: CGFloat = 2
+    public static let xs: CGFloat = 4
+    public static let sm: CGFloat = 8
+    public static let md: CGFloat = 12
+    public static let lg: CGFloat = 16
+    public static let xl: CGFloat = 24
+    public static let xxl: CGFloat = 32
+}
+
+/// Corner radii. A card sits inside a panel, so the panel's radius is the larger one.
+public enum Radius {
+    /// Inline code blocks and chips.
+    public static let sm: CGFloat = 6
+    /// Cards, notices, banners, graph nodes.
+    public static let card: CGFloat = 8
+    /// Containers that hold cards (kanban columns).
+    public static let panel: CGFloat = 12
+}
+
+/// Line widths.
+public enum Stroke {
+    public static let hairline: CGFloat = 1
+    /// Selection and emphasis.
+    public static let emphasis: CGFloat = 2
+    /// Dash pattern for a link that is implied, not drawn by the tracker.
+    public static let dash: [CGFloat] = [4, 3]
+}
+
+/// Opacities for tints and washes. Colors themselves come from `Tone`.
+public enum Fade {
+    /// A status tint behind content.
+    public static let wash: Double = 0.12
+    /// The weaker wash under a column or an idle surface.
+    public static let faint: Double = 0.08
+    /// A hairline border.
+    public static let border: Double = 0.25
+    /// An unselected marker.
+    public static let quiet: Double = 0.5
+    /// Content that may be out of date.
+    public static let stale: Double = 0.55
+}
+
+/// Sizes of symbols and fixed-width icon slots.
+public enum IconSize {
+    /// The slot an icon sits in at the head of a row, so titles line up down a column.
+    public static let slot: CGFloat = 20
+    /// The marked/unmarked column of a table.
+    public static let tableMark: CGFloat = 24
+}
+
+/// Heights and widths shared by rows and bars.
+public enum RowMetrics {
+    /// The strip at the foot of the sidebar and of the detail pane share one height.
+    public static let barMinHeight: CGFloat = 28
+    /// A gauge or bar drawn inside a table cell.
+    public static let cellGauge: CGFloat = 90
+    /// A sparkline.
+    public static let sparkline: CGFloat = 44
+    /// One bar of a horizontal bar chart, with the gap that follows it.
+    public static let chartBar: CGFloat = 26
+    public static let chartPadding: CGFloat = 20
+}
+
+/// Window, column and control widths. One place, so the screens agree on their minimums.
+public enum Layout {
+    public static let windowMinWidth: CGFloat = 1080
+    public static let windowMinHeight: CGFloat = 600
+    public static let windowDefaultWidth: CGFloat = 1180
+    public static let windowDefaultHeight: CGFloat = 720
+    public static let sidebar: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (170, 200, 260)
+    /// Task and agent details use the same inspector width.
+    public static let inspector: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (280, 340, 520)
+    /// Filter and id fields in a toolbar or header row.
+    public static let fieldWidth: CGFloat = 180
+    /// Text that has to be read (onboarding) stops growing here.
+    public static let readableWidth: CGFloat = 640
+    public static let settingsWidth: CGFloat = 520
+    public static let sheetMinWidth: CGFloat = 540
+    public static let sheetIdealWidth: CGFloat = 600
+    public static let sheetMinHeight: CGFloat = 340
+    /// A gauge card in the rate-limit strip, and the small card next to it.
+    public static let gaugeCard: CGFloat = 190
+    public static let statCard: CGFloat = 120
+    /// A tree row indents by one `Space.lg` per level, up to this many.
+    public static let treeDepthMax = 8
+    /// Kanban column bounds.
+    public static let kanbanColumn: (min: CGFloat, max: CGFloat) = (220, 320)
+}
+
+/// The dependency graph's canvas geometry.
+public enum GraphMetrics {
+    public static let nodeSize = CGSize(width: 190, height: 52)
+    public static let gap = CGSize(width: 72, height: 20)
+    public static let margin: CGFloat = 24
+    public static let titleInset = EdgeInsets(top: 5, leading: 8, bottom: 0, trailing: 8)
+    public static let titleHeight: CGFloat = 20
+    public static let subtitleTop: CGFloat = 28
+    public static let subtitleHeight: CGFloat = 16
+    public static let arrow = CGSize(width: 8, height: 4)
+    public static let minCurve: CGFloat = 30
+}

@@ -1,4 +1,4 @@
-.PHONY: help screenshots build build-dev release sign-macos-local check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures mac-test mac-build
+.PHONY: help screenshots build build-dev release sign-macos-local check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures check-design-tokens mac-test mac-build
 
 # help: list the targets (each target's comment above it is the description).
 help:
@@ -13,6 +13,7 @@ help:
 	@echo "  check        what CI runs: gofmt, vet, shellcheck, tests, tagged-build check"
 	@echo "  cover        per-package test coverage summary"
 	@echo "  check-tools  verify the fetched tools still match their pins"
+	@echo "  check-design-tokens fail if a Mac app view uses a raw spacing, size or color instead of a design token"
 	@echo "  check-mac-fixtures  fail if apps/mac's copied core fixtures drifted (no Xcode needed)"
 	@echo "  mac-test     swift test for the native app (macOS, Xcode; not part of check)"
 	@echo "  mac-build    headless xcodebuild of Abacus.app with bin/abacus embedded (macOS, Xcode)"
@@ -87,17 +88,21 @@ check-embedtools-isolated:
 	scripts/with-isolated-env.sh scripts/check-embedtools.sh
 
 # check: what CI runs, plus the tagged build when blobs exist (it says so and skips when they do not).
-check: fmt-check vet lint check-mac-fixtures test check-embedtools
+check: fmt-check vet lint check-mac-fixtures check-design-tokens test check-embedtools
 
 # check-mac-fixtures: the native app's vendored copies of core's goldens, transcripts and schemas must
 # equal core's. Fix with apps/mac/scripts/sync-fixtures.sh. Plain sh, no Xcode.
 check-mac-fixtures:
 	apps/mac/scripts/sync-fixtures.sh --check
 
+# check-design-tokens: the Mac app's views use design tokens, never raw spacing, sizes or colors (scripts/check-design-tokens.sh).
+check-design-tokens:
+	scripts/check-design-tokens.sh
+
 # The native app targets below need macOS and Xcode. check and test above never touch them.
 # mac-test: the app's Swift tests. The conformance tests run the real bin/abacus (make build-dev first)
 # and skip when it is absent.
-mac-test:
+mac-test: check-design-tokens
 	cd apps/mac && ABACUS_BIN="$(CURDIR)/bin/abacus" swift test
 
 # mac-build: Abacus.app without a signing identity, nothing launched, bin/abacus embedded as the helper.
