@@ -43,9 +43,9 @@ func releaseServer(t *testing.T, ver, content, sumOf string) *httptest.Server {
 		sumOf = hex.EncodeToString(s[:])
 	}
 	mux := http.NewServeMux()
-	rel := `{"tag_name":"v` + ver + `"}`
-	mux.HandleFunc("/repos/andrew-bierman/abacus/releases/latest", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, rel) })
-	mux.HandleFunc("/repos/andrew-bierman/abacus/releases/tags/v"+ver, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, rel) })
+	mux.HandleFunc("/andrew-bierman/abacus/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/andrew-bierman/abacus/releases/tag/v"+ver, http.StatusFound)
+	})
 	base := "/andrew-bierman/abacus/releases/download/v" + ver + "/"
 	mux.HandleFunc(base+"SHA256SUMS", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintf(w, "%s  %s\n", sumOf, name) })
 	mux.HandleFunc(base+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(data) })
@@ -58,7 +58,7 @@ func runUpdateCmd(srv *httptest.Server, exe, current string, args ...string) (in
 	var o, e bytes.Buffer
 	d := cli.Deps{Out: &o, Err: &e, Version: current, Exe: func() (string, error) { return exe, nil }}
 	if srv != nil {
-		d.Update = cli.UpdateSource{APIURL: srv.URL, DownloadURL: srv.URL}
+		d.Update = cli.UpdateSource{DownloadURL: srv.URL}
 	}
 	code := cli.Run(append([]string{"update"}, args...), d)
 	return code, o.String(), e.String()
@@ -194,5 +194,27 @@ func TestUpdateIsNotAvailableInDemoMode(t *testing.T) {
 	srv := releaseServer(t, "1.2.0", "new", "")
 	if code, _, _ := runUpdateCmd(srv, exe, "1.1.0", "--demo"); code != core.ExitFail || readFile(t, exe) != "old" {
 		t.Errorf("code=%d", code)
+	}
+}
+
+func TestUpdateLatestNeedsNoAPI(t *testing.T) {
+	srv := releaseServer(t, "1.2.0", "new", "")
+	code, out, e := runUpdateCmd(srv, "", "1.1.0", "--check")
+	if code != core.ExitOK || !strings.Contains(out, "v1.2.0") {
+		t.Fatalf("code=%d out=%q err=%q", code, out, e)
+	}
+}
+
+func TestUpdateRateLimitSaysSo(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(status)
+		}))
+		code, _, e := runUpdateCmd(srv, "", "1.1.0", "--check")
+		srv.Close()
+		if code != core.ExitFail || !strings.Contains(e, "GitHub rate limit reached; try again later") || !strings.Contains(e, "120") {
+			t.Errorf("status %d: code=%d err=%q", status, code, e)
+		}
 	}
 }

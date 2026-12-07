@@ -6,11 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,11 +22,11 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// UpdateSource says where `abacus update` looks. The zero value means GitHub; tests point both URLs at a
-// local server so nothing touches the network.
+// UpdateSource says where `abacus update` looks. The zero value means GitHub; tests point the URL at a
+// local server so nothing touches the network. Only github.com is used, never the REST API, whose
+// anonymous quota (60 requests an hour per address) is easily spent by other tools on the same network.
 type UpdateSource struct {
-	APIURL      string       // release metadata, default https://api.github.com
-	DownloadURL string       // release files, default https://github.com
+	DownloadURL string       // releases and their files, default https://github.com
 	Client      *http.Client // nil means a client with a timeout
 }
 
@@ -76,9 +76,6 @@ func runUpdate(args []string, d Deps) int {
 	}
 
 	src := d.Update
-	if src.APIURL == "" {
-		src.APIURL = "https://api.github.com"
-	}
 	if src.DownloadURL == "" {
 		src.DownloadURL = "https://github.com"
 	}
@@ -202,34 +199,52 @@ func updateTarget(d Deps) (string, int) {
 	return real, core.ExitOK
 }
 
+// releaseTag is the pinned tag, or the latest release read from where github.com/OWNER/REPO/releases/latest
+// redirects to (.../releases/tag/vX.Y.Z). That page has no API quota.
 func (s UpdateSource) releaseTag(ctx context.Context, pin string) (string, error) {
-	path := "/repos/" + updateRepo + "/releases/latest"
 	if pin != "" {
-		path = "/repos/" + updateRepo + "/releases/tags/" + pin
+		return pin, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.APIURL+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.DownloadURL+"/"+updateRepo+"/releases/latest", nil)
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := s.Client.Do(req)
+	noFollow := *s.Client
+	noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := noFollow.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("cannot reach the release server: %v", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound && pin != "" {
-		return "", fmt.Errorf("there is no release %s", pin)
+	if err := statusError(resp); err != nil {
+		return "", err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the release server answered %s", resp.Status)
+	loc := resp.Header.Get("Location")
+	i := strings.LastIndex(loc, "/releases/tag/")
+	if resp.StatusCode < 300 || resp.StatusCode > 399 || i < 0 {
+		return "", fmt.Errorf("the release server did not name a latest release (answered %s)", resp.Status)
 	}
-	var rel struct {
-		Tag string `json:"tag_name"`
+	tag, _ := url.PathUnescape(loc[i+len("/releases/tag/"):])
+	return tag, nil
+}
+
+// statusError explains a rate-limit answer in words; other non-redirect failures keep the status text.
+func statusError(resp *http.Response) error {
+	switch {
+	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
+		msg := "GitHub rate limit reached; try again later"
+		if ra := resp.Header.Get("Retry-After"); ra != "" {
+			msg += " (retry after " + core.Sanitize(ra) + "s)"
+		} else if resp.Header.Get("X-RateLimit-Remaining") == "0" {
+			if sec, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+				msg += " (resets at " + time.Unix(sec, 0).Format("15:04") + ")"
+			}
+		}
+		return errors.New(msg)
+	case resp.StatusCode >= 400:
+		return fmt.Errorf("the release server answered %s", resp.Status)
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
-		return "", fmt.Errorf("unreadable release information: %v", err)
-	}
-	return rel.Tag, nil
+	return nil
 }
 
 func (s UpdateSource) get(ctx context.Context, tag, file string, limit int64) (io.ReadCloser, error) {
@@ -242,9 +257,16 @@ func (s UpdateSource) get(ctx context.Context, tag, file string, limit int64) (i
 	if err != nil {
 		return nil, fmt.Errorf("cannot download %s: %v", file, err)
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode == http.StatusNotFound {
 		resp.Body.Close()
-		return nil, fmt.Errorf("cannot download %s: the release server answered %s", file, resp.Status)
+		return nil, fmt.Errorf("there is no release %s with %s", tag, file)
+	}
+	if err := statusError(resp); err != nil || resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		if err == nil {
+			err = fmt.Errorf("the release server answered %s", resp.Status)
+		}
+		return nil, fmt.Errorf("cannot download %s: %v", file, err)
 	}
 	return struct {
 		io.Reader
