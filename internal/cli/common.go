@@ -116,9 +116,9 @@ func auditFor(d Deps) core.Audit {
 		return demoAudit{}
 	}
 	if d.Audit != nil {
-		return d.Audit
+		return core.WithVia(d.Audit, core.ViaCLI)
 	}
-	return core.DefaultAudit()
+	return core.WithVia(core.DefaultAudit(), core.ViaCLI)
 }
 
 // withTimeout is the context of a command: it ends after t, or when an interrupt arrives while a write

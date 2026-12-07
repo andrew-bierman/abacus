@@ -392,7 +392,42 @@ type AuditEntry struct {
 	Error   string    `json:"error,omitempty"`
 	// Batch is the id shared by every entry of one bulk change (additive; empty for a single write).
 	Batch string `json:"batch,omitempty"`
+	// Via says which front end made the write: cli, tui, mac or serve (additive; empty in older lines).
+	Via string `json:"via,omitempty"`
 }
+
+// Via values of AuditEntry.Via.
+const (
+	ViaCLI   = "cli"
+	ViaTUI   = "tui"
+	ViaMac   = "mac"
+	ViaServe = "serve"
+)
+
+type viaAudit struct {
+	a   Audit
+	via string
+}
+
+func (v viaAudit) Record(e AuditEntry) error {
+	if e.Via == "" {
+		e.Via = v.via
+	}
+	return v.a.Record(e)
+}
+
+// WithVia stamps every entry that has no Via yet with via, then records it in a.
+// A readable audit stays readable, so board repeat detection keeps working.
+func WithVia(a Audit, via string) Audit {
+	if _, ok := a.(AuditReader); ok {
+		return viaReader{viaAudit{a, via}}
+	}
+	return viaAudit{a, via}
+}
+
+type viaReader struct{ viaAudit }
+
+func (v viaReader) Entries() ([]AuditEntry, error) { return v.a.(AuditReader).Entries() }
 
 // Audit records mutations. A failed Record blocks the mutation (fail closed).
 type Audit interface{ Record(AuditEntry) error }
