@@ -191,7 +191,7 @@ A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.
 brew install --cask andrew-bierman/tap/abacus-app
 ```
 
-Or download `Abacus-<version>-arm64.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. To build from source: `make build-dev && make mac-build` (needs Xcode).
+Or download `Abacus-<version>-arm64.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. The app checks GitHub for new versions on its own (about once a day, with no window) and shows "Update available" in the sidebar; clicking it shows what is new and installs in place. Automatic installs are off unless you turn them on in Settings. Updating the app updates the abacus engine inside it. To build from source: `make build-dev && make mac-build` (needs Xcode).
 
 ## 🤝 Contribute
 

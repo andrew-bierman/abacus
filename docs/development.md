@@ -217,6 +217,29 @@ the signing job to tags or `main`. Pull requests from forks get no secrets by de
 there (or the repo's unsigned fallback runs); never use `pull_request_target` to work around that. The script and
 action never print a secret value; the keychain password and credentials are masked and removed at the end of the job.
 
+### The Mac app's update feed (Sparkle)
+
+The release's `appcast` job (after `mac-app`) signs the notarized `Abacus-<version>-arm64.dmg` with the Sparkle EdDSA key
+and writes `appcast.xml` (`scripts/make-appcast.sh`, then `scripts/verify-appcast.sh`); `publish` attaches and attests it.
+The app reads it at `releases/latest/download/appcast.xml`. The entry's release notes are that version's `CHANGELOG.md`
+section, so write the section before tagging.
+
+- **Secret:** `SPARKLE_ED_PRIVATE_KEY` (the exported private key, 44 characters). Only the `appcast` job uses it; a release
+  with the app fails there without it. Set it from a file or stdin, never on a command line:
+  `gh secret set SPARKLE_ED_PRIVATE_KEY --repo OWNER/REPO < key-file`.
+- **Public key:** `SUPublicEDKey` in `apps/mac/project.yml` (and so in the app's Info.plist).
+- **Making or recovering the keys:** from `apps/mac`, after `swift package resolve`, run
+  `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account abacus` (it keeps the private key in the login keychain, the
+  backup; `-p` prints the public key; `-x FILE` exports the private key). Changing the key means a release people must
+  install by hand, because older apps only accept updates signed by the key they carry.
+- **Trying it locally** (no GUI, no network): build an ad-hoc signed app, put it in a `.dmg` named `Abacus-X.Y.Z-arm64.dmg`,
+  and run `SPARKLE_BIN=apps/mac/.build/artifacts/sparkle/Sparkle/bin SPARKLE_ED_PRIVATE_KEY=... scripts/make-appcast.sh X.Y.Z
+  IMAGE OUT.xml`. `generate_appcast` refuses an unsigned app and signs only when the key matches the app's `SUPublicEDKey`,
+  and `verify-appcast.sh` fails an entry with no signature.
+- **Testing an update end to end** needs two published releases (the first with Sparkle, then a newer one): install the older
+  app on a Mac, run Check for Updates, and confirm the sheet shows the CHANGELOG notes and the app restarts on the new
+  version. Design and decisions: [docs/design/2026-12-07-mac-updates.md](design/2026-12-07-mac-updates.md).
+
 ## Agent & Planning Workflow Learnings
 
 When planning, queueing, or landing changes in automated or multi-agent workflows on this repository:
