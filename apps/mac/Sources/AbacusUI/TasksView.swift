@@ -29,53 +29,53 @@ struct TasksView: View {
 
     @ViewBuilder var listContent: some View {
         DomainScreen(loader: model.tasks, notice: { notice($0) }) { r in
-            Table(r.rows, selection: $model.selectedTaskIDs) {
-                TableColumn("") { t in
-                    Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : Color.secondary.opacity(Fade.quiet))
-                        .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
-                }.width(IconSize.tableMark)
-                TableColumn("ID") { t in Safe(t.id).monospaced() }.width(Column.id)
-                TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
-                TableColumn("Status") { t in StatusLabel(status: t.status) }.width(Column.state)
-                TableColumn("Priority") { t in Text("P\(t.priority)") }.width(Column.short)
-                TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person)
-                TableColumn("Age") { t in Safe(t.age) }.width(Column.short)
+            VStack(spacing: Space.none) {
+                Table(r.rows, selection: $model.selectedTaskIDs) {
+                    TableColumn("") { t in
+                        Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : Color.secondary.opacity(Fade.quiet))
+                            .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
+                    }.width(IconSize.tableMark)
+                    TableColumn("ID") { t in Safe(t.id).monospaced() }.width(Column.id)
+                    TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
+                    TableColumn("Status") { t in StatusLabel(status: t.status) }.width(Column.state)
+                    TableColumn("Priority") { t in Text("P\(t.priority)") }.width(Column.short)
+                    TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person)
+                    TableColumn("Age") { t in Safe(t.age) }.width(Column.short)
             }
             .alternatingRowBackgrounds(.disabled)
             .contextMenu(forSelectionType: String.self) { ids in
                 TaskContextMenu(model: model, ids: ids)
             }
             .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
-            .safeAreaInset(edge: .bottom, spacing: Space.none) {
-                Group {
-                    if model.marks.isEmpty { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready") }
-                    else { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready, \(model.marks.count) marked") }
-                }
-                .hint().footerBar()
+            Group {
+                if model.marks.isEmpty { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready") }
+                else { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready, \(model.marks.count) marked") }
+            }
+            .hint().footerBar()
             }
         }
     }
 
     @ViewBuilder var treeContent: some View {
         DomainScreen(loader: model.tree, notice: { notice($0) }) { r in
-            List(r.rows ?? [], selection: $model.selectedTaskIDs) { t in
-                HStack(spacing: Space.sm) {
-                    Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : t.status.symbol)
-                        .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : t.status.tone.color)
-                    Safe(t.title).foregroundStyle(t.context == true ? .secondary : .primary)
-                    Spacer()
-                    Safe(t.id).font(.codeCaption).foregroundStyle(.secondary)
-                    Text("P\(t.priority)").foregroundStyle(.secondary)
-                }
-                .padding(.leading, CGFloat(min(t.depth, Layout.treeDepthMax)) * Space.lg)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(A11y.treeRow(t, marked: model.marks.contains(t.id)))
-                .tag(t.id)
+            VStack(spacing: Space.none) {
+                List(r.rows ?? [], selection: $model.selectedTaskIDs) { t in
+                    HStack(spacing: Space.sm) {
+                        Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : t.status.symbol)
+                            .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : t.status.tone.color)
+                        Safe(t.title).foregroundStyle(t.context == true ? .secondary : .primary)
+                        Spacer()
+                        Safe(t.id).font(.codeCaption).foregroundStyle(.secondary)
+                        Text("P\(t.priority)").foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, CGFloat(min(t.depth, Layout.treeDepthMax)) * Space.lg)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(A11y.treeRow(t, marked: model.marks.contains(t.id)))
+                    .tag(t.id)
             }
             .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
-            .safeAreaInset(edge: .bottom, spacing: Space.none) {
-                Text("\(r.shown) rows of \(r.total) tasks").hint().footerBar()
+            Text("\(r.shown) rows of \(r.total) tasks").hint().footerBar()
             }
         }
     }

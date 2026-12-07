@@ -102,7 +102,7 @@ public enum Column {
     public struct Bounds: Sendable { public let min: CGFloat; public let ideal: CGFloat }
     public static let id = Bounds(min: 60, ideal: 70)
     public static let title = Bounds(min: 140, ideal: 320)
-    public static let state = Bounds(min: 90, ideal: 110)
+    public static let state = Bounds(min: 110, ideal: 120)
     public static let short = Bounds(min: 44, ideal: 56)
     public static let person = Bounds(min: 60, ideal: 90)
     public static let age = Bounds(min: 70, ideal: 90)

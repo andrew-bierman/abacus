@@ -25,6 +25,6 @@ public extension Font {
     /// A timer or any number that changes in place.
     static let counter: Font = .footnote.monospacedDigit()
     /// Text drawn on the graph canvas.
-    static let canvasTitle: Font = .caption.weight(.medium)
+    static let canvasTitle: Font = .callout.weight(.medium)
     static let canvasDetail: Font = .caption2
 }
