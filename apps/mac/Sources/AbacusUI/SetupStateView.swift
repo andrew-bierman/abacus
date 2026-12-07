@@ -13,7 +13,7 @@ struct SetupStateView: View {
         if let r = loader.value, let steps = r.steps, !steps.isEmpty {
             let pending = steps.filter { $0.state != "done" }
             GroupBox {
-                VStack(alignment: .leading, spacing: Space.sm) {
+                VStack(alignment: .leading, spacing: Space.md) {
                     Label { (pending.isEmpty ? Text("Setup is complete") : demo ? Text("Setup (demo data: nothing is created)") : Text("Setup needs attention")).font(.sectionTitle) } icon: {
                         Image(systemName: pending.isEmpty ? "checkmark.seal.fill" : "wrench.and.screwdriver.fill")
                             .foregroundStyle((pending.isEmpty ? Tone.success : (demo ? .neutral : Tone.warning)).color)
