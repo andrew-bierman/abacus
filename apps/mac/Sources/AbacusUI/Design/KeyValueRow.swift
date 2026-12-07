@@ -33,14 +33,19 @@ public extension View {
     /// Secondary text under a row title.
     func rowDetail() -> some View { font(.rowDetail).foregroundStyle(.secondary) }
 
-    /// The strip at the foot of a screen: counts, live state, hints. The sidebar's footer uses it too, so both
-    /// share one height and one inset.
-    func footerBar() -> some View {
+    /// Secondary footnote text: hints under a field, counts under a table.
+    func hint() -> some View { font(.footer).foregroundStyle(.secondary) }
+
+    /// The inset and height of a bar at the foot of a screen. The sidebar's footer and the detail's status bar
+    /// both use it, so they share one height and one inset.
+    func barInsets() -> some View {
         padding(.horizontal, Space.md)
             .padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, minHeight: RowMetrics.barMinHeight, alignment: .leading)
-            .background(.bar)
     }
+
+    /// The strip at the foot of a screen: counts, live state, hints.
+    func footerBar() -> some View { barInsets().background(.bar) }
 
     /// The horizontal inset of content that sits above or beside a table or list.
     func screenInset() -> some View { padding(.horizontal, Space.lg) }

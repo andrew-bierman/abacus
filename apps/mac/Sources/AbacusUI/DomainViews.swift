@@ -279,6 +279,7 @@ struct DoctorView: View {
     var body: some View {
         VStack(spacing: 0) {
             SetupStateView(loader: model.setup, demo: model.isDemo) { id in Task { await model.write.start(.setup(step: id)) } }
+                .screenInset().padding(.top, Space.sm)
             DomainScreen(loader: model.doctor, notice: { _ in nil }) { r in
                 List {
                     if let o = r.overview {
@@ -314,47 +315,5 @@ struct DoctorView: View {
     }
     func tint(_ s: CheckStatus) -> Color {
         switch s { case .ok: .green; case .warn: .orange; case .fail: .red; default: .secondary }
-    }
-}
-
-/// First-run state: what is set up and what is not. A step the engine offers has a button that opens the same
-/// review sheet as every other change; a step it cannot offer shows its message and the command to run.
-struct SetupStateView: View {
-    let loader: Loader<SetupReport>
-    /// Demo data has no real workspace to set up: the steps stay reviewable, but they are not a problem.
-    var demo = false
-    var onSetup: ((String) -> Void)?
-    var body: some View {
-        if let r = loader.value, let steps = r.steps, !steps.isEmpty {
-            let pending = steps.filter { $0.state != "done" }
-            GroupBox {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label { (pending.isEmpty ? Text("Setup is complete") : demo ? Text("Setup (demo data: nothing is created)") : Text("Setup needs attention")).font(.headline) } icon: {
-                        Image(systemName: pending.isEmpty ? "checkmark.seal.fill" : "wrench.and.screwdriver.fill").foregroundStyle(pending.isEmpty ? .green : (demo ? .secondary : .orange))
-                    }
-                    ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label { Safe(s.message) } icon: { Image(systemName: Self.symbol(s.state)).foregroundStyle(Self.tint(s.state)) }
-                            if let c = s.command, s.state != "done" { Safe(c).font(.callout.monospaced()).foregroundStyle(.secondary) }
-                            if let onSetup, Self.offered(s) {
-                                Button("Set up...") { onSetup(s.step) }.accessibilityHint("Shows exactly what will happen. Nothing is written yet.")
-                            }
-                            ForEach(Array((s.plan ?? []).enumerated()), id: \.offset) { _, l in Safe(l).font(.caption).foregroundStyle(.secondary) }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.padding([.horizontal, .top])
-        } else if let e = loader.error {
-            ErrorBanner(error: e).padding([.horizontal, .top])
-        }
-    }
-    /// Done and unavailable steps have nothing to run; any other step the app can plan is offered (the engine refuses the rest).
-    static func offered(_ s: SetupStep) -> Bool { s.state != "done" && s.state != "unavailable" && TaskChange.setupSteps.contains(s.step) }
-    static func symbol(_ s: String) -> String {
-        switch s { case "done": "checkmark.circle.fill"; case "unavailable": "exclamationmark.triangle.fill"; default: "circle.dashed" }
-    }
-    static func tint(_ s: String) -> Color {
-        switch s { case "done": .green; case "unavailable": .orange; default: .secondary }
     }
 }

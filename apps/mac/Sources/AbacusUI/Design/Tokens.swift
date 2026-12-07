@@ -6,6 +6,8 @@ import SwiftUI
 /// A 4 pt grid. Pick the step by the relationship, not by the pixels: `xs` inside a row, `sm` between related
 /// controls, `md` inside a card, `lg` the screen inset, `xl` between sections.
 public enum Space {
+    /// Nothing: bars that abut their content.
+    public static let none: CGFloat = 0
     public static let xxs: CGFloat = 2
     public static let xs: CGFloat = 4
     public static let sm: CGFloat = 8

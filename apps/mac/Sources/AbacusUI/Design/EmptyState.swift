@@ -22,7 +22,7 @@ public struct EmptyState: View {
 /// A spinner with a caption, centered in the space it is given.
 public struct LoadingState: View {
     let title: LocalizedStringKey
-    public init(_ title: LocalizedStringKey = "Loading") { self.title = title }
+    public init(_ title: LocalizedStringKey) { self.title = title }
 
     public var body: some View {
         ProgressView(title).frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -18,15 +18,13 @@ struct NoticeView: View {
     let notice: DomainNotice
     @Environment(\.openSetup) private var openSetup
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(LocalizedStringKey(notice.headline), systemImage: "info.circle").font(.headline)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Label(LocalizedStringKey(notice.headline), systemImage: "info.circle").font(.sectionTitle)
             if let d = notice.detail { Safe(d).foregroundStyle(.secondary) }
             if let h = notice.howToConnect { Safe(h).foregroundStyle(.secondary) }
             Button("Finish setup...") { openSetup() }.buttonStyle(.link).accessibilityHint("Opens the setup guide")
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        .panel()
         .accessibilityElement(children: .combine)
     }
 }
@@ -34,10 +32,8 @@ struct NoticeView: View {
 struct ErrorBanner: View {
     let error: AbacusError
     var body: some View {
-        Label { Text(verbatim: error.userMessage) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        Label { Text(verbatim: error.userMessage) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+            .panel()
     }
 }
 
@@ -48,40 +44,32 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
     @ViewBuilder var content: (Value) -> Content
 
     var body: some View {
-        VStack(spacing: 8) {
-            if let e = loader.error { ErrorBanner(error: e).padding(.horizontal) }
+        VStack(spacing: Space.sm) {
+            if let e = loader.error { ErrorBanner(error: e).screenInset() }
             if let v = loader.value {
-                if let n = notice(v) { NoticeView(notice: n).padding(.horizontal) }
+                if let n = notice(v) { NoticeView(notice: n).screenInset() }
                 content(v)
             } else if loader.isLoading {
-                ProgressView("Loading").frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingState("Loading")
             } else if loader.error == nil {
-                ContentUnavailableView("Nothing loaded yet", systemImage: "arrow.clockwise", description: Text("Press Command-R to refresh."))
+                EmptyState("Nothing loaded yet", symbol: "arrow.clockwise", detail: "Press Command-R to refresh.")
             } else {
                 Spacer()
             }
         }
-        .padding(.top, 8)
-        .overlay(alignment: .topTrailing) { if loader.isLoading && loader.value != nil { ProgressView().controlSize(.small).padding(8) } }
+        .padding(.top, Space.sm)
+        .overlay(alignment: .topTrailing) { if loader.isLoading && loader.value != nil { ProgressView().controlSize(.small).padding(Space.sm) } }
     }
 }
 
 struct StatusLabel: View {
     let status: TaskStatus
-    var body: some View { Label { Text(LocalizedStringKey(status.label)) } icon: { Image(systemName: status.symbol) } }
+    var body: some View { StatusBadge(LocalizedStringKey(status.label), symbol: status.symbol, tone: status.tone) }
 }
 
 extension TaskStatus {
-    var tint: Color {
-        switch self {
-        case .open: .secondary
-        case .inProgress: .blue
-        case .blocked: .red
-        case .deferred: .gray
-        case .closed: .green
-        case .unknown: .secondary
-        }
-    }
+    /// Until the graph and tree views move to `tone`.
+    var tint: Color { tone.color }
 }
 
 func notice(_ r: some DomainHeaderLike) -> DomainNotice? {

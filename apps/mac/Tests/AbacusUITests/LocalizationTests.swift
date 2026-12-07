@@ -12,13 +12,17 @@ enum ViewSource {
 
     static func files() throws -> [(name: String, text: String)] {
         let dir = root.appendingPathComponent("Sources/AbacusUI")
-        return try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }.sorted()
-            .map { ($0, try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8)) }
+        // Recursive (the design system lives in Design/); previews show sample text, not the app's.
+        let names = (FileManager.default.enumerator(atPath: dir.path)?.allObjects as? [String] ?? [])
+            .filter { $0.hasSuffix(".swift") && !$0.hasSuffix("Previews.swift") }.sorted()
+        return try names.map { ($0, try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8)) }
     }
 
     /// The widgets whose first argument is a `LocalizedStringKey` when it is a literal (and a raw String otherwise).
     static let widgets = ["Text", "Button", "Label", "Section", "Toggle", "Picker", "TextField", "LabeledContent", "GroupBox",
-                          "Menu", "CommandMenu", "ContentUnavailableView", "ProgressView", "Link", "Stepper"]
+                          "Menu", "CommandMenu", "ContentUnavailableView", "ProgressView", "Link", "Stepper",
+                          // the design-system components that take a LocalizedStringKey
+                          "SectionHeader", "StatusBadge", "Pill", "EmptyState", "LoadingState", "KeyValueRow"]
     static let modifiers = [".help", ".navigationTitle", ".accessibilityLabel", ".accessibilityHint"]
 
     struct Hit { var file: String; var line: Int; var callee: String; var arg: String }
@@ -112,6 +116,10 @@ enum ViewSource {
             for (h, _) in calls(in: text, file: name, names: modifiers, dotted: true) { if let k = canonicalKey(ofLiteral: h.arg) { keys.insert(k) } }
             // `prompt: "..."` of `.searchable`
             for m in text.matches(of: /prompt:\s*"([^"\\]*)"/) { keys.insert(String(m.output.1)) }
+            // `detail: "..."` of `EmptyState`
+            for (_, all) in calls(in: text, file: name, names: ["EmptyState"], dotted: false) {
+                for m in all.matches(of: /detail:\s*"([^"\\]*)"/) { keys.insert(String(m.output.1)) }
+            }
         }
         return keys
     }

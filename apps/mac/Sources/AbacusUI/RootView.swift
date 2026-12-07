@@ -28,22 +28,22 @@ public struct RootView: View {
                 sidebarSection("Fleet", AppSection.fleet)
                 sidebarSection("System", AppSection.system)
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+            .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
             .accessibilityLabel("Sections")
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
+            .safeAreaInset(edge: .bottom, spacing: Space.none) {
+                VStack(spacing: Space.none) {
                     if let updates { UpdateIndicator(updates: updates) }
                     DoctorFooter(model: model)
                 }
             }
         } detail: {
             Group {
-                if model.checkingSetup { ProgressView("Checking your setup").frame(maxWidth: .infinity, maxHeight: .infinity) }
+                if model.checkingSetup { LoadingState("Checking your setup") }
                 else if model.showsWelcome { WelcomeView(model: model) }
                 else { detail }
             }
                 .navigationTitle(model.selection.title)
-                .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar(model: model) }
+                .safeAreaInset(edge: .bottom, spacing: Space.none) { StatusBar(model: model) }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button { Task { await model.refreshCurrent() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
@@ -122,11 +122,11 @@ struct DoctorFooter: View {
 
     var body: some View {
         Button { model.selection = .doctor } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.sm) {
                 if model.isDemo {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
                 } else if let level {
-                    Image(systemName: level.symbol).foregroundStyle(tint(level))
+                    Image(systemName: level.symbol).foregroundStyle(level.tone.color)
                 } else {
                     Image(systemName: AppSection.doctor.symbol).foregroundStyle(.secondary)
                 }
@@ -144,7 +144,7 @@ struct DoctorFooter: View {
                 }
             }
             .font(.callout)
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            .barInsets()
             .contentShape(Rectangle())
             .background(model.selection == .doctor ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear))
         }
@@ -153,10 +153,6 @@ struct DoctorFooter: View {
         .help("Doctor: check connections and find setup steps")
         .accessibilityElement(children: .combine)
     }
-
-    func tint(_ l: HealthLevel) -> Color {
-        switch l { case .ok: .green; case .attention: .orange; case .blocked: .red; case .preparing: .secondary }
-    }
 }
 
 /// Bottom line: how the data stays fresh, whether it is demo data, and any engine trouble.
@@ -164,21 +160,20 @@ struct StatusBar: View {
     let model: AppModel
     @Environment(\.leaveDemo) private var leave
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.md) {
             if model.isDemo {
-                Label("Demo data", systemImage: "theatermasks").foregroundStyle(.purple)
+                Label("Demo data", systemImage: "theatermasks").foregroundStyle(Tone.demo.color)
                 if let leave { Button("Use my own data") { leave() }.buttonStyle(.link) }
             }
             Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
                 Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
             }
-            if let n = model.engineNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) } }
+            if let n = model.engineNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) } }
             if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.buttonStyle(.link) }
             Spacer()
         }
-        .font(.footnote).foregroundStyle(.secondary)
-        .padding(.horizontal, 12).padding(.vertical, 4)
-        .background(.bar)
+        .hint()
+        .footerBar()
         .accessibilityElement(children: .combine)
     }
 
@@ -303,25 +298,25 @@ public struct SettingsView: View {
         Form {
             Section("Engine") {
                 LabeledContent("Location") {
-                    HStack {
+                    HStack(spacing: Space.sm) {
                         TextField("Built in", text: $settings.binaryPath).labelsHidden()
                         Button("Choose...") { choosingBinary = true }
                     }
                 }
-                Text("Leave empty to use the engine inside the app.").font(.footnote).foregroundStyle(.secondary)
+                Text("Leave empty to use the engine inside the app.").hint()
             }
             if let updates { UpdatesSection(updates: updates, engineIsBuiltIn: settings.binaryPath.isEmpty) }
             Section("Data") {
                 Toggle("Use demo data", isOn: $settings.demo)
-                Text("Invented data for screenshots and trying the app. Nothing real is read. You can review a change, but applying it is refused.").font(.footnote).foregroundStyle(.secondary)
+                Text("Invented data for screenshots and trying the app. Nothing real is read. You can review a change, but applying it is refused.").hint()
             }
             Section {
                 Text("The tracker folder, your name, the board address and the agent command are settings of the engine, not of the app. Change them under Settings in the sidebar, where each change is reviewed first.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .hint()
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .frame(width: Layout.settingsWidth)
         .fileImporter(isPresented: $choosingBinary, allowedContentTypes: [.unixExecutable, .item]) { if case .success(let u) = $0 { settings.binaryPath = u.path } }
     }
 }
