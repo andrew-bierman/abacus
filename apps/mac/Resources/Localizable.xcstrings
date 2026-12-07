@@ -266,17 +266,6 @@
         }
       }
     },
-    "A project folder, or a folder that holds several projects" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A project folder, or a folder that holds several projects"
-          }
-        }
-      }
-    },
     "Abacus" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -372,6 +361,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add or remove"
+          }
+        }
+      }
+    },
+    "Advanced: use a single project's tracker instead of finding them all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advanced: use a single project's tracker instead of finding them all"
           }
         }
       }
