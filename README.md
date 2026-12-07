@@ -1,10 +1,10 @@
 # Abacus
 
-**A terminal dashboard for your coding agents and the work they share.**
+**A terminal and Mac cockpit for coding agents and the work they share.**
 
 See which Beads tasks are ready, where work is blocked, and which agents are on it. Follow leases, queues, and Board conversations from the same terminal.
 
-[Install](#install-the-terminal-app) · [Connect a workspace](#connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
+[Install](#install) · [Connect a workspace](#connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
 
 ![Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right](docs/images/abacus-tasks.png)
 
@@ -22,25 +22,39 @@ Every screen below is the built-in demo (`abacus tui --demo`): invented data, no
 
 ![Output of abacus agents --demo: one line per agent, the rate limits and an orphaned port](docs/images/abacus-cli-agents.png)
 
-## Install the terminal app
+## Install
 
-On macOS or Linux, run:
+**Terminal app** (macOS and Linux). Homebrew:
+
+```sh
+brew install andrew-bierman/tap/abacus
+```
+
+Or the installer, which verifies the release checksum and puts `abacus` in `~/.local/bin` (it prints the PATH command if your shell needs it; [read it first](scripts/install.sh) if you like):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash
 ```
 
-The installer verifies the release checksum and puts `abacus` in `~/.local/bin`. It prints the PATH command if your shell needs it. You can also [browse the installer](scripts/install.sh) or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). On macOS, release archives are signed with a Developer ID certificate and notarized by Apple, so a downloaded archive opens without any extra step. A release whose notes say the macOS archives are **not signed or notarized** (signing was not set up for that build) needs `xattr -dr com.apple.quarantine <folder>` once after extracting a browser download, so Gatekeeper lets `abacus` start. The install command above sets no quarantine flag, so it never needs this, signed or not.
+Or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). macOS archives are signed with a Developer ID certificate and notarized by Apple. If Gatekeeper ever flags a downloaded archive, run `xattr -dr com.apple.quarantine <folder>` once, or use Homebrew or the installer, which set no quarantine flag.
 
-Each release archive has a build provenance attestation made by this repository's release workflow. To check a downloaded archive: `gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus`. Releases also include an SPDX SBOM of the Go modules, `abacus_<version>_sbom.spdx.json`.
+**Mac app** (Apple silicon): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#native-app).
+
+Try it on sample data:
 
 ```sh
 abacus tui --demo
 ```
 
-The demo runs on sample data. Press **Tab** to explore, **?** for shortcuts, and **q** to quit. Update later with `abacus update`; it downloads the latest release, checks its sha256 and replaces the binary. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. It runs only when you type it. A copy installed by Homebrew is upgraded with `brew upgrade abacus` instead. Running the installer again also works.
+Press **Tab** to explore, **?** for shortcuts, and **q** to quit.
 
-This install is for the terminal app. The planned [native GUI](docs/design/2026-11-24-plan-native-clients.md) will ship separately with its own Abacus helper bundled inside. No terminal install will be required for the GUI.
+**Update.** `abacus update` downloads the latest release, checks its sha256 and replaces the binary; it runs only when you type it. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. A Homebrew install is upgraded with `brew upgrade abacus`.
+
+**Verify a download.** Each release archive has a build provenance attestation from this repository's release workflow, and releases include an SPDX SBOM of the Go modules (`abacus_<version>_sbom.spdx.json`):
+
+```sh
+gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus
+```
 
 <details>
 <summary>Tasks preview as text</summary>
@@ -103,11 +117,13 @@ Abacus detects an existing Beads tracker in your workspace. For a new workspace,
 
 Doctor checks provider connections and finds setup steps. It is not a tab: a health indicator at the right of the TUI's tab bar shows when something needs attention, and `D` (or `:doctor`) opens it.
 
-The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. Optional Rex integration (checked against Rex 0.1.0-preview.25) connects tasks and runs to terminal sessions and opens the cockpit tabs with `abacus rex layout`. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
+The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
-### Optional Rex actions
+### Optional: Rex
 
-`integrations/rex/abacus.lua` adds four actions to Rex's command palette and `rex do`: `abacus_cockpit` (one window with the cockpit, or `tab=queues`), `abacus_layout` (Board, Tasks, Leases, Queues and Agents as tabs, skipping open ones), `abacus_monitor`, and `abacus_jump item=bd-7` (focus the pane or tab labelled with an item id; two matches are refused, not guessed). It only opens windows and focuses a pane; it types into nothing. abacus never edits your `init.lua`. To install it, copy the file and add one line to `init.lua` yourself:
+If you use Rex, Abacus can lay out the cockpit there: `abacus rex layout` opens Board, Tasks, Leases, Queues and Agents as tabs (skipping ones already open). Inside a Rex terminal, the cockpit and `abacus monitor` also report their state to the tab header (blocked, working or idle); `ABACUS_REX_STATUS=0` turns that off. Checked against Rex 0.1.0-preview.25.
+
+The plugin in [integrations/rex](integrations/rex/abacus.lua) adds four actions to Rex's command palette and `rex do`: `abacus_cockpit`, `abacus_layout`, `abacus_monitor` and `abacus_jump item=bd-7` (focus the pane or tab labelled with an item id; two matches are refused, not guessed). It only opens windows and focuses a pane; it types into nothing, and Abacus never edits your `init.lua`. To install it, copy the file and add one line to `init.lua` yourself:
 
 ```sh
 cp integrations/rex/abacus.lua ~/.config/rex/abacus.lua
@@ -138,7 +154,7 @@ A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.
 brew install --cask andrew-bierman/tap/abacus-app
 ```
 
-Or download `Abacus-<version>-arm64.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. To build from source instead: `make build-dev && make mac-build` (needs Xcode).
+Or download `Abacus-<version>-arm64.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. To build from source: `make build-dev && make mac-build` (needs Xcode).
 
 ## Contribute
 
