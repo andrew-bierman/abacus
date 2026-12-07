@@ -51,8 +51,6 @@ The file is a flat JSON object. Lines that start with `//` are read as comments,
 | `roots` | list of absolute paths | none | global | `ABACUS_ROOTS` | The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read. |
 <!-- settings-table:end -->
 
-`home` is reserved: nothing reads it yet.
-
 ### The `ui` object
 
 The `ui.*` settings are stored as one `ui` object in the file and dotted on the command line (`ui.columns.tasks` is `{"ui": {"columns": {"tasks": [...]}}}`). Lists are comma-separated text (`abacus config set ui.hidden_tabs leases,queues`); booleans are `true` or `false`. They are allowed in the global and the project file, per key the project wins. A project file can put `false` or an empty list `[]` over a global value to show everything again in that project. See [Leaving things out](tui.md#leaving-things-out).
