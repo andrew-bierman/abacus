@@ -13,7 +13,7 @@ name: release
 # there are any, else the unsigned ones (the release notes then say so), writes SHA256SUMS over exactly
 # what ships and publishes. SHA256SUMS is written last so it always matches the final archives. With
 # only some of the secrets set the run fails rather than quietly shipping unsigned. publish also writes an
-# SPDX SBOM of the Go modules (anchore/sbom-action) and attests the final archives, SHA256SUMS and the SBOM
+# SPDX SBOM of the Go modules (anchore/sbom-action) plus the bundled tools (scripts/sbom-add-tools.sh) and attests the final archives, SHA256SUMS and the SBOM
 # (actions/attest-build-provenance) just before creating the release, so the attestation covers the exact
 # files that ship, signed darwin archives included. A manual run is a dry run: it builds the SBOM but
 # never attests or publishes.
@@ -362,7 +362,7 @@ jobs:
           fi
           sha256sum "${archives[@]}" ${dmgs[@]+"${dmgs[@]}"} > SHA256SUMS
           sha256sum -c SHA256SUMS
-      # Go modules only: the bundled tools are pinned in bundled-tools.json and listed in EMBEDDED_TOOLS.md.
+      # anchore lists the Go modules; the merge step adds the bundled tools from bundled-tools.json.
       - name: sbom
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -371,6 +371,8 @@ jobs:
           output-file: dist/abacus_${{ needs.build.outputs.version }}_sbom.spdx.json
           upload-artifact: false
           upload-release-assets: false
+      - name: add the bundled tools to the sbom
+        run: scripts/sbom-add-tools.sh "dist/abacus_${VERSION}_sbom.spdx.json"
       - name: attest the release files
         if: github.event_name == 'push' || inputs.publish
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

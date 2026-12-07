@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- The release SBOM (`abacus_<version>_sbom.spdx.json`) now also lists the bundled tools from `bundled-tools.json` (name, version, license, sha256 of each pinned download), and a test checks the list equals `bundled-tools.json`. Takes effect with the next release.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added
