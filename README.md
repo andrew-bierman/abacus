@@ -1,14 +1,27 @@
-<p align="center"><img src="docs/images/abacus-logo.png" alt="Abacus app icon: a rainbow abacus mascot" width="128" height="128"></p>
+<div align="center">
 
-<h1 align="center">Abacus</h1>
+<img src="docs/images/abacus-logo.png" alt="Abacus app icon: a rainbow abacus mascot" width="140">
 
-**A terminal and Mac cockpit for coding agents and the work they share.** 🧮
+# Abacus
 
-*Many agents, many repos, one window. Count on it.*
+**See every agent, every task, every repo. One window.** 🧮
 
-See which Beads tasks are ready, where work is blocked, and which agents are on it. Follow leases, queues, and Board conversations from the same terminal.
+[![CI](https://github.com/andrew-bierman/abacus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andrew-bierman/abacus/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/andrew-bierman/abacus)](https://github.com/andrew-bierman/abacus/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+
+</div>
+
+Abacus is a terminal and Mac cockpit for coding agents and the work they share. It shows which [Beads](https://github.com/gastownhall/beads) tasks are ready, where work is blocked, and which agents are on it, then follows leases, queues and Board conversations from the same window.
 
 [Install](#-install) · [Connect a workspace](#-connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
+
+## ✨ Why Abacus
+
+- **One window, every repo.** Global mode finds the Beads trackers across your projects and brings them together. It creates nothing in your repos. Prefer one window per project? That works too.
+- **Know who is on what.** Running agents, their rate limits, and who holds which task lease, live.
+- **Terminal or Mac.** The same data in a fast TUI, a plain-text CLI with `--json`, and a native app.
+- **Plays well with Rex.** Lay the cockpit out as tabs and see blocked, working or idle in the tab header.
 
 ![Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right](docs/images/abacus-tasks.png)
 
