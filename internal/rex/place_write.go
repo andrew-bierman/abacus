@@ -181,7 +181,7 @@ func (m *Module) checkWrites(b core.PlacementBuild) error {
 
 func (m *Module) buildLayout(ctx context.Context, r core.PlacementRequest) (core.PlacementBuild, error) {
 	var b core.PlacementBuild
-	tabs := core.LayoutTabs()
+	tabs := core.VisibleLayoutTabs(r.Cwd)
 	cwd := r.Cwd
 	if cwd != "" && !cwdOK(cwd) {
 		cwd = ""

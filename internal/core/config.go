@@ -33,6 +33,8 @@ type Config struct {
 	Roots []string `json:"roots,omitempty"`
 	// Home is reserved for the app home (global level only); nothing reads it yet.
 	Home string `json:"home,omitempty"`
+	// UI is what to leave out of the front ends (global or project level, see configui.go).
+	UI UIConfig `json:"ui,omitzero"`
 }
 
 var actorRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$`)
@@ -42,6 +44,9 @@ var ConfigKeys = schemaKeys(false)
 
 // Set validates and sets one key; on error the config is unchanged.
 func (c *Config) Set(key, val string) error {
+	if ok, err := c.setUI(key, val); ok {
+		return err
+	}
 	switch key {
 	case "actor":
 		if !actorRE.MatchString(val) {
@@ -149,6 +154,9 @@ func agentCommandJSON(words []string) string {
 
 // Get returns one key's value.
 func (c Config) Get(key string) (string, error) {
+	if v, ok := c.getUI(key); ok {
+		return v, nil
+	}
 	switch key {
 	case "actor":
 		return c.Actor, nil
@@ -189,8 +197,13 @@ func (e *errCorrupt) Error() string {
 	var te *json.UnmarshalTypeError
 	if errors.As(e.err, &te) && te.Field != "" {
 		want := "text"
-		if te.Type != nil && te.Type.Kind() == reflect.Slice {
+		switch {
+		case te.Type != nil && (te.Type.Kind() == reflect.Slice || te.Type.Kind() == reflect.Map):
 			want = "a list of text"
+		case te.Type != nil && te.Type.Kind() == reflect.Bool:
+			want = "true or false"
+		case te.Type != nil && te.Type.Kind() == reflect.Struct:
+			want = "an object"
 		}
 		return fmt.Sprintf("config %s: %q must be %s (see: abacus config schema)", e.path, te.Field, want)
 	}

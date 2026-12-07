@@ -53,6 +53,7 @@ type Model struct {
 	hosts       []wsHost // the sections that host the workspace layer, found by their tag
 	watch       *wsWatch // the workspace change feed; nil without one
 
+	ui          core.UIConfig  // what the user left out (settings: ui.*), already normalized
 	doctor      *doctorSection // the Doctor panel; opened by D, :doctor, search or `tui --tab doctor`
 	doctorOpen  bool
 	health      healthMsg // the header indicator; level "" until the first read arrives (never in a demo)
@@ -78,6 +79,8 @@ type config struct {
 	recentsSet  bool
 	switcher    *core.Switcher // tests inject one; the default is built from the Tasks provider
 	tab         string         // the tab shown first ("" is the first one)
+	ui          core.UIConfig  // what to leave out; read from the settings unless WithUI gave it
+	uiSet       bool
 	agent       func() []string
 	cwd         func() string // the folder "work on this" opens its terminal in
 	// where gives the global view its folders; nil reads the roots setting and ABACUS_ROOTS. Tests and the
@@ -100,6 +103,10 @@ func WithTreeState(t *core.TreeState) Option { return func(c *config) { c.treeSt
 
 // WithTab shows the named tab (board, tasks, leases, queues or agents) first; "doctor" opens the Doctor panel over the first tab. An unknown name is ignored.
 func WithTab(name string) Option { return func(c *config) { c.tab = strings.ToLower(name) } }
+
+// WithUI sets what the cockpit leaves out (tabs, Tasks views, footer hints, Doctor wording, columns). Without
+// it the settings are read: the project file over the global one. A demo session shows everything.
+func WithUI(u core.UIConfig) Option { return func(c *config) { c.ui, c.uiSet = u, true } }
 
 // WithAgentCommand replaces how the configured agent command is read (tests inject one; the default
 // reads the abacus config each time "work on this" is pressed, so a change needs no restart).
@@ -135,6 +142,16 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			cfg.history = core.SearchHistory{}
 		}
 	}
+	if !cfg.uiSet && !isDemo(entries) {
+		cwd, _ := os.Getwd()
+		if cfg.cwd != nil {
+			cwd = cfg.cwd()
+		}
+		if eff, err := core.LoadEffective(core.ConfigStore{Path: configPath()}, cwd); err == nil {
+			cfg.ui = eff.Config.UI
+		}
+	}
+	cfg.ui = cfg.ui.Normalized()
 	if !cfg.filtersSet && !isDemo(entries) {
 		cfg.filters = core.DefaultSavedFilters()
 	}
@@ -144,7 +161,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	if cfg.where == nil && isDemo(entries) {
 		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
-	m := &Model{th: cfg.th, searchHist: cfg.history}
+	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui}
 	m.help = newHelp(m.th)
 	prov := core.ResolveProviders(entries)
 	if prov.BoardWriter != nil {
@@ -172,6 +189,9 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		}
 	}
 	for _, d := range core.DomainOrder {
+		if cfg.ui.TabHidden(string(d)) { // a hidden tab is not built: nothing of it is read or polled
+			continue
+		}
 		sec := domainSection(d, prov, handoff, cfg)
 		if d == core.DomainAgents {
 			sec = newAgentsSection(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) })
@@ -201,6 +221,9 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		if cfg.tab != "" && strings.EqualFold(t.name, cfg.tab) {
 			m.sel = i
 		}
+	}
+	if cfg.tab != "" && cfg.tab != "doctor" && cfg.ui.TabHidden(cfg.tab) {
+		m.note = core.DomainID(cfg.tab).Title() + " is hidden by your settings (ui.hidden_tabs)"
 	}
 	if prov.Watcher != nil && !isDemo(entries) {
 		m.watch = newWsWatch(prov.Watcher)
@@ -610,7 +633,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(k, keyHelp):
 		m.showHelp, m.helpOff = true, 0
-	case key.Matches(k, keySearch) && !hidden:
+	case key.Matches(k, keySearch) && !hidden && !m.ui.ViewHidden("search"):
 		return m, m.openSearch()
 	case key.Matches(k, keyPrompt) && !hidden:
 		m.openPrompt()
@@ -683,7 +706,15 @@ func (m *Model) describeKeys() []key.Binding {
 }
 
 func (m *Model) FullHelp() [][]key.Binding {
-	return [][]key.Binding{append(append([]key.Binding(nil), m.sectionBindings()...), m.describeKeys()...), {keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyHelp, keyQuit}}
+	global := []key.Binding{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyHelp, keyQuit}
+	global[2] = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5"), key.WithHelp("1-"+strconv.Itoa(len(m.tabs)), "jump to tab"))
+	global[3].SetEnabled(!m.ui.ViewHidden("search"))
+	if len(m.tabs) < 2 { // nothing to move between
+		global[0].SetEnabled(false)
+		global[1].SetEnabled(false)
+		global[2].SetEnabled(false)
+	}
+	return [][]key.Binding{append(append([]key.Binding(nil), m.sectionBindings()...), m.describeKeys()...), global}
 }
 
 // headerLines is the tab bar with the health indicator on its right (and a rule under it when tall enough). When the tabs do not
@@ -822,6 +853,9 @@ func (m *Model) View() string {
 		body = body[:min(len(body), bh)]
 	}
 	foot := m.th.GS(shortHelp(m.help, m.ShortHelp(), w))
+	if m.ui.FooterHintsHidden() && m.browsing() {
+		foot = ""
+	}
 	if m.note != "" {
 		foot = m.th.Text(KindWarn, m.th.Ell(san(m.note)))
 	}
@@ -837,6 +871,12 @@ func (m *Model) View() string {
 	}
 	all = append(all, foot)
 	return strings.Join(m.fit(all, w, m.h), "\n")
+}
+
+// browsing is the plain state of the cockpit: no form, confirm screen, prompt, overlay or help is open. Only then
+// may the footer hints be left out; a decision on the screen always shows its keys.
+func (m *Model) browsing() bool {
+	return m.search == nil && m.over == nil && m.prompt == nil && !m.doctorOpen && !m.showHelp && !m.layerModal() && !m.active().Capturing()
 }
 
 // fit enforces the width on every line and the height on the whole screen, header first.

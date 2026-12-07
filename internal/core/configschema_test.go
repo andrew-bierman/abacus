@@ -92,7 +92,7 @@ func TestLoadWrongTypeAndComments(t *testing.T) {
 func TestSchemaDocListsEveryKeyAndLevels(t *testing.T) {
 	doc := core.ConfigSchemaDoc()
 	props := doc["properties"].(map[string]any)
-	if len(props) != len(core.ConfigKeys) || doc["additionalProperties"] != false {
+	if len(props) != len(core.ConfigKeys)-4 || doc["additionalProperties"] != false { // the five ui keys are one "ui" object
 		t.Fatalf("props %d", len(props))
 	}
 	if lv := props["roots"].(map[string]any)["x-levels"].([]string); !slices.Equal(lv, []string{"global"}) {

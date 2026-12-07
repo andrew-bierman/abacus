@@ -33,6 +33,28 @@ func LayoutTabs() []LayoutTab {
 	return []LayoutTab{{"Board", "board"}, {"Tasks", "tasks"}, {"Leases", "leases"}, {"Queues", "queues"}, {"Agents", "agents"}}
 }
 
+// VisibleLayoutTabs are the layout tabs the user has not hidden (ui.hidden_tabs, project file over global, read
+// for the project at cwd). A settings file that cannot be read hides nothing.
+func VisibleLayoutTabs(cwd string) []LayoutTab {
+	tabs := LayoutTabs()
+	p, err := DefaultConfigPath()
+	if err != nil {
+		return tabs
+	}
+	eff, err := LoadEffective(ConfigStore{Path: p}, cwd)
+	if err != nil {
+		return tabs
+	}
+	ui := eff.Config.UI.Normalized()
+	var out []LayoutTab
+	for _, t := range tabs {
+		if !ui.TabHidden(t.Arg) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // ValidTab reports whether name is a value `tui --tab` accepts: a fleet domain, or doctor, which opens
 // the Doctor panel (Doctor is not a tab, and so is not a LayoutTab).
 func ValidTab(name string) bool {

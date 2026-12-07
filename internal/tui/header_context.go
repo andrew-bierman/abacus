@@ -81,6 +81,14 @@ func (m *Model) withContext(line string, w, reserve int) string {
 // survives NO_COLOR; the color is additive. Nothing is drawn until the first read arrives, or in a
 // demo session.
 func (m *Model) healthForms() []string {
+	f := m.healthFormsAll()
+	if m.ui.DoctorDetailsHidden() && len(f) > 1 { // the shortest form: the mark (and the count when something is wrong)
+		return f[len(f)-1:]
+	}
+	return f
+}
+
+func (m *Model) healthFormsAll() []string {
 	th, n := m.th, strconv.Itoa(m.health.n)
 	key := th.Text(KindMuted, " "+th.G("·")+" D")
 	switch m.health.level {

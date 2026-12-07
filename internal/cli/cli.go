@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -240,6 +241,15 @@ func dispatch(args []string, d Deps) int {
 	if tab != nil && *tab != "" && !core.ValidTab(*tab) {
 		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents or doctor\n")
 		return core.ExitUsage
+	}
+	if tab != nil && *tab != "" && !strings.EqualFold(*tab, "doctor") && !o.Demo {
+		if st, err := configStore(d); err == nil {
+			cwd, _ := os.Getwd()
+			if eff, err := core.LoadEffective(st, cwd); err == nil && eff.Config.UI.Normalized().TabHidden(*tab) {
+				fmt.Fprintf(d.Err, "tui: --tab %s: that tab is hidden by the ui.hidden_tabs setting (show it again: abacus config unset ui.hidden_tabs)\n", strings.ToLower(*tab))
+				return core.ExitUsage
+			}
+		}
 	}
 	if cmd == "doctor" && o.Demo {
 		// A demo has no provider health to report. Keep the required JSON fields.

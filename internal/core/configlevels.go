@@ -90,12 +90,13 @@ func LoadEffective(global ConfigStore, cwd string) (EffectiveConfig, error) {
 			}
 			continue
 		}
-		val, ok := raw[k].(string)
-		if !ok {
-			out.Notes = append(out.Notes, fmt.Sprintf("project settings: %s ignored: %s must be text", k, k))
+		info, _ := ConfigKeyFor(k)
+		val, err := configValueText(info, raw[k])
+		if err != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("project settings: %s ignored: %s", k, Sanitize(err.Error())))
 			continue
 		}
-		if val == "" {
+		if val == "" && !info.Array { // an empty list is a choice (show everything here); empty text is "not set"
 			continue
 		}
 		var c Config
@@ -141,7 +142,7 @@ func readProjectConfig(path string) (map[string]any, string) {
 	if json.Unmarshal(b, &m) != nil || m == nil {
 		return nil, "project settings not read: not a JSON object"
 	}
-	return m, ""
+	return FlattenUI(m), ""
 }
 
 // ProjectSetAllowed refuses a key a project file may not hold.

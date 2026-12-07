@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -16,9 +17,11 @@ type ConfigKeyInfo struct {
 	Key string
 	// Array is true for a setting stored as a JSON list of strings (roots, agent_command); others are text.
 	Array bool
+	// Bool is true for a true/false setting (stored as a JSON boolean; text on the command line).
+	Bool bool
 	// Format is the short human name of the accepted value ("name", "absolute path", "on or off", ...).
 	Format      string
-	Enum        []string // the only accepted values, when closed
+	Enum        []string // the only accepted values (of each item, for a list), when closed
 	Default     string   // the effective value when unset, as text ("" is none)
 	Description string
 	Project     bool   // a project file may set it; false is global-only
@@ -40,6 +43,16 @@ var configSchema = []ConfigKeyInfo{
 		Description: "off keeps no search history (queries are stored in plain text on this machine)."},
 	{Key: "home", Format: "absolute path", Env: "ABACUS_HOME", Example: `"/path/to/abacus-home"`,
 		Description: "The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only."},
+	{Key: "ui.hidden_tabs", Array: true, Format: "list of tab names", Enum: UITabNames(), Project: true, Example: `["leases"]`,
+		Description: "Tabs to leave out of the cockpit and the Mac app sidebar; hidden tabs are not read. At least one tab always stays. A project value replaces the global one."},
+	{Key: "ui.hidden_views", Array: true, Format: "list of view names", Enum: UIViewNames, Project: true, Example: `["graph", "insights"]`,
+		Description: "Tasks views and panels to leave out (the List view always stays): kanban, graph, insights, history (the H panel) and search (ctrl+k)."},
+	{Key: "ui.hide_footer_hints", Bool: true, Format: "true or false", Project: true, Default: "false", Example: `true`,
+		Description: "Leave out the key hints on the bottom line while browsing (they still show while a form, confirm screen or prompt is open; ? still opens help)."},
+	{Key: "ui.hide_doctor_details", Bool: true, Format: "true or false", Project: true, Default: "false", Example: `true`,
+		Description: "Show the Doctor indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count."},
+	{Key: "ui.columns.tasks", Array: true, Format: "list of column names", Enum: UIColumnViews["tasks"], Project: true, Example: `["type", "age"]`,
+		Description: "Optional columns to leave out of the Tasks list (id, title, status and priority always stay)."},
 	{Key: "agent_command", Array: true, Format: "list of words", Example: `["claude", "Work on {task_id}: {title}"]`,
 		Description: "What \"work on this\" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you."},
 	{Key: "roots", Array: true, Format: "list of absolute paths", Env: "ABACUS_ROOTS", Example: `["/path/to/code"]`,
@@ -69,8 +82,11 @@ func (k ConfigKeyInfo) Levels() []string {
 
 // DefaultValue is the typed default: text, or a list for a list setting.
 func (k ConfigKeyInfo) DefaultValue() any {
-	if k.Array {
+	switch {
+	case k.Array:
 		return []string{}
+	case k.Bool:
+		return false
 	}
 	return k.Default
 }
@@ -93,6 +109,15 @@ func ConfigValue(c Config, key string) any {
 	case "agent_command":
 		return append([]string{}, c.AgentCommand...)
 	}
+	if k, ok := ConfigKeyFor(key); ok && strings.HasPrefix(key, "ui.") {
+		v, _ := c.Get(key)
+		switch {
+		case k.Array:
+			return append([]string{}, strings.FieldsFunc(v, func(r rune) bool { return r == ',' })...)
+		case k.Bool:
+			return v == "true"
+		}
+	}
 	v, err := c.Get(key)
 	if err != nil {
 		return nil
@@ -102,6 +127,9 @@ func ConfigValue(c Config, key string) any {
 
 // Unset clears one key to its default; an unknown key is an error and the config is unchanged.
 func (c *Config) Unset(key string) error {
+	if _, ok := c.getUI(key); ok {
+		return c.Set(key, "")
+	}
 	switch key {
 	case "actor":
 		c.Actor = ""
@@ -132,11 +160,16 @@ func ConfigSchemaDoc() map[string]any {
 	props := map[string]any{}
 	for _, k := range configSchema {
 		p := map[string]any{"description": k.Description, "x-levels": k.Levels()}
-		if k.Array {
-			p["type"] = "array"
-			p["items"] = map[string]any{"type": "string"}
-			p["default"] = []string{}
-		} else {
+		switch {
+		case k.Array:
+			items := map[string]any{"type": "string"}
+			if len(k.Enum) > 0 {
+				items["enum"] = k.Enum
+			}
+			p["type"], p["items"], p["default"] = "array", items, []string{}
+		case k.Bool:
+			p["type"], p["default"] = "boolean", false
+		default:
 			p["type"] = "string"
 			if len(k.Enum) > 0 {
 				p["enum"] = k.Enum
@@ -148,12 +181,23 @@ func ConfigSchemaDoc() map[string]any {
 		if k.Env != "" {
 			p["x-env"] = k.Env
 		}
-		props[k.Key] = p
+		// a dotted key lives in nested objects: ui.columns.tasks is {"ui": {"columns": {"tasks": ...}}}
+		parts := strings.Split(k.Key, ".")
+		at := props
+		for _, part := range parts[:len(parts)-1] {
+			obj, ok := at[part].(map[string]any)
+			if !ok {
+				obj = map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}
+				at[part] = obj
+			}
+			at = obj["properties"].(map[string]any)
+		}
+		at[parts[len(parts)-1]] = p
 	}
 	return map[string]any{
 		"$schema":              "https://json-schema.org/draft/2020-12/schema",
 		"title":                "abacus settings file",
-		"description":          "The global file (abacus config path) and a project file (.abacus/config.json beside the tracker). Per key the first of flag, environment, project file, global file, default wins. Lines starting with // are comments.",
+		"description":          "The global file (abacus config path) and a project file (.abacus/config.json beside the tracker). Per key the first of flag, environment, project file, global file, default wins. Lines starting with // are comments. On the command line a nested key is dotted: ui.columns.tasks.",
 		"type":                 "object",
 		"properties":           props,
 		"additionalProperties": false,
@@ -167,25 +211,53 @@ func ConfigExample() string {
 	b.WriteString("// abacus settings. Lines starting with // are comments. Delete the keys you do not need.\n")
 	b.WriteString("// Global file: `abacus config path`. Project file: .abacus/config.json beside the tracker (only the\n")
 	b.WriteString("// keys marked \"project\" below are read there; the others are ignored with a note).\n{\n")
-	for i, k := range configSchema {
+	line := func(indent string, k ConfigKeyInfo, name string, last bool) {
 		lvl := "global only"
 		if k.Project {
 			lvl = "global or project"
 		}
-		fmt.Fprintf(&b, "  // %s (%s)\n", k.Description, lvl)
+		fmt.Fprintf(&b, "%s// %s (%s)\n", indent, k.Description, lvl)
 		if k.Env != "" {
-			fmt.Fprintf(&b, "  // %s in the environment overrides it.\n", k.Env)
+			fmt.Fprintf(&b, "%s// %s in the environment overrides it.\n", indent, k.Env)
 		}
 		comma := ","
-		if i == len(configSchema)-1 {
+		if last {
 			comma = ""
 		}
-		fmt.Fprintf(&b, "  %q: %s%s\n", k.Key, k.Example, comma)
-		if comma != "" {
+		fmt.Fprintf(&b, "%s%q: %s%s\n", indent, name, k.Example, comma)
+		if !last {
 			b.WriteString("\n")
 		}
 	}
-	b.WriteString("}\n")
+	var top, ui []ConfigKeyInfo
+	for _, k := range configSchema {
+		if strings.HasPrefix(k.Key, "ui.") {
+			ui = append(ui, k)
+		} else {
+			top = append(top, k)
+		}
+	}
+	for _, k := range top {
+		line("  ", k, k.Key, false)
+	}
+	b.WriteString("  // What to leave out of the cockpit and the Mac app. Dotted on the command line (ui.hidden_tabs).\n  \"ui\": {\n")
+	var cols []ConfigKeyInfo
+	var plain []ConfigKeyInfo
+	for _, k := range ui {
+		if strings.HasPrefix(k.Key, "ui.columns.") {
+			cols = append(cols, k)
+		} else {
+			plain = append(plain, k)
+		}
+	}
+	for _, k := range plain {
+		line("    ", k, strings.TrimPrefix(k.Key, "ui."), false)
+	}
+	b.WriteString("    \"columns\": {\n")
+	for i, k := range cols {
+		line("      ", k, strings.TrimPrefix(k.Key, "ui.columns."), i == len(cols)-1)
+	}
+	b.WriteString("    }\n  }\n}\n")
 	return b.String()
 }
 
@@ -229,7 +301,32 @@ func ReadConfigRaw(path string) (map[string]any, error) {
 		}
 		return nil, &errCorrupt{path, err}
 	}
-	return m, nil
+	return FlattenUI(m), nil
+}
+
+// FlattenUI turns the nested "ui" object of a settings file into dotted keys (ui.hidden_tabs, ui.columns.tasks)
+// so every check sees one flat map. A "ui" that is not an object stays as it is (and is reported).
+func FlattenUI(m map[string]any) map[string]any {
+	ui, ok := m["ui"].(map[string]any)
+	if !ok {
+		return m
+	}
+	out := map[string]any{}
+	for k, v := range m {
+		if k != "ui" {
+			out[k] = v
+		}
+	}
+	for k, v := range ui {
+		if cols, ok := v.(map[string]any); ok && k == "columns" {
+			for view, l := range cols {
+				out["ui.columns."+view] = l
+			}
+			continue
+		}
+		out["ui."+k] = v
+	}
+	return out
 }
 
 // configValueText turns a value read from a file into the text `config set` takes, or says what is wrong
@@ -249,10 +346,20 @@ func configValueText(k ConfigKeyInfo, v any) (string, error) {
 		if k.Key == "roots" {
 			return strings.Join(words, string(os.PathListSeparator)), nil
 		}
+		if strings.HasPrefix(k.Key, "ui.") {
+			return strings.Join(words, ","), nil
+		}
 		if len(words) == 0 {
 			return "", nil
 		}
 		return ConfigListValue(k.Key, words)
+	}
+	if k.Bool {
+		b, ok := v.(bool)
+		if !ok {
+			return "", fmt.Errorf("%s must be true or false", k.Key)
+		}
+		return strconv.FormatBool(b), nil
 	}
 	s, ok := v.(string)
 	if !ok {
@@ -274,6 +381,9 @@ func ConfigIssues(raw map[string]any, level string) []string {
 	for _, name := range keys {
 		k, ok := ConfigKeyFor(name)
 		switch {
+		case name == "ui":
+			out = append(out, `"ui" must be an object, for example {"hidden_tabs": ["leases"]}`)
+			continue
 		case !ok:
 			out = append(out, fmt.Sprintf("%q is not a setting and was ignored (known: %s)", Sanitize(name), strings.Join(ConfigKeys, ", ")))
 			continue

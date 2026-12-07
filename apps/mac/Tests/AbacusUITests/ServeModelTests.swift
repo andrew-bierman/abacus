@@ -161,7 +161,7 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         m.selection = .leases
         note(r)
         try await Task.sleep(for: .milliseconds(250))
-        #expect(r.calls.allSatisfy { $0.method == "doctor" }, "nothing is refetched but the sidebar's health read") // at most one, rate-limited
+        #expect(r.calls.allSatisfy { $0.method == "doctor" || $0.method == "config.show" }, "nothing is refetched but the sidebar's health read and the settings it honors") // at most one, rate-limited
         #expect(count(r, "doctor") <= 1)
         await m.stop()
     }
