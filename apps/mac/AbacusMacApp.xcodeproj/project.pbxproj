@@ -10,6 +10,7 @@
 		0E23DDD1843F14D7B4E40BDE /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 23ABB178DA7F77426BDEEE41 /* Localizable.xcstrings */; };
 		79CB472769E2FE4D27368593 /* AbacusKit in Frameworks */ = {isa = PBXBuildFile; productRef = 17D2A620FE0093E032063FFA /* AbacusKit */; };
 		7C92BA9B30BBF4E4137CA391 /* AbacusUI in Frameworks */ = {isa = PBXBuildFile; productRef = 15F2A8AE232B1BE5898EA9E1 /* AbacusUI */; };
+		973A5B078FC2A7AE560B7AF9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7691D6E9D34319066CED388C /* Assets.xcassets */; };
 		D9E3E8039D8BF84949250770 /* AbacusMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6195103C769DCAB96A4CFC68 /* AbacusMacApp.swift */; };
 /* End PBXBuildFile section */
 
@@ -17,7 +18,8 @@
 		23ABB178DA7F77426BDEEE41 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		2929AD2E7136AE31F1E7223A /* AbacusMacApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AbacusMacApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6195103C769DCAB96A4CFC68 /* AbacusMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AbacusMacApp.swift; sourceTree = "<group>"; };
-		C516490DB1EB18BA4D5C9A39 /* abacus-mac */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "abacus-mac"; path = .; sourceTree = SOURCE_ROOT; };
+		7691D6E9D34319066CED388C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A4E35D98AEA20C32FBCFAADF /* mac */ = {isa = PBXFileReference; lastKnownFileType = folder; name = mac; path = .; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -36,7 +38,7 @@
 		326F7263032D8D93CE4B13F8 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				C516490DB1EB18BA4D5C9A39 /* abacus-mac */,
+				A4E35D98AEA20C32FBCFAADF /* mac */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -44,6 +46,7 @@
 		44CE00A3C7ACDFD77AA9C7BD /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				7691D6E9D34319066CED388C /* Assets.xcassets */,
 				23ABB178DA7F77426BDEEE41 /* Localizable.xcstrings */,
 			);
 			path = Resources;
@@ -142,6 +145,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				973A5B078FC2A7AE560B7AF9 /* Assets.xcassets in Resources */,
 				0E23DDD1843F14D7B4E40BDE /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
