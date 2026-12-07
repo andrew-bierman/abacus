@@ -27,7 +27,9 @@ type SetupOptions struct {
 	Config      ConfigStore
 	Workspace   string // the managed workspace directory
 	LambeConfig string // where an init may write the abacus-owned Lambe config
-	Audit       Audit  // nil means the default file audit
+	// Recent is where trackers the user opened are remembered; they are offered first.
+	Recent RecentTrackers
+	Audit  Audit // nil means the default file audit
 	// Suggest proposes the actor name; nil derives one from the user and machine names.
 	Suggest func() string
 	// Now is the clock for names a repair makes; nil means time.Now.
@@ -43,6 +45,7 @@ func DefaultSetupOptions() SetupOptions {
 	}
 	o.Workspace, _ = DefaultWorkspaceDir()
 	o.LambeConfig, _ = DefaultLambeConfigPath()
+	o.Recent = DefaultRecentTrackers()
 	return o
 }
 
@@ -93,6 +96,7 @@ type SetupPlan struct {
 	dir       string // queues: the tracker directory lambe init runs in
 	adopt     bool   // queues: only record an existing config
 	aside     string // repair: where the unfinished .beads is moved
+	useDir    string // workspace: an existing tracker to use (only its path is remembered)
 	confirmed bool
 }
 
@@ -128,6 +132,9 @@ func (s *Setup) blockedQueuesReason() error {
 func (s *Setup) Plan(step StepID) (SetupPlan, error) {
 	switch step {
 	case StepWorkspace:
+		if p, ok := s.planUseTracker(); ok {
+			return p, nil
+		}
 		d, ok := s.writer.(InitDirer)
 		if s.writer == nil || !ok || d.InitDir() == "" {
 			return SetupPlan{}, errors.New("abacus does not create a tracker: it finds the ones in your projects (run it inside a project, pass --tracker DIR, or `" + brand.Name + " config set roots ~/Code`)")
@@ -159,6 +166,50 @@ func (s *Setup) Plan(step StepID) (SetupPlan, error) {
 			}}, nil
 	}
 	return SetupPlan{}, fmt.Errorf("unknown setup step %q", step)
+}
+
+// existingTrackers are the trackers abacus can already see, best first: the ones the user opened
+// recently, then the ones found under the configured roots (or ~/Code when none is set). Nothing is
+// created or written; the scan only reads.
+func (s *Setup) existingTrackers() []Project {
+	var extra, roots []string
+	for _, r := range s.o.Recent.List() {
+		extra = append(extra, r.Dir)
+	}
+	if s.o.Config.Path != "" {
+		if eff, err := LoadEffective(s.o.Config, ""); err == nil {
+			roots = eff.Roots
+		}
+	}
+	if len(roots) == 0 {
+		if home, err := os.UserHomeDir(); err == nil && isDir(home+"/Code") {
+			roots = []string{home + "/Code"}
+		}
+	}
+	return DiscoverProjects(roots, extra).Projects
+}
+
+// planUseTracker offers to use a tracker that already exists, before anything is created.
+func (s *Setup) planUseTracker() (SetupPlan, bool) {
+	if s.writer == nil || s.writer.TrackerDir() != "" || HasTracker("") || s.o.Config.Path == "" {
+		return SetupPlan{}, false
+	}
+	found := s.existingTrackers()
+	if len(found) == 0 {
+		return SetupPlan{}, false
+	}
+	first := found[0]
+	lines := []string{"use the tracker that is already in " + first.Dir + " (" + map[string]string{"recent": "you opened it recently", "root": "found under your project folders"}[first.Source] + ")"}
+	for i, p := range found[1:] {
+		if i == 4 {
+			lines = append(lines, fmt.Sprintf("and %d more: see `%s workspaces`", len(found)-5, brand.Name))
+			break
+		}
+		lines = append(lines, "also found: "+p.Dir)
+	}
+	lines = append(lines, "nothing is created in your project: abacus only remembers the path")
+	return SetupPlan{id: setupSeq.Add(1), Step: StepWorkspace, Domain: DomainTasks, useDir: first.Dir, Lines: lines,
+		Argv: []string{brand.Name, "config", "set", "tracker_dir", first.Dir}}, true
 }
 
 func (s *Setup) planQueues() (SetupPlan, error) {
@@ -208,6 +259,12 @@ func changed(what string) error {
 func (s *Setup) recheck(ctx context.Context, p SetupPlan) error {
 	switch p.Step {
 	case StepWorkspace:
+		if p.useDir != "" {
+			if !HasOwnTracker(p.useDir) || HasTracker("") {
+				return changed("the tracker is no longer there, or one is already selected")
+			}
+			return nil
+		}
 		d, ok := s.writer.(InitDirer)
 		if !ok || d.InitDir() == "" || HasOwnTracker(d.InitDir()) {
 			return changed("a tracker already exists")
@@ -243,7 +300,7 @@ func (s *Setup) Apply(ctx context.Context, p SetupPlan) (string, error) {
 	if err := s.recheck(ctx, p); err != nil {
 		return "", err
 	}
-	if p.Step == StepWorkspace {
+	if p.Step == StepWorkspace && p.useDir == "" {
 		if _, err := s.applier.Apply(ctx, p.wp.Confirm()); err != nil {
 			return "", err
 		}
@@ -260,6 +317,16 @@ func (s *Setup) Apply(ctx context.Context, p SetupPlan) (string, error) {
 }
 
 func (s *Setup) run(ctx context.Context, p SetupPlan) (string, error) {
+	if p.Step == StepWorkspace {
+		if _, err := ValidateTrackerDir(p.useDir); err != nil {
+			return "", err
+		}
+		note, err := s.o.Config.UpdateNote(func(c *Config) error { return c.Set("tracker_dir", p.useDir) })
+		if err != nil {
+			return "", err
+		}
+		return joinNote("using the tracker in "+p.useDir, note), nil
+	}
 	if p.Step == StepActor {
 		note, err := s.o.Config.UpdateNote(func(c *Config) error { return c.Set("actor", p.actor) })
 		if err != nil {
