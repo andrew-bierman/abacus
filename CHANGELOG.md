@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/release-acceptance-macos.sh` and a section of `docs/release-acceptance.md`: a headless acceptance check of the darwin arm64 release archive (checksum, version, demo status, built-in tools, signature).
+
 ## [0.15.0] - 2026-12-08
 
 ### Added
