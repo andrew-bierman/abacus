@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -341,7 +342,7 @@ func (s *tasksSection) Bindings() []key.Binding {
 	if bs, ok := s.overlayBindings(); ok {
 		return bs
 	}
-	bs := s.baseBindings()
+	bs := s.hideBindings(s.baseBindings())
 	switch {
 	case s.mode != modeList:
 	case s.list.typing:
@@ -349,9 +350,25 @@ func (s *tasksSection) Bindings() []key.Binding {
 			bs = append(bs, keyRecall)
 		}
 	default:
-		bs = append(bs, s.liveBindings()...)
+		bs = append(bs, s.hideBindings(s.liveBindings())...)
 	}
 	return bs
+}
+
+// hideBindings turns off the footer entries of keys whose view the user left out.
+func (s *tasksSection) hideBindings(bs []key.Binding) []key.Binding {
+	out := slices.Clone(bs)
+	for i, b := range out {
+		switch b.Help().Desc {
+		case "graph":
+			out[i].SetEnabled(b.Enabled() && !s.ui.ViewHidden("graph"))
+		case "history":
+			out[i].SetEnabled(b.Enabled() && !s.ui.ViewHidden("history"))
+		case "view":
+			out[i].SetEnabled(b.Enabled() && len(s.shownViews()) > 1)
+		}
+	}
+	return out
 }
 
 // liveKey handles the keys of this unit; it runs before the section's own key handling.
@@ -365,6 +382,9 @@ func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		return s.typingKey(k)
 	}
 	s.rec.on = false
+	if k.String() == "g" && s.list.cur != viewGraph && s.ui.ViewHidden("graph") {
+		return nil, true // graph keys on the list, board and insights do nothing when the graph is hidden
+	}
 	switch k.String() {
 	case "P":
 		return s.openSwitch(), true
@@ -378,6 +398,9 @@ func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "F":
 		s.follow()
 	case "H":
+		if s.ui.ViewHidden("history") {
+			return nil, true
+		}
 		return s.toggleHistory(), true
 	case "ctrl+s":
 		s.openSave()

@@ -630,6 +630,8 @@ public struct ConfigShow: Codable, Sendable, Equatable {
     public var lambeConfig: String?
     public var searchHistory: String?
     public var trackerDir: String?
+    /// What the user chose to leave out of the front ends; absent when nothing is hidden.
+    public var ui: UISettings?
 }
 
 // MARK: - Write envelopes

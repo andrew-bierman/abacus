@@ -73,7 +73,7 @@ public struct RootView: View {
 
     func sidebarSection(_ title: LocalizedStringKey, _ items: [AppSection]) -> some View {
         Section(title) {
-            ForEach(items) { s in
+            ForEach(items.filter { !model.hides($0) }) { s in
                 Label(LocalizedStringKey(s.title), systemImage: s.symbol).tag(s)
                     .badge(badge(s))
                     .accessibilityLabel(s.title)

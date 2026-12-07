@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,12 +135,22 @@ func (s *tasksSection) listKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case l.cur == viewList && !s.inDetail() && key.Matches(k, keyMark, keyMarkRange, keyMarkFlip, keyUnmark):
 		return nil, s.markKey(k)
 	case key.Matches(k, keyView):
-		n := len(taskViews)
+		views := s.shownViews()
+		n := len(views)
+		at := slices.IndexFunc(views, func(v struct {
+			id   taskViewID
+			name string
+		}) bool {
+			return v.id == l.cur
+		})
+		if n < 2 || at < 0 {
+			return nil, true
+		}
 		d := 1
 		if k.String() == "V" {
 			d = n - 1
 		}
-		return s.showView(taskViewID((int(l.cur) + d) % n)), true
+		return s.showView(views[(at+d)%n].id), true
 	}
 	if l.cur == viewKanban {
 		if cmd, ok := s.kanbanKey(k); ok {
@@ -232,6 +243,9 @@ func (s *tasksSection) listKey(k tea.KeyMsg) (tea.Cmd, bool) {
 // is initialized the same way however it is reached (the drill closes, the board's selected card
 // carries to the list, the graph opens on the selected task or card).
 func (s *tasksSection) showView(next taskViewID) tea.Cmd {
+	if s.viewHidden(next) {
+		return nil
+	}
 	l := &s.list
 	prev := l.cur
 	l.cur = next
@@ -437,6 +451,9 @@ func (s *tasksSection) listLines(iw int) ([]string, int) {
 			}
 		}
 	}
+	if hide := s.ui.Columns["tasks"]; len(hide) > 0 {
+		tb, hdr, styled, plain = dropColumns(tb, hdr, styled, plain, hide)
+	}
 	widths := tb.fitRows(max(iw-2, 1), append([][]string{hdr}, styled...))
 	lines := []string{"  " + th.Text(KindMuted, tb.rowT(s.th, widths, hdr))}
 	for i, r := range rows {
@@ -456,6 +473,37 @@ func (s *tasksSection) listLines(iw int) ([]string, int) {
 		lines = append(lines, lead+tb.rowT(s.th, widths, styled[i]))
 	}
 	return lines, s.cursor + 1
+}
+
+// dropColumns removes the columns whose header is in hide (the user's ui.columns setting).
+func dropColumns(tb table, hdr []string, styled, plain [][]string, hide []string) (table, []string, [][]string, [][]string) {
+	var keep []int
+	for i, h := range hdr {
+		if !slices.Contains(hide, h) {
+			keep = append(keep, i)
+		}
+	}
+	if len(keep) == len(hdr) || len(tb.cols) != len(hdr) {
+		return tb, hdr, styled, plain
+	}
+	pick := func(row []string) []string {
+		out := make([]string, 0, len(keep))
+		for _, i := range keep {
+			if i < len(row) {
+				out = append(out, row[i])
+			}
+		}
+		return out
+	}
+	cols := make([]column, 0, len(keep))
+	for _, i := range keep {
+		cols = append(cols, tb.cols[i])
+	}
+	ns, np := make([][]string, len(styled)), make([][]string, len(plain))
+	for i := range styled {
+		ns[i], np[i] = pick(styled[i]), pick(plain[i])
+	}
+	return table{cols: cols, gap: tb.gap}, pick(hdr), ns, np
 }
 
 // queryLine is the row under the view strip: the quick filter and the query on the left, how

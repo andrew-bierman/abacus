@@ -42,11 +42,20 @@ The file is a flat JSON object. Lines that start with `//` are read as comments,
 | `board_url` | URL | none | global, project | `ABACUS_BOARD_URL` | The team board to read and post to. A URL with credentials in it is refused. |
 | `search_history` | on or off | `on` | global | - | off keeps no search history (queries are stored in plain text on this machine). |
 | `home` | absolute path | `~/.abacus` | global | `ABACUS_HOME` | The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only. |
+| `ui.hidden_tabs` | list of tab names | none | global, project | - | Tabs to leave out of the cockpit and the Mac app sidebar; hidden tabs are not read. At least one tab always stays. A project value replaces the global one. |
+| `ui.hidden_views` | list of view names | none | global, project | - | Tasks views and panels to leave out (the List view always stays): kanban, graph, insights, history (the H panel) and search (ctrl+k). |
+| `ui.hide_footer_hints` | true or false | `false` | global, project | - | Leave out the key hints on the bottom line while browsing (they still show while a form, confirm screen or prompt is open; ? still opens help). |
+| `ui.hide_doctor_details` | true or false | `false` | global, project | - | Show the Doctor indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count. |
+| `ui.columns.tasks` | list of column names | none | global, project | - | Optional columns to leave out of the Tasks list (id, title, status and priority always stay). |
 | `agent_command` | list of words | none | global | - | What "work on this" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you. |
 | `roots` | list of absolute paths | none | global | `ABACUS_ROOTS` | The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read. |
 <!-- settings-table:end -->
 
 `home` is reserved: nothing reads it yet.
+
+### The `ui` object
+
+The `ui.*` settings are stored as one `ui` object in the file and dotted on the command line (`ui.columns.tasks` is `{"ui": {"columns": {"tasks": [...]}}}`). Lists are comma-separated text (`abacus config set ui.hidden_tabs leases,queues`); booleans are `true` or `false`. They are allowed in the global and the project file, per key the project wins. A project file can put `false` or an empty list `[]` over a global value to show everything again in that project. See [Leaving things out](tui.md#leaving-things-out).
 
 ## For scripts and agents
 

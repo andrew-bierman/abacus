@@ -70,6 +70,7 @@ type formField struct {
 // insights (tasks_views.go) and the confirmed write path: n new, e edit, x close. `o` hands off to
 // the full view, which stays an optional extra.
 type tasksSection struct {
+	ui       core.UIConfig // what the user left out (views, columns)
 	prov     core.TaskProvider
 	src      core.TaskSource // reads the whole tracker; nil falls back to the summary's recent changes
 	ins      core.InsightsProvider
@@ -173,7 +174,7 @@ func (s *tasksSection) selectedItem() (core.WorkspaceItem, bool) {
 }
 
 func newTasksSection(p core.Providers, cfg *config) *tasksSection {
-	s := &tasksSection{prov: p.Tasks, src: p.Source, list: newTasksList(), ins: p.Insights, insWhy: p.InsightsWhy, reader: p.Reader, writer: p.Writer, fullView: cfg.fullView, th: DefaultTheme()}
+	s := &tasksSection{ui: cfg.ui, prov: p.Tasks, src: p.Source, list: newTasksList(), ins: p.Insights, insWhy: p.InsightsWhy, reader: p.Reader, writer: p.Writer, fullView: cfg.fullView, th: DefaultTheme()}
 	if p.Writer != nil {
 		s.applier = core.NewApplier(p.Writer, cfg.audit)
 	}

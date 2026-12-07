@@ -46,6 +46,9 @@ func (s *tasksSection) switchView(name string) (tea.Cmd, string) {
 	}
 	for _, v := range taskViews {
 		if strings.EqualFold(v.name, name) {
+			if s.viewHidden(v.id) {
+				return nil, v.name + " view is hidden by your settings (ui.hidden_views)"
+			}
 			return s.showView(v.id), ""
 		}
 	}

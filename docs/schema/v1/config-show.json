@@ -1,4 +1,41 @@
 {
+  "$defs": {
+    "UIConfig": {
+      "properties": {
+        "columns": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "type": "object"
+        },
+        "hidden_tabs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hidden_views": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hide_doctor_details": {
+          "type": "boolean"
+        },
+        "hide_footer_hints": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "The --json output of: config show",
   "properties": {
@@ -59,6 +96,9 @@
     },
     "tracker_dir": {
       "type": "string"
+    },
+    "ui": {
+      "$ref": "#/$defs/UIConfig"
     }
   },
   "required": [

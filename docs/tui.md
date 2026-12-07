@@ -547,6 +547,20 @@ checks every 5 seconds while its tab is shown (see "Live refresh"), other module
 In demo mode, the panel explains that the workspace uses sample data and points to `abacus doctor`
 for live checks. It does not probe tools or connections.
 
+## Leaving things out
+
+Anything you do not want to see can be hidden with settings (see [settings](config.md)); a hidden thing is not drawn and is not read in the background:
+
+| Setting | Hides |
+|---|---|
+| `ui.hidden_tabs` | Tabs (`board`, `tasks`, `leases`, `queues`, `agents`). The number keys and tab cycling follow the tabs left; at least one always stays. |
+| `ui.hidden_views` | Tasks views and panels: `kanban`, `graph`, `insights`, `history` (the `H` panel) and `search` (`ctrl+k`). The List view always stays. |
+| `ui.hide_footer_hints` | The key hints on the bottom line while browsing. A form, a confirm screen, the prompt and help still show their keys. |
+| `ui.hide_doctor_details` | The Doctor indicator's wording; it keeps a mark, and a problem keeps its count. |
+| `ui.columns.tasks` | Optional Tasks list columns (`dep`, `type`, `age`, `who`, `labels`). |
+
+Example: `abacus config set ui.hidden_tabs leases,queues`. They work in the global file and in a project file; the project's value replaces the global one. `abacus tui --tab leases` for a hidden tab says so and does not start; `abacus rex layout` leaves hidden tabs out. The Mac app sidebar honors the tabs and views too.
+
 ## Theme and NO_COLOR
 
 All styles and colors live in `internal/tui/theme.go`; sections ask for a semantic role (ok,

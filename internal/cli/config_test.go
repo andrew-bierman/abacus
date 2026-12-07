@@ -227,3 +227,23 @@ func TestConfigEditNeedsATerminalAndChecksTheResult(t *testing.T) {
 		t.Errorf("bad save: %d %q", code, e)
 	}
 }
+
+// `tui --tab X` for a tab the settings hide says so and does not start the cockpit; the doctor panel is not a tab.
+func TestTUITabHiddenBySettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	if code, _, e := configRun(t, path, "set", "ui.hidden_tabs", "leases"); code != 0 {
+		t.Fatalf("set: %s", e)
+	}
+	ran := false
+	run := func(tab string) (int, string) {
+		var o, e bytes.Buffer
+		code := cli.Run([]string{"tui", "--tab", tab}, cli.Deps{Out: &o, Err: &e, Version: "t", Config: core.ConfigStore{Path: path}, Build: func(cli.Options) *core.Registry { return core.NewRegistry() }, RunTUI: func([]core.Entry, string) error { ran = true; return nil }})
+		return code, e.String()
+	}
+	if code, e := run("leases"); code != 2 || !strings.Contains(e, "hidden by the ui.hidden_tabs") || ran {
+		t.Fatalf("hidden tab: %d %q ran=%v", code, e, ran)
+	}
+	if code, _ := run("tasks"); code != 0 || !ran {
+		t.Fatalf("visible tab: %d", code)
+	}
+}

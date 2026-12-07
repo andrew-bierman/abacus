@@ -78,6 +78,66 @@
       "description": "The one folder abacus keeps its own files in (state, audit log, tools). The settings file stays where it is. Existing files are not moved: `abacus where` lists any left behind. Default `~/.abacus`, or the folders an earlier version made. Global only."
     },
     {
+      "key": "ui.hidden_tabs",
+      "value": [],
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "description": "Tabs to leave out of the cockpit and the Mac app sidebar; hidden tabs are not read. At least one tab always stays. A project value replaces the global one."
+    },
+    {
+      "key": "ui.hidden_views",
+      "value": [],
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "description": "Tasks views and panels to leave out (the List view always stays): kanban, graph, insights, history (the H panel) and search (ctrl+k)."
+    },
+    {
+      "key": "ui.hide_footer_hints",
+      "value": false,
+      "source": "default",
+      "default": false,
+      "type": "boolean",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "description": "Leave out the key hints on the bottom line while browsing (they still show while a form, confirm screen or prompt is open; ? still opens help)."
+    },
+    {
+      "key": "ui.hide_doctor_details",
+      "value": false,
+      "source": "default",
+      "default": false,
+      "type": "boolean",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "description": "Show the Doctor indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count."
+    },
+    {
+      "key": "ui.columns.tasks",
+      "value": [],
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "description": "Optional columns to leave out of the Tasks list (id, title, status and priority always stay)."
+    },
+    {
       "key": "agent_command",
       "value": [],
       "source": "default",

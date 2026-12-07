@@ -30,6 +30,36 @@ var taskViews = []struct {
 	{viewInsights, "Insights"},
 }
 
+// viewHidden says whether the user left a view out of the Tasks tab. The List view is the base and stays.
+func (s *tasksSection) viewHidden(id taskViewID) bool {
+	switch id {
+	case viewKanban:
+		return s.ui.ViewHidden("kanban")
+	case viewGraph:
+		return s.ui.ViewHidden("graph")
+	case viewInsights:
+		return s.ui.ViewHidden("insights")
+	}
+	return false
+}
+
+// shownViews are the views in strip order without the hidden ones.
+func (s *tasksSection) shownViews() []struct {
+	id   taskViewID
+	name string
+} {
+	var out []struct {
+		id   taskViewID
+		name string
+	}
+	for _, v := range taskViews {
+		if !s.viewHidden(v.id) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // body draws the active view.
 func (s *tasksSection) body() string {
 	switch s.list.cur {
@@ -49,7 +79,7 @@ func (s *tasksSection) body() string {
 func (s *tasksSection) strip(w int) string {
 	th := s.th
 	var parts []string
-	for _, v := range taskViews {
+	for _, v := range s.shownViews() {
 		if v.id == s.list.cur {
 			parts = append(parts, th.Title.Render("["+v.name+"]"))
 		} else {

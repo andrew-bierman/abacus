@@ -253,6 +253,10 @@ func (m *Model) runAction(a core.Action) tea.Cmd {
 	case core.ActDoctor:
 		return m.openDoctor()
 	case core.ActSearch:
+		if m.ui.ViewHidden("search") {
+			m.note = "search is hidden by your settings (ui.hidden_views)"
+			return nil
+		}
 		cmd := m.openSearch()
 		if a.Arg != "" {
 			m.search.edit(cleanQuery([]rune(a.Arg)))
@@ -282,6 +286,9 @@ func (m *Model) runAction(a core.Action) tea.Cmd {
 		i := m.tabIndex(a.Tab)
 		if i < 0 {
 			m.note = a.Tab + " is not available"
+			if m.ui.TabHidden(strings.ToLower(a.Tab)) {
+				m.note = a.Tab + " is hidden by your settings (ui.hidden_tabs)"
+			}
 			return nil
 		}
 		cmd := m.goTo(i)

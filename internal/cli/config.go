@@ -134,7 +134,7 @@ func runConfig(rest []string, d Deps) int {
 			if src := cs.Sources[k]; src != "" {
 				from = "  [" + src + "]"
 			}
-			fmt.Fprintf(d.Out, "  %-13s %s%s\n", k, core.Sanitize(v), from)
+			fmt.Fprintf(d.Out, "  %-22s %s%s\n", k, core.Sanitize(v), from)
 		}
 		for _, n := range cs.Notes {
 			fmt.Fprintln(d.Err, "config: "+n)
@@ -220,7 +220,7 @@ func runConfigDemo(verb string, args []string, asJSON bool, d Deps) int {
 			if v == "" {
 				v = "(not set)"
 			}
-			fmt.Fprintf(d.Out, "  %-13s %s\n", k, core.Sanitize(v))
+			fmt.Fprintf(d.Out, "  %-22s %s\n", k, core.Sanitize(v))
 		}
 	case verb == "get" && len(args) == 1:
 		v, err := c.Get(args[0])
@@ -288,8 +288,11 @@ func configList(cs core.ConfigShow, getenv func(string) string, withEnv bool) co
 	for _, k := range core.ConfigSchema() {
 		e := core.ConfigListEntry{Key: k.Key, Value: core.ConfigValue(cs.Config, k.Key), Source: "default", Default: k.DefaultValue(),
 			Type: "string", Levels: k.Levels(), Env: k.Env, Description: k.Description}
-		if k.Array {
+		switch {
+		case k.Array:
 			e.Type = "array"
+		case k.Bool:
+			e.Type = "boolean"
 		}
 		if k.Key == "home" && cs.Path != core.DemoConfigPath { // the effective home: the data folder of the resolved app home
 			if dir, err := core.DefaultDataDir(); err == nil {
@@ -301,7 +304,7 @@ func configList(cs core.ConfigShow, getenv func(string) string, withEnv bool) co
 		}
 		if src, ok := cs.Sources[k.Key]; ok {
 			e.Source = src
-		} else if v, _ := cs.Config.Get(k.Key); v != "" && v != k.Default && cs.Level != "" {
+		} else if v, _ := cs.Config.Get(k.Key); v != "" && (k.Bool || v != k.Default) && cs.Level != "" {
 			e.Source = cs.Level
 		}
 		if v := ""; withEnv && k.Env != "" {
@@ -310,6 +313,9 @@ func configList(cs core.ConfigShow, getenv func(string) string, withEnv bool) co
 				e.Value = v
 				if k.Array {
 					e.Value = filepath.SplitList(v)
+				}
+				if k.Bool {
+					e.Value = v == "true"
 				}
 			}
 		}
@@ -335,7 +341,7 @@ func configListText(d Deps, l core.ConfigList) {
 		if v == "" {
 			v = "(not set)"
 		}
-		fmt.Fprintf(d.Out, "  %-15s %-28s [%s]\n", e.Key, v, e.Source)
+		fmt.Fprintf(d.Out, "  %-22s %-28s [%s]\n", e.Key, v, e.Source)
 	}
 }
 
@@ -363,7 +369,7 @@ func configOverview(d Deps, global, project string, l core.ConfigList) {
 			continue
 		}
 		set = append(set, e.Key)
-		fmt.Fprintf(d.Out, "  %-15s %-28s [%s]\n", e.Key, core.Sanitize(settingText(e.Value)), e.Source)
+		fmt.Fprintf(d.Out, "  %-22s %-28s [%s]\n", e.Key, core.Sanitize(settingText(e.Value)), e.Source)
 	}
 	if len(set) == 0 {
 		fmt.Fprintln(d.Out, "  (nothing: every setting has its default)")

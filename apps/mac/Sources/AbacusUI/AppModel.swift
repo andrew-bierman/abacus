@@ -184,8 +184,22 @@ public final class AppModel {
             await api.start()
             let m = await api.mode
             await self?.setMode(m)
+            await self?.config.refresh() // the sidebar honors the user's ui.* settings
+            await self?.leaveHiddenSelection()
             for await e in api.events { await self?.handle(e) }
         }
+    }
+
+    /// Whether the user's settings (ui.hidden_tabs, ui.hidden_views) leave a sidebar item out. Settings and Doctor never hide.
+    public func hides(_ s: AppSection) -> Bool {
+        guard s != .settings, s != .doctor else { return false }
+        return config.value?.ui?.hides(s.rawValue) ?? false
+    }
+
+    /// Moves off a section the settings hide (the app opens on Tasks, which may be hidden).
+    func leaveHiddenSelection() {
+        guard hides(selection) else { return }
+        if let first = (AppSection.work + AppSection.fleet).first(where: { !hides($0) }) { selection = first }
     }
 
     /// A manual retry after the engine gave up (`failed`).
