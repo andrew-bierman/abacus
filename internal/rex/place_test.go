@@ -941,3 +941,185 @@ func TestWritesAreHeldToTheConfiguredMachinesIncludingTheServerTheEnvironmentNam
 		t.Error("no steps")
 	}
 }
+
+// ---- window (tab) labels and the labels other Rex tools give their work ----
+
+func windowsKey(s string) string { return "--autostart=false window ls -s " + s + " --json" }
+
+func TestAWindowNamedForAnItemIsItsPlacementAndJumpsToTheFocusedPane(t *testing.T) {
+	f := paneFake(t)
+	f.resp[windowsKey(sessB)] = resp{out: `{"windows":[{"label":"Window 1234","focused_block_id":"` + blk44 + `"},{"label":"wt.x","focused_block_id":"` + blk43 + `"},{"label":"fm-bd-7","focused_block_id":"` + blk43 + `"}]}`}
+	rep, _ := readyMod(t, f, nil).Workspace(context.Background(), []core.WorkspaceItem{item("bd-7"), item("bd-45")})
+	p, _ := rep.For(item("bd-7"))
+	if p == nil || p.Session != sessB || p.Tab != "fm-bd-7" || p.Block != blk43 || p.Match != core.MatchExact {
+		t.Fatalf("firstmate window fm-<id>: %+v", p)
+	}
+	if p, c := rep.For(item("bd-45")); p != nil || c != nil {
+		t.Fatalf("a plain label that names nothing places nothing: %+v %+v", p, c)
+	}
+}
+
+func TestAWorktreeAgentPaneClaimsItsItemButItsDevAndTestsPanesDoNot(t *testing.T) {
+	f := paneFake(t)
+	f.resp[blocksKey(sessB)] = resp{out: `{"blocks":[{"block_id":"` + blk43 + `","label":"wt.bd-7.agent"},{"block_id":"` + blk44 + `","label":"wt.bd-7.dev"},{"block_id":"block:01a20c2b-d49c-7c21-96ab-d4034be68bcc","label":"wt.bd-7.tests"}]}`}
+	rep, _ := readyMod(t, f, nil).Workspace(context.Background(), []core.WorkspaceItem{item("bd-7"), item("bd-77")})
+	p, c := rep.For(item("bd-7"))
+	if p == nil || c != nil || p.Block != blk43 {
+		t.Fatalf("one worktree is one placement, on its agent pane: %+v %+v", p, c)
+	}
+	if p, c := rep.For(item("bd-77")); p != nil || c != nil {
+		t.Fatalf("the slug must be the whole id (bd-7 is not bd-77): %+v %+v", p, c)
+	}
+}
+
+func TestAPaneClaimOutranksTheWindowAndSessionClaimsOfTheSameItem(t *testing.T) {
+	f := paneFake(t)
+	f.resp[blocksKey(sessB)] = resp{out: `{"blocks":[{"block_id":"` + blk43 + `","label":"bd-7"}]}`}
+	f.resp[windowsKey(sessB)] = resp{out: `{"windows":[{"label":"bd-7","focused_block_id":"` + blk44 + `"}]}`}
+	rep, _ := readyMod(t, f, nil).Workspace(context.Background(), []core.WorkspaceItem{item("bd-7")})
+	if p, c := rep.For(item("bd-7")); p == nil || c != nil || p.Block != blk43 || p.Tab != "" {
+		t.Fatalf("%+v %+v", p, c)
+	}
+}
+
+func TestWindowReadsAreBestEffortAndHostileLabelsAreNeverTrusted(t *testing.T) {
+	f := paneFake(t)
+	f.resp[windowsKey(sessB)] = resp{out: "not json"}
+	f.resp[windowsKey(sessA)] = resp{out: `{"windows":[{"label":"bd-9\u0007\u001b[2J","focused_block_id":"block:x; rm -rf"}]}`}
+	rep, err := readyMod(t, f, nil).Workspace(context.Background(), []core.WorkspaceItem{item("bd-9"), item("LAM-7")})
+	if err != nil || rep.State != core.Connected {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	if p, _ := rep.For(item("LAM-7")); p == nil || p.Session != sessB {
+		t.Fatalf("an unreadable tab list does not break the session names: %+v", p)
+	}
+	if p, _ := rep.For(item("bd-9")); p == nil || p.Block != "" || strings.ContainsAny(p.Tab, "\x07\x1b") {
+		t.Fatalf("a focused id that is not a pane id is dropped and the label is clean: %+v", p)
+	}
+}
+
+// ---- hosts: Rex's own host labels, only when the owner asked for them ----
+
+func hostsFake(t *testing.T) *fake {
+	f := fleetFake(t)
+	f.resp[hostsKey] = resp{out: fixture(t, "hosts-list.json")}
+	f.resp["-S work-box "+lsLocal] = resp{out: `{"sessions":[{"session_id":"r1","label":"bd-5"}]}`}
+	return f
+}
+
+const hostsKey = "--autostart=false hosts list --json"
+
+func hostCalls(f *fake) (n int) {
+	for _, c := range f.called() {
+		if c == hostsKey {
+			n++
+		}
+	}
+	return n
+}
+
+func TestParseHostSettingAndLabels(t *testing.T) {
+	h, from := ParseHostSetting(" mbp, @rex ,bad host,@rex")
+	if !from || len(h) != 1 || h[0] != "mbp" {
+		t.Fatalf("%v %v", h, from)
+	}
+	if h, from := ParseHostSetting("mbp"); from || len(h) != 1 {
+		t.Fatalf("no @rex, no discovery: %v %v", h, from)
+	}
+	if h := ParseHosts("@rex"); len(h) != 0 {
+		t.Fatalf("the old parser must keep dropping it: %v", h)
+	}
+	labels, ok := parseHostLabels([]byte(hostsJSON(t)))
+	if !ok || strings.Join(labels, "|") != "work-box|work-box.example.ts.net" {
+		t.Fatalf("only labels -S accepts, once each: %v %v", labels, ok)
+	}
+	for _, bad := range []string{"", "null", "[]", `{"hosts":"x"}`, `{"nope":[]}`} {
+		if _, ok := parseHostLabels([]byte(bad)); ok {
+			t.Errorf("%q is not a host list", bad)
+		}
+	}
+}
+
+func hostsJSON(t *testing.T) string { return fixture(t, "hosts-list.json") }
+
+func TestRexHostsAreNeverReadOrContactedWithoutAtRex(t *testing.T) {
+	f := hostsFake(t)
+	m := newMod(f, nil)
+	m.o.Hosts = nil
+	detect(m)
+	rep, _ := m.Workspace(context.Background(), []core.WorkspaceItem{{Kind: core.WorkspaceRun, ID: "bd-5", Host: "work-box"}})
+	if hostCalls(f) != 0 {
+		t.Fatalf("hosts list ran without the opt-in: %v", f.called())
+	}
+	if p, _ := rep.For(core.WorkspaceItem{Kind: core.WorkspaceRun, ID: "bd-5", Host: "work-box"}); p == nil || p.Match != core.MatchHostNotConfigured {
+		t.Fatalf("%+v", p)
+	}
+}
+
+func TestAtRexLetsTheLabelsRexKeepsBeContactedAndNothingElse(t *testing.T) {
+	f := hostsFake(t)
+	m := newMod(f, nil)
+	m.o.Hosts, m.o.HostsFromRex = []string{"mbp"}, true
+	m.o.CacheTTL = time.Second
+	detect(m)
+	run := core.WorkspaceItem{Kind: core.WorkspaceRun, ID: "bd-5", Host: "work-box"}
+	stranger := core.WorkspaceItem{Kind: core.WorkspaceRun, ID: "bd-6", Host: "stranger"}
+	spaced := core.WorkspaceItem{Kind: core.WorkspaceRun, ID: "bd-8", Host: "Pretty Name"}
+	rep, err := m.Workspace(context.Background(), []core.WorkspaceItem{run, stranger, spaced})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := rep.For(run); p == nil || p.Match != core.MatchExact || p.Host != "work-box" {
+		t.Fatalf("a label Rex keeps is read with -S: %+v", p)
+	}
+	if p, _ := rep.For(stranger); p == nil || p.Match != core.MatchHostNotConfigured {
+		t.Fatalf("a host Rex does not list is still not contacted: %+v", p)
+	}
+	for _, c := range f.called() {
+		if strings.Contains(c, "stranger") || strings.Contains(c, "Pretty") || strings.Contains(c, "oProxy") {
+			t.Fatalf("contacted %q", c)
+		}
+	}
+	m.Workspace(context.Background(), []core.WorkspaceItem{run})
+	if n := hostCalls(f); n != 1 {
+		t.Fatalf("the labels are reused for a while: %d reads", n)
+	}
+	if err := m.CheckPlacement([][]string{{core.RexBin, "-S", "work-box", autostartOff, "focus", "-s", sessA, blk43}}); err != nil {
+		t.Fatalf("a write to a label Rex keeps is allowed once it was read: %v", err)
+	}
+}
+
+func TestAnUnreadableHostListLeavesTheConfiguredHosts(t *testing.T) {
+	for _, r := range []resp{{exit: 1}, {out: "not json"}} {
+		f := hostsFake(t)
+		f.resp[hostsKey] = r
+		m := newMod(f, nil)
+		m.o.HostsFromRex = true
+		detect(m)
+		rep, err := m.Workspace(context.Background(), []core.WorkspaceItem{{Kind: core.WorkspaceRun, ID: "LAM-5", Host: "mbp"}})
+		if err != nil || rep.State == core.NotConnected && rep.Reason == "" {
+			t.Fatalf("%v %+v", err, rep)
+		}
+		if p, _ := rep.For(core.WorkspaceItem{Kind: core.WorkspaceRun, ID: "LAM-5", Host: "mbp"}); p != nil && p.Match == core.MatchHostNotConfigured {
+			t.Fatalf("configured hosts still work: %+v", p)
+		}
+	}
+}
+
+func TestOnlyTheLocalHostsListReadIsAllowed(t *testing.T) {
+	if !allowedArgv(hostsArgv()) || allowedWriteArgv(hostsArgv()) {
+		t.Fatal("hosts list --json is a read")
+	}
+	for _, a := range [][]string{
+		{"-S", "mbp", autostartOff, "hosts", "list", "--json"},
+		{autostartOff, "hosts", "list"},
+		{autostartOff, "hosts", "add", "x"},
+		{autostartOff, "hosts", "remove", "x"},
+		{autostartOff, "hosts", "list", "--json", "-S", "mbp"},
+		{"hosts", "list", "--json"},
+	} {
+		if allowedArgv(a) || allowedWriteArgv(a) {
+			t.Errorf("must be refused: %q", a)
+		}
+	}
+}

@@ -27,3 +27,7 @@ session and its panes were created, renamed and killed; client connections are i
 The other commands were re-run against that version (read-only on the live server, writes in a throwaway
 session) and their shapes matched the preview.19 fixtures, except that `window ls` also prints
 `layers[].layout.split` objects; no live session data is stored here.
+
+`hosts-list.json` has the shape of `rex hosts list --json` of 0.1.0-preview.25 (captured on 2026-12-06), with the
+owner's host names, endpoints and ids replaced by made-up ones and two hand-added hostile labels (a label with a
+space, as Rex allows, and one that looks like an option). It is a shape fixture, not a recording.

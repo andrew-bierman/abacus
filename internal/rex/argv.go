@@ -2,6 +2,7 @@ package rex
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 //
 //	[-S HOST] --autostart=false ls --json
 //	--autostart=false version --json
+//	--autostart=false hosts list --json                   (only with ABACUS_REX_HOSTS=@rex; no -S)
 //	[-S HOST] --autostart=false block ls -s SESSION --json
 //	[-S HOST] --autostart=false window ls -s SESSION --json
 //	[-S HOST] --autostart=false capture -s SESSION -b BLOCK --trim
@@ -40,6 +42,8 @@ func lsArgv(host string) []string {
 }
 
 func versionArgv() []string { return []string{autostartOff, "version", "--json"} }
+
+func hostsArgv() []string { return []string{autostartOff, "hosts", "list", "--json"} }
 
 func blocksArgv(host, session string) []string {
 	return append(hostArgs(host), autostartOff, "block", "ls", "-s", session, "--json")
@@ -242,6 +246,7 @@ var (
 	readShapes = [][]tok{
 		shape(kOptHost, autostartOff, "ls", "--json"),
 		shape(autostartOff, "version", "--json"),
+		shape(autostartOff, "hosts", "list", "--json"),
 		shape(kOptHost, autostartOff, "block", "ls", "-s", kSession, "--json"),
 		shape(kOptHost, autostartOff, "window", "ls", "-s", kSession, "--json"),
 		shape(kOptHost, autostartOff, "capture", "-s", kSession, "-b", kBlock, "--trim"),
@@ -291,6 +296,49 @@ func ParseHosts(csv string) []string {
 		out = append(out, h)
 	}
 	return out
+}
+
+// HostsFromRex is the entry of ABACUS_REX_HOSTS that lets abacus read the host labels Rex itself
+// keeps (`rex hosts list --json`) and treat them as the list of machines it may contact.
+const HostsFromRex = "@rex"
+
+// ParseHostSetting is ParseHosts that also reports whether the list asks for Rex's own hosts.
+func ParseHostSetting(csv string) (hosts []string, fromRex bool) {
+	var rest []string
+	for _, h := range strings.Split(csv, ",") {
+		if strings.TrimSpace(h) == HostsFromRex {
+			fromRex = true
+			continue
+		}
+		rest = append(rest, h)
+	}
+	return ParseHosts(strings.Join(rest, ",")), fromRex
+}
+
+// parseHostLabels reads `hosts list --json`: {"hosts": [{"host": {"label": string, ...}, ...}], ...}.
+// Only labels that pass ValidHost are kept (Rex allows labels such as "Nzxt Omarchy", which cannot be
+// given to -S and are dropped), without duplicates, at most maxConfiguredHosts. Anything that is not
+// that shape is not a host list.
+func parseHostLabels(out []byte) ([]string, bool) {
+	var top struct {
+		Hosts []struct {
+			Host struct {
+				Label string `json:"label"`
+			} `json:"host"`
+		} `json:"hosts"`
+	}
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(out, &raw) != nil || raw == nil {
+		return nil, false
+	}
+	if _, ok := raw["hosts"]; !ok || json.Unmarshal(out, &top) != nil {
+		return nil, false
+	}
+	var labels []string
+	for _, h := range top.Hosts {
+		labels = append(labels, h.Host.Label)
+	}
+	return ParseHosts(strings.Join(labels, ",")), true
 }
 
 // readOnly rejects any argv outside allowedArgv before it reaches the real runner.

@@ -141,6 +141,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		Bin: e.Getenv("ABACUS_BD_BIN"), Ref: ref, InitDir: choice.Offer, ConfigMissing: choice.Missing,
 		OnInit: saveTracker(e.Config),
 	})
+	rexHosts, rexFromRex := rex.ParseHostSetting(e.Getenv("ABACUS_REX_HOSTS"))
 	probe, probeWarn := rexProbeTimeout(e.Getenv)
 	if probeWarn != "" && e.Warn != nil {
 		e.Warn(probeWarn)
@@ -161,11 +162,12 @@ func Build(o cli.Options, e Env) *core.Registry {
 		board.New(boardOptions(e, cfg)),
 		// Rex is optional: ABACUS_REX_BIN overrides the lookup, and an absent Rex stays out of the
 		// tool list and Doctor. In --demo the demo Leases provider supplies the workspace instead.
-		// ABACUS_REX_HOSTS lists the only other machines a read may contact with -S, and
+		// ABACUS_REX_HOSTS lists the only other machines a read may contact with -S (@rex adds the
+		// labels `rex hosts list` prints), and
 		// ABACUS_REX_PASS_ENV the extra variables (such as SSH_AUTH_SOCK) rex is given.
 		// ABACUS_REX_PROBE_TIMEOUT bounds the startup probe (default 500ms).
 		rex.New(rex.Options{Bin: e.Getenv("ABACUS_REX_BIN"), Getenv: e.Getenv,
-			Hosts: rex.ParseHosts(e.Getenv("ABACUS_REX_HOSTS")), PassEnv: rex.ParsePassEnv(e.Getenv("ABACUS_REX_PASS_ENV")),
+			Hosts: rexHosts, HostsFromRex: rexFromRex, PassEnv: rex.ParsePassEnv(e.Getenv("ABACUS_REX_PASS_ENV")),
 			ProbeTimeout: probe}),
 		core.NewConfigCheck(e.Config),
 	}
