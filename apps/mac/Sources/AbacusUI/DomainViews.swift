@@ -27,8 +27,8 @@ struct BoardView: View {
                 if let th = r.threads, !th.isEmpty {
                     Section("Recent threads") {
                         ForEach(th) { t in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack { Safe(t.root.author).font(.headline); if let c = t.root.channel { Safe("#" + c).foregroundStyle(.secondary) }; Spacer(); Text("\(t.replies) replies").foregroundStyle(.secondary) }
+                            RowContainer {
+                                HStack { Safe(t.root.author).font(.sectionTitle); if let c = t.root.channel { Safe("#" + c).foregroundStyle(.secondary) }; Spacer(); Text("\(t.replies) replies").foregroundStyle(.secondary) }
                                 Safe(t.root.text, multiline: true)
                                     .contextMenu { Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) } }
                                 if let l = t.last, t.replies > 0 { Safe("\(Sanitize.line(l.author ?? "")): \(Sanitize.line(l.text ?? ""))").foregroundStyle(.secondary).lineLimit(2) }
@@ -56,12 +56,12 @@ struct LeasesView: View {
         DomainScreen(loader: model.leases, notice: { notice($0) }) { r in
             Table(r.leases, selection: $selection) {
                 TableColumn("Resource") { l in Safe(l.resource) }
-                TableColumn("State") { l in Label { Text(verbatim: l.state.label) } icon: { Image(systemName: l.state.symbol) } }
+                TableColumn("State") { l in StatusBadge(verbatim: l.state.label, symbol: l.state.symbol) }
                 TableColumn("Holder") { l in Safe(l.holder) }
                 TableColumn("Expires") { l in Safe(l.expiresAt) }
             }
             .alternatingRowBackgrounds(.disabled)
-            .overlay { if r.leases.isEmpty { ContentUnavailableView("No leases", systemImage: "key") } }
+            .overlay { if r.leases.isEmpty { EmptyState("No leases", symbol: "key") } }
         }
     }
 }
@@ -75,7 +75,7 @@ struct QueuesView: View {
                 if let a = r.attention, !a.isEmpty {
                     Section("Needs attention") {
                         ForEach(a) { x in
-                            VStack(alignment: .leading) { Label { Safe(x.issue) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }; Safe([x.reason, x.detail].compactMap { $0 }.joined(separator: ": ")).foregroundStyle(.secondary) }
+                            RowContainer { Label { Safe(x.issue) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }; Safe([x.reason, x.detail].compactMap { $0 }.joined(separator: ": ")).foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -105,22 +105,22 @@ struct AgentsView: View {
     @Bindable var model: AppModel
     var body: some View {
         DomainScreen(loader: model.agents, notice: { notice($0) }) { r in
-            VStack(spacing: 8) {
+            VStack(spacing: Space.sm) {
                 if let h = r.host, HostStrip.hasAny(h) { HostStrip(host: h) }
                 if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits, tokenRate: r.tokenRate) }
                 Table(r.agents, selection: $model.selectedAgentID) {
-                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }.width(min: 70, ideal: 100)
-                    TableColumn("State") { a in Label { Text(verbatim: a.state.label) } icon: { Image(systemName: a.state.symbol) } }.width(min: 90, ideal: 100)
-                    TableColumn("Repo") { a in Safe(a.repo) }.width(min: 60, ideal: 90)
-                    TableColumn("Branch") { a in Safe(a.branch) }.width(min: 70, ideal: 120)
-                    TableColumn("Task") { a in Safe(a.task) }.width(min: 90, ideal: 180)
+                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }.width(Column.name)
+                    TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
+                    TableColumn("Repo") { a in Safe(a.repo) }.width(Column.person)
+                    TableColumn("Branch") { a in Safe(a.branch) }.width(Column.branch)
+                    TableColumn("Task") { a in Safe(a.task) }.width(Column.wide)
                     TableColumn("Context") { a in
-                        if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: 90) } else { Text(verbatim: "") }
-                    }.width(min: 70, ideal: 100)
-                    TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).help(Sanitize.line($0)) } }.width(min: 70, ideal: 90)
+                        if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: RowMetrics.cellGauge) } else { Text(verbatim: "") }
+                    }.width(Column.name)
+                    TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).help(Sanitize.line($0)) } }.width(Column.age)
                 }
                 .alternatingRowBackgrounds(.disabled)
-                .overlay { if r.agents.isEmpty { ContentUnavailableView("No agents running", systemImage: "terminal") } }
+                .overlay { if r.agents.isEmpty { EmptyState("No agents running", symbol: "terminal") } }
                 .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
                     if let a = r.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
                 }
@@ -145,18 +145,18 @@ struct HostStrip: View {
         return l.map { String(format: "%.2f", $0) }.joined(separator: " ")
     }
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: Space.xl) {
             if let c = Self.cpuText(host) { item(Text("CPU"), c) }
             if let m = Self.memText(host) { item(Text("Memory"), m) }
             if let l = Self.loadText(host) { item(Text("Load"), l) }
             Spacer()
         }
         .font(.callout)
-        .padding(.horizontal)
+        .screenInset()
         .accessibilityElement(children: .combine)
     }
     private func item(_ title: Text, _ value: String) -> some View {
-        HStack(spacing: 6) { title.foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }
+        HStack(spacing: Space.sm) { title.foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }
     }
 }
 
@@ -166,19 +166,19 @@ struct RateLimitStrip: View {
     let tokenRate: Double?
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 16) {
+            HStack(alignment: .top, spacing: Space.lg) {
                 ForEach(limits, id: \.harness) { l in
                     GroupBox {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack { Safe(l.harness).font(.headline); if l.stale == true { Text("out of date").font(.caption).foregroundStyle(.orange) } }
+                        VStack(alignment: .leading, spacing: Space.sm) {
+                            HStack { Safe(l.harness).font(.sectionTitle); if l.stale == true { Pill("out of date", tone: .warning) } }
                             LimitGauge(title: "5 hours", pct: l.fiveHourPct, resets: l.fiveHourResetsAt, stale: l.stale == true)
                             LimitGauge(title: windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
-                        }.frame(width: 190)
+                        }.frame(width: Layout.gaugeCard)
                     }
                 }
-                if let r = tokenRate { GroupBox { VStack(alignment: .leading) { Text("Token rate").font(.headline); Text("\(Int(r)) per minute").foregroundStyle(.secondary) }.frame(width: 120) } }
+                if let r = tokenRate { GroupBox { VStack(alignment: .leading) { Text("Token rate").font(.sectionTitle); Text("\(Int(r)) per minute").foregroundStyle(.secondary) }.frame(width: Layout.statCard) } }
             }
-            .padding(.horizontal)
+            .screenInset()
         }
         .scrollIndicators(.hidden)
     }
@@ -194,19 +194,19 @@ struct LimitGauge: View {
     let resets: String?
     let stale: Bool
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        RowContainer {
             Gauge(value: min(100, max(0, pct ?? 0)), in: 0...100) { Text(verbatim: title) } currentValueLabel: {
                 if let pct { Text(verbatim: "\(Int(pct.rounded()))%") } else { Text("n/a") }
             }
             .gaugeStyle(.accessoryLinearCapacity)
             .tint(Self.tint(pct))
-            .opacity(stale ? 0.55 : 1)
-            if let r = resets { Text(verbatim: Sanitize.line(TimeText.resets(r))).font(.caption2).foregroundStyle(.secondary).help(Sanitize.line(r)) }
+            .opacity(stale ? Fade.stale : 1)
+            if let r = resets { Text(verbatim: Sanitize.line(TimeText.resets(r))).font(.canvasDetail).foregroundStyle(.secondary).help(Sanitize.line(r)) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(A11y.gauge(title, pct: pct, stale: stale))
     }
-    static func tint(_ p: Double?) -> Color { guard let p else { return .gray }; return p >= 85 ? .red : (p >= 60 ? .orange : .green) }
+    static func tint(_ p: Double?) -> Color { Tone.usage(p).color }
 }
 
 struct ContextBar: View {
@@ -242,21 +242,21 @@ struct AgentInspector: View {
             Section("Usage") {
                 if let t = agent.tokens { LabeledContent("Tokens") { Text(t, format: .number) } }
                 if let c = agent.contextPct {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         LabeledContent("Context") { Text(verbatim: "\(Int(c))%") }
                         ContextBar(pct: c, tokens: agent.contextTokens, window: agent.contextWindow)
-                        if let t = agent.contextTokens, let w = agent.contextWindow { Text("\(t) of \(w) tokens").font(.caption).foregroundStyle(.secondary) }
+                        if let t = agent.contextTokens, let w = agent.contextWindow { Text("\(t) of \(w) tokens").rowDetail() }
                     }
                 }
                 if let turns = agent.turnTokens, !turns.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         Text("Tokens per turn")
                         Chart(Array(turns.enumerated()), id: \.offset) { i, v in
-                            AreaMark(x: .value("Turn", i), y: .value("Tokens", v)).foregroundStyle(.tint.opacity(0.25))
+                            AreaMark(x: .value("Turn", i), y: .value("Tokens", v)).foregroundStyle(.tint.opacity(Fade.border))
                             LineMark(x: .value("Turn", i), y: .value("Tokens", v)).foregroundStyle(.tint)
                         }
                         .chartXAxis(.hidden).chartYAxis(.hidden)
-                        .frame(height: 44)
+                        .frame(height: RowMetrics.sparkline)
                         .accessibilityLabel(A11y.sparkline(turns))
                     }
                 }
@@ -270,28 +270,28 @@ struct AgentInspector: View {
             }
         }
         .formStyle(.grouped)
-        .inspectorColumnWidth(min: 260, ideal: 320, max: 480)
+        .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
     }
 }
 
 struct DoctorView: View {
     let model: AppModel
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Space.none) {
             SetupStateView(loader: model.setup, demo: model.isDemo) { id in Task { await model.write.start(.setup(step: id)) } }
                 .screenInset().padding(.top, Space.sm)
             DomainScreen(loader: model.doctor, notice: { _ in nil }) { r in
                 List {
                     if let o = r.overview {
                         Section {
-                            Label { Safe(o.headline).font(.headline) } icon: { Image(systemName: o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle(o.ready ? .green : .orange) }
+                            Label { Safe(o.headline).font(.sectionTitle) } icon: { Image(systemName: o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle((o.ready ? Tone.success : Tone.warning).color) }
                             ForEach(Array((o.attention ?? []).enumerated()), id: \.offset) { _, a in Safe(a).foregroundStyle(.secondary) }
                             let shown = Set(DoctorLines.distinct(o.domainLines.map(\.line), besides: o.attention ?? []))
                             ForEach(Array(o.domainLines.enumerated()), id: \.offset) { _, d in
                                 if case .connected = d.state {} else if shown.contains(d.line) {
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    RowContainer {
                                         Label { Safe(d.line) } icon: { Image(systemName: "info.circle") }
-                                        if let g = d.guide { Safe(g.detail ?? g.message).font(.caption).foregroundStyle(.secondary) }
+                                        if let g = d.guide { Safe(g.detail ?? g.message).rowDetail() }
                                     }
                                 }
                             }
@@ -300,8 +300,8 @@ struct DoctorView: View {
                     ForEach(r.modules) { m in
                         Section {
                             ForEach(m.checks ?? []) { c in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Label { Safe(c.name) } icon: { Image(systemName: c.status.symbol).foregroundStyle(tint(c.status)) }
+                                RowContainer {
+                                    Label { Safe(c.name) } icon: { Image(systemName: c.status.symbol).foregroundStyle(c.status.tone.color) }
                                     Safe(c.detail).foregroundStyle(.secondary)
                                     if let f = c.fix { Text("Fix: \(Sanitize.line(f))").foregroundStyle(.secondary) }
                                 }
@@ -312,8 +312,5 @@ struct DoctorView: View {
                 }
             }
         }
-    }
-    func tint(_ s: CheckStatus) -> Color {
-        switch s { case .ok: .green; case .warn: .orange; case .fail: .red; default: .secondary }
     }
 }

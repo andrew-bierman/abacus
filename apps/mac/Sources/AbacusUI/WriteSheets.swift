@@ -7,7 +7,7 @@ struct WriteSheet: View {
     let channels: [String]
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Space.none) {
             switch flow.phase {
             case .idle: EmptyView()
             case .editing: editor
@@ -17,7 +17,7 @@ struct WriteSheet: View {
             case .finished(let r): finished(r)
             }
         }
-        .frame(minWidth: 540, idealWidth: 600, minHeight: 340)
+        .frame(minWidth: Layout.sheetMinWidth, idealWidth: Layout.sheetIdealWidth, minHeight: Layout.sheetMinHeight)
         .interactiveDismissDisabled(isApplying)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Change")
@@ -26,28 +26,28 @@ struct WriteSheet: View {
     var isApplying: Bool { if case .applying = flow.phase { true } else { false } }
 
     func busy(_ s: LocalizedStringKey) -> some View {
-        VStack(spacing: 12) { ProgressView(); Text(s).foregroundStyle(.secondary) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
+        VStack(spacing: Space.md) { ProgressView(); Text(s).foregroundStyle(.secondary) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).padding(Space.lg)
             .accessibilityElement(children: .combine)
     }
 
     // MARK: editor
 
     var editor: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Space.none) {
             Form {
-                Section { Text(verbatim: heading).font(.headline) }
+                Section { Text(verbatim: heading).font(.sectionTitle) }
                 fields
                 if let p = flow.formProblem { Text(verbatim: p).foregroundStyle(.red).accessibilityLabel("Problem: \(p)") }
             }
             .formStyle(.grouped)
             Divider()
-            HStack {
+            HStack(spacing: Space.sm) {
                 Spacer()
                 Button("Cancel", role: .cancel) { flow.dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Review...") { Task { await flow.preview() } }.keyboardShortcut(.defaultAction)
                     .accessibilityHint("Shows exactly what will happen. Nothing is written yet.")
-            }.padding()
+            }.padding(Space.lg)
         }
     }
 
@@ -87,7 +87,7 @@ struct WriteSheet: View {
                 ForEach(UIStrings.taskTypes, id: \.self) { Text(UIStrings.key($0)).tag($0) }
             }
         case .bulk:
-            Text(verbatim: flow.form.ids.joined(separator: ", ")).font(.callout.monospaced()).foregroundStyle(.secondary).lineLimit(4)
+            Text(verbatim: flow.form.ids.joined(separator: ", ")).font(.code).foregroundStyle(.secondary).lineLimit(4)
             Picker("Change", selection: $flow.form.bulkOp) {
                 ForEach(BulkOp.allCases, id: \.self) { Text(LocalizedStringKey($0.title)).tag($0) }
             }
@@ -125,100 +125,100 @@ struct WriteSheet: View {
     // MARK: review
 
     func review(_ p: WritePlan) -> some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Space.none) {
             ScrollView {
                 // Lazy on purpose: the end marker only appears once the whole plan has been scrolled to.
-                LazyVStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: Space.md) {
                     if p.demo {
                         Label("Demo data. You can review this change, but applying it is refused and nothing is written.", systemImage: "theatermasks")
-                            .foregroundStyle(.purple).accessibilityAddTraits(.isStaticText)
+                            .foregroundStyle(Tone.demo.color).accessibilityAddTraits(.isStaticText)
                     }
                     if p.change.isDangerous { DangerNotice() }
-                    Text("This is exactly what will happen").font(.headline)
+                    Text("This is exactly what will happen").font(.sectionTitle)
                     ForEach(Array(p.lines.enumerated()), id: \.offset) { _, l in Safe(l, multiline: true) }
                     ForEach(Array(p.warnings.enumerated()), id: \.offset) { _, w in
-                        Label { Safe(w) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                        Label { Safe(w) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
                     }
                     if !p.items.isEmpty {
-                        Text("Tasks").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Tasks").font(.rowTitle).foregroundStyle(.secondary)
                         ForEach(p.items) { i in Safe(i.change) }
                     }
                     if !p.skipped.isEmpty {
-                        Text("Skipped").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Skipped").font(.rowTitle).foregroundStyle(.secondary)
                         ForEach(p.skipped) { s in Safe("\(s.id): \(s.reason)").foregroundStyle(.secondary) }
                     }
                     if !p.context.isEmpty {
-                        Text("Context").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Context").font(.rowTitle).foregroundStyle(.secondary)
                         ForEach(Array(p.context.enumerated()), id: \.offset) { _, l in Safe(l).foregroundStyle(.secondary) }
                     }
                     if !p.commandLines.isEmpty {
-                        (p.commandLines.count == 1 ? Text("The engine runs") : Text("The engine runs, one per task")).font(.subheadline).foregroundStyle(.secondary)
+                        (p.commandLines.count == 1 ? Text("The engine runs") : Text("The engine runs, one per task")).font(.rowTitle).foregroundStyle(.secondary)
                         codeBlock(p.commandLines)
                     }
-                    Text("What the app sends").font(.subheadline).foregroundStyle(.secondary)
+                    Text("What the app sends").font(.rowTitle).foregroundStyle(.secondary)
                     codeBlock([p.requestLine])
                     Text("The request carries the plan's fingerprint and can be used once. If the task changed since this was prepared, nothing is written.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Color.clear.frame(height: 1).onAppear { flow.markReviewed() }.accessibilityHidden(true)
+                        .hint()
+                    Color.clear.frame(height: Stroke.hairline).onAppear { flow.markReviewed() }.accessibilityHidden(true)
                 }
-                .padding()
+                .padding(Space.lg)
             }
             Divider()
-            HStack {
-                if !flow.reviewedAll { Text("Scroll to the end to enable Apply.").font(.footnote).foregroundStyle(.secondary) }
+            HStack(spacing: Space.sm) {
+                if !flow.reviewedAll { Text("Scroll to the end to enable Apply.").hint() }
                 ExpiryCountdown(expiresAt: p.expiresAt) { flow.tick(now: $0) }
                 Spacer()
                 Button("Cancel", role: .cancel) { flow.dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Apply") { Task { await flow.confirm() } }.keyboardShortcut(.defaultAction).disabled(!flow.canConfirm)
                     .accessibilityHint(flow.canConfirm ? "Writes the change once." : "Scroll to the end of the plan first.")
-            }.padding()
+            }.padding(Space.lg)
         }
     }
 
     func codeBlock(_ lines: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                Text(verbatim: Sanitize.text(l)).font(.body.monospaced()).textSelection(.enabled)
+                Text(verbatim: Sanitize.text(l)).font(.codeBlock).textSelection(.enabled)
             }
         }
-        .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        .panel(.code)
     }
 
     // MARK: result
 
     func finished(_ r: WriteFlow.Result) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Space.md) {
             switch r {
             case .applied(let d, let headline):
-                Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.green).accessibilityHidden(true)
-                Text("Done").font(.headline)
+                Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(Tone.success.color).accessibilityHidden(true)
+                Text("Done").font(.sectionTitle)
                 if headline != "Done" { Safe(headline) }
-                Text("Plan \(String(d.prefix(12)))").font(.footnote.monospaced()).foregroundStyle(.secondary)
+                Text("Plan \(String(d.prefix(12)))").font(.codeFooter).foregroundStyle(.secondary)
             case .partial(let headline, let details):
-                Image(systemName: "exclamationmark.circle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
-                Text("Partly done").font(.headline)
+                Image(systemName: "exclamationmark.circle.fill").font(.largeTitle).foregroundStyle(Tone.warning.color).accessibilityHidden(true)
+                Text("Partly done").font(.sectionTitle)
                 Safe(headline)
                 ForEach(Array(details.enumerated()), id: \.offset) { _, d in Safe(d).foregroundStyle(.secondary) }
             case .notApplied(let m), .planFailed(let m):
-                Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(.red).accessibilityHidden(true)
-                Text("Nothing was changed").font(.headline)
+                Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(Tone.danger.color).accessibilityHidden(true)
+                Text("Nothing was changed").font(.sectionTitle)
                 Safe(m).multilineTextAlignment(.center)
             case .replan(let m):
-                Image(systemName: "clock.badge.exclamationmark").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
-                Text("Nothing was changed").font(.headline)
+                Image(systemName: "clock.badge.exclamationmark").font(.largeTitle).foregroundStyle(Tone.warning.color).accessibilityHidden(true)
+                Text("Nothing was changed").font(.sectionTitle)
                 Safe(m).multilineTextAlignment(.center)
             case .mismatch(let m):
-                Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
-                Text("Changed, but not as asked").font(.headline)
+                Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(Tone.warning.color).accessibilityHidden(true)
+                Text("Changed, but not as asked").font(.sectionTitle)
                 Safe(m).multilineTextAlignment(.center)
             case .unknown(let m):
-                Image(systemName: "questionmark.circle.fill").font(.largeTitle).foregroundStyle(.orange).accessibilityHidden(true)
-                Text("Result unknown").font(.headline)
+                Image(systemName: "questionmark.circle.fill").font(.largeTitle).foregroundStyle(Tone.warning.color).accessibilityHidden(true)
+                Text("Result unknown").font(.sectionTitle)
                 Safe(m).multilineTextAlignment(.center)
-                Text("Refresh to see the current state before doing anything else. There is no retry here on purpose.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text("Refresh to see the current state before doing anything else. There is no retry here on purpose.").hint().multilineTextAlignment(.center)
             }
             Spacer()
-            HStack {
+            HStack(spacing: Space.sm) {
                 Spacer()
                 // An unknown outcome offers a refresh only; dismiss() refreshes after any write attempt.
                 if case .replan = r {
@@ -231,7 +231,7 @@ struct WriteSheet: View {
                 }
             }
         }
-        .padding()
+        .padding(Space.lg)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
     }
@@ -265,8 +265,8 @@ struct ExpiryCountdown: View {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let left = PlanExpiry.remaining(expiresAt, now: ctx.date) ?? 0
                 Label { Text("Expires in \(PlanExpiry.clock(left))") } icon: { Image(systemName: "timer") }
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(left < 60 ? Color.orange : Color.secondary)
+                    .font(.counter)
+                    .foregroundStyle(left < 60 ? Tone.warning.color : Color.secondary)
                     .accessibilityLabel("Expires in \(Int((left / 60).rounded(.up))) minutes")
                     .onChange(of: ctx.date) { _, d in onTick(d) }
             }
@@ -279,10 +279,8 @@ struct DangerNotice: View {
     var body: some View {
         Label {
             Text("Danger: this setting is a program. The engine runs it as you, with your files and accounts, every time you ask it to work on a task. Only use a command you wrote or fully trust.")
-        } icon: { Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(.red) }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        } icon: { Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(Tone.danger.color) }
+        .panel(.danger)
         .accessibilityElement(children: .combine)
     }
 }

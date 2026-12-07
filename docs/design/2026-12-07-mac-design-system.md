@@ -3,7 +3,7 @@ title: Mac app design system (tokens, components, migration) - Design
 type: plan
 date: 2026-12-07
 execution: apps/mac/Sources/AbacusUI/Design, scripts/check-design-tokens.sh
-status: token layer and components built; screens migrate in follow-up PRs
+status: built (token layer, components, every screen migrated, check in CI)
 ---
 
 # Mac app design system
@@ -55,8 +55,7 @@ controls stay. The components only remove repeated hand-built surfaces.
 `scripts/check-design-tokens.sh` (in `make check` and `make mac-test`, so in CI) fails on a raw `.padding(<n>)`, implicit `.padding()`,
 `spacing: <n>`, fixed `.frame` sizes, `cornerRadius`, `lineWidth`, `.opacity(<n>)`, `.font(.system(...))`, hex or named colors, and bare
 `.animation` or `withAnimation`, in `AbacusUI` outside the token files. A line may carry `// design-token-ok: <reason>`.
-`apps/mac/scripts/design-tokens-baseline.txt` lists the files not yet migrated; it only shrinks, because a listed file that is clean
-fails the check.
+While screens migrated, a baseline file listed the files not yet done; it is gone now that every screen passes.
 
 ## Migration
 
@@ -64,5 +63,10 @@ fails the check.
 2. Shell: sidebar, footers, toolbar, shared frame (`DomainScreen`, notices), Welcome, Settings.
 3. Tasks (list, tree, inspector), Kanban, Graph, Insights, History, Search.
 4. Board, Leases, Queues, Agents, Doctor, change sheets; the baseline file is deleted.
+
+Owner-visible fixes along the way: one panel padding for notices, banners and code blocks; one screen inset; the sidebar footer
+and the status bar share a height; count lines are footer bars; one inspector width; agent state shows its tone; the graph
+uses Dynamic Type fonts and the same radii and strokes as the cards; drop targets and the kanban refusal animate with Reduce
+Motion honored; window minimum 1080 x 600.
 
 Verification: `swift test` (token and layout tests), previews of every component, screenshots on the Mac mini before and after.
