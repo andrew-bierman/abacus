@@ -10,6 +10,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 - A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
+### Changed
+
+- The Mac app opens on a welcome screen, not five empty tabs, until it has a workspace: one line on what Abacus does, a checklist built from the engine's own setup report (engine, workspace, your name, queues, board, agents), one primary button for the next step (create a workspace, fix a half-created one, or try again when the engine did not start; each opens the usual review sheet first), "Choose a folder..." (a project folder, or a folder of projects), "Try demo data", "Read the guide" and "Skip for now". Tabs that have nothing to show link back with "Finish setup...", and demo data has a "Use my own data" link. A missing engine is explained in plain words with what to do, not as a raw error.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

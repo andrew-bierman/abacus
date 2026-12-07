@@ -210,6 +210,17 @@
         }
       }
     },
+    "%@: %@. %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %@. %@"
+          }
+        }
+      }
+    },
     "%lld need attention" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -240,6 +251,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A filter sent to the tracker, for example status:open label:ui"
+          }
+        }
+      }
+    },
+    "A project folder, or a folder that holds several projects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A project folder, or a folder that holds several projects"
+          }
+        }
+      }
+    },
+    "Abacus shows your tasks, your coding agents and your team board in one place." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus shows your tasks, your coding agents and your team board in one place."
           }
         }
       }
@@ -431,6 +464,17 @@
         }
       }
     },
+    "CPU" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -526,6 +570,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Channels"
+          }
+        }
+      }
+    },
+    "Checking your setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking your setup"
+          }
+        }
+      }
+    },
+    "Choose a folder..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a folder..."
           }
         }
       }
@@ -959,6 +1025,17 @@
         }
       }
     },
+    "Finish setup..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish setup..."
+          }
+        }
+      }
+    },
     "Fix: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1212,6 +1289,17 @@
         }
       }
     },
+    "Load" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load"
+          }
+        }
+      }
+    },
     "Loading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1230,6 +1318,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Location"
+          }
+        }
+      }
+    },
+    "Look around with invented data. Nothing real is read." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look around with invented data. Nothing real is read."
           }
         }
       }
@@ -1296,6 +1395,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marks"
+          }
+        }
+      }
+    },
+    "Memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory"
           }
         }
       }
@@ -1476,6 +1586,17 @@
         }
       }
     },
+    "Nothing is written until you review and confirm it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is written until you review and confirm it."
+          }
+        }
+      }
+    },
     "Nothing loaded yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1549,6 +1670,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open tasks"
+          }
+        }
+      }
+    },
+    "Opens the setup guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the setup guide"
           }
         }
       }
@@ -1736,6 +1868,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Re-plan"
+          }
+        }
+      }
+    },
+    "Read the guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read the guide"
           }
         }
       }
@@ -2114,6 +2257,17 @@
         }
       }
     },
+    "Setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup"
+          }
+        }
+      }
+    },
     "Setup is complete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2187,6 +2341,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shows exactly what will happen. Nothing is written yet."
+          }
+        }
+      }
+    },
+    "Skip for now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip for now"
           }
         }
       }
@@ -2466,6 +2631,17 @@
         }
       }
     },
+    "Try demo data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try demo data"
+          }
+        }
+      }
+    },
     "Type" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2550,6 +2726,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use demo data"
+          }
+        }
+      }
+    },
+    "Use my own data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use my own data"
           }
         }
       }
@@ -2686,17 +2873,6 @@
         }
       }
     },
-    "preparing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "preparing"
-          }
-        }
-      }
-    },
     "ok" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2715,6 +2891,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "out of date"
+          }
+        }
+      }
+    },
+    "preparing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "preparing"
           }
         }
       }
@@ -2759,39 +2946,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "your-name"
-          }
-        }
-      }
-    },
-    "CPU" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CPU"
-          }
-        }
-      }
-    },
-    "Memory" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Memory"
-          }
-        }
-      }
-    },
-    "Load" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load"
           }
         }
       }

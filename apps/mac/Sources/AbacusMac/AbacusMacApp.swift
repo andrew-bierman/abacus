@@ -29,9 +29,19 @@ struct AbacusMacApp: App {
         return AppModel(settings: s, api: api)
     }
 
+    private func setDemo(_ on: Bool) {
+        var new = settings
+        new.demo = on
+        let old = model
+        settings = new
+        UserDefaults.standard.set(on, forKey: "demo")
+        model = Self.makeModel(new)
+        Task { await old.stop() }
+    }
+
     var body: some Scene {
         WindowGroup(AppBrand.name) {
-            RootView(model: model)
+            RootView(model: model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
                 .frame(minWidth: 960, minHeight: 600)
         }
         .commands { AbacusCommands() }
