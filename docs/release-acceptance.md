@@ -43,3 +43,19 @@ jq -e '[.. | objects | select(has("verified") and has("total") and has("embedded
 ```
 
 The amd64 opt-in test above is unchanged.
+
+## darwin/arm64 archive
+
+On an Apple silicon Mac, `scripts/release-acceptance-macos.sh` checks the archive headlessly (no window is opened):
+it verifies the checksum, extracts into a fresh temp dir, and with an isolated HOME and XDG dirs requires `version`
+to print the release, `status --demo --json` to say `demo: true`, and `doctor --json` to report every built-in tool
+verified. `--signed` also runs `codesign --verify --strict` (`spctl --assess` is printed for information only: a bare
+command-line binary is reported as "does not seem to be an app"). The temp dir is removed on exit.
+
+```sh
+gh release download v0.15.0 -R andrew-bierman/abacus -p '*darwin_arm64*' -p SHA256SUMS -D "$(mktemp -d)"
+scripts/release-acceptance-macos.sh /path/to/abacus_0.15.0_darwin_arm64.tar.gz /path/to/SHA256SUMS --signed
+```
+
+It needs `shasum`, `tar`, `jq` and, for `--signed`, `codesign`. It passed against the published 0.15.0 archive. The release
+workflow does not run it yet (macOS runner minutes); adding that step is the remaining part of roadmap item N8.
