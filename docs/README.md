@@ -12,11 +12,13 @@
 - [Tool contract](tool-contract.md) covers provider commands, typed reports, and how writes are confirmed.
 - [Stdio protocol](serve-protocol.md) describes the JSON-RPC interface for native clients.
 - [Stability and release policy](stability-policy.md) says what clients can rely on and how often releases ship.
+- [Threat model](threat-model.md) says what Abacus protects, from whom, and what is out of scope.
 - [Built-in tools](built-in-tools.md) explains which tools ship in the binary and how they are verified.
 
 ## Contribute
 
 - [Contributing](../CONTRIBUTING.md) covers setup, isolated tests, and pull requests.
+- [Dependency policy](dependency-policy.md) covers Go modules, Actions and bundled tools.
 - [Development reference](development.md) covers packaging and updating contract fixtures.
 - [Security](../SECURITY.md), [Code of Conduct](../CODE_OF_CONDUCT.md), and [Changelog](../CHANGELOG.md).
 
