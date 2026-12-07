@@ -1,0 +1,104 @@
+{
+  "demo": true,
+  "path": "(demo data: no settings file)",
+  "schema_version": 1,
+  "settings": [
+    {
+      "key": "actor",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "description": "Your name: the actor your leases and board posts are held under. 1-64 characters: letters, digits, . _ @ -."
+    },
+    {
+      "key": "tracker_dir",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "env": "ABACUS_BD_DIR",
+      "description": "The folder whose tracker Tasks reads when the working folder is not in one."
+    },
+    {
+      "key": "lambe_config",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "env": "ABACUS_LAMBE_CONFIG",
+      "description": "The Queues config file to read."
+    },
+    {
+      "key": "board_url",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global",
+        "project"
+      ],
+      "env": "ABACUS_BOARD_URL",
+      "description": "The team board to read and post to. A URL with credentials in it is refused."
+    },
+    {
+      "key": "search_history",
+      "value": "on",
+      "source": "default",
+      "default": "on",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "description": "off keeps no search history (queries are stored in plain text on this machine)."
+    },
+    {
+      "key": "home",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_HOME",
+      "description": "Reserved: the one folder abacus keeps its own files in (workspace, state). Not read yet; the default is chosen per OS by setup, and `config list` shows it. Global only."
+    },
+    {
+      "key": "agent_command",
+      "value": [],
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global"
+      ],
+      "description": "What \"work on this\" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you."
+    },
+    {
+      "key": "roots",
+      "value": [],
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_ROOTS",
+      "description": "The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read."
+    }
+  ]
+}

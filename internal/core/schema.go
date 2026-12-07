@@ -53,6 +53,7 @@ func SchemaSpecs() []SchemaSpec {
 		{"setup", "setup", typeOf[SetupReport]()},
 		{"setup-repair", "setup --repair", typeOf[SetupRepairReport]()},
 		{"config-show", "config show", typeOf[ConfigShow]()},
+		{"config-list", "config list", typeOf[ConfigList]()},
 		{"write-dry-run", "every single write with --dry-run", typeOf[WriteDryRun]()},
 		{"write-applied-task", "every tasks write with --yes", typeOf[TaskApplied]()},
 		{"write-applied-board", "board post and reply with --yes", typeOf[BoardApplied]()},

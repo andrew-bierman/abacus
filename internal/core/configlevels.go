@@ -22,7 +22,7 @@ const ProjectConfigDir = ".abacus"
 
 // ProjectConfigKeys are the keys a project file may set. The others (search_history, agent_command and the
 // scan roots) stay global: a cloned repository must not run a command for the user or widen what is read.
-var ProjectConfigKeys = []string{"actor", "tracker_dir", "lambe_config", "board_url"}
+var ProjectConfigKeys = schemaKeys(true)
 
 // Config levels, as named in `config show` and in a value's source.
 const (
@@ -85,11 +85,17 @@ func LoadEffective(global ConfigStore, cwd string) (EffectiveConfig, error) {
 	slices.Sort(keys)
 	for _, k := range keys {
 		if !slices.Contains(ProjectConfigKeys, k) {
-			out.Notes = append(out.Notes, fmt.Sprintf("project settings: %q is a global setting and was ignored", Sanitize(k)))
+			for _, n := range ConfigIssues(map[string]any{k: raw[k]}, LevelProject) {
+				out.Notes = append(out.Notes, "project settings: "+n)
+			}
 			continue
 		}
 		val, ok := raw[k].(string)
-		if !ok || val == "" {
+		if !ok {
+			out.Notes = append(out.Notes, fmt.Sprintf("project settings: %s ignored: %s must be text", k, k))
+			continue
+		}
+		if val == "" {
 			continue
 		}
 		var c Config
@@ -130,6 +136,7 @@ func readProjectConfig(path string) (map[string]any, string) {
 	if err != nil {
 		return nil, "project settings not read: " + Sanitize(err.Error())
 	}
+	b, _ = stripLineComments(b)
 	var m map[string]any
 	if json.Unmarshal(b, &m) != nil || m == nil {
 		return nil, "project settings not read: not a JSON object"
