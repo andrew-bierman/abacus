@@ -103,4 +103,11 @@ func DemoConfigShow() ConfigShow { return ConfigShow{Path: DemoConfigPath} }
 type ConfigShow struct {
 	Path string `json:"path"`
 	Config
+	// Level says which file Path is when a level was asked for: "global" or "project". Sources, ProjectPath
+	// and Notes are set by the effective view (no level asked): where each set value came from, the project
+	// file that was read, and what in it was ignored.
+	Level       string            `json:"level,omitempty"`
+	Sources     map[string]string `json:"sources,omitempty"`
+	ProjectPath string            `json:"project_path,omitempty"`
+	Notes       []string          `json:"notes,omitempty"`
 }

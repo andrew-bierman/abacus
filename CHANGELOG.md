@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Settings at two levels: a project file `.abacus/config.json` beside the tracker can override `actor`, `tracker_dir`, `lambe_config` and `board_url` for that project; the project value wins over the global one, flags and environment win over both. `abacus config show|get|set` take `--global` and `--project` (`set` still writes the global file by default), `show` marks where each value came from, and a project file that sets a global-only key (`agent_command`, `search_history`), is a symlink or is writable by others is ignored with a note.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

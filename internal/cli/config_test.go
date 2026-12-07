@@ -100,3 +100,48 @@ func TestConfigDemoNeverReadsTheRealFile(t *testing.T) {
 		}
 	}
 }
+
+// --project writes the project's own file (allowed keys only), --global and the default write the user's file,
+// and show/get say which level a value came from.
+func TestConfigProjectAndGlobalLevels(t *testing.T) {
+	proj := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(proj, ".beads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proj, ".beads", "metadata.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(proj)
+	path := filepath.Join(t.TempDir(), "g.json")
+	if code, _, e := configRun(t, path, "set", "actor", "global-me"); code != 0 {
+		t.Fatalf("%d %s", code, e)
+	}
+	if code, out, e := configRun(t, path, "set", "--project", "actor", "proj-me"); code != 0 || out != "actor set for this project\n" {
+		t.Fatalf("%d %q %s", code, out, e)
+	}
+	if _, out, _ := configRun(t, path, "get", "actor"); out != "proj-me\n" {
+		t.Errorf("effective get: %q", out)
+	}
+	if _, out, _ := configRun(t, path, "get", "--global", "actor"); out != "global-me\n" {
+		t.Errorf("global get: %q", out)
+	}
+	if _, out, _ := configRun(t, path, "get", "--project", "actor"); out != "proj-me\n" {
+		t.Errorf("project get: %q", out)
+	}
+	if _, out, _ := configRun(t, path, "show"); !strings.Contains(out, "proj-me  [project]") {
+		t.Errorf("show lacks the level: %q", out)
+	}
+	if _, out, _ := configRun(t, path, "path", "--project"); strings.TrimSpace(out) != filepath.Join(proj, ".abacus", "config.json") {
+		t.Errorf("project path: %q", out)
+	}
+	for _, c := range [][]string{{"set", "agent_command", `["x"]`, "--project"}, {"set", "search_history", "off", "--project"}, {"get", "--global", "actor", "--project"}} {
+		if code, _, e := configRun(t, path, c...); code != 2 || e == "" {
+			t.Errorf("%v: code %d err %q", c, code, e)
+		}
+	}
+	// outside any project, --project is refused rather than guessing a place
+	t.Chdir(t.TempDir())
+	if code, _, e := configRun(t, path, "set", "--project", "actor", "x"); code != 2 || !strings.Contains(e, "needs a project") {
+		t.Errorf("no project: %d %q", code, e)
+	}
+}

@@ -21,7 +21,19 @@
     "lambe_config": {
       "type": "string"
     },
+    "level": {
+      "type": "string"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "path": {
+      "type": "string"
+    },
+    "project_path": {
       "type": "string"
     },
     "schema_version": {
@@ -29,6 +41,12 @@
     },
     "search_history": {
       "type": "string"
+    },
+    "sources": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object"
     },
     "tracker_dir": {
       "type": "string"
