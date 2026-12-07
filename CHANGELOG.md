@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-07
+
 ### Added
 
 - The release includes the Mac app as `Abacus-<version>-arm64.dmg` (Apple silicon): signed, notarized and stapled, with the matching abacus engine inside, listed in `SHA256SUMS` and covered by the build attestation. Install with `brew install --cask andrew-bierman/tap/abacus-app` or download the image. Takes effect with the next release (pre-release versions ship without it).
