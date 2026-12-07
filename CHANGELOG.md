@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `SUPPORT.md` and an issue chooser link to GitHub Discussions for questions.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added
