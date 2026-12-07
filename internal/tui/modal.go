@@ -171,7 +171,7 @@ func notConnectedBox(th Theme, title, reason, how string, w, h int) []string {
 			body = append(body, wrap(th.Text(KindWarn, san(reason)), inner)...)
 		}
 	}
-	return box(th, title, body, w, h)
+	return stateBox(th, title, body, w, h)
 }
 
 // unavailableBody is the body of a panel for a domain that could not be read.

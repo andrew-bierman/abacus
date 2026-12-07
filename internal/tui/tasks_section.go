@@ -724,14 +724,14 @@ func (s *tasksSection) modalView() []string {
 func (s *tasksSection) stateView() string {
 	th, w := s.th, s.width()
 	if !s.loaded {
-		return joinLines([]string{th.Text(KindMuted, s.th.GS("loading…"))})
+		return loadingView(th, "Tasks", w, s.h)
 	}
 	body := unavailableBody(th, s.err.Error(), innerW(w))
 	if s.notice != "" { // a write outcome, or why a key did nothing, is never lost to a failed read
 		body = append(body, "")
 		body = append(body, wrap(th.Text(KindWarn, san(s.notice)), innerW(w))...)
 	}
-	return joinLines(box(th, "Tasks", body, w, s.h))
+	return joinLines(stateBox(th, "Tasks", body, w, s.h))
 }
 
 func (s *tasksSection) emptyTasksHint() string {
@@ -821,7 +821,7 @@ func (s *tasksSection) View() string {
 			return v
 		}
 		if s.list.view == nil { // the snapshot is on its way
-			return joinLines([]string{s.th.Text(KindMuted, s.th.GS("loading…"))})
+			return loadingView(s.th, "Tasks", s.width(), s.h)
 		}
 		return s.body()
 	}

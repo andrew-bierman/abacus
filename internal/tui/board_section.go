@@ -389,7 +389,7 @@ func (s *boardSection) stateView() string {
 	th, w := s.th, s.width()
 	inner := innerW(w)
 	if !s.loaded {
-		return joinLines([]string{th.Text(KindMuted, th.GS("loading…"))})
+		return loadingView(th, "Board", w, s.h)
 	}
 	var nc *core.NotConnectedError
 	if errors.As(s.err, &nc) { // the tool is there but no board is set up: say how to connect
@@ -406,7 +406,7 @@ func (s *boardSection) stateView() string {
 	body := unavailableBody(th, s.err.Error(), inner)
 	body = append(body, "")
 	body = append(body, wrap(th.Text(KindMuted, strings.ToLower(core.HowToConnectBoardDegraded[:1])+core.HowToConnectBoardDegraded[1:]), inner)...)
-	return joinLines(box(th, "Board", body, w, s.h))
+	return joinLines(stateBox(th, "Board", body, w, s.h))
 }
 
 func (s *boardSection) View() string {

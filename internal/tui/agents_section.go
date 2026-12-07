@@ -526,7 +526,7 @@ func (s *agentsSection) listLines(g duoGeom) []string {
 		if len(s.report.Agents) > 0 {
 			msg = "no agent matches the filters (esc clears them)"
 		}
-		return wrap(th.Text(KindMuted, msg), g.listInner())
+		return centerBody(wrap(th.Text(KindMuted, msg), g.listInner()), g.listInner(), 0)
 	}
 	var styled, plain [][]string
 	now := nowFn()
@@ -689,7 +689,7 @@ func (s *agentsSection) View() string {
 	th := s.th
 	w := s.width()
 	if !s.loaded {
-		return joinLines([]string{th.Text(KindMuted, th.GS("loading…"))})
+		return loadingView(th, "Agents", w, s.h)
 	}
 	r := s.report
 	switch r.State {
@@ -697,7 +697,7 @@ func (s *agentsSection) View() string {
 		return joinLines(notConnectedBox(th, "Agents", r.Reason, r.HowToConnect, w, s.h))
 	case core.Degraded:
 		if len(r.Agents) == 0 {
-			return joinLines(box(th, "Agents", unavailableBody(th, r.Reason, innerW(w)), w, s.h))
+			return joinLines(stateBox(th, "Agents", unavailableBody(th, r.Reason, innerW(w)), w, s.h))
 		}
 	}
 	if box, ok := s.ws.noteBox(th, w, s.h); ok {

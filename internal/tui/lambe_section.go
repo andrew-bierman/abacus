@@ -412,12 +412,12 @@ func (s *lambeSection) View() string {
 	var body []string
 	switch {
 	case !s.loaded:
-		body = []string{s.th.Text(KindMuted, s.th.GS("loading…"))}
+		body = strings.Split(strings.TrimRight(loadingView(s.th, "Queues", w, s.bodyH(s.notice)), "\n"), "\n")
 	case errors.Is(s.err, lambe.ErrNoDaemon):
 		// Not a failure: nothing is supervising. Say so plainly and how to start it.
 		body = notConnectedBox(s.th, "Queues", lambe.NoDaemonReason, s.m.StartHint(), w, s.bodyH(s.notice))
 	case s.err != nil:
-		body = box(s.th, "Queues", unavailableBody(s.th, s.err.Error(), innerW(w)), w, s.bodyH(s.notice))
+		body = stateBox(s.th, "Queues", unavailableBody(s.th, s.err.Error(), innerW(w)), w, s.bodyH(s.notice))
 	default:
 		if box, ok := s.ws.noteBox(s.th, w, s.h); ok {
 			return joinLines(box)
