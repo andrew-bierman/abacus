@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac app: the window opens at 1180 by 720; Tasks columns flex with minimum widths (the title no longer truncates at the default width, and the inspector is narrower); the Agents table has minimum widths, "Last activity" and rate-limit reset times read as "5m ago" and "resets in 1h 12m" instead of raw ISO text; Doctor on demo data no longer reports "needs attention" or a setup problem, and a repeated line shows once; the sidebar Doctor count stays on one line; Kanban columns share the width (220 to 320) instead of a fixed 250; Tasks, Leases and Agents no longer draw striped empty rows under a short list.
+
 ### Added
 
 - `docs/stability-policy.md`: what `--json` and serve clients can rely on within `schema_version` 1, how it is tested, and the release cadence (monthly minor, patches as needed until 1.0).
