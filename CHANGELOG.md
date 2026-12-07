@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/stability-policy.md`: what `--json` and serve clients can rely on within `schema_version` 1, how it is tested, and the release cadence (monthly minor, patches as needed until 1.0).
+
 ## [0.15.0] - 2026-12-08
 
 ### Added

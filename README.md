@@ -144,7 +144,7 @@ abacus monitor            # full-screen view of running coding agents (--once fo
 abacus search release
 ```
 
-Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports, and the [stdio protocol](docs/serve-protocol.md) covers native clients.
+Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports (what stays stable and when releases ship: [stability policy](docs/stability-policy.md)), and the [stdio protocol](docs/serve-protocol.md) covers native clients.
 
 ## Native app
 
