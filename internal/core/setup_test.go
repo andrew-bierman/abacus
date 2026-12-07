@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
@@ -440,5 +441,35 @@ func TestConfigListValue(t *testing.T) {
 		if _, err := core.ConfigListValue(bad.key, bad.words); err == nil {
 			t.Errorf("%s %v was accepted", bad.key, bad.words)
 		}
+	}
+}
+
+func TestSetupOffersAnExistingTrackerBeforeCreatingAnything(t *testing.T) {
+	e := newSetupEnv(t)
+	t.Setenv("HOME", t.TempDir())
+	proj := filepath.Join(t.TempDir(), "repo")
+	mkOwnTracker(t, proj)
+	rec := core.RecentTrackers{Path: filepath.Join(t.TempDir(), "recent.json")}
+	if err := rec.Touch(proj, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	e.s = core.NewSetup([]core.Entry{ready(e.bd), ready(e.lambe), ready(e.leases)}, core.SetupOptions{
+		Config: e.cfg, Workspace: e.ws, LambeConfig: e.lc, Audit: e.audit, Recent: rec, Suggest: func() string { return "me-mac" }})
+	p, err := e.s.Plan(core.StepWorkspace)
+	if err != nil || !strings.Contains(strings.Join(p.Lines, "|"), "repo") || !strings.Contains(core.DisplayArgv(p.Argv), "tracker_dir") {
+		t.Fatalf("want a use-this-tracker plan, got %v %v", p.Lines, err)
+	}
+	if _, err := e.s.Apply(context.Background(), p.Confirm()); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.bd.ran) != 0 {
+		t.Fatalf("no tracker may be created when one exists: %v", e.bd.ran)
+	}
+	real, _ := filepath.EvalSymlinks(proj) // discovery names the resolved path
+	if c, _ := e.cfg.Load(); c.TrackerDir != real {
+		t.Fatalf("tracker_dir = %q", c.TrackerDir)
+	}
+	if _, err := os.Stat(e.ws); err == nil {
+		t.Fatal("the managed workspace must not appear")
 	}
 }
