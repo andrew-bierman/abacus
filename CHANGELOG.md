@@ -10,6 +10,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Inside a Rex terminal the cockpit and `abacus monitor` report their state to the Rex tab header (Program Status Protocol, OSC 7501): blocked when Queues has runs that need you, the Doctor indicator is red, or (monitor) an agent waits for you; working while a read is in flight; otherwise idle. Reported only on a change, at most once a second, and cleared on exit and on Ctrl+C. Never outside Rex, on a dumb terminal or when stdout is not a terminal; `ABACUS_REX_STATUS=0` turns it off. Checked against Rex 0.1.0-preview.25.
 
+### Fixed
+
+- `abacus update` no longer fails with "403 Forbidden" when the shared GitHub API quota is used up: it finds the latest release from github.com, which has no such quota, and `--version` needs no lookup at all. A rate-limit answer now says so ("GitHub rate limit reached; try again later") instead of a bare status.
+
 ## [0.14.0] - 2026-12-07
 
 ### Added
