@@ -9,6 +9,7 @@ may change behavior, and patch versions are fixes and small additions.
 ### Added
 
 - `scripts/release-acceptance-macos.sh` and a section of `docs/release-acceptance.md`: a headless acceptance check of the darwin arm64 release archive (checksum, version, demo status, built-in tools, signature).
+- A weekly `govulncheck` workflow (and a step in the release dry run) that fails only on known vulnerabilities in code abacus can reach; see `SECURITY.md`.
 
 ## [0.15.0] - 2026-12-08
 
