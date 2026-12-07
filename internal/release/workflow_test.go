@@ -50,7 +50,7 @@ func TestReleaseWorkflowGrantsAttestationPermissionsOnlyToPublish(t *testing.T) 
 	if strings.Contains(top, "id-token") || strings.Contains(top, "attestations") || strings.Contains(top, "contents: write") {
 		t.Error("workflow-level permissions must stay read-only")
 	}
-	for _, job := range []string{"build", "sign-macos", "verify-arm64"} {
+	for _, job := range []string{"build", "sign-macos", "mac-app", "verify-arm64"} {
 		b := jobBlock(t, wf, job)
 		if strings.Contains(b, "id-token") || strings.Contains(b, "attestations") || strings.Contains(b, "contents: write") {
 			t.Errorf("job %s must not get write or attestation permissions", job)
@@ -72,7 +72,7 @@ func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *te
 	}
 	step := pub[att:]
 	step = step[:strings.Index(step, "- name: publish")]
-	for _, want := range []string{"dist/*.tar.gz", "dist/SHA256SUMS", "_sbom.spdx.json"} {
+	for _, want := range []string{"dist/*.tar.gz", "dist/*.dmg", "dist/SHA256SUMS", "_sbom.spdx.json"} {
 		if !strings.Contains(step, want) {
 			t.Errorf("attestation subjects lack %s", want)
 		}
@@ -83,5 +83,46 @@ func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *te
 	}
 	if !strings.Contains(pub[strings.Index(pub, "assets=("):], "dist/*_sbom.spdx.json") {
 		t.Error("the SBOM must be a release asset")
+	}
+}
+
+func TestReleaseWorkflowMacAppJob(t *testing.T) {
+	wf := releaseWorkflow(t)
+	job := jobBlock(t, wf, "mac-app")
+	for _, want := range []string{
+		"needs.build.outputs.signing == 'true'", // only with signing secrets
+		"needs.build.outputs.exists != 'true'",
+		"runs-on: macos-15", // Apple silicon
+		"contents: read",
+		"ABACUS_ARCHIVE=",                       // the shipped engine, not another build
+		"app-dmg-output: ${{ env.ABACUS_DMG }}", // helper, app, dmg signed in that order by sign-macos.sh
+		"verify-native.sh \"$ABACUS_DMG\"",      // stapler validate, codesign --deep --strict, spctl exec
+		"name: signed-mac-dmg",
+	} {
+		if !strings.Contains(job, want) {
+			t.Errorf("mac-app lacks %q", want)
+		}
+	}
+	if strings.Contains(job, "inputs.publish") || strings.Contains(job, "gh release") {
+		t.Error("mac-app must not depend on or perform publishing")
+	}
+	pub := jobBlock(t, wf, "publish")
+	for _, want := range []string{"mac-app", "name: signed-mac-dmg", "Abacus-${VERSION}-arm64.dmg", "dist/*.dmg"} {
+		if !strings.Contains(pub, want) {
+			t.Errorf("publish lacks %q", want)
+		}
+	}
+	if !strings.Contains(pub, `"${dmgs[@]}"`) || strings.Index(pub, "sha256sum \"${archives[@]}\"") < 0 {
+		t.Error("SHA256SUMS must cover the disk image")
+	}
+}
+
+func TestVerifyNativeRequiresDeveloperIDOrigin(t *testing.T) {
+	b, err := os.ReadFile("../../apps/mac/scripts/verify-native.sh")
+	must(t, err)
+	for _, want := range []string{"stapler validate", "codesign --verify --deep --strict", "spctl -a -t exec", "origin=Developer ID Application"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("verify-native.sh lacks %q", want)
+		}
 	}
 }

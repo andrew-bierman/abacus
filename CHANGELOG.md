@@ -8,6 +8,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- The release includes the Mac app as `Abacus-<version>-arm64.dmg` (Apple silicon): signed, notarized and stapled, with the matching abacus engine inside, listed in `SHA256SUMS` and covered by the build attestation. Install with `brew install --cask andrew-bierman/tap/abacus-app` or download the image. Takes effect with the next release (pre-release versions ship without it).
 - Releases carry a build provenance attestation for every archive, `SHA256SUMS` and the SBOM, and an SPDX SBOM (`abacus_<version>_sbom.spdx.json`) of the Go modules. Check an archive with `gh attestation verify abacus_<version>_<os>_<arch>.tar.gz -R andrew-bierman/abacus`. The SBOM does not list the bundled tools yet (see `EMBEDDED_TOOLS.md`). Takes effect with the next release.
 
 ### Changed
