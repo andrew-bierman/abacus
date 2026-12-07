@@ -35,6 +35,7 @@ type Model struct {
 	tabs     []tab
 	entries  []core.Entry // what the header health read looks at
 	sel      int
+	tabSpans []span // the columns of each tab label on the header row, from the last render
 	w, h     int
 	th       Theme
 	help     help.Model
@@ -276,7 +277,7 @@ func Run(entries []core.Entry, tab string) error {
 	probeBackground()
 	m := New(entries, WithTab(tab))
 	defer m.Close()
-	return runWithStatus(m, tea.WithAltScreen())
+	return runWithStatus(m, programOptions()...)
 }
 
 // programStatus is what the Rex tab header shows: blocked when Queues has runs that need a person or
@@ -430,6 +431,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.broadcast(tea.WindowSizeMsg{Width: bw, Height: bh})
 	case tea.KeyMsg:
 		return m.key(msg)
+	case tea.MouseMsg:
+		return m.mouse(msg)
 	case doctorMsg:
 		m.doctor.Update(msg)
 		if ov := msg.report.Overview; ov != nil && msg.seq == m.doctor.seq { // the fuller read keeps the indicator honest
@@ -695,9 +698,20 @@ func (m *Model) headerLines(w int) []string {
 	if len(forms) > 1 && brandPrefix != "" && lipgloss.Width(line)+2+lipgloss.Width(forms[1]) > w {
 		line = strings.Join(parts, "") // the words of the indicator outrank the brand on a narrow bar
 	}
+	m.tabSpans = m.tabSpans[:0]
 	shrunk := lipgloss.Width(line) > w
 	if len(forms) > 0 && lipgloss.Width(line)+2+lipgloss.Width(forms[len(forms)-1]) > w {
 		shrunk = true // the indicator is never the thing that gives: the tabs shrink before it goes
+	}
+	if !shrunk {
+		x := lipgloss.Width(line)
+		for _, p := range parts {
+			x -= lipgloss.Width(p)
+		}
+		for _, p := range parts {
+			m.tabSpans = append(m.tabSpans, span{x, x + lipgloss.Width(p)})
+			x += lipgloss.Width(p)
+		}
 	}
 	if shrunk {
 		pos := m.th.Text(KindMuted, " "+strconv.Itoa(m.sel+1)+"/"+strconv.Itoa(len(m.tabs)))

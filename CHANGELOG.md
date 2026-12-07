@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Mouse in the cockpit: click a tab to switch to it, click a list row to select it, the wheel moves the selection, and on the Tasks list a click on a column heading sorts by it. Only on a terminal; `ABACUS_MOUSE=0` turns mouse reporting off so your terminal's own text selection and copy work as before.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added
