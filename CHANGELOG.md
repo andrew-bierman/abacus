@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-08
+
 ### Added
 
 - Mac app: in All workspaces, Tasks has a Project column and a Project picker (one project or all), and Board cards show their project. The picker adds a `workspace:` term to the filter, so the filter box and the picker agree.
