@@ -11,6 +11,9 @@ public final class Loader<Value: Sendable> {
     public private(set) var isLoading = false
     public private(set) var refreshedAt: Date?
     public var fetch: @Sendable () async throws -> Value
+    /// When set and the new value equals the shown one, the shown one is kept: a refresh that found nothing new
+    /// must not make a list of thousands of rows redraw (the 30 second tick and every live notice do this).
+    public var same: (@Sendable (Value, Value) -> Bool)?
     private var again = false
     private let now: @Sendable () -> Date
 
@@ -27,7 +30,7 @@ public final class Loader<Value: Sendable> {
         defer { if again { again = false; Task { await refresh() } } }
         do {
             let v = try await fetch()
-            value = v
+            if let old = value, let same, same(old, v) {} else { value = v }
             error = nil
             refreshedAt = now()
         } catch let e as AbacusError {

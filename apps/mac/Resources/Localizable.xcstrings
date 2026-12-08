@@ -3016,6 +3016,17 @@
         }
       }
     },
+    "Show more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show more"
+          }
+        }
+      }
+    },
     "Show or Hide Inspector" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3826,6 +3837,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "preparing"
+          }
+        }
+      }
+    },
+    "showing %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "showing %@"
           }
         }
       }

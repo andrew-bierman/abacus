@@ -6,6 +6,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Many tasks are lighter to use. The terminal's Tasks list draws only the rows on screen (a frame of about 20,000 tasks went from 180 ms to under 20 ms, and a cursor move from 170 ms to 14 ms). The engine behind the Mac app can answer a change of view (filter, sort, tab) from the read it just made instead of reading every workspace again (3 to 7 s down to under 0.1 s with about 20,000 tasks), and the Mac app's task list now loads 500 rows at a time with a Show more button, and no longer redraws when a refresh found nothing new.
+- `abacus serve`: `tasks.list` takes `limit` and `offset` (a window of the rows; `matched` and `total` still count everything, and the report says `offset` and `limit`) and, with `tasks.list`, `tasks.tree` and `tasks.board`, `max_age_ms` (accept a read at most that old; the default reads fresh). Additive; the command line's JSON is unchanged.
+
 ## [0.20.4] - 2026-12-08
 
 A wording patch: `abacus doctor` stays in product terms and shows no tool names or temporary folders when all is well.
