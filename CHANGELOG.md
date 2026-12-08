@@ -6,6 +6,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-07
+
 ### Changed
 
 - Built-in tools re-pinned: Lambe 0.15.0 and beads-lease 0.3.0 (beads-lease now ships as `beads-lease-OS-ARCH` archives).
