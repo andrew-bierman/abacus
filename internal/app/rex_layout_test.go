@@ -187,7 +187,7 @@ func TestStatusAndDoctorJSONCarryTheTypedWorkspaceState(t *testing.T) {
 			w = m.Status.Workspace
 		}
 	}
-	if w == nil || w.Connection != core.Connected || w.APIRevision != 14 || w.SupportedMin != 10 || w.SupportedMax != 24 || !w.Compatible || !w.InSession || w.Server != "environment" {
+	if w == nil || w.Connection != core.Connected || w.APIRevision != 14 || w.SupportedMin != 10 || w.SupportedMax != 31 || !w.Compatible || !w.InSession || w.Server != "environment" {
 		t.Fatalf("%+v\n%s", w, o.String())
 	}
 	if rep.SchemaVersion != 1 {

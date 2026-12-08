@@ -214,7 +214,7 @@ Product gaps found while shipping 0.12 to 0.16, stated plainly. "Unverified" mea
 | --- | --- | --- | --- |
 | G2 | The Mac app's 0.16.0 layouts and first-run welcome have not been seen on a clean Mac, and the `.dmg` has not been opened on one | unverified | high |
 | G3 | The all-workspaces view has only run on throwaway trackers and demo data; scale beyond about 200 trackers is unmeasured | unverified | high |
-| G4 | Rex tab status (OSC 7501): how the tab header draws it, and the `working` state, were never seen; `rex -S` to a remote host and `ssh://` untested | unverified | medium |
+| G4 | ~~Rex tab status (OSC 7501) never seen; `rex -S` and `ssh://` untested~~ Closed 2026-12-07: blocked and working seen from the real binary on Rex 0.1.0-preview.25 and 1.0.1, drawn by Rex.app (see `docs/tool-contract.md`, "Program status"); `-S` to a remote host and the layout on it verified. Residual: `idle` only from a hand-written sequence; `rex layout` prints an empty `plan_digest` | verified | medium |
 | G5 | TUI mouse support is covered by unit tests only | unverified | low |
 | G6 | The TUI has no first-run screen and no in-app switch to demo data (the Mac app has both) | missing | medium |
 | G7 | The Mac app has no setup step to pick a folder of projects and no workspace column in All workspaces; users set `roots` by command | missing | medium |

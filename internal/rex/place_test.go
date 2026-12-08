@@ -573,7 +573,7 @@ func TestStatusCarriesTypedStateAndTheWindow(t *testing.T) {
 	if st.Workspace == nil || st.Workspace.Connection != core.NotConnected || st.Workspace.InSession || !strings.Contains(st.HowToConnect, "optional") {
 		t.Fatalf("%+v", st)
 	}
-	if c := m.Doctor(context.Background()); !strings.Contains(c[0].Detail, "checked against 10 to 24") {
+	if c := m.Doctor(context.Background()); !strings.Contains(c[0].Detail, "checked against 10 to 31") {
 		t.Fatalf("%+v", c)
 	}
 }

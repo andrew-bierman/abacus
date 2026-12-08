@@ -23,14 +23,14 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// Supported Rex API revisions. The server API has only added methods so far; 10 to 24 is the window
-// checked against: 14 from a real Rex 0.1.0-preview.19 and 24 from 0.1.0-preview.25, whose ls, version,
-// block ls, window ls, capture, focus, run, split, new, window new and events were run for this
-// module. A revision below the window is incompatible; one above it is accepted (additive API) and
+// Supported Rex API revisions. The server API has only added methods so far; 10 to 31 is the window
+// checked against: 14 from a real Rex 0.1.0-preview.19, 24 from 0.1.0-preview.25 and 31 from Rex 1.0.1,
+// whose ls, version, block ls, window ls, capture, focus, run, split, new, window new and events were
+// run for this module. A revision below the window is incompatible; one above it is accepted (additive API) and
 // Doctor says it is newer than checked.
 const (
 	MinAPIRevision = 10
-	MaxAPIRevision = 24
+	MaxAPIRevision = 31
 )
 
 // Exit codes that mean something here (observed on Rex 0.1.0-preview.25, see docs/tool-contract.md):

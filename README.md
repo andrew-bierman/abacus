@@ -160,7 +160,7 @@ The scan goes at most four folders deep, skips `node_modules`, `vendor`, build f
 
 ### 🦖 Optional: Rex
 
-If you use Rex, Abacus can lay out the cockpit there: `abacus rex layout` opens Board, Tasks, Leases, Queues and Agents as tabs (skipping ones already open). Inside a Rex terminal, the cockpit and `abacus monitor` also report their state to the tab header (blocked, working or idle); `ABACUS_REX_STATUS=0` turns that off. Checked against Rex 0.1.0-preview.25.
+If you use Rex, Abacus can lay out the cockpit there: `abacus rex layout` opens Board, Tasks, Leases, Queues and Agents as tabs (skipping ones already open). Inside a Rex terminal, the cockpit and `abacus monitor` also report their state to the tab header (blocked, working or idle); `ABACUS_REX_STATUS=0` turns that off. Checked against Rex 0.1.0-preview.25 and 1.0.1: a blocked tab shows the reason in place of its title with a dot, a working tab shows a three-dot mark.
 
 The plugin in [integrations/rex](integrations/rex/abacus.lua) adds four actions to Rex's command palette and `rex do`: `abacus_cockpit`, `abacus_layout`, `abacus_monitor` and `abacus_jump item=bd-7` (focus the pane or tab labelled with an item id; two matches are refused, not guessed). It only opens windows and focuses a pane; it types into nothing, and Abacus never edits your `init.lua`. To install it, copy the file and add one line to `init.lua` yourself:
 

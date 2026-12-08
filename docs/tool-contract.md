@@ -257,7 +257,18 @@ commands against a live server and the write commands in a throwaway session tha
   and `api_revision`, and has no `api_min_revision`. It exits 0 even with no server (it describes the
   installed program), so it cannot tell whether a server is running; the `ls` probe does.
 - The argv order `rex -S HOST --autostart=false ls --json` (global flags first, `-S` first) is accepted.
-  A working remote host was not tried, so `-S` to a reachable host is unverified.
+  `-S` to a reachable remote host works (2026-12-07): `rex -S macmini --autostart=false ls --json` (a Mac mini, preview.25, over Tailscale, about 0.1 s) and the same
+  to a Linux host by its label (0.5 s) print the same shape; `-S ssh://user@host` to a host that also has an `ssh://` endpoint answered too. abacus itself never
+  passes `ssh://`: a host in `ABACUS_REX_HOSTS` is a name, so the reachable form is the host label (`macmini`, `nzxt-omarchy`), which Rex resolves to its stored endpoints.
+  A gated test (`TestRealRemoteHost`, `ABACUS_REX_REAL_HOST`, `ABACUS_REX_REAL_ITEM`; `ABACUS_REX_REAL_FROM_REX=1` for the `@rex` path) ran the workspace read against the
+  mini both ways: state `connected`, the item placed in the session of that name with match `exact`, in under 1 s with the default 2 s call timeout.
+- `abacus rex layout` run inside a terminal of the mini's server (preview.25): `REX_SERVER` there is that server's own socket, so the plan names that server and
+  the session is created there, not on the machine you typed from. `--yes` created the session with the five tabs and returned five panes. The dry-run and applied
+  JSON carry `"plan_digest": ""` (empty), unlike every other write; there is no `--expect-digest` for it. From another machine there is no way to run it
+  (writes never take `-S`; open a terminal there with `rex -S HOST` and run it inside).
+- Rex 1.0.1 (API 31, local server): `ls`, `new --window --keep-open -c`, `window new -s SESSION TAB --focus=false --json`, `window ls`, `block ls`, `run --label`, `split`,
+  `focus` and `events --json` printed the shapes the module reads, and `rex config check` loads `integrations/rex/abacus.lua` without an error. Doctor reported API 31 as
+  inside the checked range after the window was raised to 31.
 - A terminal opened by Rex has `REX_SERVER` (`unix:///<socket path>` here), `REX_BLOCK` (a full block id)
   and `REX_BIN_DIR`. `REX_SESSION` is not set. Rex's skill says commands act in the session that holds
   `$REX_BLOCK`, and that a full pane id also names its session where a session is expected: `-s <block id>`
@@ -276,14 +287,13 @@ commands against a live server and the write commands in a throwaway session tha
   opened four tabs (each ran `abacus tui --tab X`, the tab names were the window labels), and `run -s` and
   `split -s ... -b` with a block id as `-s` made labelled panes. `focus -s SESSION BLOCK` exits 0.
   `events --json` connects and streams; its event content was only checked on preview.19.
-- The compatible range of API revisions is 10 to 24 (14 and 24 were run). The API has only added
+- The compatible range of API revisions is 10 to 31 (14, 24 and 31 were run). The API has only added
   methods and fields so far (`window ls` gained `layout.split` objects between 14 and 24; nothing was
-  removed), so a server that reports a revision above 24 is accepted, and Doctor says it is newer than
-  abacus was checked against. A server that does report `api_min_revision` above 24 is incompatible; a
+  removed), so a server that reports a revision above 31 is accepted, and Doctor says it is newer than
+  abacus was checked against. A server that does report `api_min_revision` above 31 is incompatible; a
   missing minimum is 0. No real Rex reports one.
 
-**Not verified**: more than one server answering, `-S` to a reachable remote host, `ssh://` servers that
-do answer, `session.select`, `-S` to a host named by `@rex` (only the `hosts list --json` read and window and pane placement ran, against 0.1.0-preview.25 in a throwaway session), and `rex-tui`.
+**Not verified**: more than one server answering, a `blocked` or `working` abacus tab on Rex 1.0.1 drawn in a Rex.app (the screen read was of the mini's 0.1.0-preview.37 app), `idle` from the real binary, `session.select` (the mini's Rex.app has Remote Control off), the `plan_digest` of `rex layout` being empty (found, not changed), the layout's tabs running anything (they were closed at once; they would read the host's own trackers), and `rex-tui`.
 
 **Session of a write.** "Work on this" and `rex layout` open terminals in the current session:
 `REX_SESSION` when it is a session id, else `REX_BLOCK` when it is a full block id, passed to Rex as
@@ -312,9 +322,23 @@ inside a frame; a change is held until a second has passed since the last report
 (`OSC 7501 ; ?`) is not used (it needs a reply read from the terminal); terminals that do not know the
 sequence ignore it. `clear` without an id removes every record of that terminal. A process killed with
 SIGKILL cannot clear; Rex drops `blocked` and `working` records when the shell prompt returns.
-Verified on Rex 0.1.0-preview.25: `rex block call -b BLOCK program_status` shows the record
-(`state`, `kind`, `app`, `msg`) while the cockpit and the monitor run, and an empty list after Ctrl+C
-(SIGINT) of the cockpit. Not verified: how a tab header draws it (read only through that method).
+Observed on a real Rex (2026-12-07; server 0.1.0-preview.25, API 24, on a Mac mini over `rex -S`, with its Rex.app 0.1.0-preview.37
+as the client; and a local server 1.0.1, API 31). `rex block call -b BLOCK program_status` shows the record while the cockpit runs, on both:
+- `blocked`: `{"state":"blocked","kind":"question","app":"abacus","msg":"1 need attention"}` in the demo cockpit (a run needing a person),
+  `"msg":"Doctor needs attention"` when the Doctor indicator is red. The record's `owner` is the abacus process.
+- `working`: seen from the real binary, not only a hand-written sequence: with a Queues read that took 10 s (a stand-in `lambe` that sleeps), the record was
+  `working` / `Refreshing` for the whole read, then `blocked` / `Doctor needs attention` when it ended. The cockpit's `working` covers only the Queues read and the
+  Doctor read; a Tasks or Board refresh does not set it. A demo read is too short to catch.
+- `idle`: seen on the wire only from a hand-written sequence (`ESC ] 7501 ; state=idle:app=abacus ESC \`), because every real-binary setup tried
+  (demo, an empty home, stand-in tools) ended `blocked`. The unit tests cover the `idle` the cockpit writes.
+- Ctrl+C: the record list is empty a moment later, on 1.0.1 (local). On preview.25 it was seen before (2026-12-06); it was not repeated.
+- A record needs a live owner: a one-shot `printf` of a report from a short-lived shell leaves no record (the list is empty), while the same report
+  repeated from a running process stays. Rex drops a record when its owner exits.
+- How Rex.app (the mac client) draws it, read from a screenshot of the mini's screen: the session list shows each tab (window) as a row. A `blocked` record
+  replaces the row's title with its `msg` ("1 need attention", "Doctor needs attention") and adds a blue dot on the row icon; a `working` record keeps the
+  tab's own label and shows a three-dot mark at the row's right edge (the `msg` is not shown); `idle` and no record look the same, the plain label.
+  The `kind` is not shown in the row. No screenshot is stored; only the description. The app's Remote Control setting was off, so no client action
+  (`session.select`) could be run, and the screen was only read, not clicked.
 
 **Network egress.** `rex -S HOST` makes Rex talk to HOST, which may mean opening an ssh connection
 to it. The machine names come from run data (any program can write them), so abacus contacts only
