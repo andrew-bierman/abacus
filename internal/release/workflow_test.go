@@ -94,10 +94,12 @@ func TestReleaseWorkflowMacAppJob(t *testing.T) {
 		"needs.build.outputs.exists != 'true'",
 		"runs-on: macos-15", // Apple silicon
 		"contents: read",
-		"ABACUS_ARCHIVE=",                       // the shipped engine, not another build
+		"ABACUS_ARCHIVE_DIR=",                   // the shipped engines (both darwin archives), not another build
 		"app-dmg-output: ${{ env.ABACUS_DMG }}", // helper, app, dmg signed in that order by sign-macos.sh
 		"verify-native.sh \"$ABACUS_DMG\"",      // stapler validate, codesign --deep --strict, spctl exec
 		"name: signed-mac-dmg",
+		"ABACUS_EXPECT_UNIVERSAL",       // arm64 and x86_64 slices required, in the app and the helper
+		"Abacus-$VERSION-universal.dmg", // the one disk image for both architectures
 	} {
 		if !strings.Contains(job, want) {
 			t.Errorf("mac-app lacks %q", want)
@@ -106,8 +108,11 @@ func TestReleaseWorkflowMacAppJob(t *testing.T) {
 	if strings.Contains(job, "inputs.publish") || strings.Contains(job, "gh release") {
 		t.Error("mac-app must not depend on or perform publishing")
 	}
+	if strings.Contains(wf, "arm64.dmg") {
+		t.Error("the only disk image is the universal one; no workflow step may name an arm64 image")
+	}
 	pub := jobBlock(t, wf, "publish")
-	for _, want := range []string{"mac-app", "name: signed-mac-dmg", "Abacus-${VERSION}-arm64.dmg", "dist/*.dmg"} {
+	for _, want := range []string{"mac-app", "name: signed-mac-dmg", "Abacus-${VERSION}-universal.dmg", "dist/*.dmg"} {
 		if !strings.Contains(pub, want) {
 			t.Errorf("publish lacks %q", want)
 		}
@@ -161,9 +166,74 @@ func TestReleaseWorkflowAppcastJob(t *testing.T) {
 func TestVerifyNativeRequiresDeveloperIDOrigin(t *testing.T) {
 	b, err := os.ReadFile("../../apps/mac/scripts/verify-native.sh")
 	must(t, err)
-	for _, want := range []string{"stapler validate", "codesign --verify --deep --strict", "spctl -a -t exec", "origin=Developer ID Application", "Sparkle.framework", "SUFeedURL", "SUPublicEDKey"} {
+	for _, want := range []string{"stapler validate", "codesign --verify --deep --strict", "spctl -a -t exec", "origin=Developer ID Application", "Sparkle.framework", "SUFeedURL", "SUPublicEDKey", "ABACUS_EXPECT_UNIVERSAL", "for a in arm64 x86_64", "arch -x86_64"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("verify-native.sh lacks %q", want)
 		}
+	}
+}
+
+// The macOS archive acceptance script runs on the sign-macos runner after the archives are signed and
+// verified and before they are uploaded, and a failure there blocks publish.
+func TestReleaseWorkflowRunsMacAcceptanceBeforePublish(t *testing.T) {
+	wf := releaseWorkflow(t)
+	job := jobBlock(t, wf, "sign-macos")
+	sign, reArchive := strings.Index(job, "uses: ./.github/actions/sign-and-notarize"), strings.Index(job, "name: re-archive the signed directories")
+	verify, acc, keep := strings.Index(job, "name: verify the signed archives"), strings.Index(job, "scripts/release-acceptance-macos.sh"), strings.Index(job, "name: keep the signed archives")
+	if sign < 0 || !(sign < reArchive && reArchive < verify && verify < acc && acc < keep) {
+		t.Fatal("sign-macos must sign, re-archive, verify, run the acceptance script, then upload")
+	}
+	step := job[acc:keep]
+	for _, want := range []string{"signed/", "--signed", "darwin_arm64"} {
+		if !strings.Contains(job[strings.LastIndex(job[:acc], "- name:"):keep], want) {
+			t.Errorf("acceptance step lacks %q", want)
+		}
+	}
+	if strings.Contains(step, "|| true") || strings.Contains(step, "continue-on-error") {
+		t.Error("the acceptance step must fail the job")
+	}
+	if strings.Contains(job, "continue-on-error") {
+		t.Error("sign-macos must not ignore failures")
+	}
+	pub := jobBlock(t, wf, "publish")
+	if !strings.Contains(pub, "needs: [build, sign-macos,") || !strings.Contains(pub, "(needs.sign-macos.result == 'success' || needs.sign-macos.result == 'skipped')") {
+		t.Error("publish must wait for sign-macos and run only when it succeeded or was skipped")
+	}
+	// No extra runner: the acceptance script is not run by any other job.
+	if strings.Count(wf, "scripts/release-acceptance-macos.sh") != 1 {
+		t.Error("the acceptance script must run once, in sign-macos")
+	}
+}
+
+// The release app is universal: Swift built for both architectures, the helper is the two shipped engines
+// joined with lipo, and each slice must equal the engine in its archive.
+func TestPackageNativeBuildsAUniversalAppFromBothShippedEngines(t *testing.T) {
+	b, err := os.ReadFile("../../apps/mac/scripts/package-native.sh")
+	must(t, err)
+	for _, want := range []string{
+		"ABACUS_ARCHIVE_DIR", "lipo -create", `archs="arm64 x86_64"`, `ARCHS="$archs"`,
+		"abacus_${version}_darwin_$a.tar.gz", `-thin "${pair%:*}"`, `cmp "$work/slice"`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("package-native.sh lacks %q", want)
+		}
+	}
+}
+
+// The build job rebuilds linux/amd64 from a copy of the source and fails when the archive differs.
+func TestReleaseWorkflowChecksReproducibilityBeforeUploading(t *testing.T) {
+	job := jobBlock(t, releaseWorkflow(t), "build")
+	pkg, rep, keep := strings.Index(job, "name: package"), strings.Index(job, "scripts/check-reproducible.sh"), strings.Index(job, "name: keep the archives for the next jobs")
+	if pkg < 0 || !(pkg < rep && rep < keep) {
+		t.Fatal("build must package, check reproducibility, then upload the archives")
+	}
+	step := job[strings.LastIndex(job[:rep], "- name:"):rep]
+	step += job[rep : rep+strings.Index(job[rep:], "\n      #")]
+	if !strings.Contains(step, "steps.exists.outputs.exists != 'true'") || strings.Contains(step, "|| true") || strings.Contains(step, "continue-on-error") {
+		t.Error("the reproducibility step must run with the build and fail the job")
+	}
+	// No second job or runner: only one rebuild.
+	if strings.Count(releaseWorkflow(t), "check-reproducible.sh") != 1 {
+		t.Error("the reproducibility check must run once")
 	}
 }

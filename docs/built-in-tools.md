@@ -147,12 +147,17 @@ make check-tools              # verify the fetched tools still match their pins
 
 `scripts/package-release.sh VERSION [--platforms ...] [--out DIR]` builds darwin and linux on
 amd64 and arm64, each with its own pinned tools. It publishes, tags and uploads nothing. Windows
-is out of scope for now (see `docs/design/2026-11-22-1900-plan-windows-support.md`).
+is not built (see [platforms](platforms.md)). The archives are reproducible ([reproducible builds](reproducible-builds.md));
+the script also writes `tool-deps.json` next to them: what is compiled into each tool, which the release workflow merges into
+the SBOM. For the Go tools (`bd`, `lambe`, `beads-lease`) it is the module list in the executable's embedded build info
+(`scripts/tool-deps.sh go BINARY`, the same data as `go version -m`); for the Board CLI it is the packages of its lockfile.
+A tool's manifest entry says which with `sbom_deps`; `abtop` is a Rust binary without readable build info, so the SBOM lists
+it as a tool only.
 
 **The manifest, field by field.** The list is at the top of `scripts/lib/bundle.sh`, which the
 scripts share. Hand-edited: `schema`, `note`, and per tool `name` (the file name when extracted;
 it must equal the tool names abacus looks for, a test checks it), `repo`, `license`, `tag_template`,
-`asset_template`, `member`, `checksums_asset`, `license_source`; for the Board CLI `kind`,
+`asset_template`, `member`, `checksums_asset`, `license_source`, `sbom_deps`; for the Board CLI `kind`,
 `package`, `bun_version`, `entry`, `runtime_license` and the bun target of each platform. Written
 only by `scripts/update-bundled-tools.sh`: `version`, `assets`, `license_sha256`, and for the Board
 CLI `npm_integrity` and `lockfile_sha256`.

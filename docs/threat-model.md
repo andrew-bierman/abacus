@@ -23,11 +23,11 @@ this page puts them side by side. To report a problem, see [SECURITY.md](../SECU
 | All-workspaces cache (`state/workspace-cache/`) | A copy of each tracker's last read, used only when the tracker's change fingerprint is unchanged | Private folder (0700) and files (0600), written atomically; a file that is damaged, from another build or for another directory or fingerprint is ignored; no more than 8 MiB each; `ABACUS_SNAPSHOT_CACHE=0` turns it off. Another process of yours that can edit it can already edit the trackers it copies |
 | Local session and process data (Agents) | Session files and process lists of coding agents | Read only, bounded reads (the last 512 KiB), never written, nothing sent anywhere |
 | Rex (optional) | Rex commands over local or named hosts | See "Network egress" below |
-| Release | Archives, `SHA256SUMS`, SBOM | Build provenance attestation, signed and notarized macOS archives, checksum verified by the installer and `abacus update` |
+| Release | Archives, `SHA256SUMS`, SBOM | Build provenance attestation, signed and notarized macOS archives, reproducible archives (`docs/reproducible-builds.md`), checksum verified by the installer and `abacus update`, which also verifies the attestation against this repository's release workflow at the release tag |
 
 ## Network egress
 
-Abacus itself opens network connections only for: `abacus update` (github.com), the Board CLI when a Board is
+Abacus itself opens network connections only for: `abacus update` (github.com for the release files, api.github.com for the attestation, and tuf-repo-cdn.sigstore.dev for the Sigstore trusted root; nothing is written to disk for it), the Board CLI when a Board is
 configured, and the tools you point it at (a tracker). Reading local data never needs the network. Rex is the
 one place where run data could name a machine, so:
 

@@ -10,6 +10,10 @@
 #                                      (must equal core.KnownTools; a Go test checks it)
 #   tools[].kind               hand    "npm-bun" for the Vercel Board CLI: an npm package compiled to a
 #                                      standalone executable with bun; absent means a GitHub release asset
+#   tools[].sbom_deps          hand    optional: "go-buildinfo" lists the Go modules embedded in the executable
+#                                      (scripts/tool-deps.sh), "npm-lockfile" the packages of `lockfile`;
+#                                      absent means the SBOM lists the tool only (a Rust binary has no
+#                                      readable build info). package-release.sh writes tool-deps.json from it
 #   tools[].repo               hand    GitHub owner/repo the release assets come from
 #   tools[].license            hand    license name shown in THIRD_PARTY_NOTICES.md
 #   tools[].tag_template       hand    release tag, {version} is replaced (for example v{version})

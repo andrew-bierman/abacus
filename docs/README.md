@@ -5,6 +5,7 @@
 - [Install and try the demo](../README.md) walks through your first run.
 - [Settings](config.md) lists every setting, where the files are, and how to change them (for people and scripts).
 - [Terminal interface](tui.md) explains the layout, tabs, and keyboard shortcuts.
+- [Platforms](platforms.md) says which systems are supported (macOS, Linux, Windows through WSL2).
 - [Agents](agents.md) explains what the dashboard shows, where it gets its data, and what it reads.
 - [Scale](scale.md) says how the all-workspaces view behaves with hundreds of project trackers, with measured numbers.
 
@@ -22,6 +23,7 @@
 - [Contributing](../CONTRIBUTING.md) covers setup, isolated tests, and pull requests.
 - [Dependency policy](dependency-policy.md) covers Go modules, Actions and bundled tools.
 - [Development reference](development.md) covers packaging and updating contract fixtures.
+- [Reproducible builds](reproducible-builds.md) says how to rebuild a release archive and get the same sha256.
 - [Support](../SUPPORT.md), [good-first-issue drafts](good-first-issues.md), [Security](../SECURITY.md), [Code of Conduct](../CODE_OF_CONDUCT.md), and [Changelog](../CHANGELOG.md).
 
 [Roadmap](ROADMAP.md) lists what is shipped, what is proposed next, and what is deliberately not planned.

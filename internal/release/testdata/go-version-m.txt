@@ -1,0 +1,8 @@
+tool: go1.26.10
+	path	example.com/tool/cmd/tool
+	mod	example.com/tool	v1.2.3	
+	dep	github.com/a/one	v0.1.0	h1:AAAA=
+	dep	github.com/b/two	v2.0.0+incompatible	h1:BBBB=
+	=>	github.com/b/fork	v2.0.1	h1:CCCC=
+	dep	golang.org/x/sys	v0.30.0	h1:DDDD=
+	build	-compiler=gc

@@ -124,6 +124,13 @@ jobs:
         env:
           ABACUS_PUBLIC_DOWNLOADS: "1"
         run: scripts/package-release.sh "${{ steps.v.outputs.version }}" --out dist
+      # Reproducible builds (docs/reproducible-builds.md): rebuild linux/amd64 from a copy of the source in another
+      # directory and require the same sha256. One platform, no extra runner; the downloads come from the cache above.
+      - name: reproducibility check (linux/amd64)
+        if: steps.exists.outputs.exists != 'true'
+        env:
+          ABACUS_PUBLIC_DOWNLOADS: "1"
+        run: scripts/check-reproducible.sh "${{ steps.v.outputs.version }}" dist linux-amd64
       # Run what we are about to ship: the engine and every built-in tool must come up from the archive.
       - name: verify the linux/amd64 archive
         if: steps.exists.outputs.exists != 'true'
@@ -154,6 +161,7 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/EMBEDDED_TOOLS.md
+            dist/tool-deps.json
           if-no-files-found: error
           retention-days: 7
 
@@ -214,6 +222,15 @@ jobs:
             HOME="$d/home" XDG_STATE_HOME="$d/state" XDG_CONFIG_HOME="$d/config" XDG_DATA_HOME="$d/data" "$bin" version | grep -qF "$VERSION"
           done
           ls signed
+      # The packaged-archive acceptance (checksum, `version`, `status --demo`, every built-in tool verified,
+      # codesign) on the darwin/arm64 archive, on this already-running runner. A failure fails this job, so
+      # publish never runs (its needs gate). SHA256SUMS does not exist yet: this sums file covers only that archive.
+      - name: release acceptance (darwin/arm64)
+        run: |
+          [ "$(uname -m)" = arm64 ] || { echo "runner is $(uname -m), not arm64" >&2; exit 1; }
+          name="abacus_${VERSION}_darwin_arm64.tar.gz"
+          (cd signed && shasum -a 256 "$name") > "$RUNNER_TEMP/acceptance.sums"
+          scripts/release-acceptance-macos.sh "signed/$name" "$RUNNER_TEMP/acceptance.sums" --signed
       - name: keep the signed archives
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -222,8 +239,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The Mac app: Abacus.app (Apple silicon) with the exact darwin/arm64 engine from the build job embedded
-  # at Contents/Helpers/abacus. Order: helper, app, then disk image, each signed (hardened runtime), the
+  # The Mac app: Abacus.app, universal (arm64 and x86_64), with the two exact darwin engines from the build job
+  # joined into one helper at Contents/Helpers/abacus. Order: helper, app, then disk image, each signed (hardened runtime), the
   # image notarized and stapled (scripts/sign-macos.sh --dmg-output, through the same action as sign-macos).
   # Only with a complete set of signing secrets and a numeric version; a dry run builds and notarizes it
   # too but never publishes it. No provisioning profile: Developer ID needs none.
@@ -249,11 +266,12 @@ jobs:
         run: |
           [ "$(uname -m)" = arm64 ] || { echo "runner is $(uname -m), not arm64" >&2; exit 1; }
           xcodebuild -version
-          ABACUS_ARCHIVE="$PWD/unsigned/abacus_${VERSION}_darwin_arm64.tar.gz" \
-            apps/mac/scripts/package-native.sh "$VERSION" "$RUNNER_TEMP/native"
+          # Universal (arm64 + x86_64): the Swift code is built for both and the helper joins the two shipped engines.
+          export ABACUS_EXPECT_UNIVERSAL=1
+          ABACUS_ARCHIVE_DIR="$PWD/unsigned" apps/mac/scripts/package-native.sh "$VERSION" "$RUNNER_TEMP/native"
           apps/mac/scripts/verify-native.sh "$RUNNER_TEMP/native/Abacus.app" "$VERSION"
           mkdir dmg
-          echo "ABACUS_DMG=$PWD/dmg/Abacus-$VERSION-arm64.dmg" >> "$GITHUB_ENV"
+          echo "ABACUS_DMG=$PWD/dmg/Abacus-$VERSION-universal.dmg" >> "$GITHUB_ENV"
       - name: sign and notarize
         uses: ./.github/actions/sign-and-notarize
         with:
@@ -271,6 +289,8 @@ jobs:
       # codesign --verify --deep --strict and spctl -a -t exec (accepted, Developer ID origin), and the
       # helper reports this version on demo data.
       - name: verify the notarized disk image
+        env:
+          ABACUS_EXPECT_UNIVERSAL: "1"
         run: apps/mac/scripts/verify-native.sh "$ABACUS_DMG" "$VERSION"
       - name: keep the disk image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -313,7 +333,7 @@ jobs:
         run: |
           [ -n "$SPARKLE_ED_PRIVATE_KEY" ] || { echo "::error::SPARKLE_ED_PRIVATE_KEY is not set: the Mac app updates through the appcast, so a release with the app cannot ship without it (docs/development.md)."; exit 1; }
           mkdir appcast
-          scripts/make-appcast.sh "$VERSION" "dmg/Abacus-$VERSION-arm64.dmg" appcast/appcast.xml
+          scripts/make-appcast.sh "$VERSION" "dmg/Abacus-$VERSION-universal.dmg" appcast/appcast.xml
       - name: keep the appcast
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -413,7 +433,7 @@ jobs:
           shopt -s nullglob
           dmgs=(Abacus-*.dmg)
           if [ "$APP" = true ]; then
-            [ "${#dmgs[@]}" = 1 ] && [ "${dmgs[0]}" = "Abacus-${VERSION}-arm64.dmg" ] || { echo "expected Abacus-${VERSION}-arm64.dmg, found ${dmgs[*]}" >&2; exit 1; }
+            [ "${#dmgs[@]}" = 1 ] && [ "${dmgs[0]}" = "Abacus-${VERSION}-universal.dmg" ] || { echo "expected Abacus-${VERSION}-universal.dmg, found ${dmgs[*]}" >&2; exit 1; }
             [ -s appcast.xml ] || { echo "the disk image has no appcast.xml" >&2; exit 1; }
           else
             [ "${#dmgs[@]}" = 0 ] || { echo "unexpected disk image without a signed app build" >&2; exit 1; }
@@ -430,8 +450,9 @@ jobs:
           output-file: dist/abacus_${{ needs.build.outputs.version }}_sbom.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - name: add the bundled tools to the sbom
-        run: scripts/sbom-add-tools.sh "dist/abacus_${VERSION}_sbom.spdx.json"
+      # tool-deps.json (from package-release.sh) is what is compiled into the tools; it is not a release asset.
+      - name: add the bundled tools and their dependencies to the sbom
+        run: scripts/sbom-add-tools.sh "dist/abacus_${VERSION}_sbom.spdx.json" bundled-tools.json dist/tool-deps.json
       - name: attest the release files
         if: github.event_name == 'push' || inputs.publish
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -451,7 +472,7 @@ jobs:
           [ -n "$notes" ] || notes="abacus v$VERSION"
           if [ "$SIGNED" = true ]; then
             banner="The macOS archives are signed with a Developer ID certificate and notarized by Apple."
-            [ "$APP" != true ] || banner="$banner The Mac app (Abacus-$VERSION-arm64.dmg, Apple silicon) is signed, notarized and stapled, with the matching abacus engine inside."
+            [ "$APP" != true ] || banner="$banner The Mac app (Abacus-$VERSION-universal.dmg, for Apple silicon and Intel Macs) is signed, notarized and stapled, with the matching abacus engine inside."
           else
             banner="**The macOS archives in this release are NOT signed or notarized.** After extracting one on a Mac, run \`xattr -dr com.apple.quarantine <folder>\` once so Gatekeeper lets abacus start (the install script does not need it)."
           fi

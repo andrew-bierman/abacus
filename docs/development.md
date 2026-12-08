@@ -219,7 +219,7 @@ action never print a secret value; the keychain password and credentials are mas
 
 ### The Mac app's update feed (Sparkle)
 
-The release's `appcast` job (after `mac-app`) signs the notarized `Abacus-<version>-arm64.dmg` with the Sparkle EdDSA key
+The release's `appcast` job (after `mac-app`) signs the notarized `Abacus-<version>-universal.dmg` with the Sparkle EdDSA key
 and writes `appcast.xml` (`scripts/make-appcast.sh`, then `scripts/verify-appcast.sh`); `publish` attaches and attests it.
 The app reads it at `releases/latest/download/appcast.xml`. The entry's release notes are that version's `CHANGELOG.md`
 section, so write the section before tagging.
@@ -232,7 +232,7 @@ section, so write the section before tagging.
   `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account abacus` (it keeps the private key in the login keychain, the
   backup; `-p` prints the public key; `-x FILE` exports the private key). Changing the key means a release people must
   install by hand, because older apps only accept updates signed by the key they carry.
-- **Trying it locally** (no GUI, no network): build an ad-hoc signed app, put it in a `.dmg` named `Abacus-X.Y.Z-arm64.dmg`,
+- **Trying it locally** (no GUI, no network): build an ad-hoc signed app, put it in a `.dmg` named `Abacus-X.Y.Z-universal.dmg`,
   and run `SPARKLE_BIN=apps/mac/.build/artifacts/sparkle/Sparkle/bin SPARKLE_ED_PRIVATE_KEY=... scripts/make-appcast.sh X.Y.Z
   IMAGE OUT.xml`. `generate_appcast` refuses an unsigned app and signs only when the key matches the app's `SUPublicEDKey`,
   and `verify-appcast.sh` fails an entry with no signature.

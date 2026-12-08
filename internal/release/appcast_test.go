@@ -63,7 +63,7 @@ func TestVerifyAppcast(t *testing.T) {
 		want    string
 	}{
 		"unsigned":   {func(s string) string { return regexpDrop(s, ` sparkle:edSignature="[^"]*"`) }, "0.18.0", nil, "edSignature"},
-		"other file": {func(s string) string { return strings.Replace(s, "Abacus-0.18.0-arm64.dmg", "Other.dmg", 1) }, "0.18.0", nil, "enclosure url"},
+		"other file": {func(s string) string { return strings.Replace(s, "Abacus-0.18.0-universal.dmg", "Other.dmg", 1) }, "0.18.0", nil, "enclosure url"},
 		"http":       {func(s string) string { return strings.Replace(s, "https://github.com", "http://github.com", 1) }, "0.18.0", nil, "enclosure url"},
 		"wrong build": {func(s string) string {
 			return strings.Replace(s, "<sparkle:version>0.18.0", "<sparkle:version>0.17.0", 1)

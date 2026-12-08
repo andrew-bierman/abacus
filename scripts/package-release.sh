@@ -14,10 +14,12 @@
 # mismatch). Archives are built in a work directory and moved into DIR only after every platform
 # succeeded, so DIR never holds a partial release. DIR also gets EMBEDDED_TOOLS.md: the sha256 of every
 # executable built in, per platform, for the release notes (the Board CLI is compiled by bun, whose
-# output need not be reproducible, so its hash is recorded rather than pinned). Nothing is published,
+# output need not be reproducible, so its hash is recorded rather than pinned). DIR also gets tool-deps.json,
+# the modules and packages compiled into the tools whose manifest entry sets "sbom_deps" (for the SBOM). Nothing is published,
 # tagged or uploaded; the maintainer does that with the files left in DIR.
 #
-# Environment: ABACUS_BUNDLE_CACHE (downloads and Board builds, default .cache/bundle),
+# Environment: SOURCE_DATE_EPOCH (default: the commit time of the source; see docs/reproducible-builds.md),
+# ABACUS_BUNDLE_CACHE (downloads and Board builds, default .cache/bundle),
 # ABACUS_BUNDLE_MANIFEST (manifest path, default bundled-tools.json), ABACUS_EMBED_BLOBS_DIR (where the
 # generated blobs go, default internal/embedtools/blobs) and, for tests, ABACUS_EMBED_SCRIPT (a stand-in for
 # embed-tools.sh) and ABACUS_PACKAGE_PREBUILT_BIN
@@ -46,9 +48,16 @@ done
 [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]] || die "bad version '$version'"
 need jq
 need go
+# Reproducible builds (docs/reproducible-builds.md): every timestamp is SOURCE_DATE_EPOCH, by default the
+# commit time of the checked-out source (the tag commit in a release).
+if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
+  SOURCE_DATE_EPOCH="$(git -C "$root" log -1 --format=%ct 2>/dev/null)" \
+    || die "SOURCE_DATE_EPOCH is not set and the source has no git commit to take it from"
+fi
+[[ "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ ]] || die "SOURCE_DATE_EPOCH must be seconds since 1970, not '$SOURCE_DATE_EPOCH'"
 
 mkdir -p "$out"
-rm -f "$out/SHA256SUMS" "$out/EMBEDDED_TOOLS.md" # stale files must never describe a different build
+rm -f "$out/SHA256SUMS" "$out/EMBEDDED_TOOLS.md" "$out/tool-deps.json" # stale files must never describe a different build
 work="$(mktemp -d "${TMPDIR:-/tmp}/abacus-package.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/out"
@@ -88,7 +97,9 @@ for p in $platforms; do
   if [ -n "${ABACUS_PACKAGE_PREBUILT_BIN:-}" ]; then
     cp "$ABACUS_PACKAGE_PREBUILT_BIN" "$stage/abacus"
   else
-    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -C "$root" -trimpath -tags embedtools \
+    # -trimpath and -buildvcs=false keep the checkout path and VCS state out of the binary; -s -w drops the
+    # symbol and DWARF tables; cgo is off. The one input that varies is the version, which is the tag.
+    CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -C "$root" -trimpath -buildvcs=false -tags embedtools \
       -ldflags "-s -w -X main.version=$version" -o "$stage/abacus" ./cmd/abacus
   fi
 
@@ -116,6 +127,18 @@ for p in $platforms; do
     echo "| $p | bun runtime inside $tool | $(tool_field "$tool" .bun_version) | \`$(tool_field "$tool" ".bun_runtime[\"$p\"].sha256")\` (verified release archive $(tool_field "$tool" ".bun_runtime[\"$p\"].asset")) | - |" >>"$work/EMBEDDED_TOOLS.md"
   done
 
+  # What is compiled into each bundled tool (Go build info, or the npm lockfile), for the SBOM.
+  for tool in "${tools[@]}"; do
+    kind="$(tool_field "$tool" '.sbom_deps // empty')"
+    [ -n "$kind" ] || continue
+    case "$kind" in
+      go-buildinfo) list="$("$root/scripts/tool-deps.sh" go "$work/tools-$p/$tool")" || die "cannot list the Go modules in $tool for $p" ;;
+      npm-lockfile) list="$("$root/scripts/tool-deps.sh" npm "$root/$(tool_field "$tool" .lockfile)")" || die "cannot list the npm packages of $tool" ;;
+      *) die "bad sbom_deps '$kind' for $tool" ;;
+    esac
+    jq -n --arg t "$tool" --argjson l "$list" '{($t): $l}' >>"$work/deps-$p.jsonl"
+  done
+
   cp "$root/LICENSE" "$stage/"
   chmod 0644 "$stage/LICENSE" "$stage/THIRD_PARTY_NOTICES.md"
   chmod 0755 "$stage/abacus"
@@ -123,12 +146,16 @@ for p in $platforms; do
   find "$stage" -type d -exec chmod 0755 {} +
   echo "   abacus binary: $(wc -c <"$stage/abacus" | tr -d ' ') bytes"
 
-  tar -czf "$work/out/$name.tar.gz" -C "$work" "$name"
+  # Sorted entries, every mtime SOURCE_DATE_EPOCH, no owner, no gzip name or time (bsdtar and GNU tar differ).
+  go run -C "$root" ./internal/release/cmd/reprotar -epoch "$SOURCE_DATE_EPOCH" -o "$work/out/$name.tar.gz" -C "$work" "$name"
   rm -rf "$stage" "$work/tools-$p"
 done
 
 ( cd "$work/out" && for p in $platforms; do f="abacus_${version}_${p%-*}_${p#*-}.tar.gz"; echo "$(sha "$f")  $f"; done >SHA256SUMS )
 cp "$work/EMBEDDED_TOOLS.md" "$work/out/"
+# tool-deps.json: {"<tool>": [{ecosystem,name,version}]}, the union over the platforms (not a release asset;
+# the release workflow merges it into the SBOM with scripts/sbom-add-tools.sh).
+{ echo '{}'; cat "$work"/deps-*.jsonl 2>/dev/null || true; } | jq -s 'reduce .[] as $o ({}; reduce ($o | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value | unique)))' >"$work/out/tool-deps.json"
 # Every platform succeeded: only now does anything reach the output directory.
 for f in "$work"/out/*; do mv -f "$f" "$out/"; done
 for p in $platforms; do f="abacus_${version}_${p%-*}_${p#*-}.tar.gz"; echo "   $(du -h "$out/$f" | cut -f1)  $out/$f"; done

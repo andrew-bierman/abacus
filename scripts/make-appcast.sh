@@ -18,7 +18,7 @@ die() { echo "make-appcast: $*" >&2; exit 1; }
 [ "$#" = 3 ] || die "usage: $0 VERSION DMG OUT_FILE"
 version="$1"; dmg="$2"; out="$3"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "bad version '$version'"
-[ "$(basename "$dmg")" = "Abacus-$version-arm64.dmg" ] || die "expected Abacus-$version-arm64.dmg, got $(basename "$dmg")"
+[ "$(basename "$dmg")" = "Abacus-$version-universal.dmg" ] || die "expected Abacus-$version-universal.dmg, got $(basename "$dmg")"
 [ -f "$dmg" ] || die "$dmg does not exist"
 [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ] || die "SPARKLE_ED_PRIVATE_KEY is not set"
 gen="${SPARKLE_BIN:?SPARKLE_BIN is not set}/generate_appcast"
@@ -29,7 +29,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/abacus-appcast.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 cp "$dmg" "$work/"
-"$here/release-notes-html.sh" "$version" > "$work/Abacus-$version-arm64.html"
+"$here/release-notes-html.sh" "$version" > "$work/Abacus-$version-universal.html"
 printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$gen" --ed-key-file - --embed-release-notes --disable-signing-warning \
   --download-url-prefix "https://github.com/andrew-bierman/abacus/releases/download/v$version/" \
   -o "$work/appcast.xml" "$work" >&2

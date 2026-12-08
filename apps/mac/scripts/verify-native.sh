@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Verify the staged app or the exact stapled distribution image on its native architecture.
+#
+#   verify-native.sh APP_OR_DMG VERSION
+#
+# ABACUS_EXPECT_UNIVERSAL=1 (the release) also requires both the app and the helper to hold arm64 and x86_64 slices.
+# On Apple silicon the x86_64 helper slice is then run under Rosetta when Rosetta is installed; without it that slice
+# is checked for presence only and the script says so.
 set -euo pipefail
 [ "$#" = 2 ] || { echo "usage: $0 APP_OR_DMG VERSION" >&2; exit 2; }
 input="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -35,6 +41,9 @@ main="$app/Contents/MacOS/Abacus"
 [ -x "$helper" ] && [ -x "$main" ]
 for binary in "$helper" "$main"; do
   lipo "$binary" -verify_arch "$(uname -m)"
+  if [ "${ABACUS_EXPECT_UNIVERSAL:-}" = 1 ]; then
+    for a in arm64 x86_64; do lipo "$binary" -verify_arch "$a"; done
+  fi
 done
 for key in CFBundleShortVersionString CFBundleVersion; do
   [ "$(plutil -extract "$key" raw -o - "$app/Contents/Info.plist")" = "$version" ]
@@ -45,11 +54,13 @@ done
 [ -n "$(plutil -extract SUPublicEDKey raw -o - "$app/Contents/Info.plist")" ]
 [ "$(plutil -extract SUEnableAutomaticChecks raw -o - "$app/Contents/Info.plist")" = true ]
 mkdir "$work/home" "$work/tmp"
+# ABACUS_RUN_PREFIX (for example "arch -x86_64") runs the helper as another architecture.
 isolated() (
   cd "$work"
+  # shellcheck disable=SC2086  # the prefix is a command line on purpose
   env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$work/home" USER=abacus-check TMPDIR="$work/tmp" \
     XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state" \
-    XDG_CACHE_HOME="$work/cache" "$helper" "$@"
+    XDG_CACHE_HOME="$work/cache" ${ABACUS_RUN_PREFIX:-} "$helper" "$@"
 )
 isolated version --json | jq -e --arg version "$version" '.version == $version'
 isolated status --demo --json | jq -e '.demo == true'
@@ -60,3 +71,13 @@ jq -e --argjson expected "$expected" '
   .overview.bundled | .embedded == true and .total == $expected and .verified == $expected
   and ((.unusable // []) | length == 0)
 ' "$work/doctor.json"
+if [ "${ABACUS_EXPECT_UNIVERSAL:-}" = 1 ] && [ "$(uname -m)" = arm64 ]; then
+  if arch -x86_64 /usr/bin/true 2>/dev/null; then
+    export ABACUS_RUN_PREFIX="arch -x86_64"
+    isolated version --json | jq -e --arg version "$version" '.version == $version'
+    isolated status --demo --json | jq -e '.demo == true'
+    echo "x86_64 helper slice ran under Rosetta"
+  else
+    echo "note: Rosetta is not installed; the x86_64 slices were checked for presence only, not run"
+  fi
+fi
