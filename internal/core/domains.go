@@ -111,6 +111,9 @@ type TasksReport struct {
 	// Unreadable is "project: why" for each project of the all-projects read that could not be read; the
 	// summary counts them in one line instead of failing once per project.
 	Unreadable []string `json:"unreadable,omitempty"`
+	// TotalOnly marks a count-only read (doctor): Counts holds the total and nothing else, so the summary
+	// does not show a breakdown that would differ from `status`.
+	TotalOnly bool `json:"-"`
 }
 
 // Ranked is an issue with a metric value (bottleneck, critical path).
@@ -501,6 +504,9 @@ func Count(n int, one, many string) string {
 func (r TasksReport) Summarize() string {
 	c := r.Counts
 	s := fmt.Sprintf("%s: %d open, %d in progress, %d blocked, %d ready", Count(c.Total, "task", "tasks"), c.Open, c.InProgress, c.Blocked, c.Ready)
+	if r.TotalOnly {
+		s = Count(c.Total, "task", "tasks") + " (abacus status has the breakdown)"
+	}
 	if n := len(r.Unreadable); n > 0 {
 		s += fmt.Sprintf(" (%s could not be read: abacus doctor --verbose lists them)", Count(n, "project", "projects"))
 	}

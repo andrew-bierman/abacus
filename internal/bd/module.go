@@ -371,15 +371,13 @@ func (m *Module) allCounts(ctx context.Context) (core.TasksReport, error) {
 		return m.SourceFor(p).(projectSource).m.statusCounts(c)
 	}, m.o.Store)
 	var r core.TasksReport
-	r.Source = core.SourceLive
+	r.Source, r.TotalOnly = core.SourceLive, true
 	for _, x := range reads {
 		if x.Err != nil {
 			r.Unreadable = append(r.Unreadable, x.Project.Name+": "+core.Sanitize(x.Err.Error()))
 			continue
 		}
-		c := &r.Counts
-		c.Total, c.Open, c.InProgress, c.Blocked = c.Total+x.Counts.Total, c.Open+x.Counts.Open, c.InProgress+x.Counts.InProgress, c.Blocked+x.Counts.Blocked
-		c.Deferred, c.Closed, c.Ready = c.Deferred+x.Counts.Deferred, c.Closed+x.Counts.Closed, c.Ready+x.Counts.Ready
+		r.Counts.Total += x.Counts.Total // bd's own open/blocked/ready differ from abacus's derived ones: only the total is shown
 	}
 	return r, nil
 }

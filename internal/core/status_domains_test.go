@@ -121,3 +121,11 @@ func TestTasksSummaryCountsUnreadableProjectsInOneLine(t *testing.T) {
 		t.Errorf("%q", s)
 	}
 }
+
+// A count-only read shows the total and points at status, never a breakdown that could differ from it.
+func TestTasksSummaryOfACountOnlyReadHasNoBreakdown(t *testing.T) {
+	r := core.TasksReport{Counts: core.TaskCounts{Total: 5}, TotalOnly: true}
+	if s := r.Summarize(); s != "5 tasks (abacus status has the breakdown)" {
+		t.Errorf("%q", s)
+	}
+}
