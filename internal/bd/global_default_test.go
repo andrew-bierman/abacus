@@ -2,10 +2,12 @@ package bd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -67,5 +69,74 @@ func TestNothingFoundAsksForTheProjectFolder(t *testing.T) {
 	}
 	if _, ok := core.AsNeedsSetup(func() error { _, err := m.Tasks(context.Background()); return err }()); !ok {
 		t.Fatal("Tasks should say it needs setup when nothing is found")
+	}
+}
+
+// countRun counts exports (the expensive read) across the concurrent per-tracker readers.
+type countRun struct {
+	exportRun
+	exports atomic.Int32
+}
+
+func (c *countRun) Run(ctx context.Context, bin string, args ...string) ([]byte, int, error) {
+	if len(args) == 4 && args[3] == "export" {
+		c.exports.Add(1)
+	}
+	return c.exportRun.Run(ctx, bin, args...)
+}
+
+// withManifest gives each tracker the embedded-store manifest the change check stats.
+func withManifest(t *testing.T, root string, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		meta := filepath.Join(root, n, ".beads", "metadata.json")
+		if err := os.WriteFile(meta, []byte(`{"dolt_mode":"embedded","dolt_database":"db"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		man := filepath.Join(root, n, ".beads", "embeddeddolt", "db", ".dolt", "noms")
+		if err := os.MkdirAll(man, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(man, "manifest"), []byte("v1:"+n), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// With a store, a second read of every tracker (doctor, then status) exports only the trackers that changed.
+func TestAllTrackersReadIsCachedByTheChangeCheck(t *testing.T) {
+	t.Chdir(t.TempDir())
+	root := trackers(t, "alpha", "beta", "gamma")
+	withManifest(t, root, "alpha", "beta", "gamma")
+	run := &countRun{exportRun: exportRun{*newFake()}}
+	m := New(Options{LookPath: found, Runner: run, Store: &core.MemorySnapshotStore{}, Where: func() ([]string, []string) { return []string{root}, nil }})
+	m.Detect(context.Background())
+	for i := 0; i < 2; i++ {
+		if snap, err := m.Snapshot(context.Background()); err != nil || len(snap.Issues) != 3 {
+			t.Fatalf("%d issues, %v", len(snap.Issues), err)
+		}
+	}
+	if n := run.exports.Load(); n != 3 {
+		t.Fatalf("%d exports for two reads of three unchanged trackers, want 3", n)
+	}
+	if err := os.WriteFile(filepath.Join(root, "beta", ".beads", "embeddeddolt", "db", ".dolt", "noms", "manifest"), []byte("v2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Snapshot(context.Background()); err != nil || run.exports.Load() != 4 {
+		t.Fatalf("a changed tracker is read again, the rest are not: %d exports, %v", run.exports.Load(), err)
+	}
+}
+
+// With trackers shown together there is no single graph: that is said as information, not a failed read.
+func TestGraphInsightsAreOnePerProjectWhenTrackersAreShownTogether(t *testing.T) {
+	t.Chdir(t.TempDir())
+	root := trackers(t, "alpha", "beta")
+	m := New(Options{LookPath: found, Runner: &exportRun{*newFake()}, Where: func() ([]string, []string) { return []string{root}, nil }})
+	if _, err := m.Export(context.Background()); !errors.Is(err, core.ErrInsightsPerProject) {
+		t.Fatalf("%v", err)
+	}
+	empty := New(Options{LookPath: found, Runner: &exportRun{*newFake()}, Where: func() ([]string, []string) { return []string{t.TempDir()}, nil }})
+	if _, err := empty.Export(context.Background()); errors.Is(err, core.ErrInsightsPerProject) || err == nil {
+		t.Fatalf("with nothing found it is still the no-tracker error: %v", err)
 	}
 }

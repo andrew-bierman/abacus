@@ -249,16 +249,7 @@ func renderSetup(w io.Writer, steps []core.StepInfo, results []setupResult, demo
 }
 
 func renderDemoSetupStep(w io.Writer, st core.StepInfo) {
-	var message string
-	switch st.Step {
-	case core.StepWorkspace:
-		message = "Create a fleet workspace"
-	case core.StepQueues:
-		message = "Configure Queues after the fleet workspace exists"
-	case core.StepActor:
-		message = "Choose an actor name for Leases"
-	}
-	fmt.Fprintf(w, "  %-11s %s\n", st.State, message)
+	fmt.Fprintf(w, "  %-11s %s\n", st.State, st.Message)
 	if st.Command != "" {
 		fmt.Fprintf(w, "              example command: %s\n", st.Command)
 	}

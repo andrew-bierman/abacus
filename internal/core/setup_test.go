@@ -414,8 +414,11 @@ func TestDemoSetupStepsAndPlans(t *testing.T) {
 			t.Errorf("%s (%s): plan %v %v %v", s.Step, s.State, lines, argv, ok)
 		}
 	}
-	if !seen[core.StepNeeded] || !seen[core.StepBlocked] {
-		t.Errorf("the demo should show a needed and a blocked step: %v", seen)
+	if !seen[core.StepNeeded] || !seen[core.StepDone] || seen[core.StepBlocked] {
+		t.Errorf("the demo should show a done and a needed step and no blocked one (projects are shown together, the actor has a default): %v", seen)
+	}
+	if steps[0].Step != core.StepWorkspace || steps[0].State != core.StepDone || !strings.Contains(steps[0].Message, "showing all") {
+		t.Errorf("the demo workspace step is %+v", steps[0])
 	}
 	if _, _, _, ok := core.DemoSetupPlan(core.StepRepair); ok {
 		t.Error("the demo has no repair")
@@ -423,7 +426,7 @@ func TestDemoSetupStepsAndPlans(t *testing.T) {
 	// the review digest moves when a step's state does
 	plans := core.DemoSetupStepPlans()
 	d := core.SetupDigest(plans)
-	plans[0].State = core.StepDone
+	plans[1].State = core.StepDone
 	if core.SetupDigest(plans) == d {
 		t.Error("the digest ignores the state")
 	}

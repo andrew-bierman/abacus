@@ -37,6 +37,9 @@ type Env struct {
 	// Monitor overrides how the built-in live monitor is found and run (tests inject a lookup that finds
 	// nothing, so no test ever runs a real one from PATH). nil: the real lookup.
 	Monitor *agents.MonitorOptions
+	// Store keeps each tracker's last read so doctor and status, which read every tracker found, only
+	// re-read the ones that changed. nil keeps nothing (tests, a hand-built Env).
+	Store core.SnapshotStore
 	// Warn receives a one-line warning about a setting that was ignored. nil discards it.
 	Warn func(string)
 }
@@ -153,7 +156,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 	}
 	bdMod := bd.New(bd.Options{
 		Bin: e.Getenv("ABACUS_BD_BIN"), Ref: ref, InitDir: offer, ConfigMissing: choice.Missing,
-		OnInit: saveTracker(e.Config),
+		OnInit: saveTracker(e.Config), Store: e.Store,
 		Where: func() (roots, extra []string) {
 			roots, _ = core.ResolveRoots(nil, e.Getenv("ABACUS_ROOTS"), cfg)
 			for _, t := range core.DefaultRecentTrackers().List() {
@@ -175,14 +178,8 @@ func Build(o cli.Options, e Env) *core.Registry {
 			Selector:   lambe.Selector{ConfigPath: lambeCfg},
 		}),
 		beadslease.New(beadslease.Options{
-			Bin: e.Getenv("ABACUS_BEADSLEASE_BIN"),
-			// the actor defaults to a name from the user and machine; `config set actor` overrides it
-			Actor: func() string {
-				if c, _ := core.LoadEffective(e.Config, e.Cwd); c.Actor != "" {
-					return c.Actor
-				}
-				return core.SuggestActor()
-			},
+			Bin:   e.Getenv("ABACUS_BEADSLEASE_BIN"),
+			Actor: leaseActor(e),
 		}),
 		bdMod,
 		insights(ref, bdMod.Export),
@@ -231,4 +228,15 @@ func insights(ref *core.TrackerRef, export func(context.Context) ([]byte, error)
 func boardOptions(e Env, cfg core.Config) board.Options {
 	u, src, bad := boardURL(e, cfg)
 	return board.Options{Bin: e.Getenv("ABACUS_BOARD_BIN"), URL: u, URLSource: src, URLErr: bad, Getenv: e.Getenv}
+}
+
+// leaseActor is the actor the bundled lease tool runs under: the configured one, else a name from the user
+// and machine, so nobody has to set BEADS_ACTOR. `config set actor` overrides it.
+func leaseActor(e Env) func() string {
+	return func() string {
+		if c, _ := core.LoadEffective(e.Config, e.Cwd); c.Actor != "" {
+			return c.Actor
+		}
+		return core.SuggestActor()
+	}
 }

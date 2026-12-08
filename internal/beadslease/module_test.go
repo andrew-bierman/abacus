@@ -515,3 +515,26 @@ func TestRealRunnerHandsTheConfiguredActorToTheTool(t *testing.T) {
 		t.Fatalf("%q %v", out, err)
 	}
 }
+
+const downMsg = "coord list failed: Warning: multiple 'bd' binaries found in PATH: /a/bd /b/bd Remove duplicates to avoid confusion. 2026/12/07 [circuit-breaker] 127.0.0.1:3308/ac: open Error: failed to open database: dolt circuit breaker is open: server appears down, failing fast"
+
+// A stopped hub database is a real fault, said plainly with what to do, without the tool's log noise.
+func TestAStoppedHubDatabaseSaysWhatToDo(t *testing.T) {
+	list := `{"schemaVersion":1,"ok":false,"error":{"reason":"hub-failure","message":` + fmt.Sprintf("%q", downMsg) + `}}`
+	doc := `{"checks":[{"name":"hub","status":"fail","detail":` + fmt.Sprintf("%q", downMsg) + `,"fix":"run the coord wrapper by hand"}]}`
+	f := &fake{resp: map[string]result{
+		"version --json": {out: versionJSON}, "--json list": {out: list, exit: 1}, "doctor --json": {out: doc, exit: 1},
+	}}
+	m := newMod(f, Options{})
+	m.Detect(context.Background())
+	_, err := m.Leases(context.Background())
+	var nc *core.NotConnectedError
+	if !errors.As(err, &nc) || strings.Contains(nc.Reason, "circuit") || strings.Contains(nc.Reason, "Warning") || !strings.Contains(nc.HowToConnect, "bd dolt start") {
+		t.Fatalf("%v", err)
+	}
+	for _, c := range m.Doctor(context.Background()) {
+		if c.Name == "hub" && (c.Status != core.StatusFail || strings.Contains(c.Detail, "circuit") || !strings.Contains(c.Fix, "bd dolt start")) {
+			t.Fatalf("%+v", c)
+		}
+	}
+}

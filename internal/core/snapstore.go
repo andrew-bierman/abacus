@@ -62,7 +62,12 @@ func ReadProjectsCached(ctx context.Context, projects []Project, source func(Pro
 			defer wg.Done()
 			defer func() { <-sem }()
 			defer tick()
-			out[i].Snapshot, out[i].Err = readOne(ctx, p, source, store)
+			pctx, cancel := context.WithTimeout(ctx, ProjectReadTimeout)
+			defer cancel()
+			out[i].Snapshot, out[i].Err = readOne(pctx, p, source, store)
+			if errors.Is(out[i].Err, ErrNotRead) && ctx.Err() == nil { // this tracker's own limit, not the caller's
+				out[i].Err = fmt.Errorf("took longer than %s to read, skipped", ProjectReadTimeout)
+			}
 		}()
 	}
 	wg.Wait()

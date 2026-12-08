@@ -225,6 +225,9 @@ func (m *Module) Doctor(ctx context.Context) []core.Check {
 	if m.o.URLErr != "" {
 		return []core.Check{{Name: "board url", Status: core.StatusWarn, Detail: "the board URL is not used: " + m.clean(m.o.URLErr), Fix: "set a valid one with: abacus config set board_url <url>"}}
 	}
+	if strings.Contains(last, core.BoardNotSetUpReason) { // optional and not chosen yet: not a fault
+		return []core.Check{{Name: "board", Status: core.StatusSkip, Detail: "no board selected (optional)", Fix: "to use one: abacus config set board_url <url>"}}
+	}
 	if last != "" {
 		return []core.Check{{Name: "board", Status: core.StatusWarn, Detail: "the last board read failed: " + last, Fix: "check the board URL (abacus config get board_url) or sign in, then press r"}}
 	}

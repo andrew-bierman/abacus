@@ -1077,3 +1077,22 @@ func TestACallersExpiredDeadlineIsATimeoutAndAPartialChannelListSaysItRanOutOfTi
 		t.Fatalf("%d %q %v", len(r.Channels), r.Truncated, err)
 	}
 }
+
+// No board chosen yet is not a fault: Doctor skips it (optional) instead of warning on every run.
+func TestDoctorDoesNotWarnWhenNoBoardIsSelected(t *testing.T) {
+	m := readyModule(t, helpRuns(t), Options{})
+	m.setErr(errors.New(core.BoardNotSetUpReason))
+	for _, c := range m.Doctor(context.Background()) {
+		if c.Name == "board" && (c.Status != core.StatusSkip || !strings.Contains(c.Fix, "board_url")) {
+			t.Fatalf("%+v", c)
+		}
+	}
+	m.setErr(errors.New("could not reach the board"))
+	var warn bool
+	for _, c := range m.Doctor(context.Background()) {
+		warn = warn || (c.Name == "board" && c.Status == core.StatusWarn)
+	}
+	if !warn {
+		t.Fatal("a real read failure still warns")
+	}
+}

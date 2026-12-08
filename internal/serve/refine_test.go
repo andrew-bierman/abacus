@@ -89,7 +89,7 @@ var demoPlanCalls = map[string]struct {
 	"plan.tasks.bulk":        {map[string]any{"ids": []string{"ac-12"}, "op": "close"}, false},
 	"plan.board.post":        {map[string]any{"channel": "dev", "text": "x"}, false},
 	"plan.board.reply":       {map[string]any{"id": "2", "text": "x"}, false},
-	"plan.setup":             {map[string]any{"step": "actor"}, false},
+	"plan.setup":             {map[string]any{"step": "queues"}, false},
 	"plan.config.set":        {map[string]any{"key": "actor", "value": "mei"}, false},
 }
 

@@ -2,8 +2,6 @@ package core
 
 import (
 	"slices"
-
-	"github.com/andrew-bierman/abacus/internal/brand"
 )
 
 // Demo setup: the first-run steps of invented data, so a client can show its setup sheets with no tracker.
@@ -15,21 +13,17 @@ type demoStep struct {
 	argv []string
 }
 
-// demoSetup is one of each state a client draws: a step that can be applied, one that waits on another
-// (blocked) and a second one that can be applied.
+// demoSetup is the first-run steps as they stand with several projects found and no tracker selected:
+// the projects are shown together (nothing to pick), the lease actor has a default (nothing to choose), and
+// Queues is the one step that can still be applied.
 func demoSetup() []demoStep {
-	ws := Guide{Domain: DomainTasks, Step: StepWorkspace, Message: "No project found yet", Action: "point abacus at your projects"}
-	wsArgv := []string{brand.Name, "config", "set", "tracker_dir", "/path/to/project"}
-	q := Guide{Domain: DomainQueues, Step: StepQueues, Message: "Queues need a supervisor config", Action: "set up"}
-	ac := Guide{Domain: DomainLeases, Step: StepActor, Message: "Leases need an actor name", Action: "choose one"}
-	acArgv := []string{brand.Name, "config", "set", "actor", "demo-user"}
+	qArgv := []string{"lambe", "init", "--config", "/path/to/lambe.yaml"}
 	return []demoStep{
-		{StepInfo{Step: StepWorkspace, Domain: DomainTasks, State: StepNeeded, Message: ws.CLILine(),
-			Lines: []string{"use the tracker that is already in a project (demo data: nothing is changed)"}, Command: DisplayArgv(wsArgv)}, wsArgv},
-		{StepInfo{Step: StepQueues, Domain: DomainQueues, State: StepBlocked,
-			Message: q.Message + ": Tasks has no usable tracker yet: fix what the Tasks tab says first"}, nil},
-		{StepInfo{Step: StepActor, Domain: DomainLeases, State: StepNeeded, Message: ac.CLILine(),
-			Lines: []string{"set the actor name leases are held under: demo-user", "change it any time with: " + brand.Name + " config set actor NAME"}, Command: DisplayArgv(acArgv)}, acArgv},
+		{StepInfo{Step: StepWorkspace, Domain: DomainTasks, State: StepDone, Message: "3 projects found, showing all"}, nil},
+		{StepInfo{Step: StepQueues, Domain: DomainQueues, State: StepNeeded, Message: "Queues need a supervisor config",
+			Lines: []string{"write a starter supervisor config", "config: /path/to/lambe.yaml", "workspace files: a starter WORKFLOW.md and formula in /path/to/project",
+				"nothing is started: you run the supervisor yourself (lambe run)"}, Command: DisplayArgv(qArgv)}, qArgv},
+		{StepInfo{Step: StepActor, Domain: DomainLeases, State: StepDone, Message: "Leases is set up"}, nil},
 	}
 }
 

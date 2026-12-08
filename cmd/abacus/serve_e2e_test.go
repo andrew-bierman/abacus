@@ -127,7 +127,7 @@ func TestServeOverARealPipe(t *testing.T) {
 		t.Fatalf("%s", r["error"])
 	}
 	// the settings and the setup steps are demo plans too, and applying them is refused
-	for i, call := range []string{`"plan.config.set","params":{"key":"actor","value":"mei"}`, `"plan.setup","params":{"step":"actor"}`} {
+	for i, call := range []string{`"plan.config.set","params":{"key":"actor","value":"mei"}`, `"plan.setup","params":{"step":"queues"}`} {
 		p.send(`{"jsonrpc":"2.0","id":` + strconv.Itoa(6+i*10) + `,"method":` + call + `}`)
 		r := p.read(t)
 		var pl struct {

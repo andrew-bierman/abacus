@@ -348,7 +348,7 @@ func TestSetupDemoShowsTheFirstRunStepsAsPlans(t *testing.T) {
 				t.Errorf("%s has no plan: %+v", s.Step, s)
 			}
 		}
-		if states[core.StepWorkspace] != core.StepNeeded || states[core.StepQueues] != core.StepBlocked || states[core.StepActor] != core.StepNeeded {
+		if states[core.StepWorkspace] != core.StepDone || states[core.StepQueues] != core.StepNeeded || states[core.StepActor] != core.StepDone {
 			t.Errorf("%v: %v", args, states)
 		}
 		if rep.PlanDigest != core.DemoDigest(core.SetupDigest(core.DemoSetupStepPlans())) {
@@ -360,7 +360,7 @@ func TestSetupDemoShowsTheFirstRunStepsAsPlans(t *testing.T) {
 		if code != 0 || errOut != "" {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}
-		for _, want := range []string{"preview-only", "needed", "blocked", "example command:"} {
+		for _, want := range []string{"preview-only", "done", "needed", "showing all", "example command:"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%v: missing %q in %q", args, want, out)
 			}
