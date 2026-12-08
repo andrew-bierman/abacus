@@ -10,6 +10,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Mac app: in All workspaces, Tasks has a Project column and a Project picker (one project or all), and Board cards show their project. The picker adds a `workspace:` term to the filter, so the filter box and the picker agree.
 
+### Documentation
+
+- `docs/release-acceptance.md`: a dated clean-Mac acceptance of the Mac app `.dmg` with exact repeatable steps, what was seen and what was not.
+
 ## [0.19.0] - 2026-12-07
 
 ### Changed

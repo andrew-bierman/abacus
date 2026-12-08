@@ -65,3 +65,29 @@ no extra minutes beyond the few seconds the script takes). `SHA256SUMS` is writt
 the script a one-line sums file for that archive. If the script fails, `sign-macos` fails and `publish` does not run, so
 nothing is released. A release without macOS signing secrets has no macOS runner, so the script does not run for it.
 `internal/release/workflow_test.go` checks the order and that nothing in the step ignores a failure.
+
+## Clean-Mac acceptance of the Mac app (0.18.0 arm64 `.dmg`), 2026-12-07
+
+Run on the Mac mini (macOS 27.0.1, arm64) with an empty `HOME`, to see the released app as a first-time user does. The GUI was driven only on the mini, never on a working laptop.
+
+Repeat it like this (replace the version):
+
+1. Download the release asset and its `SHA256SUMS`, then check the sum: `gh release download v0.18.0 -p 'Abacus-0.18.0-arm64.dmg' -p SHA256SUMS && shasum -a 256 -c --ignore-missing SHA256SUMS`.
+2. Gatekeeper and notarization: `spctl -a -t open --context context:primary-signature -v Abacus-0.18.0-arm64.dmg` (expect `accepted`, `source=Notarized Developer ID`), `xcrun stapler validate Abacus-0.18.0-arm64.dmg` (expect `The validate action worked!`), `codesign -dvv Abacus-0.18.0-arm64.dmg` (expect `Notarization Ticket=stapled`).
+3. `hdiutil attach` the image and copy `Abacus.app` to `~/Applications`. Run the same `spctl -a -t exec -vv` and `codesign --verify --deep --strict` on the app.
+4. Make an empty home and fake projects with the real `bd` (`bd init` in each of a few folders under `$HOME/Code`, then `bd create` a few tasks).
+5. Launch with the home isolated: `open -n --env HOME=$H --env XDG_CONFIG_HOME=$H/.config --env XDG_DATA_HOME=$H/.local/share --env XDG_STATE_HOME=$H/.local/state ~/Applications/Abacus.app`.
+6. Capture the window, not the screen: `screencapture -x -o -l <window id>`. Take the screenshots for the welcome screen, each tab, Settings, Updates and demo data.
+7. Quit the app and stop any `dolt` or `bd` servers the fake projects started (`pgrep -f "$H"`).
+
+### What was seen
+
+- The `.dmg` checksum matched `SHA256SUMS`. `spctl` said `accepted`, `source=Notarized Developer ID`, origin `Developer ID Application: Bierman Collective LLC (666HGMV2LU)`. `stapler validate` worked and `codesign` reported `Notarization Ticket=stapled`.
+- The released app's welcome screen with a clean home and projects present offered to create a workspace instead of finding the projects that already had trackers. That was a real bug and was fixed in #204 (Welcome is now global-first).
+- With the fixed build on the same clean home, the welcome screen showed the found-projects list and the none-found choices, saving the folder opened All workspaces with every project, and the Doctor label no longer wrapped. The first-run footer wrongly said the tracker could not be checked; that is fixed too.
+
+### What was not seen
+
+- Input could not be driven on the mini because it has no Accessibility permission for the automation helper, so clicks and keystrokes did nothing. The tab-by-tab tour (Board, Tasks, Leases, Queues, Agents), Settings, Updates and the review sheet were therefore not seen in the released app. Window captures taken during the tour all showed the welcome screen and were discarded.
+- To see a screen without clicking, the app now takes `--section <tab>` and `--all-workspaces` launch arguments; use them for steps 5 and 6 when Accessibility is unavailable. Grant Accessibility on the mini once and the full tour can be repeated.
+- The universal `.dmg` that replaces the arm64 one from 0.19.0 was not opened on an Intel Mac.
