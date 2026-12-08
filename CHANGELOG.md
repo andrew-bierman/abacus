@@ -6,9 +6,17 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-08
+
+A wording patch: `abacus doctor` stays in product terms and shows no tool names or temporary folders when all is well.
+
 ### Fixed
 
 - Doctor no longer names tools or shows temporary folders when all is well: the `Built-in tools: 5 of 5 ready` line and the component list appear only when something needs a look (or with `abacus doctor --verbose`), a built-in tool's unpacked location reads `built in`, and the Queues and Leases checks use product words (`configuration`, `task tracker`, `supervisor`, `hub wrapper`) instead of tool names. Fixes that ran a built-in tool's command now say `abacus tool lambe ...`.
+
+### Changed
+
+- Dependency updates: lipgloss and bubbles (terminal UI).
 
 ## [0.20.3] - 2026-12-08
 
