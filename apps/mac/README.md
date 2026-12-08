@@ -179,9 +179,17 @@ engine's own settings; the app-only tracker folder is gone, the engine's `tracke
 Non-connected domains show their reason and how to connect, not an error. A purple "Demo data" label shows on
 demo data, where changes can be reviewed but not applied. Menus and shortcuts (one table, `Shortcuts`, tested against the system's): Command-1 to Command-0 for sections,
 Shift-Command-0 for Settings, Command-N new
-task, Option-Command-N new post, Shift-Command-F search, Command-R refresh, Command-Y history, Shift-Command-M mark,
+window, Shift-Command-N new task, Option-Command-N new post, Shift-Command-F search, Command-R refresh, Command-Y history, Shift-Command-M mark,
 Shift-Command-B change marked, Option-Command-L list or tree, Option-Command-I inspector. The sidebar section,
-filters, selection and tree/list choice are restored per window (`SceneStorage`; no task text, no marks).
+filters, project, scope, inspector, selection and tree/list choice are restored per window (`SceneStorage`; no task text, no marks).
+
+Windows: File > New Window (Command-N) opens another window with its own section, selection, filters and inspector; the system's
+Window > Merge All Windows makes them tabs. "Open in New Window" is in the context menu of a task row, a sidebar row and the project
+filter. The title is the section, with the project as the subtitle when the window is filtered to one. All windows share one engine
+and one set of reports (`EngineStore`: the single reader of the engine's events, the Board, Leases, Queues, Agents, Doctor, setup,
+settings and project reads); each window is an `AppModel` over it with the reads that depend on its own view. A changed setting
+or the demo switch replaces the engine for every window and keeps their views. Closing the last window leaves the app running, as before.
+Design: `docs/design/2026-12-09-mac-multi-window.md`.
 
 Text from the tool is untrusted: it passes through `Sanitize` (control, bidi, zero-width and other format
 characters removed) and is shown with `Text(verbatim:)`: no markdown, links or web view. Spoken labels

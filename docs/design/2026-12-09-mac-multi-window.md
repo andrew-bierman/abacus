@@ -3,7 +3,7 @@ title: Mac app, more than one window - Design
 type: plan
 date: 2026-12-09
 execution: apps/mac (AbacusMacApp, AppModel, a new EngineStore, RootView, AbacusCommands)
-status: design; implementation follows once the sidebar-click and lazy-loading PRs have merged
+status: built
 ---
 
 # Mac app, more than one window
@@ -48,8 +48,9 @@ AbacusMacApp
   `apply(live:)` stay per window, because "what is visible" is a window's question: a window on Kanban refetches the board, a window on
   Leases refetches leases. Shared topics (`workspace.changed`, `agents.changed`) refresh the shared loader once in the store;
   windows only read the loader. `AppModel.api` is the store's `api`, so a write from any window goes to the same engine.
-- **One request, not N.** Identical task reads from different windows share a single-flight keyed by the `TaskQuery`
-  (the engine's own `max_age_ms` reuse already makes a repeat cheap; the store only avoids sending it twice at the same instant).
+- **One request, not N.** A live notice or the fallback tick makes every window re-read its shared report; the reads join the one in flight
+  (`Loader.refresh(joining:)`), so the Board, Leases, Queues, Agents, Insights and Doctor are read once. Identical task reads from different windows are
+  not merged by the store (built without it): the engine's own `max_age_ms` reuse makes a repeat cheap.
   A window holds the rows of its own page and nothing else: memory grows by the window's loaders, never by an engine, a fleet read
   or a copy of the shared reports.
 - **Settings and demo changes** call `store.replaceEngine(settings)`: build the new `api`, shut the old one down, reset the shared
@@ -69,7 +70,7 @@ AbacusMacApp
   saved string is exactly one window's state, so it restores as the first window and nothing needs migrating.
 - `Restoration` gains `version` (2), `projectFilter`, `allWorkspaces` and `inspectorShown`, all `decodeIfPresent` with the current defaults:
   an old string decodes, a newer string with unknown keys decodes (unknown keys are ignored), and it is still only "where it was", no task
-  text, no marks. A seed wins over restoration for a window that was just opened with one.
+  text, no marks. A seed only applies to a window with nothing saved: once a window has saved state, that state is the window's own and a restored seeded window comes back where it was left.
 - Launch options (`--section`, `--all-workspaces`, `--window-size`, `--demo`) apply to the first window only.
 - Window frames are restored by AppKit per scene, as for any `WindowGroup`.
 

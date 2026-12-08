@@ -28,12 +28,22 @@ public final class Loader<Value: Sendable> {
         self.now = now
     }
 
-    public func refresh() async {
+    /// Callers waiting on the read in flight (`refresh(joining:)`).
+    private var joiners: [CheckedContinuation<Void, Never>] = []
+
+    /// `joining`: a read already in flight answers this request too (several windows asking for the same report after the
+    /// same notice share one read); otherwise a request that arrives meanwhile runs once after it.
+    public func refresh(joining: Bool = false) async {
+        if isLoading, joining { await withCheckedContinuation { joiners.append($0) }; return }
         // one read in flight; a request that arrives meanwhile (a new query) runs once after it
         guard !isLoading else { again = true; return }
         isLoading = true
         loadingSince = now()
         let mine = generation
+        defer {
+            let waiting = joiners; joiners = []
+            waiting.forEach { $0.resume() }
+        }
         defer {
             if mine == generation {
                 isLoading = false

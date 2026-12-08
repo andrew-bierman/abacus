@@ -97,6 +97,7 @@ struct TasksView: View {
 
 struct TasksToolbar: ToolbarContent {
     @Bindable var model: AppModel
+    @Environment(\.openWindow) private var openWindow
     var body: some ToolbarContent {
         // The filter gives way first: it shrinks to its minimum before any button is pushed into the overflow chevron.
         ToolbarItem {
@@ -137,6 +138,9 @@ struct TasksToolbar: ToolbarContent {
                         ForEach(model.projectChoices, id: \.self) { Text(verbatim: $0).tag($0) }
                     }
                     .pickerStyle(.menu)
+                    if AppModel.filterable(model.projectFilter) {
+                        Button("Open Project in New Window") { openWindow(value: WindowSeed(project: model.projectFilter)) }
+                    }
                 }
             } label: { Label("Workspaces", systemImage: "square.stack.3d.up") }
                 .help("All workspaces shows the tasks of every workspace under your project folders. Read only.")
@@ -179,6 +183,7 @@ struct MarksMenu: View {
 struct TaskContextMenu: View {
     let model: AppModel
     let ids: Set<String>
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
         if ids.allSatisfy(model.marks.contains) { Button("Unmark") { model.toggleMarks(ids.sorted()) } }
         else { Button("Mark") { model.toggleMarks(ids.sorted()) } }
@@ -189,6 +194,7 @@ struct TaskContextMenu: View {
             }
             Divider()
             Button("Show History") { model.showHistory(of: id) }
+            Button("Open in New Window") { openWindow(value: WindowSeed(taskID: id)) }
         }
     }
 }
