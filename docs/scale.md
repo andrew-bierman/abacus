@@ -46,6 +46,36 @@ Peak memory of abacus at 1,000 workspaces: about 150 MB while reading (plus up t
 
 The terminal's load, headless. `TestRealGlobalSourceScale` runs the terminal's all-workspaces source against the real 1,000-tracker tree: the scan takes 0.05 s; one uninterrupted first read of all 1,000 (36,200 tasks) took 4 m 32 s at a machine load near 200, and every refresh after it, with nothing changed, took 0.08 s for the fingerprint pass and 0.08 s for the snapshot. `BenchmarkScaleTUIAllWorkspaces1000` (fake trackers with 25 tasks each, so it measures abacus itself) merges 1,000 workspaces and 25,000 tasks in 0.04 s, and the list and redraw take about 0.6 s. In the terminal a first read is cut into 24 second pieces; each piece shows what it read and the next follows at once.
 
+## Many tasks in one view
+
+How the lists behave with a lot of tasks in them, as opposed to a lot of workspaces. Measured on the owner's machine, read only, through `abacus` as installed: 94 workspaces, 20,198 tasks (6,621 not closed, 5,402 blocked), load average 30 to 55 on 12 cores, so wall times are pessimistic. The terminal and the compute figures are headless benchmarks on invented tasks (`go test -bench Scale20k ./internal/taskview`, `-bench ScaleTUI20k ./internal/tui`).
+
+What dominated: not the work abacus does on the tasks (building the view of 20,000 tasks, filtering, sorting and encoding it is 20 to 70 ms) but reading the workspaces again. A workspace whose tracker changed since the last read is read again, and a fleet that agents write to all day always has some (here the three busiest, 2,700 tasks each, took 1 to 2 s apiece). The engine did that for every request, so a filter keystroke, a sort or a section switch cost a whole fleet read, and the 2 MB reply carried every row.
+
+| Scenario | Before | After |
+| --- | --- | --- |
+| `abacus tasks list --json --all` (command line, warm) | 6.8 s, 2.7 MB, 475 MB resident | unchanged (a command reads once and exits) |
+| Mac engine, `tasks.list` scope all, a change of view (filter, sort, preset), 6,621 rows | 3.0 to 5.1 s each, 1.97 MB | 0.02 to 0.06 s with `max_age_ms`, 0.19 MB with `limit: 500` |
+| Mac engine, `tasks.tree` / `tasks.board` after a view change | 2.7 s / 4.4 s | 0.11 s / 0.08 s |
+| Mac engine, decode of a 20,000 row list | not measured | 0.25 s in a debug build (`ScaleDecodeTests`, budget 10 s) |
+| Terminal, one frame of 20,000 tasks | 179 ms, 667,000 allocations | 18 ms, 181,000 |
+| Terminal, cursor move and redraw | 172 ms | 14 ms |
+| Terminal, one typed filter character and its redraw (two recomputes in the benchmark) | 368 ms | 184 ms |
+
+What changed:
+
+- **The engine reuses a read when the client says it may.** `tasks.list`, `tasks.tree` and `tasks.board` take `max_age_ms` (at most 60 s). The last whole read of each scope is kept; a request that accepts its age gets it. The default is a fresh read, a write drops what is kept, and the live watcher renews it. The Mac app asks for 10 s on a change of view (filter, sort, preset, tab, workspaces) and reads fresh on every notice, tick and write.
+- **`tasks.list` takes `limit` and `offset`.** The sort is the engine's and deterministic, so the windows tile the list; `matched` and `total` count the whole. The Mac app fetches 500 rows and a Show more button asks for the next 500; the footer says how many are shown.
+- **The terminal draws the rows on screen.** The cells of every row are still made (the column widths come from all of them) but kept while the rows and the theme are the same, and only the rows in the window are drawn.
+- **The Mac app keeps the list when a refresh found nothing new**, so the 30 second tick and a notice that changed nothing visible do not redraw thousands of rows.
+
+What was not changed, and why:
+
+- A workspace that changed is still read whole (`bd export`); there is no per-task delta from the tracker. `tasks.since` is still full for more than 5,000 tasks (the watcher's own bound), and the Mac app does not use it.
+- The terminal still sorts all rows on every typed character (about 90 ms at 20,000). The tree view in the terminal and in the Mac app is not windowed.
+- `tasks.summary` (Insights) took 14 s at this size; it is not part of the list and was left alone.
+- Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
+
 ## Doctor and status
 
 `abacus doctor` and `abacus status` read every tracker found when none is selected. They use the same pool of 8 readers, the same change check and the same on-disk snapshots as `tasks --all`, plus a limit of 30 seconds for any one tracker: a tracker that hangs or fails is one warning for that project and never holds up the others or the rest of the report. Finding the trackers is cached for 30 seconds inside one process. A linked git worktree that holds no data of its own reads its main checkout's tracker, so it is listed once, as the main checkout, instead of once per worktree.

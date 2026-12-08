@@ -144,6 +144,7 @@ public final class AppModel {
         suggestions = Loader { try await api.suggestedWorkspaces() }
         projects = Loader { try await api.workspaces() }
         tasks = Loader { try await api.taskList(.init()) } // replaced by `refreshTasks`, which carries the query
+        tasks.same = { $0 == $1 }
         tree = Loader { try await api.taskTree(.init()) }
         detail = Loader { throw AbacusError.malformedOutput("no task selected") }
         kanban = Loader { try await api.taskBoard(.init()) }
@@ -192,9 +193,21 @@ public final class AppModel {
     public var isDemo: Bool { settings.demo }
     /// The single selected task, when exactly one row is selected.
     public var selectedTaskID: String? { selectedTaskIDs.count == 1 ? selectedTaskIDs.first : nil }
-    public var taskQuery: TaskQuery {
-        TaskQuery(query: effectiveQuery, sort: sort.isEmpty ? nil : sort, reverse: reverse, preset: preset, all: allWorkspaces)
+    /// The list is fetched a page at a time: the rows a Table lays out and a person scrolls are the first few
+    /// hundred, and "Show more" asks for the next page (the engine pages and counts: matched is the whole).
+    public static let taskPage = 500
+    public var taskPages = 1
+    /// How old a read of the tracker a change of view accepts, in milliseconds: a filter, sort or tab changes
+    /// the view, not the tracker, so it need not read every workspace again.
+    static let viewReuseMS = 10_000
+    public func taskQuery(reuse: Bool = false) -> TaskQuery {
+        TaskQuery(query: effectiveQuery, sort: sort.isEmpty ? nil : sort, reverse: reverse, preset: preset, all: allWorkspaces,
+                  limit: Self.taskPage * taskPages, maxAgeMS: reuse ? Self.viewReuseMS : 0)
     }
+    public var taskQuery: TaskQuery { taskQuery() }
+    /// A different view of the tasks starts again at the first page.
+    public func viewChanged() async { taskPages = 1; await refreshTasks(reuse: true) }
+    public func showMoreTasks() async { taskPages += 1; await refreshTasks(reuse: true) }
     /// A project name the filter language takes as one word.
     static func filterable(_ name: String) -> Bool { name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil }
     /// The projects the picker offers (names that cannot be written as one filter word are left out).
@@ -341,9 +354,9 @@ public final class AppModel {
 
     // MARK: refresh
 
-    public func refreshTasks() async {
+    public func refreshTasks(reuse: Bool = false) async {
         if allWorkspaces, projects.value == nil { await projects.refresh() }
-        let q = taskQuery, a = api
+        let q = taskQuery(reuse: reuse), a = api
         if tasksMode == .tree {
             tree.fetch = { try await a.taskTree(q) }
             await tree.refresh()

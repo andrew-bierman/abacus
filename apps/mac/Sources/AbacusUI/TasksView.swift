@@ -12,15 +12,15 @@ struct TasksView: View {
         .inspector(isPresented: $model.inspectorShown) {
             TaskInspector(model: model).inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
         }
-        .onChange(of: model.preset) { Task { await model.refreshTasks() } }
-        .onChange(of: model.sort) { Task { await model.refreshTasks() } }
-        .onChange(of: model.reverse) { Task { await model.refreshTasks() } }
-        .onChange(of: model.tasksMode) { Task { await model.refreshTasks() } }
-        .onChange(of: model.projectFilter) { Task { await model.refreshTasks(); await model.refreshKanban() } }
+        .onChange(of: model.preset) { Task { await model.viewChanged() } }
+        .onChange(of: model.sort) { Task { await model.viewChanged() } }
+        .onChange(of: model.reverse) { Task { await model.viewChanged() } }
+        .onChange(of: model.tasksMode) { Task { await model.viewChanged() } }
+        .onChange(of: model.projectFilter) { Task { await model.viewChanged(); await model.refreshKanban() } }
         .onChange(of: model.allWorkspaces) {
             model.selectedTaskIDs = []
             model.clearMarks()
-            Task { await model.refreshTasks() }
+            Task { await model.viewChanged() }
         }
         .onChange(of: model.selectedTaskIDs) {
             model.detail.reset()
@@ -52,9 +52,15 @@ struct TasksView: View {
                 TaskContextMenu(model: model, ids: ids)
             }
             .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
-            Group {
-                if model.marks.isEmpty { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready") }
-                else { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready, \(model.marks.count) marked") }
+            HStack {
+                Group {
+                    if model.marks.isEmpty { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready") }
+                    else { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready, \(model.marks.count) marked") }
+                }
+                if r.rows.count < r.matched {
+                    Text("showing \(r.rows.count)")
+                    Button("Show more") { Task { await model.showMoreTasks() } }.buttonStyle(.link)
+                }
             }
             .hint().footerBar()
             }
@@ -92,7 +98,7 @@ struct TasksToolbar: ToolbarContent {
         ToolbarItem {
             TextField("Filter tasks", text: $model.searchText, prompt: Text("status:open label:ui"))
                 .filterField()
-                .onSubmit { Task { await model.refreshTasks() } }
+                .onSubmit { Task { await model.viewChanged() } }
                 .accessibilityLabel("Filter tasks")
                 .help("A filter sent to the tracker, for example status:open label:ui")
         }

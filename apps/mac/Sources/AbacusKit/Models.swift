@@ -67,6 +67,8 @@ public struct TaskListReport: Codable, Sendable, Equatable {
     public var depsUnknown: Bool?
     public var descending: Bool?
     public var matched: Int
+    public var offset: Int?
+    public var limit: Int?
     public var preset: String
     public var query: String?
     public var readAt: String?

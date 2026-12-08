@@ -1,4 +1,4 @@
-import AbacusKit
+@testable import AbacusKit
 import Foundation
 import Testing
 @testable import AbacusUI
@@ -85,6 +85,26 @@ import Testing
         await m.refreshTasks()
         let rq8 = await r.requests; #expect(rq8[0].arguments == ["tasks", "list", "--preset=ready", "--query=label:ui", "--sort=updated", "--reverse", "--json"])
         #expect(m.tasks.value?.rows.map(\.id) == ["z-9", "a-1"])
+    }
+
+    @Test func theListIsFetchedAPageAtATimeAndAViewChangeAcceptsARecentRead() async throws {
+        let (m, _) = model([])
+        #expect(m.taskQuery.params["limit"] == .int(AppModel.taskPage))
+        #expect(m.taskQuery.params["max_age_ms"] == nil)            // a live refresh reads fresh
+        #expect(m.taskQuery(reuse: true).params["max_age_ms"] == .int(AppModel.viewReuseMS))
+        m.taskPages = 3
+        #expect(m.taskQuery.params["limit"] == .int(3 * AppModel.taskPage))
+    }
+
+    @Test func aRefreshThatFoundNothingNewKeepsTheValueOnScreen() async throws {
+        let (m, _) = model([.json(J.taskList(ids: ["a-1", "b-2"]), exit: 0), .json(J.taskList(ids: ["a-1", "b-2"]), exit: 0), .json(J.taskList(ids: ["a-1"]), exit: 0)])
+        await m.refreshTasks()
+        let at = m.tasks.refreshedAt
+        await m.refreshTasks()
+        #expect(m.tasks.value?.rows.map(\.id) == ["a-1", "b-2"])
+        #expect(m.tasks.refreshedAt != nil && at != nil)
+        await m.refreshTasks()
+        #expect(m.tasks.value?.rows.map(\.id) == ["a-1"])
     }
 
     @Test func theProjectFilterBecomesAWorkspaceTermOnlyInAllWorkspaces() async throws {

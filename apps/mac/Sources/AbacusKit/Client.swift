@@ -21,8 +21,14 @@ public struct TaskQuery: Sendable, Equatable {
     public var preset: String
     /// Read every workspace under the roots instead of the one tracker (read only).
     public var all: Bool
-    public init(query: String = "", sort: String? = nil, reverse: Bool = false, preset: String = "open", all: Bool = false) {
+    /// Rows to fetch (0: every row), and how old a read of the tracker may be (0: read fresh). A change of view
+    /// (filter, sort, tab) accepts a recent read; a live refresh does not. Only the engine honors them.
+    public var limit: Int
+    public var maxAgeMS: Int
+    public init(query: String = "", sort: String? = nil, reverse: Bool = false, preset: String = "open", all: Bool = false, limit: Int = 0, maxAgeMS: Int = 0) {
         self.all = all
+        self.limit = limit
+        self.maxAgeMS = maxAgeMS
         self.query = query
         self.sort = sort
         self.reverse = reverse
@@ -41,6 +47,8 @@ public struct TaskQuery: Sendable, Equatable {
         p.put("query", query); p.put("sort", sort)
         if reverse { p["reverse"] = .bool(true) }
         if all { p["scope"] = .string("all") }
+        if limit > 0 { p["limit"] = .int(limit) }
+        if maxAgeMS > 0 { p["max_age_ms"] = .int(maxAgeMS) }
         return p
     }
 }
