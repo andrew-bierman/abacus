@@ -44,6 +44,17 @@ public extension View {
             .frame(maxWidth: .infinity, minHeight: RowMetrics.barMinHeight, alignment: .leading)
     }
 
+    /// A pinned row at the foot of the sidebar. It lines up with the list's rows above it: the same icon column and the same
+    /// selection pill, so no row sits flush against the sidebar's edge. The sidebar's own material shows through.
+    func sidebarFooterRow(selected: Bool = false) -> some View {
+        padding(.horizontal, Space.md)
+            .padding(.vertical, Space.xs)
+            .frame(maxWidth: .infinity, minHeight: RowMetrics.barMinHeight, alignment: .leading)
+            .background(selected ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: Radius.card))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card))
+            .padding(.horizontal, Space.sm)
+    }
+
     /// The strip at the foot of a screen: counts, live state, hints.
     func footerBar() -> some View { barInsets().background(.bar) }
 

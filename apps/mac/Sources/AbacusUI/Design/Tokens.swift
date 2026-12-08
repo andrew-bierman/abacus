@@ -79,7 +79,7 @@ public enum Layout {
     public static let windowMinHeight: CGFloat = 600
     public static let windowDefaultWidth: CGFloat = 1180
     public static let windowDefaultHeight: CGFloat = 720
-    public static let sidebar: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (170, 200, 260)
+    public static let sidebar: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 220, 260)
     /// Task and agent details use the same inspector width.
     public static let inspector: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (280, 340, 520)
     /// Filter and id fields in a toolbar or header row.

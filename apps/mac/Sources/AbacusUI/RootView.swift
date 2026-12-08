@@ -31,7 +31,7 @@ public struct RootView: View {
             .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
             .accessibilityLabel("Sections")
             .safeAreaInset(edge: .bottom, spacing: Space.none) {
-                VStack(spacing: Space.none) {
+                VStack(spacing: Space.xxs) {
                     if let updates { UpdateIndicator(updates: updates) }
                     HealthFooter(model: model)
                 }
@@ -124,16 +124,17 @@ struct HealthFooter: View {
     var level: HealthLevel? { preview?.level ?? HealthLevel(overview) }
     private let preview = HealthLevel.launchPreview
     private var isDemo: Bool { model.isDemo && preview == nil }
+    private var selected: Bool { model.selection == .settings && model.settingsPage == .diagnostics }
 
     var body: some View {
         Button { model.showDiagnostics() } label: {
             HStack(spacing: Space.sm) {
                 if isDemo {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).frame(width: IconSize.slot)
                 } else if let level {
-                    Image(systemName: level.symbol).foregroundStyle(level.tone.color)
+                    Image(systemName: level.symbol).foregroundStyle(level.tone.color).frame(width: IconSize.slot)
                 } else {
-                    Image(systemName: SettingsPage.diagnostics.symbol).foregroundStyle(.secondary)
+                    Image(systemName: SettingsPage.diagnostics.symbol).foregroundStyle(.secondary).frame(width: IconSize.slot)
                 }
                 Text("Health").lineLimit(1).fixedSize()
                 Spacer()
@@ -150,12 +151,9 @@ struct HealthFooter: View {
                 }
             }
             .font(.callout)
-            .barInsets()
-            .contentShape(Rectangle())
-            .background(model.selection == .settings && model.settingsPage == .diagnostics ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear))
+            .sidebarFooterRow(selected: selected)
         }
         .buttonStyle(.plain)
-        .background(.bar)
         .help("Open Settings > Diagnostics: check connections and find setup steps")
         .accessibilityHint("Opens Diagnostics in Settings")
         .accessibilityElement(children: .combine)
