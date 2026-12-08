@@ -9,12 +9,14 @@ public extension FocusedValues {
 private struct LoadKey: Hashable {
     let model: ObjectIdentifier
     let section: AppSection
+    let engine: Int
 }
 
 public struct RootView: View {
     @Bindable var model: AppModel
     @SceneStorage("abacus.restoration") private var restored = ""
     @FocusState private var searchFocused: Bool
+    @Environment(\.openWindow) private var openWindow
 
     var onTryDemo: (() -> Void)?
     var onLeaveDemo: (() -> Void)?
@@ -36,6 +38,9 @@ public struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
             .accessibilityLabel("Sections")
+            .contextMenu(forSelectionType: AppSection.self) { sections in
+                if let s = sections.first { Button("Open in New Window") { openWindow(value: WindowSeed(section: s.rawValue)) } }
+            }
             .safeAreaInset(edge: .bottom, spacing: Space.none) {
                 VStack(spacing: Space.xxs) {
                     if let updates { UpdateIndicator(updates: updates) }
@@ -54,7 +59,8 @@ public struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 StatusBar(model: model)
             }
-                .navigationTitle(model.selection.title)
+                .navigationTitle(model.windowTitle)
+                .navigationSubtitle(model.windowSubtitle)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button { Task { await model.refreshCurrent() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
@@ -78,17 +84,18 @@ public struct RootView: View {
         .environment(\.tryDemo, onTryDemo)
         .environment(\.leaveDemo, onLeaveDemo)
         .task(id: ObjectIdentifier(model)) { await model.launch() }  // settings, then the screen and the setup report side by side, Doctor last
+        .onChange(of: model.store.generation) { Task { await model.engineReplaced() } } // a changed setting or the demo switch replaced the engine for every window
         .task(id: ObjectIdentifier(model)) { // the footer's health dot: after the launch read of Doctor, on a timer (and after every live change, in `flushLive`)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(AppModel.healthEvery))
                 await model.refreshHealth()
             }
         }
-        .task(id: LoadKey(model: ObjectIdentifier(model), section: model.selection)) {
+        .task(id: LoadKey(model: ObjectIdentifier(model), section: model.selection, engine: model.store.generation)) {
             await model.whenLaunched()
             await model.refreshCurrent()
         }
-        .onAppear { model.restorationJSON = restored }
+        .onAppear { if restored.isEmpty { model.applyPendingSeed() } else { model.restorationJSON = restored } }
         .onChange(of: model.restoration) { restored = model.restorationJSON }
     }
 
@@ -226,7 +233,8 @@ public enum Shortcuts {
 
     static func b(_ id: String, _ key: Character, _ m: EventModifiers = .command) -> Binding { Binding(id: id, key: key, modifiers: m) }
 
-    public static let newTask = b("newTask", "n")
+    /// Command-N is New Window (the system's, as in other Mac apps).
+    public static let newTask = b("newTask", "n", [.command, .shift])
     public static let newPost = b("newPost", "n", [.command, .option])
     public static let searchAll = b("searchAll", "f", [.command, .shift])
     public static let listOrTree = b("listOrTree", "l", [.command, .option])
@@ -249,14 +257,14 @@ public enum Shortcuts {
 
     public static var all: [Binding] { [newTask, newPost, searchAll, listOrTree, inspector, refresh, history, markSelected, changeMarked, checkForUpdates, diagnostics] + sections.map(\.1) }
 
-    /// What the standard macOS menus (App, File, Edit, View, Window, Help) already use. The app replaces New (Command-N)
-    /// and uses Refresh (Command-R) on purpose, so those two are not listed.
+    /// What the standard macOS menus (App, File, Edit, View, Window, Help) already use. The app uses Refresh (Command-R)
+    /// on purpose, so it is not listed.
     public static let reserved: [Binding] = [
         b("quit", "q"), b("close", "w"), b("closeAll", "w", [.command, .option]), b("settings", ","), b("hide", "h"), b("hideOthers", "h", [.command, .option]),
         b("minimize", "m"), b("cut", "x"), b("copy", "c"), b("paste", "v"), b("selectAll", "a"), b("undo", "z"), b("redo", "z", [.command, .shift]),
         b("find", "f"), b("findNext", "g"), b("print", "p"), b("save", "s"), b("open", "o"), b("tab", "t"),
         b("toolbar", "t", [.command, .option]), b("fullScreen", "f", [.command, .control]), b("sidebar", "s", [.command, .control]),
-        b("help", "?", [.command, .shift]), b("cycleWindows", "`"),
+        b("help", "?", [.command, .shift]), b("cycleWindows", "`"), b("newWindow", "n"),
     ]
 }
 
@@ -276,7 +284,7 @@ public struct AbacusCommands: Commands {
                 }
             }
         }
-        CommandGroup(replacing: .newItem) {
+        CommandGroup(after: .newItem) { // File > New Window (Command-N) stays the system's
             Button("New Task...") { model?.write.begin(.create) }.keyboardShortcut(Shortcuts.newTask.keyboardShortcut)
             Button("New Board Post...") { model?.write.begin(.boardPost) }.keyboardShortcut(Shortcuts.newPost.keyboardShortcut)
         }

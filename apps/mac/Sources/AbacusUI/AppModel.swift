@@ -26,7 +26,48 @@ public struct Restoration: Codable, Equatable, Sendable {
     public var selectedTaskID: String?
     public var historyTaskID: String?
     public var settingsPage: String?
+    /// Version 2 adds the project filter, the scope and the inspector (windows are independent now). Every key is optional on
+    /// decode, so a saved string from before (no `version`) and one from a later build (unknown keys) both restore.
+    public var version = 2
+    public var projectFilter = ""
+    public var allWorkspaces = false
+    public var inspectorShown = true
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case section, preset, sort, reverse, tasksMode, kanbanGroup, graphDepth, selectedTaskID, historyTaskID, settingsPage
+        case version, projectFilter, allWorkspaces, inspectorShown
+    }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init()
+        section = try c.decodeIfPresent(String.self, forKey: .section) ?? section
+        preset = try c.decodeIfPresent(String.self, forKey: .preset) ?? preset
+        sort = try c.decodeIfPresent(String.self, forKey: .sort) ?? sort
+        reverse = try c.decodeIfPresent(Bool.self, forKey: .reverse) ?? reverse
+        tasksMode = try c.decodeIfPresent(TasksMode.self, forKey: .tasksMode) ?? tasksMode
+        kanbanGroup = try c.decodeIfPresent(String.self, forKey: .kanbanGroup) ?? kanbanGroup
+        graphDepth = try c.decodeIfPresent(Int.self, forKey: .graphDepth) ?? graphDepth
+        selectedTaskID = try c.decodeIfPresent(String.self, forKey: .selectedTaskID)
+        historyTaskID = try c.decodeIfPresent(String.self, forKey: .historyTaskID)
+        settingsPage = try c.decodeIfPresent(String.self, forKey: .settingsPage)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        projectFilter = try c.decodeIfPresent(String.self, forKey: .projectFilter) ?? ""
+        allWorkspaces = try c.decodeIfPresent(Bool.self, forKey: .allWorkspaces) ?? false
+        inspectorShown = try c.decodeIfPresent(Bool.self, forKey: .inspectorShown) ?? true
+    }
+}
+
+/// Where a new window starts (Open in New Window, a launch option). A fresh id per seed makes each one its own window;
+/// the seed only sets the first view, the window's own state takes over from there.
+public struct WindowSeed: Codable, Hashable, Sendable {
+    public var id = UUID()
+    public var section: String?
+    public var project: String?
+    public var taskID: String?
+    public init(section: String? = nil, project: String? = nil, taskID: String? = nil) {
+        self.section = section; self.project = project; self.taskID = taskID
+    }
 }
 
 /// What notifications asked for since the last refetch. A `full` notice for a topic wins over any id list;
@@ -88,33 +129,38 @@ public final class AppModel {
     public var selectedAgentID: String?
     public var searchFocusToken = 0
     public var inspectorShown = true
+    /// The app-wide half: the engine, its connection and the reports that take no query (shared by every window).
+    public let store: EngineStore
+    /// Where this window starts, for a window opened with a seed and nothing saved (`applyPendingSeed`).
+    public var pendingSeed: WindowSeed?
+    private var ownsStore = false
+
     /// "Skip for now" on the first-run screen; lasts until the app is opened again.
-    public var welcomeDismissed = false
+    public var welcomeDismissed: Bool { get { store.welcomeDismissed } set { store.welcomeDismissed = newValue } }
 
-    // engine state
-    public private(set) var settings: AppSettings
-    public private(set) var mode: EngineMode?
-    public private(set) var connection: ServeState?
-    public private(set) var engineNote: String?
+    // engine state (the store's)
+    public var settings: AppSettings { store.settings }
+    public var mode: EngineMode? { store.mode }
+    public var connection: ServeState? { store.connection }
+    public var engineNote: String? { get { store.engineNote } set { store.engineNote = newValue } }
     public private(set) var lastLiveRefresh: Date?
-    /// When the sidebar's health dot last asked the engine (Doctor feeds it); at most one read per `healthEvery`.
-    public private(set) var lastHealthRead: Date?
-    public static let healthEvery: TimeInterval = 30
+    public var lastHealthRead: Date? { store.lastHealthRead }
+    public static let healthEvery = EngineStore.healthEvery
 
-    public let api: any AbacusAPI
+    public var api: any AbacusAPI { store.api }
     /// Runs one engine command line (`abacus ARGS`), for the few fixes that go through the tool bridge (set by the app).
-    public var runEngine: (@Sendable ([String]) async throws -> CommandResult)?
-    public let board: Loader<BoardReport>
-    public let leases: Loader<LeasesReport>
-    public let queues: Loader<QueuesReport>
-    public let agents: Loader<AgentsReport>
-    public let doctor: Loader<Report>
-    public let setup: Loader<SetupReport>
-    public let config: Loader<ConfigShow>
-    /// The trackers found in the usual project folders, for the Welcome screen (read only; nothing is saved).
-    public let suggestions: Loader<WorkspacesReport>
-    /// The projects under the saved folders, with counts: the choices of the project filter.
-    public let projects: Loader<WorkspacesReport>
+    public var runEngine: (@Sendable ([String]) async throws -> CommandResult)? { get { store.runEngine } set { store.runEngine = newValue } }
+    public var board: Loader<BoardReport> { store.board }
+    public var leases: Loader<LeasesReport> { store.leases }
+    public var queues: Loader<QueuesReport> { store.queues }
+    public var agents: Loader<AgentsReport> { store.agents }
+    public var doctor: Loader<Report> { store.doctor }
+    public var setup: Loader<SetupReport> { store.setup }
+    public var config: Loader<ConfigShow> { store.config }
+    public var suggestions: Loader<WorkspacesReport> { store.suggestions }
+    public var projects: Loader<WorkspacesReport> { store.projects }
+    public var insights: Loader<TasksReport> { store.insights }
+    // this window's own reads: they depend on its section, selection and filters
     public let tasks: Loader<TaskListReport>
     public let tree: Loader<TaskTreeReport>
     public let detail: Loader<TaskDetailReport>
@@ -122,39 +168,35 @@ public final class AppModel {
     public let graph: Loader<GraphReport>
     public let history: Loader<HistoryReport>
     public let search: Loader<SearchReport>
-    public let insights: Loader<TasksReport>
     public private(set) var write: WriteFlow!
 
     private var eventTask: Task<Void, Never>?
-    private var pollTask: Task<Void, Never>?
     private var debounce: Task<Void, Never>?
     private let debounceInterval: Duration
-    private let pollInterval: Duration?
 
-    public init(settings: AppSettings, api: any AbacusAPI, debounce: Duration = .milliseconds(250), pollInterval: Duration? = .seconds(30)) {
-        self.settings = settings
-        self.api = api
-        self.debounceInterval = debounce
-        self.pollInterval = pollInterval
-        board = Loader { try await api.board() }
-        leases = Loader { try await api.leases() }
-        queues = Loader { try await api.queues() }
-        agents = Loader { try await api.agents() }
-        doctor = Loader { try await api.doctor() }
-        setup = Loader { try await api.setupState() }
-        config = Loader { try await api.configShow() }
-        suggestions = Loader { try await api.suggestedWorkspaces() }
-        projects = Loader { try await api.workspaces() }
-        tasks = Loader { try await api.taskList(.init()) } // replaced by `refreshTasks`, which carries the query
+    /// A window over a store shared with the other windows.
+    public init(store: EngineStore, debounce: Duration = .milliseconds(250)) {
+        self.store = store
+        debounceInterval = debounce
+        tasks = Loader { throw AbacusError.malformedOutput("nothing to read") } // replaced by `refreshTasks`, which carries the query
         tasks.same = { $0 == $1 }
-        tree = Loader { try await api.taskTree(.init()) }
+        tree = Loader { throw AbacusError.malformedOutput("nothing to read") }
         detail = Loader { throw AbacusError.malformedOutput("no task selected") }
-        kanban = Loader { try await api.taskBoard(.init()) }
-        graph = Loader { try await api.taskGraph(.init()) }
+        kanban = Loader { throw AbacusError.malformedOutput("nothing to read") }
+        graph = Loader { throw AbacusError.malformedOutput("nothing to read") }
         history = Loader { throw AbacusError.malformedOutput("no task selected") }
         search = Loader { throw AbacusError.malformedOutput("nothing to search for") }
-        insights = Loader { try await api.tasksSummary() }
-        write = WriteFlow(api: api) { [weak self] in
+        makeWrite()
+    }
+
+    /// One window with its own store (the app has one store for all windows; this is for a single window and for tests).
+    public convenience init(settings: AppSettings, api: any AbacusAPI, debounce: Duration = .milliseconds(250), pollInterval: Duration? = .seconds(30)) {
+        self.init(store: EngineStore(settings: settings, api: api, pollInterval: pollInterval), debounce: debounce)
+        ownsStore = true
+    }
+
+    private func makeWrite() {
+        write = WriteFlow(api: store.api) { [weak self] in
             guard let self else { return }
             Task { await self.refreshAfterWrite() }
         }
@@ -280,17 +322,15 @@ public final class AppModel {
 
     // MARK: lifecycle and live refresh
 
-    /// Connects the engine, learns its mode, and starts following notifications (or polling, on the fallback).
+    /// Starts the engine if no window has yet, and follows what the store hands on: notifications, or the fallback's tick.
     public func start() {
+        store.ensureStarted()
         guard eventTask == nil else { return }
-        let api = api
+        let events = store.subscribe()
         eventTask = Task { [weak self] in
-            await api.start()
-            let m = await api.mode
-            await self?.setMode(m)
-            await self?.config.refresh() // the sidebar honors the user's ui.* settings
-            await self?.leaveHiddenSelection()
-            for await e in api.events { await self?.handle(e) }
+            await self?.store.started()
+            self?.leaveHiddenSelection()
+            for await e in events { await self?.receive(e) }
         }
     }
 
@@ -308,48 +348,49 @@ public final class AppModel {
 
     /// A manual retry after the engine gave up (`failed`).
     public func reconnect() async {
-        engineNote = nil
-        await api.start()
+        await store.reconnect()
         await refreshCurrent()
     }
 
+    /// Closes this window's work. A model that made its own store (one window, tests) also shuts the engine down.
     public func stop() async {
-        eventTask?.cancel(); pollTask?.cancel(); debounce?.cancel()
-        eventTask = nil; pollTask = nil; debounce = nil
-        await api.shutdown()
+        eventTask?.cancel(); debounce?.cancel()
+        eventTask = nil; debounce = nil
+        if ownsStore { await store.stop() }
     }
 
-    private func setMode(_ m: EngineMode) {
-        mode = m
-        if m == .spawn, pollTask == nil, let every = pollInterval {
-            pollTask = Task { [weak self] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: every)
-                    if Task.isCancelled { return }
-                    await self?.refreshCurrent()
-                }
-            }
-        }
+    /// The store replaced the engine (a setting or the demo switch): this window keeps its view state, drops what it had
+    /// read from the old engine, and reads what it shows again.
+    public func engineReplaced() async {
+        eventTask?.cancel(); debounce?.cancel()
+        eventTask = nil; debounce = nil
+        pending = LiveChanges(); primed = []
+        tasks.reset(); tree.reset(); detail.reset(); kanban.reset(); graph.reset(); history.reset(); search.reset()
+        if !write.isPresented { makeWrite() }
+        await launch()
     }
 
-    func handle(_ e: ServeEvent) {
+    /// An event handed straight to this window (tests): the store takes it in first, as it does for a real one.
+    func handle(_ e: ServeEvent) { handle(e, wasLost: store.absorb(e)) }
+
+    /// What the store hands every window: the window's own part of an engine event.
+    func handle(_ e: ServeEvent, wasLost: Bool) {
         switch e {
-        case .state(let s):
-            let wasLost: Bool = { if case .ready = s { connection != nil && connection != .ready && connection != .starting } else { false } }()
-            connection = s
-            switch s {
-            case .restarting: engineNote = "The engine stopped. Reconnecting."
-            case .failed(let err): engineNote = err.userMessage
-            case .ready: engineNote = nil
-            default: break
-            }
-            if wasLost { Task { await refreshCurrent() } } // reconnected: what is on screen may be stale
+        case .state:
+            if wasLost { Task { await refreshCurrent(joining: true) } } // reconnected: what is on screen may be stale
         case .notification(let n):
             if n.method == "engine.degraded", n.reason?.hasPrefix(Self.toolsReady) == true {
                 // The engine reuses this notice to say its first-run preparation is over: read again, no warning.
-                Task { await refreshSetup(); await refreshCurrent() }
-            } else if n.method == "engine.degraded" { engineNote = "The tracker could not be checked. Showing the last data." }
+                Task { await refreshSetup(); await refreshCurrent(joining: true) }
+            } else if n.method == "engine.degraded" { return } // the store keeps the warning
             else if LiveChanges.topic(of: n.method) != nil { scheduleLive(n) }
+        }
+    }
+
+    private func receive(_ e: StoreEvent) async {
+        switch e {
+        case .serve(let s, let lost): handle(s, wasLost: lost)
+        case .tick: await refreshCurrent(joining: true)
         }
     }
 
@@ -383,16 +424,12 @@ public final class AppModel {
     /// and one task's history are read again only when that task is one of the ids.
     /// The footer's health dot reads Doctor again, but never more often than every 30 seconds and never twice at
     /// once (the loader holds one read in flight). A fix made outside the app shows up on the next change or tick.
-    public func refreshHealth(now: Date = Date()) async {
-        if let t = lastHealthRead, now.timeIntervalSince(t) < Self.healthEvery { return }
-        lastHealthRead = now
-        await doctor.refresh()
-    }
+    public func refreshHealth(now: Date = Date()) async { await store.refreshHealth(now: now) }
 
     func apply(live changes: LiveChanges) async {
         let onTasks = AppSection.taskDomain.contains(selection)
         switch changes.scope(.tasks) {
-        case .full? where onTasks: await refreshCurrent()
+        case .full? where onTasks: await refreshCurrent(joining: true)
         case .ids(let ids)? where onTasks:
             switch selection {
             case .tasks:
@@ -404,9 +441,9 @@ public final class AppModel {
             }
         default: break
         }
-        if changes.scope(.workspace) != nil, AppSection.workspaceDomain.contains(selection) { await refreshCurrent() }
+        if changes.scope(.workspace) != nil, AppSection.workspaceDomain.contains(selection) { await refreshCurrent(joining: true) }
         // agents: one read of the agents report, whichever ids changed
-        else if changes.scope(.agents) != nil, selection == .agents { await refreshCurrent() }
+        else if changes.scope(.agents) != nil, selection == .agents { await refreshCurrent(joining: true) }
     }
 
     // MARK: refresh
@@ -496,24 +533,25 @@ public final class AppModel {
         await search.refresh()
     }
 
-    public func refresh(_ section: AppSection) async {
+    /// `joining`: for what a live notice or the tick asks, so windows showing the same shared report share one read.
+    public func refresh(_ section: AppSection, joining: Bool = false) async {
         defer { markFirstScreenDone() }
         switch section {
-        case .board: await board.refresh()
+        case .board: await board.refresh(joining: joining)
         case .tasks: await refreshTasks(); await refreshDetail()
         case .kanban: await refreshKanban()
         case .graph: await refreshGraph()
         case .history: await refreshHistory()
         case .search: await runSearch()
-        case .insights: await insights.refresh()
-        case .leases: await leases.refresh()
-        case .queues: await queues.refresh()
-        case .agents: await agents.refresh()
+        case .insights: await insights.refresh(joining: joining)
+        case .leases: await leases.refresh(joining: joining)
+        case .queues: await queues.refresh(joining: joining)
+        case .agents: await agents.refresh(joining: joining)
         case .settings: await setup.refresh(); await config.refresh(); if settingsPage == .diagnostics { await doctor.refresh() }
         }
     }
 
-    public func refreshCurrent() async { await refresh(selection) }
+    public func refreshCurrent(joining: Bool = false) async { await refresh(selection, joining: joining) }
 
     func refreshAfterWrite() async {
         await config.refresh() // the sidebar follows a changed Interface setting at once
@@ -563,6 +601,7 @@ public final class AppModel {
             var r = Restoration()
             r.section = selection.rawValue; r.settingsPage = selection == .settings ? settingsPage.rawValue : nil; r.preset = preset; r.sort = sort; r.reverse = reverse; r.tasksMode = tasksMode
             r.kanbanGroup = kanbanGroup; r.graphDepth = graphDepth; r.selectedTaskID = selectedTaskID; r.historyTaskID = historyTaskID
+            r.projectFilter = projectFilter; r.allWorkspaces = allWorkspaces; r.inspectorShown = inspectorShown
             return r
         }
         set {
@@ -573,8 +612,26 @@ public final class AppModel {
             kanbanGroup = newValue.kanbanGroup; graphDepth = min(6, max(1, newValue.graphDepth))
             selectedTaskIDs = newValue.selectedTaskID.flatMap { TaskChange.validID($0) ? Set([$0]) : nil } ?? []
             historyTaskID = newValue.historyTaskID.flatMap { TaskChange.validID($0) ? $0 : nil }
+            if newValue.version >= 2 { // an older string says nothing of these: the launch defaults stand
+                projectFilter = Self.filterable(newValue.projectFilter) ? newValue.projectFilter : ""
+                allWorkspaces = newValue.allWorkspaces; scopeDefaulted = true
+                inspectorShown = newValue.inspectorShown
+            }
         }
     }
+
+    /// A window opened with a seed (and nothing saved to restore) starts where the seed says.
+    public func applyPendingSeed() {
+        guard let s = pendingSeed else { return }
+        pendingSeed = nil
+        if let d = s.section.flatMap(AppSection.destination) { selection = d.section; if let p = d.page { settingsPage = p } }
+        if let p = s.project, Self.filterable(p) { allWorkspaces = true; scopeDefaulted = true; projectFilter = p }
+        if let t = s.taskID, TaskChange.validID(t) { selection = .tasks; selectedTaskIDs = [t] }
+    }
+
+    /// The window's title: the section; the subtitle names the one project a window is filtered to.
+    public var windowTitle: String { selection.title }
+    public var windowSubtitle: String { allWorkspaces && Self.filterable(projectFilter) ? projectFilter : "" }
 
     public var restorationJSON: String {
         get { (try? String(decoding: JSONEncoder().encode(restoration), as: UTF8.self)) ?? "" }

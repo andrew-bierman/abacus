@@ -2191,6 +2191,17 @@
         }
       }
     },
+    "Open Project in New Window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Project in New Window"
+          }
+        }
+      }
+    },
     "Open Settings > Diagnostics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2209,6 +2220,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Settings > Diagnostics: check connections and find setup steps"
+          }
+        }
+      }
+    },
+    "Open in New Window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in New Window"
           }
         }
       }
@@ -2506,6 +2528,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Read the guide"
+          }
+        }
+      }
+    },
+    "Reading %lld of %lld projects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading %lld of %lld projects"
           }
         }
       }
@@ -3199,17 +3232,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Status"
-          }
-        }
-      }
-    },
-    "Reading %lld of %lld projects" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reading %lld of %lld projects"
           }
         }
       }

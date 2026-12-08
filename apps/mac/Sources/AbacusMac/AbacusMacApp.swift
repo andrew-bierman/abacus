@@ -5,7 +5,7 @@ import SwiftUI
 @main
 struct AbacusMacApp: App {
     @State private var settings: AppSettings
-    @State private var model: AppModel
+    @State private var store: EngineStore
     @State private var updater: SparkleUpdater
 
     init() {
@@ -15,26 +15,14 @@ struct AbacusMacApp: App {
         let demoFlag = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["ABACUS_MAC_DEMO"] == "1"
         let s = AppSettings(binaryPath: d.string(forKey: "binaryPath") ?? "", demo: demoFlag || d.bool(forKey: "demo"))
         _settings = State(initialValue: s)
-        let m = Self.makeModel(s)
-        // `--section kanban` (or `--section=kanban`) and `--all-workspaces` open on that screen, for screenshots and acceptance runs on a Mac
-        // where nothing can click (like `--demo`, they change only where the window starts).
-        let args = CommandLine.arguments
-        if let v = Self.launchValue("--section"), let d = AppSection.destination(v) { m.selection = d.section; if let p = d.page { m.settingsPage = p } }
-        // `--section=settings --settings-page=diagnostics` opens Settings > Diagnostics; the old `--section=doctor` still does.
-        if let v = Self.launchValue("--settings-page"), let p = SettingsPage(rawValue: v.lowercased()) { m.settingsPage = p }
-        if args.contains("--all-workspaces") { m.allWorkspaces = true }
-        _model = State(initialValue: m)
-        // `--perf-bench=PATH` times the app opening on its own data and a fixed run of view changes, writes the report to PATH and quits
-        // (docs/scale.md says what the numbers are and their budgets).
-        if let path = PerfBench.requested() {
-            Task { @MainActor in
-                await PerfBench.run(model: m, to: path)
-                NSApplication.shared.terminate(nil)
-            }
-        }
+        let (api, run) = Self.makeEngine(s)
+        let store = EngineStore(settings: s, api: api)
+        store.runEngine = run
+        _store = State(initialValue: store)
     }
 
-    static func makeModel(_ s: AppSettings) -> AppModel {
+    /// One engine for every window: the client (and its `abacus serve` helper) is made here, once per settings.
+    static func makeEngine(_ s: AppSettings) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
         let locator = BinaryLocator(configuredPath: s.binaryPath.isEmpty ? nil : s.binaryPath)
         // The tracker is the engine's own setting (`tracker_dir`), changed from the Settings screen, not from here.
         let spawn = AbacusClient(runner: CLIRunner(locator: locator), settings: ClientSettings(trackerDir: nil, demo: s.demo))
@@ -44,25 +32,30 @@ struct AbacusMacApp: App {
         config.clientVersion = version
         let serve = ServeClient(config: config) { ProcessTransport(options) }
         let api = AdaptiveBackend(spawn: spawn) { ServeBackend(serve) }
-        let model = AppModel(settings: s, api: api)
         let runner = CLIRunner(locator: locator)
-        model.runEngine = { args in try await runner.run(CommandRequest(arguments: args, deadline: 60)) }
-        return model
+        return (api, { args in try await runner.run(CommandRequest(arguments: args, deadline: 60)) })
+    }
+
+    /// Every window moves to the new engine; the old one shuts down cleanly. Windows keep their own view state.
+    private func apply(_ new: AppSettings) {
+        settings = new
+        let d = UserDefaults.standard
+        d.set(new.binaryPath, forKey: "binaryPath")
+        d.set(new.demo, forKey: "demo")
+        let (api, run) = Self.makeEngine(new)
+        let store = store
+        Task { await store.replaceEngine(settings: new, api: api, runEngine: run) }
     }
 
     private func setDemo(_ on: Bool) {
         var new = settings
         new.demo = on
-        let old = model
-        settings = new
-        UserDefaults.standard.set(on, forKey: "demo")
-        model = Self.makeModel(new)
-        Task { await old.stop() }
+        apply(new)
     }
 
     /// The value of a launch option, as `--name value` or `--name=value`. `open --args` hands a bare value to AppKit as a
     /// file to open, which suppresses the first window, so the `=` form is the one to use there.
-    private static func launchValue(_ name: String) -> String? {
+    fileprivate static func launchValue(_ name: String) -> String? {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: name), args.indices.contains(i + 1) { return args[i + 1] }
         return args.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) }
@@ -88,24 +81,80 @@ struct AbacusMacApp: App {
     }()
 
     var body: some Scene {
-        WindowGroup(AppBrand.name) {
-            RootView(model: model, updates: Self.previewUpdates ?? updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
-                .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
+        // A window with no seed is File > New Window; Open in New Window carries a `WindowSeed`. Each window has its own `AppModel`
+        // over the one store.
+        WindowGroup(AppBrand.name, id: "main", for: WindowSeed.self) { $seed in
+            WindowRoot(store: store, seed: seed, updates: Self.previewUpdates ?? updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
         }
         .defaultSize(Self.launchWindowSize ?? CGSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))
         .commands { AbacusCommands(updates: updater.model) }
         Settings {
-            SettingsView(settings: Binding(
-                get: { settings },
-                set: { new in
-                    let old = model
-                    settings = new
-                    let d = UserDefaults.standard
-                    d.set(new.binaryPath, forKey: "binaryPath")
-                    d.set(new.demo, forKey: "demo")
-                    model = Self.makeModel(new)
-                    Task { await old.stop() } // the old engine shuts down cleanly
-                }), updates: updater.model)
+            SettingsView(settings: Binding(get: { settings }, set: { apply($0) }), updates: updater.model)
+        }
+    }
+}
+
+/// One window: its own `AppModel` over the app's store. The first window takes the launch options (`--section`, `--perf-bench`, ...).
+private struct WindowRoot: View {
+    let store: EngineStore
+    let updates: UpdateModel
+    let onTryDemo: () -> Void
+    let onLeaveDemo: () -> Void
+    @State private var holder: Holder
+    @Environment(\.openWindow) private var openWindow
+
+    init(store: EngineStore, seed: WindowSeed?, updates: UpdateModel, onTryDemo: @escaping () -> Void, onLeaveDemo: @escaping () -> Void) {
+        self.store = store; self.updates = updates; self.onTryDemo = onTryDemo; self.onLeaveDemo = onLeaveDemo
+        _holder = State(initialValue: Holder(store: store, seed: seed))
+    }
+
+    /// Made once per window (`State` keeps the first one); the model is built when the window first reads it.
+    @MainActor final class Holder {
+        let store: EngineStore
+        let seed: WindowSeed?
+        init(store: EngineStore, seed: WindowSeed?) { self.store = store; self.seed = seed }
+        lazy var model: AppModel = {
+            let m = AppModel(store: store)
+            m.pendingSeed = seed
+            if seed == nil { LaunchOptions.applyOnce(to: m) }
+            return m
+        }()
+    }
+
+    var body: some View {
+        RootView(model: holder.model, updates: updates, onTryDemo: onTryDemo, onLeaveDemo: onLeaveDemo)
+            .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
+            .task { for seed in LaunchOptions.extraWindows(for: holder.seed) { openWindow(value: seed) } }
+    }
+}
+
+/// The launch options apply to the first window only.
+@MainActor private enum LaunchOptions {
+    private static var used = false
+    private static var opened = false
+    /// `--also-open=kanban,board` opens one more window per section after the first, for screenshots of several windows on a Mac where
+    /// nothing can click.
+    static func extraWindows(for seed: WindowSeed?) -> [WindowSeed] {
+        guard seed == nil, !opened, let v = AbacusMacApp.launchValue("--also-open") else { return [] }
+        opened = true
+        return v.split(separator: ",").map { WindowSeed(section: String($0)) }
+    }
+    static func applyOnce(to m: AppModel) {
+        guard !used else { return }
+        used = true
+        // `--section kanban` (or `--section=kanban`) and `--all-workspaces` open on that screen, for screenshots and acceptance runs on a Mac
+        // where nothing can click (like `--demo`, they change only where the window starts).
+        if let v = AbacusMacApp.launchValue("--section"), let d = AppSection.destination(v) { m.selection = d.section; if let p = d.page { m.settingsPage = p } }
+        // `--section=settings --settings-page=diagnostics` opens Settings > Diagnostics; the old `--section=doctor` still does.
+        if let v = AbacusMacApp.launchValue("--settings-page"), let p = SettingsPage(rawValue: v.lowercased()) { m.settingsPage = p }
+        if CommandLine.arguments.contains("--all-workspaces") { m.allWorkspaces = true }
+        // `--perf-bench=PATH` times the app opening on its own data and a fixed run of view changes, writes the report to PATH and quits
+        // (docs/scale.md says what the numbers are and their budgets).
+        if let path = PerfBench.requested() {
+            Task { @MainActor in
+                await PerfBench.run(model: m, to: path)
+                NSApplication.shared.terminate(nil)
+            }
         }
     }
 }

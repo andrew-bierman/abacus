@@ -8,6 +8,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- The Mac app opens more than one window. File > New Window (Command-N) gives another window with its own section, selection, filters and inspector, and "Open in New Window" is in the context menu of a task, a sidebar row and the project filter. All windows share one engine and one set of reads, so a second window costs no extra helper process and no second read of your projects; a changed setting or the demo switch moves every window at once. New Task is now Shift-Command-N (Command-N is New Window). Windows come back as they were, one by one, and the system's Window > Merge All Windows turns them into tabs.
+
+### Added
+
 - The Mac app shows "Reading N of M projects" with a determinate bar while the first read of every project runs. `Abacus --perf-bench=PATH` times the app on its own data and writes the report as JSON; the budgets are in docs/scale.md.
 - `abacus workspaces --unreadable` lists the workspaces that could not be read, each with the reason in plain words and one command to try. The doctor line "N projects could not be read" points to it. Additive JSON: `problem` and `suggest` on an unreadable workspace in `workspaces`, and `excluded` on the report.
 - Settings `exclude` and `include` (global only) leave trackers out of the all-workspaces view or bring one back, and `abacus config add|remove KEY VALUE` changes one entry of `roots`, `exclude` or `include`. Nothing in a tracker or on disk is touched.

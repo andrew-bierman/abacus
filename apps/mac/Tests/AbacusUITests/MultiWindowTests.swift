@@ -1,0 +1,146 @@
+@testable import AbacusKit
+import AbacusTestSupport
+import Foundation
+import Testing
+@testable import AbacusUI
+
+/// Two windows over one store: one engine, one event reader, shared reports, independent view state.
+@MainActor @Suite(.serialized) struct MultiWindowTests {
+    func twoWindows() throws -> (EngineStore, AppModel, AppModel, ReplayServe) {
+        let r = try ReplayServe(["demo-reads", "plan-apply"])
+        let store = EngineStore(settings: .init(), api: ServeBackend(r), pollInterval: nil)
+        return (store, AppModel(store: store, debounce: .milliseconds(30)), AppModel(store: store, debounce: .milliseconds(30)), r)
+    }
+
+    @Test func windowsKeepTheirOwnViewState() throws {
+        let (_, a, b, _) = try twoWindows()
+        a.selection = .kanban; a.searchText = "label:ui"; a.selectedTaskIDs = ["ac-12"]; a.marks = ["ac-12"]; a.inspectorShown = false
+        #expect(b.selection == .tasks && b.searchText.isEmpty && b.selectedTaskIDs.isEmpty && b.marks.isEmpty && b.inspectorShown)
+        #expect(a.tasks !== b.tasks) // the reads that depend on the view are the window's own
+    }
+
+    @Test func theSharedReportsAndTheEngineAreOnePerStore() throws {
+        let (s, a, b, _) = try twoWindows()
+        #expect(a.board === b.board && a.doctor === b.doctor && a.config === b.config && a.projects === b.projects)
+        #expect(a.store === s && b.store === s)
+        a.welcomeDismissed = true
+        #expect(b.welcomeDismissed) // app-wide
+    }
+
+    @Test func oneEngineStartServesBothWindowsAndBothSeeTheEvent() async throws {
+        let (s, a, b, r) = try twoWindows()
+        a.start(); b.start()
+        #expect(await eventually { a.mode != nil && s.subscriberCount == 2 })
+        await a.refreshTasks(); await b.refreshTasks()
+        let before = count(r, "tasks.list")
+        r.emit(.notification(ServeNotification(method: "tasks.changed", topic: "tasks", seq: 1, reason: "fingerprint")))
+        #expect(await eventually { count(r, "tasks.list") == before + 2 }) // each window reads what it shows, once
+        await a.stop(); await b.stop(); await s.stop()
+    }
+
+    @Test func windowsOnTheSameSharedReportShareOneRead() async throws {
+        let (s, a, b, r) = try twoWindows()
+        a.selection = .board; b.selection = .board
+        async let x: Void = a.refreshCurrent(joining: true)
+        async let y: Void = b.refreshCurrent(joining: true)
+        _ = await (x, y)
+        #expect(count(r, "board") == 1)
+        await s.stop()
+    }
+
+    @Test func aWindowThatClosesDropsItsSubscription() async throws {
+        let (s, a, b, _) = try twoWindows()
+        a.start(); b.start()
+        #expect(await eventually { s.subscriberCount == 2 })
+        await a.stop()
+        #expect(await eventually { s.subscriberCount == 1 })
+        await b.stop(); await s.stop()
+    }
+
+    @Test func replacingTheEngineMovesEveryWindowAndKeepsItsView() async throws {
+        let (s, a, b, _) = try twoWindows()
+        a.selection = .kanban; b.selection = .board; a.searchText = "x"
+        await a.refreshCurrent(); await b.refreshCurrent() // each window has shown its first screen
+        let r2 = try ReplayServe(["demo-reads", "plan-apply"])
+        await s.replaceEngine(settings: AppSettings(binaryPath: "", demo: true), api: ServeBackend(r2), runEngine: nil)
+        #expect(s.generation == 1 && a.isDemo && b.isDemo && s.board.value == nil)
+        #expect(a.selection == .kanban && b.selection == .board && a.searchText == "x")
+        await a.engineReplaced(); await b.engineReplaced()
+        #expect(s.config.value != nil && s.setup.value != nil) // read once from the new engine, by whichever window asked first
+        await a.refreshCurrent(); await b.refreshCurrent()
+        #expect(count(r2, "board") == 1)
+        await a.stop(); await b.stop(); await s.stop()
+    }
+
+    @Test func aStateEventLostAndRestoredIsNoticedByEveryWindowOnce() throws {
+        let (s, a, b, _) = try twoWindows()
+        s.absorb(.state(.ready)); s.absorb(.state(.restarting(attempt: 1)))
+        #expect(s.engineNote != nil && a.engineNote == s.engineNote && b.engineNote == s.engineNote)
+        #expect(s.absorb(.state(.ready)) == true) // the first to see it learns it was a reconnect
+        #expect(s.absorb(.state(.ready)) == false)
+        #expect(s.engineNote == nil)
+    }
+}
+
+@MainActor @Suite struct WindowSeedTests {
+    func model() throws -> AppModel { try serveModel().0 }
+
+    @Test func eachSeedIsItsOwnWindow() {
+        #expect(WindowSeed(section: "tasks") != WindowSeed(section: "tasks"))
+        let s = WindowSeed(project: "abacus")
+        let back = try? JSONDecoder().decode(WindowSeed.self, from: JSONEncoder().encode(s))
+        #expect(back == s)
+    }
+
+    @Test func aSeedSetsTheFirstViewAndTheTitle() throws {
+        let m = try model()
+        m.pendingSeed = WindowSeed(project: "abacus")
+        m.applyPendingSeed()
+        #expect(m.allWorkspaces && m.projectFilter == "abacus" && m.windowTitle == "Tasks" && m.windowSubtitle == "abacus")
+        let t = try model()
+        t.pendingSeed = WindowSeed(taskID: "ac-12")
+        t.applyPendingSeed()
+        #expect(t.selection == .tasks && t.selectedTaskID == "ac-12" && t.windowSubtitle.isEmpty)
+        let k = try model()
+        k.pendingSeed = WindowSeed(section: "kanban")
+        k.applyPendingSeed()
+        #expect(k.selection == .kanban && k.windowTitle == AppSection.kanban.title)
+    }
+
+    @Test func aHostileSeedIsIgnored() throws {
+        let m = try model()
+        m.pendingSeed = WindowSeed(section: "gone", project: "a b; rm", taskID: "--help")
+        m.applyPendingSeed()
+        #expect(m.selection == .tasks && !m.allWorkspaces && m.projectFilter.isEmpty && m.selectedTaskID == nil)
+    }
+
+    @Test func aStringSavedBeforeWindowsRestoresAndAddsNothing() throws {
+        let m = try model()
+        m.allWorkspaces = true; m.inspectorShown = false
+        m.restorationJSON = #"{"section":"kanban","preset":"ready","sort":"","reverse":false,"tasksMode":"list","kanbanGroup":"status","graphDepth":2}"#
+        #expect(m.selection == .kanban && m.preset == "ready")
+        #expect(m.allWorkspaces && !m.inspectorShown) // no version: the launch defaults stand
+    }
+
+    @Test func aVersionTwoStringRoundTripsAndUnknownKeysAreIgnored() throws {
+        let m = try model()
+        m.selection = .tasks; m.allWorkspaces = true; m.projectFilter = "abacus"; m.inspectorShown = false
+        let saved = m.restorationJSON
+        let n = try model()
+        n.restorationJSON = saved
+        #expect(n.allWorkspaces && n.projectFilter == "abacus" && !n.inspectorShown)
+        let future = saved.dropLast() + #","fromTheFuture":{"x":1}}"#
+        let o = try model()
+        o.restorationJSON = String(future)
+        #expect(o.projectFilter == "abacus")
+        #expect(!saved.contains("title") && !saved.contains("marks"))
+    }
+}
+
+@Suite struct NewWindowShortcutTests {
+    @Test func newWindowIsCommandNAndNewTaskIsShiftCommandN() {
+        #expect(Shortcuts.newTask.key == "n" && Shortcuts.newTask.modifiers == [.command, .shift])
+        #expect(Shortcuts.newPost.modifiers == [.command, .option])
+        #expect(Shortcuts.reserved.contains { $0.id == "newWindow" && $0.key == "n" && $0.modifiers == .command })
+    }
+}
