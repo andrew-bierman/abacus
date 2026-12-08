@@ -39,6 +39,8 @@ type Report struct {
 	Contract *Contract `json:"contract,omitempty"`
 	// Demo is true when the report was made from invented fixtures (--demo, ABACUS_DEMO=1). Additive.
 	Demo bool `json:"demo,omitempty"`
+	// Verbose asks the text form for the built-in components too; the JSON form always has them.
+	Verbose bool `json:"-"`
 }
 
 // Contract is what `version --json` tells a client, so it can feature-detect instead of guessing from
@@ -211,7 +213,7 @@ func ReadDoctor(tool string, out []byte, exit int, err error) []Check {
 	}
 	failed := false
 	for i := range raw {
-		raw[i].Name, raw[i].Detail, raw[i].Fix = Sanitize(raw[i].Name), Sanitize(raw[i].Detail), builtInFix(Sanitize(raw[i].Fix))
+		raw[i].Name, raw[i].Detail, raw[i].Fix = ProductLabel(tool, Sanitize(raw[i].Name)), HideBuiltInPaths(Sanitize(raw[i].Detail)), builtInFix(Sanitize(raw[i].Fix))
 		raw[i].Status = raw[i].Status.Normalize()
 		failed = failed || raw[i].Status == StatusFail
 	}
@@ -225,5 +227,5 @@ func ReadDoctor(tool string, out []byte, exit int, err error) []Check {
 // are not on the user's PATH, so the step to take is abacus's own setup.
 func builtInFix(fix string) string {
 	fix = strings.ReplaceAll(fix, " (or pass -config FILE)", "")
-	return strings.ReplaceAll(fix, "`lambe init`", "abacus setup")
+	return builtInCommand(strings.ReplaceAll(fix, "`lambe init`", "abacus setup"))
 }

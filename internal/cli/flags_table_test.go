@@ -80,6 +80,7 @@ func TestPerCommandFlagTable(t *testing.T) {
 		{name: "doctor --json", args: []string{"doctor", "--json"}, wantExit: 0, wantBuild: true, flag: "json", wantHelp: true},
 		{name: "doctor --lambe-config", args: []string{"doctor", "--lambe-config", "x"}, wantExit: 0, wantBuild: true, flag: "lambe-config", wantHelp: true},
 		{name: "doctor --tracker", args: []string{"doctor", "--tracker", tracker}, wantExit: 0, wantBuild: true, flag: "tracker", wantHelp: true},
+		{name: "doctor --verbose", args: []string{"doctor", "--verbose"}, wantExit: 0, wantBuild: true, flag: "verbose", wantHelp: true},
 		{name: "doctor --tab", args: []string{"doctor", "--tab", "board"}, wantExit: 2, wantStderr: notDefined + "tab", flag: "tab"},
 		{name: "doctor bogus", args: []string{"doctor", "--bogus"}, wantExit: 2, wantStderr: notDefined + "bogus", flag: "bogus"},
 
@@ -141,7 +142,7 @@ func TestPerCommandFlagTable(t *testing.T) {
 func TestHelpListsExactlyTheAcceptedFlags(t *testing.T) {
 	want := map[string][]string{
 		"version": {"json"},
-		"doctor":  {"demo", "json", "lambe-config", "tracker"},
+		"doctor":  {"demo", "json", "lambe-config", "tracker", "verbose"},
 		"status":  {"all", "demo", "json", "lambe-config", "root", "tracker"},
 		"tui":     {"demo", "lambe-config", "tab"},
 	}

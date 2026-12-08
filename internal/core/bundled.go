@@ -178,6 +178,12 @@ type BundledSummary struct {
 // Complete means every built-in tool is usable from some source.
 func (b BundledSummary) Complete() bool { return len(b.Unusable) == 0 && len(b.Preparing) == 0 }
 
+// NeedsLook is whether the built-in summary says something a person should see: a tool that is not
+// ready, is using their own copy, or a development build. All five ready is not news.
+func (b BundledSummary) NeedsLook() bool {
+	return !b.Embedded || len(b.Elsewhere)+len(b.Unusable)+len(b.Preparing) > 0
+}
+
 // SummarizeBundled counts the built-in tools among mods. A demo session has nothing to check.
 func SummarizeBundled(mods []ModuleReport) BundledSummary {
 	b := BundledSummary{Embedded: EmbeddedEnabled()}

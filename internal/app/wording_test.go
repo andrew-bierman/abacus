@@ -141,7 +141,7 @@ func TestTripwireNoAdviceInAnyState(t *testing.T) {
 		t.Setenv(core.ToolsDirEnv, filepath.Join(t.TempDir(), "tools"))
 		t.Setenv("PATH", empty)
 		out := runAll(t, env(t, nil))
-		if !strings.Contains(out, "Built-in tools: 5 of 5 ready") || !strings.Contains(out, "built in") {
+		if !strings.Contains(out, "built in") || strings.Contains(out, "abacus-tools-") {
 			t.Fatalf("%s", out)
 		}
 		assertNoAdvice(t, "embedded", out, false)

@@ -553,8 +553,8 @@ within half a minute. A demo session shows no indicator.
 it, `tab` switches to the Interface pane, `j` `k` scroll, `r` runs the checks again, `a` shows the built-in components. The tab you were on does not change.
 
 It leads with "Ready" or "Needs attention",
-one line per area and a "Built-in tools: 5 of 5 ready" line (a development build says "Development
-build: tools are not built in; build with make build" instead). The tools behind the areas, each with where it was
+one line per area. A "Built-in tools" line appears only when something needs a look (a tool not ready, your own copy in use, or a development build: "Development
+build: tools are not built in; build with make build"); `a` shows it and the components when all is well. The tools behind the areas, each with where it was
 found (`built in` or `override`; `bundled` or `PATH` in a development build; or `unavailable`
 for a built-in copy that cannot be set up) and its version, are under "Built-in components": hidden until you press `a`, and open by themselves when one has a problem. The checks are titled with the product words (Tasks, Leases, Queues, Board, Agents), not the tool names; a tool is named only where you can configure it or a fix needs its name. Then the detailed checks.
 "Ready" needs bd, lambe and beads-lease usable; the Board CLI, also built in, never blocks it. It runs `core.DoctorReport` every time it opens and on `r` (ignored while a

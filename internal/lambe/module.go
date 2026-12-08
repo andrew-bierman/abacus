@@ -154,14 +154,14 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 		return core.Detection{State: core.Broken, Detail: p}
 	}
 	if err != nil {
-		return core.Detection{State: core.Broken, Detail: "lambe version --json could not run: " + core.Sanitize(err.Error())}
+		return core.Detection{State: core.Broken, Detail: "Queues could not report its version: " + core.Sanitize(err.Error())}
 	}
 	if exit != 0 {
-		return core.Detection{State: core.Broken, Detail: fmt.Sprintf("lambe version --json exited %d", exit)}
+		return core.Detection{State: core.Broken, Detail: fmt.Sprintf("Queues version check exited %d", exit)}
 	}
 	var v versionInfo
 	if json.Unmarshal(out, &v) != nil || v.Version == "" {
-		return core.Detection{State: core.Incompatible, Detail: "lambe version --json: unparsable output"}
+		return core.Detection{State: core.Incompatible, Detail: "Queues version check: unreadable output"}
 	}
 	if v.APIVersion != SupportedAPIVersion {
 		return core.Detection{State: core.Incompatible, Version: v.Version, APIVersion: v.APIVersion,
@@ -496,10 +496,10 @@ func (m *Module) RunInit(ctx context.Context, dir, configPath string) error {
 	bin := m.Bin()
 	m.mu.Unlock()
 	if bin == "" {
-		return errors.New("abacus's own lambe is unavailable (see `abacus doctor`)")
+		return errors.New("the built-in Queues is unavailable (see `abacus doctor`)")
 	}
 	if f := m.Located(); f.Src == core.SourcePATH && f.Ignored != "" {
-		return fmt.Errorf("not writing: the copy of lambe next to abacus was refused (%s); not running init with a different one", f.Ignored)
+		return fmt.Errorf("not writing: the Queues copy next to abacus was refused (%s); not setting up with a different one", f.Ignored)
 	}
 	if _, err := os.Stat(configPath); err == nil {
 		return fmt.Errorf("refused: %s already exists", configPath)
@@ -515,12 +515,12 @@ func (m *Module) RunInit(ctx context.Context, dir, configPath string) error {
 	case errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled):
 		return core.UnknownOutcome("lambe init timed out; check " + configPath + " before retrying")
 	case err != nil:
-		return fmt.Errorf("lambe init could not run: %s", core.Sanitize(err.Error()))
+		return fmt.Errorf("Queues setup could not run: %s", core.Sanitize(err.Error()))
 	case exit != 0:
-		return fmt.Errorf("lambe init exited %d: nothing was set up", exit)
+		return fmt.Errorf("Queues setup exited %d: nothing was set up", exit)
 	}
 	if _, err := os.Stat(configPath); err != nil {
-		return errors.New("lambe init exited 0 but wrote no config at " + configPath)
+		return errors.New("Queues setup finished but wrote no config at " + configPath)
 	}
 	m.SetConfigPath(configPath)
 	return nil
