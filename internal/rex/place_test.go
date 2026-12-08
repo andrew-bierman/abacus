@@ -736,12 +736,29 @@ func TestWatchReconnectsWithBackoffAndIsQuietWhileThereIsNoServer(t *testing.T) 
 	fast(t)
 	fd := &feed{} // every connection exits at once, like no server running
 	m := watchMod(t, fd, paneFake(t))
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	// The feed never stays up, so the settle timer must never be able to win the race against the
+	// stream ending: with the 1 ms watchMod uses, a starved runner let it fire first and the feed
+	// counted as connected. An hour cannot fire inside a test.
+	m.o.EventSettle = time.Hour
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	const reconnects = 4
+	stream := m.o.Stream
+	m.o.Stream = func(c context.Context, name string, args []string, onLine func([]byte)) (int, error) {
+		if fd.count() >= reconnects-1 { // the connection that is the last one asked for
+			cancel()
+		}
+		return stream(c, name, args, onLine)
+	}
+	start := time.Now()
 	m.Watch(ctx, func() { t.Error("no event, no call") })
-	n := fd.count()
-	if n < 3 || n > 40 {
-		t.Fatalf("reconnects = %d: it retries, with back-off, and does not spin", n)
+	if n := fd.count(); n != reconnects {
+		t.Fatalf("reconnects = %d, want %d: it retries until told to stop", n, reconnects)
+	}
+	// Back-off waits are 5, 10 and 20 ms between four runs: a spinning loop would beat this floor,
+	// and a starved runner can only make the elapsed time longer.
+	if e := time.Since(start); e < 35*time.Millisecond {
+		t.Fatalf("%d reconnects took %v: it must back off, not spin", reconnects, e)
 	}
 	if m.live.Load() {
 		t.Fatal("never connected, never live")
