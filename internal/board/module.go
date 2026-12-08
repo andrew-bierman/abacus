@@ -84,7 +84,7 @@ func New(o Options) *Module {
 }
 
 func (m *Module) ID() string   { return "board" }
-func (m *Module) Name() string { return "Vercel Board" }
+func (m *Module) Name() string { return "Board" }
 
 // redact replaces secret values; it runs after sanitizing so an invisible character cannot
 // split a secret and hide it from the match.
@@ -119,7 +119,7 @@ func (m *Module) identify(ctx context.Context, bin string) (version, why string)
 	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	sm := identityRE.FindStringSubmatch(strings.TrimSpace(first))
 	if sm == nil || !strings.Contains(string(out), "usage: board <command>") {
-		return "", "its --help does not identify Vercel Board"
+		return "", "its --help does not identify the Board CLI"
 	}
 	if !versionAtLeast(sm[1], minVersion) {
 		return sm[1], "too old"
@@ -193,17 +193,17 @@ func (m *Module) locate(ctx context.Context) core.Detection {
 			return core.Detection{State: core.Ready, Version: ver}
 		}
 		if why == "too old" {
-			return core.Detection{State: core.Incompatible, Version: m.clean(ver), Detail: m.clean(fmt.Sprintf("Vercel Board %s is too old: abacus needs 0.54.0 or newer", ver))}
+			return core.Detection{State: core.Incompatible, Version: m.clean(ver), Detail: m.clean(fmt.Sprintf("Board %s is too old: abacus needs 0.54.0 or newer", ver))}
 		}
 		rejected = append(rejected, fmt.Sprintf("%s at %s: %s", name, f.Bin, why))
 	}
 	if len(rejected) > 0 {
-		return core.Detection{State: core.Incompatible, Detail: m.clean("not Vercel Board (" + strings.Join(rejected, "; ") + "). ABACUS_BOARD_BIN must point at the Vercel Board CLI")}
+		return core.Detection{State: core.Incompatible, Detail: m.clean("not the Board CLI (" + strings.Join(rejected, "; ") + "). ABACUS_BOARD_BIN must point at the Board CLI")}
 	}
 	if strings.Contains(absentWhy, "ignored: ") { // a built-in copy that could not be set up says why
 		return core.Detection{State: core.Absent, Detail: absentWhy}
 	}
-	return core.Detection{State: core.Absent, Detail: "the Vercel Board CLI was not found"}
+	return core.Detection{State: core.Absent, Detail: "the Board CLI was not found"}
 }
 
 func (m *Module) setErr(err error) {

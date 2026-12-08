@@ -389,21 +389,28 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 			fmt.Fprintln(w, "\nno Beads tools detected")
 		}
 	}
-	for _, m := range r.Modules {
-		fmt.Fprintf(w, "%s\n", core.ProductTitle(m.ID, m.Name))
-		if cmd == "doctor" {
+	if cmd == "doctor" {
+		for _, sec := range core.Sections(r.Modules) { // one section per product part; a status word only when it is not fine
+			title := sec.Title
+			if word := sec.Word(); word != "" {
+				title += " (" + word + ")"
+			}
+			fmt.Fprintf(w, "%s\n", title)
 			nameW := 12
-			for _, c := range m.Checks {
+			for _, c := range sec.Checks {
 				nameW = max(nameW, len(core.ProductCheckName(c.Name)))
 			}
-			for _, c := range m.Checks {
+			for _, c := range sec.Checks {
 				fmt.Fprintf(w, "  %-4s  %-*s %s\n", c.Status, nameW, core.ProductCheckName(c.Name), c.Detail)
 				if c.Fix != "" {
 					fmt.Fprintf(w, "        fix: %s\n", c.Fix)
 				}
 			}
-			continue
 		}
+		return
+	}
+	for _, m := range r.Modules {
+		fmt.Fprintf(w, "%s\n", core.ProductTitle(m.ID, m.Name))
 		switch {
 		case m.Status == nil:
 			fmt.Fprintf(w, "  %s: %s\n", m.Detection.State, m.Detection.Detail)

@@ -103,7 +103,7 @@ func TestDetectRejectsAnUnrelatedProgramNamedBoardAndSaysSo(t *testing.T) {
 	f := &fakeRun{out: map[string]string{"--help": "board 1.0.2\nusage: board [options] <file>\n"}, errs: map[string]string{}, exit: map[string]int{}, err: map[string]error{}}
 	m := New(Options{Runner: f, LookPath: look("board")})
 	d := m.Detect(context.Background())
-	if d.State != core.Incompatible || !strings.Contains(d.Detail, "not Vercel Board") || !strings.Contains(d.Detail, "ABACUS_BOARD_BIN") || strings.Contains(d.Detail, "install") {
+	if d.State != core.Incompatible || !strings.Contains(d.Detail, "not the Board CLI") || !strings.Contains(d.Detail, "ABACUS_BOARD_BIN") || strings.Contains(d.Detail, "install") {
 		t.Fatalf("%+v", d)
 	}
 	if m.Bin() != "" {
@@ -138,7 +138,7 @@ func TestDetectNeverRunsAProgramNamedVb(t *testing.T) {
 
 func TestDetectAbsentSaysWhatIsWrongNeverToInstall(t *testing.T) {
 	m := New(Options{Runner: helpRuns(t), LookPath: look()})
-	if d := m.Detect(context.Background()); d.State != core.Absent || !strings.Contains(d.Detail, "Vercel Board CLI") {
+	if d := m.Detect(context.Background()); d.State != core.Absent || !strings.Contains(d.Detail, "Board CLI") {
 		t.Fatalf("%+v", d)
 	}
 	if h := core.HowToConnectFor(core.DomainBoard); !strings.Contains(h, "board") || strings.Contains(h, "npm") || strings.Contains(h, "install") {

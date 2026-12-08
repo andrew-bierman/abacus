@@ -179,12 +179,17 @@ func (m *Module) Doctor(ctx context.Context) []core.Check {
 		return []core.Check{{Name: "demo", Status: core.StatusOK, Detail: "fixture data, no daemon contacted"}}
 	}
 	args := []string{"doctor", "-json"}
-	if cfg, _ := m.config(); cfg != "" {
+	cfg, fromUnit := m.checkedConfig()
+	if cfg != "" {
 		args = append(args, "-config", cfg)
 	}
 	// Lambe exits 1 when a check fails but still prints the report; both are normal here.
 	out, exit, err := m.o.Runner.Run(ctx, m.Bin(), args...)
-	return core.ReadDoctor("lambe", out, exit, err)
+	checks := humanChecks(ctx, core.ReadDoctor("lambe", out, exit, err))
+	if own, _ := m.config(); fromUnit && own != cfg {
+		checks = append(checks, core.Check{Name: "service config", Status: core.StatusOK, Detail: "checked the Queues config the background service runs, which is not the one Abacus set up"})
+	}
+	return checks
 }
 
 // stateDir resolves where descriptors live: an explicit option wins, then the answer from

@@ -235,7 +235,7 @@ func TestDoctorWrapsLongDetailsInsteadOfCuttingThem(t *testing.T) {
 
 func TestDoctorModulePanelsAreTitledWithTheProductName(t *testing.T) {
 	v := doctorAt(80, 80, core.ModuleReport{ID: "lambe", Name: "Lambe", Detection: core.Detection{State: core.Ready, Version: "0.10.1"}}).View()
-	if !strings.Contains(v, "╭─ Queues ") || strings.Contains(v, "Lambe") || !strings.Contains(v, "(ready) 0.10.1") {
+	if !strings.Contains(v, "╭─ Queues ") || strings.Contains(v, "Lambe") || strings.Contains(v, "(ready)") {
 		t.Fatalf("each tool gets its own titled panel:\n%s", v)
 	}
 }

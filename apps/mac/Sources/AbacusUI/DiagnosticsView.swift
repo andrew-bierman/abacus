@@ -28,6 +28,8 @@ struct SettingsScreen: View {
 struct DiagnosticsView: View {
     let model: AppModel
     @State private var showComponents = false
+    @State private var reloader = ServiceReloader()
+    @State private var confirmReload = false
 
     var body: some View {
         VStack(spacing: Space.none) {
@@ -37,9 +39,19 @@ struct DiagnosticsView: View {
                 Button { if let r = model.doctor.value { copy(DiagnosticsText.report(r)) } } label: { Label("Copy report", systemImage: "doc.on.doc") }
                     .disabled(model.doctor.value == nil)
                     .help("Copy these results as plain text, to paste into a message")
+                if let r = model.doctor.value, ServiceReloader.offered(r.modules) {
+                    Button { confirmReload = true } label: { Label("Reload background service", systemImage: "arrow.triangle.2.circlepath") }
+                        .disabled(reloader.state == .running)
+                        .help("Reinstall the Queues background service so it picks up the current PATH")
+                }
                 Spacer()
             }
             .screenInset().padding(.bottom, Space.sm)
+            .confirmationDialog("Reload the background service?", isPresented: $confirmReload, titleVisibility: .visible) {
+                Button("Reload background service") { Task { await reloader.run(model.runEngine); await model.doctor.refresh() } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text(verbatim: ServiceReloader.summary) }
+            ReloadOutcome(state: reloader.state).screenInset()
             SetupStateView(loader: model.setup, demo: model.isDemo) { id in Task { await model.write.start(.setup(step: id)) } }
                 .screenInset()
             DomainScreen(loader: model.doctor, notice: { _ in nil }) { r in
@@ -60,9 +72,9 @@ struct DiagnosticsView: View {
                             }
                         }
                     }
-                    ForEach(r.modules) { m in
+                    ForEach(DiagnosticsSection.group(r.modules)) { sec in
                         Section {
-                            ForEach(m.checks ?? []) { c in
+                            ForEach(Array(sec.checks.enumerated()), id: \.offset) { _, c in
                                 RowContainer {
                                     HStack {
                                         Label { Text(verbatim: DiagnosticsText.checkName(c.name)) } icon: { Image(systemName: c.status.symbol).foregroundStyle(c.status.tone.color) }
@@ -74,7 +86,7 @@ struct DiagnosticsView: View {
                                 }
                                 .accessibilityElement(children: .combine)
                             }
-                        } header: { HStack { Text(verbatim: DiagnosticsText.title(m)); Spacer(); Safe(m.detection.state).foregroundStyle(.secondary) } }
+                        } header: { HStack { Text(verbatim: sec.title); Spacer(); if let w = sec.word { Text(verbatim: w).foregroundStyle(.secondary) } } }
                     }
                     if let tools = r.overview?.tools, !tools.isEmpty {
                         // Advanced: the tools behind the areas, with versions. Closed unless one needs a look.
@@ -114,10 +126,10 @@ public enum DiagnosticsText {
             out.append(Sanitize.line(o.headline))
             out += (o.attention ?? []).map { "- " + Sanitize.line($0) }
         }
-        for m in r.modules {
+        for sec in DiagnosticsSection.group(r.modules) {
             out.append("")
-            out.append("\(title(m)) (\(Sanitize.line(m.detection.state)))")
-            for c in m.checks ?? [] {
+            out.append(sec.word.map { "\(sec.title) (\($0))" } ?? sec.title)
+            for c in sec.checks {
                 out.append("  [\(c.status.label)] \(checkName(c.name)): \(Sanitize.line(c.detail))")
                 if let f = c.fix { out.append("    Fix: " + Sanitize.line(f)) }
             }
@@ -128,5 +140,18 @@ public enum DiagnosticsText {
             for t in tools { out.append("  \(Sanitize.line(t.name)): \([t.version.map(Sanitize.line), Sanitize.line(t.state)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))") }
         }
         return out.joined(separator: "\n")
+    }
+}
+
+/// The result of the last "Reload background service": nothing until it is used.
+private struct ReloadOutcome: View {
+    let state: ServiceReloader.State
+    var body: some View {
+        switch state {
+        case .idle: EmptyView()
+        case .running: ProgressView("Reloading the background service…").controlSize(.small)
+        case .done(let m): Label { Text("Background service reloaded. \(m)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.color) }
+        case .failed(let m): Label { Text("Could not reload the background service: \(m)") } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+        }
     }
 }

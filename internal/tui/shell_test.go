@@ -141,7 +141,7 @@ func TestDoctorTabLoadsOnFirstSelectionFromTheTypedReport(t *testing.T) {
 	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("D")}) // Doctor
 	m = run(t, m, cmd)
 	v := m.View()
-	for _, want := range []string{"Fake a", "(ok)", "bin", "(fail)", "hub", "restart it", "(broken)", "Fake b"} {
+	for _, want := range []string{"Fake a", "(ok)", "bin", "(fail)", "hub", "restart it", "(needs attention)", "Fake b"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("doctor view missing %q:\n%s", want, v)
 		}

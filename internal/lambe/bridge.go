@@ -18,7 +18,7 @@ func (m *Module) Bridge(_ context.Context, s core.BridgeScope) (core.BridgeSpec,
 	case s.Dir != "":
 		return sp, errors.New("that project has no Queues config of its own (.lambe/config.yaml): drop --project to use the one abacus uses")
 	default:
-		cfg, _ = m.config()
+		cfg, _ = m.checkedConfig() // the service's own config when it has one, so `service install --force` keeps it
 	}
 	if cfg != "" {
 		sp.Env = append(sp.Env, "LAMBE_CONFIG="+cfg)

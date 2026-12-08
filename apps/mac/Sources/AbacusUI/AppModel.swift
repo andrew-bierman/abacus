@@ -102,6 +102,8 @@ public final class AppModel {
     public static let healthEvery: TimeInterval = 30
 
     public let api: any AbacusAPI
+    /// Runs one engine command line (`abacus ARGS`), for the few fixes that go through the tool bridge (set by the app).
+    public var runEngine: (@Sendable ([String]) async throws -> CommandResult)?
     public let board: Loader<BoardReport>
     public let leases: Loader<LeasesReport>
     public let queues: Loader<QueuesReport>

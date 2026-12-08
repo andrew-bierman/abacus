@@ -203,7 +203,7 @@ func (b boardProv) Board(context.Context) (core.BoardReport, error) {
 
 func boardFake() boardProv {
 	f := &modtest.Fake{IDStr: "board", Det: core.Detection{State: core.Ready, Version: "0.54.0"}}
-	return boardProv{named: named{f, "Vercel Board"}}
+	return boardProv{named: named{f, "Board"}}
 }
 
 func brokenFake() named {

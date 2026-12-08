@@ -82,10 +82,12 @@ public struct CLIRunner: CommandRunning {
     }
 
     /// Allowlist, never the app's own environment. No `ABACUS_*_BIN`, `DYLD_*`, `LD_*`, `BASH_ENV`, `ENV`.
+    /// PATH is the system's minimal one on purpose: the engine asks the user's login shell for the real one itself
+    /// (`SHELL` is passed so it asks the right shell), see `core.ApplyLoginPath`.
     public static func scrubbedEnvironment(from base: [String: String], trackerDir: String?) -> [String: String] {
         var env: [String: String] = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
         for (k, v) in base {
-            if ["HOME", "TMPDIR", "USER", "LANG"].contains(k) || k.hasPrefix("LC_") || k.hasPrefix("XDG_") {
+            if ["HOME", "TMPDIR", "USER", "LANG", "SHELL"].contains(k) || k.hasPrefix("LC_") || k.hasPrefix("XDG_") {
                 env[k] = v
             }
         }
