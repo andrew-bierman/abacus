@@ -7,8 +7,8 @@ nothing is installed.
 | Tool | Version | License | Built in as |
 | --- | --- | --- | --- |
 | bd, [Beads](https://github.com/steveyegge/beads) | 1.3.4 | MIT | the upstream release executable |
-| [Lambe](https://github.com/andrew-bierman/lambe) | 0.15.0 | GPL-3.0 | the upstream release executable |
-| [beads-lease](https://github.com/andrew-bierman/beads-lease) | 0.3.0 | MIT | the release executable |
+| [Lambe](https://github.com/andrew-bierman/lambe) | 0.15.1 | GPL-3.0 | the upstream release executable |
+| [beads-lease](https://github.com/andrew-bierman/beads-lease) | 0.3.1 | MIT | the release executable |
 | Vercel Board CLI, [`@vercel/board`](https://github.com/vercel/board) | 0.54.0 | Apache-2.0 | compiled with bun from the npm package at a pinned integrity |
 | [abtop](https://github.com/graykode/abtop) (optional: the Agents tab works without it) | 0.5.5 | MIT | the upstream release executable (`.tar.xz` archive; the pins come from the upstream release) |
 
