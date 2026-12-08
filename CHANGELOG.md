@@ -33,6 +33,12 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Mac app launch options `--health-state=ok|attention[:N]|blocked|preparing|setup` and `--update-state=available|ready|relaunch` show a sidebar footer state for screenshots, like `--section`.
 
+### Fixed
+
+- The Mac app no longer sits on a bare spinner while many projects are read. The window and sidebar show at once, each screen fills in when its own data arrives, and the first screen is read before Doctor (the health dot). A screen that is still waiting after 15 seconds says so, says what it is waiting for, and offers Try again.
+- A reopened window shows the tasks of every project from the last read straight away, then updates them. The engine keeps each project's last read (new `cached` option on the all-projects task reads, see `docs/serve-protocol.md`).
+- Reading many projects is much faster when some are broken: a project that failed to read is not asked again for 30 seconds (or until it changes), and the scan for project folders is reused for 30 seconds. On a machine with 97 projects, 82 of them broken, a repeat read went from about 3 seconds to about 1.
+
 ## [0.20.4] - 2026-12-08
 
 A wording patch: `abacus doctor` stays in product terms and shows no tool names or temporary folders when all is well.

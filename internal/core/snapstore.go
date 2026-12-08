@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // A read of every workspace is one tracker-tool process per workspace: about a second each. What makes it
@@ -89,21 +91,124 @@ func readOne(ctx context.Context, p Project, source func(Project) TaskSource, st
 			s.Tracker = p.Name // a name can change when another workspace with the same folder name appears
 			return s, nil
 		}
+		if fm, ok := store.(failureMemo); ok { // a tracker that just failed is not asked again before it could have changed
+			if err, ok := fm.LoadFailure(p.Dir, fp); ok {
+				return TaskSnapshot{}, err
+			}
+		}
 	}
 	snap, err := src.Snapshot(ctx)
 	if err != nil && ctx.Err() != nil { // cut off by the time limit, not a fault of the workspace
 		return snap, fmt.Errorf("%w: %v", ErrNotRead, err)
 	}
-	if err == nil && store != nil && fp != "" {
+	if err == nil && store != nil { // with no fingerprint the memory still keeps it as the last good read, never as a hit
 		store.Save(p.Dir, fp, snap)
+	}
+	if err != nil && store != nil {
+		if fm, ok := store.(failureMemo); ok {
+			fm.SaveFailure(p.Dir, fp, err)
+		}
 	}
 	return snap, err
 }
 
+// FailureMemoTTL is how long a failed read of one workspace is remembered. Without it every refresh runs the
+// tracker tool again for each broken workspace (a stopped server, a folder left behind), seconds of work that
+// can only fail again; a changed fingerprint or this much time ends the memory.
+const FailureMemoTTL = 30 * time.Second
+
+// failureMemo is an optional part of a SnapshotStore: it remembers failed reads for FailureMemoTTL.
+type failureMemo interface {
+	LoadFailure(dir, fp string) (error, bool)
+	SaveFailure(dir, fp string, err error)
+}
+
 // MemorySnapshotStore is the in-process store of a front-end that refreshes. Safe for concurrent use.
 type MemorySnapshotStore struct {
-	mu sync.Mutex
-	m  map[string]memEntry
+	mu    sync.Mutex
+	m     map[string]memEntry
+	fails map[string]failEntry
+	// Now is the clock of the failure memory (nil: the wall clock); tests set it.
+	Now func() time.Time
+}
+
+type failEntry struct {
+	fp  string
+	err error
+	at  time.Time
+}
+
+func (s *MemorySnapshotStore) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// LoadFailure returns the error a workspace's last failed read gave, while it is fresh and the fingerprint is the same.
+func (s *MemorySnapshotStore) LoadFailure(dir, fp string) (error, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, ok := s.fails[dir]; ok && e.fp == fp && s.now().Sub(e.at) < FailureMemoTTL {
+		return e.err, true
+	}
+	return nil, false
+}
+
+// SaveFailure remembers that reading dir at fp failed with err.
+func (s *MemorySnapshotStore) SaveFailure(dir, fp string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fails == nil {
+		s.fails = map[string]failEntry{}
+	}
+	s.fails[dir] = failEntry{fp, err, s.now()}
+}
+
+// all is every kept snapshot with its folder.
+func (s *MemorySnapshotStore) all() []keptSnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]keptSnapshot, 0, len(s.m))
+	for d, e := range s.m {
+		out = append(out, keptSnapshot{d, e.snap})
+	}
+	return out
+}
+
+type keptSnapshot struct {
+	dir  string
+	snap TaskSnapshot
+}
+
+// LastGood is the merged snapshot of every workspace's last kept read, taken from mem and then from disk (for
+// the folders mem does not have), with no process run and no fingerprint checked. It is what a client paints
+// first while the real read runs, so it can be out of date. ok is false when nothing is kept.
+func LastGood(mem *MemorySnapshotStore, disk SnapshotStore) (TaskSnapshot, bool) {
+	have := map[string]bool{}
+	var reads []ProjectRead
+	add := func(k keptSnapshot) {
+		if have[k.dir] {
+			return
+		}
+		have[k.dir] = true
+		reads = append(reads, ProjectRead{Project: Project{Name: k.snap.Tracker, Dir: k.dir}, Snapshot: k.snap})
+	}
+	if mem != nil {
+		for _, k := range mem.all() {
+			add(k)
+		}
+	}
+	if d, ok := disk.(DiskSnapshotStore); ok {
+		for _, k := range d.all() {
+			add(k)
+		}
+	}
+	if len(reads) == 0 {
+		return TaskSnapshot{}, false
+	}
+	sort.Slice(reads, func(i, j int) bool { return reads[i].Project.Dir < reads[j].Project.Dir })
+	return MergeProjects(reads), true
 }
 
 type memEntry struct {
@@ -164,6 +269,19 @@ func (l layeredStore) Load(dir, fp string) (TaskSnapshot, bool) {
 	return TaskSnapshot{}, false
 }
 
+func (l layeredStore) LoadFailure(dir, fp string) (error, bool) {
+	if fm, ok := l.mem.(failureMemo); ok {
+		return fm.LoadFailure(dir, fp)
+	}
+	return nil, false
+}
+
+func (l layeredStore) SaveFailure(dir, fp string, err error) {
+	if fm, ok := l.mem.(failureMemo); ok {
+		fm.SaveFailure(dir, fp, err)
+	}
+}
+
 func (l layeredStore) Save(dir, fp string, snap TaskSnapshot) {
 	l.mem.Save(dir, fp, snap)
 	if l.disk != nil {
@@ -216,6 +334,35 @@ func (s DiskSnapshotStore) Load(dir, fp string) (TaskSnapshot, bool) {
 		return TaskSnapshot{}, false
 	}
 	return f.Snapshot, true
+}
+
+// all is every readable file of this build, whatever its fingerprint, for LastGood.
+func (s DiskSnapshotStore) all() []keptSnapshot {
+	if s.Dir == "" {
+		return nil
+	}
+	ents, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return nil
+	}
+	var out []keptSnapshot
+	for _, e := range ents {
+		n := e.Name()
+		if !e.Type().IsRegular() || len(n) != 25 || filepath.Ext(n) != ".json" {
+			continue
+		}
+		p := filepath.Join(s.Dir, n)
+		if fi, err := os.Lstat(p); err != nil || fi.Size() > maxSnapFile {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		var f snapFile
+		if err != nil || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir == "" || s.path(f.Dir) != p {
+			continue
+		}
+		out = append(out, keptSnapshot{f.Dir, f.Snapshot})
+	}
+	return out
 }
 
 func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {

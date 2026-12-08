@@ -734,3 +734,21 @@ func TestWorkspacesAndScopeAll(t *testing.T) {
 	}
 	c.call("workspaces", map[string]any{"bogus": true}).wantErr(t, core.CodeUsage)
 }
+
+// `cached` is an optional first-paint hint for the all-workspaces reads. Where nothing has been kept (demo data
+// keeps nothing, and neither does a first run) the answer is a typed not_found, never an empty list and never
+// the slow read: the client reads again without the hint anyway.
+func TestCachedHintAnswersNotFoundWhereNothingIsKept(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.Demo = true
+	c := startClient(t, f.cfg)
+	c.init()
+	c.call("tasks.list", map[string]any{"scope": "all", "cached": true}).wantErr(t, core.CodeNotFound)
+	c.call("tasks.board", map[string]any{"scope": "all", "cached": true}).wantErr(t, core.CodeNotFound)
+	if r := c.call("tasks.list", map[string]any{"scope": "all"}); r.Error != nil {
+		t.Errorf("the ordinary read: %+v", r.Error)
+	}
+	if r := c.call("tasks.list", map[string]any{"cached": true}); r.Error != nil { // one tracker: the hint is ignored
+		t.Errorf("this scope: %+v", r.Error)
+	}
+}

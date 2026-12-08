@@ -25,15 +25,21 @@ public struct TaskQuery: Sendable, Equatable {
     /// (filter, sort, tab) accepts a recent read; a live refresh does not. Only the engine honors them.
     public var limit: Int
     public var maxAgeMS: Int
-    public init(query: String = "", sort: String? = nil, reverse: Bool = false, preset: String = "open", all: Bool = false, limit: Int = 0, maxAgeMS: Int = 0) {
+    /// A first-paint read: with `all`, the engine answers from what it last read of each workspace, at once, and the
+    /// client reads again for the real answer. Ignored by an engine (or the command line) that does not know it.
+    public var cached: Bool
+    public init(query: String = "", sort: String? = nil, reverse: Bool = false, preset: String = "open", all: Bool = false, limit: Int = 0, maxAgeMS: Int = 0, cached: Bool = false) {
         self.all = all
         self.limit = limit
         self.maxAgeMS = maxAgeMS
+        self.cached = cached
         self.query = query
         self.sort = sort
         self.reverse = reverse
         self.preset = preset
     }
+    /// The same read as a first-paint hint.
+    public var hinted: TaskQuery { var q = self; q.cached = true; return q }
     var arguments: [String] {
         var a = ["tasks", "list", "--preset=\(preset)"]
         if !query.isEmpty { a.append("--query=\(query)") }
@@ -49,6 +55,7 @@ public struct TaskQuery: Sendable, Equatable {
         if all { p["scope"] = .string("all") }
         if limit > 0 { p["limit"] = .int(limit) }
         if maxAgeMS > 0 { p["max_age_ms"] = .int(maxAgeMS) }
+        if all && cached { p["cached"] = .bool(true) }
         return p
     }
 }
@@ -166,8 +173,13 @@ public actor AbacusClient: AbacusAPI {
     public func configShow() async throws -> ConfigShow { try await read(["config", "show"]) }
     public func workspaces() async throws -> WorkspacesReport { try await read(["workspaces"]) }
     public func suggestedWorkspaces() async throws -> WorkspacesReport { try await read(["workspaces"]) } // the spawn path cannot guess folders
-    public func taskList(_ q: TaskQuery) async throws -> TaskListReport { try await read(q.arguments) }
+    /// A command run keeps nothing between runs, so a first-paint read (`cached`) has nothing to answer from: it is declined.
+    public func taskList(_ q: TaskQuery) async throws -> TaskListReport {
+        if q.cached { throw CancellationError() }
+        return try await read(q.arguments)
+    }
     public func taskTree(_ q: TaskQuery) async throws -> TaskTreeReport {
+        if q.cached { throw CancellationError() }
         var a = q.arguments; a.insert("--tree", at: 2); return try await read(a)
     }
     public func taskBoard(_ q: KanbanQuery) async throws -> KanbanReport { try await read(q.arguments) }

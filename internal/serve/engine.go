@@ -37,6 +37,11 @@ type Engine struct {
 	cached   []core.Entry
 	cachedAt time.Time
 
+	dmu    sync.Mutex // the last project scan, reused for EntryTTL: walking the folders costs about a second
+	disc   core.ProjectDiscovery
+	discAt time.Time
+	discK  string
+
 	prepStarted atomic.Bool // unpacking of the built-in tools was started (once)
 	prepDone    atomic.Bool
 	told        atomic.Bool // a request was answered "preparing"
@@ -388,12 +393,8 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 			extra = append(extra, t.Dir)
 		}
 	}
-	disc := ps.DiscoverProjects(roots, extra)
-	var disk core.SnapshotStore
-	if !e.cfg.Demo {
-		disk = core.DefaultSnapshotStore(e.cfg.Version, os.Getenv)
-	}
-	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(&e.snaps, disk), nil)
+	disc := e.discover(ps, roots, extra)
+	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(&e.snaps, e.diskStore()), nil)
 	dirs := make([]string, len(disc.Projects))
 	for i, p := range disc.Projects {
 		dirs[i] = p.Dir
@@ -404,6 +405,40 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 		snap.ReadAt = e.cfg.Now()
 	}
 	return disc, reads, snap, nil
+}
+
+func (e *Engine) diskStore() core.SnapshotStore {
+	if e.cfg.Demo {
+		return nil
+	}
+	return core.DefaultSnapshotStore(e.cfg.Version, os.Getenv)
+}
+
+// discover is the project scan, reused for EntryTTL while the roots are the same (a project added meanwhile
+// shows after that, as a provider change does).
+func (e *Engine) discover(ps core.ProjectSource, roots, extra []string) core.ProjectDiscovery {
+	k := strings.Join(roots, "\x00") + "\x01" + strings.Join(extra, "\x00")
+	e.dmu.Lock()
+	defer e.dmu.Unlock()
+	if e.discK == k && !e.discAt.IsZero() && e.cfg.Now().Sub(e.discAt) < e.cfg.EntryTTL {
+		return e.disc
+	}
+	d := ps.DiscoverProjects(roots, extra)
+	e.disc, e.discAt, e.discK = d, e.cfg.Now(), k
+	return d
+}
+
+// lastGood is what a client may paint first: the last kept read of every workspace, no process run. ok is
+// false in demo data (there is nothing real to keep) and when nothing has been kept yet.
+func (e *Engine) lastGood() (core.TaskSnapshot, bool) {
+	if e.cfg.Demo {
+		return core.TaskSnapshot{}, false
+	}
+	snap, ok := core.LastGood(&e.snaps, e.diskStore())
+	if ok && snap.ReadAt.IsZero() {
+		snap.ReadAt = e.cfg.Now()
+	}
+	return snap, ok
 }
 
 // workspaces is the table of contents of the global view: each workspace found with its counts.
@@ -428,7 +463,7 @@ const maxAgeCap = 60 * time.Second
 // names max_age_ms accepts the last whole read of that scope when it is at most that old (a filter, a sort
 // or a section switch changes the view, not the tracker); the default is a fresh read, as always. A write
 // drops what is kept, and every whole read (the watcher's included) renews it.
-func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int) (core.TaskSnapshot, error) {
+func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, cached bool) (core.TaskSnapshot, error) {
 	all, err := scopeAll(scope)
 	if err != nil {
 		return core.TaskSnapshot{}, err
@@ -436,6 +471,13 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int) (
 	key := "this"
 	if all {
 		key = "all"
+		if cached { // a first paint: the last kept read, answered at once; the client reads again for the real one
+			snap, ok := e.lastGood()
+			if !ok {
+				return core.TaskSnapshot{}, failErr(core.CodeNotFound, "nothing has been read yet (the client reads again without cached)")
+			}
+			return snap, nil
+		}
 	}
 	if maxAgeMS < 0 {
 		return core.TaskSnapshot{}, usageErr("max_age_ms is at least 0")
@@ -494,6 +536,7 @@ func (m *snapMemo) clear() {
 }
 
 type listParams struct {
+	Cached  bool   `json:"cached"` // all workspaces only: answer from what was last read, with no read of the trackers
 	Scope   string `json:"scope"`
 	Query   string `json:"query"`
 	Sort    string `json:"sort"`
@@ -536,7 +579,7 @@ func (e *Engine) tasksList(tree bool) handler {
 		if p.Limit < 0 || p.Offset < 0 {
 			return nil, usageErr("limit and offset are at least 0")
 		}
-		snap, err := e.taskSnapshot(ctx, p.Scope, p.MaxAgeMS)
+		snap, err := e.taskSnapshot(ctx, p.Scope, p.MaxAgeMS, p.Cached)
 		if err != nil {
 			return nil, err
 		}
@@ -555,6 +598,7 @@ func (e *Engine) tasksBoard(ctx context.Context, raw json.RawMessage) (any, erro
 		Group    string `json:"group"`
 		Closed   bool   `json:"closed"`
 		MaxAgeMS int    `json:"max_age_ms"`
+		Cached   bool   `json:"cached"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
@@ -571,7 +615,7 @@ func (e *Engine) tasksBoard(ctx context.Context, raw json.RawMessage) (any, erro
 		return nil, usageErr("bad query: %v", err)
 	}
 	bo.Query = pq
-	snap, err := e.taskSnapshot(ctx, p.Scope, p.MaxAgeMS)
+	snap, err := e.taskSnapshot(ctx, p.Scope, p.MaxAgeMS, p.Cached)
 	if err != nil {
 		return nil, err
 	}

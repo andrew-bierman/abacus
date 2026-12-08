@@ -3203,6 +3203,28 @@
         }
       }
     },
+    "Still reading. Showing what has been read so far." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still reading. Showing what has been read so far."
+          }
+        }
+      }
+    },
+    "Still working... %@ seconds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still working... %@ seconds"
+          }
+        }
+      }
+    },
     "Subagents" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3496,6 +3518,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
           }
         }
       }

@@ -173,12 +173,67 @@ public final class AppModel {
     /// First read of the setup report is still running: show a short wait, not five empty tabs.
     public var checkingSetup: Bool { !isDemo && !welcomeDismissed && setup.value == nil && setup.error == nil }
 
-    public func refreshSetup() async {
-        await setup.refresh()
-        await doctor.refresh()
-        await config.refresh()
+    /// The three first-run reads side by side. Doctor is the slowest of them and only the footer dot and the
+    /// welcome screen's detail need it, so the first launch leaves it for after the first screen (`launch`).
+    public func refreshSetup(includingDoctor: Bool = true) async {
+        async let s: Void = setup.refresh()
+        async let c: Void = config.refresh()
+        async let d: Void = { if includingDoctor { await doctor.refresh() } }()
+        _ = await (s, c, d)
         useAllWorkspacesWhenOnlyFoldersAreKnown()
         if onboarding?.needsProjects == true { await suggestions.refresh() }
+    }
+
+    // MARK: launch
+
+    /// The window is up before any data: this orders what is read, cheapest and most visible first, so one slow
+    /// read never holds another back. The settings (a local file) decide the scope and the hidden tabs; then the
+    /// screen the app opens on and the setup report load side by side, each filling in as its own answer arrives;
+    /// Doctor, the slowest, runs last.
+    public func launch() async {
+        await config.refresh()
+        useAllWorkspacesWhenOnlyFoldersAreKnown()
+        leaveHiddenSelection()
+        start()
+        openLaunchGate()
+        async let setupRead: Void = refreshSetup(includingDoctor: false)
+        await firstScreenSettled(within: Self.healthWaitCap)
+        await setupRead
+        await refreshHealth()
+    }
+
+    /// The most Doctor waits for the first screen; a screen that never answers must not hide the health dot for good.
+    static let healthWaitCap: Duration = .seconds(20)
+
+    public private(set) var launched = false
+    private var gateWaiters: [CheckedContinuation<Void, Never>] = []
+    private var settledWaiters: [CheckedContinuation<Void, Never>] = []
+    private var firstScreenDone = false
+
+    private func openLaunchGate() {
+        launched = true
+        let w = gateWaiters; gateWaiters = []
+        w.forEach { $0.resume() }
+    }
+
+    /// The screen's own first load waits here until the settings are known (a moment: they are a local file), so it
+    /// reads once with the right scope instead of twice.
+    public func whenLaunched() async {
+        if launched { return }
+        await withCheckedContinuation { gateWaiters.append($0) }
+    }
+
+    private func firstScreenSettled(within cap: Duration) async {
+        if firstScreenDone { return }
+        let cutoff = Task { [weak self] in try? await Task.sleep(for: cap); self?.markFirstScreenDone() }
+        await withCheckedContinuation { settledWaiters.append($0) }
+        cutoff.cancel()
+    }
+
+    private func markFirstScreenDone() {
+        firstScreenDone = true
+        let w = settledWaiters; settledWaiters = []
+        w.forEach { $0.resume() }
     }
 
     /// Project folders are saved but no single tracker is selected: the tasks to show are the all-workspaces ones.
@@ -357,15 +412,49 @@ public final class AppModel {
     // MARK: refresh
 
     public func refreshTasks(reuse: Bool = false) async {
-        if allWorkspaces, projects.value == nil { await projects.refresh() }
-        let q = taskQuery(reuse: reuse), a = api
+        let q = taskQuery(reuse: reuse), a = api, c = q.hinted
         if tasksMode == .tree {
-            tree.fetch = { try await a.taskTree(q) }
-            await tree.refresh()
+            await read(tree, real: { try await a.taskTree(q) }, hint: { try await a.taskTree(c) })
         } else {
-            tasks.fetch = { try await a.taskList(q) }
-            await tasks.refresh()
+            await read(tasks, real: { try await a.taskList(q) }, hint: { try await a.taskList(c) })
         }
+        // the project picker reads after the tasks, from the engine's warm answer, so it never holds the list back
+        if allWorkspaces, projects.value == nil { await projects.refresh() }
+    }
+
+    /// One read of a task screen of every project. With nothing on screen yet it asks the engine for the last read first,
+    /// then reads for real, and while that runs (a first read of many projects takes a while) it shows what the engine
+    /// has read so far, so the list fills in instead of waiting whole.
+    private func read<V: Sendable>(_ loader: Loader<V>, real: @escaping @Sendable () async throws -> V, hint: @escaping @Sendable () async throws -> V) async {
+        if primeFromLastRead(loader) { loader.fetch = { try await Self.hint(hint) }; await loader.refresh() }
+        loader.fetch = real
+        let watch: Task<Void, Never>? = allWorkspaces && !isDemo && (loader.value == nil || loader.isPartial)
+            ? Task { [weak loader, weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: self?.partialEvery ?? .seconds(2))
+                    if Task.isCancelled { return }
+                    if let v = try? await Self.hint(hint) { loader?.showPartial(v) }
+                }
+            } : nil
+        await loader.refresh()
+        watch?.cancel()
+    }
+    /// How often a first read in flight is asked what it has so far.
+    public var partialEvery: Duration = .seconds(2)
+
+    /// Reading every project is the slow read of this app. Before the first answer the engine is asked once for what it
+    /// last read (a few milliseconds), so a reopened window has its tasks at once and the real read only updates them.
+    private func primeFromLastRead<V>(_ loader: Loader<V>) -> Bool {
+        guard allWorkspaces, !isDemo, loader.value == nil, !primed.contains(ObjectIdentifier(loader)) else { return false }
+        primed.insert(ObjectIdentifier(loader))
+        return true
+    }
+    private var primed: Set<ObjectIdentifier> = []
+
+    /// The first-paint read is a hint: when the engine has nothing kept (or cannot answer it) the loader is left as it
+    /// was, with no error shown, and the real read follows.
+    private nonisolated static func hint<T: Sendable>(_ read: @Sendable () async throws -> T) async throws -> T {
+        do { return try await read() } catch { throw CancellationError() }
     }
 
     public func refreshDetail() async {
@@ -408,6 +497,7 @@ public final class AppModel {
     }
 
     public func refresh(_ section: AppSection) async {
+        defer { markFirstScreenDone() }
         switch section {
         case .board: await board.refresh()
         case .tasks: await refreshTasks(); await refreshDetail()

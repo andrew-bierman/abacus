@@ -28,8 +28,12 @@ struct TasksView: View {
         }
     }
 
+    var waitingFor: LocalizedStringKey {
+        model.allWorkspaces ? "Reading the tasks of every project. The first read of many projects can take a while, and later ones are quick." : "Reading the tasks of this project."
+    }
+
     @ViewBuilder var listContent: some View {
-        DomainScreen(loader: model.tasks, notice: { notice($0) }) { r in
+        DomainScreen(loader: model.tasks, waitingFor: waitingFor, notice: { notice($0) }) { r in
             VStack(spacing: Space.none) {
                 Table(r.rows, selection: $model.selectedTaskIDs) {
                     TableColumn("") { t in
@@ -68,7 +72,7 @@ struct TasksView: View {
     }
 
     @ViewBuilder var treeContent: some View {
-        DomainScreen(loader: model.tree, notice: { notice($0) }) { r in
+        DomainScreen(loader: model.tree, waitingFor: waitingFor, notice: { notice($0) }) { r in
             VStack(spacing: Space.none) {
                 List(r.rows ?? [], selection: $model.selectedTaskIDs) { t in
                     HStack(spacing: Space.sm) {
