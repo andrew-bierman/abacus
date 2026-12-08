@@ -45,7 +45,7 @@
       "sbom_deps": "go-buildinfo",
       "repo": "andrew-bierman/lambe",
       "license": "GPL-3.0",
-      "version": "0.15.0",
+      "version": "0.15.1",
       "tag_template": "v{version}",
       "asset_template": "lambe_{version}_{os}_{arch}.tar.gz",
       "checksums_asset": "checksums.txt",
@@ -56,23 +56,23 @@
       },
       "assets": {
         "darwin-amd64": {
-          "asset": "lambe_0.15.0_darwin_amd64.tar.gz",
-          "sha256": "bb7da9a3b36866979fcef1e5793784cfc9f0d984042cc0792b15b36467f6e87a",
+          "asset": "lambe_0.15.1_darwin_amd64.tar.gz",
+          "sha256": "3c09ad77b9dbc60c41b542688498e6ae77266fe19e2f5c966a32b60c16e4bca2",
           "member": "lambe"
         },
         "darwin-arm64": {
-          "asset": "lambe_0.15.0_darwin_arm64.tar.gz",
-          "sha256": "0eca9c7bc7c829d675dc0119ed9e981b4de5b2b88608132578d354db541bcb11",
+          "asset": "lambe_0.15.1_darwin_arm64.tar.gz",
+          "sha256": "78565d3eb7690f73813edf49edea7fc99a911e9ff2422a21d4dc05b2da02df78",
           "member": "lambe"
         },
         "linux-amd64": {
-          "asset": "lambe_0.15.0_linux_amd64.tar.gz",
-          "sha256": "f87db5529cc52e4e00d62d76f956e7ea306da70b77d091e3641ccce87621bf42",
+          "asset": "lambe_0.15.1_linux_amd64.tar.gz",
+          "sha256": "b98f9ac049cdf2a8c3955f93bd0629617b32cb9c5d3829f1acb3cad5fb4e5c47",
           "member": "lambe"
         },
         "linux-arm64": {
-          "asset": "lambe_0.15.0_linux_arm64.tar.gz",
-          "sha256": "d814676c339a4f601a96050281f5f436d6be89d5a73eb9349645752d1c9e718e",
+          "asset": "lambe_0.15.1_linux_arm64.tar.gz",
+          "sha256": "c60e7f7081d9c5105c9d3e4ed32105a73b037c6dd70b3effe3aca0e64a362114",
           "member": "lambe"
         }
       },
@@ -83,7 +83,7 @@
       "sbom_deps": "go-buildinfo",
       "repo": "andrew-bierman/beads-lease",
       "license": "MIT",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "tag_template": "v{version}",
       "asset_template": "beads-lease-{os}-{arch}.tar.gz",
       "checksums_asset": "SHA256SUMS",
@@ -95,22 +95,22 @@
       "assets": {
         "darwin-amd64": {
           "asset": "beads-lease-darwin-amd64.tar.gz",
-          "sha256": "85736d2eda9dcbca1dce198304c831b36ff093e16ea85d6df73b09969422b665",
+          "sha256": "b4a3ace503a711df0a9406b496784dcab29dcfcff923b3f1379f512aa6738133",
           "member": "beads-lease-darwin-amd64"
         },
         "darwin-arm64": {
           "asset": "beads-lease-darwin-arm64.tar.gz",
-          "sha256": "45a374e532c27fed9d82e38ec0938542405d6aab4bf6f04ad72ed5d3526b8b48",
+          "sha256": "b9dc4030e273702ed22605718245f01f741988d7103dd18bc9067f1b11ee1f5e",
           "member": "beads-lease-darwin-arm64"
         },
         "linux-amd64": {
           "asset": "beads-lease-linux-amd64.tar.gz",
-          "sha256": "b79129b17735e95e70f619da56437aeb5655fe604f2ac645ea3e8932e00448a7",
+          "sha256": "ba53a532222c4fa439a6290211f0db77dda16a97b37ae1cdb9357876dddf3804",
           "member": "beads-lease-linux-amd64"
         },
         "linux-arm64": {
           "asset": "beads-lease-linux-arm64.tar.gz",
-          "sha256": "678210522ba991959e99924825a7b42c604ffaf37bb52784a7b978d8c486363f",
+          "sha256": "694f7943f0bf786fe6d5d8fa04af47a74d53b7415b3e9d525a0a2c8636c0ae8d",
           "member": "beads-lease-linux-arm64"
         }
       },
