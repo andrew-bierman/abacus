@@ -50,6 +50,11 @@ public enum PerfBench {
         func stop() -> Double { task?.cancel(); task = nil; return worst }
     }
 
+    /// Each step as it finishes, on stderr, so a run that never ends shows where it stopped.
+    static func log(_ s: Step) {
+        FileHandle.standardError.write(Data("perf-bench \(s.name): \(Int(s.ms)) ms, worst stall \(Int(s.worstStallMS)) ms\n".utf8))
+    }
+
     /// Waits until `done` holds, polling every 5 ms, up to `limit`.
     static func wait(limit: Duration = .seconds(300), until done: () -> Bool) async {
         let clock = ContinuousClock(), start = clock.now
@@ -65,6 +70,7 @@ public enum PerfBench {
             let t0 = clock.now
             await work()
             steps.append(Step(name: name, ms: (clock.now - t0).milliseconds, worstStallMS: beat.stop()))
+            log(steps[steps.count - 1])
         }
 
         // opening: the time until the first rows (a partial read or the saved copy) and until the whole first page
@@ -72,8 +78,10 @@ public enum PerfBench {
         let t0 = clock.now
         await wait { model.tasks.value != nil }
         steps.append(Step(name: "first rows", ms: (clock.now - t0).milliseconds, worstStallMS: beat.worst))
+        log(steps[0])
         await wait { model.tasks.value != nil && !model.tasks.isPartial && !model.tasks.isLoading }
         steps.append(Step(name: "whole first page", ms: (clock.now - t0).milliseconds, worstStallMS: beat.stop()))
+        log(steps[1])
 
         // a typed filter, a sort, a preset, a screen change: each as the toolbar does it (a view change, an old read accepted)
         for (i, q) in ["a", "ab", "abc", ""].enumerated() {
