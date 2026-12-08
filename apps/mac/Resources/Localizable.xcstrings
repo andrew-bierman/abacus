@@ -2873,17 +2873,6 @@
         }
       }
     },
-    "Show the tasks of one project, or of all of them" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show the tasks of one project, or of all of them"
-          }
-        }
-      }
-    },
     "Shows every tab, view and column again. Opens a review first." : {
       "extractionState" : "manual",
       "localizations" : {

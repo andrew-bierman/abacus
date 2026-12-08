@@ -51,5 +51,5 @@ public extension View {
     func screenInset() -> some View { padding(.horizontal, Space.lg) }
 
     /// A text field in a toolbar or header row.
-    func filterField() -> some View { textFieldStyle(.roundedBorder).frame(width: Layout.fieldWidth) }
+    func filterField() -> some View { textFieldStyle(.roundedBorder).frame(minWidth: Layout.fieldMinWidth, idealWidth: Layout.fieldWidth, maxWidth: Layout.fieldMaxWidth) }
 }

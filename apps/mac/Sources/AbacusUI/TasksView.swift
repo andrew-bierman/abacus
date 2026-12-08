@@ -88,6 +88,7 @@ struct TasksView: View {
 struct TasksToolbar: ToolbarContent {
     @Bindable var model: AppModel
     var body: some ToolbarContent {
+        // The filter gives way first: it shrinks to its minimum before any button is pushed into the overflow chevron.
         ToolbarItem {
             TextField("Filter tasks", text: $model.searchText, prompt: Text("status:open label:ui"))
                 .filterField()
@@ -95,40 +96,42 @@ struct TasksToolbar: ToolbarContent {
                 .accessibilityLabel("Filter tasks")
                 .help("A filter sent to the tracker, for example status:open label:ui")
         }
-        ToolbarItem {
-            Picker("Workspaces", selection: $model.allWorkspaces) {
-                Text("This workspace").tag(false)
-                Text("All workspaces").tag(true)
-            }
-            .pickerStyle(.menu)
-            .help("All workspaces shows the tasks of every workspace under your project folders. Read only.")
-        }
-        if model.allWorkspaces {
-            ToolbarItem {
-                Picker("Project", selection: $model.projectFilter) {
-                    Text("All projects").tag("")
-                    ForEach(model.projectChoices, id: \.self) { Text(verbatim: $0).tag($0) }
+        ToolbarItemGroup {
+            Menu {
+                Picker("Show", selection: $model.preset) {
+                    ForEach(UIStrings.presets, id: \.self) { Text(UIStrings.key($0)).tag($0) }
                 }
-                .pickerStyle(.menu)
-                .help("Show the tasks of one project, or of all of them")
-            }
-        }
-        ToolbarItem {
-            Picker("Show", selection: $model.preset) {
-                ForEach(UIStrings.presets, id: \.self) { Text(UIStrings.key($0)).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .help("Which tasks to show")
-        }
-        ToolbarItem {
+                .pickerStyle(.inline)
+            } label: { Label(UIStrings.key(model.preset), systemImage: "line.3.horizontal.decrease") }
+                .labelStyle(.titleAndIcon)
+                .help("Which tasks to show")
             Picker("View", selection: $model.tasksMode) {
                 Label("List", systemImage: "list.bullet").tag(TasksMode.list)
                 Label("Tree", systemImage: "list.bullet.indent").tag(TasksMode.tree)
             }
             .pickerStyle(.segmented)
+            .labelStyle(.iconOnly)
             .help("List or parent and child tree")
         }
+        // Where the tasks come from: one icon menu instead of two labelled pickers.
         ToolbarItem {
+            Menu {
+                Picker("Workspaces", selection: $model.allWorkspaces) {
+                    Text("This workspace").tag(false)
+                    Text("All workspaces").tag(true)
+                }
+                .pickerStyle(.inline)
+                if model.allWorkspaces {
+                    Picker("Project", selection: $model.projectFilter) {
+                        Text("All projects").tag("")
+                        ForEach(model.projectChoices, id: \.self) { Text(verbatim: $0).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            } label: { Label("Workspaces", systemImage: "square.stack.3d.up") }
+                .help("All workspaces shows the tasks of every workspace under your project folders. Read only.")
+        }
+        ToolbarItemGroup {
             Menu {
                 Picker("Sort by", selection: $model.sort) {
                     Text("Default").tag("")
@@ -137,13 +140,11 @@ struct TasksToolbar: ToolbarContent {
                 Toggle("Reverse order", isOn: $model.reverse)
             } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
                 .help("Order is decided by the tracker")
-        }
-        ToolbarItem {
+            MarksMenu(model: model)
             Button { model.write.begin(.create) } label: { Label("New Task", systemImage: "plus") }
                 .disabled(model.allWorkspaces)
                 .help("Create a task. You review the exact change first.")
         }
-        ToolbarItem { MarksMenu(model: model) }
     }
 }
 
