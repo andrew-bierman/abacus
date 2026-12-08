@@ -98,7 +98,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │   ac-09 ├── queue attention digest          ○  P2 ⊘1   feat  12d -   │ │ labels  core, leases                        │
 │   ↕ +8 more                                                          │ │   ↕ +31 more                                │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-:▏          tasks board leases queues agents list tree kanban graph insights search filter ctx doctor help q · esc close
+:▏                                                                                   tab complete · enter go · esc close
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                        │ │                                             │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                        │ │   ↕ +14 more                                │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-:▏          tasks board leases queues agents list tree kanban graph insights search filter ctx doctor help q · esc close
+:▏                                                                                   tab complete · enter go · esc close
 === 60x24 ===
  Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────

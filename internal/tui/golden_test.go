@@ -396,7 +396,7 @@ func scenarios() []scenario {
 		{name: "doctor", build: std, keys: []string{"D"}, tab: "Board", overlay: true},
 		{name: "help", build: std, keys: []string{"?"}, tab: "Board", overlay: true},
 		{name: "none", build: func(*testing.T, Theme) tea.Model { return New(nil, WithFullView(noFullView)) }, keys: []string{"2"}, tab: "Tasks", extra: framedSizes},
-	}, append(append(append(append(append(append(searchScenarios(), treeScenarios()...), promptScenarios()...), liveScenarios()...), editScenarios()...), marksScenarios()...), boardScenarios()...)...)
+	}, append(append(append(append(append(append(append(searchScenarios(), treeScenarios()...), promptScenarios()...), liveScenarios()...), editScenarios()...), marksScenarios()...), boardScenarios()...), welcomeScenarios()...)...)
 }
 
 func render(t *testing.T, sc scenario, th Theme, w, h int) string {

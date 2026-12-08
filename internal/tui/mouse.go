@@ -69,7 +69,7 @@ func (m *Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 // blocked is whether something other than the tab body has the keys, so a click means nothing.
 func (m *Model) blocked() bool {
-	return m.showHelp || m.search != nil || m.over != nil || m.doctorOpen || m.prompt != nil || m.layerModal() || m.active().Capturing()
+	return m.welcome != nil || m.showHelp || m.search != nil || m.over != nil || m.doctorOpen || m.prompt != nil || m.layerModal() || m.active().Capturing()
 }
 
 // repeatKey sends n up or down keys through the shell, as if the keys were pressed.
@@ -84,6 +84,12 @@ func (m *Model) repeatKey(up, down tea.KeyType, isUp bool, n int) (tea.Model, te
 		cmds = append(cmds, c)
 	}
 	return m, tea.Batch(cmds...)
+}
+
+// borderLine is whether a plain screen line is the top or bottom edge of a panel, in the theme's glyphs
+// (the ASCII theme draws "+-", and its title row would otherwise look like a row with the cursor).
+func (m *Model) borderLine(p string) bool {
+	return strings.Contains(p, m.th.G("╭")+m.th.G("─")) || strings.Contains(p, m.th.G("╰")+m.th.G("─"))
 }
 
 // clickBody acts on a click at column x of body line y. The row under the click is found from the
@@ -109,18 +115,18 @@ func (m *Model) clickBody(x, y int) tea.Cmd {
 		if at < 0 {
 			at = strings.Index(p, mark+"+")
 		}
-		if at < 0 || strings.ContainsAny(p, "╭╰") {
+		if at < 0 || m.borderLine(p) {
 			continue
 		}
 		sel = i
 		from = lipgloss.Width(p[:at]) // the list's own columns: from its left edge to its right border
 		to = lipgloss.Width(p)
-		if r := strings.Index(p[at:], "│"); r >= 0 {
+		if r := strings.Index(p[at:], m.th.G("│")); r >= 0 {
 			to = from + lipgloss.Width(p[at:at+r])
 		}
 		break
 	}
-	if sel < 0 || y == sel || x < from || x >= to || strings.TrimSpace(plain) == "" || strings.ContainsAny(plain, "╭╰─") {
+	if sel < 0 || y == sel || x < from || x >= to || strings.TrimSpace(plain) == "" || m.borderLine(plain) {
 		return nil
 	}
 	d := y - sel

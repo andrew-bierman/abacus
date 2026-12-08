@@ -27,6 +27,10 @@ const (
 	ActHelp    ActionKind = "help"    // open the help overlay
 	ActDoctor  ActionKind = "doctor"  // open the Doctor panel (not a tab)
 	ActQuit    ActionKind = "quit"
+	// The session kinds change which data the front-end shows, never the data itself.
+	ActDemo    ActionKind = "demo"    // show invented demo data
+	ActLive    ActionKind = "live"    // show your own data again
+	ActWelcome ActionKind = "welcome" // open the first-run screen
 )
 
 // navigationKinds is the closed set of kinds a command may have; none changes the tracker, the board,
@@ -34,6 +38,7 @@ const (
 // which Tasks view or fold state was last shown). A new kind is added here on purpose, with its test, or not at all.
 var navigationKinds = map[ActionKind]bool{
 	ActGoTab: true, ActGoView: true, ActSearch: true, ActFilter: true, ActContext: true, ActHelp: true, ActDoctor: true, ActQuit: true,
+	ActDemo: true, ActLive: true, ActWelcome: true,
 }
 
 // ArgSpec is a command's optional argument.
@@ -69,6 +74,9 @@ var commands = []Command{
 	{Name: "filter", Arg: ArgSpec{Name: "QUERY"}, Group: "other", Kind: ActFilter, Tab: "Tasks", Desc: "filter the Tasks list (no query clears it)"},
 	{Name: "ctx", Aliases: []string{"context"}, Arg: ArgSpec{Name: "NAME"}, Group: "other", Kind: ActContext, Desc: "show the tracker and board in use"},
 	{Name: "doctor", Group: "other", Kind: ActDoctor, Desc: "open Doctor, the health check"},
+	{Name: "demo", Group: "session", Kind: ActDemo, Desc: "switch to invented demo data (nothing real is read)"},
+	{Name: "live", Group: "session", Kind: ActLive, Desc: "switch back to your own data"},
+	{Name: "welcome", Group: "session", Kind: ActWelcome, Desc: "open the first-run screen"},
 	{Name: "help", Aliases: []string{"?"}, Group: "other", Kind: ActHelp, Desc: "keys and commands"},
 	{Name: "q", Aliases: []string{"quit", "exit"}, Group: "other", Kind: ActQuit, Desc: "quit"},
 }
@@ -97,7 +105,7 @@ type CommandGroup struct {
 
 // CommandGroups is the table by group, in help order.
 func CommandGroups() []CommandGroup {
-	titles := []struct{ id, title string }{{"tabs", "Go to a tab"}, {"views", "Tasks views"}, {"other", "Other"}}
+	titles := []struct{ id, title string }{{"tabs", "Go to a tab"}, {"views", "Tasks views"}, {"session", "Demo data and first run"}, {"other", "Other"}}
 	var out []CommandGroup
 	for _, g := range titles {
 		cg := CommandGroup{Title: g.title}

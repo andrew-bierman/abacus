@@ -72,7 +72,7 @@ func TestColonAndCtrlKHaveOneOwnerEach(t *testing.T) {
 		t.Errorf("ctrl+k is owned by %v", got)
 	}
 	for k, allowed := range map[string][]string{
-		"d": {"keyDescribe", "keyPickDelete", "keyViewerClose"}, // keyPickDelete: the saved-filter picker captures every key while open
+		"d": {"keyDescribe", "keyPickDelete", "keyViewerClose", "keyWelcomeDemo"}, // keyWelcomeDemo: the first-run screen is a modal of its own; keyPickDelete: the saved-filter picker captures every key while open
 		"y": {"keyJSON", "keyViewerClose", "keyYes"},
 	} {
 		got := append([]string(nil), o[k]...)

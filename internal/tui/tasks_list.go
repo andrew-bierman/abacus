@@ -674,7 +674,7 @@ func (s *tasksSection) headingClick(plain string, col int) bool {
 	if l.cur != viewList || l.typing || s.inDetail() || s.treeOn() {
 		return false
 	}
-	fields := strings.Fields(strings.ReplaceAll(plain, "│", " "))
+	fields := strings.Fields(strings.NewReplacer("│", " ", "|", " ").Replace(plain)) // the ASCII theme's border is |
 	if len(fields) < 2 || fields[0] != "id" || fields[1] != "title" {
 		return false
 	}

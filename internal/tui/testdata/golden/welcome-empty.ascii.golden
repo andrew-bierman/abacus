@@ -1,0 +1,190 @@
+=== 40x12 ===
+ [Board]  1/5            × 3 blocked · D
+╭─ ▸ Welcome to abacus ────────────────╮
+│ abacus shows your tasks, your coding │
+│ agents and your team board in one    │
+│ place.                               │
+│                                      │
+│ What abacus found                    │
+│ ○ Tasks: No tracker here — run       │
+│   `abacus setup` to use the tracker  │
+│   ↕ +14 more                         │
+╰──────────────────────────────────────╯
+c/esc continue · q quit
+=== 40x30 ===
+ [Board]  1/5            × 3 blocked · D
+────────────────────────────────────────
+╭─ ▸ Welcome to abacus ────────────────╮
+│ abacus shows your tasks, your coding │
+│ agents and your team board in one    │
+│ place.                               │
+│                                      │
+│ What abacus found                    │
+│ ○ Tasks: No tracker here — run       │
+│   `abacus setup` to use the tracker  │
+│   that is already in                 │
+│   /demo/projects/fleet               │
+│ ○ Queues needs a starter setup:      │
+│   create your fleet workspace first  │
+│ ● Leases is set up                   │
+│                                      │
+│ No tracker found                     │
+│ abacus looked in /demo/projects and  │
+│ does not create one for you.         │
+│                                      │
+│ Or, from your terminal               │
+│   abacus config set roots ~/Code     │
+│   abacus setup                       │
+│   abacus tui --demo                  │
+╰──────────────────────────────────────╯
+
+
+
+
+c/esc continue · q quit
+=== 80x12 ===
+abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
+╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────╮
+│ abacus shows your tasks, your coding agents and your team board in one       │
+│ place.                                                                       │
+│                                                                              │
+│ What abacus found                                                            │
+│ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is     │
+│   already in /demo/projects/fleet                                            │
+│ ○ Queues needs a starter setup: create your fleet workspace first            │
+│   ↕ +9 more                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+c/esc continue · q quit
+=== 80x30 ===
+abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
+────────────────────────────────────────────────────────────────────────────────
+╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────╮
+│ abacus shows your tasks, your coding agents and your team board in one       │
+│ place.                                                                       │
+│                                                                              │
+│ What abacus found                                                            │
+│ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is     │
+│   already in /demo/projects/fleet                                            │
+│ ○ Queues needs a starter setup: create your fleet workspace first            │
+│ ● Leases is set up                                                           │
+│                                                                              │
+│ No tracker found                                                             │
+│ abacus looked in /demo/projects and does not create one for you.             │
+│                                                                              │
+│ Or, from your terminal                                                       │
+│   abacus config set roots ~/Code                                             │
+│   abacus setup                                                               │
+│   abacus tui --demo                                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+c/esc continue · q quit
+=== 120x12 ===
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
+╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ abacus shows your tasks, your coding agents and your team board in one place.                                        │
+│                                                                                                                      │
+│ What abacus found                                                                                                    │
+│ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is already in /demo/projects/fleet             │
+│ ○ Queues needs a starter setup: create your fleet workspace first                                                    │
+│ ● Leases is set up                                                                                                   │
+│                                                                                                                      │
+│   ↕ +7 more                                                                                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+c/esc continue · q quit
+=== 120x30 ===
+abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ abacus shows your tasks, your coding agents and your team board in one place.                                        │
+│                                                                                                                      │
+│ What abacus found                                                                                                    │
+│ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is already in /demo/projects/fleet             │
+│ ○ Queues needs a starter setup: create your fleet workspace first                                                    │
+│ ● Leases is set up                                                                                                   │
+│                                                                                                                      │
+│ No tracker found                                                                                                     │
+│ abacus looked in /demo/projects and does not create one for you.                                                     │
+│                                                                                                                      │
+│ Or, from your terminal                                                                                               │
+│   abacus config set roots ~/Code                                                                                     │
+│   abacus setup                                                                                                       │
+│   abacus tui --demo                                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+c/esc continue · q quit
+=== 60x24 ===
+ [Board]  Tasks  Leases  Queues  Agents      × 3 blocked · D
+────────────────────────────────────────────────────────────
+╭─ ▸ Welcome to abacus ────────────────────────────────────╮
+│ abacus shows your tasks, your coding agents and your     │
+│ team board in one place.                                 │
+│                                                          │
+│ What abacus found                                        │
+│ ○ Tasks: No tracker here — run `abacus setup` to use the │
+│   tracker that is already in /demo/projects/fleet        │
+│ ○ Queues needs a starter setup: create your fleet        │
+│   workspace first                                        │
+│ ● Leases is set up                                       │
+│                                                          │
+│ No tracker found                                         │
+│ abacus looked in /demo/projects and does not create one  │
+│ for you.                                                 │
+│                                                          │
+│ Or, from your terminal                                   │
+│   abacus config set roots ~/Code                         │
+│   abacus setup                                           │
+│   abacus tui --demo                                      │
+╰──────────────────────────────────────────────────────────╯
+
+c/esc continue · q quit
+=== 100x32 ===
+abacus   [Board]  Tasks  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
+────────────────────────────────────────────────────────────────────────────────────────────────────
+╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────────────────────────╮
+│ abacus shows your tasks, your coding agents and your team board in one place.                    │
+│                                                                                                  │
+│ What abacus found                                                                                │
+│ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is already in              │
+│   /demo/projects/fleet                                                                           │
+│ ○ Queues needs a starter setup: create your fleet workspace first                                │
+│ ● Leases is set up                                                                               │
+│                                                                                                  │
+│ No tracker found                                                                                 │
+│ abacus looked in /demo/projects and does not create one for you.                                 │
+│                                                                                                  │
+│ Or, from your terminal                                                                           │
+│   abacus config set roots ~/Code                                                                 │
+│   abacus setup                                                                                   │
+│   abacus tui --demo                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+c/esc continue · q quit

@@ -122,7 +122,7 @@ The first time, Abacus has nothing to show until it has a workspace: a folder wh
 1. **Projects.** Abacus finds the Beads trackers that already live in your repositories and brings them together in one window; it does not create one. Run it inside a project, or tell it the folder that holds your projects (`abacus config set roots ~/Code`). Everything abacus keeps itself (settings, audit log, tools) goes in one folder, `~/.abacus` (`ABACUS_HOME` moves it), and `abacus where` lists every path it reads or writes; see [where abacus writes](docs/where-abacus-writes.md). Nothing is written without your confirmation.
 2. **Your name.** The name your claims are held under; `abacus config set actor NAME` changes it later. `abacus config` shows all settings and how to change them ([docs/config.md](docs/config.md)).
 3. **Board and queues (optional).** `abacus config set board_url <url>` points at a team board; queues are optional and start separately.
-4. **Look around first, if you like.** `abacus tui --demo` shows invented data and reads nothing of yours.
+4. **Look around first, if you like.** `abacus tui --demo` shows invented data and reads nothing of yours. In the cockpit, `ctrl+d` (or `:demo`, `:live`) switches between demo data and yours; with no tracker found, a first-run screen offers the trackers it found, the exact commands and demo data.
 
 ```sh
 abacus setup        # shows the steps; add --yes to create your workspace

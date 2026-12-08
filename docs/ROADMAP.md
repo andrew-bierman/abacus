@@ -215,14 +215,14 @@ Product gaps found while shipping 0.12 to 0.16, stated plainly. "Unverified" mea
 | G2 | The Mac app's 0.16.0 layouts and first-run welcome have not been seen on a clean Mac, and the `.dmg` has not been opened on one | unverified | high |
 | G3 | The all-workspaces view has only run on throwaway trackers and demo data; scale beyond about 200 trackers is unmeasured | unverified | high |
 | G4 | ~~Rex tab status (OSC 7501) never seen; `rex -S` and `ssh://` untested~~ Closed 2026-12-07: blocked and working seen from the real binary on Rex 0.1.0-preview.25 and 1.0.1, drawn by Rex.app (see `docs/tool-contract.md`, "Program status"); `-S` to a remote host and the layout on it verified. Residual: `idle` only from a hand-written sequence; `rex layout` prints an empty `plan_digest` | verified | medium |
-| G5 | TUI mouse support is covered by unit tests only | unverified | low |
-| G6 | The TUI has no first-run screen and no in-app switch to demo data (the Mac app has both) | missing | medium |
 | G7 | The Mac app has no setup step to pick a folder of projects and no workspace column in All workspaces; users set `roots` by command | missing | medium |
 | G8 | The SBOM lists Go modules and the bundled tools but not the bundled tools' own dependencies | missing | low |
 | G9 | Release builds are not reproducible; the Mac app is arm64 only; no native Windows build | missing | medium |
 | G10 | `abacus update` verifies the checksum but not the build attestation | missing | medium |
 | G11 | The macOS archive acceptance script is not run by the release workflow (runner cost) | missing | low |
 | G12 | ~~bd, Board, abtop have no verified project/global scope support or machine-wide listing~~ Closed: every row run against the real tools, Queues now merges every live daemon ([scope matrix](design/2026-12-09-subtool-scope-matrix.md#verified-2026-12-07-every-row-run-two-throwaway-projects)) | verified | medium |
+
+**Closed.** G5 (TUI mouse unit-tested only): `TestTUIMouseInARealTerminal` (`cmd/abacus/tui_pty_test.go`) runs the built `abacus tui --demo` in tmux on a private socket, sends real SGR mouse reports (tab click, wheel, row click, heading click) and reads the screen back; it found and fixed a real bug (row and heading clicks in the ASCII theme). G6 (no TUI first-run screen or demo switch): the first-run screen (`internal/tui/welcome.go`, `:welcome`) and the in-app demo switch (`ctrl+d`, `:demo`, `:live`; `internal/tui/session.go`), with goldens and tests; see `docs/tui.md` "First run".
 
 ## 7. Decisions needed from the owner
 

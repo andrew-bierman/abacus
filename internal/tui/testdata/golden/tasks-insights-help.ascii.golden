@@ -9,7 +9,7 @@ Keys
   counts the tasks waiting on it; the
   reasons show under the selected row.
   Blockers to clear: open work other
-  ↕ +64 more
+  ↕ +65 more
 ?/esc close · ↑/↓ scroll
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
@@ -40,7 +40,7 @@ Keys
   on a task. It finds well-connected
   keystones the other two can miss.
   Cycles: tasks that wait on each
-  ↕ +47 more
+  ↕ +48 more
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
@@ -53,7 +53,7 @@ Keys
   Blockers to clear: open work other tasks are waiting on, the most-blocking
   first.
   Bottlenecks: tasks that sit on the most dependency paths between other tasks
-  ↕ +48 more
+  ↕ +49 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
@@ -84,7 +84,7 @@ Keys
   Tasks keys
   v             view
   enter         open task
-  ↕ +31 more
+  ↕ +32 more
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -97,7 +97,7 @@ Keys
   Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
   delay here ripples through many chains.
   Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum
-  ↕ +42 more
+  ↕ +43 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -128,7 +128,7 @@ Keys
   n             new
   o             full view
   r             refresh
-  ↕ +25 more
+  ↕ +26 more
 ?/esc close · ↑/↓ scroll
 === 60x24 ===
  Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
@@ -153,7 +153,7 @@ Keys
   task. It finds well-connected keystones the other two
   can miss.
   Cycles: tasks that wait on each other in a loop. None of
-  ↕ +41 more
+  ↕ +42 more
 ?/esc close · ↑/↓ scroll
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -186,5 +186,5 @@ Keys
   n             new
   o             full view
   r             refresh
-  ↕ +25 more
+  ↕ +26 more
 ?/esc close · ↑/↓ scroll

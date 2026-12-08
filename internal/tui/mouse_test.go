@@ -13,9 +13,11 @@ func mouseEv(b tea.MouseButton, x, y int) tea.MouseMsg {
 	return tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionPress, Button: b}
 }
 
-func demoTasks(t *testing.T) tea.Model {
+func demoTasks(t *testing.T) tea.Model { return demoTasksIn(t, asciiTheme()) }
+
+func demoTasksIn(t *testing.T, th Theme) tea.Model {
 	t.Helper()
-	m := sized(New(demoEntries(), WithTheme(asciiTheme())), 120, 36)
+	m := sized(New(demoEntries(), WithTheme(th)), 120, 36)
 	m, _ = m.Update(tasksMsg{report: demo.TasksReport()})
 	m, _ = m.Update(insightsMsg{report: demo.InsightsReport()})
 	m = press(m, "2")
@@ -109,5 +111,37 @@ func TestMouseIsIgnoredWhileTheHelpOverlayIsUp(t *testing.T) {
 	m, _ = m.Update(mouseEv(tea.MouseButtonLeft, x+1, 0))
 	if !strings.Contains(lines(m)[0], "[Board]") {
 		t.Fatalf("a click on a tab must not act under the overlay:\n%s", lines(m)[0])
+	}
+}
+
+// In the ASCII theme (ABACUS_ASCII=1, TERM=dumb) panels are drawn with "+-" and "|": the panel's title row
+// carries the cursor glyph too, and a click must still find the real selected row and the heading row.
+// Found by driving the real binary in a pseudo-terminal (cmd/abacus/tui_pty_test.go).
+func TestMouseWorksInTheASCIIThemeToo(t *testing.T) {
+	m := demoTasksIn(t, asciiTheme().WithASCII(true))
+	at, _ := selected(m)
+	if at < 0 {
+		t.Fatalf("no selected row:\n%s", m.View())
+	}
+	m, _ = m.Update(mouseEv(tea.MouseButtonLeft, 20, at+2))
+	if i, _ := selected(m); i != at+2 {
+		t.Fatalf("clicking two rows down must select that row, selected row %d, want %d:\n%s", i, at+2, m.View())
+	}
+	hy, x := -1, -1
+	for i, l := range lines(m) {
+		if strings.Contains(l, " id ") && strings.Contains(l, "title") {
+			hy, x = i, strings.Index(l, "title")
+			break
+		}
+	}
+	m, _ = m.Update(mouseEv(tea.MouseButtonLeft, x+1, hy))
+	if !strings.Contains(m.View(), "sort: title") {
+		t.Fatalf("clicking the title heading must sort by title:\n%s", m.View())
+	}
+	// a click on the panel's top edge is not a row
+	was, _ := selected(m)
+	m, _ = m.Update(mouseEv(tea.MouseButtonLeft, 20, hy-1))
+	if i, _ := selected(m); i != was {
+		t.Fatalf("a click on the panel edge moved the selection from row %d to %d", was, i)
 	}
 }
