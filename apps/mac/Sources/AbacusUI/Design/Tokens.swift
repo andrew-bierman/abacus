@@ -96,6 +96,8 @@ public enum Layout {
     /// A gauge card in the rate-limit strip, and the small card next to it.
     public static let gaugeCard: CGFloat = 190
     public static let statCard: CGFloat = 120
+    /// The determinate bar beside "Reading N of M projects".
+    public static let readProgressWidth: CGFloat = 120
     /// A tree row indents by one `Space.lg` per level, up to this many.
     public static let treeDepthMax = 8
     /// Kanban column bounds.
