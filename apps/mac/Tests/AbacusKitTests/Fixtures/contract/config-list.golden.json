@@ -207,7 +207,7 @@
         "global",
         "project"
       ],
-      "description": "Show the Doctor indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count."
+      "description": "Show the health indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count."
     },
     {
       "key": "ui.columns.tasks",

@@ -64,7 +64,7 @@ var configSchema = []ConfigKeyInfo{
 	{Key: "ui.hide_footer_hints", Bool: true, Format: "true or false", Project: true, Default: "false", Example: `true`,
 		Description: "Leave out the key hints on the bottom line while browsing (they still show while a form, confirm screen or prompt is open; ? still opens help)."},
 	{Key: "ui.hide_doctor_details", Bool: true, Format: "true or false", Project: true, Default: "false", Example: `true`,
-		Description: "Show the Doctor indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count."},
+		Description: "Show the health indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count."},
 	{Key: "ui.columns.tasks", Array: true, Format: "list of column names", Enum: UIColumnViews["tasks"], Project: true, Example: `["type", "age"]`,
 		Description: "Optional columns to leave out of the Tasks list (id, title, status and priority always stay)."},
 	{Key: "agent_command", Array: true, Format: "list of words", Example: `["claude", "Work on {task_id}: {title}"]`,
