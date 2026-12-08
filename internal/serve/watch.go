@@ -99,6 +99,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 	noFP := pr.Fingerprint == nil
 	// read is the tracker whole, or nil when it cannot be read; big says it holds more than maxWatchTasks
 	// tasks, too many to keep and compare by id (the watcher then compares a digest and says "full").
+	notConnected := false // the last read failed only because no tracker is selected: nothing to degrade
 	read := func() (cur *core.TaskSnapshot, big bool) {
 		if pr.Source == nil {
 			return nil, false
@@ -106,6 +107,9 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		got, err := pr.Source.Snapshot(rctx)
+		var nc *core.NotConnectedError
+		_, needsSetup := core.AsNeedsSetup(err)
+		notConnected = errors.As(err, &nc) || needsSetup
 		if err != nil {
 			return nil, false
 		}
@@ -187,7 +191,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 			cur, big := read()
 			switch {
 			case cur == nil:
-				ok = false
+				ok = notConnected // no tracker yet (first run) is not a failing tracker
 			case big:
 				if f := snapshotFingerprint(*cur); lastSnapFP == "" {
 					lastSnapFP = f

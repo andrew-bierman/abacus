@@ -65,6 +65,13 @@ home directory. abacus turns off the tracker tool's usage metrics for every tool
 create `~/.beads` and `~/.config/bd`, and it does not start the tracker tool at all when no tracker
 is selected. The built-in tools unpack into `tools/` on first use, not on `doctor` or `where`.
 
+## Choosing your projects in the Mac app
+
+The Welcome screen reads directory listings in the usual project folders (`~/Code`, `~/Developer`, `~/dev`,
+`~/Projects`, `~/src`, `~/repos`, `~/work`, `~/GitHub`, `~/git`) and the trackers it finds, writing nothing. The only
+things it can save are the `roots` or `tracker_dir` setting in `config.json` in the app home, after you confirm a
+review that says so in one sentence. No project file is changed and no tracker is created.
+
 ## A fleet workspace tracker
 
 Earlier versions offered to create a tracker of their own. That is no longer offered. One that

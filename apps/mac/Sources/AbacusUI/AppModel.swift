@@ -104,6 +104,8 @@ public final class AppModel {
     public let doctor: Loader<Report>
     public let setup: Loader<SetupReport>
     public let config: Loader<ConfigShow>
+    /// The trackers found in the usual project folders, for the Welcome screen (read only; nothing is saved).
+    public let suggestions: Loader<WorkspacesReport>
     public let tasks: Loader<TaskListReport>
     public let tree: Loader<TaskTreeReport>
     public let detail: Loader<TaskDetailReport>
@@ -132,6 +134,7 @@ public final class AppModel {
         doctor = Loader { try await api.doctor() }
         setup = Loader { try await api.setupState() }
         config = Loader { try await api.configShow() }
+        suggestions = Loader { try await api.suggestedWorkspaces() }
         tasks = Loader { try await api.taskList(.init()) } // replaced by `refreshTasks`, which carries the query
         tree = Loader { try await api.taskTree(.init()) }
         detail = Loader { throw AbacusError.malformedOutput("no task selected") }
@@ -151,17 +154,30 @@ public final class AppModel {
     /// The first-run checklist, once the engine has answered (or failed). Never in demo data.
     public var onboarding: Onboarding? {
         guard !isDemo, setup.value != nil || setup.error != nil else { return nil }
-        return Onboarding(setup: setup.value, setupError: setup.error, overview: doctor.value?.overview)
+        return Onboarding(setup: setup.value, setupError: setup.error, overview: doctor.value?.overview, roots: config.value?.roots ?? [])
     }
     /// The welcome screen replaces the tabs while there is nothing for them to show.
-    public var showsWelcome: Bool { !welcomeDismissed && (onboarding?.blocksApp ?? false) }
+    /// Doctor and Settings stay reachable from it: they explain and fix what the welcome screen asks for.
+    public var showsWelcome: Bool { !welcomeDismissed && (onboarding?.blocksApp ?? false) && selection != .doctor && selection != .settings }
     /// First read of the setup report is still running: show a short wait, not five empty tabs.
     public var checkingSetup: Bool { !isDemo && !welcomeDismissed && setup.value == nil && setup.error == nil }
 
     public func refreshSetup() async {
         await setup.refresh()
         await doctor.refresh()
+        await config.refresh()
+        useAllWorkspacesWhenOnlyFoldersAreKnown()
+        if onboarding?.needsProjects == true { await suggestions.refresh() }
     }
+
+    /// Project folders are saved but no single tracker is selected: the tasks to show are the all-workspaces ones.
+    /// Done once, so a later choice of "This workspace" sticks.
+    private func useAllWorkspacesWhenOnlyFoldersAreKnown() {
+        guard !scopeDefaulted, let c = config.value, !(c.roots ?? []).isEmpty, (c.trackerDir ?? "").isEmpty else { return }
+        scopeDefaulted = true
+        allWorkspaces = true
+    }
+    private var scopeDefaulted = false
 
     // MARK: derived
 
@@ -241,11 +257,15 @@ public final class AppModel {
             }
             if wasLost { Task { await refreshCurrent() } } // reconnected: what is on screen may be stale
         case .notification(let n):
-            if n.method == "engine.degraded" { engineNote = "The tracker could not be checked. Showing the last data." }
+            if n.method == "engine.degraded", n.reason?.hasPrefix(Self.toolsReady) == true {
+                // The engine reuses this notice to say its first-run preparation is over: read again, no warning.
+                Task { await refreshSetup(); await refreshCurrent() }
+            } else if n.method == "engine.degraded" { engineNote = "The tracker could not be checked. Showing the last data." }
             else if LiveChanges.topic(of: n.method) != nil { scheduleLive(n) }
         }
     }
 
+    static let toolsReady = "the built-in tools are ready"
     private var pending = LiveChanges()
 
     /// Notifications say "something changed", and at most which ids: coalesce a burst into one refetch of what is visible.

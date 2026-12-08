@@ -20,13 +20,22 @@ enum FirstRun {
 }
 
 @MainActor @Suite struct OnboardingTests {
-    @Test func brandNewUserIsOfferedAWorkspace() {
+    @Test func brandNewUserIsAskedForTheFolderOfProjectsNeverToCreateATracker() {
         let o = Onboarding(setup: FirstRun.decode(FirstRun.fresh), setupError: nil, overview: nil)
-        #expect(o.blocksApp && o.problem == nil)
-        #expect(o.next == .setup(step: "workspace") && o.nextTitle == "Create a workspace")
+        #expect(o.blocksApp && o.problem == nil && o.needsProjects)
+        #expect(o.next == .projects && o.nextTitle == "Show all of them")
         #expect(o.rows.map(\.id) == ["engine", "workspace", "actor", "queues"])
         #expect(o.rows.first { $0.id == "workspace" }?.status == .todo)
         #expect(o.rows.first { $0.id == "queues" }?.detail == "Waiting for the steps above.")
+        #expect(!TaskChange.setupSteps.contains("workspace"))
+        #expect(!o.rows.contains { $0.detail.localizedCaseInsensitiveContains("create") })
+    }
+
+    @Test func aSavedProjectFolderMeansTheProjectsAreKnown() {
+        let o = Onboarding(setup: FirstRun.decode(FirstRun.fresh), setupError: nil, overview: nil, roots: ["/Users/x/Code"])
+        #expect(!o.blocksApp && !o.needsProjects)
+        #expect(o.rows.first { $0.id == "workspace" }?.status == .done)
+        #expect(o.rows.first { $0.id == "workspace" }?.detail.contains("/Users/x/Code") == true)
     }
 
     @Test func halfCreatedWorkspaceIsRepairedNotRecreated() {

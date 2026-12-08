@@ -352,7 +352,7 @@ func scopeAll(scope string) (bool, error) {
 
 // globalRead scans the configured roots and reads every workspace found; one that cannot be read is
 // reported in its row, not fatal. The settings file is not read in demo mode.
-func (e *Engine) globalRead(ctx context.Context) (core.ProjectDiscovery, []core.ProjectRead, core.TaskSnapshot, error) {
+func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDiscovery, []core.ProjectRead, core.TaskSnapshot, error) {
 	ps := core.ResolveProviders(e.entries(ctx)).Projects
 	if ps == nil {
 		return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, failErr(core.CodeNotConnected, "workspaces: not connected. %s", core.HowToConnectFor(core.DomainTasks))
@@ -372,7 +372,13 @@ func (e *Engine) globalRead(ctx context.Context) (core.ProjectDiscovery, []core.
 		if err != nil {
 			return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, fromErr(err)
 		}
-		if roots, err = core.ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), eff.Config); err != nil {
+		roots, err = core.ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), eff.Config)
+		if errors.Is(err, core.ErrNoRoots) && suggest { // first run: look in the usual project folders, save nothing
+			if home, herr := os.UserHomeDir(); herr == nil {
+				roots, err = core.SuggestedRoots(home), nil
+			}
+		}
+		if err != nil {
 			return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, usageErr("workspaces: %v", err)
 		}
 		for _, t := range core.DefaultRecentTrackers().List() {
@@ -390,10 +396,13 @@ func (e *Engine) globalRead(ctx context.Context) (core.ProjectDiscovery, []core.
 
 // workspaces is the table of contents of the global view: each workspace found with its counts.
 func (e *Engine) workspaces(ctx context.Context, raw json.RawMessage) (any, error) {
-	if err := decodeParams(raw, &struct{}{}); err != nil {
+	var p struct {
+		Suggest bool `json:"suggest"` // with no roots set, look in the usual project folders (read only, nothing saved)
+	}
+	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
 	}
-	disc, reads, snap, err := e.globalRead(ctx)
+	disc, reads, snap, err := e.globalRead(ctx, p.Suggest)
 	if err != nil {
 		return nil, err
 	}
@@ -407,7 +416,7 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string) (core.TaskSnaps
 		return core.TaskSnapshot{}, err
 	}
 	if all {
-		_, _, snap, err := e.globalRead(ctx)
+		_, _, snap, err := e.globalRead(ctx, false)
 		return snap, err
 	}
 	snap, _, err := e.snapshot(ctx)

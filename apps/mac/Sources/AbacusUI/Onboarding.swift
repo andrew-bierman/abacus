@@ -17,6 +17,8 @@ public struct Onboarding: Equatable, Sendable {
         case retry
         /// Open the review sheet of this engine setup step.
         case setup(step: String)
+        /// No project folder is chosen yet: the Welcome screen shows what was found, or asks for the folder.
+        case projects
         /// Nothing left that blocks: go to the app.
         case open
     }
@@ -27,6 +29,8 @@ public struct Onboarding: Equatable, Sendable {
     public var problem: String?
     /// True while the welcome screen replaces the tabs: the engine is not answering or has no workspace.
     public var blocksApp: Bool
+    /// True while no project folder is chosen and the engine has no tracker: the Welcome screen asks for one.
+    public var needsProjects: Bool
 
     public var headline: String {
         if problem != nil { return "Abacus could not start" }
@@ -36,12 +40,15 @@ public struct Onboarding: Equatable, Sendable {
     public var nextTitle: String {
         switch next {
         case .retry: "Try again"
-        case .setup(let s): s == "repair" ? "Fix the workspace" : s == "actor" ? "Choose your name" : "Create a workspace"
+        case .projects: "Show all of them"
+        case .setup(let s): s == "repair" ? "Fix the workspace" : s == "queues" ? "Set up Queues" : "Choose your name"
         case .open: "Open Abacus"
         }
     }
 
-    public init(setup: SetupReport?, setupError: AbacusError?, overview: Overview?) {
+    /// `roots` are the project folders already saved in the settings: with one, the projects are known even when no
+    /// single tracker is selected (the all-workspaces view reads them).
+    public init(setup: SetupReport?, setupError: AbacusError?, overview: Overview?, roots: [String] = []) {
         let steps = Dictionary((setup?.steps ?? []).map { ($0.step, $0) }, uniquingKeysWith: { a, _ in a })
         var rows: [Row] = []
         if setup == nil, let e = setupError, !Self.isUnsupported(e) {
@@ -52,11 +59,15 @@ public struct Onboarding: Equatable, Sendable {
         }
 
         let ws = steps["repair"].flatMap { $0.state == "repair" ? $0 : nil } ?? steps["workspace"]
-        let wsNeedsWork = ws.map { $0.state != "done" } ?? false
+        let known = !roots.isEmpty && ws?.state != "repair"
+        let wsNeedsWork = ws.map { $0.state != "done" && !known } ?? false
+        let wantsProjects = wsNeedsWork && ws.map { $0.state != "repair" && $0.state != "unavailable" } == true
         if let ws {
-            rows.append(Row(id: "workspace", title: "Projects", detail: Self.detail(ws, done: "Your project trackers are found.",
-                needed: "Abacus finds the task trackers in your projects and brings them together here; it does not create one. Open it from inside a project, or tell it the folder that holds your projects."),
-                status: Self.status(ws)))
+            let where_ = roots.map { Sanitize.line($0) }.joined(separator: ", ")
+            rows.append(Row(id: "workspace", title: "Projects",
+                detail: known && ws.state != "done" ? "Your projects are found in \(where_)." : wantsProjects ? Self.projectsNeeded : Self.detail(ws, done: "Your project trackers are found.",
+                needed: Self.projectsNeeded),
+                status: known ? .done : (ws.state == "blocked" ? .todo : Self.status(ws))))
         }
         if let a = steps["actor"] {
             rows.append(Row(id: "actor", title: "Your name", detail: Self.detail(a, done: "Claims are held under your name.",
@@ -76,12 +87,16 @@ public struct Onboarding: Equatable, Sendable {
         }
         self.rows = rows
 
+        needsProjects = problem == nil && wantsProjects
         if problem != nil { next = .retry }
+        else if wantsProjects { next = .projects }
         else if wsNeedsWork, let ws, Self.offered(ws) { next = .setup(step: ws.step) }
         else if let a = steps["actor"], Self.offered(a), !wsNeedsWork { next = .setup(step: "actor") }
         else { next = .open }
         blocksApp = problem != nil || wsNeedsWork
     }
+
+    static let projectsNeeded = "Abacus shows the tasks of the projects you already track, together. Choose the folder that holds them."
 
     /// An older engine with no setup report is not a first-run problem; the tabs say what they need.
     static func isUnsupported(_ e: AbacusError) -> Bool { if case .tool(.unsupported, _, _) = e { true } else { false } }

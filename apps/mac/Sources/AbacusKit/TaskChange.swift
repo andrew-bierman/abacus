@@ -23,14 +23,15 @@ public enum TaskChange: Sendable, Equatable {
     case bulk(ids: [String], op: BulkOp, value: String?, clear: Bool)
     case boardPost(channel: String, text: String, again: Bool)
     case boardReply(id: String, text: String, again: Bool)
-    /// One first-run step the engine offers (`setup.state`): `workspace`, `queues`, `actor` or `repair`.
+    /// One first-run step the engine offers (`setup.state`): `queues`, `actor` or `repair`. Never `workspace`: the app
+    /// finds the trackers in your projects and does not create one (the folder of projects is the `roots` setting).
     case setup(step: String)
     /// A core setting. The engine owns the file; the app only asks for a plan.
     case configSet(key: String, value: String)
 
-    public static let setupSteps = ["workspace", "queues", "actor", "repair"]
+    public static let setupSteps = ["queues", "actor", "repair"]
     /// The settings the app edits. `agent_command` runs a program: its sheet carries a danger notice.
-    public static let configKeys = ["actor", "board_url", "tracker_dir", "agent_command"] + InterfaceEdit.keys
+    public static let configKeys = ["actor", "board_url", "tracker_dir", "roots", "agent_command"] + InterfaceEdit.keys
     public static let dangerousConfigKeys: Set<String> = ["agent_command"]
     /// True for the changes that exist only on the serve connection.
     public var needsServe: Bool {

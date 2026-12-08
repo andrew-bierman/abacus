@@ -247,7 +247,10 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         m.selection = .leases
         r.emit(.state(.ready))
         #expect(await eventually { m.engineNote == nil && count(r, "leases") == 1 })
-        r.emit(.notification(ServeNotification(method: "engine.degraded", topic: "engine", seq: 1, reason: "x")))
+        r.emit(.notification(ServeNotification(method: "engine.degraded", topic: "engine", seq: 1, reason: "the built-in tools are ready")))
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(m.engineNote == nil) // first-run preparation finishing is not a degraded tracker
+        r.emit(.notification(ServeNotification(method: "engine.degraded", topic: "engine", seq: 2, reason: "x")))
         #expect(await eventually { m.engineNote != nil })
         r.emit(.state(.failed(.unsupportedSchema(found: 2))))
         #expect(await eventually { m.engineNote == "This data is newer than the app understands. Update the app." })

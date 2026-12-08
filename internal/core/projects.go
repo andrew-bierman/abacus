@@ -69,6 +69,21 @@ type ProjectSource interface {
 // ErrNoRoots says the global view has nothing to scan.
 var ErrNoRoots = errors.New("roots are not set: pass --root DIR, set ABACUS_ROOTS, or run: abacus config set roots DIR")
 
+// suggestedRootNames are the folders people usually keep their projects in, relative to the home directory.
+var suggestedRootNames = []string{"Code", "Developer", "dev", "Projects", "projects", "src", "repos", "work", "GitHub", "git"}
+
+// SuggestedRoots are the usual project folders that exist under home. A guess to look in, never saved:
+// it only lets a first-run screen show what abacus would find before anyone chooses a folder.
+func SuggestedRoots(home string) []string {
+	var out []string
+	for _, n := range suggestedRootNames {
+		if d := filepath.Join(home, n); isDir(d) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // ResolveRoots is the folders to scan: --root, else ABACUS_ROOTS, else the global setting.
 func ResolveRoots(flag []string, env string, cfg Config) ([]string, error) {
 	raw := flag

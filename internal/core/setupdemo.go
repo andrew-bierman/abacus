@@ -18,16 +18,16 @@ type demoStep struct {
 // demoSetup is one of each state a client draws: a step that can be applied, one that waits on another
 // (blocked) and a second one that can be applied.
 func demoSetup() []demoStep {
-	ws := Guide{Domain: DomainTasks, Step: StepWorkspace, Message: "No tracker here", Action: "create your fleet workspace"}
-	wsArgv := []string{"bd", "init", "--quiet"}
+	ws := Guide{Domain: DomainTasks, Step: StepWorkspace, Message: "No project found yet", Action: "point abacus at your projects"}
+	wsArgv := []string{brand.Name, "config", "set", "tracker_dir", "/path/to/project"}
 	q := Guide{Domain: DomainQueues, Step: StepQueues, Message: "Queues need a supervisor config", Action: "set up"}
 	ac := Guide{Domain: DomainLeases, Step: StepActor, Message: "Leases need an actor name", Action: "choose one"}
 	acArgv := []string{brand.Name, "config", "set", "actor", "demo-user"}
 	return []demoStep{
 		{StepInfo{Step: StepWorkspace, Domain: DomainTasks, State: StepNeeded, Message: ws.CLILine(),
-			Lines: []string{"create your fleet workspace (demo data: nothing is created)"}, Command: DisplayArgv(wsArgv)}, wsArgv},
+			Lines: []string{"use the tracker that is already in a project (demo data: nothing is changed)"}, Command: DisplayArgv(wsArgv)}, wsArgv},
 		{StepInfo{Step: StepQueues, Domain: DomainQueues, State: StepBlocked,
-			Message: q.Message + ": create your fleet workspace first (Tasks tab, press i, or run `" + brand.Name + " setup`)"}, nil},
+			Message: q.Message + ": Tasks has no usable tracker yet: fix what the Tasks tab says first"}, nil},
 		{StepInfo{Step: StepActor, Domain: DomainLeases, State: StepNeeded, Message: ac.CLILine(),
 			Lines: []string{"set the actor name leases are held under: demo-user", "change it any time with: " + brand.Name + " config set actor NAME"}, Command: DisplayArgv(acArgv)}, acArgv},
 	}

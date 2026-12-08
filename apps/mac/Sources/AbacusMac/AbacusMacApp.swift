@@ -15,7 +15,13 @@ struct AbacusMacApp: App {
         let demoFlag = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["ABACUS_MAC_DEMO"] == "1"
         let s = AppSettings(binaryPath: d.string(forKey: "binaryPath") ?? "", demo: demoFlag || d.bool(forKey: "demo"))
         _settings = State(initialValue: s)
-        _model = State(initialValue: Self.makeModel(s))
+        let m = Self.makeModel(s)
+        // `--section kanban` and `--all-workspaces` open on that screen, for screenshots and acceptance runs on a Mac
+        // where nothing can click (like `--demo`, they change only where the window starts).
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--section"), args.indices.contains(i + 1), let sec = AppSection(rawValue: args[i + 1]) { m.selection = sec }
+        if args.contains("--all-workspaces") { m.allWorkspaces = true }
+        _model = State(initialValue: m)
     }
 
     static func makeModel(_ s: AppSettings) -> AppModel {

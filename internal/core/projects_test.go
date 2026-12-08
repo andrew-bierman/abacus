@@ -220,3 +220,19 @@ func TestGlobalSourceReadsOnlyChangedProjects(t *testing.T) {
 		t.Errorf("no roots: %v", err)
 	}
 }
+
+func TestSuggestedRoots(t *testing.T) {
+	home := t.TempDir()
+	if got := core.SuggestedRoots(home); len(got) != 0 {
+		t.Fatalf("empty home suggests %v", got)
+	}
+	for _, d := range []string{"Code", "src", "Documents"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := core.SuggestedRoots(home)
+	if len(got) != 2 || got[0] != filepath.Join(home, "Code") || got[1] != filepath.Join(home, "src") {
+		t.Fatalf("SuggestedRoots = %v", got)
+	}
+}

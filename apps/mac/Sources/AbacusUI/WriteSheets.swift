@@ -134,8 +134,10 @@ struct WriteSheet: View {
                             .foregroundStyle(Tone.demo.color).accessibilityAddTraits(.isStaticText)
                     }
                     if p.change.isDangerous { DangerNotice() }
-                    Text("This is exactly what will happen").font(.sectionTitle)
-                    ForEach(Array(p.lines.enumerated()), id: \.offset) { _, l in Safe(l, multiline: true) }
+                    let lead = Self.lead(p)
+                    Text("What will change").font(.sectionTitle)
+                    if let lead { lead.fixedSize(horizontal: false, vertical: true) }
+                    else { ForEach(Array(p.lines.enumerated()), id: \.offset) { _, l in Safe(l, multiline: true) } }
                     ForEach(Array(p.warnings.enumerated()), id: \.offset) { _, w in
                         Label { Safe(w) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
                     }
@@ -147,18 +149,24 @@ struct WriteSheet: View {
                         Text("Skipped").font(.rowTitle).foregroundStyle(.secondary)
                         ForEach(p.skipped) { s in Safe("\(s.id): \(s.reason)").foregroundStyle(.secondary) }
                     }
-                    if !p.context.isEmpty {
-                        Text("Context").font(.rowTitle).foregroundStyle(.secondary)
-                        ForEach(Array(p.context.enumerated()), id: \.offset) { _, l in Safe(l).foregroundStyle(.secondary) }
+                    DisclosureGroup("Details") {
+                        VStack(alignment: .leading, spacing: Space.md) {
+                            if lead != nil { ForEach(Array(p.lines.enumerated()), id: \.offset) { _, l in Safe(l, multiline: true) } }
+                            if !p.context.isEmpty {
+                                Text("Context").font(.rowTitle).foregroundStyle(.secondary)
+                                ForEach(Array(p.context.enumerated()), id: \.offset) { _, l in Safe(l).foregroundStyle(.secondary) }
+                            }
+                            if !p.commandLines.isEmpty {
+                                (p.commandLines.count == 1 ? Text("The engine runs") : Text("The engine runs, one per task")).font(.rowTitle).foregroundStyle(.secondary)
+                                codeBlock(p.commandLines)
+                            }
+                            Text("What the app sends").font(.rowTitle).foregroundStyle(.secondary)
+                            codeBlock([p.requestLine])
+                            Text("The request carries the plan's fingerprint and can be used once. If the task changed since this was prepared, nothing is written.")
+                                .hint()
+                        }
+                        .padding(.top, Space.sm).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if !p.commandLines.isEmpty {
-                        (p.commandLines.count == 1 ? Text("The engine runs") : Text("The engine runs, one per task")).font(.rowTitle).foregroundStyle(.secondary)
-                        codeBlock(p.commandLines)
-                    }
-                    Text("What the app sends").font(.rowTitle).foregroundStyle(.secondary)
-                    codeBlock([p.requestLine])
-                    Text("The request carries the plan's fingerprint and can be used once. If the task changed since this was prepared, nothing is written.")
-                        .hint()
                     Color.clear.frame(height: Stroke.hairline).onAppear { flow.markReviewed() }.accessibilityHidden(true)
                 }
                 .padding(Space.lg)
@@ -172,6 +180,36 @@ struct WriteSheet: View {
                 Button("Apply") { Task { await flow.confirm() } }.keyboardShortcut(.defaultAction).disabled(!flow.canConfirm)
                     .accessibilityHint(flow.canConfirm ? "Writes the change once." : "Scroll to the end of the plan first.")
             }.padding(Space.lg)
+        }
+    }
+
+    /// One plain sentence of what a settings or setup change does, for the sheet to lead with. Nil for a task change,
+    /// whose plan lines already read as plain words.
+    static func lead(_ p: WritePlan) -> Text? {
+        func shown(_ path: String) -> String { Sanitize.line((path as NSString).abbreviatingWithTildeInPath) }
+        switch p.change {
+        case .configSet(let key, let value):
+            switch key {
+            case "roots":
+                let paths = value.split(separator: ":").map { shown(String($0)) }
+                if paths.isEmpty { return Text("Abacus will forget the folder that holds your projects. No project files are changed.") }
+                let list = paths.joined(separator: ", ")
+                return Text("Abacus will remember \(list) as the folder that holds your projects. No project files are changed.")
+            case "tracker_dir":
+                if value.isEmpty { return Text("Abacus will stop using one fixed project. No project files are changed.") }
+                return Text("Abacus will use the tasks in \(shown(value)). No project files are changed.")
+            case "actor": return Text("Abacus will use the name \(Sanitize.line(value)) when you claim a task.")
+            case "board_url": return Text("Abacus will connect to the team board at \(Sanitize.line(value)).")
+            case "agent_command": return Text("Abacus will run this command when you ask it to work on a task.")
+            default: return Text("Abacus will change one of its own settings. Your projects are not touched.")
+            }
+        case .setup(let step):
+            switch step {
+            case "repair": return Text("Abacus will set aside an unfinished workspace and create it again. Nothing is deleted.")
+            case "queues": return Text("Abacus will write a starter setup for Queues. Nothing is started.")
+            default: return Text("Abacus will remember the name you claim tasks under.")
+            }
+        default: return nil
         }
     }
 
