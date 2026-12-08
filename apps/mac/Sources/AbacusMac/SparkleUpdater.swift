@@ -1,5 +1,7 @@
 import AbacusUI
+import AppKit
 import Foundation
+import Security
 import Sparkle
 
 /// Sparkle behind `UpdateModel`. Sparkle owns checking, downloading, signature verification, the update window
@@ -28,8 +30,17 @@ final class SparkleUpdater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUSta
         model.bind(
             automaticChecks: { [weak u] in u?.automaticallyChecksForUpdates = $0 },
             automaticInstall: { [weak u] in u?.automaticallyDownloadsUpdates = $0 })
-        model.checkNow = { [weak self] in self?.manual = true; self?.controller.checkForUpdates(nil) }
-        model.showUpdate = { [weak self] in self?.manual = true; self?.controller.checkForUpdates(nil) }
+        model.brewManaged = Self.isBrewManaged
+        model.relaunch = { [weak self] in self?.relaunch() }
+        model.checkNow = { [weak self] in
+            guard let self, !self.refreshBundle() else { return }
+            self.manual = true; self.controller.checkForUpdates(nil)
+        }
+        model.showUpdate = model.checkNow
+        refreshBundle()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.refreshBundle() }
+        }
         controller.startUpdater()
         // A quiet look at launch, unless one ran in the last six hours (Sparkle then repeats about daily).
         if u.automaticallyChecksForUpdates, Date().timeIntervalSince(u.lastUpdateCheckDate ?? .distantPast) > 6 * 3600 {
@@ -38,6 +49,48 @@ final class SparkleUpdater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUSta
     }
 
     // MARK: SPUUpdaterDelegate (Sparkle calls these on the main actor)
+
+    /// Homebrew (or anything else) can replace the app on disk while this copy runs; Sparkle's installer then cannot start from
+    /// here ("An error occurred while launching the installer"). Say so first and skip the check.
+    @discardableResult
+    private func refreshBundle() -> Bool {
+        let plist = NSDictionary(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist"))
+        model.bundleChecked(onDisk: plist?["CFBundleVersion"] as? String)
+        return model.needsRelaunch
+    }
+
+    private func relaunch() {
+        guard model.busy() == nil else { return }
+        let c = NSWorkspace.OpenConfiguration()
+        c.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, error in
+            if error == nil { DispatchQueue.main.async { NSApp.terminate(nil) } }
+        }
+    }
+
+    static var isBrewManaged: Bool {
+        ["/opt/homebrew/Caskroom/abacus-app", "/usr/local/Caskroom/abacus-app"].contains { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    private static func calm(_ text: String) -> NSError {
+        NSError(domain: UpdateModel.Failure.ourDomain, code: 1, userInfo: [NSLocalizedDescriptionKey: text])
+    }
+
+    func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        if refreshBundle() { throw Self.calm("Abacus was updated on disk. Relaunch it to finish.") }
+    }
+
+    /// Sparkle's launcher needs an authorization reference first; a process that cannot get one (its app was replaced under it)
+    /// would otherwise end in Sparkle's own "launching the installer" alert.
+    func updater(_ updater: SPUUpdater, shouldProceedWithUpdate updateItem: SUAppcastItem, updateCheck: SPUUpdateCheck) throws {
+        var ref: AuthorizationRef?
+        let status = AuthorizationCreate(nil, nil, [], &ref)
+        if let ref { AuthorizationFree(ref, []) }
+        guard status == errAuthorizationSuccess else {
+            model.failed(.installer, userInitiated: true, detail: "AuthorizationCreate \(status)")
+            throw Self.calm("Abacus can't start the update from this window. Relaunch Abacus and try again, or download the latest version from GitHub.")
+        }
+    }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
         model.foundUpdate(version: item.displayVersionString)
@@ -49,8 +102,10 @@ final class SparkleUpdater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUSta
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
         let ns = error as NSError
-        if ns.domain == SUSparkleErrorDomain, ns.code == Int(SUError.noUpdateError.rawValue) { return } // not a failure
-        model.failed(Self.failure(domain: ns.domain, code: ns.code), userInitiated: manual)
+        guard let failure = UpdateModel.Failure(domain: ns.domain, code: ns.code) else { return } // no update, or cancelled
+        var detail = "\(ns.domain) \(ns.code): \(ns.localizedDescription)"
+        if let u = ns.userInfo[NSUnderlyingErrorKey] as? NSError { detail += " (\(u.domain) \(u.code))" }
+        model.failed(failure, userInitiated: manual, detail: detail)
     }
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
@@ -76,16 +131,5 @@ final class SparkleUpdater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUSta
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
         if !state.userInitiated { model.foundUpdate(version: update.displayVersionString) }
-    }
-
-    /// Network trouble is "couldn't reach GitHub"; a bad signature or archive is "could not be verified".
-    nonisolated static func failure(domain: String, code: Int) -> UpdateModel.Failure {
-        if domain == NSURLErrorDomain { return .unreachable }
-        guard domain == SUSparkleErrorDomain else { return .other }
-        switch SUError(rawValue: OSStatus(code)) {
-        case .signatureError?, .validationError?, .unarchivingError?: return .unverified
-        case .downloadError?, .appcastError?: return .unreachable
-        default: return .other
-        }
     }
 }
