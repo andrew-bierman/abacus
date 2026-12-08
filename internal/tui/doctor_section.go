@@ -227,6 +227,8 @@ func (s *doctorSection) statusLine(ov core.Overview) string {
 	}
 	todo = max(todo, len(ov.Attention))
 	switch {
+	case ov.Onboarding:
+		return th.Badge(KindAccent, "Finish setup") + " " + th.Text(KindMuted, "nothing is broken; the steps below are not set up yet")
 	case ov.Ready && todo == 0:
 		return th.Badge(KindOK, "Ready")
 	case ov.Ready:

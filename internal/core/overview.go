@@ -61,11 +61,15 @@ type DomainLine struct {
 // Overview is what Doctor leads with: ready or needs attention, in plain language, then each
 // domain in one line and each tool with where it was found. Additive to the doctor report.
 type Overview struct {
-	Ready     bool         `json:"ready"`
-	Headline  string       `json:"headline"`
-	Attention []string     `json:"attention,omitempty"`
-	Domains   []DomainLine `json:"domain_lines"`
-	Tools     []ToolLine   `json:"tools"`
+	Ready bool `json:"ready"`
+	// Onboarding is true until first-run setup is done (Tasks has no tracker yet) while nothing is
+	// broken: the headline is then "Finish setup", health is HealthSetup and not-set-up checks are
+	// skips, never failures. Additive.
+	Onboarding bool         `json:"onboarding,omitempty"`
+	Headline   string       `json:"headline"`
+	Attention  []string     `json:"attention,omitempty"`
+	Domains    []DomainLine `json:"domain_lines"`
+	Tools      []ToolLine   `json:"tools"`
 	// Bundled is the self-contained check: how many of the tools abacus ships were found as its
 	// own verified copies. Additive. Ready needs bd, lambe and beads-lease usable.
 	Bundled BundledSummary `json:"bundled"`
@@ -83,6 +87,9 @@ const (
 	// HealthPreparing is first run: a built-in tool is still starting. It is neither a problem nor a
 	// success, so a front-end shows it neutral and without a count.
 	HealthPreparing HealthLevel = "preparing"
+	// HealthSetup is before onboarding is done: nothing is broken, setup has not been finished. A
+	// front-end shows it neutral ("Finish setup") and without a failure count.
+	HealthSetup HealthLevel = "setup"
 )
 
 // Health is the one-glance summary of the overview: its level and how many things need attention.
@@ -94,6 +101,8 @@ func (o Overview) Health() (HealthLevel, int) {
 		}
 	}
 	switch {
+	case o.Onboarding:
+		return HealthSetup, 0
 	case !o.Ready:
 		return HealthBlocked, max(n, 1)
 	case n > 0:
@@ -161,7 +170,11 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 		o.Tools = append(o.Tools, t)
 	}
 	o.Bundled = SummarizeBundled(shown)
+	// First run: no tracker yet and no tool fault (every fault so far is in required or broken).
+	onboarding := len(required) == 0 && !broken && len(preparing) == 0 &&
+		(d.Tasks.Header.State == NeedsSetup || d.Tasks.Header.State == NotConnected)
 
+	var setupItem string
 	lines := []DomainLine{
 		domainLine(d.Tasks.Header, func() string {
 			if d.Tasks.Counts.Total == 0 {
@@ -194,6 +207,11 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 			continue // the bundled-tool line above already says what is wrong and how to fix it
 		}
 		item := l.Title + ": " + l.Line
+		if l.Domain == DomainTasks && onboarding {
+			setupItem = item
+			o.Attention = append(o.Attention, item)
+			continue
+		}
 		if l.Domain == DomainTasks {
 			required = append(required, item)
 			continue
@@ -202,6 +220,9 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 	}
 	o.Attention = append(append(required, optionalGone...), o.Attention...)
 	switch {
+	case onboarding: // nothing is wrong: setup is not finished
+		o.Ready, o.Onboarding = false, true
+		o.Headline = "Finish setup: " + setupItem
 	case len(preparing) > 0: // a tool still starting is a reason to wait, not a problem to fix
 		o.Ready = false
 		o.Headline = "Still preparing the built-in tools (first run only): " + strings.Join(preparing, ", ")

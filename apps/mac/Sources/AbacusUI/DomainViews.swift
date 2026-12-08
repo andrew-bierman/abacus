@@ -290,7 +290,7 @@ struct DoctorView: View {
                 List {
                     if let o = r.overview {
                         Section {
-                            Label { Safe(o.headline).font(.sectionTitle) } icon: { Image(systemName: o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle((o.ready ? Tone.success : Tone.warning).color) }
+                            Label { Safe(o.headline).font(.sectionTitle) } icon: { Image(systemName: o.onboarding == true ? "info.circle" : o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle((o.onboarding == true ? Tone.neutral : o.ready ? Tone.success : Tone.warning).color) }
                             ForEach(Array((o.attention ?? []).enumerated()), id: \.offset) { _, a in Safe(a).foregroundStyle(.secondary) }
                             let shown = Set(DoctorLines.distinct(o.domainLines.map(\.line), besides: o.attention ?? []))
                             ForEach(Array(o.domainLines.enumerated()), id: \.offset) { _, d in

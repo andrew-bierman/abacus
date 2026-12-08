@@ -3566,6 +3566,17 @@
         }
       }
     },
+    "finish setup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "finish setup"
+          }
+        }
+      }
+    },
     "holds back" : {
       "extractionState" : "manual",
       "localizations" : {

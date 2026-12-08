@@ -90,3 +90,70 @@ func TestReadCommandsLeaveACleanHomeAlone(t *testing.T) {
 		}
 	}
 }
+
+// First run: a clean home with no tracker must not read as broken. The tools are stand-ins whose own
+// doctors report what the real ones do on a fresh machine (no lambe config, no actor, no hub wrapper).
+// `abacus doctor` has to say "Finish setup", report those checks as skips and exit 0; the same checks
+// stay failures once a tracker exists.
+func TestDoctorOnACleanHomeIsNotAFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in tools are shell scripts")
+	}
+	const doctorTool = `#!/bin/sh
+case "$*" in
+  *"version --json"*) echo '{"version":"1.0.0","api_version":1}' ;;
+  *"doctor"*) echo '%s'; exit 1 ;;
+  *) echo '{}' ;;
+esac
+`
+	lambe := `[{"name":"config","status":"fail","detail":"no config at /x/config.yaml","fix":"run lambe init"}]`
+	lease := `[{"name":"actor","status":"fail","detail":"BEADS_ACTOR is not set"},{"name":"coord","status":"fail","detail":"coord wrapper not found: /x/bin/coord"}]`
+	for _, withTracker := range []bool{false, true} {
+		home := t.TempDir()
+		work := filepath.Join(home, "proj")
+		if err := os.MkdirAll(work, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if withTracker {
+			if err := os.MkdirAll(filepath.Join(work, ".beads"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(work, ".beads", "metadata.json"), []byte("{}"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		bin := t.TempDir()
+		write := func(name, body string) string {
+			p := filepath.Join(bin, name)
+			if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return p
+		}
+		bd := write("bd", fakeBdScript)
+		lam := write("lambe", strings.Replace(doctorTool, "%s", lambe, 1))
+		bl := write("beads-lease", strings.Replace(doctorTool, "%s", lease, 1))
+		cmd := exec.Command(os.Args[0], "doctor")
+		cmd.Dir = work
+		cmd.Env = []string{"ABACUS_TEST_AS_MAIN=1", "HOME=" + home, "PATH=/usr/bin:/bin", "ABACUS_BD_BIN=" + bd, "ABACUS_LAMBE_BIN=" + lam,
+			"ABACUS_BEADSLEASE_BIN=" + bl, "FAKE_BD_LOG=" + filepath.Join(bin, "calls.log")}
+		out, err := cmd.CombinedOutput()
+		exit := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			exit = ee.ExitCode()
+		}
+		text := string(out)
+		if withTracker {
+			if exit != 1 || strings.Contains(text, "Finish setup") {
+				t.Errorf("with a tracker the tool failures are real (exit %d):\n%s", exit, text)
+			}
+			continue
+		}
+		if exit != 0 || !strings.Contains(text, "Finish setup") || strings.Contains(text, "Needs attention") || strings.Contains(text, "  fail ") || strings.Contains(text, "  warn ") {
+			t.Errorf("a clean home must show a finish-setup state and no failures (exit %d):\n%s", exit, text)
+		}
+		if strings.Count(text, "not set up yet") < 3 {
+			t.Errorf("each unfinished check says it is not set up yet:\n%s", text)
+		}
+	}
+}

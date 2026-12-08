@@ -511,6 +511,8 @@ public struct ToolInfo: Codable, Sendable, Equatable, Identifiable {
 public struct Overview: Codable, Sendable, Equatable {
     public var headline: String
     public var ready: Bool
+    /// True before first-run setup is finished and nothing is broken: Doctor shows "Finish setup", not a failure.
+    public var onboarding: Bool?
     public var attention: [String]?
     public var bundled: Bundled
     public var domainLines: [DomainLine]

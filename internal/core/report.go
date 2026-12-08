@@ -159,6 +159,9 @@ func DoctorReport(ctx context.Context, version string, entries []Entry) Report {
 		}()
 	}
 	wg.Wait()
+	if ov.Onboarding {
+		softenForOnboarding(mods)
+	}
 	r.Modules = append(r.Modules, mods...)
 	return r
 }

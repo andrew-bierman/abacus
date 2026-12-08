@@ -46,8 +46,79 @@ func TestOverviewNeedsAttentionWhenTasksHasNoTracker(t *testing.T) {
 	g := core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No tracker here", Action: "create your fleet workspace (bd init)"}
 	bd := tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, err: &core.NeedsSetupError{Guide: g}}
 	o := core.BuildOverview(context.Background(), []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready}}})
-	if o.Ready || !strings.HasPrefix(o.Headline, "Needs attention") || len(o.Attention) == 0 || !strings.Contains(o.Attention[0], "No tracker here") {
+	if o.Ready || !o.Onboarding || !strings.HasPrefix(o.Headline, "Finish setup") || len(o.Attention) == 0 || !strings.Contains(o.Attention[0], "No tracker here") {
 		t.Fatalf("%+v", o)
+	}
+	if lvl, n := o.Health(); lvl != core.HealthSetup || n != 0 {
+		t.Fatalf("before onboarding health is setup with no count, got %s %d", lvl, n)
+	}
+}
+
+func TestOverviewBrokenToolBeforeOnboardingIsStillAFault(t *testing.T) {
+	g := core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No tracker here", Action: "create your fleet workspace (bd init)"}
+	bd := tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, err: &core.NeedsSetupError{Guide: g}}
+	broken := &modtest.Fake{IDStr: "lambe"}
+	o := core.BuildOverview(context.Background(), []core.Entry{
+		{Module: bd, Detection: core.Detection{State: core.Ready}},
+		{Module: broken, Detection: core.Detection{State: core.Broken, Detail: "cannot run"}},
+	})
+	if o.Onboarding || !strings.HasPrefix(o.Headline, "Needs attention") {
+		t.Fatalf("%+v", o)
+	}
+	if lvl, _ := o.Health(); lvl != core.HealthBlocked {
+		t.Fatalf("health %s", lvl)
+	}
+}
+
+func TestDoctorBeforeOnboardingReportsNotSetUpAsSkipNeverFail(t *testing.T) {
+	g := core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No tracker here", Action: "create your fleet workspace (bd init)"}
+	for _, c := range []struct {
+		name       string
+		tracker    bool // a tracker exists: onboarding is over
+		lambe      core.Check
+		wantStatus core.CheckStatus
+		wantExit   int
+	}{
+		{"missing config, first run", false, core.Check{Name: "config", Status: core.StatusFail, Detail: "no config at /x/config.yaml"}, core.StatusSkip, 0},
+		{"invalid config file is a real fault", false, core.Check{Name: "config", Status: core.StatusFail, Detail: "yaml: line 3: bad syntax"}, core.StatusFail, 1},
+		{"missing config after onboarding is a failure", true, core.Check{Name: "config", Status: core.StatusFail, Detail: "no config at /x/config.yaml"}, core.StatusFail, 1},
+	} {
+		var bd tasksMod
+		if c.tracker {
+			bd = tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, rep: core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: core.TaskCounts{Total: 1}}}
+		} else {
+			bd = tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, err: &core.NeedsSetupError{Guide: g}}
+		}
+		lam := &modtest.Fake{IDStr: "lambe", Checks: []core.Check{c.lambe}}
+		lease := &modtest.Fake{IDStr: "beads-lease", Checks: []core.Check{
+			{Name: "actor", Status: core.StatusFail, Detail: "BEADS_ACTOR is not set", Fix: "export BEADS_ACTOR=<agent-machine>"},
+		}}
+		r := core.DoctorReport(context.Background(), "test", []core.Entry{
+			{Module: bd, Detection: core.Detection{State: core.Ready}},
+			{Module: lam, Detection: core.Detection{State: core.Ready}},
+			{Module: lease, Detection: core.Detection{State: core.Ready}},
+		})
+		var gotLambe, gotLease core.Check
+		for _, m := range r.Modules {
+			switch m.ID {
+			case "lambe":
+				gotLambe = m.Checks[0]
+			case "beads-lease":
+				gotLease = m.Checks[0]
+			}
+		}
+		if gotLambe.Status != c.wantStatus {
+			t.Errorf("%s: lambe config is %s, want %s", c.name, gotLambe.Status, c.wantStatus)
+		}
+		if !c.tracker && (gotLease.Status != core.StatusSkip || gotLease.Fix != core.OnboardingHint) {
+			t.Errorf("%s: actor is %+v", c.name, gotLease)
+		}
+		if c.tracker && gotLease.Status != core.StatusFail {
+			t.Errorf("%s: actor must still fail after onboarding: %+v", c.name, gotLease)
+		}
+		if got := r.ExitCode(); got != c.wantExit {
+			t.Errorf("%s: exit %d, want %d", c.name, got, c.wantExit)
+		}
 	}
 }
 
@@ -109,6 +180,7 @@ func TestOverviewHealthLevels(t *testing.T) {
 	}{
 		{"clean", core.Overview{Ready: true}, core.HealthOK, 0},
 		{"optional things left", core.Overview{Ready: true, Attention: []string{"a", "b"}}, core.HealthAttention, 2},
+		{"before onboarding is neutral and uncounted", core.Overview{Onboarding: true, Attention: []string{"Tasks: no tracker"}}, core.HealthSetup, 0},
 		{"required missing", core.Overview{Attention: []string{"Tasks: no tracker"}}, core.HealthBlocked, 1},
 		{"first start still preparing is neither blocked nor counted", core.Overview{Attention: []string{"Tasks: not connected"}, Tools: []core.ToolLine{{ID: "bd", State: core.Preparing}}}, core.HealthPreparing, 0},
 		{"not ready is never counted as zero", core.Overview{}, core.HealthBlocked, 1},

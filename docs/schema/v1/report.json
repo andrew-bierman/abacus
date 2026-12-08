@@ -914,6 +914,9 @@
         "headline": {
           "type": "string"
         },
+        "onboarding": {
+          "type": "boolean"
+        },
         "ready": {
           "type": "boolean"
         },

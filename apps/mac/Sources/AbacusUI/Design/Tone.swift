@@ -53,7 +53,7 @@ extension HealthLevel {
         case .ok: .success
         case .attention: .warning
         case .blocked: .danger
-        case .preparing: .neutral
+        case .preparing, .setup: .neutral
         }
     }
 }

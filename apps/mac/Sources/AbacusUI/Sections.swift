@@ -43,10 +43,13 @@ public enum HealthLevel: Sendable, Equatable {
     case ok, attention, blocked
     /// First start: a built-in tool is still starting. Neutral, no count, never "blocked".
     case preparing
+    /// Before onboarding is done and nothing is broken: neutral, no count.
+    case setup
 
     /// `nil` until Doctor has been read (and in demo data, which has no overview).
     public init?(_ overview: Overview?) {
         guard let o = overview else { return nil }
+        if o.onboarding == true, !o.tools.contains(where: { $0.state == "preparing" }) { self = .setup; return }
         if !o.ready, o.tools.contains(where: { $0.state == "preparing" }) { self = .preparing; return }
         if !o.ready { self = .blocked } else if !(o.attention ?? []).isEmpty { self = .attention } else { self = .ok }
     }
@@ -54,14 +57,14 @@ public enum HealthLevel: Sendable, Equatable {
     public var symbol: String {
         switch self {
         case .ok: "checkmark.circle.fill"
-        case .preparing: "ellipsis.circle"
+        case .preparing, .setup: "ellipsis.circle"
         case .attention, .blocked: "exclamationmark.circle.fill"
         }
     }
 
     /// The number beside "need attention": never zero when not ok, nothing when ok. The words themselves are the
     /// catalog's plural-varied "%lld need attention".
-    public static func count(_ level: HealthLevel, attention: Int) -> Int { (level == .ok || level == .preparing) ? 0 : max(attention, 1) }
+    public static func count(_ level: HealthLevel, attention: Int) -> Int { (level == .ok || level == .preparing || level == .setup) ? 0 : max(attention, 1) }
 }
 
 public extension TaskStatus {
