@@ -394,8 +394,8 @@ var (
 )
 
 func isMine(fi os.FileInfo) bool {
-	uid, ok := ownerUID(fi)
-	return !ok || uid == currentUID()
+	uid, ok := sidecarOwnerUID(fi)
+	return ok && uid == currentUID()
 }
 
 // checkAncestors refuses a tools folder below a directory someone else could swap: each existing
@@ -408,9 +408,11 @@ func checkAncestors(root string) error {
 	for p := filepath.Dir(root); ; p = filepath.Dir(p) {
 		fi, err := os.Stat(p)
 		if err == nil {
-			uid, ok := ownerUID(fi)
+			uid, ok := sidecarOwnerUID(fi)
 			switch {
-			case ok && uid != 0 && uid != currentUID():
+			case !ok:
+				return fmt.Errorf("%s ownership cannot be verified, so tools kept below it could be replaced: choose a private folder with %s=<folder>", p, ToolsDirEnv)
+			case uid != 0 && uid != currentUID():
 				return fmt.Errorf("%s belongs to another user, so tools kept below it could be replaced: choose a private folder with %s=<folder>", p, ToolsDirEnv)
 			case fi.Mode().Perm()&0o002 != 0 && fi.Mode()&os.ModeSticky == 0,
 				strict && fi.Mode().Perm()&0o020 != 0 && fi.Mode()&os.ModeSticky == 0:
