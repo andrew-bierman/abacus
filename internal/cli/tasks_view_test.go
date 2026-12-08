@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -249,5 +250,47 @@ func TestTasksShowJSONIsTheSharedReportJSON(t *testing.T) {
 	want, err := core.ReportJSON(rep)
 	if err != nil || out != string(want) || !strings.Contains(out, `"schema_version": 1`) {
 		t.Errorf("CLI JSON differs from core.ReportJSON:\n%s\n--- want\n%s", out, want)
+	}
+}
+
+// --limit and --offset window the rows like serve's tasks.list: matched and total still count the whole list,
+// the JSON says which window it holds, and the windows tile the list.
+func TestTasksListWindow(t *testing.T) {
+	_, whole, _ := runTasks(t, snap(), "tasks", "list", "--preset", "all", "--json")
+	var all core.TaskListReport
+	if err := json.Unmarshal([]byte(whole), &all); err != nil || len(all.Rows) != 9 || all.Limit != 0 {
+		t.Fatalf("whole list: %v %+v", err, all)
+	}
+	var got []string
+	for off := 0; off < 9; off += 4 {
+		code, out, errOut := runTasks(t, snap(), "tasks", "list", "--preset", "all", "--limit", "4", "--offset", strconv.Itoa(off), "--json")
+		var w core.TaskListReport
+		if code != 0 || errOut != "" || json.Unmarshal([]byte(out), &w) != nil || w.Matched != 9 || w.Total != 9 || w.Limit != 4 || w.Offset != off {
+			t.Fatalf("window at %d: code %d %q %+v", off, code, errOut, w)
+		}
+		for _, r := range w.Rows {
+			got = append(got, r.ID)
+		}
+	}
+	if len(got) != 9 {
+		t.Fatalf("windows hold %d rows, want 9", len(got))
+	}
+	for i, r := range all.Rows {
+		if got[i] != r.ID {
+			t.Errorf("row %d: window %s, whole %s", i, got[i], r.ID)
+		}
+	}
+	_, out, _ := runTasks(t, snap(), "tasks", "list", "--preset", "all", "--limit", "4", "--offset", "4")
+	if !strings.Contains(out, "Task list  9 of 9") || !strings.Contains(out, "showing 5-8 of 9 matched") {
+		t.Errorf("text names the window:\n%s", out)
+	}
+	_, out, _ = runTasks(t, snap(), "tasks", "list", "--preset", "all", "--offset", "40")
+	if !strings.Contains(out, "no rows in this window of 9 matched") || len(strings.Split(strings.TrimSpace(out), "\n")) != 1 {
+		t.Errorf("an offset past the end is an empty page:\n%s", out)
+	}
+	for _, args := range [][]string{{"--limit", "-1"}, {"--offset", "-2"}, {"--tree", "--limit", "3"}} {
+		if code, _, errOut := runTasks(t, snap(), append([]string{"tasks", "list"}, args...)...); code != core.ExitUsage || !strings.Contains(errOut, "--limit") {
+			t.Errorf("%v: code %d %q", args, code, errOut)
+		}
 	}
 }

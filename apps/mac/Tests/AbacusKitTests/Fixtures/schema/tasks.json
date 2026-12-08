@@ -382,6 +382,12 @@
     "title": {
       "type": "string"
     },
+    "unreadable": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "workspaces": {
       "items": {
         "$ref": "#/$defs/ProjectInfo"

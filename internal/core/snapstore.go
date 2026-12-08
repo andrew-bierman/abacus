@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -84,15 +85,16 @@ func readOne(ctx context.Context, p Project, source func(Project) TaskSource, st
 	if src == nil {
 		return TaskSnapshot{}, errors.New("no reader")
 	}
-	fp := ""
+	fp, ffp := "", ""
 	if store != nil {
 		fp = fingerprintOf(src, ctx)
+		ffp = fp + "|" + FolderFingerprint(p.Dir)
 		if s, ok := store.Load(p.Dir, fp); ok && fp != "" {
 			s.Tracker = p.Name // a name can change when another workspace with the same folder name appears
 			return s, nil
 		}
 		if fm, ok := store.(failureMemo); ok { // a tracker that just failed is not asked again before it could have changed
-			if err, ok := fm.LoadFailure(p.Dir, fp); ok {
+			if err, ok := fm.LoadFailure(p.Dir, ffp); ok {
 				return TaskSnapshot{}, err
 			}
 		}
@@ -106,10 +108,87 @@ func readOne(ctx context.Context, p Project, source func(Project) TaskSource, st
 	}
 	if err != nil && store != nil {
 		if fm, ok := store.(failureMemo); ok {
-			fm.SaveFailure(p.Dir, fp, err)
+			fm.SaveFailure(p.Dir, ffp, err)
 		}
 	}
 	return snap, err
+}
+
+// FolderFingerprint is what a failed read is remembered under, taken with a few stats and no process: the
+// size and modification time of the tracker folder, its metadata and its stores. A tracker that was repaired,
+// restarted or written to changes it, so its failure is read again; one nobody touched keeps its memo.
+func FolderFingerprint(dir string) string {
+	var b strings.Builder
+	for _, rel := range []string{".beads", ".beads/metadata.json", ".beads/embeddeddolt", ".beads/dolt", ".beads/config.yaml"} {
+		if fi, err := os.Lstat(filepath.Join(dir, rel)); err == nil {
+			fmt.Fprintf(&b, "%s:%d:%d;", rel, fi.Size(), fi.ModTime().UnixNano())
+		}
+	}
+	return b.String()
+}
+
+type lightKey struct{}
+
+// WithLightReads marks a read that only needs counts and readability: a provider may answer from a cheap count
+// instead of reading every task (doctor does not list tasks).
+func WithLightReads(ctx context.Context) context.Context {
+	return context.WithValue(ctx, lightKey{}, true)
+}
+
+// LightReads reports whether ctx asks for the cheap read.
+func LightReads(ctx context.Context) bool { v, _ := ctx.Value(lightKey{}).(bool); return v }
+
+// ProjectCount is one project's task counts, or why there are none.
+type ProjectCount struct {
+	Project Project
+	Counts  TaskCounts
+	Err     error
+}
+
+// ReadCountsCached asks count for each project's counts, ProjectReaders at once, with the same failure memo and
+// per-project time limit as ReadProjectsCached. It reads no task.
+func ReadCountsCached(ctx context.Context, projects []Project, count func(context.Context, Project) (TaskCounts, error), store SnapshotStore) []ProjectCount {
+	out := make([]ProjectCount, len(projects))
+	sem := make(chan struct{}, ProjectReaders)
+	var wg sync.WaitGroup
+	for i, p := range projects {
+		out[i].Project = p
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			out[i].Err = fmt.Errorf("%w: %v", ErrNotRead, ctx.Err())
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			pctx, cancel := context.WithTimeout(ctx, ProjectReadTimeout)
+			defer cancel()
+			fm, _ := store.(failureMemo)
+			key := "|" + FolderFingerprint(p.Dir)
+			if fm != nil {
+				if err, ok := fm.LoadFailure(p.Dir, key); ok {
+					out[i].Err = err
+					return
+				}
+			}
+			c, err := count(pctx, p)
+			switch {
+			case err != nil && pctx.Err() != nil:
+				if ctx.Err() == nil {
+					err = fmt.Errorf("took longer than %s to read, skipped", ProjectReadTimeout)
+				} else {
+					err = fmt.Errorf("%w: %v", ErrNotRead, err)
+				}
+			case err != nil && fm != nil:
+				fm.SaveFailure(p.Dir, key, err)
+			}
+			out[i].Counts, out[i].Err = c, err
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // FailureMemoTTL is how long a failed read of one workspace is remembered. Without it every refresh runs the
@@ -271,6 +350,11 @@ func (l layeredStore) Load(dir, fp string) (TaskSnapshot, bool) {
 
 func (l layeredStore) LoadFailure(dir, fp string) (error, bool) {
 	if fm, ok := l.mem.(failureMemo); ok {
+		if err, ok := fm.LoadFailure(dir, fp); ok {
+			return err, true
+		}
+	}
+	if fm, ok := l.disk.(failureMemo); ok {
 		return fm.LoadFailure(dir, fp)
 	}
 	return nil, false
@@ -279,6 +363,22 @@ func (l layeredStore) LoadFailure(dir, fp string) (error, bool) {
 func (l layeredStore) SaveFailure(dir, fp string, err error) {
 	if fm, ok := l.mem.(failureMemo); ok {
 		fm.SaveFailure(dir, fp, err)
+	}
+	if fm, ok := l.disk.(failureMemo); ok {
+		fm.SaveFailure(dir, fp, err)
+	}
+}
+
+func (l layeredStore) LoadDiscovery(key string) (ProjectDiscovery, bool) {
+	if dm, ok := l.disk.(discoveryMemo); ok {
+		return dm.LoadDiscovery(key)
+	}
+	return ProjectDiscovery{}, false
+}
+
+func (l layeredStore) SaveDiscovery(key string, d ProjectDiscovery) {
+	if dm, ok := l.disk.(discoveryMemo); ok {
+		dm.SaveDiscovery(key, d)
 	}
 }
 
@@ -296,11 +396,124 @@ func (l layeredStore) Save(dir, fp string, snap TaskSnapshot) {
 type DiskSnapshotStore struct {
 	Dir     string // the folder
 	Version string // the build; a snapshot read by another build is not trusted
+	// Now is the clock of the failure and discovery memos (nil: the wall clock); tests set it.
+	Now func() time.Time
+}
+
+func (s DiskSnapshotStore) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// DiskFailureTTL is how long a failed read is remembered on disk: a command line is a new process every time,
+// so without this each `doctor` or `status` runs the tracker tool again for every broken workspace. The memo
+// also ends when the folder's FolderFingerprint moves.
+const DiskFailureTTL = 10 * time.Minute
+
+// DiscoveryTTL is how long a scan of the roots is reused by the next command.
+const DiscoveryTTL = 60 * time.Second
+
+type failFile struct {
+	V     int    `json:"v"`
+	Build string `json:"build"`
+	Dir   string `json:"dir"`
+	FP    string `json:"fp"`
+	Err   string `json:"err"`
+	At    int64  `json:"at"` // unix nanoseconds
+}
+
+func (s DiskSnapshotStore) failPath(dir string) string {
+	return s.path(dir)[:len(s.path(dir))-len(".json")] + ".fail"
+}
+
+// LoadFailure returns the error dir's last failed read gave while it is fresh and the folder is unchanged.
+func (s DiskSnapshotStore) LoadFailure(dir, fp string) (error, bool) {
+	if s.Dir == "" {
+		return nil, false
+	}
+	b, err := os.ReadFile(s.failPath(dir))
+	var f failFile
+	if err != nil || len(b) > 64<<10 || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir != dir || f.FP != fp {
+		return nil, false
+	}
+	if age := s.now().Sub(time.Unix(0, f.At)); age < 0 || age >= DiskFailureTTL {
+		return nil, false
+	}
+	return errors.New(f.Err), true
+}
+
+// SaveFailure remembers that reading dir at fp failed with err.
+func (s DiskSnapshotStore) SaveFailure(dir, fp string, err error) {
+	if s.Dir == "" || err == nil || os.MkdirAll(s.Dir, 0o700) != nil {
+		return
+	}
+	b, merr := json.Marshal(failFile{V: snapFileVersion, Build: s.Version, Dir: dir, FP: fp, Err: err.Error(), At: s.now().UnixNano()})
+	if merr == nil {
+		_ = writeAtomic(s.failPath(dir), b, 0o600)
+	}
+}
+
+// discoveryMemo is an optional part of a SnapshotStore: it keeps the last scan of the roots for DiscoveryTTL.
+type discoveryMemo interface {
+	LoadDiscovery(key string) (ProjectDiscovery, bool)
+	SaveDiscovery(key string, d ProjectDiscovery)
+}
+
+type discoveryFile struct {
+	V     int              `json:"v"`
+	Build string           `json:"build"`
+	Key   string           `json:"key"`
+	At    int64            `json:"at"`
+	Disc  ProjectDiscovery `json:"disc"`
+}
+
+func (s DiskSnapshotStore) discoveryPath() string { return filepath.Join(s.Dir, "discovery.json") }
+
+func (s DiskSnapshotStore) LoadDiscovery(key string) (ProjectDiscovery, bool) {
+	if s.Dir == "" {
+		return ProjectDiscovery{}, false
+	}
+	b, err := os.ReadFile(s.discoveryPath())
+	var f discoveryFile
+	if err != nil || len(b) > 8<<20 || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Key != key {
+		return ProjectDiscovery{}, false
+	}
+	if age := s.now().Sub(time.Unix(0, f.At)); age < 0 || age >= DiscoveryTTL {
+		return ProjectDiscovery{}, false
+	}
+	return f.Disc, true
+}
+
+func (s DiskSnapshotStore) SaveDiscovery(key string, d ProjectDiscovery) {
+	if s.Dir == "" || os.MkdirAll(s.Dir, 0o700) != nil {
+		return
+	}
+	if b, err := json.Marshal(discoveryFile{V: snapFileVersion, Build: s.Version, Key: key, At: s.now().UnixNano(), Disc: d}); err == nil && len(b) <= 8<<20 {
+		_ = writeAtomic(s.discoveryPath(), b, 0o600)
+	}
+}
+
+// DiscoverProjectsCached is DiscoverProjects through the store's discovery memo (a store without one, or nil,
+// scans every time): a command line is a new process, so the scan of the last 60 seconds is reused from disk.
+func DiscoverProjectsCached(store SnapshotStore, roots, extra []string) ProjectDiscovery {
+	dm, ok := store.(discoveryMemo)
+	if !ok {
+		return DiscoverProjects(roots, extra)
+	}
+	key := strings.Join(roots, "\x00") + "\x01" + strings.Join(extra, "\x00")
+	if d, ok := dm.LoadDiscovery(key); ok {
+		return d
+	}
+	d := DiscoverProjects(roots, extra)
+	dm.SaveDiscovery(key, d)
+	return d
 }
 
 const (
 	snapFileVersion = 1
-	maxSnapFile     = 8 << 20 // a bigger snapshot is not kept: reading it back would cost what the tracker read does
+	maxSnapFile     = 32 << 20 // a bigger snapshot is not kept: reading it back would cost about what the tracker read does
 )
 
 type snapFile struct {
@@ -374,6 +587,7 @@ func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 		return
 	}
 	_ = writeAtomic(s.path(dir), b, 0o600)
+	_ = os.Remove(s.failPath(dir))
 }
 
 // Prune removes the files of workspaces that are not in keep, for a scan that finished. It leaves anything
@@ -385,6 +599,7 @@ func (s DiskSnapshotStore) Prune(keep []string) {
 	want := make(map[string]bool, len(keep))
 	for _, d := range keep {
 		want[filepath.Base(s.path(d))] = true
+		want[filepath.Base(s.failPath(d))] = true
 	}
 	ents, err := os.ReadDir(s.Dir)
 	if err != nil {
@@ -392,7 +607,7 @@ func (s DiskSnapshotStore) Prune(keep []string) {
 	}
 	for _, e := range ents {
 		n := e.Name()
-		if e.Type().IsRegular() && len(n) == 25 && filepath.Ext(n) == ".json" && !want[n] {
+		if e.Type().IsRegular() && len(n) == 25 && (filepath.Ext(n) == ".json" || filepath.Ext(n) == ".fail") && !want[n] {
 			_ = os.Remove(filepath.Join(s.Dir, n))
 		}
 	}

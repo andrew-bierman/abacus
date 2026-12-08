@@ -34,6 +34,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	}
 	var asJSON, reverse, tree, closed bool
 	var q, sortKey, preset, group, project string
+	var limit, offset int
 	jsonVar(d, fs, &asJSON, "print JSON")
 	if verb == "list" || verb == "board" {
 		fs.StringVar(&project, "project", "", "show only this project, as `abacus workspaces` names it (all projects are shown by default)")
@@ -51,12 +52,22 @@ func runTaskView(verb string, rest []string, d Deps) int {
 		fs.BoolVar(&reverse, "reverse", false, "reverse the sort direction")
 		fs.StringVar(&preset, "preset", "", "open (default), ready, blocked, closed or all")
 		fs.BoolVar(&tree, "tree", false, "print epics and their children as a tree (a match keeps the parents above it)")
+		fs.IntVar(&limit, "limit", 0, "show at most `N` rows (0 shows every row; matched and total still count the whole list)")
+		fs.IntVar(&offset, "offset", 0, "skip the first `N` rows (with --limit, the next page)")
 	}
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(d.Err, "tasks %s: unexpected argument %q (quote values that contain spaces)\n", verb, fs.Arg(0))
+		return core.ExitUsage
+	}
+	if limit < 0 || offset < 0 {
+		fmt.Fprintln(d.Err, "tasks list: --limit and --offset are at least 0")
+		return core.ExitUsage
+	}
+	if tree && (limit != 0 || offset != 0) {
+		fmt.Fprintln(d.Err, "tasks list: --limit and --offset do not apply to --tree (a tree keeps the parents above each match)")
 		return core.ExitUsage
 	}
 	if project != "" {
@@ -155,7 +166,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 		return core.ExitOK
 	}
 	if verb == "list" {
-		rep := v.List(opts)
+		rep := v.List(opts).Window(offset, limit)
 		if asJSON {
 			jsonOut(d.Out, rep)
 		} else {
@@ -232,6 +243,13 @@ func renderTaskList(w io.Writer, r core.TaskListReport) {
 		dir = "↓"
 	}
 	fmt.Fprintf(w, "Task list  %d of %d  (%s, sort: %s %s", r.Matched, r.Total, r.Preset, r.Sort, dir)
+	if r.Offset > 0 || r.Limit > 0 { // a window: say which rows of the matches these are
+		if len(r.Rows) == 0 {
+			fmt.Fprintf(w, ", no rows in this window of %d matched", r.Matched)
+		} else {
+			fmt.Fprintf(w, ", showing %d-%d of %d matched", r.Offset+1, r.Offset+len(r.Rows), r.Matched)
+		}
+	}
 	if r.Query != "" {
 		fmt.Fprintf(w, ", query: %s", r.Query)
 	}

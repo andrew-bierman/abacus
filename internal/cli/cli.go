@@ -445,6 +445,12 @@ func renderOverview(w io.Writer, o core.Overview, verbose bool) {
 	for _, d := range o.Domains {
 		fmt.Fprintf(w, "  %-7s %s\n", d.Title, d.Line)
 	}
+	if verbose && len(o.Unreadable) > 0 {
+		fmt.Fprintf(w, "\nProjects that could not be read (%d)\n", len(o.Unreadable))
+		for _, u := range o.Unreadable {
+			fmt.Fprintf(w, "  %s\n", u)
+		}
+	}
 	// The built-in components stay out of sight unless one has a problem (the JSON report always lists them).
 	show := verbose
 	for _, t := range o.Tools {

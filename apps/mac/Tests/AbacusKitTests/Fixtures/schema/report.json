@@ -928,6 +928,12 @@
             "array",
             "null"
           ]
+        },
+        "unreadable": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -1411,6 +1417,12 @@
         },
         "title": {
           "type": "string"
+        },
+        "unreadable": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "workspaces": {
           "items": {

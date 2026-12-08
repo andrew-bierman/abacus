@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -107,6 +108,9 @@ type TasksReport struct {
 	Workspaces []ProjectInfo   `json:"workspaces,omitempty"`
 	Recent     []Task          `json:"recent,omitempty"`
 	Insights   *InsightsReport `json:"insights,omitempty"`
+	// Unreadable is "project: why" for each project of the all-projects read that could not be read; the
+	// summary counts them in one line instead of failing once per project.
+	Unreadable []string `json:"unreadable,omitempty"`
 }
 
 // Ranked is an issue with a metric value (bottleneck, critical path).
@@ -496,7 +500,11 @@ func Count(n int, one, many string) string {
 // Summarize is the one-line summary shown in the overview.
 func (r TasksReport) Summarize() string {
 	c := r.Counts
-	return fmt.Sprintf("%s: %d open, %d in progress, %d blocked, %d ready", Count(c.Total, "task", "tasks"), c.Open, c.InProgress, c.Blocked, c.Ready)
+	s := fmt.Sprintf("%s: %d open, %d in progress, %d blocked, %d ready", Count(c.Total, "task", "tasks"), c.Open, c.InProgress, c.Blocked, c.Ready)
+	if n := len(r.Unreadable); n > 0 {
+		s += fmt.Sprintf(" (%s could not be read: abacus doctor --verbose lists them)", Count(n, "project", "projects"))
+	}
+	return s
 }
 
 // Summarize is the one-line summary shown in the overview.
@@ -636,6 +644,41 @@ func (r *DomainsReport) readBoard(ctx context.Context, entries []Entry) {
 	r.Board = readDomain(ctx, entries, DomainBoard, func(p BoardProvider, c context.Context) (BoardReport, error) { return p.Board(c) }, boardHdr, BoardReport.Summarize)
 }
 
+// ProbeTimeout bounds each of the smaller probes (Leases, Queues, Board, Agents) of one report, so one slow
+// probe costs its own area a warning and not the whole command. Tasks has the caller's own deadline.
+var ProbeTimeout = 8 * time.Second
+
+// readIndependent reads the five domains side by side: they are separate tools, so the report takes as long
+// as the slowest probe instead of the sum. A probe that runs out of time is that area's degraded line.
+// afterCore, when not nil, runs as soon as Tasks, Leases, Queues and Agents are in (Board may still be running).
+func (r *DomainsReport) readIndependent(ctx context.Context, entries []Entry, afterCore func()) {
+	probe := func(f func(context.Context)) func() {
+		return func() {
+			pctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
+			defer cancel()
+			f(pctx)
+		}
+	}
+	var wg, lead sync.WaitGroup
+	for _, f := range []func(){
+		func() { r.readTasks(ctx, entries) },
+		probe(func(c context.Context) { r.readLeases(c, entries) }),
+		probe(func(c context.Context) { r.readQueues(c, entries) }),
+		probe(func(c context.Context) { r.Agents = ReadAgents(c, entries) }),
+	} {
+		wg.Add(1)
+		lead.Add(1)
+		go func() { defer wg.Done(); defer lead.Done(); f() }()
+	}
+	wg.Add(1)
+	go func() { defer wg.Done(); probe(func(c context.Context) { r.readBoard(c, entries) })() }()
+	lead.Wait()
+	if afterCore != nil {
+		afterCore()
+	}
+	wg.Wait()
+}
+
 // ReadDomain reads one domain only (and its insights, for Tasks): a single-domain
 // command must not run the other providers. The other domains are left empty.
 func ReadDomain(ctx context.Context, entries []Entry, id DomainID) DomainsReport {
@@ -662,12 +705,8 @@ func ReadDomain(ctx context.Context, entries []Entry, id DomainID) DomainsReport
 // returned as not-connected with how to connect; it never disappears.
 func ReadDomains(ctx context.Context, entries []Entry) DomainsReport {
 	var r DomainsReport
-	r.readTasks(ctx, entries)
-	r.readLeases(ctx, entries)
-	r.readQueues(ctx, entries)
-	r.Agents = ReadAgents(ctx, entries)
-	waitWorkspace := startWorkspaceRead(ctx, entries, WorkspaceItems(r)) // overlaps the reads below
-	r.readBoard(ctx, entries)
+	var waitWorkspace func() *WorkspaceReport
+	r.readIndependent(ctx, entries, func() { waitWorkspace = startWorkspaceRead(ctx, entries, WorkspaceItems(r)) }) // overlaps the board
 	ins := readInsightsFor(ctx, entries, r.Tasks)
 	r.Tasks.Insights = &ins
 	r.Workspace = waitWorkspace()

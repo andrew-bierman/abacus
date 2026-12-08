@@ -346,7 +346,7 @@ differ by a refresh.)
 - **Read only.** Nothing in the list, sort, query or detail writes. The `n`, `e`, `x` and edit-key forms and
   the confirm gate below are unchanged and now act on the task under the cursor.
 
-`abacus tasks list [--query Q] [--sort KEY] [--reverse] [--preset P] [--tree] [--json]` and
+`abacus tasks list [--query Q] [--sort KEY] [--reverse] [--preset P] [--limit N] [--offset N] [--tree] [--json]` and
 `abacus tasks show ID [--json]` print the same typed reports (`schema_version` 1, additive keys
 only) the TUI renders. `abacus tasks board [--query Q] [--group status|priority|type] [--closed]
 [--json]` prints the kanban columns, counts and cards.

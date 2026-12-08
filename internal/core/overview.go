@@ -73,6 +73,9 @@ type Overview struct {
 	// Bundled is the self-contained check: how many of the tools abacus ships were found as its
 	// own verified copies. Additive. Ready needs bd, lambe and beads-lease usable.
 	Bundled BundledSummary `json:"bundled"`
+	// Unreadable is "project: why" for each project the Tasks read found but could not read; the text form
+	// lists them under `doctor --verbose` and otherwise counts them in the Tasks line. Additive.
+	Unreadable []string `json:"unreadable,omitempty"`
 }
 
 // HealthLevel is how a front-end colors the health indicator: ok (green), attention (amber: Ready,
@@ -122,16 +125,12 @@ func BuildOverview(ctx context.Context, entries []Entry) Overview {
 // readDomainsLite reads every domain except the graph insights.
 func readDomainsLite(ctx context.Context, entries []Entry) DomainsReport {
 	var d DomainsReport
-	d.readTasks(ctx, entries)
-	d.readLeases(ctx, entries)
-	d.readQueues(ctx, entries)
-	d.readBoard(ctx, entries)
-	d.Agents = ReadAgents(ctx, entries)
+	d.readIndependent(WithLightReads(ctx), entries, nil)
 	return d
 }
 
 func overviewFrom(entries []Entry, d DomainsReport) Overview {
-	o := Overview{Ready: true}
+	o := Overview{Ready: true, Unreadable: d.Tasks.Unreadable}
 	pinned := PinnedVersions()
 	var required []string
 	broken := false
