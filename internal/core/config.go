@@ -369,6 +369,14 @@ func (*ConfigCheck) Quiet() bool { return true }
 
 // Doctor reports whether the settings file can be read.
 func (m *ConfigCheck) Doctor(context.Context) []Check {
+	checks := m.settingsChecks()
+	if LoginPathApplied() {
+		checks = append(checks, Check{Name: "PATH", Status: StatusOK, Detail: "using your login shell's PATH"})
+	}
+	return checks
+}
+
+func (m *ConfigCheck) settingsChecks() []Check {
 	if _, err := m.store.Load(); err != nil {
 		fix := "fix or delete " + m.store.Path
 		var c *errCorrupt

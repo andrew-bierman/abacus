@@ -164,6 +164,7 @@ func DoctorReport(ctx context.Context, version string, entries []Entry) Report {
 	if ov.Onboarding {
 		softenForOnboarding(mods)
 	}
+	withCheckResults(&ov, mods) // r.Overview points at ov
 	r.Modules = append(r.Modules, mods...)
 	return r
 }

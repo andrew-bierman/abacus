@@ -21,6 +21,8 @@ func build(o cli.Options) *core.Registry {
 }
 
 func main() {
+	// A GUI app, launchd or cron starts us with a minimal PATH: take the login shell's, once, before any tool runs.
+	core.ApplyLoginPath(context.Background())
 	d := cli.Deps{
 		Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Version: version, Build: build,
 		RunMonitor: tui.RunMonitor, MonitorSnapshot: tui.MonitorSnapshot,

@@ -33,7 +33,7 @@ func ProductCheckName(name string) string {
 // checkLabels rename a built-in tool's own check names to product words, by tool.
 var checkLabels = map[string]map[string]string{
 	"lambe": {"config": "configuration", "workflow": "workflow file", "tracker": "task source", "gates": "completion gates",
-		"bd": "task tracker", "daemon": "supervisor", "service": "background service", "stateapi": "live state", "rex": "terminal sessions"},
+		"bd": "task tracker", "daemon": "supervisor", "service": "background service", "harness": "agent runner", "stateapi": "live state", "rex": "terminal sessions"},
 	"beads-lease": {"config": "configuration", "coord": "hub wrapper"},
 }
 

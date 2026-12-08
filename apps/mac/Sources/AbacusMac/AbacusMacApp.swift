@@ -36,7 +36,10 @@ struct AbacusMacApp: App {
         config.clientVersion = version
         let serve = ServeClient(config: config) { ProcessTransport(options) }
         let api = AdaptiveBackend(spawn: spawn) { ServeBackend(serve) }
-        return AppModel(settings: s, api: api)
+        let model = AppModel(settings: s, api: api)
+        let runner = CLIRunner(locator: locator)
+        model.runEngine = { args in try await runner.run(CommandRequest(arguments: args, deadline: 60)) }
+        return model
     }
 
     private func setDemo(_ on: Bool) {

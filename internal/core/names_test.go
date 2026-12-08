@@ -15,7 +15,7 @@ func TestHideBuiltInPaths(t *testing.T) {
 }
 
 func TestProductLabel(t *testing.T) {
-	if ProductLabel("lambe", "bd") != "task tracker" || ProductLabel("beads-lease", "actor") != "actor" || ProductLabel("lambe", "harness") != "harness" {
+	if ProductLabel("lambe", "bd") != "task tracker" || ProductLabel("beads-lease", "actor") != "actor" || ProductLabel("lambe", "harness") != "agent runner" {
 		t.Fatal("labels")
 	}
 }

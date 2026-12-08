@@ -250,8 +250,8 @@ func TestBoardBinaryNeedsAnIdentityCheckAndTheURLPrecedenceIsEnvThenConfigThenDe
 		t.Fatalf("%+v", d)
 	}
 	e = env(t, map[string]string{"ABACUS_BOARD_BIN": wrong})
-	if d := detect(t, e)["board"]; d.State != core.Incompatible || !strings.Contains(d.Detail, "not Vercel Board") {
-		t.Fatalf("a wrong package named vb must read as not Vercel Board: %+v", d)
+	if d := detect(t, e)["board"]; d.State != core.Incompatible || !strings.Contains(d.Detail, "not the Board CLI") {
+		t.Fatalf("a wrong package named vb must read as not the Board CLI: %+v", d)
 	}
 
 	const a, b = "http://127.0.0.1:4100/api/board", "https://example.com/api/board"

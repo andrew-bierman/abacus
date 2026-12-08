@@ -89,7 +89,20 @@ Earlier versions offered to create a tracker of their own. That is no longer off
 already exists keeps working and is listed by `abacus where`. `ABACUS_NEW_WORKSPACE=1` offers it
 again, for tasks that belong to no repository.
 
+## PATH
+
+A program started from Finder, the Dock, launchd or cron gets a minimal `PATH`
+(`/usr/bin:/bin:/usr/sbin:/sbin`) and no shell profile, so it cannot find the tools you installed (agent runners such
+as opencode or claude, Rex, Homebrew tools, bun and node shims). The Mac app starts its engine that way. When `PATH`
+has none of `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`, abacus asks your login shell once at startup
+(`$SHELL -l -i -c`, three seconds at most, whatever your profile prints is ignored), merges the answer with the usual
+install folders that exist (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`,
+`~/go/bin`), drops relative and repeated entries, and uses that `PATH` for itself and every tool it runs. It writes
+nothing: no file, no shell profile, and your own `PATH` is not changed. If the shell does not answer, only the install
+folders are added. Doctor then shows `PATH: using your login shell's PATH` under Settings. `ABACUS_LOGIN_PATH=0` turns
+this off and `ABACUS_LOGIN_PATH=1` applies it even when `PATH` looks complete.
+
 ## Never
 
-Your repositories beyond the confirmed task changes above, shell startup files, `PATH`, anything
+Your repositories beyond the confirmed task changes above, shell startup files, your own `PATH`, anything
 outside these paths. abacus starts no background process and opens no network port.

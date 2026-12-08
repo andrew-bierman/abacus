@@ -11,6 +11,19 @@ may change behavior, and patch versions are fixes and small additions.
 - Many tasks are lighter to use. The terminal's Tasks list draws only the rows on screen (a frame of about 20,000 tasks went from 180 ms to under 20 ms, and a cursor move from 170 ms to 14 ms). The engine behind the Mac app can answer a change of view (filter, sort, tab) from the read it just made instead of reading every workspace again (3 to 7 s down to under 0.1 s with about 20,000 tasks), and the Mac app's task list now loads 500 rows at a time with a Show more button, and no longer redraws when a refresh found nothing new.
 - `abacus serve`: `tasks.list` takes `limit` and `offset` (a window of the rows; `matched` and `total` still count everything, and the report says `offset` and `limit`) and, with `tasks.list`, `tasks.tree` and `tasks.board`, `max_age_ms` (accept a read at most that old; the default reads fresh). Additive; the command line's JSON is unchanged.
 
+### Fixed
+
+- The Mac app and anything started from Finder, launchd or cron can now find the tools you installed. They run with a minimal `PATH`, so Queues could not find your agent runner (opencode, claude, codex), Rex looked missing and Homebrew or bun tools were invisible. When `PATH` looks minimal, abacus asks your login shell for its `PATH` once at startup (three seconds at most, never hangs), merges the usual install folders, and uses it for every tool it runs. Nothing is written; `ABACUS_LOGIN_PATH=0` turns it off. Doctor says `PATH: using your login shell's PATH` when it applied. See `docs/where-abacus-writes.md`.
+- Diagnostics no longer says Ready while a check failed. A section with a failed check reads `needs attention` and the summary reads `Needs attention` (before the first-run setup is finished, not-set-up checks stay skips). Section headings drop the redundant `(ready)` and show a word only when something is wrong, in `abacus doctor`, the cockpit, the Mac app and the copied report.
+- Agents appeared twice in Diagnostics (process scan and live session monitor): they are one section now. The JSON report is unchanged.
+- A missing agent runner reads `Your agent runner "opencode" was not found. Install it or choose another.`, or says it is installed but not on the PATH the app runs with, and names the setting (`acp.agent` or `acp.command` in the Queues settings file).
+- Vercel Board is just Board in Diagnostics and the tool list.
+- Diagnostics checks the Queues config the background service actually runs (read from its launchd or systemd unit; Abacus's own when there is no unit) and says so, instead of warning that the unit "points at a different config". A deliberate unit is never overwritten: the old advice to run `service install --force` is gone for that case.
+
+### Added
+
+- Reload background service: when the Queues service check warns that the service's PATH lacks your agent runner, Diagnostics offers the fix as a button in the Mac app and `S` in the cockpit. It asks first, says exactly what it does (reinstalls the launchd or systemd unit of the Queues supervisor, keeping the config it already runs) and runs through the tool bridge. It is never run automatically.
+
 ## [0.20.4] - 2026-12-08
 
 A wording patch: `abacus doctor` stays in product terms and shows no tool names or temporary folders when all is well.

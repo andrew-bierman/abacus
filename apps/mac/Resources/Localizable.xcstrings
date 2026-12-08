@@ -662,6 +662,17 @@
         }
       }
     },
+    "Background service reloaded. %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background service reloaded. %@"
+          }
+        }
+      }
+    },
     "Blocked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1098,6 +1109,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cost"
+          }
+        }
+      }
+    },
+    "Could not reload the background service: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not reload the background service: %@"
           }
         }
       }
@@ -2587,6 +2609,17 @@
         }
       }
     },
+    "Reinstall the Queues background service so it picks up the current PATH" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reinstall the Queues background service so it picks up the current PATH"
+          }
+        }
+      }
+    },
     "Relaunch Abacus" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2605,6 +2638,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relaunch to finish"
+          }
+        }
+      }
+    },
+    "Reload background service" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reload background service"
+          }
+        }
+      }
+    },
+    "Reloading the background service…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reloading the background service…"
           }
         }
       }

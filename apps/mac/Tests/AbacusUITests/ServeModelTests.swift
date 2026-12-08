@@ -564,6 +564,55 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         #expect(t.contains("Abacus 1.2.3 diagnostics") && t.contains("[Fail] Tracker: not found") && t.contains("Fix: Run setup"))
     }
 
+    private func report(_ modules: String) throws -> Report {
+        try Contract.decoder.decode(Report.self, from: Data(#"{"schema_version":1,"version":"1.2.3","modules":[\#(modules)]}"#.utf8))
+    }
+
+    @Test func aFailedCheckMakesTheSectionNeedAttentionAndAnOkSectionHasNoWord() throws {
+        let r = try report(#"""
+        {"id":"lambe","name":"Lambe","detection":{"state":"ready"},"checks":[{"name":"harness","status":"fail","detail":"gone"},{"name":"rex","status":"skip","detail":"s"}]},
+        {"id":"bd","name":"bd","detection":{"state":"ready"},"checks":[{"name":"tracker","status":"ok","detail":"fine"},{"name":"w","status":"warn","detail":"w"}]}
+        """#)
+        let t = DiagnosticsText.report(r)
+        #expect(t.contains("Queues (needs attention)"))
+        #expect(!t.contains("(ready)"))
+        #expect(t.contains("\nTasks\n"))
+    }
+
+    @Test func modulesOfOneTitleAreOneSection() throws {
+        let r = try report(#"""
+        {"id":"agents","name":"agents","detection":{"state":"ready"},"checks":[{"name":"processes","status":"ok","detail":"d"}]},
+        {"id":"abtop","name":"abtop","detection":{"state":"ready"},"checks":[{"name":"live session monitor","status":"ok","detail":"d"}]}
+        """#)
+        let secs = DiagnosticsSection.group(r.modules)
+        #expect(secs.count == 1 && secs[0].title == "Agents" && secs[0].checks.count == 2 && secs[0].word == nil)
+        #expect(DiagnosticsText.report(r).components(separatedBy: "Agents").count == 2)
+    }
+
+    @Test func aToolThatIsNotReadyNamesItsStateWhenNothingFailed() throws {
+        let r = try report(#"{"id":"lambe","name":"Lambe","detection":{"state":"incompatible"},"checks":[{"name":"compatibility","status":"warn","detail":"old"}]}"#)
+        #expect(DiagnosticsSection.group(r.modules)[0].word == "incompatible")
+    }
+
+    @Test func theServiceReloadIsOfferedOnlyForTheServiceWarning() throws {
+        let warn = try report(#"{"id":"lambe","name":"Lambe","detection":{"state":"ready"},"checks":[{"name":"background service","status":"warn","detail":"d","fix":"`abacus tool lambe service install --force`"}]}"#)
+        let ok = try report(#"{"id":"lambe","name":"Lambe","detection":{"state":"ready"},"checks":[{"name":"background service","status":"ok","detail":"d"}]}"#)
+        #expect(ServiceReloader.offered(warn.modules) && !ServiceReloader.offered(ok.modules))
+        #expect(ServiceReloader.arguments == ["tool", "lambe", "service", "install", "--force"])
+    }
+
+    @MainActor @Test func theServiceReloadRunsTheBridgeCommandAndReportsItsLastLine() async {
+        let r = ServiceReloader()
+        final class Box: @unchecked Sendable { var args: [String] = [] }
+        let box = Box()
+        await r.run { a in box.args = a; return CommandResult(exitCode: 0, stdout: Data("wrote unit\nstarted\n".utf8)) }
+        #expect(box.args == ServiceReloader.arguments && r.state == .done("started"))
+        await r.run { _ in CommandResult(exitCode: 1, stdout: Data(), stderr: "no config") }
+        #expect(r.state == .failed("no config"))
+        await r.run(nil)
+        #expect(r.state == .failed("This build cannot run it."))
+    }
+
     @Test func insightsCountCellsMatchTheCounts() {
         let c = TasksCounts(blocked: 2, closed: 3, deferred: 1, inProgress: 4, open: 5, ready: 6, total: 15)
         #expect(InsightsView.countCells(c).map(\.1) == [15, 5, 4, 2, 1, 3, 6])

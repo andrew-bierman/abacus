@@ -33,7 +33,16 @@ var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "diagnostics
 var keyAdvanced = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "components"))
 
 // keyDoctorClose closes the Diagnostics pane of Settings; the scroll keys are the viewer's.
+// keyReloadService reinstalls the Queues background service, after a confirmation, when its check asks for it.
+var keyReloadService = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "reload service"))
+
 var keyDoctorClose = key.NewBinding(key.WithKeys("esc", "q", "D"), key.WithHelp("esc", "close"))
+
+// serviceReloadedMsg is the outcome of the confirmed service reload.
+type serviceReloadedMsg struct {
+	note string
+	err  error
+}
 
 // doctorSection is the Diagnostics pane of Settings (not a tab): core.DoctorReport for every detected module. It
 // loads each time the panel opens and on `r`, never on a timer, because doctor shells out to each tool.
@@ -44,8 +53,11 @@ type doctorSection struct {
 	loaded   bool
 	advanced bool // the built-in components (tools, versions, paths) are shown
 	pending  bool // a fetch is in flight: r is ignored until its report arrives
-	seq      int
-	th       Theme
+	// confirmSvc is the "reload the background service?" question, answered with y; svcNote is the last outcome.
+	confirmSvc bool
+	svcNote    string
+	seq        int
+	th         Theme
 	geom
 	off  int // scroll
 	rows int // visible rows at the last draw, for page keys
@@ -60,12 +72,15 @@ func (s *doctorSection) Bindings() []key.Binding {
 	b := []key.Binding{keyDoctorClose, keySettingsPane, keyAdvanced, keyViewerScroll}
 	if !s.demo {
 		b = append(b, keyReload)
+		if core.ServiceReloadOffered(s.report.Modules) {
+			b = append(b, keyReloadService)
+		}
 	}
 	return b
 }
 
 func (s *doctorSection) Init() tea.Cmd    { return nil }
-func (s *doctorSection) Capturing() bool  { return false }
+func (s *doctorSection) Capturing() bool  { return s.confirmSvc }
 func (s *doctorSection) SetTheme(t Theme) { s.th = t }
 
 func (s *doctorSection) fetch() tea.Cmd {
@@ -94,6 +109,14 @@ func (s *doctorSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.seq == s.seq { // a report from an older fetch must not overwrite a newer one
 			s.report, s.loaded, s.pending = m.report, true, false
 		}
+	case serviceReloadedMsg:
+		s.confirmSvc = false
+		if m.err != nil {
+			s.svcNote = "Could not reload the background service: " + san(m.err.Error())
+		} else {
+			s.svcNote = "Background service reloaded. " + san(m.note)
+		}
+		return s, s.fetch()
 	case tea.WindowSizeMsg:
 		s.resize(m)
 	case tea.KeyMsg:
@@ -104,7 +127,24 @@ func (s *doctorSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // key scrolls or refreshes; closing is the shell's.
 func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
+	if s.confirmSvc { // only y confirms; anything else cancels
+		if k.String() == "y" {
+			entries := s.entries
+			s.svcNote = "Reloading the background service…"
+			return func() tea.Msg {
+				ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+				defer cancel()
+				note, err := core.ReloadQueuesService(ctx, entries)
+				return serviceReloadedMsg{note: note, err: err}
+			}
+		}
+		s.confirmSvc, s.svcNote = false, ""
+		return nil
+	}
 	switch {
+	case key.Matches(k, keyReloadService) && !s.demo && core.ServiceReloadOffered(s.report.Modules):
+		s.confirmSvc = true
+
 	case k.Type == tea.KeyUp || k.String() == "k":
 		s.off = max(s.off-1, 0)
 	case k.Type == tea.KeyDown || k.String() == "j":
@@ -158,18 +198,6 @@ func checkKind(c core.CheckStatus) Kind {
 	return KindWarn
 }
 
-func stateKindOf(st core.State) Kind {
-	switch st {
-	case core.Ready:
-		return KindOK
-	case core.Broken:
-		return KindFail
-	case core.Incompatible:
-		return KindWarn
-	}
-	return KindSkip
-}
-
 func (s *doctorSection) lines(w int) []string {
 	th := s.th
 	if s.demo {
@@ -186,6 +214,14 @@ func (s *doctorSection) lines(w int) []string {
 	if s.pending {
 		out = append(out, th.Text(KindMuted, s.th.GS("running checks…")), "")
 	}
+	if s.confirmSvc {
+		for _, l := range wrap("Reload the background service? "+core.ServiceReloadSummary+" Press y to confirm, any other key to cancel.", max(w-panelChromeW, 1)) {
+			out = append(out, th.Text(KindWarn, l))
+		}
+		out = append(out, "")
+	} else if s.svcNote != "" {
+		out = append(out, th.Text(KindMuted, s.svcNote), "")
+	}
 	if ov := s.report.Overview; ov != nil {
 		out = append(out, s.statusLine(*ov), "")
 		out = append(out, s.overviewPanels(*ov, w)...)
@@ -193,25 +229,37 @@ func (s *doctorSection) lines(w int) []string {
 	if len(s.report.Modules) == 0 {
 		return append(out, th.Text(KindMuted, "nothing to check"))
 	}
-	for _, m := range s.report.Modules {
-		out = append(out, s.modulePanel(m, w)...)
+	for _, sec := range core.Sections(s.report.Modules) {
+		out = append(out, s.sectionPanel(sec, w)...)
 	}
 	return out
 }
 
-func (s *doctorSection) modulePanel(m core.ModuleReport, w int) []string {
+// sectionPanel is one part of the product: a status word only when something is not fine, then its checks.
+func (s *doctorSection) sectionPanel(sec core.Section, w int) []string {
 	th := s.th
 	iw := max(w-panelChromeW, 1)
-	head := th.Badge(stateKindOf(m.Detection.State), string(m.Detection.State))
-	if v := san(m.Detection.Version); v != "" && s.advanced {
-		head += " " + th.Text(KindMuted, v)
+	var body []string
+	if word := sec.Word(); word != "" {
+		kind := KindWarn
+		if word == "needs attention" || word == string(core.Broken) {
+			kind = KindFail
+		}
+		head := th.Badge(kind, word)
+		body = append(body, head)
 	}
-	body := []string{head}
+	if s.advanced {
+		for _, m := range sec.Modules {
+			if v := san(m.Detection.Version); v != "" {
+				body = append(body, th.Text(KindMuted, "version "+v))
+			}
+		}
+	}
 	nameW := 0
-	for _, c := range m.Checks {
+	for _, c := range sec.Checks {
 		nameW = max(nameW, min(lipgloss.Width(san(core.ProductCheckName(c.Name))), 22))
 	}
-	for _, c := range m.Checks {
+	for _, c := range sec.Checks {
 		st := c.Status.Normalize()
 		prefix := th.Badge(checkKind(st), string(st)) + " " + padTo(s.th.Trunc(san(core.ProductCheckName(c.Name)), nameW), nameW) + "  "
 		body = append(body, hang(prefix, th.Text(KindMuted, san(c.Detail)), iw)...)
@@ -219,7 +267,7 @@ func (s *doctorSection) modulePanel(m core.ModuleReport, w int) []string {
 			body = append(body, hang("    "+th.Text(KindAccent, "fix:")+" ", san(c.Fix), iw)...)
 		}
 	}
-	return panel(th, san(core.ProductTitle(m.ID, m.Name)), body, w, 0, false)
+	return panel(th, san(sec.Title), body, w, 0, false)
 }
 
 // statusLine leads Doctor: ready or needs attention in plain language.
@@ -240,7 +288,7 @@ func (s *doctorSection) statusLine(ov core.Overview) string {
 	case ov.Ready:
 		return th.Badge(KindOK, "Ready") + " " + th.Text(KindMuted, strings.TrimSpace(strings.TrimPrefix(ov.Headline, "Ready")))
 	}
-	return th.Badge(KindWarn, "Needs attention") + " " + th.Text(KindMuted, fmt.Sprintf("%d to set up, see below", todo))
+	return th.Badge(KindWarn, "Needs attention") + " " + th.Text(KindMuted, fmt.Sprintf("%d to look at, see below", todo))
 }
 
 // overviewPanels draws the areas and the tools, side by side from bpWide columns of screen (w is the
