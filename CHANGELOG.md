@@ -12,6 +12,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- Doctor no longer reports a fresh install as broken. Before first-run setup is done (no tracker connected yet) and while nothing is actually wrong, `abacus doctor`, the TUI Doctor panel and header indicator, and the Mac Doctor footer show "Finish setup" with no failure count, and checks that only wait for setup (no queue config, no actor name, no hub wrapper, no tracker, no board selected) are `skip` with the next step instead of `fail` or `warn`. `abacus doctor` exits 0 in that state; a broken or unusable tool, an unreadable or invalid config file, or the same checks failing after setup still fail and exit 1. The doctor report gains an additive `overview.onboarding` field.
+
 - `abacus update --check` now gives the next step that works for the copy you run: `brew upgrade abacus` for a Homebrew install, "update from the app (Abacus > Check for Updates)" for the engine inside the Mac app, and `abacus update` only for a plain binary. It used to always say `abacus update`, which Homebrew and app copies refuse.
 
 ## [0.20.0] - 2026-12-08

@@ -113,6 +113,11 @@ func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 	if h := head(sized(m, 100, 32)); !strings.Contains(h, "… preparing") || strings.Contains(h, "blocked") || strings.Contains(h, "need attention") {
 		t.Errorf("preparing is neutral: %q", h)
 	}
+	// before onboarding: neutral wording, no count, never blocked or "need attention"
+	m, _ = m.Update(healthMsg{level: core.HealthSetup, seq: m.(*Model).healthSeq})
+	if h := head(sized(m, 100, 32)); !strings.Contains(h, "finish setup") || strings.Contains(h, "blocked") || strings.Contains(h, "need attention") {
+		t.Errorf("setup is neutral: %q", h)
+	}
 	// without color the level is still told by glyph and words, not only by the dot's color
 	m, _ = m.Update(healthMsg{level: core.HealthBlocked, n: 2, seq: m.(*Model).healthSeq})
 	if h := head(sized(m, 100, 32)); !strings.Contains(h, "× 2 blocked") || strings.Contains(h, "need attention") {
@@ -132,11 +137,11 @@ func TestHealthIndicatorIsAbsentUntilReadAndInADemo(t *testing.T) {
 	}
 }
 
-// The header read is core's overview: a fake with no tracker is a required thing missing.
+// The header read is core's overview: a fake with no tracker is a first run, so "finish setup", not blocked.
 func TestHealthReadComesFromTheCoreOverview(t *testing.T) {
 	m := New(entriesFor(fake("a", core.Ready)), WithTheme(asciiTheme()))
 	got, ok := m.healthCmd()().(healthMsg)
-	if !ok || got.level != core.HealthBlocked || got.n < 1 {
+	if !ok || got.level != core.HealthSetup || got.n != 0 {
 		t.Errorf("health %+v ok=%v", got, ok)
 	}
 	if got.seq != m.healthSeq {
@@ -244,5 +249,18 @@ func TestAStaleHealthReadIsDropped(t *testing.T) {
 	m2.Update(inflight())
 	if m2.health.level != core.HealthOK {
 		t.Errorf("an older header read overwrote the Doctor report: %+v", m2.health)
+	}
+}
+
+// First run: Doctor leads with "Finish setup", never "Needs attention" or a failure count.
+func TestDoctorBeforeOnboardingSaysFinishSetup(t *testing.T) {
+	d := newDoctorSection(nil)
+	d.SetTheme(asciiTheme())
+	var m tea.Model = d
+	ov := core.Overview{Onboarding: true, Headline: "Finish setup: no tracker yet", Attention: []string{"Tasks: no tracker yet"}}
+	m, _ = m.Update(doctorMsg{report: core.Report{Overview: &ov}})
+	v := sized(m, 120, 40).View()
+	if !strings.Contains(v, "Finish setup") || strings.Contains(v, "Needs attention") || strings.Contains(v, "fail") {
+		t.Errorf("first run must not read as a failure:\n%s", v)
 	}
 }

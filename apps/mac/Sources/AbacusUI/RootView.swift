@@ -142,6 +142,7 @@ struct DoctorFooter: View {
                     Group {
                         if level == .ok { Text("ok") }
                         else if level == .preparing { Text("preparing") }
+                        else if level == .setup { Text("finish setup") }
                         else { Text("\(HealthLevel.count(level, attention: overview?.attention?.count ?? 0)) need attention") }
                     }
                     .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)

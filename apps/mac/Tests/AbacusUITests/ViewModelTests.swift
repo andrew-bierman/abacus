@@ -150,8 +150,8 @@ import Testing
 }
 
 @Suite struct HealthLevelTests {
-    private func overview(ready: Bool, attention: [String]?, tools: String = "[]") -> Overview {
-        let att = attention.map { ",\"attention\":[" + $0.map { "\"\($0)\"" }.joined(separator: ",") + "]" } ?? ""
+    private func overview(ready: Bool, attention: [String]?, tools: String = "[]", onboarding: Bool = false) -> Overview {
+        let att = (onboarding ? ",\"onboarding\":true" : "") + (attention.map { ",\"attention\":[" + $0.map { "\"\($0)\"" }.joined(separator: ",") + "]" } ?? "")
         let json = "{\"headline\":\"\",\"ready\":\(ready)\(att),\"bundled\":{\"embedded\":true,\"line\":\"\",\"total\":0,\"verified\":0},\"domain_lines\":[],\"tools\":\(tools)}"
         return try! Contract.decoder.decode(Overview.self, from: Data(json.utf8))
     }
@@ -161,6 +161,7 @@ import Testing
         #expect(HealthLevel(overview(ready: true, attention: nil)) == .ok)
         #expect(HealthLevel(overview(ready: true, attention: ["Board: not connected"])) == .attention)
         #expect(HealthLevel(overview(ready: false, attention: ["Tasks: no tracker"])) == .blocked)
+        #expect(HealthLevel(overview(ready: false, attention: ["Tasks: no tracker"], onboarding: true)) == .setup)
         let preparing = #"[{"id":"bd","name":"bd","state":"preparing","where":"built in"}]"#
         #expect(HealthLevel(overview(ready: false, attention: ["Tasks: not connected"], tools: preparing)) == .preparing)
     }
@@ -170,5 +171,6 @@ import Testing
         #expect(HealthLevel.count(.attention, attention: 2) == 2)
         #expect(HealthLevel.count(.blocked, attention: 0) == 1)
         #expect(HealthLevel.count(.preparing, attention: 3) == 0)
+        #expect(HealthLevel.count(.setup, attention: 3) == 0)
     }
 }

@@ -99,6 +99,10 @@ func (m *Model) healthFormsAll() []string {
 		g := th.Text(KindMuted, th.G1("…"))
 		words := g + " " + th.Text(KindMuted, "preparing")
 		return []string{words + key, words, g}
+	case core.HealthSetup:
+		g := th.Text(KindMuted, th.G1("…"))
+		words := g + " " + th.Text(KindMuted, "finish setup")
+		return []string{words + key, words, g}
 	case core.HealthAttention:
 		g := th.Text(KindWarn, "!")
 		words := g + " " + th.Text(KindWarn, n+" need attention")

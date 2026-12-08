@@ -140,7 +140,7 @@ Run with no arguments, `abacus` prints this same short list first.
 | **Queues** | Follow Lambe runs and spot failures that need attention. |
 | **Board** | Catch up on channels and threads, then preview and confirm posts or replies. |
 
-Doctor checks provider connections and finds setup steps. It is not a tab: a health indicator at the right of the TUI's tab bar shows when something needs attention, and `D` (or `:doctor`) opens it.
+Doctor checks provider connections and finds setup steps. It is not a tab: a health indicator at the right of the TUI's tab bar shows when something needs attention, and `D` (or `:doctor`) opens it. Until first-run setup is done (no tracker is connected yet) Doctor shows "Finish setup" instead of a failure count, and the parts you have not set up yet are listed as `skip` with the next step. `abacus doctor` exits 1 only when a check really fails (a broken tool, an unreadable or invalid config file, a tool that cannot run); an unfinished setup alone exits 0.
 
 The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
