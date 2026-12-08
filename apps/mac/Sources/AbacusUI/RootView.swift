@@ -5,6 +5,12 @@ public extension FocusedValues {
     @Entry var appModel: AppModel?
 }
 
+/// What a screen's first load is keyed on: the window's model and the section shown.
+private struct LoadKey: Hashable {
+    let model: ObjectIdentifier
+    let section: AppSection
+}
+
 public struct RootView: View {
     @Bindable var model: AppModel
     @SceneStorage("abacus.restoration") private var restored = ""
@@ -39,9 +45,10 @@ public struct RootView: View {
         } detail: {
             // A stack, not a safe-area inset: an inspector inside a screen extends under an inset bar and hides its bottom.
             VStack(spacing: Space.none) {
+                // The window never waits for data: until the setup report says the app needs the welcome screen, the
+                // screen itself shows (and explains) its own loading.
                 Group {
-                    if model.checkingSetup { LoadingState("Checking your setup") }
-                    else if model.showsWelcome { WelcomeView(model: model) }
+                    if model.showsWelcome { WelcomeView(model: model) }
                     else { detail }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -70,15 +77,17 @@ public struct RootView: View {
         .environment(\.openSetup, { model.welcomeDismissed = false })
         .environment(\.tryDemo, onTryDemo)
         .environment(\.leaveDemo, onLeaveDemo)
-        .task { await model.refreshSetup() }
-        .task { model.start() }
-        .task { // the footer's health dot: once now, then on a timer (and after every live change, in `flushLive`)
+        .task(id: ObjectIdentifier(model)) { await model.launch() }  // settings, then the screen and the setup report side by side, Doctor last
+        .task(id: ObjectIdentifier(model)) { // the footer's health dot: after the launch read of Doctor, on a timer (and after every live change, in `flushLive`)
             while !Task.isCancelled {
-                await model.refreshHealth()
                 try? await Task.sleep(for: .seconds(AppModel.healthEvery))
+                await model.refreshHealth()
             }
         }
-        .task(id: model.selection) { await model.refreshCurrent() }
+        .task(id: LoadKey(model: ObjectIdentifier(model), section: model.selection)) {
+            await model.whenLaunched()
+            await model.refreshCurrent()
+        }
         .onAppear { model.restorationJSON = restored }
         .onChange(of: model.restoration) { restored = model.restorationJSON }
     }
@@ -175,6 +184,7 @@ struct StatusBar: View {
             }
             if let n = model.engineNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) } }
             if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.buttonStyle(.link) }
+            if model.checkingSetup { Label("Checking your setup", systemImage: "hourglass") }
             Spacer()
         }
         .hint()

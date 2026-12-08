@@ -166,9 +166,9 @@ is described by.
 | `queues` | none | `queues` | `queues --json` |
 | `agents` | `harness`, `state`, `repo`, `query` | `agents` | `agents --json` |
 | `tasks.summary` | none | `tasks` | `tasks --json` |
-| `tasks.list` | `query`, `sort`, `reverse`, `preset`, `scope`, `limit`, `offset`, `max_age_ms` | `tasks-list` | `tasks list --json` |
-| `tasks.tree` | `query`, `sort`, `reverse`, `preset`, `scope`, `max_age_ms` | `tasks-tree` | `tasks list --tree --json` |
-| `tasks.board` | `query`, `group`, `closed`, `scope`, `max_age_ms` | `tasks-board` | `tasks board --json` |
+| `tasks.list` | `query`, `sort`, `reverse`, `preset`, `scope`, `limit`, `offset`, `max_age_ms`, `cached` | `tasks-list` | `tasks list --json` |
+| `tasks.tree` | `query`, `sort`, `reverse`, `preset`, `scope`, `max_age_ms`, `cached` | `tasks-tree` | `tasks list --tree --json` |
+| `tasks.board` | `query`, `group`, `closed`, `scope`, `max_age_ms`, `cached` | `tasks-board` | `tasks board --json` |
 | `tasks.show` | `id` (required) | `tasks-show` | `tasks show ID --json` |
 | `tasks.since` | `fingerprint` (optional) | `serve-tasks-since` | none (see below) |
 | `tasks.graph` | `id` or `whole`, `depth` (1 to 6, default 2) | `tasks-graph` | `tasks graph --json` |
@@ -191,6 +191,15 @@ and the tasks watcher renews it. `limit` and `offset` on `tasks.list` window the
 `offset`): the report then carries `offset` and `limit`, and `matched` and `total` still count the whole list. The
 order is the engine's and does not vary between calls, so consecutive windows tile the list. Both are additive; a
 negative value is a usage error.
+
+`cached: true` (optional, with `scope: "all"`) is a first-paint hint: the answer is built from what the server
+last read of each workspace (in memory, then the files of an earlier run), with no tracker run, so it comes back
+in milliseconds and can be out of date. A client shows it and sends the same request without `cached` for the
+real read. Where nothing has been kept yet (a first run, demo data) the answer is `not_found`, and the client just
+sends the ordinary read. The global
+read also remembers, for 30 seconds, a workspace that failed to read (until its change fingerprint moves), and
+reuses the scan for project folders for the same time, so a refresh with many broken or unchanged workspaces
+costs about one pass over the healthy ones.
 
 `tasks.since {fingerprint?}` is the incremental refetch: it returns the task rows that changed since a state
 this server handed out, instead of the whole list. The answer is `{kind, fingerprint, rows, removed, total}`:

@@ -40,6 +40,8 @@ struct ErrorBanner: View {
 /// Common frame for a domain screen: notice, error, loading, content, empty-first-load placeholder.
 struct DomainScreen<Value: Sendable, Content: View>: View {
     let loader: Loader<Value>
+    /// What a slow first read is waiting for, said in the "still working" state.
+    var waitingFor: LocalizedStringKey = "Waiting for the answer from the engine."
     let notice: (Value) -> DomainNotice?
     @ViewBuilder var content: (Value) -> Content
 
@@ -49,8 +51,8 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
             if let v = loader.value {
                 if let n = notice(v) { NoticeView(notice: n).screenInset() }
                 content(v)
-            } else if loader.isLoading {
-                LoadingState("Loading")
+            } else if loader.isLoading || (loader.refreshedAt == nil && loader.error == nil) { // before its first read starts it is waiting too
+                LoadingStatus(since: loader.loadingSince, waitingFor: waitingFor) { Task { await loader.restart() } }
             } else if loader.error == nil {
                 EmptyState("Nothing loaded yet", symbol: "arrow.clockwise", detail: "Press Command-R to refresh.")
             } else {
@@ -58,7 +60,15 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
             }
         }
         .padding(.top, Space.sm)
-        .overlay(alignment: .topTrailing) { if loader.isLoading && loader.value != nil { ProgressView().controlSize(.small).padding(Space.sm) } }
+        .overlay(alignment: .topTrailing) {
+            if loader.isLoading && loader.value != nil {
+                HStack(spacing: Space.sm) {
+                    if loader.isPartial { Text("Still reading. Showing what has been read so far.").hint() }
+                    ProgressView().controlSize(.small)
+                }
+                .padding(Space.sm)
+            }
+        }
     }
 }
 
