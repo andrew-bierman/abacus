@@ -361,3 +361,19 @@ func TestUpdateCheckNeverTouchesAttestations(t *testing.T) {
 		t.Errorf("--check asked for attestations: %v", attDigests)
 	}
 }
+
+// TestUpdateCheckNextStepByInstallKind: --check names the step that works for who owns the binary.
+func TestUpdateCheckNextStepByInstallKind(t *testing.T) {
+	srv := releaseServer(t, "1.2.0", "new", "")
+	for _, c := range []struct{ exe, want, not string }{
+		{"/opt/homebrew/bin/abacus", "Run `brew upgrade abacus` to install it.", "abacus update"},
+		{"/usr/local/Cellar/abacus/1.1.0/bin/abacus", "Run `brew upgrade abacus` to install it.", "abacus update"},
+		{"/Applications/Abacus.app/Contents/Helpers/abacus", "Update from the app (Abacus > Check for Updates).", "abacus update"},
+		{fakeBinary(t), "Run `abacus update` to install it.", "brew"},
+	} {
+		code, out, e := runUpdateCmd(srv, c.exe, "1.1.0", "--check")
+		if code != core.ExitOK || !strings.Contains(out, "An update is available: v1.2.0 (you have 1.1.0). "+c.want) || strings.Contains(out, c.not) {
+			t.Errorf("%s: code=%d out=%q err=%q", c.exe, code, out, e)
+		}
+	}
+}

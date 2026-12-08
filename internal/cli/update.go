@@ -112,7 +112,7 @@ func runUpdate(args []string, d Deps) int {
 		case !versionRE.MatchString(current):
 			fmt.Fprintf(d.Out, "This is a development build (%s). The latest release is %s.\n", core.Sanitize(current), tag)
 		case newer:
-			fmt.Fprintf(d.Out, "An update is available: %s (you have %s). Run `abacus update` to install it.\n", tag, current)
+			fmt.Fprintf(d.Out, "An update is available: %s (you have %s). %s\n", tag, current, updateNextStep(d))
 		default:
 			fmt.Fprintf(d.Out, "abacus %s is newer than the latest release (%s).\n", current, tag)
 		}
@@ -207,6 +207,28 @@ func installKind(path string) int {
 		}
 	}
 	return installPlain
+}
+
+// updateNextStep is the sentence that says how this copy of abacus gets a newer release, by who owns the binary.
+func updateNextStep(d Deps) string {
+	exeFn := d.Exe
+	if exeFn == nil {
+		exeFn = os.Executable
+	}
+	p, _ := exeFn()
+	paths := []string{p}
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		paths = append(paths, real)
+	}
+	for _, c := range paths {
+		switch installKind(c) {
+		case installApp:
+			return "Update from the app (Abacus > Check for Updates)."
+		case installBrew:
+			return "Run `brew upgrade abacus` to install it."
+		}
+	}
+	return "Run `abacus update` to install it."
 }
 
 // updateTarget is the real path of the running binary, or the refusal for a package-managed one.
