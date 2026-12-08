@@ -195,8 +195,10 @@ negative value is a usage error.
 `cached: true` (optional, with `scope: "all"`) is a first-paint hint: the answer is built from what the server
 last read of each workspace (in memory, then the files of an earlier run), with no tracker run, so it comes back
 in milliseconds and can be out of date. A client shows it and sends the same request without `cached` for the
-real read. Where nothing has been kept yet (a first run, demo data) the answer is `not_found`, and the client just
-sends the ordinary read. The global
+real read. While that read is still running, a cached `tasks.list` also carries `progress: {done, total}`: how many of
+the projects found are done (read, reused or given up on), so the client can say "reading 37 of 94 projects" beside the
+rows read so far; it is absent when no read is running. Where nothing has been kept yet (a first run, demo data) the
+answer is `not_found`, and the client just sends the ordinary read. The global
 read also remembers, for 30 seconds, a workspace that failed to read (until its change fingerprint moves), and
 reuses the scan for project folders for the same time, so a refresh with many broken or unchanged workspaces
 costs about one pass over the healthy ones.
