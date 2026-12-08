@@ -120,6 +120,11 @@ func (s *Setup) trackerDir() (string, bool) {
 	return s.o.Workspace, HasOwnTracker(s.o.Workspace)
 }
 
+// allWorkspaces is whether Tasks shows every tracker found together: none is selected.
+func (s *Setup) allWorkspaces() bool {
+	return s.writer != nil && s.writer.TrackerDir() == "" && !HasTracker("")
+}
+
 func (s *Setup) blockedQueuesReason() error {
 	if d, ok := s.writer.(InitDirer); ok && d.InitDir() != "" {
 		return errors.New("create your fleet workspace first (Tasks tab, press i, or run `" + brand.Name + " setup`)")
@@ -175,20 +180,17 @@ func (s *Setup) existingTrackers() []Project { return s.Discover().Projects }
 
 // Discover is the read behind existingTrackers, with the folders it looked in.
 func (s *Setup) Discover() ProjectDiscovery {
-	var extra, roots []string
+	var extra []string
 	for _, r := range s.o.Recent.List() {
 		extra = append(extra, r.Dir)
 	}
+	var cfg Config
 	if s.o.Config.Path != "" {
 		if eff, err := LoadEffective(s.o.Config, ""); err == nil {
-			roots = eff.Roots
+			cfg = eff.Config
 		}
 	}
-	if len(roots) == 0 {
-		if home, err := os.UserHomeDir(); err == nil {
-			roots = SuggestedRoots(home)
-		}
-	}
+	roots, _ := ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), cfg) // falls back to ~/Code and the like
 	return DiscoverProjects(roots, extra)
 }
 
@@ -458,6 +460,11 @@ func (s *Setup) Steps(ctx context.Context) []StepInfo {
 		case s.guiders[d] == nil:
 			info.State, info.Message = StepUnavailable, d.Title()+": abacus's own tool for this is unavailable (see `abacus doctor`)"
 		case g == nil:
+			if id == StepWorkspace && s.allWorkspaces() {
+				if n := len(s.existingTrackers()); n > 0 {
+					info.Message = fmt.Sprintf("%d projects found, showing all", n)
+				}
+			}
 		case g.Step == StepRepair: // never part of `setup --yes`: only `setup --repair` applies it
 			info.Step, info.State, info.Message = StepRepair, StepRepairing, g.CLILine()
 			if p, err := s.Plan(StepRepair); err != nil {

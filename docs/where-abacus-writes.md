@@ -26,8 +26,9 @@ unpacked from the program the first time one is needed).
 
 ## Your repositories
 
-- Read: the trackers you point at (the working directory, `--tracker`, `tracker_dir`, or the
-  folders in `roots`, which are scanned read only).
+- Read: every tracker found under `roots` (default: `~/Code` and the other usual project folders),
+  scanned read only and shown together; the working directory, `--tracker` or `tracker_dir` narrow
+  that to one tracker. abacus never asks you to pick one and never creates one.
 - Written: only when you confirm a task change, by the tracker tool, in that project's own tracker.
   In the all-workspaces view a change always goes to the project that owns the task
   (`workspace:id`).

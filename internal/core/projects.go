@@ -84,7 +84,8 @@ func SuggestedRoots(home string) []string {
 	return out
 }
 
-// ResolveRoots is the folders to scan: --root, else ABACUS_ROOTS, else the global setting.
+// ResolveRoots is the folders to scan: --root, else ABACUS_ROOTS, else the global setting, else the
+// usual project folders under the home directory (~/Code and the like; a guess, never saved).
 func ResolveRoots(flag []string, env string, cfg Config) ([]string, error) {
 	raw := flag
 	if len(raw) == 0 && env != "" {
@@ -92,6 +93,11 @@ func ResolveRoots(flag []string, env string, cfg Config) ([]string, error) {
 	}
 	if len(raw) == 0 {
 		raw = cfg.Roots
+	}
+	if len(raw) == 0 {
+		if home, err := os.UserHomeDir(); err == nil {
+			raw = SuggestedRoots(home)
+		}
 	}
 	var out []string
 	for _, r := range raw {

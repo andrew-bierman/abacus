@@ -154,6 +154,13 @@ func Build(o cli.Options, e Env) *core.Registry {
 	bdMod := bd.New(bd.Options{
 		Bin: e.Getenv("ABACUS_BD_BIN"), Ref: ref, InitDir: offer, ConfigMissing: choice.Missing,
 		OnInit: saveTracker(e.Config),
+		Where: func() (roots, extra []string) {
+			roots, _ = core.ResolveRoots(nil, e.Getenv("ABACUS_ROOTS"), cfg)
+			for _, t := range core.DefaultRecentTrackers().List() {
+				extra = append(extra, t.Dir)
+			}
+			return roots, extra
+		},
 	})
 	rexHosts, rexFromRex := rex.ParseHostSetting(e.Getenv("ABACUS_REX_HOSTS"))
 	probe, probeWarn := rexProbeTimeout(e.Getenv)
@@ -168,8 +175,14 @@ func Build(o cli.Options, e Env) *core.Registry {
 			Selector:   lambe.Selector{ConfigPath: lambeCfg},
 		}),
 		beadslease.New(beadslease.Options{
-			Bin:   e.Getenv("ABACUS_BEADSLEASE_BIN"),
-			Actor: func() string { c, _ := core.LoadEffective(e.Config, e.Cwd); return c.Actor },
+			Bin: e.Getenv("ABACUS_BEADSLEASE_BIN"),
+			// the actor defaults to a name from the user and machine; `config set actor` overrides it
+			Actor: func() string {
+				if c, _ := core.LoadEffective(e.Config, e.Cwd); c.Actor != "" {
+					return c.Actor
+				}
+				return core.SuggestActor()
+			},
 		}),
 		bdMod,
 		insights(ref, bdMod.Export),

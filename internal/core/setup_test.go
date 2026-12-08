@@ -29,6 +29,7 @@ type fakeBd struct {
 	trackerDir string
 	ran        [][]string
 	guide      *core.Guide // overrides the default workspace guide
+	noGuide    bool        // trackers are found and shown together: nothing to ask
 	preflight  error       // what InitPreflight reports (the tool missing or rejected)
 	runErr     error       // what the init run fails with
 }
@@ -37,6 +38,9 @@ func (f *fakeBd) InitPreflight() error { return f.preflight }
 
 func (f *fakeBd) Domain() core.DomainID { return core.DomainTasks }
 func (f *fakeBd) Guide(context.Context) *core.Guide {
+	if f.noGuide {
+		return nil
+	}
 	if f.guide != nil {
 		return f.guide
 	}
@@ -472,4 +476,27 @@ func TestSetupOffersAnExistingTrackerBeforeCreatingAnything(t *testing.T) {
 	if _, err := os.Stat(e.ws); err == nil {
 		t.Fatal("the managed workspace must not appear")
 	}
+}
+
+// Trackers found and shown together are a finished step with an informational line, never a tracker to pick.
+func TestFoundTrackersMakeTheWorkspaceStepDoneInfo(t *testing.T) {
+	e := newSetupEnv(t)
+	root := t.TempDir()
+	for _, n := range []string{"a", "b", "c"} {
+		mkOwnTracker(t, filepath.Join(root, n))
+	}
+	t.Setenv("ABACUS_ROOTS", root)
+	e.bd.noGuide = true
+	e.s = core.NewSetup([]core.Entry{ready(e.bd), ready(e.lambe), ready(e.leases)}, core.SetupOptions{
+		Config: e.cfg, Workspace: e.ws, LambeConfig: e.lc, Audit: e.audit, Suggest: func() string { return "me-mac" }})
+	for _, st := range e.s.Steps(context.Background()) {
+		if st.Step != core.StepWorkspace {
+			continue
+		}
+		if st.State != core.StepDone || st.Message != "3 projects found, showing all" || st.Command != "" {
+			t.Fatalf("%+v", st)
+		}
+		return
+	}
+	t.Fatal("no workspace step")
 }

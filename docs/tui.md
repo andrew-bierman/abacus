@@ -11,8 +11,9 @@ are named only in the Doctor panel and in "how to connect" or error messages, ne
 
 A domain with no usable provider is still a tab: it says "not connected", why, and how to connect.
 A domain whose tool is present but not set up shows one guided line instead ("No project found yet,
-run `abacus config set roots ~/Code`", "Leases need an actor name, press `s`",
-"Queues need a starter setup, press `s`"). The key opens a confirm screen with the exact
+run `abacus config set roots ~/Code`" (only when no tracker is found at all), "Queues need a starter
+setup, press `s`"). Trackers found under your project folders are all shown together on Tasks (filter with
+`workspace:NAME`); there is no tracker to pick, and the Leases actor name is chosen for you. The key opens a confirm screen with the exact
 command; `y` applies it once (audited), `n` or `esc` cancels. While a tab is guided, its other
 keys do nothing. Nothing is created or started without that `y`.
 

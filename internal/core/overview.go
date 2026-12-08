@@ -216,6 +216,9 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 			required = append(required, item)
 			continue
 		}
+		if optionalDomain(l.Domain) && (l.State == NotConnected || l.State == NeedsSetup) {
+			continue // not set up is information on the domain's own line, not something to fix
+		}
 		o.Attention = append(o.Attention, item)
 	}
 	o.Attention = append(append(required, optionalGone...), o.Attention...)
@@ -240,6 +243,11 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 		o.Headline = "Ready"
 	}
 	return o
+}
+
+// optionalDomain is a domain abacus works without: leaving it unset is never a problem.
+func optionalDomain(d DomainID) bool {
+	return d == DomainLeases || d == DomainQueues || d == DomainBoard
 }
 
 func domainLine(h Header, connected func() string) DomainLine {

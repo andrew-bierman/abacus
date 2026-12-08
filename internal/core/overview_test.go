@@ -165,9 +165,13 @@ func TestOverviewNotesAVersionThatDiffersFromTheBuiltInOneWithoutBlocking(t *tes
 func TestOverviewHeadlineCountsOptionalThingsToSetUp(t *testing.T) {
 	bd := tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, rep: core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: core.TaskCounts{Total: 1}}}
 	o := core.BuildOverview(context.Background(), []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready}}})
-	// Board, Leases, Queues and Agents have no provider here: four optional things, Tasks is fine.
-	if o.Headline != "Ready — 4 optional things to set up" {
-		t.Fatalf("%q", o.Headline)
+	// Board, Leases and Queues left unset are information on their own lines, never attention; only Agents
+	// (no provider here) is left as an optional thing.
+	if o.Headline != "Ready — 1 optional thing to set up" || len(o.Attention) != 1 || !strings.HasPrefix(o.Attention[0], "Agents") {
+		t.Fatalf("%q %q", o.Headline, o.Attention)
+	}
+	if len(o.Domains) != 5 {
+		t.Fatalf("the unset domains keep their own lines: %+v", o.Domains)
 	}
 }
 
