@@ -3,6 +3,15 @@ import Testing
 @testable import AbacusUI
 
 struct LayoutTextTests {
+    /// A sidebar row's `.tag` must be its last modifier: after `.badge` or `.accessibilityLabel` the List on macOS 27 no longer
+    /// sees it, rows ignore clicks and show no selection (`scripts/mac-sidebar-click-check.sh` checks it on a running build).
+    @Test func eachSidebarRowIsTaggedAfterItsOtherModifiers() throws {
+        let text = try String(contentsOf: ViewSource.root.appendingPathComponent("Sources/AbacusUI/RootView.swift"), encoding: .utf8)
+        let body = try #require(text.components(separatedBy: "func sidebarSection").dropFirst().first?.components(separatedBy: "func badge").first)
+        let tag = try #require(body.range(of: ".tag(")), badge = try #require(body.range(of: ".badge(")), label = try #require(body.range(of: ".accessibilityLabel("))
+        #expect(tag.lowerBound > badge.lowerBound && tag.lowerBound > label.lowerBound)
+    }
+
     private let now = ISO8601DateFormatter().date(from: "2026-12-07T12:00:00Z")!
 
     @Test func resetTimesAreRelativeNotRawISO() {
