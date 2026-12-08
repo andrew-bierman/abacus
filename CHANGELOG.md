@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-08
+
+A tooling-and-polish patch: agents get a built-in `abacus tool` bridge and skill, Doctor becomes Diagnostics inside Settings, and Mac updates handle an app replaced while it is open.
+
 ### Added
 
 - `abacus tool NAME ARGS...` runs a tool abacus carries (bd, beads-lease, lambe, board, abtop) or Rex exactly as it is, with its input, output and exit code passed through and the project, actor and Queues config already set, so agents can use a tool's whole CLI without knowing paths. `abacus tool list [--json]` shows each tool, which copy is in use and what it is for. It skips abacus's confirmation and `--dry-run`; with several projects and none chosen, `tool bd` asks `which project? use --project NAME`. Design: `docs/design/2026-12-09-tool-bridge.md`.
