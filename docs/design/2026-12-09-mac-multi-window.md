@@ -79,10 +79,8 @@ AbacusMacApp
   (`navigationSubtitle`). Tabbing is the system's: Window > Merge All Windows, and "Show Tab Bar", need no code; every tab is its own scene.
 - Commands keep `focusedSceneValue(\.appModel, model)`, so they act on the focused window. `AbacusCommands` also gets `@FocusedValue` of
   the store for the few app-wide items; with no window focused those items are disabled (as now).
-- **Shortcuts (owner decision).** Command-N is New Task today. File > New Window is Command-N everywhere on macOS, and the request names
-  it, so New Window takes Command-N and **New Task moves to Shift-Command-N**; New Board Post stays Option-Command-N. The `Shortcuts`
-  table, its test against the system's reserved keys, the docs and the menu change in one commit. If the owner prefers to keep New Task on
-  Command-N, New Window falls back to Shift-Command-N.
+- **Shortcuts (owner decided).** File > New Window is Command-N, as in other Mac apps. New Task moves to Shift-Command-N; New Board Post
+  stays Option-Command-N. The `Shortcuts` table, its test against the system's reserved keys, `apps/mac/README.md` and the menu change in one commit.
 - **Open in New Window:** a context-menu item on a task row, a sidebar row and a project in the project filter
   (`openWindow(value:)` with a seed). Option-click on a sidebar row is not offered: SwiftUI's `List(selection:)` gives no modifier
   to the click; the context menu is the one path. Drag is left out for the same reason (no drop target that earns it).
