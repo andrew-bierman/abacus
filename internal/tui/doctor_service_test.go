@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -25,7 +26,7 @@ func TestServiceReloadAsksFirstAndOnlyYConfirms(t *testing.T) {
 	if cmd := d.key(keyS("S")); cmd != nil || !d.confirmSvc || !d.Capturing() {
 		t.Fatal("S must only ask")
 	}
-	if v := strings.Join(d.lines(80), "\n"); !strings.Contains(v, "Reinstalls the Queues background service") || !strings.Contains(v, "Press y to confirm") {
+	if v := strings.Join(strings.Fields(ansi.Strip(strings.Join(d.lines(80), " "))), " "); !strings.Contains(v, "Reinstalls the Queues background service") || !strings.Contains(v, "Press y to confirm") {
 		t.Fatalf("the question says what it does:\n%s", v)
 	}
 	if cmd := d.key(keyS("x")); cmd != nil || d.confirmSvc {
