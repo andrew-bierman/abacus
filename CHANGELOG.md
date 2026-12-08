@@ -23,6 +23,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Mac app: every review sheet starts with one plain sentence of what changes ("Abacus will remember ~/Code as the folder that holds your projects. No project files are changed."); the commands and `apply plan_... expected_digest ...` moved into a collapsed Details section.
 
 - The installer script stops with a pointer to `brew upgrade abacus` when Homebrew already manages abacus (`--force` installs anyway), and prints the same duplicate-install warning after an install if another `abacus` is on PATH.
+- All-workspaces view at scale. `abacus workspaces`, `tasks list|summary --all`, `status --all`, the terminal's `A` and the Mac app now handle 1,000 trackers: the scan limit rose from 200 to 2,000 workspaces (20,000 folders), 8 trackers are read at once instead of 4, and what was read from each workspace is kept under its change fingerprint (in memory in the terminal and the Mac app, and on disk in `state/workspace-cache/` for commands, with `ABACUS_SNAPSHOT_CACHE=0` to turn the disk copy off), so a refresh with nothing changed reads nothing: 1,000 workspaces warm take 0.3 to 0.7 s. A read that reaches the 2 minute limit keeps what it read and lists the rest as not read, and the next run carries on from there; scan notes are capped at 20; a terminal shows `reading workspaces N/M`. Measured numbers, limits and how to reproduce them: `docs/scale.md`; `scripts/gen-scale-trackers.sh` and `scripts/measure-scale.sh`.
 
 ### Fixed
 

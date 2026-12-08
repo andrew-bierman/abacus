@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,7 +52,7 @@ func TestDiscoverProjects(t *testing.T) {
 func TestDiscoverProjectsLimitsAndExtras(t *testing.T) {
 	root := t.TempDir()
 	for i := 0; i < core.MaxProjects+5; i++ {
-		mkTracker(t, filepath.Join(root, "p", string(rune('a'+i%26))+strings.Repeat("x", i/26), "t"))
+		mkTracker(t, filepath.Join(root, fmt.Sprintf("p%d", i%40), fmt.Sprintf("t%d", i)))
 	}
 	d := core.DiscoverProjects([]string{root}, nil)
 	if len(d.Projects) != core.MaxProjects || !d.Truncated {

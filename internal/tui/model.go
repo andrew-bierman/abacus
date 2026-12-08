@@ -83,6 +83,7 @@ type Model struct {
 // config is what Options set before the sections are built.
 type config struct {
 	th          Theme
+	snaps       core.SnapshotStore // WithSnapshotStore
 	audit       core.Audit
 	setup       *core.Setup
 	fullView    func(dir string) tea.Cmd

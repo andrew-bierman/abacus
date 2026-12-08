@@ -6,6 +6,7 @@
 - [Settings](config.md) lists every setting, where the files are, and how to change them (for people and scripts).
 - [Terminal interface](tui.md) explains the layout, tabs, and keyboard shortcuts.
 - [Agents](agents.md) explains what the dashboard shows, where it gets its data, and what it reads.
+- [Scale](scale.md) says how the all-workspaces view behaves with hundreds of project trackers, with measured numbers.
 
 ## Build an integration
 

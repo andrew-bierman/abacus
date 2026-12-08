@@ -59,6 +59,9 @@ func Where(cfg Config) (WhereReport, error) {
 	if p, err := DefaultRecentTrackersPath(); err == nil {
 		add(p, "recently used trackers", "read-write", "when you switch or open a tracker")
 	}
+	if p, err := SnapshotCacheDir(); err == nil {
+		add(p, "what the all-workspaces view last read from each tracker (off with ABACUS_SNAPSHOT_CACHE=0; safe to delete)", "read-write", "when the all-workspaces view reads a tracker that changed")
+	}
 	if p, err := DefaultTreeStatePath(); err == nil {
 		add(p, "which task rows are expanded", "read-write", "when you expand or collapse")
 	}

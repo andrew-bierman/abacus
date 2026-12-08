@@ -9,7 +9,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 )
 
 // Global view: every tracker below one or more root folders read as one list. Users call a project folder
@@ -19,11 +18,12 @@ import (
 // Discovery limits. They are constants, not settings: a scan that can be widened by a setting is a scan a
 // cloned repository could widen.
 const (
-	MaxScanDepth    = 4    // directories below a root that are looked into
-	MaxScanDirs     = 2000 // directories visited in one scan
-	MaxProjects     = 200  // trackers listed in one scan
+	MaxScanDepth    = 4     // directories below a root that are looked into
+	MaxScanDirs     = 20000 // directories visited in one scan
+	MaxProjects     = 2000  // trackers listed in one scan
 	MaxRoots        = 16
-	ProjectReaders  = 4 // trackers read at once
+	ProjectReaders  = 8  // trackers read at once
+	MaxScanNotes    = 20 // roots and trackers reported as unreadable or refused; the rest are counted
 	scanEntryBudget = 5000
 )
 
@@ -205,6 +205,10 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 		ok = append(ok, p)
 	}
 	d.Projects = nameProjects(ok)
+	if len(d.Notes) > MaxScanNotes { // a tree of thousands must not print thousands of lines
+		more := len(d.Notes) - MaxScanNotes
+		d.Notes = append(d.Notes[:MaxScanNotes:MaxScanNotes], fmt.Sprintf("and %d more not listed", more))
+	}
 	return d
 }
 
@@ -248,30 +252,7 @@ type ProjectRead struct {
 // ReadProjects reads every project with at most ProjectReaders at once. A project that fails is its own
 // error in the result; the others are still read. The result is in the order of projects.
 func ReadProjects(ctx context.Context, projects []Project, source func(Project) TaskSource) []ProjectRead {
-	out := make([]ProjectRead, len(projects))
-	sem := make(chan struct{}, ProjectReaders)
-	var wg sync.WaitGroup
-	for i, p := range projects {
-		out[i].Project = p
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			if ctx.Err() != nil {
-				out[i].Err = ctx.Err()
-				return
-			}
-			src := source(p)
-			if src == nil {
-				out[i].Err = errors.New("no reader")
-				return
-			}
-			out[i].Snapshot, out[i].Err = src.Snapshot(ctx)
-		}()
-	}
-	wg.Wait()
-	return out
+	return ReadProjectsCached(ctx, projects, source, nil, nil)
 }
 
 // QualifiedID is how a task is named in the global view: ids repeat across trackers, so the project
@@ -286,8 +267,13 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 	var snap TaskSnapshot
 	snap.Tracker = "all workspaces"
 	snap.Root = "all workspaces" // not a directory: the key per-tracker state (tree folds) is kept under for the whole
+	late := 0
 	for _, r := range reads {
 		name := r.Project.Name
+		if errors.Is(r.Err, ErrNotRead) { // counted once below, not one warning each
+			late++
+			continue
+		}
 		if r.Err != nil {
 			snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %s", name, Sanitize(r.Err.Error())))
 			continue
@@ -309,6 +295,9 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 			it.Deps = deps
 			snap.Issues = append(snap.Issues, it)
 		}
+	}
+	if late > 0 {
+		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces not read yet (time limit); the rest is read on the next refresh", late))
 	}
 	return snap
 }

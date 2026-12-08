@@ -21,7 +21,7 @@ you upgrade, so no data is orphaned. If you set `home` while an older layout exi
 folders are left as they are, are not read, and are listed by `abacus where` as not used any more.
 
 Inside the home: `config.json`, `saved-filters.json`, `lambe.yaml`, `state/` (`audit.jsonl`,
-`recent-trackers.json`, `tasks-tree.json`, `search-history.json`) and `tools/` (the built-in tools,
+`recent-trackers.json`, `tasks-tree.json`, `search-history.json`, `workspace-cache/`) and `tools/` (the built-in tools,
 unpacked from the program the first time one is needed).
 
 ## Your repositories
@@ -35,6 +35,16 @@ unpacked from the program the first time one is needed).
   `config set --project`.
 - The tracker tool keeps its own lock and temporary files inside that tracker's `.beads` folder
   while it reads, and `~/.dolt/config_global.json` (the database engine's own file).
+
+## The all-workspaces cache
+
+Reading every workspace costs about a second of the tracker tool for each one, so abacus keeps what it
+last read from each workspace in `state/workspace-cache/`, one file per workspace (mode 0600, folder
+0700), and reads a workspace again only when its tracker has changed. The files hold the task text the
+tracker already holds, so they are as private as the tracker. They are rewritten atomically, ignored when
+they come from another build of abacus, and removed for workspaces that no longer exist after a complete
+read. Deleting the folder is always safe (the next read is slower); `ABACUS_SNAPSHOT_CACHE=0` turns it
+off. Demo mode never writes it. See [scale](scale.md).
 
 ## Queues and Leases are found per project too
 
@@ -59,8 +69,8 @@ recently), or refuses with the list when it cannot ask (`--yes`, `--json`, `--dr
 
 ## What a read leaves behind
 
-`doctor`, `status`, `tasks list`, `workspaces`, `where` and `setup --dry-run` write nothing to your
-home directory. abacus turns off the tracker tool's usage metrics for every tool it starts
+`doctor`, `status`, `tasks list`, `where` and `setup --dry-run` write nothing to your home directory;
+`workspaces`, `tasks ... --all` and `status --all` write only the cache above, inside abacus's own folder. abacus turns off the tracker tool's usage metrics for every tool it starts
 (`BD_DISABLE_METRICS=1`, `DO_NOT_TRACK=1`; your own shell is unchanged), which is what used to
 create `~/.beads` and `~/.config/bd`, and it does not start the tracker tool at all when no tracker
 is selected. The built-in tools unpack into `tools/` on first use, not on `doctor` or `where`.

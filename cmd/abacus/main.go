@@ -31,7 +31,7 @@ func main() {
 				return reg.DetectSettled(context.Background())
 			}
 		}
-		return tui.Run(entries, tab, tui.WithSessions(sessions(true), sessions(false)),
+		return tui.Run(entries, tab, tui.WithSessions(sessions(true), sessions(false)), tui.WithSnapshotStore(core.DefaultSnapshotStore(version, os.Getenv)),
 			tui.WithUpdateHint(func(ctx context.Context) string { return cli.UpdateHint(ctx, d) }))
 	}
 	code := cli.Run(os.Args[1:], d)
