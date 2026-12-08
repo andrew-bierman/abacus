@@ -78,6 +78,15 @@ public struct TaskListReport: Codable, Sendable, Equatable {
     public var total: Int
     public var tracker: String?
     public var warnings: [String]?
+    /// How far the read of every project has got, on a first-paint answer while that read still runs.
+    public var progress: ReadingProgress?
+}
+
+/// The projects of an all-projects read that are done (read, reused or given up on) out of all found.
+public struct ReadingProgress: Codable, Sendable, Equatable {
+    public var done: Int
+    public var total: Int
+    public init(done: Int, total: Int) { self.done = done; self.total = total }
 }
 
 public struct TaskRef: Codable, Sendable, Equatable, Identifiable {

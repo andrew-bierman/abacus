@@ -33,7 +33,7 @@ struct TasksView: View {
     }
 
     @ViewBuilder var listContent: some View {
-        DomainScreen(loader: model.tasks, waitingFor: waitingFor, notice: { notice($0) }) { r in
+        DomainScreen(loader: model.tasks, waitingFor: waitingFor, notice: { notice($0) }, progress: { $0.progress }) { r in
             VStack(spacing: Space.none) {
                 Table(r.rows, selection: $model.selectedTaskIDs) {
                     TableColumn("") { t in

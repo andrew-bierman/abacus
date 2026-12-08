@@ -3203,6 +3203,17 @@
         }
       }
     },
+    "Reading %lld of %lld projects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading %lld of %lld projects"
+          }
+        }
+      }
+    },
     "Still reading. Showing what has been read so far." : {
       "extractionState" : "manual",
       "localizations" : {

@@ -78,13 +78,14 @@ import Testing
         r.stub("tasks.list") { p in
             guard p?["cached"] == .bool(true) else { _ = real.wait(timeout: .now() + 5); return .success(Data(J.taskListReply(ids: ["a-1", "a-2", "a-3"]).utf8)) }
             if hints.next() <= 2 { return .failure(ServeFailure(error: .tool(code: .notFound, message: "nothing has been read yet", retryable: false))) } // the priming hint, then a poll: nothing yet
-            return .success(Data(J.taskListReply(ids: ["a-1"]).utf8))                                                                                       // then a project's tasks arrive
+            return .success(Data(J.taskListReply(ids: ["a-1"], progress: (1, 94)).utf8))                                                                    // then a project's tasks arrive, with how far the read is
         }
         let t = Task { await m.refreshTasks() }
         #expect(await eventually { m.tasks.isPartial && m.tasks.value?.rows.count == 1 })
         #expect(m.tasks.isLoading && m.tasks.error == nil)
+        #expect(m.tasks.value?.progress == ReadingProgress(done: 1, total: 94))
         real.signal(); await t.value
-        #expect(!m.tasks.isPartial && m.tasks.value?.rows.count == 3)       // the real answer replaces what was shown so far
+        #expect(!m.tasks.isPartial && m.tasks.value?.rows.count == 3 && m.tasks.value?.progress == nil)       // the real answer replaces what was shown so far
     }
 
     @Test func demoDataNeverAsksForALastRead() async throws {

@@ -43,6 +43,8 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
     /// What a slow first read is waiting for, said in the "still working" state.
     var waitingFor: LocalizedStringKey = "Waiting for the answer from the engine."
     let notice: (Value) -> DomainNotice?
+    /// How far a read of many projects has got, when what is shown is only what was read so far.
+    var progress: (Value) -> ReadingProgress? = { _ in nil }
     @ViewBuilder var content: (Value) -> Content
 
     var body: some View {
@@ -63,8 +65,13 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
         .overlay(alignment: .topTrailing) {
             if loader.isLoading && loader.value != nil {
                 HStack(spacing: Space.sm) {
-                    if loader.isPartial { Text("Still reading. Showing what has been read so far.").hint() }
-                    ProgressView().controlSize(.small)
+                    if let p = loader.value.flatMap(progress), p.total > 0 {
+                        Text("Reading \(p.done) of \(p.total) projects").hint().monospacedDigit()
+                        ProgressView(value: Double(min(p.done, p.total)), total: Double(p.total)).progressViewStyle(.linear).frame(width: Layout.readProgressWidth)
+                    } else {
+                        if loader.isPartial { Text("Still reading. Showing what has been read so far.").hint() }
+                        ProgressView().controlSize(.small)
+                    }
                 }
                 .padding(Space.sm)
             }

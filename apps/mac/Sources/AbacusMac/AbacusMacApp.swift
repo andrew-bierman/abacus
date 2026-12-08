@@ -24,6 +24,14 @@ struct AbacusMacApp: App {
         if let v = Self.launchValue("--settings-page"), let p = SettingsPage(rawValue: v.lowercased()) { m.settingsPage = p }
         if args.contains("--all-workspaces") { m.allWorkspaces = true }
         _model = State(initialValue: m)
+        // `--perf-bench=PATH` times the app opening on its own data and a fixed run of view changes, writes the report to PATH and quits
+        // (docs/scale.md says what the numbers are and their budgets).
+        if let path = PerfBench.requested() {
+            Task { @MainActor in
+                await PerfBench.run(model: m, to: path)
+                NSApplication.shared.terminate(nil)
+            }
+        }
     }
 
     static func makeModel(_ s: AppSettings) -> AppModel {
