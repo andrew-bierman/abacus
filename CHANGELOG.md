@@ -15,8 +15,15 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Queues reads every live run daemon on the machine when there are several and none is chosen (one per project), merged into one view with a note, instead of failing with "several live daemons found"; `--lambe-config` still reads one. The Leases how-to-connect text now also names the config-file key the built-in beads-lease reads. The scope matrix is verified against the real tools (`docs/design/2026-12-09-subtool-scope-matrix.md`).
 - Rex is now checked against a real Rex 1.0.1 (API revision 31) as well as 0.1.0-preview.25: the supported API window is 10 to 31, so Doctor no longer calls 1.0.1 "newer than checked". On a real Rex the blocked and working states of the tab status were seen from the real program and drawn in Rex.app (a blocked tab shows its reason in place of its title, with a dot; a working tab shows a three-dot mark), `-S` to a remote host and `abacus rex layout` inside that host's terminal work, and a new opt-in test (`ABACUS_REX_REAL_HOST`) runs the workspace read against a real host. `docs/tool-contract.md` has what was and was not seen.
+- Terminal cockpit: a first-run screen, like the Mac welcome. With no tracker to read it opens once over the tabs: what abacus found (the setup report), the trackers it can already see to pick from (confirmed with `y`, nothing created), the exact commands to run, `d` for demo data, `c` to continue and `q` to quit. `:welcome` reopens it; `ui.hidden_views` accepts `welcome` (and Settings has a "First-run screen" row) to turn the automatic opening off.
+- Terminal cockpit: switch between demo data and your own without restarting (`ctrl+d`, `:demo`, `:live`); the tab, size and command history stay, your own session is kept while the demo shows, and settings (`ui.*`) apply again on the way back.
+- A pseudo-terminal test drives the real `abacus tui --demo` in tmux with real SGR mouse reports (tab click, wheel, row click, column heading click); skipped without tmux.
 - Doctor warns when more than one `abacus` is on PATH (for example `~/.local/bin` from the installer and `/opt/homebrew/bin` from Homebrew), since the copies drift apart in version. The warning shows which copy is running, which one wins on PATH, each copy's version and a one-line fix; symlinks to the same file count once and a single install shows nothing. It appears in `abacus doctor`, the terminal Doctor panel and the Mac app's Doctor.
 - The installer script stops with a pointer to `brew upgrade abacus` when Homebrew already manages abacus (`--force` installs anyway), and prints the same duplicate-install warning after an install if another `abacus` is on PATH.
+
+### Fixed
+
+- Terminal cockpit in the ASCII theme (`ABACUS_ASCII=1`, `TERM=dumb`): a click on a list row moved the selection to the wrong row (the panel's title row was taken for the cursor row) and clicking a column heading did nothing. Found by driving the real program in a pseudo-terminal.
 
 ## [0.18.0] - 2026-12-07
 

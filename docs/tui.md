@@ -16,6 +16,19 @@ press `i` to create a workspace", "Leases need an actor name, press `s`",
 command; `y` applies it once (audited), `n` or `esc` cancels. While a tab is guided, its other
 keys do nothing. Nothing is created or started without that `y`.
 
+## First run
+
+When abacus finds no tracker to read (and the session is not demo data), a first-run screen opens once over
+the tabs, like the Mac app's welcome. It shows what abacus found, from the same setup report as
+`abacus setup`; the trackers it can already see (the ones opened recently, then those under your `roots` or
+`~/Code`); and the exact commands to run from a terminal (`abacus config set roots ~/Code`, `abacus setup`,
+`abacus tui --demo`). Keys: `enter` or `u` use the selected tracker (`up` `down` choose), which opens the
+confirm screen with the exact command and applies it only on `y` (`n` or `esc` cancels; nothing is created in
+your project, abacus only remembers the path); `d` looks at demo data instead; `c` or `esc` carries on to the
+tabs; `q` quits. It opens again by itself never in the same session; `:welcome` opens it any time (and says
+so when nothing is missing). Turn the automatic opening off with `abacus config set ui.hidden_views welcome`
+(or untick "First-run screen" in Settings, `,`).
+
 ## Keys
 
 Footer and the `?` overlay are generated from the `key.Binding` values in
@@ -50,6 +63,7 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | `F`, `H`, `P` | Tasks list: `F` moves the cursor to the task that changed most recently (see "Live refresh"); `H` shows or hides the history of the selected task in its detail; `P` switches tracker (any Tasks view) |
 | `A` | Tasks (any view): switch between this workspace and all workspaces (see "All workspaces"); the footer says which one `A` goes to |
 | `ctrl+s`, `ctrl+o` | Tasks list: save the query on screen under a name; pick a saved filter to apply, `d` deletes one after a `y` or `n`. While typing a `/` query, `ctrl+p` and `ctrl+n` walk the recent queries (from 80 columns the footer says so) |
+| `ctrl+d` | switch between your own data and the invented demo data, and back (not while a form or filter is taking text). Offered when the program can build the other set; the help names the direction (`demo data` or `your data`). Nothing is written either way; your own session is kept while the demo shows |
 | `q`, `ctrl+c` | quit (while a form or the filter is open, only `ctrl+c`) |
 
 While a form, the confirm screen or the filter is open, every key (including `q`, digits and `?`)
@@ -61,7 +75,8 @@ panels), and on the Tasks list a click on a column heading (`title`, `st`, `P`, 
 sorts by it; a second click reverses. Clicks do nothing while an overlay, a form or the filter is open.
 Clicking never writes anything. Mouse reporting is on only when stdout is a terminal. With reporting on,
 most terminals need Shift (Option in some) held to select and copy text; `ABACUS_MOUSE=0` turns reporting
-off so selection and copy work as usual. Rows are found from the rendered screen, so a click acts on lists
+off so selection and copy work as usual. A pseudo-terminal test runs the real binary in tmux with real SGR
+mouse reports (`cmd/abacus/tui_pty_test.go`; skipped without tmux). Rows are found from the rendered screen, so a click acts on lists
 (Board, Tasks list, Leases, Queues, Agents); the Kanban, Graph and Insights views take the wheel and tabs only.
 
 ## Agents
@@ -398,6 +413,8 @@ functions; a test proves no command can reach a writer). Unknown input shows
 | --- | --- |
 | `:tasks` `:board` `:leases` `:queues` `:agents` | go to a tab |
 | `:doctor` | open the Doctor panel |
+| `:demo`, `:live` | switch to the invented demo data, or back to your own (same as `ctrl+d`); the tab you are on stays |
+| `:welcome` | open the first-run screen |
 | `:list` `:tree` `:kanban` `:graph` `:insights` | Tasks views (`:tree` and `:list` are the two modes of the List) |
 | `:search TEXT` | open global search with TEXT (no text: an empty search) |
 | `:filter QUERY` | apply the Tasks list filter, same grammar as `/`; no query clears it |

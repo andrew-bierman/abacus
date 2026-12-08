@@ -61,6 +61,15 @@ type Model struct {
 	settings    *settingsOverlay          // the `,` settings overlay while it is open (settings_overlay.go)
 	watch       *wsWatch                  // the workspace change feed; nil without one
 
+	setup       *core.Setup    // the first-run setup the welcome screen reads and applies through
+	welcome     *welcomeScreen // the first-run screen while it is open (welcome.go)
+	welcomeSeen bool           // it has opened once this session: it never opens by itself again
+	handoff     func(argv []string) tea.Cmd
+	opts        []Option // what built this model, so a switch of data rebuilds it the same way
+	demoEntries func() []core.Entry
+	liveEntries func() []core.Entry // your own providers, when the session began on demo data
+	keptLive    []core.Entry        // your own providers, kept while demo data shows
+
 	ui          core.UIConfig  // what the user left out (settings: ui.*), already normalized
 	doctor      *doctorSection // the Doctor panel; opened by D, :doctor, search or `tui --tab doctor`
 	doctorOpen  bool
@@ -95,7 +104,9 @@ type config struct {
 	cwd         func() string                // the folder "work on this" opens its terminal in
 	// where gives the global view its folders; nil reads the roots setting and ABACUS_ROOTS. Tests and the
 	// demo set it (the demo scans nothing, so any folder will do).
-	where func() ([]string, []string, error)
+	where       func() ([]string, []string, error)
+	demoEntries func() []core.Entry
+	liveEntries func() []core.Entry
 }
 
 // Option customises the shell.
@@ -184,7 +195,8 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	if cfg.where == nil && isDemo(entries) {
 		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
-	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd}
+	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd, setup: cfg.setup,
+		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries}
 	if !isDemo(entries) {
 		m.updateFn = cfg.updateHint
 	}
@@ -208,6 +220,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		o.Audit = cfg.audit
 		cfg.setup = core.NewSetup(entries, o)
 	}
+	m.setup = cfg.setup
 	var present []core.Entry
 	for _, e := range entries {
 		if e.Detection.State != core.Absent {
@@ -409,6 +422,8 @@ func (m *Model) Init() tea.Cmd {
 	}
 	if m.doctorOpen {
 		cmds = append(cmds, m.doctor.open())
+	} else if !isDemo(m.entries) && !m.ui.ViewHidden("welcome") {
+		cmds = append(cmds, m.welcomeCmd(false))
 	}
 	return tea.Batch(append(cmds, m.healthCmd(), m.healthTick())...)
 }
@@ -512,6 +527,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.key(msg)
 	case tea.MouseMsg:
 		return m.mouse(msg)
+	case welcomeMsg:
+		m.welcomeRead(msg)
+		return m, nil
+	case welcomeAppliedMsg:
+		return m.welcomeApplied(msg)
+	case sessionMsg:
+		return m.adopt(msg.entries)
 	case doctorMsg:
 		m.doctor.Update(msg)
 		if ov := msg.report.Overview; ov != nil && msg.seq == m.doctor.seq { // the fuller read keeps the indicator honest
@@ -636,6 +658,9 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	hidden := tooSmall(m.width(), m.h) // the section is not drawn, so it must not act on keys
 	m.note = ""
+	if m.welcome != nil {
+		return m.welcomeKey(k, hidden)
+	}
 	if m.search != nil {
 		return m.searchKey(k, hidden)
 	}
@@ -696,6 +721,8 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.openSettings()
 	case key.Matches(k, keyDoctor) && !hidden:
 		return m, m.openDoctor()
+	case key.Matches(k, m.demoKey()) && !hidden:
+		return m, m.switchSession(!isDemo(m.entries))
 	case key.Matches(k, keyDescribe, keyJSON) && !hidden && m.describes():
 		m.openViewer(key.Matches(k, keyJSON))
 	case key.Matches(k, keyNext):
@@ -723,6 +750,9 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 // While the section captures keys (a form, a confirm screen) its own keys come first: the decision
 // on the screen outranks the way around the app, so a narrow footer keeps "y apply" and "n cancel".
 func (m *Model) ShortHelp() []key.Binding {
+	if m.welcome != nil {
+		return m.welcome.bindings()
+	}
 	if m.search != nil {
 		return searchBindings()
 	}
@@ -766,7 +796,7 @@ func (m *Model) describeKeys() []key.Binding {
 }
 
 func (m *Model) FullHelp() [][]key.Binding {
-	global := []key.Binding{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyOpenSettings, keyHelp, keyQuit}
+	global := []key.Binding{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyOpenSettings, m.demoKey(), keyHelp, keyQuit}
 	global[2] = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5"), key.WithHelp("1-"+strconv.Itoa(len(m.tabs)), "jump to tab"))
 	global[3].SetEnabled(!m.ui.ViewHidden("search"))
 	if len(m.tabs) < 2 { // nothing to move between
@@ -898,6 +928,8 @@ func (m *Model) View() string {
 	switch {
 	case tooSmall(w, m.h):
 		body = tooSmallLines(m.th, w, m.h)
+	case m.welcome != nil:
+		body = m.welcome.view(w, bh)
 	case m.search != nil:
 		body = m.search.view(m, w, bh)
 	case m.over != nil:
@@ -941,7 +973,7 @@ func (m *Model) View() string {
 // browsing is the plain state of the cockpit: no form, confirm screen, prompt, overlay or help is open. Only then
 // may the footer hints be left out; a decision on the screen always shows its keys.
 func (m *Model) browsing() bool {
-	return m.search == nil && m.over == nil && m.settings == nil && m.prompt == nil && !m.doctorOpen && !m.showHelp && !m.layerModal() && !m.active().Capturing()
+	return m.welcome == nil && m.search == nil && m.over == nil && m.settings == nil && m.prompt == nil && !m.doctorOpen && !m.showHelp && !m.layerModal() && !m.active().Capturing()
 }
 
 // fit enforces the width on every line and the height on the whole screen, header first.

@@ -23,7 +23,16 @@ func main() {
 	}
 	// The cockpit asks (in the background, at most daily) whether a newer release exists; see cli.UpdateHint.
 	d.RunTUI = func(entries []core.Entry, tab string) error {
-		return tui.Run(entries, tab, tui.WithUpdateHint(func(ctx context.Context) string { return cli.UpdateHint(ctx, d) }))
+		// The in-app switch between demo data and your own builds the other set only when asked.
+		sessions := func(demo bool) func() []core.Entry {
+			return func() []core.Entry {
+				reg := build(cli.Options{Demo: demo})
+				reg.Prepare(context.Background(), false)
+				return reg.DetectSettled(context.Background())
+			}
+		}
+		return tui.Run(entries, tab, tui.WithSessions(sessions(true), sessions(false)),
+			tui.WithUpdateHint(func(ctx context.Context) string { return cli.UpdateHint(ctx, d) }))
 	}
 	code := cli.Run(os.Args[1:], d)
 	core.CleanupSidecarEnv()

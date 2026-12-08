@@ -24,7 +24,7 @@ type UIConfig struct {
 // The names a setting may hide, as the front ends call them (lower case).
 var (
 	// UIViewNames are the Tasks views and panels that can be hidden. List is the base view and stays.
-	UIViewNames = []string{"kanban", "graph", "insights", "history", "search"}
+	UIViewNames = []string{"kanban", "graph", "insights", "history", "search", "welcome"}
 	// UIColumnViews maps a view to the optional columns of its table that can be hidden. The columns that
 	// say which task a row is (id, title, status, priority) cannot be.
 	UIColumnViews = map[string][]string{"tasks": {"dep", "type", "age", "who", "labels"}}
@@ -198,7 +198,7 @@ func (u UIConfig) TabHidden(name string) bool {
 	return slices.Contains(u.HiddenTabs, strings.ToLower(name))
 }
 
-// ViewHidden says whether a Tasks view or panel (kanban, graph, insights, history, search) is hidden.
+// ViewHidden says whether a Tasks view or panel (kanban, graph, insights, history, search, welcome) is hidden.
 func (u UIConfig) ViewHidden(name string) bool {
 	return slices.Contains(u.HiddenViews, strings.ToLower(name))
 }

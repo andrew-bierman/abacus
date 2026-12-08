@@ -59,6 +59,9 @@ func (r settingsRow) label() string {
 	case rowTab:
 		return "Tab " + core.DomainID(r.name).Title()
 	case rowView:
+		if r.name == "welcome" {
+			return "First-run screen"
+		}
 		return "Tasks view " + r.name
 	case rowFooter:
 		return "Key hints on the bottom line"

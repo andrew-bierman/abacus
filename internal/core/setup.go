@@ -171,7 +171,10 @@ func (s *Setup) Plan(step StepID) (SetupPlan, error) {
 // existingTrackers are the trackers abacus can already see, best first: the ones the user opened
 // recently, then the ones found under the configured roots (or ~/Code when none is set). Nothing is
 // created or written; the scan only reads.
-func (s *Setup) existingTrackers() []Project {
+func (s *Setup) existingTrackers() []Project { return s.Discover().Projects }
+
+// Discover is the read behind existingTrackers, with the folders it looked in.
+func (s *Setup) Discover() ProjectDiscovery {
 	var extra, roots []string
 	for _, r := range s.o.Recent.List() {
 		extra = append(extra, r.Dir)
@@ -186,7 +189,7 @@ func (s *Setup) existingTrackers() []Project {
 			roots = []string{home + "/Code"}
 		}
 	}
-	return DiscoverProjects(roots, extra).Projects
+	return DiscoverProjects(roots, extra)
 }
 
 // planUseTracker offers to use a tracker that already exists, before anything is created.
@@ -198,18 +201,41 @@ func (s *Setup) planUseTracker() (SetupPlan, bool) {
 	if len(found) == 0 {
 		return SetupPlan{}, false
 	}
-	first := found[0]
+	return useTrackerPlan(found, found[0]), true
+}
+
+// PlanUseTracker is the plan to use one of the trackers Trackers lists, chosen by its folder. A folder
+// that is not one of them is refused: only what abacus found can be picked.
+func (s *Setup) PlanUseTracker(dir string) (SetupPlan, error) {
+	if s.writer == nil || s.o.Config.Path == "" {
+		return SetupPlan{}, errors.New("there is nowhere to remember a tracker")
+	}
+	found := s.existingTrackers()
+	for _, p := range found {
+		if p.Dir == dir {
+			return useTrackerPlan(found, p), nil
+		}
+	}
+	return SetupPlan{}, errors.New("that folder is not one of the trackers abacus found")
+}
+
+func useTrackerPlan(found []Project, first Project) SetupPlan {
 	lines := []string{"use the tracker that is already in " + first.Dir + " (" + map[string]string{"recent": "you opened it recently", "root": "found under your project folders"}[first.Source] + ")"}
-	for i, p := range found[1:] {
-		if i == 4 {
+	n := 0
+	for _, p := range found {
+		if p.Dir == first.Dir {
+			continue
+		}
+		if n == 4 {
 			lines = append(lines, fmt.Sprintf("and %d more: see `%s workspaces`", len(found)-5, brand.Name))
 			break
 		}
 		lines = append(lines, "also found: "+p.Dir)
+		n++
 	}
 	lines = append(lines, "nothing is created in your project: abacus only remembers the path")
 	return SetupPlan{id: setupSeq.Add(1), Step: StepWorkspace, Domain: DomainTasks, useDir: first.Dir, Lines: lines,
-		Argv: []string{brand.Name, "config", "set", "tracker_dir", first.Dir}}, true
+		Argv: []string{brand.Name, "config", "set", "tracker_dir", first.Dir}}
 }
 
 func (s *Setup) planQueues() (SetupPlan, error) {

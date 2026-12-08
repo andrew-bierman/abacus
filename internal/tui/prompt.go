@@ -252,6 +252,12 @@ func (m *Model) runAction(a core.Action) tea.Cmd {
 		return tea.Quit
 	case core.ActDoctor:
 		return m.openDoctor()
+	case core.ActDemo:
+		return m.switchSession(true)
+	case core.ActLive:
+		return m.switchSession(false)
+	case core.ActWelcome:
+		return m.welcomeCmd(true)
 	case core.ActSearch:
 		if m.ui.ViewHidden("search") {
 			m.note = "search is hidden by your settings (ui.hidden_views)"
