@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.20.6] - 2026-12-08
+
+A speed patch for the command line: `abacus doctor`, `status` and `tasks list --all` stay fast when many project folders hold a tracker that cannot be read, and `tasks list` can page.
+
 ### Added
 
 - `abacus tasks list --limit N --offset N`: a window of the rows, with the same JSON as `abacus serve` (`matched` and `total` still count the whole list; the report says `offset` and `limit`). The text header says which rows of the matches it shows. Not combined with `--tree`.
