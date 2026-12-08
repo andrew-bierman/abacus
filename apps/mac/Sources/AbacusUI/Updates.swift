@@ -208,14 +208,9 @@ struct UpdateIndicator: View {
     var body: some View {
         if updates.needsRelaunch {
             Button { updates.relaunch() } label: {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(.tint)
+                row(symbol: "arrow.clockwise.circle.fill", version: { if case .relaunchNeeded(let v) = updates.state { v } else { nil } }()) {
                     Text("Relaunch to finish")
-                    Spacer()
-                    if case .relaunchNeeded(let v) = updates.state { Text(verbatim: v).foregroundStyle(.secondary) }
                 }
-                .barInsets()
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(updates.busy() != nil)
@@ -223,15 +218,9 @@ struct UpdateIndicator: View {
             .accessibilityValue(updates.state.message ?? "")
         } else if updates.hasUpdate {
             Button { updates.showUpdate() } label: {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.tint)
+                row(symbol: "arrow.down.circle.fill", version: version) {
                     if waiting { Text("Update ready") } else { Text("Update available") }
-                    Spacer()
-                    if case .available(let v) = updates.state { Text(verbatim: v).foregroundStyle(.secondary) }
-                    if case .deferred(let v, _) = updates.state { Text(verbatim: v).foregroundStyle(.secondary) }
                 }
-                .barInsets()
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(updates.state.message ?? "")
@@ -241,6 +230,27 @@ struct UpdateIndicator: View {
         }
     }
     private var waiting: Bool { if case .deferred = updates.state { true } else { false } }
+    private var version: String? {
+        switch updates.state { case .available(let v), .deferred(let v, _): v; default: nil }
+    }
+
+    /// Icon, one line of title, and the version when it fits: a narrow sidebar drops the version before it wraps the title.
+    private func row<Title: View>(symbol: String, version: String?, @ViewBuilder title: () -> Title) -> some View {
+        let title = title()
+        return HStack(spacing: Space.sm) {
+            Image(systemName: symbol).foregroundStyle(.tint).frame(width: IconSize.slot)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.sm) {
+                    title.fixedSize()
+                    Spacer(minLength: Space.sm)
+                    if let version { Text(verbatim: version).foregroundStyle(.secondary).fixedSize() }
+                }
+                title.lineLimit(1)
+            }
+        }
+        .font(.callout)
+        .sidebarFooterRow()
+    }
 }
 
 /// Settings > Updates: versions, last checked, Check Now and the two toggles.
