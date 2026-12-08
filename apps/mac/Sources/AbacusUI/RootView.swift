@@ -95,9 +95,11 @@ public struct RootView: View {
     func sidebarSection(_ title: LocalizedStringKey, _ items: [AppSection]) -> some View {
         Section(title) {
             ForEach(items.filter { !model.hides($0) }) { s in
-                Label(LocalizedStringKey(s.title), systemImage: s.symbol).tag(s)
+                // `.tag` goes last: modifiers after it (`.badge`) hide the tag from the List on macOS 27, so no row could be selected.
+                Label(LocalizedStringKey(s.title), systemImage: s.symbol)
                     .badge(badge(s))
                     .accessibilityLabel(s.title)
+                    .tag(s)
             }
         }
     }

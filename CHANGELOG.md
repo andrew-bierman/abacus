@@ -20,6 +20,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- The Mac app's sidebar rows can be clicked again on macOS 27. Each row's selection tag was set before its badge, which macOS 27 no longer honours, so no row took a click or showed as selected (Command-1 to Command-0 and the Health row still worked). `scripts/mac-sidebar-click-check.sh` clicks every row of a running build and checks the section changes.
 - An upgrade no longer throws away the saved copy of every project. The copies were tied to the build, so the first launch after each release read every project again (minutes of engine work at 100 projects). They are now kept under the tracker's change fingerprint and a schema number that changes only when the file's shape does. The first launch of this release still reads once, because the file shape version moved.
 
 ## [0.20.6] - 2026-12-08
