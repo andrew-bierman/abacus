@@ -114,8 +114,8 @@ func TestLastGoodMergesMemoryAndDiskWithoutReading(t *testing.T) {
 	if ids[0] != core.QualifiedID("a", "t-1") || ids[2] != core.QualifiedID("c", "t-1") || got.Issues[0].Workspace != "a" {
 		t.Errorf("ids %v", ids)
 	}
-	if other, ok := core.LastGood(nil, core.DiskSnapshotStore{Dir: disk.Dir, Version: "v2"}); ok {
-		t.Errorf("files of another build were trusted: %d issues", len(other.Issues))
+	if other, ok := core.LastGood(nil, core.DiskSnapshotStore{Dir: disk.Dir, Version: "v2"}); !ok || len(other.Issues) != 2 {
+		t.Errorf("an upgrade lost the saved copies: ok %v, %d issues", ok, len(other.Issues))
 	}
 }
 

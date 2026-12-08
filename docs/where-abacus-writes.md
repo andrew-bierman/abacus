@@ -42,8 +42,8 @@ unpacked from the program the first time one is needed).
 Reading every workspace costs about a second of the tracker tool for each one, so abacus keeps what it
 last read from each workspace in `state/workspace-cache/`, one file per workspace (mode 0600, folder
 0700), and reads a workspace again only when its tracker has changed. The files hold the task text the
-tracker already holds, so they are as private as the tracker. They are rewritten atomically, ignored when
-they come from another build of abacus, and removed for workspaces that no longer exist after a complete
+tracker already holds, so they are as private as the tracker. They are rewritten atomically, kept across builds of abacus (they are keyed by the tracker's change fingerprint and a schema number that
+changes only when the file's shape does; a file of another schema is ignored and rewritten), and removed for workspaces that no longer exist after a complete
 read. Deleting the folder is always safe (the next read is slower); `ABACUS_SNAPSHOT_CACHE=0` turns it
 off. Demo mode never writes it. See [scale](scale.md).
 
