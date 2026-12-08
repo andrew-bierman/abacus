@@ -1,6 +1,7 @@
 package taskview
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -71,5 +72,26 @@ func BenchmarkScale20kState(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		v.State()
+	}
+}
+
+// scaleExport is n records in the tracker's export form (one JSON object per line), with the free text a real
+// tracker carries: description, notes and a comment, one of them over several lines.
+func scaleExport(n int) []byte {
+	var b bytes.Buffer
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, `{"id":"w%02d-%05d","title":"Task %d: wire the thing","description":"A description of the work.\nSecond line.","notes":"Notes on what was tried.\nMore notes.","status":"open","priority":%d,"issue_type":"task","owner":"agent-%d","created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-08T10:00:00Z","labels":["perf"],"comments":[{"author":"a","text":"A comment.","created_at":"2026-12-02T10:00:00Z"}]}`+"\n", i%90, i, i, i%5, i%53)
+	}
+	return b.Bytes()
+}
+
+func BenchmarkScale20kParse(b *testing.B) {
+	raw := scaleExport(20000)
+	b.SetBytes(int64(len(raw)))
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		if _, err := Parse(bytes.NewReader(raw), time.Time{}, "w"); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

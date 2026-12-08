@@ -45,6 +45,11 @@ func Sanitize(s string) string {
 // LF) so the data keeps its shape, tabs become spaces, and every other control and invisible
 // rune is dropped. Renderers flatten or wrap per line.
 func SanitizeText(s string) string {
+	// Fast path: valid UTF-8 whose only control rune is a newline is already clean. Notes and descriptions are the
+	// bulk of a snapshot, and the split and join below copy every one of them.
+	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return r != '\n' && (unicode.IsControl(r) || invisible(r)) }) {
+		return s
+	}
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
