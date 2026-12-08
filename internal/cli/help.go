@@ -22,7 +22,7 @@ const writeFlags = "[--yes] [--dry-run] [--expect-digest DIGEST] [--json]"
 var subHelp = map[string]string{
 	"tasks":          "usage: abacus tasks [summary] [--all [--root DIR]] [--json]\n       abacus tasks " + strings.Join(taskVerbs, "|") + " ...\n\nWith no verb, print the task summary. Run `abacus tasks VERB --help` for a verb.",
 	"tasks summary":  "usage: abacus tasks summary [--all [--root DIR]] [--json]   (the same as abacus tasks)",
-	"tasks list":     "usage: abacus tasks list [--all [--root DIR]] [--query Q] [--sort KEY] [--reverse] [--preset open|ready|blocked|closed|all] [--tree] [--json]",
+	"tasks list":     "usage: abacus tasks list [--all [--root DIR]] [--query Q] [--sort KEY] [--reverse] [--preset open|ready|blocked|closed|all] [--limit N] [--offset N] [--tree] [--json]",
 	"tasks show":     "usage: abacus tasks show ID [--json]",
 	"tasks board":    "usage: abacus tasks board [--all [--root DIR]] [--query Q] [--group status|priority|type] [--closed] [--json]",
 	"tasks graph":    "usage: abacus tasks graph [ID | --whole] [--depth 1-6] [--json]",

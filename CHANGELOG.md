@@ -6,6 +6,14 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `abacus tasks list --limit N --offset N`: a window of the rows, with the same JSON as `abacus serve` (`matched` and `total` still count the whole list; the report says `offset` and `limit`). The text header says which rows of the matches it shows. Not combined with `--tree`.
+
+### Changed
+
+- `abacus doctor`, `status` and `tasks list --all` are much faster when many folders hold a tracker that cannot be read. A failed read is remembered on disk for 10 minutes (or until the folder changes), the scan for trackers is reused for 60 seconds, snapshots up to 32 MiB are kept, and Tasks, Leases, Queues, Board and Agents are read side by side, each probe with its own 8 second limit. `doctor` asks each tracker for its task count instead of reading every task, so its Tasks line shows the total only ("abacus status has the breakdown"); `status`, the cockpit and the Mac app keep the same derived counts as before. Unreadable folders are one line ("N projects could not be read") and `doctor --verbose` lists them; `tasks list --all` names at most 3 and counts the rest. On a machine with 97 trackers (83 unreadable) and 20,198 tasks, `doctor` went from 9.8 s to 1.1 s warm (4.0 s cold), `status` from 8.5 s to 2.2 s, `tasks list --all` from 4.1 s to 2.1 s warm. Additive JSON: `tasks.unreadable` and `overview.unreadable`.
+
 ## [0.20.5] - 2026-12-08
 
 A speed-and-reliability patch: big task lists are much lighter to use, the Mac app finds your tools when started from Finder, and Diagnostics tells the truth about what needs attention.

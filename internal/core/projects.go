@@ -272,6 +272,20 @@ func ReadProjects(ctx context.Context, projects []Project, source func(Project) 
 // one) and the first colon always ends it.
 func QualifiedID(project, id string) string { return project + ":" + id }
 
+// Unreadable is "name: why" for each project that could not be read (not the ones the time limit cut off).
+func Unreadable(reads []ProjectRead) []string {
+	var out []string
+	for _, r := range reads {
+		if r.Err != nil && !errors.Is(r.Err, ErrNotRead) {
+			out = append(out, r.Project.Name+": "+Sanitize(r.Err.Error()))
+		}
+	}
+	return out
+}
+
+// maxFailureWarnings is how many unreadable projects MergeProjects names one by one; more are one line.
+const maxFailureWarnings = 3
+
 // MergeProjects is the union of the successful reads as one snapshot: every id and every dependency target
 // is qualified with its project (a dependency never crosses trackers), and each issue carries its Workspace,
 // so the usual list, board and tree code works on it unchanged. Warnings name the projects that failed.
@@ -280,6 +294,7 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 	snap.Tracker = "all workspaces"
 	snap.Root = "all workspaces" // not a directory: the key per-tracker state (tree folds) is kept under for the whole
 	late := 0
+	failed := Unreadable(reads)
 	for _, r := range reads {
 		name := r.Project.Name
 		if errors.Is(r.Err, ErrNotRead) { // counted once below, not one warning each
@@ -287,7 +302,9 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 			continue
 		}
 		if r.Err != nil {
-			snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %s", name, Sanitize(r.Err.Error())))
+			if len(failed) <= maxFailureWarnings {
+				snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %s", name, Sanitize(r.Err.Error())))
+			}
 			continue
 		}
 		if r.Snapshot.ReadAt.After(snap.ReadAt) {
@@ -307,6 +324,9 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 			it.Deps = deps
 			snap.Issues = append(snap.Issues, it)
 		}
+	}
+	if len(failed) > maxFailureWarnings { // a tree of broken folders is one line, not one per folder
+		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces could not be read: abacus workspaces lists them", len(failed)))
 	}
 	if late > 0 {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces not read yet (time limit); the rest is read on the next refresh", late))

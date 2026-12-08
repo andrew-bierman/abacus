@@ -90,6 +90,18 @@ Measured on the owner's machine (`~/Code`, 152 tracker folders, 17,600 tasks, ma
 
 What is left warm is the trackers that cannot be fingerprinted (server mode, or an embedded store with no data folder under the tracker): they are exported on every run. Their export is about 1 to 2 seconds each at that load.
 
+### Command line, 97 trackers (83 unreadable), 20,198 tasks
+
+Measured on the same machine as above under load average 6 to 14, from the home folder, with a dev build (installed 0.20.5 for "before"). "Cold" is the first run after the build (no cache); "warm" is the next run.
+
+| Command | Before | After cold | After warm |
+| --- | --- | --- | --- |
+| `doctor --json` | 9.8 s (installed 0.20.5; 7.0 to 8.0 s in the profiling runs) | 4.0 s | 1.1 s |
+| `status` | 8.5 s | 4.2 s (3.6 s second run) | 2.2 s |
+| `tasks list --json --all` | 4.1 s | 7.3 s (writes the large snapshots) | 2.1 s |
+
+Where the time went before (`doctor`, 8 s): finding the trackers 1.2 s (a 4 level directory walk), then 94 `bd export` runs for 6 s (8 at a time; 83 of them failing again on every run because a failure was only remembered inside one process, and 5 trackers with exports over 8 MiB that were never kept), then the Queues probe, the agent scan (16 `git` runs, 0.4 s) and the Queues doctor one after another, about 0.8 s. Now a failure is remembered on disk (10 minutes, or until the folder's metadata or store changes), the scan is reused for 60 seconds, snapshots up to 32 MiB are kept, `doctor` asks each tracker for `bd status` instead of an export, and the five domains run side by side. What is left in `status` is the trackers that cannot be fingerprinted (exported again) and the process scan.
+
 ## Reproduce
 
 ```sh

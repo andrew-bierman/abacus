@@ -77,7 +77,7 @@ func (m *Module) Found() core.ProjectDiscovery {
 	defer m.mu.Unlock()
 	if m.foundAt.IsZero() || time.Since(m.foundAt) > discoveryTTL {
 		roots, extra := m.o.Where()
-		m.found, m.foundAt = core.DiscoverProjects(roots, extra), time.Now()
+		m.found, m.foundAt = core.DiscoverProjectsCached(m.o.Store, roots, extra), time.Now()
 	}
 	return m.found
 }
@@ -305,26 +305,12 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 	if m.noTracker() {
 		return m.allTasks(ctx)
 	}
-	out, exit, err := m.read(ctx, readStatus)
-	switch {
-	case errors.Is(err, core.ErrTimedOut):
-		return core.TasksReport{}, errors.New("bd timed out reading the tracker")
-	case err != nil:
-		return core.TasksReport{}, fmt.Errorf("bd could not run: %s", core.Sanitize(err.Error()))
-	case exit != 0:
-		return core.TasksReport{}, errors.New(noTrackerHint)
+	counts, err := m.statusCounts(ctx)
+	if err != nil {
+		return core.TasksReport{}, err
 	}
-	var st statusDoc
-	if json.Unmarshal(out, &st) != nil {
-		return core.TasksReport{}, errors.New("bd status: unreadable output")
-	}
-	if st.SchemaVersion != supportedSchema {
-		return core.TasksReport{}, fmt.Errorf("bd status: unsupported schema_version %d", st.SchemaVersion)
-	}
-	r := core.TasksReport{Header: core.Header{Source: core.SourceLive}}
-	s := st.Summary
-	r.Counts = core.TaskCounts{Total: s.Total, Open: s.Open, InProgress: s.InProgress, Blocked: s.Blocked, Deferred: s.Deferred, Closed: s.Closed, Ready: s.Ready}
-	out, exit, err = m.read(ctx, readList)
+	r := core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: counts}
+	out, exit, err := m.read(ctx, readList)
 	var issues []issueJSON
 	if err != nil || exit != 0 || json.Unmarshal(out, &issues) != nil {
 		return core.TasksReport{}, errors.New("bd list: unreadable output")
@@ -336,23 +322,73 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 	return r, nil
 }
 
+// statusCounts is the tracker's own count of its tasks (`bd status`): one cheap call, no export.
+func (m *Module) statusCounts(ctx context.Context) (core.TaskCounts, error) {
+	out, exit, err := m.read(ctx, readStatus)
+	switch {
+	case errors.Is(err, core.ErrTimedOut):
+		return core.TaskCounts{}, errors.New("bd timed out reading the tracker")
+	case err != nil:
+		return core.TaskCounts{}, fmt.Errorf("bd could not run: %s", core.Sanitize(err.Error()))
+	case exit != 0:
+		return core.TaskCounts{}, errors.New(noTrackerHint)
+	}
+	var st statusDoc
+	if json.Unmarshal(out, &st) != nil {
+		return core.TaskCounts{}, errors.New("bd status: unreadable output")
+	}
+	if st.SchemaVersion != supportedSchema {
+		return core.TaskCounts{}, fmt.Errorf("bd status: unsupported schema_version %d", st.SchemaVersion)
+	}
+	s := st.Summary
+	return core.TaskCounts{Total: s.Total, Open: s.Open, InProgress: s.InProgress, Blocked: s.Blocked, Deferred: s.Deferred, Closed: s.Closed, Ready: s.Ready}, nil
+}
+
 // allSnapshot is every tracker found, merged: what Tasks shows when none is selected. Read only.
 func (m *Module) allSnapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	snap, _ := m.allRead(ctx)
+	return snap, nil
+}
+
+// allRead is allSnapshot with the per-project outcomes it was merged from.
+func (m *Module) allRead(ctx context.Context) (core.TaskSnapshot, []core.ProjectRead) {
 	reads := core.ReadProjectsCached(ctx, m.Found().Projects, m.SourceFor, m.o.Store, nil)
 	snap := core.MergeProjects(reads)
 	if snap.ReadAt.IsZero() {
 		snap.ReadAt = time.Now()
 	}
-	return snap, nil
+	return snap, reads
+}
+
+// allCounts is allTasks for a caller that only needs counts (doctor): each tracker's own `bd status`, no export,
+// no task parsed. A tracker that cannot be read is listed in Unreadable, never one failure each.
+func (m *Module) allCounts(ctx context.Context) (core.TasksReport, error) {
+	found := m.Found()
+	reads := core.ReadCountsCached(ctx, found.Projects, func(c context.Context, p core.Project) (core.TaskCounts, error) {
+		if _, err := core.ValidateTrackerDir(p.Dir); err != nil {
+			return core.TaskCounts{}, err
+		}
+		return m.SourceFor(p).(projectSource).m.statusCounts(c)
+	}, m.o.Store)
+	var r core.TasksReport
+	r.Source, r.TotalOnly = core.SourceLive, true
+	for _, x := range reads {
+		if x.Err != nil {
+			r.Unreadable = append(r.Unreadable, x.Project.Name+": "+core.Sanitize(x.Err.Error()))
+			continue
+		}
+		r.Counts.Total += x.Counts.Total // bd's own open/blocked/ready differ from abacus's derived ones: only the total is shown
+	}
+	return r, nil
 }
 
 func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
-	snap, err := m.allSnapshot(ctx)
-	if err != nil {
-		return core.TasksReport{}, err
+	if core.LightReads(ctx) {
+		return m.allCounts(ctx)
 	}
+	snap, reads := m.allRead(ctx)
 	v := taskview.Build(snap, time.Now())
-	r := core.TasksReport{Header: core.Header{Source: core.SourceLive, Summary: fmt.Sprintf("%d projects found, showing all", len(m.Found().Projects))}, Counts: v.Counts()}
+	r := core.TasksReport{Header: core.Header{Source: core.SourceLive, Summary: fmt.Sprintf("%d projects found, showing all", len(m.Found().Projects))}, Counts: v.Counts(), Unreadable: core.Unreadable(reads)}
 	for _, row := range v.List(taskview.ListOptions{Sort: taskview.Sort{Key: taskview.SortUpdated, Desc: true}}).Rows {
 		if len(r.Recent) == 8 {
 			break
