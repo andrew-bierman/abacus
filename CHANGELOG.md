@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Less work and memory while many projects are read. The engine no longer decodes a project's saved copy from disk again when it already holds it in memory (the Mac app asks for what has been read so far every couple of seconds during a first read: 92 ms and 72 MB down to 12 ms and 40 MB for 100 projects of 200 tasks), reading an export copies each task's text once instead of twice and allocates a line buffer once, and a read starts with the projects that changed most recently and leaves the ones that failed last, so a partial list shows the active work first.
+
 ## [0.20.6] - 2026-12-08
 
 A speed patch for the command line: `abacus doctor`, `status` and `tasks list --all` stay fast when many project folders hold a tracker that cannot be read, and `tasks list` can page.
