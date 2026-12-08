@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -235,5 +236,101 @@ func TestSuggestedRoots(t *testing.T) {
 	got := core.SuggestedRoots(home)
 	if len(got) != 2 || got[0] != filepath.Join(home, "Code") || got[1] != filepath.Join(home, "src") {
 		t.Fatalf("SuggestedRoots = %v", got)
+	}
+}
+
+type hangSrc struct{}
+
+func (hangSrc) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	<-ctx.Done()
+	return core.TaskSnapshot{}, ctx.Err()
+}
+
+// One tracker that hangs is that project's own warning after its time limit: the others are read, nothing
+// stalls, and it is not mistaken for the caller's time limit ("not read yet").
+func TestASlowTrackerIsOneWarningNotAStall(t *testing.T) {
+	old := core.ProjectReadTimeout
+	core.ProjectReadTimeout = 50 * time.Millisecond
+	defer func() { core.ProjectReadTimeout = old }()
+	var live, peak atomic.Int32
+	ps := []core.Project{{Name: "ok1", Dir: "/a"}, {Name: "slow", Dir: "/b"}, {Name: "ok2", Dir: "/c"}}
+	src := func(p core.Project) core.TaskSource {
+		if p.Name == "slow" {
+			return hangSrc{}
+		}
+		return fakeSrc{live: &live, peak: &peak, snap: core.TaskSnapshot{ReadAt: time.Unix(10, 0), Issues: []core.TaskIssue{{ID: "1", Title: "t"}}}}
+	}
+	start := time.Now()
+	reads := core.ReadProjects(context.Background(), ps, src)
+	if time.Since(start) > 5*time.Second {
+		t.Fatal("the slow tracker stalled the read")
+	}
+	if reads[0].Err != nil || reads[2].Err != nil || reads[1].Err == nil || errors.Is(reads[1].Err, core.ErrNotRead) {
+		t.Fatalf("%v %v %v", reads[0].Err, reads[1].Err, reads[2].Err)
+	}
+	snap := core.MergeProjects(reads)
+	if len(snap.Issues) != 2 || len(snap.Warnings) != 1 || !strings.HasPrefix(snap.Warnings[0], "slow: took longer than") {
+		t.Fatalf("%d issues, warnings %v", len(snap.Issues), snap.Warnings)
+	}
+}
+
+// ReadInsights says "per project" as plain information, never as a failed read.
+func TestPerProjectInsightsAreInformationNotAnError(t *testing.T) {
+	rep := core.ReadInsights(context.Background(), perProject{}, "")
+	if rep.State != core.Connected || rep.Reason != "" || !rep.Empty || !strings.Contains(rep.Summary, "per project") {
+		t.Fatalf("%+v", rep.Header)
+	}
+}
+
+type perProject struct{}
+
+func (perProject) Insights(context.Context) (core.InsightsReport, error) {
+	return core.InsightsReport{}, fmt.Errorf("export: %w", core.ErrInsightsPerProject)
+}
+
+// A linked worktree with no data of its own reads its main checkout's tracker: it is listed once, as the
+// main checkout. A worktree with its own data, or one whose claim the main checkout does not confirm, stays.
+func TestLinkedWorktreesShareTheirMainTracker(t *testing.T) {
+	root, other := t.TempDir(), t.TempDir()
+	main := mkTracker(t, filepath.Join(root, "main"))
+	if err := os.MkdirAll(filepath.Join(main, ".beads", "embeddeddolt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := func(wt, mainDir string, confirm bool) {
+		mkTracker(t, wt)
+		meta := filepath.Join(mainDir, ".git", "worktrees", filepath.Base(wt))
+		if err := os.MkdirAll(meta, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+meta+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		back := filepath.Join(wt, ".git")
+		if !confirm {
+			back = "/somewhere/else/.git"
+		}
+		if err := os.WriteFile(filepath.Join(meta, "gitdir"), []byte(back+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(filepath.Join(root, "wt1"), main, true)
+	link(filepath.Join(root, "wt2"), main, true)
+	link(filepath.Join(root, "forged"), main, false)
+	own := filepath.Join(root, "own")
+	link(own, main, true)
+	if err := os.MkdirAll(filepath.Join(own, ".beads", "embeddeddolt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// a worktree whose main checkout is outside the roots is read through the main checkout
+	outMain := mkTracker(t, filepath.Join(other, "outmain"))
+	link(filepath.Join(root, "wt3"), outMain, true)
+	d := core.DiscoverProjects([]string{root}, nil)
+	var dirs []string
+	for _, p := range d.Projects {
+		dirs = append(dirs, filepath.Base(p.Dir))
+	}
+	sort.Strings(dirs)
+	if got := strings.Join(dirs, ","); got != "forged,main,outmain,own" {
+		t.Fatalf("projects %q (notes %v)", got, d.Notes)
 	}
 }

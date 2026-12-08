@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Global view: every tracker below one or more root folders read as one list. Users call a project folder
@@ -26,6 +27,10 @@ const (
 	MaxScanNotes    = 20 // roots and trackers reported as unreadable or refused; the rest are counted
 	scanEntryBudget = 5000
 )
+
+// ProjectReadTimeout bounds one tracker's read (change check and export): a slow or hung tracker becomes
+// that project's warning and never holds up the others. A variable so tests can shorten it.
+var ProjectReadTimeout = 30 * time.Second
 
 // scanSkip are directories never entered: dependencies and build output, which hold copies of trackers
 // at best. Hidden directories are skipped too (a tracker's own .beads is only tested, never entered).
@@ -133,6 +138,7 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 	d := ProjectDiscovery{Roots: roots}
 	seen := map[string]bool{}
 	add := func(dir, source string) bool {
+		dir = sharedTrackerDir(dir)
 		if seen[dir] {
 			return true
 		}
@@ -306,4 +312,37 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces not read yet (time limit); the rest is read on the next refresh", late))
 	}
 	return snap
+}
+
+// sharedTrackerDir is the folder whose tracker dir really reads. A linked git worktree that holds no data of
+// its own (.beads/embeddeddolt is missing) reads its main checkout's tracker, so listing every worktree would
+// read, and count, the same tasks once per worktree. The link is trusted only when the main checkout's git
+// metadata names this worktree back, so a cloned repository cannot point the scan at another folder.
+func sharedTrackerDir(dir string) string {
+	if isDir(filepath.Join(dir, ".beads", "embeddeddolt")) {
+		return dir
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ".git")) // a file only in a linked worktree
+	if err != nil || len(b) > 4096 {
+		return dir
+	}
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	if !ok || !filepath.IsAbs(gitdir) {
+		return dir
+	}
+	common := filepath.Dir(filepath.Dir(gitdir)) // <main>/.git/worktrees/<name> -> <main>/.git
+	if filepath.Base(filepath.Dir(gitdir)) != "worktrees" || filepath.Base(common) != ".git" {
+		return dir
+	}
+	back, err := os.ReadFile(filepath.Join(gitdir, "gitdir")) // git's own record of where the worktree lives
+	if err != nil || len(back) > 4096 || !samePath(strings.TrimSpace(string(back)), filepath.Join(dir, ".git")) {
+		return dir
+	}
+	if main := filepath.Dir(common); HasOwnTracker(main) {
+		if real, err := filepath.EvalSymlinks(main); err == nil {
+			return real // the scan names folders by their real path
+		}
+		return main
+	}
+	return dir
 }

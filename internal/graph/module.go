@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -115,6 +116,9 @@ func (m *Module) Doctor(context.Context) []core.Check {
 
 func (m *Module) Status(ctx context.Context) core.Status {
 	r, err := m.Insights(ctx)
+	if errors.Is(err, core.ErrInsightsPerProject) {
+		return core.Status{Summary: core.InsightsPerProjectNote, Source: core.SourceGraph}
+	}
 	if err != nil {
 		return core.Status{Unavailable: core.Sanitize(err.Error())}
 	}
@@ -127,6 +131,10 @@ func (m *Module) Insights(ctx context.Context) (core.InsightsReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
 	defer cancel()
 	issues, err := m.o.Source.Issues(ctx)
+	if errors.Is(err, core.ErrInsightsPerProject) {
+		m.setErr(nil) // not a fault: nothing failed
+		return core.InsightsReport{}, err
+	}
 	if err != nil {
 		m.setErr(err)
 		return core.InsightsReport{}, err

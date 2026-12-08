@@ -293,9 +293,9 @@ func TestTranscriptDemoPlans(t *testing.T) {
 		{method: "plan.config.set", params: map[string]any{"key": "actor", "value": "mei"}},
 		{method: "plan.cancel", params: map[string]any{"plan_id": "plan_00000000000000000000000000000001"}},
 		{method: "setup.state"},
-		{method: "plan.setup", params: map[string]any{"step": "workspace"}},
-		{method: "apply", params: map[string]any{"plan_id": "plan_00000000000000000000000000000003"}},
 		{method: "plan.setup", params: map[string]any{"step": "queues"}},
+		{method: "apply", params: map[string]any{"plan_id": "plan_00000000000000000000000000000003"}},
+		{method: "plan.setup", params: map[string]any{"step": "workspace"}},
 		{method: "plan.config.set", params: map[string]any{"key": "agent_command", "value": []string{"claude", "Work on {task_id}: {title}"}}},
 	})
 }

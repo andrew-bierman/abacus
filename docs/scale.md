@@ -46,6 +46,20 @@ Peak memory of abacus at 1,000 workspaces: about 150 MB while reading (plus up t
 
 The terminal's load, headless. `TestRealGlobalSourceScale` runs the terminal's all-workspaces source against the real 1,000-tracker tree: the scan takes 0.05 s; one uninterrupted first read of all 1,000 (36,200 tasks) took 4 m 32 s at a machine load near 200, and every refresh after it, with nothing changed, took 0.08 s for the fingerprint pass and 0.08 s for the snapshot. `BenchmarkScaleTUIAllWorkspaces1000` (fake trackers with 25 tasks each, so it measures abacus itself) merges 1,000 workspaces and 25,000 tasks in 0.04 s, and the list and redraw take about 0.6 s. In the terminal a first read is cut into 24 second pieces; each piece shows what it read and the next follows at once.
 
+## Doctor and status
+
+`abacus doctor` and `abacus status` read every tracker found when none is selected. They use the same pool of 8 readers, the same change check and the same on-disk snapshots as `tasks --all`, plus a limit of 30 seconds for any one tracker: a tracker that hangs or fails is one warning for that project and never holds up the others or the rest of the report. Finding the trackers is cached for 30 seconds inside one process. A linked git worktree that holds no data of its own reads its main checkout's tracker, so it is listed once, as the main checkout, instead of once per worktree.
+
+Measured on the owner's machine (`~/Code`, 152 tracker folders, 17,600 tasks, macOS, embedded and server-mode stores mixed, load average 30 to 80 on 12 cores, so wall times are pessimistic), `doctor --json` run from the home folder with an empty snapshot folder for the cold run:
+
+| | Before (0.20.0 logic, one read per folder, no snapshots) | After |
+| --- | --- | --- |
+| Trackers read | 152 | 91 (61 were linked worktrees of one repository) |
+| Cold | 22 s | 6.5 s |
+| Warm (second run) | 22 s | 5.3 s |
+
+What is left warm is the trackers that cannot be fingerprinted (server mode, or an embedded store with no data folder under the tracker): they are exported on every run. Their export is about 1 to 2 seconds each at that load.
+
 ## Reproduce
 
 ```sh

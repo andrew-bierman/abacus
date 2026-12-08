@@ -171,6 +171,14 @@ type InsightsProvider interface {
 // tasks. The actual reason is kept for Doctor.
 const InsightsUnavailable = "Graph insights could not be read just now. Details are in Doctor."
 
+// ErrInsightsPerProject is what an insights source says when every tracker found is shown together:
+// dependencies never cross trackers, so the graph is per project and there is no single one to analyze.
+// It is not a fault: ReadInsights turns it into a plain information line.
+var ErrInsightsPerProject = errors.New("graph insights are per project")
+
+// InsightsPerProjectNote is that information line.
+const InsightsPerProjectNote = "per project: open one project to see its graph insights"
+
 // EmptyInsights is the Insights state of a tracker with no tasks: nothing to analyze, which is
 // not a failure and does not run the analysis at all.
 func EmptyInsights() InsightsReport {
@@ -686,6 +694,10 @@ func ReadInsights(ctx context.Context, p InsightsProvider, whyNot string) Insigh
 		return InsightsReport{Header: h}
 	}
 	body, err := p.Insights(ctx)
+	if errors.Is(err, ErrInsightsPerProject) {
+		h.State, h.Summary = Connected, InsightsPerProjectNote
+		return InsightsReport{Header: h, Empty: true}
+	}
 	if err != nil {
 		h.State, h.Reason = Degraded, InsightsUnavailable
 		return InsightsReport{Header: h}

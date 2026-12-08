@@ -14,7 +14,11 @@ import (
 // version is overridden at release time with -ldflags.
 var version = "dev"
 
-func build(o cli.Options) *core.Registry { return app.Build(o, app.DefaultEnv()) }
+func build(o cli.Options) *core.Registry {
+	e := app.DefaultEnv()
+	e.Store = core.DefaultSnapshotStore(version, os.Getenv) // doctor and status skip trackers that did not change
+	return app.Build(o, e)
+}
 
 func main() {
 	d := cli.Deps{

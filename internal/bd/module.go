@@ -46,6 +46,8 @@ type Options struct {
 	// all-workspaces view reads. With no tracker selected and at least one found, Tasks is ready in
 	// that view and nothing asks for a choice. Nil means nothing is scanned.
 	Where func() (roots, extra []string)
+	// Store keeps each found tracker's last read for the all-trackers view; nil keeps nothing.
+	Store core.SnapshotStore
 	// OnInit persists the new workspace (the config file); it runs after a successful init.
 	OnInit func(dir string) error
 	// InitRunner runs `bd init` with dir as its working directory (bd init refuses -C for a
@@ -336,7 +338,7 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 
 // allSnapshot is every tracker found, merged: what Tasks shows when none is selected. Read only.
 func (m *Module) allSnapshot(ctx context.Context) (core.TaskSnapshot, error) {
-	reads := core.ReadProjectsCached(ctx, m.Found().Projects, m.SourceFor, nil, nil)
+	reads := core.ReadProjectsCached(ctx, m.Found().Projects, m.SourceFor, m.o.Store, nil)
 	snap := core.MergeProjects(reads)
 	if snap.ReadAt.IsZero() {
 		snap.ReadAt = time.Now()
@@ -641,6 +643,9 @@ func requestedID(a []string, dir string) string {
 // carries the tail of bd's stderr, sanitized, so Doctor can say why.
 func (m *Module) Export(ctx context.Context) ([]byte, error) {
 	if m.noTracker() {
+		if len(m.Found().Projects) > 0 {
+			return nil, core.ErrInsightsPerProject // every tracker is shown together; the graph is per project
+		}
 		return nil, errNoTracker
 	}
 	args := m.dirArgs(readExport...)

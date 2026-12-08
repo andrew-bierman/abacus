@@ -29,7 +29,7 @@ func TestDemoSetupStateListsTheStepsOfAFirstRun(t *testing.T) {
 	for _, s := range rep.Steps {
 		got[s.Step] = s.State
 	}
-	want := map[core.StepID]core.StepState{core.StepWorkspace: core.StepNeeded, core.StepQueues: core.StepBlocked, core.StepActor: core.StepNeeded}
+	want := map[core.StepID]core.StepState{core.StepWorkspace: core.StepDone, core.StepQueues: core.StepNeeded, core.StepActor: core.StepDone}
 	if len(got) != len(want) || got[core.StepWorkspace] != want[core.StepWorkspace] || got[core.StepQueues] != want[core.StepQueues] || got[core.StepActor] != want[core.StepActor] {
 		t.Fatalf("steps %v", got)
 	}
@@ -53,7 +53,7 @@ func TestDemoSetupStateListsTheStepsOfAFirstRun(t *testing.T) {
 
 func TestDemoPlanSetupAndConfigAreHeldAndNeverApplied(t *testing.T) {
 	c, f := demoClient(t)
-	for _, step := range []string{"workspace", "actor"} {
+	for _, step := range []string{"queues"} {
 		p := plan(t, c, "plan.setup", map[string]any{"step": step})
 		_, _, raw, _ := core.DemoSetupPlan(core.StepID(step))
 		if p.Kind != "setup" || p.Op != step || len(p.Lines) == 0 || len(p.Argv) == 0 || p.PlanDigest != core.DemoDigest(raw) {
@@ -64,7 +64,7 @@ func TestDemoPlanSetupAndConfigAreHeldAndNeverApplied(t *testing.T) {
 			t.Errorf("apply: %q", e.Message)
 		}
 	}
-	for _, step := range []string{"queues", "repair"} { // blocked / nothing to repair: not offered, as for a real one
+	for _, step := range []string{"workspace", "actor", "repair"} { // done / nothing to repair: not offered, as for a real one
 		c.call("plan.setup", map[string]any{"step": step}).wantErr(t, core.CodeRefused)
 	}
 	c.call("plan.setup", map[string]any{"step": "bogus"}).wantErr(t, core.CodeUsage)

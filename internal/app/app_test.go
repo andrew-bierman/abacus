@@ -399,3 +399,20 @@ func TestNativeClaudeQuotaConfigDir(t *testing.T) {
 		})
 	}
 }
+
+// With no actor configured the bundled lease tool still gets one (from the user and machine), and a
+// configured one wins. Nobody has to set BEADS_ACTOR. (The lease module has no write path: its allowlist is
+// read-only, so there is no claim or release to carry an actor.)
+func TestLeaseActorDefaultsWithoutConfig(t *testing.T) {
+	dir := t.TempDir()
+	e := Env{Config: core.ConfigStore{Path: filepath.Join(dir, "config.json")}, Cwd: dir}
+	if got := leaseActor(e)(); got == "" || got != core.SuggestActor() {
+		t.Fatalf("default actor %q", got)
+	}
+	if err := os.WriteFile(e.Config.Path, []byte(`{"actor":"mei-mac"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := leaseActor(e)(); got != "mei-mac" {
+		t.Fatalf("configured actor %q", got)
+	}
+}

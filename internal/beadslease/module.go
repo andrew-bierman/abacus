@@ -154,7 +154,24 @@ func (m *Module) Doctor(ctx context.Context) []core.Check {
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
 	out, exit, err := m.run.Run(ctx, m.Bin(), "doctor", "--json")
-	return core.ReadDoctor("beads-lease", out, exit, err)
+	checks := core.ReadDoctor("beads-lease", out, exit, err)
+	for i, c := range checks {
+		if c.Name == "hub" && hubDown(c.Detail) {
+			checks[i].Detail, checks[i].Fix = hubDownDetail, hubDownFix
+		}
+	}
+	return checks
+}
+
+// A hub whose database server is stopped is a real fault on this machine. The tool's own message carries
+// bd's duplicate-binary warning and a circuit-breaker log line, so it is replaced by what to do.
+const (
+	hubDownDetail = "the coordination hub's database server is not running, so leases cannot be read"
+	hubDownFix    = "start it from the hub folder (`bd dolt start`), then press r; nothing else in abacus depends on Leases"
+)
+
+func hubDown(msg string) bool {
+	return strings.Contains(msg, "circuit breaker is open") || strings.Contains(msg, "server appears down")
 }
 
 type lease struct {
@@ -193,6 +210,8 @@ func (m *Module) readLeases(ctx context.Context) ([]lease, error) {
 		switch {
 		case strings.Contains(env.Error.Message, "BEADS_ACTOR is not set"):
 			return nil, &core.NeedsSetupError{Guide: actorGuide}
+		case hubDown(env.Error.Message):
+			return nil, &core.NotConnectedError{Reason: hubDownDetail, HowToConnect: hubDownFix}
 		case env.Error.Reason == "hub-failure" && strings.Contains(env.Error.Message, "no such file"):
 			return nil, &core.NotConnectedError{
 				Reason:       "Leases are shared through a coordination hub, and there is none on this machine.",
