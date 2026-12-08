@@ -161,14 +161,14 @@ func TestScaleDiskStoreCarriesAWarmStartAcrossRuns(t *testing.T) {
 	if di, _ := os.Stat(disk.Dir); di.Mode().Perm() != 0o700 {
 		t.Errorf("folder mode %v", di.Mode())
 	}
-	// another build, a changed fingerprint and a damaged file are all misses, never errors
+	// an upgrade keeps what was read; a changed fingerprint and a damaged file are misses, never errors
 	read(core.DiskSnapshotStore{Dir: disk.Dir, Version: "v2"})
-	if ps.reads.Load() != 80 {
-		t.Errorf("another build reused the files: %d reads", ps.reads.Load())
+	if ps.reads.Load() != 40 {
+		t.Errorf("another build did not reuse the files: %d reads", ps.reads.Load())
 	}
 	ps.fps.Store("b")
 	read(disk)
-	if ps.reads.Load() != 120 {
+	if ps.reads.Load() != 80 {
 		t.Errorf("a changed fingerprint reused the files: %d reads", ps.reads.Load())
 	}
 	for _, e := range ents[:5] {
@@ -177,8 +177,8 @@ func TestScaleDiskStoreCarriesAWarmStartAcrossRuns(t *testing.T) {
 		}
 	}
 	read(disk)
-	if ps.reads.Load() != 125 {
-		t.Errorf("damaged files: %d reads, want 125", ps.reads.Load())
+	if ps.reads.Load() != 85 {
+		t.Errorf("damaged files: %d reads, want 85", ps.reads.Load())
 	}
 	// prune keeps what is listed and leaves foreign files alone
 	if err := os.WriteFile(filepath.Join(disk.Dir, "notes.txt"), []byte("x"), 0o600); err != nil {
