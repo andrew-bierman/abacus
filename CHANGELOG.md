@@ -6,6 +6,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Built-in tools re-pinned: Lambe 0.15.0 and beads-lease 0.3.0 (beads-lease now ships as `beads-lease-OS-ARCH` archives).
+- `abacus workspaces` lists, per project, the Queues daemons that belong to it (new optional `queues` field: `instance`, `machine`, `queued`), matched by the `project_dir` and `config_path` that `lambe global --json` now reports. Daemons on a user-level config belong to no project, and an older Queues tool shows what it showed before. Read only; see `docs/where-abacus-writes.md`.
+
 ### Added
 
 - Queues reads every live run daemon on the machine when there are several and none is chosen (one per project), merged into one view with a note, instead of failing with "several live daemons found"; `--lambe-config` still reads one. The Leases how-to-connect text now also names the config-file key the built-in beads-lease reads. The scope matrix is verified against the real tools (`docs/design/2026-12-09-subtool-scope-matrix.md`).

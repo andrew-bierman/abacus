@@ -207,6 +207,7 @@ func TestOnlyTheReadOnlyLambeArgvsAreAllowed(t *testing.T) {
 	ok := [][]string{
 		{"version", "--json"}, {"state-dir", "-json"}, {"doctor", "-json"}, {"status", "-json"},
 		{"doctor", "-json", "-config", "/x.yml"}, {"status", "-json", "-config", "/x.yml"},
+		{"global", "--json"}, {"global", "--json", "--state-dir", "/s"},
 	}
 	for _, a := range ok {
 		if !allowedArgv(a) {
@@ -218,6 +219,7 @@ func TestOnlyTheReadOnlyLambeArgvsAreAllowed(t *testing.T) {
 		{"version", "--json", "x"}, {"version", "-json"}, {"state-dir", "--json"}, {"status", "--json"}, {"doctor", "--json"}, {"state-dir", "-json", "-config", "/x"}, {"status", "-json", "-config"},
 		{"status", "-json", "-config", ""}, {"status", "-json", "-refresh"}, {"doctor", "-json", "-fix"},
 		{"status", "-config", "/x", "-json"}, {"-json", "status"}, {"state-dir", "-json", "x"},
+		{"global"}, {"global", "-json"}, {"global", "--json", "--project"}, {"global", "--json", "--state-dir"}, {"global", "--json", "--state-dir", ""},
 	}
 	for _, a := range bad {
 		if allowedArgv(a) {

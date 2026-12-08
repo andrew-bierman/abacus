@@ -95,3 +95,32 @@ func TestLiveReadRecordsASanitizedHistoryFailure(t *testing.T) {
 		t.Fatalf("%+v %v", r.Header, err)
 	}
 }
+
+func TestGlobalQueuesReadsProjectDirAndConfigPath(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeRunner{resp: map[string]result{
+		"version --json":                   {out: versionOK},
+		"global --json --state-dir " + dir: {out: `[{"state_dir":"/s","instance":"a","machine":"m1","config_path":"/p/.lambe/config.yaml","project_dir":"/p","rows":[{"id":"T-1"},{"id":"T-2"}]},{"instance":"b","rows":null}]`},
+	}}
+	m := newModule(f, Options{StateDir: dir})
+	if d := m.Detect(context.Background()); d.State != core.Ready {
+		t.Fatal(d)
+	}
+	qs, err := m.GlobalQueues(context.Background())
+	if err != nil || len(qs) != 2 {
+		t.Fatalf("qs = %+v err = %v", qs, err)
+	}
+	if qs[0].ProjectDir != "/p" || qs[0].ConfigPath != "/p/.lambe/config.yaml" || qs[0].Queued != 2 || qs[1].ProjectDir != "" || qs[1].Queued != 0 {
+		t.Fatalf("qs = %+v", qs)
+	}
+}
+
+func TestGlobalQueuesOlderToolIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeRunner{resp: map[string]result{"version --json": {out: versionOK}, "global --json --state-dir " + dir: {out: "usage", exit: 2}}}
+	m := newModule(f, Options{StateDir: dir})
+	m.Detect(context.Background())
+	if _, err := m.GlobalQueues(context.Background()); err == nil {
+		t.Fatal("want an error from a tool without `global`")
+	}
+}

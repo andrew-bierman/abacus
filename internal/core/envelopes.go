@@ -149,6 +149,9 @@ type ProjectInfo struct {
 	// LambeConfig and LeaseConfig: this project's own Queues and Leases config files, when it has them.
 	LambeConfig string `json:"lambe_config,omitempty"`
 	LeaseConfig string `json:"lease_config,omitempty"`
+	// Queues are the Queues daemons that belong to this project (by project_dir or config_path); absent
+	// when the Queues tool is older than 0.15 or no daemon is tied to the project.
+	Queues []ProjectQueue `json:"queues,omitempty"`
 }
 
 // WorkspacesReport is `abacus workspaces --json`: the folders scanned, the trackers found under them and their
