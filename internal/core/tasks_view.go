@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -52,6 +53,10 @@ type TaskIssue struct {
 	ReportedDeps     int // blocking dependencies
 	ReportedComments int
 	HasReportedDeps  bool
+	// HasDescription and CommentCount say what a slim issue held before its text was dropped (see Slim); a
+	// full issue leaves them zero and the text itself answers. Omitted when zero so a full issue's hash is unchanged.
+	HasDescription bool `json:",omitempty"`
+	CommentCount   int  `json:",omitempty"`
 }
 
 // TaskSnapshot is the whole tracker as read at ReadAt.
@@ -68,6 +73,28 @@ type TaskSnapshot struct {
 	// DepsUnknown marks a snapshot built without dependency data (the summary's recent changes):
 	// nothing may be called ready or blocked from it.
 	DepsUnknown bool
+	// Slimmed marks a snapshot whose issues lost their free text (Slim). Lists, trees and boards read the same from
+	// it; a detail view or a text search would not, so they refuse one.
+	Slimmed bool `json:",omitempty"`
+}
+
+// Slim is the snapshot with each issue's description, design, notes, acceptance and comments dropped, keeping
+// whether there was a description and how many comments there were. That text is most of what a snapshot holds
+// (about two thirds at 20,000 tasks) and the lists, trees and boards of the all-projects view never show it. The
+// receiver is not changed: a snapshot may be shared with the disk copy and other readers.
+func (s TaskSnapshot) Slim() TaskSnapshot {
+	if s.Slimmed {
+		return s
+	}
+	issues := make([]TaskIssue, len(s.Issues))
+	for i, it := range s.Issues {
+		it.HasDescription = it.HasDescription || strings.TrimSpace(it.Description) != ""
+		it.CommentCount = max(it.CommentCount, len(it.Comments))
+		it.Description, it.Design, it.Notes, it.Acceptance, it.Comments = "", "", "", "", nil
+		issues[i] = it
+	}
+	s.Issues, s.Slimmed = issues, true
+	return s
 }
 
 // TaskSource reads the tracker snapshot. It is separate from TaskProvider because it reads a

@@ -439,7 +439,7 @@ func (l layeredStore) Save(dir, fp string, snap TaskSnapshot) {
 // as private as the tracker and are listed by `abacus where`; deleting the folder only makes the next read slower.
 type DiskSnapshotStore struct {
 	Dir     string // the folder
-	Version string // the build; a snapshot read by another build is not trusted
+	Version string // the build: the failure and discovery memos are not trusted across builds (snapshots are, see snapFileVersion)
 	// Now is the clock of the failure and discovery memos (nil: the wall clock); tests set it.
 	Now func() time.Time
 }
@@ -556,13 +556,16 @@ func DiscoverProjectsCached(store SnapshotStore, roots, extra []string) ProjectD
 }
 
 const (
-	snapFileVersion = 1
+	// snapFileVersion is the schema of the files this store writes (the shape of TaskSnapshot and what reading a
+	// tracker makes of it). Bump it only when that changes: a snapshot is kept under the tracker's change
+	// fingerprint, so a new build of abacus reuses it, and a file of another schema is ignored and rewritten.
+	// The failure and discovery memos are short lived and stay tied to the build.
+	snapFileVersion = 2
 	maxSnapFile     = 32 << 20 // a bigger snapshot is not kept: reading it back would cost about what the tracker read does
 )
 
 type snapFile struct {
 	V        int          `json:"v"`
-	Build    string       `json:"build"`
 	Dir      string       `json:"dir"`
 	FP       string       `json:"fp"`
 	Snapshot TaskSnapshot `json:"snapshot"`
@@ -587,7 +590,7 @@ func (s DiskSnapshotStore) Load(dir, fp string) (TaskSnapshot, bool) {
 		return TaskSnapshot{}, false
 	}
 	var f snapFile
-	if json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir != dir || f.FP != fp {
+	if json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Dir != dir || f.FP != fp {
 		return TaskSnapshot{}, false
 	}
 	return f.Snapshot, true
@@ -623,7 +626,7 @@ func (s DiskSnapshotStore) all(skip map[string]bool) []keptSnapshot {
 		}
 		b, err := os.ReadFile(p)
 		var f snapFile
-		if err != nil || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir == "" || s.path(f.Dir) != p {
+		if err != nil || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Dir == "" || s.path(f.Dir) != p {
 			continue
 		}
 		out = append(out, keptSnapshot{f.Dir, f.Snapshot})
@@ -635,7 +638,7 @@ func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 	if s.Dir == "" || fp == "" {
 		return
 	}
-	b, err := json.Marshal(snapFile{V: snapFileVersion, Build: s.Version, Dir: dir, FP: fp, Snapshot: snap})
+	b, err := json.Marshal(snapFile{V: snapFileVersion, Dir: dir, FP: fp, Snapshot: snap})
 	if err != nil || len(b) > maxSnapFile || os.MkdirAll(s.Dir, 0o700) != nil {
 		return
 	}

@@ -127,7 +127,7 @@ ABACUS_SCALE_TREE=~/.cache/abacus-scale/n1000/tree go test -run TestRealGlobalSo
 go test -bench Scale -run XXX ./internal/core ./internal/tui
 ```
 
-The regression tests (`internal/core/scale_test.go`, `internal/tui/tasks_scale_test.go`) run in CI at 200 to 300 workspaces: a scan finds every tracker and no decoy, reads never exceed the reader limit, a refresh with nothing changed reads nothing (in memory and from disk), a changed fingerprint, another build or a damaged file is a re-read, a cut-short read keeps what it read and a rerun reads only the rest.
+The regression tests (`internal/core/scale_test.go`, `internal/tui/tasks_scale_test.go`) run in CI at 200 to 300 workspaces: a scan finds every tracker and no decoy, reads never exceed the reader limit, a refresh with nothing changed reads nothing (in memory and from disk), a changed fingerprint, another schema or a damaged file is a re-read (another build is not), a cut-short read keeps what it read and a rerun reads only the rest.
 
 ## Not covered
 
