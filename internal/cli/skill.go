@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/skills"
 )
@@ -26,8 +27,8 @@ func skillTargets() ([]string, error) {
 		return nil, err
 	}
 	return []string{
-		filepath.Join(home, ".claude", "skills", "abacus", "SKILL.md"),
-		filepath.Join(home, ".agents", "skills", "abacus", "SKILL.md"),
+		filepath.Join(home, ".claude", "skills", brand.Name, "SKILL.md"),
+		filepath.Join(home, ".agents", "skills", brand.Name, "SKILL.md"),
 	}, nil
 }
 
