@@ -16,10 +16,10 @@ struct AbacusMacApp: App {
         let s = AppSettings(binaryPath: d.string(forKey: "binaryPath") ?? "", demo: demoFlag || d.bool(forKey: "demo"))
         _settings = State(initialValue: s)
         let m = Self.makeModel(s)
-        // `--section kanban` and `--all-workspaces` open on that screen, for screenshots and acceptance runs on a Mac
+        // `--section kanban` (or `--section=kanban`) and `--all-workspaces` open on that screen, for screenshots and acceptance runs on a Mac
         // where nothing can click (like `--demo`, they change only where the window starts).
         let args = CommandLine.arguments
-        if let i = args.firstIndex(of: "--section"), args.indices.contains(i + 1), let sec = AppSection(rawValue: args[i + 1]) { m.selection = sec }
+        if let v = Self.launchValue("--section"), let sec = AppSection(rawValue: v) { m.selection = sec }
         if args.contains("--all-workspaces") { m.allWorkspaces = true }
         _model = State(initialValue: m)
     }
@@ -47,12 +47,27 @@ struct AbacusMacApp: App {
         Task { await old.stop() }
     }
 
+    /// The value of a launch option, as `--name value` or `--name=value`. `open --args` hands a bare value to AppKit as a
+    /// file to open, which suppresses the first window, so the `=` form is the one to use there.
+    private static func launchValue(_ name: String) -> String? {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: name), args.indices.contains(i + 1) { return args[i + 1] }
+        return args.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) }
+    }
+
+    /// `--window-size 1080x700` opens the window at that size (never below the minimum), for screenshots at a known
+    /// width on a Mac where nothing can drag the edge. Pair it with `-ApplePersistenceIgnoreState YES`.
+    private static let launchWindowSize: CGSize? = {
+        let p = (launchValue("--window-size") ?? "").split(separator: "x").compactMap { Double($0) }
+        return p.count == 2 ? CGSize(width: p[0], height: p[1]) : nil
+    }()
+
     var body: some Scene {
         WindowGroup(AppBrand.name) {
             RootView(model: model, updates: updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
                 .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
         }
-        .defaultSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight)
+        .defaultSize(Self.launchWindowSize ?? CGSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))
         .commands { AbacusCommands(updates: updater.model) }
         Settings {
             SettingsView(settings: Binding(

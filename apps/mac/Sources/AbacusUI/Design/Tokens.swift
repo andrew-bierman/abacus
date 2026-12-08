@@ -84,6 +84,9 @@ public enum Layout {
     public static let inspector: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (280, 340, 520)
     /// Filter and id fields in a toolbar or header row.
     public static let fieldWidth: CGFloat = 180
+    /// A toolbar field shrinks to this before a button is pushed out of the toolbar, and grows no wider than the max.
+    public static let fieldMinWidth: CGFloat = 110
+    public static let fieldMaxWidth: CGFloat = 260
     /// Text that has to be read (onboarding) stops growing here.
     public static let readableWidth: CGFloat = 640
     public static let settingsWidth: CGFloat = 520
