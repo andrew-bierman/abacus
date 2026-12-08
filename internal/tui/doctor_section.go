@@ -299,6 +299,9 @@ func componentsNeedALook(ov core.Overview) bool {
 // componentsLine is the collapsed built-in components: the summary, muted, and how to open the details.
 func (s *doctorSection) componentsLine(ov core.Overview, w int) []string {
 	th := s.th
+	if !ov.Bundled.NeedsLook() { // all ready is not news; the a key still opens the components
+		return nil
+	}
 	var out []string
 	for _, l := range wrap(san(ov.Bundled.Line)+" (a: details)", max(w, 1)) {
 		out = append(out, th.Text(KindMuted, l))

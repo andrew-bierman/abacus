@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Doctor no longer names tools or shows temporary folders when all is well: the `Built-in tools: 5 of 5 ready` line and the component list appear only when something needs a look (or with `abacus doctor --verbose`), a built-in tool's unpacked location reads `built in`, and the Queues and Leases checks use product words (`configuration`, `task tracker`, `supervisor`, `hub wrapper`) instead of tool names. Fixes that ran a built-in tool's command now say `abacus tool lambe ...`.
+
 ## [0.20.3] - 2026-12-08
 
 A tooling-and-polish patch: agents get a built-in `abacus tool` bridge and skill, Doctor becomes Diagnostics inside Settings, and Mac updates handle an app replaced while it is open.

@@ -19,11 +19,11 @@ func notSetUp(moduleID string, c Check) bool {
 	}
 	d := strings.ToLower(c.Detail)
 	switch moduleID + "/" + c.Name {
-	case "lambe/config": // a missing file, not an unreadable or invalid one
+	case "lambe/config", "lambe/configuration": // a missing file, not an unreadable or invalid one
 		return strings.HasPrefix(d, "no config at")
 	case "beads-lease/actor":
 		return strings.Contains(d, "is not set")
-	case "beads-lease/coord":
+	case "beads-lease/coord", "beads-lease/hub wrapper":
 		return strings.Contains(d, "not found")
 	case "bd/tracker":
 		return true // bd only warns here when no tracker is selected

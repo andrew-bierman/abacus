@@ -232,6 +232,10 @@ func dispatch(args []string, d Deps) int {
 	if cmd == "status" {
 		o.bindAll(fs)
 	}
+	verbose := new(bool)
+	if cmd == "doctor" {
+		fs.BoolVar(verbose, "verbose", false, "also list the built-in components")
+	}
 	var tab *string
 	if cmd == "tui" {
 		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; diagnostics (or doctor) opens Settings > Diagnostics")
@@ -325,7 +329,7 @@ func dispatch(args []string, d Deps) int {
 			}
 		}
 	}
-	r.Demo = o.Demo
+	r.Demo, r.Verbose = o.Demo, *verbose
 	return renderReport(d.Out, cmd, *asJSON, r)
 }
 
@@ -366,7 +370,7 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 			return
 		}
 		if r.Overview != nil {
-			renderOverview(w, *r.Overview)
+			renderOverview(w, *r.Overview, r.Verbose)
 		}
 	}
 	if len(r.Modules) == 0 && r.Domains == nil {
@@ -388,8 +392,12 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 	for _, m := range r.Modules {
 		fmt.Fprintf(w, "%s\n", core.ProductTitle(m.ID, m.Name))
 		if cmd == "doctor" {
+			nameW := 12
 			for _, c := range m.Checks {
-				fmt.Fprintf(w, "  %-4s  %-12s %s\n", c.Status, core.ProductCheckName(c.Name), c.Detail)
+				nameW = max(nameW, len(core.ProductCheckName(c.Name)))
+			}
+			for _, c := range m.Checks {
+				fmt.Fprintf(w, "  %-4s  %-*s %s\n", c.Status, nameW, core.ProductCheckName(c.Name), c.Detail)
 				if c.Fix != "" {
 					fmt.Fprintf(w, "        fix: %s\n", c.Fix)
 				}
@@ -418,25 +426,31 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 func tuiEntries(entries []core.Entry) []core.Entry { return entries }
 
 // renderOverview is how doctor leads: ready or needs attention, then each domain and tool.
-func renderOverview(w io.Writer, o core.Overview) {
+func renderOverview(w io.Writer, o core.Overview, verbose bool) {
 	fmt.Fprintln(w, o.Headline)
 	for _, a := range o.Attention {
 		fmt.Fprintf(w, "  - %s\n", a)
 	}
-	fmt.Fprintln(w, "\n"+o.Bundled.Line)
+	if verbose || o.Bundled.NeedsLook() {
+		fmt.Fprintln(w, "\n"+o.Bundled.Line)
+	}
 	fmt.Fprintln(w, "\nAreas")
 	for _, d := range o.Domains {
 		fmt.Fprintf(w, "  %-7s %s\n", d.Title, d.Line)
 	}
 	// The built-in components stay out of sight unless one has a problem (the JSON report always lists them).
-	show := false
+	show := verbose
 	for _, t := range o.Tools {
 		show = show || t.Note != ""
 	}
 	if show {
 		fmt.Fprintln(w, "\nBuilt-in components")
 		for _, t := range o.Tools {
-			fmt.Fprintf(w, "  %-12s %-8s %s\n", t.ID, t.Label(), strings.TrimSpace(t.Version+"  "+t.Path))
+			path := t.Path
+			if t.Where == string(core.SourceEmbedded) { // the unpacked copy is not a place a person uses
+				path = ""
+			}
+			fmt.Fprintf(w, "  %-12s %-8s %s\n", t.ID, t.Label(), strings.TrimSpace(t.Version+"  "+path))
 			if t.Note != "" {
 				fmt.Fprintf(w, "    %s\n", t.Note)
 			}

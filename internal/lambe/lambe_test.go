@@ -125,7 +125,7 @@ func TestDetectStates(t *testing.T) {
 		{"ready", &fakeRunner{resp: map[string]result{"version --json": {out: `{"version":"v0.10.0","api_version":1}`}}}, found, core.Ready, ""},
 		{"api v2 is incompatible", &fakeRunner{resp: map[string]result{"version --json": {out: `{"version":"v9","api_version":2}`}}}, found, core.Incompatible, "api_version 2"},
 		{"missing binary is absent", &fakeRunner{}, func(string) (string, error) { return "", os.ErrNotExist }, core.Absent, "not found"},
-		{"garbled output names the command", &fakeRunner{resp: map[string]result{"version --json": {out: "lambe v0.1 plain text"}}}, found, core.Incompatible, "version --json"},
+		{"garbled output names the command", &fakeRunner{resp: map[string]result{"version --json": {out: "lambe v0.1 plain text"}}}, found, core.Incompatible, "version check"},
 	}
 	for _, c := range cases {
 		m := New(Options{Runner: c.run, LookPath: c.look})

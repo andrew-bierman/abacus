@@ -100,8 +100,11 @@ handle, so a replacement between the one-stat check and the start is a same-user
 rights. The Board CLI's `--help` identity check still runs on an override, with a token-free
 environment, before it is trusted.
 
-**Doctor** shows each tool as `built in` with its version and leads with `Built-in tools: 5 of 5
-ready`. It is Ready when bd, lambe and beads-lease are usable; the Board CLI is built in too but
+**Doctor** says nothing about the built-in tools while all are ready; `abacus doctor --verbose` adds
+`Built-in tools: 5 of 5 ready` and lists each as `built in` with its version (never the folder it was
+unpacked to). A problem (a tool not ready, your own copy in use, a development build) is always shown.
+The checks use product words (`Queues`: configuration, task tracker; `Leases`: actor), and a place a
+tool was unpacked reads `built in`. Doctor is Ready when bd, lambe and beads-lease are usable; the Board CLI is built in too but
 never blocks Ready: the Board tab works once a board is configured (`abacus config set board_url
 URL`, then `vercel login` or `BOARD_TOKEN`) and otherwise says how to point it at one.
 

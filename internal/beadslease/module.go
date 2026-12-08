@@ -131,14 +131,14 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	}
 	out, exit, err := m.run.Run(ctx, bin, "version")
 	if err != nil {
-		return core.Detection{State: core.Broken, Detail: "beads-lease version could not run: " + core.Sanitize(err.Error())}
+		return core.Detection{State: core.Broken, Detail: "Leases could not report its version: " + core.Sanitize(err.Error())}
 	}
 	if exit != 0 {
-		return core.Detection{State: core.Broken, Detail: fmt.Sprintf("beads-lease version exited %d", exit)}
+		return core.Detection{State: core.Broken, Detail: fmt.Sprintf("Leases version check exited %d", exit)}
 	}
 	match := versionRE.FindStringSubmatch(core.Sanitize(string(out)))
 	if match == nil {
-		return core.Detection{State: core.Incompatible, Detail: "beads-lease version: unrecognized output"}
+		return core.Detection{State: core.Incompatible, Detail: "Leases version check: unreadable output"}
 	}
 	m.SetFound(f)
 	// Legacy binary: api_version stays unknown, but it is usable for `--json list`.
@@ -149,7 +149,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 // check is itself a failure, so a red tool never reads green. Older binaries get a skip.
 func (m *Module) Doctor(ctx context.Context) []core.Check {
 	if !m.hasDoctor {
-		return []core.Check{{Name: "doctor", Status: core.StatusSkip, Detail: "this beads-lease has no `doctor --json` report, so its own checks are skipped"}}
+		return []core.Check{{Name: "doctor", Status: core.StatusSkip, Detail: "this copy of Leases has no health report, so its own checks are skipped"}}
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
