@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,11 +60,11 @@ func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (g
 	if ps == nil {
 		return globalRead{}, failf(d, core.CodeNotConnected, "workspaces: not connected. %s\n", core.HowToConnectFor(core.DomainTasks)), false
 	}
-	roots, extra, code, ok := scanRoots(d, o)
+	roots, extra, rules, code, ok := scanRoots(d, o)
 	if !ok {
 		return globalRead{}, code, false
 	}
-	g := globalRead{Disc: ps.DiscoverProjects(roots, extra)}
+	g := globalRead{Disc: rules.Apply(ps.DiscoverProjects(roots, append(extra, rules.IncludedDirs()...)))}
 	var store core.SnapshotStore
 	if !o.Demo { // demo is never kept on disk
 		store = core.DefaultSnapshotStore(d.Version, d.getenv)
@@ -112,17 +113,18 @@ func progressTo(w io.Writer) core.ReadProgress {
 }
 
 // scanRoots is what the global view scans: the folders from --root, ABACUS_ROOTS or the roots setting,
-// plus (unless --root was given) the trackers opened recently.
-func scanRoots(d Deps, o Options) (roots, extra []string, code int, ok bool) {
+// plus (unless --root was given) the trackers opened recently, and the exclude and include settings.
+func scanRoots(d Deps, o Options) (roots, extra []string, rules core.ScanRules, code int, ok bool) {
 	if !o.Demo {
 		cwd, _ := os.Getwd()
 		eff, err := core.LoadEffective(d.configStoreOrDefault(), cwd)
 		if err != nil {
-			return nil, nil, failf(d, core.CodeFor(err), "workspaces: %v\n", err), false
+			return nil, nil, rules, failf(d, core.CodeFor(err), "workspaces: %v\n", err), false
 		}
+		rules = eff.Config.ScanRules()
 		if roots, err = core.ResolveRoots(o.Roots, d.getenv("ABACUS_ROOTS"), eff.Config); err != nil {
 			fmt.Fprintf(d.Err, "workspaces: %v\n", err)
-			return nil, nil, core.ExitUsage, false
+			return nil, nil, rules, core.ExitUsage, false
 		}
 		if len(o.Roots) == 0 { // an explicit --root means exactly those folders
 			for _, t := range core.DefaultRecentTrackers().List() {
@@ -130,7 +132,7 @@ func scanRoots(d Deps, o Options) (roots, extra []string, code int, ok bool) {
 			}
 		}
 	}
-	return roots, extra, 0, true
+	return roots, extra, rules, 0, true
 }
 
 func (d Deps) configStoreOrDefault() core.ConfigStore {
@@ -155,6 +157,7 @@ func runWorkspaces(rest []string, d Deps) int {
 	fs := newFlagSet("workspaces")
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON")
+	unreadable := fs.Bool("unreadable", false, "list only the workspaces that could not be read, with the reason and one suggested command")
 	var o Options
 	o.bind(fs, false, true)
 	fs.Func("root", "a folder to scan for workspaces (repeatable; wins over ABACUS_ROOTS and the roots setting)", func(v string) error {
@@ -185,12 +188,36 @@ func runWorkspaces(rest []string, d Deps) int {
 			core.MatchQueues(rep.Workspaces, qs)
 		}
 	}
+	if *unreadable {
+		rep.Workspaces = slices.DeleteFunc(rep.Workspaces, func(p core.ProjectInfo) bool { return p.State != "error" })
+	}
 	if *asJSON {
 		jsonOut(d.Out, rep)
 		return core.ExitOK
 	}
+	if *unreadable {
+		renderUnreadable(d.Out, rep)
+		return core.ExitOK
+	}
 	renderWorkspaces(d.Out, rep)
 	return core.ExitOK
+}
+
+// renderUnreadable lists each workspace that could not be read with the reason and one command that may help.
+// Nothing here is run by abacus: the commands are for the person to run, or to leave the workspace out.
+func renderUnreadable(w io.Writer, r core.WorkspacesReport) {
+	if len(r.Workspaces) == 0 {
+		fmt.Fprintln(w, "Every workspace could be read.")
+		return
+	}
+	fmt.Fprintf(w, "Workspaces that could not be read  %d\n", len(r.Workspaces))
+	for _, p := range r.Workspaces {
+		fmt.Fprintf(w, "\n  %s  %s\n    %s\n", p.Name, p.Dir, core.Sanitize(p.Error))
+		if p.Suggest != "" {
+			fmt.Fprintf(w, "    try: %s\n", p.Suggest)
+		}
+	}
+	fmt.Fprintf(w, "\nTo stop listing one: %s<folder>  (settings only; the workspace itself is not touched)\n", "abacus config add exclude ")
 }
 
 // globalTimeout bounds a whole global read: every project gets its own read deadline inside it.
@@ -258,11 +285,11 @@ func runTasksSummaryAll(d Deps, o Options, asJSON bool) int {
 
 // taskProjects lists the trackers a Tasks write may be routed to, most recently used first.
 func taskProjects(d Deps, o Options) ([]core.Project, int, bool) {
-	roots, extra, code, ok := scanRoots(d, o)
+	roots, extra, rules, code, ok := scanRoots(d, o)
 	if !ok {
 		return nil, code, false
 	}
-	ps := core.DiscoverProjects(roots, extra).Projects
+	ps := rules.Apply(core.DiscoverProjects(roots, append(extra, rules.IncludedDirs()...))).Projects
 	recent := map[string]int{}
 	for i, t := range core.DefaultRecentTrackers().List() { // List is newest first
 		if real, err := filepath.EvalSymlinks(t.Dir); err == nil {

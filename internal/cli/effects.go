@@ -62,7 +62,7 @@ var verbCommands = map[string]bool{"tasks": true, "board": true, "config": true,
 // boardVerbs, configVerbs and rexVerbs are the verbs of those commands, besides the tasks verbs (taskVerbs).
 var (
 	boardVerbs  = []string{"post", "reply"}
-	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path"}
+	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path", "add", "remove"}
 	rexVerbs    = []string{"layout"}
 	skillVerbs  = []string{"show", "path", "install"}
 )
@@ -93,6 +93,8 @@ var effects = func() map[string]effectRule {
 	}
 	m["config set"] = effectRule{changes, nil}
 	m["config unset"] = effectRule{changes, nil}
+	m["config add"] = effectRule{changes, nil}
+	m["config remove"] = effectRule{changes, nil}
 	m["config edit"] = effectRule{changes, nil}
 	// tool runs a program that may change anything and has no plan to show: only `tool list` reads. skill install plans.
 	m["tool"] = effectRule{changes, func(a []string) bool { return len(a) == 0 || a[0] != "list" }}

@@ -40,6 +40,10 @@ type Config struct {
 	AgentCommand []string `json:"agent_command,omitempty"`
 	// Roots are the folders the global view scans for trackers (global level only, see configlevels.go).
 	Roots []string `json:"roots,omitempty"`
+	// Exclude and Include are the user's say over which trackers the all-workspaces view lists (global level
+	// only; see scanrules.go).
+	Exclude []string `json:"exclude,omitempty"`
+	Include []string `json:"include,omitempty"`
 	// Home is reserved for the app home (global level only); nothing reads it yet.
 	Home string `json:"home,omitempty"`
 	// UI is what to leave out of the front ends (global or project level, see configui.go).
@@ -135,6 +139,20 @@ func (c *Config) Set(key, val string) error {
 			}
 		}
 		c.Roots = roots
+	case "exclude", "include":
+		var rules []string
+		if val != "" {
+			rules = filepath.SplitList(val)
+			if len(rules) > MaxScanRules {
+				return fmt.Errorf("at most %d patterns", MaxScanRules)
+			}
+			for _, r := range rules {
+				if err := ValidScanRule(r); err != nil {
+					return err
+				}
+			}
+		}
+		*c.scanRulePtr(key) = rules
 	case "agent_command":
 		argv, err := ParseAgentCommand(val)
 		if err != nil {
@@ -208,6 +226,8 @@ func (c Config) Get(key string) (string, error) {
 		return "on", nil
 	case "roots":
 		return strings.Join(c.Roots, string(os.PathListSeparator)), nil
+	case "exclude", "include":
+		return strings.Join(*c.scanRulePtr(key), string(os.PathListSeparator)), nil
 	case "agent_command":
 		if len(c.AgentCommand) == 0 {
 			return "", nil
@@ -450,3 +470,13 @@ func (c *Config) toolPathPtr(key string) *string {
 
 // ToolPath is the program the settings choose for tool ("" means the built-in one).
 func (c Config) ToolPath(tool string) string { return *c.toolPathPtr(ToolPathKey(tool)) }
+
+func (c *Config) scanRulePtr(key string) *[]string {
+	if key == "exclude" {
+		return &c.Exclude
+	}
+	return &c.Include
+}
+
+// ScanRules is the exclude and include settings as the rules discovery applies.
+func (c Config) ScanRules() ScanRules { return ScanRules{Exclude: c.Exclude, Include: c.Include} }

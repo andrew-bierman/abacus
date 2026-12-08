@@ -140,3 +140,18 @@ func TestGraphInsightsAreOnePerProjectWhenTrackersAreShownTogether(t *testing.T)
 		t.Fatalf("with nothing found it is still the no-tracker error: %v", err)
 	}
 }
+
+// The exclude setting hides a tracker from the all-workspaces read; include brings one back.
+func TestFoundAppliesTheScanRules(t *testing.T) {
+	root := trackers(t, "alpha", "beta", "_gamma")
+	m := New(Options{LookPath: found, Runner: &exportRun{*newFake()}, Where: func() ([]string, []string) { return []string{root}, nil },
+		Rules: core.ScanRules{Exclude: []string{"beta"}, Include: []string{filepath.Join(root, "_gamma")}}})
+	d := m.Found()
+	var got []string
+	for _, p := range d.Projects {
+		got = append(got, p.Name)
+	}
+	if strings.Join(got, ",") != "_gamma,alpha" || d.Excluded != 1 {
+		t.Errorf("projects %v, excluded %d", got, d.Excluded)
+	}
+}

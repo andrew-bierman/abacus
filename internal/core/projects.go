@@ -33,8 +33,15 @@ const (
 var ProjectReadTimeout = 30 * time.Second
 
 // scanSkip are directories never entered: dependencies and build output, which hold copies of trackers
-// at best. Hidden directories are skipped too (a tracker's own .beads is only tested, never entered).
+// at best. Hidden directories are skipped too (a tracker's own .beads is only tested, never entered), and so
+// are folders starting with "_" and *.bak / *.backup (scratch and backup copies by convention). A folder the
+// scan skips can still be listed by naming it in the include setting.
 var scanSkip = map[string]bool{"node_modules": true, "vendor": true, "target": true, "dist": true, "build": true, "Pods": true}
+
+func scanSkipped(name string) bool {
+	return scanSkip[name] || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") ||
+		strings.HasSuffix(name, ".bak") || strings.HasSuffix(name, ".backup")
+}
 
 // Project is one discovered tracker: the folder that holds .beads.
 type Project struct {
@@ -61,6 +68,7 @@ type ProjectDiscovery struct {
 	Roots     []string // the folders that were scanned
 	Projects  []Project
 	Truncated bool     // a limit was reached: the list may be incomplete
+	Excluded  int      // trackers the user's exclude setting hid
 	Notes     []string // roots that could not be read, trackers that were refused
 }
 
@@ -192,7 +200,7 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 			for _, e := range ents {
 				n := e.Name()
 				// DirEntry.Type does not follow links: a symlink is never a directory here.
-				if !e.IsDir() || scanSkip[n] || strings.HasPrefix(n, ".") {
+				if !e.IsDir() || scanSkipped(n) {
 					continue
 				}
 				queue = append(queue, item{filepath.Join(it.dir, n), it.depth + 1})
@@ -326,7 +334,7 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 		}
 	}
 	if len(failed) > maxFailureWarnings { // a tree of broken folders is one line, not one per folder
-		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces could not be read: abacus workspaces lists them", len(failed)))
+		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces could not be read: abacus workspaces --unreadable lists them", len(failed)))
 	}
 	if late > 0 {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces not read yet (time limit); the rest is read on the next refresh", late))

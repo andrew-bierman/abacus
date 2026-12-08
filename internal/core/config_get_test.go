@@ -10,7 +10,7 @@ import (
 // unknown key is an error rather than an empty value.
 func TestConfigGetReadsEveryKnownKey(t *testing.T) {
 	c := core.Config{Actor: "a", TrackerDir: "/t", LambeConfig: "/l.yaml", BoardURL: "https://b.example", AgentCommand: []string{"a", "{title}"}, Roots: []string{"/r1", "/r2"}, Home: "/h", BdPath: "/bin/bd", UI: core.UIConfig{HiddenTabs: []string{"leases"}}}
-	want := map[string]string{"actor": "a", "tracker_dir": "/t", "lambe_config": "/l.yaml", "board_url": "https://b.example", "search_history": "on", "update_check": "on", "bd_path": "/bin/bd", "beads_lease_path": "", "lambe_path": "", "board_path": "", "abtop_path": "", "rex_path": "", "agent_command": `["a","{title}"]`, "roots": "/r1:/r2", "home": "/h", "ui.hidden_tabs": "leases", "ui.hidden_views": "", "ui.hide_footer_hints": "", "ui.hide_doctor_details": "", "ui.columns.tasks": ""}
+	want := map[string]string{"actor": "a", "tracker_dir": "/t", "lambe_config": "/l.yaml", "board_url": "https://b.example", "search_history": "on", "update_check": "on", "bd_path": "/bin/bd", "beads_lease_path": "", "lambe_path": "", "board_path": "", "abtop_path": "", "rex_path": "", "agent_command": `["a","{title}"]`, "roots": "/r1:/r2", "exclude": "", "include": "", "home": "/h", "ui.hidden_tabs": "leases", "ui.hidden_views": "", "ui.hide_footer_hints": "", "ui.hide_doctor_details": "", "ui.columns.tasks": ""}
 	if len(want) != len(core.ConfigKeys) {
 		t.Fatalf("ConfigKeys has %v; update this test with the new key", core.ConfigKeys)
 	}

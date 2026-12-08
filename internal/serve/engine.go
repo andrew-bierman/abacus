@@ -366,6 +366,7 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 		return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, failErr(core.CodeNotConnected, "workspaces: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
 	var roots, extra []string
+	var rules core.ScanRules
 	if !e.cfg.Demo {
 		st := e.cfg.Config
 		if st.Path == "" {
@@ -392,8 +393,10 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 		for _, t := range core.DefaultRecentTrackers().List() {
 			extra = append(extra, t.Dir)
 		}
+		rules = eff.Config.ScanRules()
+		extra = append(extra, rules.IncludedDirs()...)
 	}
-	disc := e.discover(ps, roots, extra)
+	disc := rules.Apply(e.discover(ps, roots, extra))
 	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()), nil)
 	for i := range reads { // a copy from disk is whole: nothing here shows the text, so none is kept
 		reads[i].Snapshot = reads[i].Snapshot.Slim()

@@ -56,7 +56,13 @@ The file is a flat JSON object. Lines that start with `//` are read as comments,
 | `ui.columns.tasks` | list of column names | none | global, project | - | Optional columns to leave out of the Tasks list (id, title, status and priority always stay). |
 | `agent_command` | list of words | none | global | - | What "work on this" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you. |
 | `roots` | list of absolute paths | none | global | `ABACUS_ROOTS` | The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read. |
+| `exclude` | list of absolute paths or folder names | none | global | - | Trackers to leave out of the all-workspaces view: an absolute path or glob (that folder and everything under it) or a folder name glob. Nothing is deleted or changed. Global only. |
+| `include` | list of absolute paths or folder names | none | global | - | Trackers to list although the scan skips them (folders starting with _ or ., *.bak) or exclude matches. Global only. |
 <!-- settings-table:end -->
+
+### Leaving trackers out of the all-workspaces view
+
+The scan skips `node_modules`, `vendor`, `target`, `dist`, `build`, `Pods`, hidden folders, folders starting with `_` (scratch by convention) and `*.bak` / `*.backup`. `exclude` hides more and `include` brings one back (an `include` entry wins over `exclude`; an absolute folder in `include` is listed even if the scan skips it). An entry is an absolute path or glob (that folder and everything under it) or a bare folder-name glob such as `old-*`. Both are global only. Change one entry with `abacus config add exclude PATH` and `abacus config remove exclude PATH`; nothing in the tracker or on disk is changed. `abacus workspaces --unreadable` lists what could not be read, with the reason and one command to try.
 
 ### The `ui` object
 

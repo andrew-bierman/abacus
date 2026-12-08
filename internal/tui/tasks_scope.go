@@ -25,6 +25,7 @@ var keyScopeBack = key.NewBinding(key.WithKeys("A"), key.WithHelp("A", "this wor
 type scopeState struct {
 	projects core.ProjectSource
 	where    func() (roots, extra []string, err error)
+	rules    func() core.ScanRules // the exclude and include settings; nil when where is not the settings-based one
 	global   bool
 	gsrc     *core.GlobalSource
 	disk     core.SnapshotStore // where each workspace's last snapshot is kept between launches; nil for none
@@ -80,6 +81,16 @@ func defaultWhere(recents core.RecentTrackers) func() ([]string, []string, error
 	}
 }
 
+// defaultRules is the exclude and include settings, read again on every rescan.
+func defaultRules() core.ScanRules {
+	cwd, _ := os.Getwd()
+	eff, err := core.LoadEffective(core.ConfigStore{Path: configPath()}, cwd)
+	if err != nil {
+		return core.ScanRules{}
+	}
+	return eff.Config.ScanRules()
+}
+
 // globalTasks is the Tasks summary of the whole, from the merged snapshot, so the strip and counts agree with
 // the list.
 type globalTasks struct{ src *core.GlobalSource }
@@ -114,7 +125,7 @@ func (s *tasksSection) toggleScope() tea.Cmd {
 		s.notice = "all workspaces is not available here"
 		return nil
 	}
-	g := &core.GlobalSource{Source: sc.projects, Where: sc.where, Disk: sc.disk}
+	g := &core.GlobalSource{Source: sc.projects, Where: sc.where, Rules: sc.rules, Disk: sc.disk}
 	if _, _, err := sc.where(); err != nil { // say so now, in one line, instead of an empty list
 		if strings.Contains(err.Error(), "roots are not set") {
 			s.notice = "no folder of projects set: run  abacus config set roots ~/Code  and press A again"

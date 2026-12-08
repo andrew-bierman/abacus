@@ -117,7 +117,7 @@ func TestDomainsAreReadSideBySideAndASlowProbeDegradesOnItsOwn(t *testing.T) {
 // Unreadable projects are one count in the Tasks line, and the line says where the list is.
 func TestTasksSummaryCountsUnreadableProjectsInOneLine(t *testing.T) {
 	r := core.TasksReport{Counts: core.TaskCounts{Total: 2}, Unreadable: []string{"a: x", "b: y"}}
-	if s := r.Summarize(); !strings.Contains(s, "(2 projects could not be read: abacus doctor --verbose lists them)") || strings.Contains(s, "a: x") {
+	if s := r.Summarize(); !strings.Contains(s, "(2 projects could not be read: abacus workspaces --unreadable lists them and what to do)") || strings.Contains(s, "a: x") {
 		t.Errorf("%q", s)
 	}
 }

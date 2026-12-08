@@ -7,7 +7,7 @@ How the all-workspaces view (`abacus workspaces`, `tasks list|summary --all`, `s
 | | |
 | --- | --- |
 | Workspaces listed in one scan | 2,000 (`core.MaxProjects`); the scan says when it stopped early |
-| Directories visited in one scan | 20,000; at most 4 levels below a root; `node_modules`, `vendor`, `target`, `dist`, `build`, `Pods`, `.git` and every hidden folder are skipped, symlinks are never followed |
+| Directories visited in one scan | 20,000; at most 4 levels below a root; `node_modules`, `vendor`, `target`, `dist`, `build`, `Pods`, `.git`, every hidden folder, folders starting with `_` and `*.bak` / `*.backup` are skipped, symlinks are never followed |
 | Workspaces read at once | 8 (a tracker-tool process each, about 130 MB resident apiece) |
 | Time limit of one command | 2 minutes; what was read by then is kept and the rest is reported as "not read before the time limit" |
 | **Budget, warm, 1,000 workspaces** | under 2 seconds for any of the commands above (measured 0.3 to 0.7 s) |

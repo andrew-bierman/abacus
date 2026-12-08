@@ -6,8 +6,15 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `abacus workspaces --unreadable` lists the workspaces that could not be read, each with the reason in plain words and one command to try. The doctor line "N projects could not be read" points to it. Additive JSON: `problem` and `suggest` on an unreadable workspace in `workspaces`, and `excluded` on the report.
+- Settings `exclude` and `include` (global only) leave trackers out of the all-workspaces view or bring one back, and `abacus config add|remove KEY VALUE` changes one entry of `roots`, `exclude` or `include`. Nothing in a tracker or on disk is touched.
+
 ### Changed
 
+- The scan for workspaces skips folders starting with `_` and `*.bak` / `*.backup` folders, as it already skipped hidden ones.
+- A workspace whose files are in the folder but whose database was never created on this machine (a fresh clone, or a git worktree, of a repository that commits its `.beads` folder) is no longer run through the tracker tool: it is reported at once as "its tracker files are here but its database was never created on this machine", and a stopped database server as "its database server is not running". Before, every such folder was a tool process that ended in "no tracker found here".
 - Less work and memory while many projects are read. The engine no longer decodes a project's saved copy from disk again when it already holds it in memory (the Mac app asks for what has been read so far every couple of seconds during a first read: 92 ms and 72 MB down to 12 ms and 40 MB for 100 projects of 200 tasks), reading an export copies each task's text once instead of twice and allocates a line buffer once, and a read starts with the projects that changed most recently and leaves the ones that failed last, so a partial list shows the active work first.
 - The engine behind the Mac app keeps much less in memory for the all-projects view: it drops the free text of tasks (description, notes, comments) that the lists never show, keeping only whether a task has a description and its comment count. On 100 projects and 20,198 tasks the memory in use after a read went from 117 MB to 26 MB. Nothing visible changes. See `docs/design/2026-12-09-lazy-task-text.md`.
 

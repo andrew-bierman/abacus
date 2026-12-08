@@ -118,6 +118,9 @@ func readOne(ctx context.Context, p Project, source func(Project) TaskSource, st
 	if src == nil {
 		return TaskSnapshot{}, errors.New("no reader")
 	}
+	if d := DiagnoseTracker(p.Dir, nil); d.NoDatabase() { // a tracker with no database can only fail: do not start a process for it
+		return TaskSnapshot{}, errors.New(d.Reason)
+	}
 	fp, ffp := "", ""
 	if store != nil {
 		fp = fingerprintOf(src, ctx)
@@ -133,6 +136,7 @@ func readOne(ctx context.Context, p Project, source func(Project) TaskSource, st
 		}
 	}
 	snap, err := src.Snapshot(ctx)
+	err = ExplainRead(p, err)
 	if err != nil && ctx.Err() != nil { // cut off by the time limit, not a fault of the workspace
 		return snap, fmt.Errorf("%w: %v", ErrNotRead, err)
 	}
@@ -206,7 +210,14 @@ func ReadCountsCached(ctx context.Context, projects []Project, count func(contex
 					return
 				}
 			}
-			c, err := count(pctx, p)
+			var c TaskCounts
+			var err error
+			if d := DiagnoseTracker(p.Dir, nil); d.NoDatabase() {
+				err = errors.New(d.Reason)
+			} else {
+				c, err = count(pctx, p)
+				err = ExplainRead(p, err)
+			}
 			switch {
 			case err != nil && pctx.Err() != nil:
 				if ctx.Err() == nil {

@@ -46,6 +46,8 @@ type Options struct {
 	// all-workspaces view reads. With no tracker selected and at least one found, Tasks is ready in
 	// that view and nothing asks for a choice. Nil means nothing is scanned.
 	Where func() (roots, extra []string)
+	// Rules is the user's exclude and include setting for the all-workspaces scan.
+	Rules core.ScanRules
 	// Store keeps each found tracker's last read for the all-trackers view; nil keeps nothing.
 	Store core.SnapshotStore
 	// OnInit persists the new workspace (the config file); it runs after a successful init.
@@ -77,7 +79,7 @@ func (m *Module) Found() core.ProjectDiscovery {
 	defer m.mu.Unlock()
 	if m.foundAt.IsZero() || time.Since(m.foundAt) > discoveryTTL {
 		roots, extra := m.o.Where()
-		m.found, m.foundAt = core.DiscoverProjectsCached(m.o.Store, roots, extra), time.Now()
+		m.found, m.foundAt = m.o.Rules.Apply(core.DiscoverProjectsCached(m.o.Store, roots, append(extra, m.o.Rules.IncludedDirs()...))), time.Now()
 	}
 	return m.found
 }

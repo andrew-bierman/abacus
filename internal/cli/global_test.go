@@ -104,3 +104,18 @@ func TestTaskWritesAreRoutedToTheOwningProject(t *testing.T) {
 		t.Errorf("a qualified id and a different --project must disagree loudly: %d %q", code, e)
 	}
 }
+
+// --unreadable lists only the workspaces that failed, each with its reason, and says how to leave one out.
+func TestWorkspacesUnreadable(t *testing.T) {
+	code, out, e := contractRun(t, contractMods(), "workspaces", "--demo", "--unreadable")
+	if code != 0 || !strings.Contains(out, "legacy-api") || strings.Contains(out, "fleet") || !strings.Contains(out, "abacus config add exclude") {
+		t.Errorf("%d %q %q", code, out, e)
+	}
+	code, out, _ = contractRun(t, contractMods(), "workspaces", "--demo", "--unreadable", "--json")
+	var rep struct {
+		Workspaces []struct{ Name, State string } `json:"workspaces"`
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil || code != 0 || len(rep.Workspaces) != 1 || rep.Workspaces[0].State != "error" {
+		t.Errorf("json %d %v %q", code, err, out)
+	}
+}
