@@ -230,11 +230,15 @@ func TestExecTimeoutCanBeRaisedPerContextButNeverLowered(t *testing.T) {
 
 // A probe that reports its own cancellation as Broken races the registry's own deadline branch;
 // whichever wins, the timeout must be retried (a guard against only one path being handled).
+//
+// The attempt is told apart by its deadline, not by call order: with a 1ms first deadline the first
+// attempt's goroutine can start after the retry's, and an arrival-order counter then hands the
+// timeout to the retry (which blocks for its whole second).
 func TestTimeoutIsRetriedWhicheverWayItSurfaces(t *testing.T) {
 	timing(t, time.Millisecond, time.Second)
 	for i := 0; i < 100; i++ {
-		m := &fn{Fake: &modtest.Fake{IDStr: "r"}, f: func(n int, c context.Context) core.Detection {
-			if n == 1 {
+		m := &fn{Fake: &modtest.Fake{IDStr: "r"}, f: func(_ int, c context.Context) core.Detection {
+			if dl, _ := c.Deadline(); time.Until(dl) < 500*time.Millisecond { // the short first attempt
 				return blockUntilDone(c)
 			}
 			return core.Detection{State: core.Ready}
