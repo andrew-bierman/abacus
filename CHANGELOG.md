@@ -6,6 +6,15 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.20.5] - 2026-12-08
+
+A speed-and-reliability patch: big task lists are much lighter to use, the Mac app finds your tools when started from Finder, and Diagnostics tells the truth about what needs attention.
+
+### Added
+
+- Reload background service: when the Queues service check warns that the service's PATH lacks your agent runner, Diagnostics offers the fix as a button in the Mac app and `S` in the cockpit. It asks first, says exactly what it does (reinstalls the launchd or systemd unit of the Queues supervisor, keeping the config it already runs) and runs through the tool bridge. It is never run automatically.
+- Mac app launch options `--health-state=ok|attention[:N]|blocked|preparing|setup` and `--update-state=available|ready|relaunch` show a sidebar footer state for screenshots, like `--section`.
+
 ### Changed
 
 - Many tasks are lighter to use. The terminal's Tasks list draws only the rows on screen (a frame of about 20,000 tasks went from 180 ms to under 20 ms, and a cursor move from 170 ms to 14 ms). The engine behind the Mac app can answer a change of view (filter, sort, tab) from the read it just made instead of reading every workspace again (3 to 7 s down to under 0.1 s with about 20,000 tasks), and the Mac app's task list now loads 500 rows at a time with a Show more button, and no longer redraws when a refresh found nothing new.
@@ -20,21 +29,7 @@ may change behavior, and patch versions are fixes and small additions.
 - A missing agent runner reads `Your agent runner "opencode" was not found. Install it or choose another.`, or says it is installed but not on the PATH the app runs with, and names the setting (`acp.agent` or `acp.command` in the Queues settings file).
 - Vercel Board is just Board in Diagnostics and the tool list.
 - Diagnostics checks the Queues config the background service actually runs (read from its launchd or systemd unit; Abacus's own when there is no unit) and says so, instead of warning that the unit "points at a different config". A deliberate unit is never overwritten: the old advice to run `service install --force` is gone for that case.
-
-### Added
-
-- Reload background service: when the Queues service check warns that the service's PATH lacks your agent runner, Diagnostics offers the fix as a button in the Mac app and `S` in the cockpit. It asks first, says exactly what it does (reinstalls the launchd or systemd unit of the Queues supervisor, keeping the config it already runs) and runs through the tool bridge. It is never run automatically.
-
-### Fixed
-
 - Mac app sidebar spacing: the Health and update rows at the foot of the sidebar now line up with the section rows above them (same icon column, same rounded selection highlight, no more full-width slab against the window edge), "Relaunch to finish" and "Update available" stay on one line (a narrow sidebar drops the version before it wraps the title), and the sidebar is at least 200 pt wide (it was 170) with 220 pt as the default.
-
-### Added
-
-- Mac app launch options `--health-state=ok|attention[:N]|blocked|preparing|setup` and `--update-state=available|ready|relaunch` show a sidebar footer state for screenshots, like `--section`.
-
-### Fixed
-
 - The Mac app no longer sits on a bare spinner while many projects are read. The window and sidebar show at once, each screen fills in when its own data arrives, and the first screen is read before Doctor (the health dot). A screen that is still waiting after 15 seconds says so, says what it is waiting for, and offers Try again.
 - A reopened window shows the tasks of every project from the last read straight away, then updates them. The engine keeps each project's last read (new `cached` option on the all-projects task reads, see `docs/serve-protocol.md`).
 - Reading many projects is much faster when some are broken: a project that failed to read is not asked again for 30 seconds (or until it changes), and the scan for project folders is reused for 30 seconds. On a machine with 97 projects, 82 of them broken, a repeat read went from about 3 seconds to about 1.
