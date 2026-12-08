@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.20.7] - 2026-12-08
+
+Sidebar clicks work again on macOS 27.2, the engine is faster and lighter with many projects, and projects abacus cannot read now say why.
+
 ### Added
 
 - The Mac app shows "Reading N of M projects" with a determinate bar while the first read of every project runs. `Abacus --perf-bench=PATH` times the app on its own data and writes the report as JSON; the budgets are in docs/scale.md.
