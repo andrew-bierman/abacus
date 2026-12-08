@@ -119,8 +119,8 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 
 The first time, Abacus has nothing to show until it has a workspace: a folder where your tasks live. The Mac app and the terminal lead you through the same steps, from the same setup report:
 
-1. **Projects.** Abacus finds the Beads trackers that already live in your repositories and brings them together in one window; it does not create one. Run it inside a project, or tell it the folder that holds your projects (`abacus config set roots ~/Code`). Everything abacus keeps itself (settings, audit log, tools) goes in one folder, `~/.abacus` (`ABACUS_HOME` moves it), and `abacus where` lists every path it reads or writes; see [where abacus writes](docs/where-abacus-writes.md). Nothing is written without your confirmation.
-2. **Your name.** The name your claims are held under; `abacus config set actor NAME` changes it later. `abacus config` shows all settings and how to change them ([docs/config.md](docs/config.md)).
+1. **Projects.** Abacus finds the Beads trackers that already live in your repositories (under `~/Code` and the other usual project folders, or the folders in `roots`) and shows all of them together; there is nothing to pick and it does not create one. Run it inside a project, or pass `--tracker DIR`, to narrow to that one; `--project NAME` (or the project picker) filters the combined list. If it finds nothing, point it at the folder that holds your projects (`abacus config set roots ~/Code`). Everything abacus keeps itself (settings, audit log, tools) goes in one folder, `~/.abacus` (`ABACUS_HOME` moves it), and `abacus where` lists every path it reads or writes; see [where abacus writes](docs/where-abacus-writes.md). Nothing is written without your confirmation.
+2. **Your name.** Chosen for you from your user and machine names; `abacus config set actor NAME` changes it any time. `abacus config` shows all settings and how to change them ([docs/config.md](docs/config.md)).
 3. **Board and queues (optional).** `abacus config set board_url <url>` points at a team board; queues are optional and start separately.
 4. **Look around first, if you like.** `abacus tui --demo` shows invented data and reads nothing of yours. In the cockpit, `ctrl+d` (or `:demo`, `:live`) switches between demo data and yours; with no tracker found, a first-run screen offers the trackers it found, the exact commands and demo data.
 
@@ -146,14 +146,14 @@ The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. 
 
 ### 🌍 All workspaces
 
-Beads trackers are per project. To see every project's tasks in one list, name the folder that holds them and add `--all`:
+Beads trackers are per project, and abacus shows all of them together by default: it scans `~/Code` (and the other usual project folders) with no setup, or the folders in `roots`. Running inside a project, or passing `--tracker DIR`, narrows to that one tracker.
 
 ```sh
-abacus config set roots ~/Code        # once; or pass --root DIR, or set ABACUS_ROOTS
 abacus workspaces                     # every tracker found, with counts and whether it could be read
-abacus tasks list --all               # one list; ids read workspace:id, filter with workspace:NAME
-abacus tasks summary --all
-abacus status --all
+abacus tasks list                     # one list; ids read workspace:id
+abacus tasks list --project NAME      # one project of them (or filter with workspace:NAME)
+abacus config set roots ~/Code        # only to scan somewhere else; or --root DIR, or ABACUS_ROOTS
+abacus status --all                   # --all is the explicit form of the default
 ```
 
 The scan goes at most four folders deep, skips `node_modules`, `vendor`, build folders and hidden folders, never follows a link out of a folder you named and never reads outside them. It only reads: a task is changed in one workspace at a time, with `--tracker DIR`. A workspace that cannot be read is listed with the reason and does not stop the others. Settings also have a project level: `abacus config set --project actor ada` writes `.abacus/config.json` beside the tracker; see [the contract](docs/tool-contract.md).

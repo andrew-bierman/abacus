@@ -33,8 +33,11 @@ func runTaskView(verb string, rest []string, d Deps) int {
 		o.bindAll(fs)
 	}
 	var asJSON, reverse, tree, closed bool
-	var q, sortKey, preset, group string
+	var q, sortKey, preset, group, project string
 	jsonVar(d, fs, &asJSON, "print JSON")
+	if verb == "list" || verb == "board" {
+		fs.StringVar(&project, "project", "", "show only this project, as `abacus workspaces` names it (all projects are shown by default)")
+	}
 	if verb == "board" {
 		fs.StringVar(&q, "query", "", "narrow the cards, for example: label:ui !assignee:none (also -q)")
 		fs.StringVar(&q, "q", "", "short for --query")
@@ -55,6 +58,9 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	if fs.NArg() > 0 {
 		fmt.Fprintf(d.Err, "tasks %s: unexpected argument %q (quote values that contain spaces)\n", verb, fs.Arg(0))
 		return core.ExitUsage
+	}
+	if project != "" {
+		q = strings.TrimSpace(q + " workspace:" + project)
 	}
 	opts := taskview.ListOptions{}
 	bo := taskview.BoardOptions{ShowClosed: closed, Group: strings.ToLower(group)}

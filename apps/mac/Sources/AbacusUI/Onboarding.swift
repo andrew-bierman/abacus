@@ -65,7 +65,7 @@ public struct Onboarding: Equatable, Sendable {
         if let ws {
             let where_ = roots.map { Sanitize.line($0) }.joined(separator: ", ")
             rows.append(Row(id: "workspace", title: "Projects",
-                detail: known && ws.state != "done" ? "Your projects are found in \(where_)." : wantsProjects ? Self.projectsNeeded : Self.detail(ws, done: "Your project trackers are found.",
+                detail: known && ws.state != "done" ? "Your projects are found in \(where_)." : wantsProjects ? Self.projectsNeeded : Self.detail(ws, done: ws.message.contains("found") ? Sanitize.line(ws.message) : "Your project trackers are found.",
                 needed: Self.projectsNeeded),
                 status: known ? .done : (ws.state == "blocked" ? .todo : Self.status(ws))))
         }

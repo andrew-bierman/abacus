@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/brand"
@@ -41,6 +42,10 @@ type Options struct {
 	// ConfigMissing is the tracker_dir saved in the config when that path no longer holds a
 	// tracker. Tasks then says so plainly and nothing offers to replace it.
 	ConfigMissing string
+	// Where returns the folders to scan and the extra single trackers (the recent list): what the
+	// all-workspaces view reads. With no tracker selected and at least one found, Tasks is ready in
+	// that view and nothing asks for a choice. Nil means nothing is scanned.
+	Where func() (roots, extra []string)
 	// OnInit persists the new workspace (the config file); it runs after a successful init.
 	OnInit func(dir string) error
 	// InitRunner runs `bd init` with dir as its working directory (bd init refuses -C for a
@@ -52,6 +57,27 @@ type Options struct {
 type Module struct {
 	core.Locator
 	o Options
+
+	mu      sync.Mutex
+	found   core.ProjectDiscovery
+	foundAt time.Time
+}
+
+// discoveryTTL is how long a scan for the guide is kept (Guide runs on every read).
+const discoveryTTL = 30 * time.Second
+
+// Found is what a scan of the roots finds: the trackers Tasks shows together when none is selected.
+func (m *Module) Found() core.ProjectDiscovery {
+	if m.o.Where == nil {
+		return core.ProjectDiscovery{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.foundAt.IsZero() || time.Since(m.foundAt) > discoveryTTL {
+		roots, extra := m.o.Where()
+		m.found, m.foundAt = core.DiscoverProjects(roots, extra), time.Now()
+	}
+	return m.found
 }
 
 // ExportMaxOut is the most export stdout that is kept (one byte over the graph engine's 64 MiB
@@ -122,9 +148,12 @@ func (m *Module) Guide(context.Context) *core.Guide {
 		return nil
 	}
 	if m.o.InitDir == "" {
+		if len(m.Found().Projects) > 0 {
+			return nil // global: every tracker found is shown together; a project is only a filter
+		}
 		// abacus finds the trackers in your projects; it does not make one.
-		return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No project found yet", Action: "point abacus at your projects",
-			Detail: "abacus finds the trackers in your repositories and does not create one. Run it inside a project, pass --tracker DIR, or set the folder that holds your projects: " + brand.Name + " config set roots ~/Code"}
+		return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No project found yet", Action: "set the folder that holds your projects",
+			Detail: "abacus looked for trackers in your repositories and found none. It does not create one. Run it inside a project, pass --tracker DIR, or set the folder that holds your projects: " + brand.Name + " config set roots ~/Code"}
 	}
 	if h, _ := core.InspectWorkspace(m.o.InitDir); h == core.WorkspaceHalfBuilt {
 		return &core.Guide{Domain: core.DomainTasks, Step: core.StepRepair, Message: "Your fleet workspace was only partly created", Action: "repair it (nothing is deleted)",
@@ -271,6 +300,9 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 	if g := m.Guide(ctx); g != nil {
 		return core.TasksReport{}, &core.NeedsSetupError{Guide: *g}
 	}
+	if m.noTracker() {
+		return m.allTasks(ctx)
+	}
 	out, exit, err := m.read(ctx, readStatus)
 	switch {
 	case errors.Is(err, core.ErrTimedOut):
@@ -302,6 +334,32 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 	return r, nil
 }
 
+// allSnapshot is every tracker found, merged: what Tasks shows when none is selected. Read only.
+func (m *Module) allSnapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	reads := core.ReadProjectsCached(ctx, m.Found().Projects, m.SourceFor, nil, nil)
+	snap := core.MergeProjects(reads)
+	if snap.ReadAt.IsZero() {
+		snap.ReadAt = time.Now()
+	}
+	return snap, nil
+}
+
+func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
+	snap, err := m.allSnapshot(ctx)
+	if err != nil {
+		return core.TasksReport{}, err
+	}
+	v := taskview.Build(snap, time.Now())
+	r := core.TasksReport{Header: core.Header{Source: core.SourceLive, Summary: fmt.Sprintf("%d projects found, showing all", len(m.Found().Projects))}, Counts: v.Counts()}
+	for _, row := range v.List(taskview.ListOptions{Sort: taskview.Sort{Key: taskview.SortUpdated, Desc: true}}).Rows {
+		if len(r.Recent) == 8 {
+			break
+		}
+		r.Recent = append(r.Recent, core.Task{ID: core.Sanitize(row.ID), Title: core.Sanitize(row.Title), Status: core.Sanitize(string(row.Status))})
+	}
+	return r, nil
+}
+
 // Snapshot reads the whole tracker once (`bd --readonly export`) for the Tasks list and detail.
 // Every view derives from this one read, so they cannot disagree about what is blocked or ready.
 func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
@@ -310,6 +368,9 @@ func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	}
 	if g := m.Guide(ctx); g != nil {
 		return core.TaskSnapshot{}, &core.NeedsSetupError{Guide: *g}
+	}
+	if m.noTracker() {
+		return m.allSnapshot(ctx)
 	}
 	out, err := m.Export(ctx) // capped, with the long export deadline
 	switch {
