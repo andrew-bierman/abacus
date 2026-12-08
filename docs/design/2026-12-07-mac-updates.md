@@ -60,6 +60,19 @@ Sandbox: the app has no entitlements, so Sparkle's sandbox exceptions and XPC se
 `scripts/sign-macos.sh` signs Sparkle's nested code (XPC services, `Updater.app`, `Autoupdate`, the framework) inside out
 before the app, then the app and the image.
 
+## When the app was replaced while it runs
+
+The cask has `auto_updates true`, but `brew upgrade --cask abacus-app` still replaces `/Applications/Abacus.app` on disk. The
+running process keeps its old executable, and Sparkle's installer launch then fails there: the log shows `Failed to create
+authorization reference: -60008` (`errAuthorizationInternal`; a fresh process gets 0), `Failed to submit installer job`, and the
+sheet reads "An error occurred while launching the installer. Please try again later." (`SUInstallationError`, 4005).
+`SparkleUpdater` therefore (1) compares the `CFBundleVersion` of the bundle on disk with the running version at launch, on
+activation and before every check, and shows "Relaunch to finish" (sidebar and Settings) instead of offering an update; (2) runs
+`AuthorizationCreate` before Sparkle starts an install and, if it fails, throws a plain-language error instead of Sparkle's;
+(3) maps installer errors (4004, 4005, 4008, 4012) to one calm message with Try Again, Download from GitHub and Copy Details,
+plus the `brew upgrade --cask abacus-app` command when a Homebrew Caskroom entry exists. Copy Details holds versions, macOS,
+path, whether Homebrew installed it, and the raw error, for a bug report.
+
 ## Not covered
 
 First updates: 0.17.0 and earlier have no updater, so the first Sparkle release is installed by hand (or brew) once. A real

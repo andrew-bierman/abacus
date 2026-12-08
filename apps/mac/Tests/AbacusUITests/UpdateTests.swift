@@ -32,8 +32,43 @@ import Testing
 
     @Test func theWordsAreThePlainOnes() {
         #expect(UpdateModel.State.idle.message == nil)
-        for s in [UpdateModel.State.checking, .available(version: "1"), .upToDate(version: "1"), .failed(.unreachable), .failed(.unverified), .failed(.other),
+        for s in [UpdateModel.State.checking, .available(version: "1"), .upToDate(version: "1"), .failed(.unreachable), .failed(.unverified), .failed(.installer), .relaunchNeeded(version: "1"), .failed(.other),
                   .deferred(version: "1", wait: .applying), .deferred(version: "1", wait: .reviewing)] { #expect(s.message != nil) }
+    }
+
+    @Test func sparkleErrorsMapToPlainFailures() {
+        typealias F = UpdateModel.Failure
+        #expect(F(domain: NSURLErrorDomain, code: -1009) == .unreachable)
+        #expect(F(domain: "SUSparkleErrorDomain", code: 2001) == .unreachable)
+        #expect(F(domain: "SUSparkleErrorDomain", code: 3001) == .unverified)
+        #expect(F(domain: "SUSparkleErrorDomain", code: 4005) == .installer)   // "An error occurred while launching the installer"
+        #expect(F(domain: "SUSparkleErrorDomain", code: 4012) == .installer)
+        #expect(F(domain: F.ourDomain, code: 1) == .installer)
+        #expect(F(domain: "SUSparkleErrorDomain", code: 1001) == nil && F(domain: "SUSparkleErrorDomain", code: 4007) == nil)
+        #expect(F(domain: "SUSparkleErrorDomain", code: 1000) == .other && F(domain: "Other", code: 1) == .other)
+    }
+
+    @Test func versionsCompareNumberByNumber() {
+        #expect(UpdateModel.isNewer("0.20.2", than: "0.20.1") && UpdateModel.isNewer("0.20.10", than: "0.20.9"))
+        #expect(!UpdateModel.isNewer("0.20.1", than: "0.20.1") && !UpdateModel.isNewer("0.20", than: "0.20.0") && !UpdateModel.isNewer("0.19.9", than: "0.20.1"))
+    }
+
+    @Test func aBundleNewerThanTheRunningAppSaysRelaunchInsteadOfOfferingAnUpdate() {
+        let m = model()   // running 0.17.0
+        m.bundleChecked(onDisk: "0.17.1")
+        #expect(m.state == .relaunchNeeded(version: "0.17.1") && m.needsRelaunch && !m.hasUpdate)
+        m.foundUpdate(version: "0.18.0"); m.checkStarted(userInitiated: true); m.failed(.installer, userInitiated: true); m.noUpdate(userInitiated: true)
+        #expect(m.state == .relaunchNeeded(version: "0.17.1"))
+        m.bundleChecked(onDisk: "0.17.0"); #expect(m.state == .idle)
+    }
+
+    @Test func anInstallerFailureIsAlwaysSaidAndKeepsItsDetailsForCopying() {
+        let m = model(.available(version: "0.18.0"))
+        m.brewManaged = true
+        m.failed(.installer, userInitiated: false, detail: "SUSparkleErrorDomain 4005: raw words")
+        #expect(m.state == .failed(.installer) && m.state.message != nil)
+        let text = m.detailsText(macOS: "15.5", bundlePath: "/Applications/Abacus.app")
+        #expect(text.contains("Abacus 0.17.0 (running)") && text.contains("Homebrew: yes") && text.contains("4005") && text.contains("installer"))
     }
 
     @Test func relaunchGoesAheadWhenNothingIsOpen() {

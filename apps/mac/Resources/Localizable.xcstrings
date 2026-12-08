@@ -354,6 +354,17 @@
         }
       }
     },
+    "Abacus was updated to %@. Relaunch to finish." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus was updated to %@. Relaunch to finish."
+          }
+        }
+      }
+    },
     "Abacus will change one of its own settings. Your projects are not touched." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1025,6 +1036,17 @@
         }
       }
     },
+    "Copy Details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Details"
+          }
+        }
+      }
+    },
     "Cost" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1307,6 +1329,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download and install updates automatically"
+          }
+        }
+      }
+    },
+    "Download from GitHub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download from GitHub"
           }
         }
       }
@@ -2477,6 +2510,28 @@
         }
       }
     },
+    "Relaunch Abacus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch Abacus"
+          }
+        }
+      }
+    },
+    "Relaunch to finish" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch to finish"
+          }
+        }
+      }
+    },
     "Remove" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3104,6 +3159,17 @@
         }
       }
     },
+    "The update could not be started, so nothing on your Mac changed. Try again, or download Abacus from GitHub." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update could not be started, so nothing on your Mac changed. Try again, or download Abacus from GitHub."
+          }
+        }
+      }
+    },
     "This build has no updater (a development build)." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3111,6 +3177,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This build has no updater (a development build)."
+          }
+        }
+      }
+    },
+    "This copy was installed with Homebrew. You can also update it in Terminal with:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This copy was installed with Homebrew. You can also update it in Terminal with:"
           }
         }
       }
@@ -3232,6 +3309,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tree"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
           }
         }
       }

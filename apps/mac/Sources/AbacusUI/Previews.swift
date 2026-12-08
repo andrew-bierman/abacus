@@ -77,8 +77,10 @@ private struct UpdatePreview: View {
             SettingsView(settings: .constant(AppSettings()), updates: model)
         }
     }
-    static func make(_ state: UpdateModel.State) -> UpdatePreview {
-        UpdatePreview(model: UpdateModel(appVersion: "0.17.0", lastChecked: .now.addingTimeInterval(-3600), state: state))
+    static func make(_ state: UpdateModel.State, brew: Bool = false) -> UpdatePreview {
+        let m = UpdateModel(appVersion: "0.17.0", lastChecked: .now.addingTimeInterval(-3600), state: state)
+        m.brewManaged = brew
+        return UpdatePreview(model: m)
     }
 }
 
@@ -118,6 +120,10 @@ private struct UpdatePreview: View {
 #Preview("Update up to date dark") { UpdatePreview.make(.upToDate(version: "0.17.0")).preferredColorScheme(.dark).frame(width: 520, height: 620) }
 #Preview("Update error light") { UpdatePreview.make(.failed(.unreachable)).preferredColorScheme(.light).frame(width: 520, height: 620) }
 #Preview("Update error dark") { UpdatePreview.make(.failed(.unreachable)).preferredColorScheme(.dark).frame(width: 520, height: 620) }
+#Preview("Update install error light") { UpdatePreview.make(.failed(.installer), brew: true).preferredColorScheme(.light).frame(width: 520, height: 680) }
+#Preview("Update install error dark") { UpdatePreview.make(.failed(.installer), brew: true).preferredColorScheme(.dark).frame(width: 520, height: 680) }
+#Preview("Update relaunch light") { UpdatePreview.make(.relaunchNeeded(version: "0.20.2")).preferredColorScheme(.light).frame(width: 520, height: 620) }
+#Preview("Update relaunch dark") { UpdatePreview.make(.relaunchNeeded(version: "0.20.2")).preferredColorScheme(.dark).frame(width: 520, height: 620) }
 #Preview("Update deferred light") { UpdatePreview.make(.deferred(version: "0.18.0", wait: .applying)).preferredColorScheme(.light).frame(width: 520, height: 620) }
 #Preview("Update deferred dark") { UpdatePreview.make(.deferred(version: "0.18.0", wait: .applying)).preferredColorScheme(.dark).frame(width: 520, height: 620) }
 #endif

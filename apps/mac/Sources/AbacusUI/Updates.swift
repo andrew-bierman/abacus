@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import SwiftUI
@@ -9,7 +10,24 @@ public final class UpdateModel {
     public enum Failure: Equatable, Sendable {
         case unreachable   // no network, or GitHub did not answer
         case unverified    // the download did not match its signature: never installed
+        case installer     // the update was found but could not be started: nothing was changed
         case other
+
+        /// Sparkle's error domain and codes (SUErrors.h), plus our own pre-flight error. Nil: not a failure (no update, or the
+        /// person cancelled).
+        public init?(domain: String, code: Int) {
+            if domain == NSURLErrorDomain { self = .unreachable; return }
+            if domain == Self.ourDomain { self = .installer; return }
+            guard domain == "SUSparkleErrorDomain" else { self = .other; return }
+            switch code {
+            case 1001, 4007: return nil
+            case 1002, 2001: self = .unreachable
+            case 3000, 3001, 3002: self = .unverified
+            case 4004, 4005, 4008, 4012: self = .installer
+            default: self = .other
+            }
+        }
+        public static let ourDomain = "local.abacus.mac.update"
     }
     /// Why a ready update waits before relaunching.
     public enum Wait: Equatable, Sendable {
@@ -22,6 +40,7 @@ public final class UpdateModel {
         case available(version: String)
         case upToDate(version: String)
         case failed(Failure)
+        case relaunchNeeded(version: String)   // the app on disk is newer than this running copy (a package manager replaced it)
         case deferred(version: String, wait: Wait)
     }
 
@@ -33,6 +52,16 @@ public final class UpdateModel {
     /// Written through to Sparkle by the shell.
     public var automaticChecks: Bool { didSet { if automaticChecks != oldValue { onAutomaticChecks(automaticChecks) } } }
     public var automaticInstall: Bool { didSet { if automaticInstall != oldValue { onAutomaticInstall(automaticInstall) } } }
+
+    /// Why the last update failed, for "Copy Details". Never shown as is.
+    public private(set) var detail: String?
+    /// True when Homebrew installed this copy: the hint names its command.
+    public var brewManaged = false
+    /// The version of the bundle on disk, when it is not the running one.
+    public private(set) var onDiskVersion: String?
+    public var relaunch: () -> Void = {}
+    public static let brewCommand = "brew upgrade --cask abacus-app"
+    public static let downloadURL = URL(string: "https://github.com/andrew-bierman/abacus/releases/latest")!
 
     public var checkNow: () -> Void = {}
     /// Opens Sparkle's own sheet (release notes, Install and Relaunch, Skip This Version, Remind Me Later).
@@ -69,22 +98,57 @@ public final class UpdateModel {
 
     // MARK: events from the updater
 
+    public var needsRelaunch: Bool { if case .relaunchNeeded = state { true } else { false } }
+
+    /// Dotted numbers compared one by one (0.20.10 is newer than 0.20.9); a part that is not a number counts as 0.
+    public static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l > r }
+        }
+        return false
+    }
+    /// The shell reports the version of the bundle on disk. A newer one than this process means the app was replaced under
+    /// it: starting Sparkle's installer from here fails, so the only honest step is a relaunch.
+    public func bundleChecked(onDisk: String?) {
+        onDiskVersion = onDisk
+        if let onDisk, Self.isNewer(onDisk, than: appVersion) {
+            state = .relaunchNeeded(version: onDisk); held = nil; watcher?.cancel()
+        } else if needsRelaunch { state = .idle }
+    }
+
     public func checkStarted(userInitiated: Bool) {
+        if needsRelaunch { return }
         // A background check never replaces what is on screen; only the person asking sees "Checking".
         if userInitiated, !hasUpdate { state = .checking }
     }
     public func foundUpdate(version: String) {
+        if needsRelaunch { return }
         if case .deferred = state { return }
         state = .available(version: version)
     }
     public func noUpdate(userInitiated: Bool) {
-        guard !hasUpdate else { return }
+        guard !hasUpdate, !needsRelaunch else { return }
         state = userInitiated ? .upToDate(version: appVersion) : .idle
     }
     /// Background checks fail silently; a manual one says what happened, in plain words.
-    public func failed(_ failure: Failure, userInitiated: Bool) {
+    /// An update that was found but could not be started is always said, whoever asked.
+    public func failed(_ failure: Failure, userInitiated: Bool, detail: String? = nil) {
+        if needsRelaunch { return }
+        if failure == .installer { state = .failed(failure); self.detail = detail; return }
         if hasUpdate { return }
         state = userInitiated ? .failed(failure) : .idle
+        if userInitiated { self.detail = detail }
+    }
+
+    /// What "Copy Details" puts on the clipboard: for the maintainer, so it is plain text with the technical part.
+    public func detailsText(macOS: String = ProcessInfo.processInfo.operatingSystemVersionString, bundlePath: String = Bundle.main.bundlePath) -> String {
+        var lines = ["Abacus \(appVersion) (running)", "On disk: \(onDiskVersion ?? appVersion)", "macOS \(macOS)", "Path: \(bundlePath)",
+                     "Homebrew: \(brewManaged ? "yes" : "no")"]
+        if case .failed(let f) = state { lines.append("Problem: \(f)") }
+        if let detail { lines.append("Detail: \(detail)") }
+        return lines.joined(separator: "\n")
     }
     public func checked(at date: Date?) { if let date { lastChecked = date } }
     /// The person chose Skip This Version.
@@ -126,6 +190,8 @@ public extension UpdateModel.State {
         case .upToDate(let v): "You're up to date (\(v))"
         case .failed(.unreachable): "Couldn't reach GitHub. Try again later."
         case .failed(.unverified): "This update could not be verified, so it was not installed. Nothing on your Mac changed. Try again later."
+        case .failed(.installer): "The update could not be started, so nothing on your Mac changed. Try again, or download Abacus from GitHub."
+        case .relaunchNeeded(let v): "Abacus was updated to \(v). Relaunch to finish."
         case .failed(.other): "Couldn't check for updates. Try again later."
         case .deferred(let v, .applying): "Abacus \(v) is ready. It will restart as soon as the change being applied is done."
         case .deferred(let v, .reviewing): "Abacus \(v) is ready. It will restart once you close the change review."
@@ -140,7 +206,22 @@ struct UpdateIndicator: View {
     let updates: UpdateModel
 
     var body: some View {
-        if updates.hasUpdate {
+        if updates.needsRelaunch {
+            Button { updates.relaunch() } label: {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(.tint)
+                    Text("Relaunch to finish")
+                    Spacer()
+                    if case .relaunchNeeded(let v) = updates.state { Text(verbatim: v).foregroundStyle(.secondary) }
+                }
+                .barInsets()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(updates.busy() != nil)
+            .help(updates.state.message ?? "")
+            .accessibilityValue(updates.state.message ?? "")
+        } else if updates.hasUpdate {
             Button { updates.showUpdate() } label: {
                 HStack(spacing: Space.sm) {
                     Image(systemName: "arrow.down.circle.fill").foregroundStyle(.tint)
@@ -166,6 +247,7 @@ struct UpdateIndicator: View {
 struct UpdatesSection: View {
     @Bindable var updates: UpdateModel
     let engineIsBuiltIn: Bool
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Section("Updates") {
@@ -180,6 +262,21 @@ struct UpdatesSection: View {
                 Button("Check Now") { updates.checkNow() }.disabled(!updates.enabled || updates.state == .checking)
                 if let m: LocalizedStringKey = updates.state.message { Text(m).font(.footnote).foregroundStyle(.secondary) }
                 if updates.hasUpdate { Button("Show Update") { updates.showUpdate() } }
+                if updates.needsRelaunch { Button("Relaunch Abacus") { updates.relaunch() }.disabled(updates.busy() != nil) }
+            }
+            if case .failed(let f) = updates.state, f != .other {
+                HStack {
+                    Button("Try Again") { updates.checkNow() }
+                    Button("Download from GitHub") { openURL(UpdateModel.downloadURL) }
+                    Button("Copy Details") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(updates.detailsText(), forType: .string)
+                    }
+                }
+                if f == .installer, updates.brewManaged {
+                    Text("This copy was installed with Homebrew. You can also update it in Terminal with:").font(.footnote).foregroundStyle(.secondary)
+                    Text(verbatim: UpdateModel.brewCommand).font(.footnote.monospaced()).textSelection(.enabled)
+                }
             }
             Toggle("Check for updates automatically", isOn: $updates.automaticChecks).disabled(!updates.enabled)
             Toggle("Download and install updates automatically", isOn: $updates.automaticInstall).disabled(!updates.enabled || !updates.automaticChecks)
