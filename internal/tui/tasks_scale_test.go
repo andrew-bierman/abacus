@@ -104,3 +104,57 @@ func BenchmarkScaleTUIAllWorkspaces1000(b *testing.B) {
 		b.ReportMetric(draw.Seconds(), "draw-s")
 	}
 }
+
+// A cockpit with about 20,000 tasks in the all-workspaces list (800 workspaces of 25), headless: what a
+// frame, a cursor move and a typed filter cost once everything is loaded. docs/scale.md has the numbers.
+func scaleCockpit(tb testing.TB) *tasksSection {
+	s, _, _, _ := loadAll(tb, 800)
+	return s
+}
+
+func BenchmarkScaleTUI20kView(b *testing.B) {
+	s := scaleCockpit(b)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = s.View()
+	}
+}
+
+func BenchmarkScaleTUI20kCursorDown(b *testing.B) {
+	s := scaleCockpit(b)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+		_ = s.View()
+	}
+}
+
+func BenchmarkScaleTUI20kFilterKeystroke(b *testing.B) {
+	s := scaleCockpit(b)
+	s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+		_ = s.View()
+		s.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+		_ = s.View()
+	}
+}
+
+// A frame of 20,000 tasks draws the rows on screen, not every row: before the window it was 667,000
+// allocations (about 180 ms), now about 180,000. The bound is an allocation count, not a clock, so a busy CI
+// machine cannot fail it, and it sits well under the old figure.
+func TestScaleTUI20kFrameDrawsOnlyTheWindow(t *testing.T) {
+	s := scaleCockpit(t)
+	_ = s.View()
+	allocs := testing.AllocsPerRun(3, func() { _ = s.View() })
+	if allocs > 350000 {
+		t.Fatalf("a frame of 20,000 tasks took %.0f allocations (budget 350,000): the whole list is being drawn again", allocs)
+	}
+	if v := s.View(); !strings.Contains(v, "w0000") {
+		t.Fatalf("the first rows are not on screen:\n%s", v)
+	}
+}

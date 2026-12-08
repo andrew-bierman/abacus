@@ -411,15 +411,57 @@ func (s *tasksSection) listCells(r core.TaskRow) (styled, plain []string) {
 	return styled, plain
 }
 
+// cellCache keeps the cells of the list's rows for as long as the rows (the same slice) and the theme stay as
+// they were, so a cursor move or a redraw does not make 20,000 rows of cells again. The tree edits its cells in
+// place, so it is never cached.
+type cellCache struct {
+	rows          []core.TaskRow
+	gen           int
+	styled, plain [][]string
+}
+
+// cellsOf is the styled and plain cells of rows. The outer slices and the inner capacity are the caller's to
+// change; the cells themselves are shared and must not be written.
+func (s *tasksSection) cellsOf(rows []core.TaskRow) (styled, plain [][]string) {
+	c := &s.cells
+	reuse := !s.treeOn() && len(rows) > 0 && len(c.rows) == len(rows) && &c.rows[0] == &rows[0] && c.gen == s.thGen
+	if !reuse {
+		styled, plain = make([][]string, len(rows)), make([][]string, len(rows))
+		for i, r := range rows {
+			styled[i], plain[i] = s.listCells(r)
+		}
+		if !s.treeOn() {
+			c.rows, c.gen, c.styled, c.plain = rows, s.thGen, styled, plain
+		} else {
+			*c = cellCache{}
+		}
+		if !s.treeOn() {
+			return s.copyCells(c.styled), s.copyCells(c.plain)
+		}
+		return styled, plain
+	}
+	return s.copyCells(c.styled), s.copyCells(c.plain)
+}
+
+func (s *tasksSection) copyCells(in [][]string) [][]string {
+	out := make([][]string, len(in))
+	for i, r := range in {
+		out[i] = r[:len(r):len(r)]
+	}
+	return out
+}
+
 // listLines is the list panel's content: a header row, then the rows with the cursor row drawn
 // on the selection style. It returns the lines and the line of the cursor.
-func (s *tasksSection) listLines(iw int) ([]string, int) {
+//
+// Only the rows the panel will show are drawn: h is the room the list has and top where it was scrolled to
+// (h <= 0 draws every row). The cells of every row are still made, because the column widths come from all
+// of them; drawing a row is the costly part, and with 20,000 tasks it was done for all of them on every key
+// and every refresh (docs/scale.md).
+func (s *tasksSection) listLines(iw, h, top int) ([]string, int) {
 	th := s.th
 	rows := s.rows()
-	styled, plain := make([][]string, len(rows)), make([][]string, len(rows))
-	for i, r := range rows {
-		styled[i], plain[i] = s.listCells(r)
-	}
+	styled, plain := s.cellsOf(rows)
 	tb := listTable
 	if s.sc.global { // ids read workspace:id
 		tb.cols = append([]column(nil), tb.cols...)
@@ -455,22 +497,30 @@ func (s *tasksSection) listLines(iw int) ([]string, int) {
 		tb, hdr, styled, plain = dropColumns(tb, hdr, styled, plain, hide)
 	}
 	widths := tb.fitRows(max(iw-2, 1), append([][]string{hdr}, styled...))
-	lines := []string{"  " + th.Text(KindMuted, tb.rowT(s.th, widths, hdr))}
+	lines := make([]string, 1+len(rows))
+	lines[0] = "  " + th.Text(KindMuted, tb.rowT(s.th, widths, hdr))
+	lo, hi := 0, len(lines)
+	if vis, newTop, _ := windowMore(lines, s.cursor+1, h, top); len(vis) < len(lines) {
+		lo, hi = newTop, newTop+len(vis)
+	}
 	for i, r := range rows {
+		if i+1 < lo || i+1 >= hi {
+			continue
+		}
 		marked := s.mk.set[r.ID]
 		if i == s.cursor {
 			lead := th.G("▸") + " "
 			if marked {
 				lead = th.G("▸") + "+"
 			}
-			lines = append(lines, th.Selected.Render(padTo(s.th.Trunc(lead+tb.rowT(s.th, widths, plain[i]), iw), iw)))
+			lines[i+1] = th.Selected.Render(padTo(s.th.Trunc(lead+tb.rowT(s.th, widths, plain[i]), iw), iw))
 			continue
 		}
 		lead := "  "
 		if marked {
 			lead = th.Text(KindAccent, "+") + " "
 		}
-		lines = append(lines, lead+tb.rowT(s.th, widths, styled[i]))
+		lines[i+1] = lead + tb.rowT(s.th, widths, styled[i])
 	}
 	return lines, s.cursor + 1
 }
@@ -567,6 +617,12 @@ func (s *tasksSection) listView() string {
 		title += dot + th.Text(KindAccent, m)
 	}
 	iw := g.listInner()
+	rows := g.inner
+	if rows <= 0 && h > 0 {
+		rows = max(h-4, 1)
+	}
+	legend := s.legend(iw, rows)
+	listRoom := rows - len(legend)
 	var list []string
 	cursorLine := 0
 	switch {
@@ -579,13 +635,8 @@ func (s *tasksSection) listView() string {
 		}
 		list = emptyFilterHint(th, "tasks", undo, iw)
 	default:
-		list, cursorLine = s.listLines(iw)
+		list, cursorLine = s.listLines(iw, listRoom, s.top)
 	}
-	rows := g.inner
-	if rows <= 0 && h > 0 {
-		rows = max(h-4, 1)
-	}
-	legend := s.legend(iw, rows)
 	list = windowLines(th, list, cursorLine, rows-len(legend), &s.top)
 	if len(legend) > 0 { // the legend sits on the last rows of the panel, under the list
 		list = append(padRows(list, rows-len(legend)), legend...)
