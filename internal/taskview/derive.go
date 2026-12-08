@@ -139,7 +139,7 @@ func (v *View) rowOf(it core.TaskIssue) row {
 		Labels: it.Labels, CreatedAt: rfc(it.CreatedAt), UpdatedAt: rfc(it.UpdatedAt), DeferUntil: rfc(it.DeferUntil),
 		Age: Age(it.CreatedAt, v.now), BlockedBy: open, Blocks: dependents, Blocked: blocked, HeldBy: held,
 		Ready:  !v.snap.DepsUnknown && it.Status == "open" && !blocked && !deferred,
-		Parent: v.parent[it.ID], Comments: len(it.Comments), Workspace: it.Workspace,
+		Parent: v.parent[it.ID], Comments: max(len(it.Comments), it.CommentCount), Workspace: it.Workspace,
 	}
 	for _, k := range v.kids[it.ID] {
 		r.ChildTotal++
@@ -147,7 +147,7 @@ func (v *View) rowOf(it core.TaskIssue) row {
 			r.ChildDone++
 		}
 	}
-	return row{TaskRow: r, created: it.CreatedAt, updated: it.UpdatedAt, deferUntil: it.DeferUntil, hasDesc: strings.TrimSpace(it.Description) != ""}
+	return row{TaskRow: r, created: it.CreatedAt, updated: it.UpdatedAt, deferUntil: it.DeferUntil, hasDesc: it.HasDescription || strings.TrimSpace(it.Description) != ""}
 }
 
 func rfc(t time.Time) string {

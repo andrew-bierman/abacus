@@ -59,6 +59,8 @@ func TestIssueHashStableAndSensitiveToEveryField(t *testing.T) {
 		"Deps":        func(i *core.TaskIssue) { i.Deps = i.Deps[:1] },
 		"Workspace":   func(i *core.TaskIssue) { i.Workspace = "other" },
 		"Comments":    func(i *core.TaskIssue) { i.Comments = []core.TaskComment{{Author: "ada", Text: "hi"}} },
+		// only a slim issue sets these (its text is gone); they still must not hide a change
+		"HasDescription": func(i *core.TaskIssue) { i.HasDescription = true }, "CommentCount": func(i *core.TaskIssue) { i.CommentCount = 3 },
 	}
 	rt := reflect.TypeOf(core.TaskIssue{})
 	for i := 0; i < rt.NumField(); i++ {
