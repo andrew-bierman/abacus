@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- The Mac app icon (and the README logo) now sits on a deep violet gradient instead of near-white, so it stands out in the Dock and Finder in light and dark mode.
+
 ### Fixed
 
 - `abacus update --check` now gives the next step that works for the copy you run: `brew upgrade abacus` for a Homebrew install, "update from the app (Abacus > Check for Updates)" for the engine inside the Mac app, and `abacus update` only for a plain binary. It used to always say `abacus update`, which Homebrew and app copies refuse.
