@@ -67,9 +67,21 @@ struct AbacusMacApp: App {
         return p.count == 2 ? CGSize(width: p[0], height: p[1]) : nil
     }()
 
+    /// `--update-state=available|ready|relaunch` shows that sidebar footer row, for screenshots; the updater stays off.
+    private static let previewUpdates: UpdateModel? = {
+        let state: UpdateModel.State
+        switch launchValue("--update-state") {
+        case "available": state = .available(version: "0.21.0")
+        case "ready": state = .deferred(version: "0.21.0", wait: .applying)
+        case "relaunch": state = .relaunchNeeded(version: "0.21.0")
+        default: return nil
+        }
+        return UpdateModel(appVersion: "0.20.4", enabled: false, state: state)
+    }()
+
     var body: some Scene {
         WindowGroup(AppBrand.name) {
-            RootView(model: model, updates: updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
+            RootView(model: model, updates: Self.previewUpdates ?? updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
                 .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
         }
         .defaultSize(Self.launchWindowSize ?? CGSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))

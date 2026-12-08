@@ -73,6 +73,23 @@ public enum HealthLevel: Sendable, Equatable {
         }
     }
 
+    /// `--health-state=attention` (or `ok`, `blocked`, `preparing`, `setup`; `attention:3` sets the count) shows that state in the
+    /// sidebar footer, for screenshots on a Mac where nothing can break the engine on demand.
+    static let launchPreview: (level: HealthLevel, count: Int)? = {
+        guard let a = CommandLine.arguments.first(where: { $0.hasPrefix("--health-state=") }) else { return nil }
+        let v = a.dropFirst("--health-state=".count).split(separator: ":")
+        let level: HealthLevel
+        switch v.first {
+        case "ok": level = .ok
+        case "attention": level = .attention
+        case "blocked": level = .blocked
+        case "preparing": level = .preparing
+        case "setup": level = .setup
+        default: return nil
+        }
+        return (level, v.count > 1 ? Int(v[1]) ?? 1 : 1)
+    }()
+
     /// The number beside "need attention": never zero when not ok, nothing when ok. The words themselves are the
     /// catalog's plural-varied "%lld need attention".
     public static func count(_ level: HealthLevel, attention: Int) -> Int { (level == .ok || level == .preparing || level == .setup) ? 0 : max(attention, 1) }

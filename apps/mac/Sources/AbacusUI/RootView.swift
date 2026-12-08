@@ -121,12 +121,14 @@ public struct RootView: View {
 struct HealthFooter: View {
     let model: AppModel
     var overview: Overview? { model.doctor.value?.overview }
-    var level: HealthLevel? { HealthLevel(overview) }
+    var level: HealthLevel? { preview?.level ?? HealthLevel(overview) }
+    private let preview = HealthLevel.launchPreview
+    private var isDemo: Bool { model.isDemo && preview == nil }
 
     var body: some View {
         Button { model.showDiagnostics() } label: {
             HStack(spacing: Space.sm) {
-                if model.isDemo {
+                if isDemo {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
                 } else if let level {
                     Image(systemName: level.symbol).foregroundStyle(level.tone.color)
@@ -135,14 +137,14 @@ struct HealthFooter: View {
                 }
                 Text("Health").lineLimit(1).fixedSize()
                 Spacer()
-                if model.isDemo {
+                if isDemo {
                     Text("demo").foregroundStyle(.secondary)
                 } else if let level {
                     Group {
                         if level == .ok { Text("ok") }
                         else if level == .preparing { Text("preparing") }
                         else if level == .setup { Text("finish setup") }
-                        else { Text("\(HealthLevel.count(level, attention: overview?.attention?.count ?? 0)) need attention") }
+                        else { Text("\(HealthLevel.count(level, attention: preview?.count ?? overview?.attention?.count ?? 0)) need attention") }
                     }
                     .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
                 }
