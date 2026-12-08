@@ -44,7 +44,7 @@ After:
 
 Peak memory of abacus at 1,000 workspaces: about 150 MB while reading (plus up to 8 tracker processes, about 130 MB each), 125 to 170 MB warm. Peak open files: about 30. Peak processes started at once: 8 (the limit).
 
-The terminal's load, headless (`BenchmarkScaleTUIAllWorkspaces1000`, fake trackers with 25 tasks each so it measures abacus itself, not the tracker tool): 1,000 workspaces and 25,000 tasks merge in 0.04 s and the list and redraw take about 0.6 s. The same path against the real 1,000-tracker tree is the opt-in test `TestRealGlobalSourceScale` in `internal/bd`.
+The terminal's load, headless. `TestRealGlobalSourceScale` runs the terminal's all-workspaces source against the real 1,000-tracker tree: the scan takes 0.05 s; one uninterrupted first read of all 1,000 (36,200 tasks) took 4 m 32 s at a machine load near 200, and every refresh after it, with nothing changed, took 0.08 s for the fingerprint pass and 0.08 s for the snapshot. `BenchmarkScaleTUIAllWorkspaces1000` (fake trackers with 25 tasks each, so it measures abacus itself) merges 1,000 workspaces and 25,000 tasks in 0.04 s, and the list and redraw take about 0.6 s. In the terminal a first read is cut into 24 second pieces; each piece shows what it read and the next follows at once.
 
 ## Reproduce
 
