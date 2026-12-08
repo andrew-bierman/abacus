@@ -31,6 +31,9 @@ type Engine struct {
 	since  sinceStore
 	snaps  core.MemorySnapshotStore // each workspace's last snapshot, so a refresh reads only what changed
 	memo   snapMemo                 // the last whole read per scope, for a request that accepts max_age_ms
+	// reading is how far the all-projects read in flight has got, nil when none is: a first-paint answer carries
+	// it, so a client can say "reading 37 of 94 projects" while it shows what was read so far.
+	reading atomic.Pointer[core.ReadingProgress]
 
 	emu      sync.Mutex
 	reg      *core.Registry
@@ -397,7 +400,10 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 		extra = append(extra, rules.IncludedDirs()...)
 	}
 	disc := rules.Apply(e.discover(ps, roots, extra))
-	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()), nil)
+	e.reading.Store(&core.ReadingProgress{Total: len(disc.Projects)})
+	defer e.reading.Store(nil)
+	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()),
+		func(done, total int) { e.reading.Store(&core.ReadingProgress{Done: done, Total: total}) })
 	for i := range reads { // a copy from disk is whole: nothing here shows the text, so none is kept
 		reads[i].Snapshot = reads[i].Snapshot.Slim()
 	}
@@ -602,7 +608,11 @@ func (e *Engine) tasksList(tree bool) handler {
 		if tree {
 			return v.Tree(taskview.TreeOptions{ListOptions: opts}), nil
 		}
-		return v.List(opts).Window(p.Offset, p.Limit), nil
+		rep := v.List(opts).Window(p.Offset, p.Limit)
+		if p.Cached {
+			rep.Progress = e.reading.Load()
+		}
+		return rep, nil
 	}
 }
 

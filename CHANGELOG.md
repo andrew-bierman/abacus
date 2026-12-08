@@ -10,6 +10,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 - `abacus workspaces --unreadable` lists the workspaces that could not be read, each with the reason in plain words and one command to try. The doctor line "N projects could not be read" points to it. Additive JSON: `problem` and `suggest` on an unreadable workspace in `workspaces`, and `excluded` on the report.
 - Settings `exclude` and `include` (global only) leave trackers out of the all-workspaces view or bring one back, and `abacus config add|remove KEY VALUE` changes one entry of `roots`, `exclude` or `include`. Nothing in a tracker or on disk is touched.
+- `abacus serve`: a cached all-projects `tasks.list` carries `progress {done, total}` while the read of every project is still running, so the Mac app can show how far it has got. Additive.
 
 ### Changed
 

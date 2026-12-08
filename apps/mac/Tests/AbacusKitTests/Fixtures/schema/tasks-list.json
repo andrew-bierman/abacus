@@ -26,6 +26,21 @@
       ],
       "type": "object"
     },
+    "ReadingProgress": {
+      "properties": {
+        "done": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
+      ],
+      "type": "object"
+    },
     "TaskRow": {
       "properties": {
         "age": {
@@ -134,6 +149,9 @@
     },
     "preset": {
       "type": "string"
+    },
+    "progress": {
+      "$ref": "#/$defs/ReadingProgress"
     },
     "query": {
       "type": "string"

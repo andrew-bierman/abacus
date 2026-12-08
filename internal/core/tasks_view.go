@@ -155,6 +155,15 @@ type TaskListReport struct {
 	Tracker     string   `json:"tracker,omitempty"`
 	ReadAt      string   `json:"read_at,omitempty"`
 	Warnings    []string `json:"warnings,omitempty"`
+	// Progress is how far the read of every project has got, on a first-paint answer (serve's cached
+	// tasks.list) while that read is still running; absent otherwise. The rows are what was read so far.
+	Progress *ReadingProgress `json:"progress,omitempty"`
+}
+
+// ReadingProgress counts the projects of an all-projects read that are done (read, reused or given up on).
+type ReadingProgress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
 }
 
 // TaskRef is a task named from another task: a blocker, a dependent, a child or the parent.

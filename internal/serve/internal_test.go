@@ -354,3 +354,27 @@ func TestFifoSemGrantsInEnqueueOrder(t *testing.T) {
 		t.Errorf("granted in order %v", got)
 	}
 }
+
+// A first-paint answer carries how far the read in flight has got, so a client can say "reading 3 of 9 projects"
+// beside the rows read so far; once no read is running it carries nothing.
+func TestCachedListReportsTheProgressOfTheReadInFlight(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	e := newEngine(Config{Now: func() time.Time { return time.Unix(0, 0).UTC() }}, func(core.ServeNotice) bool { return true })
+	e.snaps.Save("/w/a", "fp", core.TaskSnapshot{Tracker: "a", Issues: []core.TaskIssue{{ID: "t-1", Title: "one", Status: "open"}}})
+	ask := func() core.TaskListReport {
+		t.Helper()
+		got, err := e.tasksList(false)(context.Background(), []byte(`{"scope":"all","cached":true}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(core.TaskListReport)
+	}
+	if r := ask(); r.Progress != nil || len(r.Rows) != 1 {
+		t.Fatalf("no read in flight: progress %+v, %d rows", r.Progress, len(r.Rows))
+	}
+	e.reading.Store(&core.ReadingProgress{Done: 3, Total: 9})
+	if r := ask(); r.Progress == nil || r.Progress.Done != 3 || r.Progress.Total != 9 {
+		t.Fatalf("progress %+v", r.Progress)
+	}
+}
