@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-08
+
+A fix-and-polish release: a new Mac app icon, a calmer first run (Doctor says "Finish setup" instead of failing), every project's tasks shown together by default, and a Tasks toolbar that fits at the smallest window width.
+
 ### Changed
 
 - The Mac app icon (and the README logo) now sits on a deep violet gradient instead of near-white, so it stands out in the Dock and Finder in light and dark mode.
