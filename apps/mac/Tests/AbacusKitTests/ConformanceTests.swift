@@ -112,7 +112,7 @@ enum Real {
         await b.discard(plan) // a held demo plan can be cancelled like any other
         // config and setup steps are demo plans too (core flags them, apply refuses them)
         #expect(try await b.plan(.configSet(key: "actor", value: "mei")).demo)
-        #expect(try await b.plan(.setup(step: "actor")).demo)
+        #expect(try await b.plan(.setup(step: "queues")).demo)
         await c.shutdown()
     }
 
