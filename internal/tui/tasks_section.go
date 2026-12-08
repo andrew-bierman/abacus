@@ -70,6 +70,8 @@ type formField struct {
 // insights (tasks_views.go) and the confirmed write path: n new, e edit, x close. `o` hands off to
 // the full view, which stays an optional extra.
 type tasksSection struct {
+	cells    cellCache     // the list rows' cells, kept while the rows and the theme are the same
+	thGen    int           // counts SetTheme calls, so a cached cell never outlives its colors
 	ui       core.UIConfig // what the user left out (views, columns)
 	prov     core.TaskProvider
 	src      core.TaskSource // reads the whole tracker; nil falls back to the summary's recent changes
@@ -194,7 +196,7 @@ func newTasksSection(p core.Providers, cfg *config) *tasksSection {
 	return s
 }
 
-func (s *tasksSection) SetTheme(t Theme) { s.th = t }
+func (s *tasksSection) SetTheme(t Theme) { s.th = t; s.thGen++ }
 
 // setUI applies new interface settings; a view that is now hidden gives way to the list.
 func (s *tasksSection) setUI(u core.UIConfig) {
