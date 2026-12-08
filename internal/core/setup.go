@@ -194,7 +194,8 @@ func (s *Setup) Discover() ProjectDiscovery {
 		}
 	}
 	roots, _ := ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), cfg) // falls back to ~/Code and the like
-	return DiscoverProjects(roots, extra)
+	rules := cfg.ScanRules()
+	return rules.Apply(DiscoverProjects(roots, append(extra, rules.IncludedDirs()...)))
 }
 
 // planUseTracker offers to use a tracker that already exists, before anything is created.

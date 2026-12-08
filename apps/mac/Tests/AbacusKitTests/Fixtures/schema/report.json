@@ -1030,6 +1030,9 @@
         "open": {
           "type": "integer"
         },
+        "problem": {
+          "type": "string"
+        },
         "queues": {
           "items": {
             "$ref": "#/$defs/ProjectQueue"
@@ -1043,6 +1046,9 @@
           "type": "string"
         },
         "state": {
+          "type": "string"
+        },
+        "suggest": {
           "type": "string"
         },
         "tasks": {
@@ -1606,6 +1612,9 @@
       "properties": {
         "demo": {
           "type": "boolean"
+        },
+        "excluded": {
+          "type": "integer"
         },
         "notes": {
           "items": {

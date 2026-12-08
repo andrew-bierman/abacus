@@ -508,7 +508,7 @@ func (r TasksReport) Summarize() string {
 		s = Count(c.Total, "task", "tasks") + " (abacus status has the breakdown)"
 	}
 	if n := len(r.Unreadable); n > 0 {
-		s += fmt.Sprintf(" (%s could not be read: abacus doctor --verbose lists them)", Count(n, "project", "projects"))
+		s += fmt.Sprintf(" (%s could not be read: abacus workspaces --unreadable lists them and what to do)", Count(n, "project", "projects"))
 	}
 	return s
 }

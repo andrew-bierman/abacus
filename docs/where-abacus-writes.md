@@ -28,7 +28,8 @@ unpacked from the program the first time one is needed).
 
 - Read: every tracker found under `roots` (default: `~/Code` and the other usual project folders),
   scanned read only and shown together; the working directory, `--tracker` or `tracker_dir` narrow
-  that to one tracker. abacus never asks you to pick one and never creates one.
+  that to one tracker. abacus never asks you to pick one and never creates one. Folders starting with `_`
+  or `.`, `*.bak` and the `exclude` setting are left out (see [config](config.md)).
 - Written: only when you confirm a task change, by the tracker tool, in that project's own tracker.
   In the all-workspaces view a change always goes to the project that owns the task
   (`workspace:id`).

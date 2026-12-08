@@ -754,6 +754,7 @@ serve it is text too, and for `agent_command` also a list of strings. Every key 
 | `board_url` | an `https` URL (`http` only for localhost, `127.0.0.1` or `::1`) with no credentials, query or fragment, or `""` to clear | the board Board reads |
 | `search_history` | `"on"`, `"off"` or `""` (the same as `on`) | `off` keeps no search history; queries are stored in plain text while it is on. Text only: a JSON boolean is `usage`. `config show` prints it as `"on"` or `"off"` (stored as absent for on) |
 | `roots` | absolute folders as a path list (`:` separated on unix), at most 16, `""` clears; global level only | the folders `workspaces` and `--all` scan; `--root` and `ABACUS_ROOTS` win over it. Read back as the same path list |
+| `exclude`, `include` | absolute paths or globs, or folder-name globs, as a path list (`:` separated on unix), at most 256, `""` clears; global level only | trackers the all-workspaces scan leaves out, and trackers it lists although the default rules skip them. `config add KEY VALUE` and `config remove KEY VALUE` change one entry of `roots`, `exclude` or `include` |
 | `agent_command` | a JSON list of strings (the program and its arguments, 1 to 16 words, each at most 512 characters, `{task_id}` and `{title}` filled in per word, never in the program word, never split or run by a shell), given as that JSON text or, over serve, as a list; `""` clears | what "work on this" runs; changing it is audited (the argv, an attempt before the write and the outcome after) on the command line and over serve |
 
 `config show --json` returns the typed `Config` (`config-show.json`): the same keys, with `agent_command` as a
@@ -772,7 +773,7 @@ writes the global file unless `--project` is given, and `--project` outside a pr
 ## All workspaces
 
 `abacus workspaces --json` (`workspaces.json`) is the table of contents of the global view: `roots` (scanned), `truncated`,
-`notes`, `workspaces` (`name`, `dir`, `source` root|recent, `state` ready|error, `error`, `tasks`, `open`, `ready`,
+`excluded` (trackers the `exclude` setting hid), `notes`, `workspaces` (`name`, `dir`, `source` root|recent, `state` ready|error, `error`, `problem` and `suggest` (for an unreadable workspace whose folder says why: `no_database`, `worktree` or `server_down`, and one command to try), `tasks`, `open`, `ready`,
 `blocked`, and optionally `lambe_config`, `lease_config` and `queues`: the Queues daemons tied to the project,
 each `instance`, `machine`, `queued`, matched by `project_dir` or `config_path` from `lambe global --json`; absent with an older tool)
 and `totals` (the task counts of all of them). `tasks list|board|summary --all`, `status --all` use the same scan.

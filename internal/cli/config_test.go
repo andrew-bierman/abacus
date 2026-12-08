@@ -247,3 +247,28 @@ func TestTUITabHiddenBySettings(t *testing.T) {
 		t.Fatalf("visible tab: %d", code)
 	}
 }
+
+// add and remove change one entry of a path-list setting; a bad entry or a non-list key is a usage error with
+// nothing written, and the setting stays global.
+func TestConfigAddAndRemoveListEntries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	for _, v := range []string{"/a/one", "/a/two", "/a/one"} {
+		if code, out, e := configRun(t, path, "add", "exclude", v); code != 0 || out != "exclude: add "+v+"\n" {
+			t.Fatalf("add %s: %d %q %q", v, code, out, e)
+		}
+	}
+	if _, out, _ := configRun(t, path, "get", "exclude"); out != "/a/one:/a/two\n" {
+		t.Errorf("after adds %q", out)
+	}
+	if code, _, _ := configRun(t, path, "remove", "exclude", "/a/one"); code != 0 {
+		t.Fatal("remove failed")
+	}
+	if _, out, _ := configRun(t, path, "get", "exclude"); out != "/a/two\n" {
+		t.Errorf("after remove %q", out)
+	}
+	for _, args := range [][]string{{"add", "exclude", "rel/path"}, {"add", "actor", "x"}, {"add", "exclude", "/b", "--project"}} {
+		if code, _, _ := configRun(t, path, args...); code != 2 {
+			t.Errorf("%v: code %d, want 2", args, code)
+		}
+	}
+}

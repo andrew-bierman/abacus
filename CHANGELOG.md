@@ -6,6 +6,16 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `abacus workspaces --unreadable` lists the workspaces that could not be read, each with the reason in plain words and one command to try. The doctor line "N projects could not be read" points to it. Additive JSON: `problem` and `suggest` on an unreadable workspace in `workspaces`, and `excluded` on the report.
+- Settings `exclude` and `include` (global only) leave trackers out of the all-workspaces view or bring one back, and `abacus config add|remove KEY VALUE` changes one entry of `roots`, `exclude` or `include`. Nothing in a tracker or on disk is touched.
+
+### Changed
+
+- The scan for workspaces skips folders starting with `_` and `*.bak` / `*.backup` folders, as it already skipped hidden ones.
+- A workspace whose files are in the folder but whose database was never created on this machine (a fresh clone, or a git worktree, of a repository that commits its `.beads` folder) is no longer run through the tracker tool: it is reported at once as "its tracker files are here but its database was never created on this machine", and a stopped database server as "its database server is not running". Before, every such folder was a tool process that ended in "no tracker found here".
+
 ## [0.20.6] - 2026-12-08
 
 A speed patch for the command line: `abacus doctor`, `status` and `tasks list --all` stay fast when many project folders hold a tracker that cannot be read, and `tasks list` can page.

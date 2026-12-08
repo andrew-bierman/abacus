@@ -243,6 +243,28 @@
       ],
       "env": "ABACUS_ROOTS",
       "description": "The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read."
+    },
+    {
+      "key": "exclude",
+      "value": [],
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global"
+      ],
+      "description": "Trackers to leave out of the all-workspaces view: an absolute path or glob (that folder and everything under it) or a folder name glob. Nothing is deleted or changed. Global only."
+    },
+    {
+      "key": "include",
+      "value": [],
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global"
+      ],
+      "description": "Trackers to list although the scan skips them (folders starting with _ or ., *.bak) or exclude matches. Global only."
     }
   ]
 }

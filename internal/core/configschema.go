@@ -71,6 +71,10 @@ var configSchema = []ConfigKeyInfo{
 		Description: "What \"work on this\" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you."},
 	{Key: "roots", Array: true, Format: "list of absolute paths", Env: "ABACUS_ROOTS", Example: `["/path/to/code"]`,
 		Description: fmt.Sprintf("The folders the all-workspaces view scans for trackers (at most %d). Global only, so a cloned repository cannot widen what is read.", MaxRoots)},
+	{Key: "exclude", Array: true, Format: "list of absolute paths or folder names", Example: `["/path/to/code/scratch", "old-*"]`,
+		Description: "Trackers to leave out of the all-workspaces view: an absolute path or glob (that folder and everything under it) or a folder name glob. Nothing is deleted or changed. Global only."},
+	{Key: "include", Array: true, Format: "list of absolute paths or folder names", Example: `["/path/to/code/_scratch/keep"]`,
+		Description: "Trackers to list although the scan skips them (folders starting with _ or ., *.bak) or exclude matches. Global only."},
 }
 
 // ConfigSchema returns the settings registry (a copy).
@@ -120,6 +124,10 @@ func ConfigValue(c Config, key string) any {
 	switch key {
 	case "roots":
 		return append([]string{}, c.Roots...)
+	case "exclude":
+		return append([]string{}, c.Exclude...)
+	case "include":
+		return append([]string{}, c.Include...)
 	case "agent_command":
 		return append([]string{}, c.AgentCommand...)
 	}
@@ -165,6 +173,10 @@ func (c *Config) Unset(key string) error {
 		c.Home = ""
 	case "roots":
 		c.Roots = nil
+	case "exclude":
+		c.Exclude = nil
+	case "include":
+		c.Include = nil
 	default:
 		return fmt.Errorf("unknown setting %q (known: %s)", key, strings.Join(ConfigKeys, ", "))
 	}
@@ -361,7 +373,7 @@ func configValueText(k ConfigKeyInfo, v any) (string, error) {
 				return "", fmt.Errorf("%s must be a list of text", k.Key)
 			}
 		}
-		if k.Key == "roots" {
+		if k.Key == "roots" || k.Key == "exclude" || k.Key == "include" {
 			return strings.Join(words, string(os.PathListSeparator)), nil
 		}
 		if strings.HasPrefix(k.Key, "ui.") {

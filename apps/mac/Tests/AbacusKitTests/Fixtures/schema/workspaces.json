@@ -23,6 +23,9 @@
         "open": {
           "type": "integer"
         },
+        "problem": {
+          "type": "string"
+        },
         "queues": {
           "items": {
             "$ref": "#/$defs/ProjectQueue"
@@ -36,6 +39,9 @@
           "type": "string"
         },
         "state": {
+          "type": "string"
+        },
+        "suggest": {
           "type": "string"
         },
         "tasks": {
@@ -114,6 +120,9 @@
     "demo": {
       "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
       "type": "boolean"
+    },
+    "excluded": {
+      "type": "integer"
     },
     "notes": {
       "items": {

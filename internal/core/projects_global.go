@@ -19,6 +19,9 @@ type GlobalSource struct {
 	// Where returns the folders to scan and the extra single trackers. It runs on every rescan, so a setting
 	// changed meanwhile is honored; an error (no roots) is the error of the read.
 	Where func() (roots, extra []string, err error)
+	// Rules, when set, is the user's exclude and include setting, applied to each scan (an included folder
+	// is scanned as one more single tracker). It runs on every rescan like Where.
+	Rules func() ScanRules
 	// Rescan is how long a found list is kept before the folders are listed again (default one minute).
 	Rescan time.Duration
 	// Now is the clock; nil means time.Now.
@@ -57,7 +60,11 @@ func (g *GlobalSource) discover(force bool) (ProjectDiscovery, error) {
 	if err != nil {
 		return ProjectDiscovery{}, err
 	}
-	g.disc, g.foundAt = g.Source.DiscoverProjects(roots, extra), g.now()
+	var rules ScanRules
+	if g.Rules != nil {
+		rules = g.Rules()
+	}
+	g.disc, g.foundAt = rules.Apply(g.Source.DiscoverProjects(roots, append(extra[:len(extra):len(extra)], rules.IncludedDirs()...))), g.now()
 	return g.disc, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ func configStore(d Deps) (core.ConfigStore, error) {
 
 const configUsage = "usage: config [--json]  (where the files are, what is set, what to run next)\n" +
 	"       config list [--json] | show [--json] | get KEY | set KEY VALUE | unset KEY | edit | path | schema | example\n" +
+	"       config add KEY VALUE | remove KEY VALUE   change one entry of a list setting (roots, exclude, include; global file)\n" +
 	"       list, show, get take --global or --project to read one file; set, unset, edit and path take them to pick the file\n"
 
 // runConfig is `abacus config [list|show|get|set|unset|edit|path|schema|example]`: the user's own settings
@@ -68,7 +70,7 @@ func runConfig(rest []string, d Deps) int {
 	}
 	cwd, _ := os.Getwd()
 	projPath := core.ProjectConfigPath(cwd)
-	if *project && projPath == "" && (verb == "set" || verb == "unset" || verb == "edit" || verb == "path") {
+	if *project && projPath == "" && (verb == "set" || verb == "unset" || verb == "edit" || verb == "path" || verb == "add" || verb == "remove") {
 		fmt.Fprintln(d.Err, "config: --project needs a project: run it inside a folder with a tracker (.beads), not the home directory")
 		return core.ExitUsage
 	}
@@ -105,6 +107,8 @@ func runConfig(rest []string, d Deps) int {
 		}
 	case verb == "unset" && len(args) == 1:
 		return configUnset(d, st, projPath, *project, args[0])
+	case (verb == "add" || verb == "remove") && len(args) == 2:
+		return configListEdit(d, st, *project, verb, args[0], args[1])
 	case verb == "edit" && len(args) == 0:
 		return configEdit(d, st.Path, projPath, *project)
 	case verb == "path" && len(args) == 0:
@@ -413,6 +417,42 @@ func configUnset(d Deps, st core.ConfigStore, projPath string, project bool, key
 		return code
 	}
 	fmt.Fprintf(d.Out, "%s unset\n", key)
+	return core.ExitOK
+}
+
+// pathListKeys are the list settings of paths that `config add` and `config remove` change one entry of.
+var pathListKeys = []string{"roots", "exclude", "include"}
+
+// configListEdit adds or removes one entry of a path-list setting in the global file.
+func configListEdit(d Deps, st core.ConfigStore, project bool, verb, key, val string) int {
+	if !slices.Contains(pathListKeys, key) {
+		fmt.Fprintf(d.Err, "config: %s takes add and remove for: %s\n", verb, strings.Join(pathListKeys, ", "))
+		return core.ExitUsage
+	}
+	if project {
+		fmt.Fprintf(d.Err, "config: %s is a global setting; %s works on the global file\n", key, verb)
+		return core.ExitUsage
+	}
+	edit := func(c *core.Config) error {
+		cur, _ := c.Get(key)
+		list := filepath.SplitList(cur)
+		switch i := slices.Index(list, val); {
+		case verb == "add" && i < 0:
+			list = append(list, val)
+		case verb == "remove" && i >= 0:
+			list = slices.Delete(list, i, i+1)
+		}
+		return c.Set(key, strings.Join(list, string(os.PathListSeparator)))
+	}
+	var scratch core.Config
+	if err := edit(&scratch); err != nil { // a bad entry is a usage error, whatever the file holds
+		fmt.Fprintf(d.Err, "config: %v\n", err)
+		return core.ExitUsage
+	}
+	if _, code, err := writeConfig(d, verb, key, nil, func() (string, error) { return st.UpdateNote(edit) }); err != nil || code != 0 {
+		return code
+	}
+	fmt.Fprintf(d.Out, "%s: %s %s\n", key, verb, val)
 	return core.ExitOK
 }
 

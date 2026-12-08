@@ -190,7 +190,7 @@ func newTasksSection(p core.Providers, cfg *config) *tasksSection {
 	}
 	s.sc.projects, s.sc.where, s.sc.disk = p.Projects, cfg.where, cfg.snaps
 	if s.sc.where == nil {
-		s.sc.where = defaultWhere(cfg.recents)
+		s.sc.where, s.sc.rules = defaultWhere(cfg.recents), defaultRules
 	}
 	s.tick = func() tea.Cmd { return tea.Tick(tasksPollEvery, func(time.Time) tea.Msg { return tasksTickMsg{} }) }
 	return s

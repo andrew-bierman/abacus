@@ -67,8 +67,20 @@
       "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
       "type": "boolean"
     },
+    "exclude": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "home": {
       "type": "string"
+    },
+    "include": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
     "lambe_config": {
       "type": "string"

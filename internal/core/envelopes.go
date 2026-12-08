@@ -137,11 +137,15 @@ type ConfigList struct {
 // ProjectInfo is one project of the global view: where it is, whether it could be read, and its task
 // counts. Counts are zero when State is "error", and Error then says why.
 type ProjectInfo struct {
-	Name    string `json:"name"`
-	Dir     string `json:"dir"`
-	Source  string `json:"source"`          // root (found by the scan) or recent (a tracker you opened)
-	State   string `json:"state"`           // ready or error
-	Error   string `json:"error,omitempty"` // why the tracker could not be read
+	Name   string `json:"name"`
+	Dir    string `json:"dir"`
+	Source string `json:"source"`          // root (found by the scan) or recent (a tracker you opened)
+	State  string `json:"state"`           // ready or error
+	Error  string `json:"error,omitempty"` // why the tracker could not be read
+	// Problem and Suggest say the cause in a word (no_database, worktree, server_down) and the one command
+	// that would help; present only for an unreadable tracker whose folder explains it.
+	Problem string `json:"problem,omitempty"`
+	Suggest string `json:"suggest,omitempty"`
 	Tasks   int    `json:"tasks"`
 	Open    int    `json:"open"`
 	Ready   int    `json:"ready"`
@@ -159,6 +163,7 @@ type ProjectInfo struct {
 type WorkspacesReport struct {
 	Roots      []string      `json:"roots"`
 	Truncated  bool          `json:"truncated,omitempty"`
+	Excluded   int           `json:"excluded,omitempty"` // trackers the exclude setting hid
 	Notes      []string      `json:"notes,omitempty"`
 	Workspaces []ProjectInfo `json:"workspaces"`
 	Totals     TaskCounts    `json:"totals"`
