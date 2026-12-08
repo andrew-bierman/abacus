@@ -166,9 +166,9 @@ is described by.
 | `queues` | none | `queues` | `queues --json` |
 | `agents` | `harness`, `state`, `repo`, `query` | `agents` | `agents --json` |
 | `tasks.summary` | none | `tasks` | `tasks --json` |
-| `tasks.list` | `query`, `sort`, `reverse`, `preset`, `scope` | `tasks-list` | `tasks list --json` |
-| `tasks.tree` | the same | `tasks-tree` | `tasks list --tree --json` |
-| `tasks.board` | `query`, `group`, `closed`, `scope` | `tasks-board` | `tasks board --json` |
+| `tasks.list` | `query`, `sort`, `reverse`, `preset`, `scope`, `limit`, `offset`, `max_age_ms` | `tasks-list` | `tasks list --json` |
+| `tasks.tree` | `query`, `sort`, `reverse`, `preset`, `scope`, `max_age_ms` | `tasks-tree` | `tasks list --tree --json` |
+| `tasks.board` | `query`, `group`, `closed`, `scope`, `max_age_ms` | `tasks-board` | `tasks board --json` |
 | `tasks.show` | `id` (required) | `tasks-show` | `tasks show ID --json` |
 | `tasks.since` | `fingerprint` (optional) | `serve-tasks-since` | none (see below) |
 | `tasks.graph` | `id` or `whole`, `depth` (1 to 6, default 2) | `tasks-graph` | `tasks graph --json` |
@@ -183,6 +183,14 @@ is described by.
 workspace under the roots (the `roots` setting or `ABACUS_ROOTS`), merged, with ids written `workspace:id` and a
 `workspace` field on each row or card. Any other value is a usage error. The global read only reads;
 `tasks.since` and the writes stay on the one tracker.
+
+`max_age_ms` (0 to 60000, default 0) on those three says how old a read of the tracker the answer may rest on. The
+engine keeps the last whole read of each scope; a request that accepts its age is answered from it, so a change
+of view (a filter, a sort, a tab) does not read every workspace again. 0 reads fresh, a write drops what is kept,
+and the tasks watcher renews it. `limit` and `offset` on `tasks.list` window the rows (`limit` 0 is every row from
+`offset`): the report then carries `offset` and `limit`, and `matched` and `total` still count the whole list. The
+order is the engine's and does not vary between calls, so consecutive windows tile the list. Both are additive; a
+negative value is a usage error.
 
 `tasks.since {fingerprint?}` is the incremental refetch: it returns the task rows that changed since a state
 this server handed out, instead of the whole list. The answer is `{kind, fingerprint, rows, removed, total}`:

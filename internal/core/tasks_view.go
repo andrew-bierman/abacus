@@ -117,7 +117,11 @@ type TaskListReport struct {
 	Rows       []TaskRow `json:"rows"`
 	Matched    int       `json:"matched"`
 	Total      int       `json:"total"`
-	Ready      int       `json:"ready"` // ready tasks in the whole tracker
+	// Offset and Limit say which window of the Matched rows Rows holds, when the client asked for a window
+	// (serve's tasks.list); both are absent for the whole list.
+	Offset int `json:"offset,omitempty"`
+	Limit  int `json:"limit,omitempty"`
+	Ready  int `json:"ready"` // ready tasks in the whole tracker
 	// DepsUnknown is set when the list is the summary's recent changes: dependencies were not read,
 	// so no task is ready or blocked and Ready is 0.
 	DepsUnknown bool     `json:"deps_unknown,omitempty"`
@@ -245,4 +249,20 @@ type KanbanReport struct {
 	ReadAt       string         `json:"read_at,omitempty"`
 	Warnings     []string       `json:"warnings,omitempty"`
 	DepsUnknown  bool           `json:"deps_unknown,omitempty"`
+}
+
+// Window keeps Rows[offset:offset+limit] (limit 0 keeps every row from offset on) and records the window;
+// Matched and Total still count the whole list. Offset 0 with limit 0 returns the report unchanged.
+func (r TaskListReport) Window(offset, limit int) TaskListReport {
+	if offset == 0 && limit == 0 {
+		return r
+	}
+	offset = min(offset, len(r.Rows))
+	end := len(r.Rows)
+	if limit > 0 {
+		end = min(end, offset+limit)
+	}
+	r.Rows = r.Rows[offset:end:end]
+	r.Offset, r.Limit = offset, limit
+	return r
 }

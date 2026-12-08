@@ -113,6 +113,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		if err != nil {
 			return nil, false
 		}
+		e.memo.put("this", got) // the client's refetch after the notice can reuse this read (max_age_ms)
 		return &got, len(got.Issues) > maxWatchTasks
 	}
 	var lastSnapFP string // a tracker too big to keep: the digest of it the client was told about

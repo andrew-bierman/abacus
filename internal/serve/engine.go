@@ -30,6 +30,7 @@ type Engine struct {
 	plans  *planStore
 	since  sinceStore
 	snaps  core.MemorySnapshotStore // each workspace's last snapshot, so a refresh reads only what changed
+	memo   snapMemo                 // the last whole read per scope, for a request that accepts max_age_ms
 
 	emu      sync.Mutex
 	reg      *core.Registry
@@ -127,6 +128,7 @@ func (e *Engine) invalidate() {
 	e.emu.Lock()
 	e.cached = nil
 	e.emu.Unlock()
+	e.memo.clear()
 }
 
 // errDemoApply is the refusal of a write in demo mode.
@@ -419,18 +421,76 @@ func (e *Engine) workspaces(ctx context.Context, raw json.RawMessage) (any, erro
 	return taskview.WorkspacesReport(disc, reads, snap, e.cfg.Now(), e.cfg.Demo), nil
 }
 
-// taskSnapshot is the snapshot a task read works on: the one tracker, or every workspace.
-func (e *Engine) taskSnapshot(ctx context.Context, scope string) (core.TaskSnapshot, error) {
+// maxAgeCap bounds max_age_ms: a client cannot make the engine serve data older than this.
+const maxAgeCap = 60 * time.Second
+
+// taskSnapshot is the snapshot a task read works on: the one tracker, or every workspace. A request that
+// names max_age_ms accepts the last whole read of that scope when it is at most that old (a filter, a sort
+// or a section switch changes the view, not the tracker); the default is a fresh read, as always. A write
+// drops what is kept, and every whole read (the watcher's included) renews it.
+func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int) (core.TaskSnapshot, error) {
 	all, err := scopeAll(scope)
 	if err != nil {
 		return core.TaskSnapshot{}, err
 	}
+	key := "this"
 	if all {
-		_, _, snap, err := e.globalRead(ctx, false)
-		return snap, err
+		key = "all"
 	}
-	snap, _, err := e.snapshot(ctx)
+	if maxAgeMS < 0 {
+		return core.TaskSnapshot{}, usageErr("max_age_ms is at least 0")
+	}
+	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap)); ok {
+		return s, nil
+	}
+	var snap core.TaskSnapshot
+	if all {
+		_, _, snap, err = e.globalRead(ctx, false)
+	} else {
+		snap, _, err = e.snapshot(ctx)
+	}
+	if err == nil {
+		e.memo.put(key, snap)
+	}
 	return snap, err
+}
+
+// snapMemo is the last whole read of each scope and when it was taken.
+type snapMemo struct {
+	mu sync.Mutex
+	by map[string]memoSnap
+}
+
+type memoSnap struct {
+	snap core.TaskSnapshot
+	at   time.Time
+}
+
+func (m *snapMemo) get(key string, maxAge time.Duration) (core.TaskSnapshot, bool) {
+	if maxAge <= 0 {
+		return core.TaskSnapshot{}, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, ok := m.by[key]; ok && time.Since(e.at) <= maxAge {
+		return e.snap, true
+	}
+	return core.TaskSnapshot{}, false
+}
+
+func (m *snapMemo) put(key string, s core.TaskSnapshot) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.by == nil {
+		m.by = map[string]memoSnap{}
+	}
+	m.by[key] = memoSnap{s, time.Now()}
+}
+
+func (m *snapMemo) clear() {
+	m.mu.Lock()
+	m.by = nil
+	m.mu.Unlock()
 }
 
 type listParams struct {
@@ -439,6 +499,11 @@ type listParams struct {
 	Sort    string `json:"sort"`
 	Reverse bool   `json:"reverse"`
 	Preset  string `json:"preset"`
+	// MaxAgeMS accepts a read of the tracker at most this old (0, the default, reads fresh). Limit and Offset
+	// window the rows of tasks.list (Limit 0 is every row); matched and total always count the whole list.
+	MaxAgeMS int `json:"max_age_ms"`
+	Limit    int `json:"limit"`
+	Offset   int `json:"offset"`
 }
 
 func (e *Engine) tasksList(tree bool) handler {
@@ -468,7 +533,10 @@ func (e *Engine) tasksList(tree bool) handler {
 				return nil, usageErr("unknown preset %q (open, ready, blocked, closed, all)", core.Sanitize(p.Preset))
 			}
 		}
-		snap, err := e.taskSnapshot(ctx, p.Scope)
+		if p.Limit < 0 || p.Offset < 0 {
+			return nil, usageErr("limit and offset are at least 0")
+		}
+		snap, err := e.taskSnapshot(ctx, p.Scope, p.MaxAgeMS)
 		if err != nil {
 			return nil, err
 		}
@@ -476,16 +544,17 @@ func (e *Engine) tasksList(tree bool) handler {
 		if tree {
 			return v.Tree(taskview.TreeOptions{ListOptions: opts}), nil
 		}
-		return v.List(opts), nil
+		return v.List(opts).Window(p.Offset, p.Limit), nil
 	}
 }
 
 func (e *Engine) tasksBoard(ctx context.Context, raw json.RawMessage) (any, error) {
 	var p struct {
-		Scope  string `json:"scope"`
-		Query  string `json:"query"`
-		Group  string `json:"group"`
-		Closed bool   `json:"closed"`
+		Scope    string `json:"scope"`
+		Query    string `json:"query"`
+		Group    string `json:"group"`
+		Closed   bool   `json:"closed"`
+		MaxAgeMS int    `json:"max_age_ms"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
@@ -502,7 +571,7 @@ func (e *Engine) tasksBoard(ctx context.Context, raw json.RawMessage) (any, erro
 		return nil, usageErr("bad query: %v", err)
 	}
 	bo.Query = pq
-	snap, err := e.taskSnapshot(ctx, p.Scope)
+	snap, err := e.taskSnapshot(ctx, p.Scope, p.MaxAgeMS)
 	if err != nil {
 		return nil, err
 	}
