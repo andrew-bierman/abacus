@@ -224,7 +224,12 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 		sanitizeView(&v)
 		return v, nil
 	}
-	d, err := Discover(DiscoverOptions{StateDir: m.stateDir(ctx), Selector: m.selector(), Identity: m.o.Identity, PidAlive: m.o.PidAlive})
+	opts := DiscoverOptions{StateDir: m.stateDir(ctx), Selector: m.selector(), Identity: m.o.Identity, PidAlive: m.o.PidAlive}
+	d, err := Discover(opts)
+	if errors.Is(err, ErrAmbiguous) {
+		// Several daemons (one per project) with nothing chosen: the machine-wide view is all of them.
+		return m.readMerged(ctx, DiscoverAll(opts))
+	}
 	if errors.Is(err, ErrNoDaemon) {
 		if v, ok := m.readTracker(ctx); ok {
 			return v, nil
@@ -248,6 +253,46 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 	}
 	sanitizeView(&v)
 	return v, nil
+}
+
+// readMerged reads every daemon and concatenates their runs, queues, attention items and history. A daemon
+// that cannot be read is skipped; the read fails only when none can be read.
+// shortcut: ids are not qualified per daemon, so two daemons holding the same id show it twice; pass
+// --lambe-config to look at one.
+func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) {
+	var out View
+	var firstErr error
+	for _, d := range ds {
+		c, err := NewClient(d, m.o.Timeout)
+		if err == nil {
+			var v View
+			if v, err = c.View(ctx); err == nil {
+				if h, herr := c.History(ctx); herr == nil {
+					v.History = h
+				} else if out.HistoryErr == "" {
+					out.HistoryErr = herr.Error()
+				}
+				if out.Daemons == 0 {
+					out.Snapshot.Daemon, out.Snapshot.SchemaVersion = v.Snapshot.Daemon, v.Snapshot.SchemaVersion
+					out.Queue.Daemon, out.Queue.SchemaVersion = v.Queue.Daemon, v.Queue.SchemaVersion
+				}
+				out.Daemons++
+				out.Snapshot.Runs = append(out.Snapshot.Runs, v.Snapshot.Runs...)
+				out.Snapshot.NeedsHuman = append(out.Snapshot.NeedsHuman, v.Snapshot.NeedsHuman...)
+				out.Queue.Rows = append(out.Queue.Rows, v.Queue.Rows...)
+				out.History.Runs = append(out.History.Runs, v.History.Runs...)
+				continue
+			}
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	if out.Daemons == 0 {
+		return View{}, firstErr
+	}
+	sanitizeView(&out)
+	return out, nil
 }
 
 // readTracker reads `lambe status -json`: a documented subset (in-progress claims as runs,
@@ -355,6 +400,9 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	}
 	if v.HistoryErr != "" {
 		why = append(why, "history unavailable: "+core.Sanitize(v.HistoryErr))
+	}
+	if v.Daemons > 1 {
+		why = append(why, fmt.Sprintf("%d run daemons on this machine, merged", v.Daemons))
 	}
 	r.Reason = strings.Join(why, "; ")
 	for _, x := range v.Snapshot.Runs {

@@ -91,8 +91,8 @@ func TestAmbiguousDaemonsNeverDegrade(t *testing.T) {
 	writeDescriptor(t, dir, "stateapi-b.json", baseDesc("lambe-b", "/b.yaml"))
 	m := newModule(f, Options{StateDir: dir, PidAlive: func(int) bool { return true }, Identity: func(int) (string, error) { return "id-ok", nil }})
 	m.Detect(context.Background())
-	if _, err := m.Read(context.Background()); !errors.Is(err, ErrAmbiguous) {
-		t.Fatalf("want ErrAmbiguous, got %v", err)
+	if _, err := m.Read(context.Background()); err == nil {
+		t.Fatal("two unreachable daemons must be an error")
 	}
 	for _, c := range f.calls {
 		if strings.Contains(c, "status") {

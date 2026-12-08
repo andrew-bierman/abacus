@@ -31,6 +31,18 @@ type DiscoverOptions struct {
 // Discover follows the algorithm in Lambe's state-api doc: enumerate descriptors, skip
 // unreadable, unknown-schema, stale, impostor and non-loopback entries, then select.
 func Discover(o DiscoverOptions) (Descriptor, error) {
+	live := DiscoverAll(o)
+	switch len(live) {
+	case 0:
+		return Descriptor{}, ErrNoDaemon
+	case 1:
+		return live[0], nil
+	}
+	return Descriptor{}, ErrAmbiguous
+}
+
+// DiscoverAll is every live, verified daemon that matches the selector: the machine-wide set.
+func DiscoverAll(o DiscoverOptions) []Descriptor {
 	if o.Identity == nil {
 		o.Identity = ProcessIdentity
 	}
@@ -67,13 +79,7 @@ func Discover(o DiscoverOptions) (Descriptor, error) {
 		}
 		live = append(live, d)
 	}
-	switch len(live) {
-	case 0:
-		return Descriptor{}, ErrNoDaemon
-	case 1:
-		return live[0], nil
-	}
-	return Descriptor{}, ErrAmbiguous
+	return live
 }
 
 // loopback reports whether addr is host:port with the literal host 127.0.0.1.

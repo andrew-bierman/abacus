@@ -8,6 +8,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Queues reads every live run daemon on the machine when there are several and none is chosen (one per project), merged into one view with a note, instead of failing with "several live daemons found"; `--lambe-config` still reads one. The Leases how-to-connect text now also names the config-file key the built-in beads-lease reads. The scope matrix is verified against the real tools (`docs/design/2026-12-09-subtool-scope-matrix.md`).
 - Doctor warns when more than one `abacus` is on PATH (for example `~/.local/bin` from the installer and `/opt/homebrew/bin` from Homebrew), since the copies drift apart in version. The warning shows which copy is running, which one wins on PATH, each copy's version and a one-line fix; symlinks to the same file count once and a single install shows nothing. It appears in `abacus doctor`, the terminal Doctor panel and the Mac app's Doctor.
 - The installer script stops with a pointer to `brew upgrade abacus` when Homebrew already manages abacus (`--force` installs anyway), and prints the same duplicate-install warning after an install if another `abacus` is on PATH.
 

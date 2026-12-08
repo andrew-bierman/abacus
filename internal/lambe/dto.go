@@ -124,4 +124,6 @@ type View struct {
 	// HistoryErr is why the history could not be read ("" when it was); sanitized with the rest.
 	HistoryErr string
 	Source     string
+	// Daemons is how many live daemons were merged into this view (0 or 1 for a single one).
+	Daemons int
 }
