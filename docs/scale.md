@@ -116,6 +116,21 @@ Measured on the same machine as above under load average 6 to 14, from the home 
 
 Where the time went before (`doctor`, 8 s): finding the trackers 1.2 s (a 4 level directory walk), then 94 `bd export` runs for 6 s (8 at a time; 83 of them failing again on every run because a failure was only remembered inside one process, and 5 trackers with exports over 8 MiB that were never kept), then the Queues probe, the agent scan (16 `git` runs, 0.4 s) and the Queues doctor one after another, about 0.8 s. Now a failure is remembered on disk (10 minutes, or until the folder's metadata or store changes), the scan is reused for 60 seconds, snapshots up to 32 MiB are kept, `doctor` asks each tracker for `bd status` instead of an export, and the five domains run side by side. What is left in `status` is the trackers that cannot be fingerprinted (exported again) and the process scan.
 
+## The Mac app at this size
+
+While the first read of every project runs, the app shows the rows read so far with "Reading N of M projects" and a determinate bar (the engine's `progress {done, total}`), never a bare spinner. A reopened window shows the last read at once.
+
+`Abacus --perf-bench=/path/report.json [--all-workspaces]` opens the app on its own data, runs a fixed set of view changes through the model (typing a filter, sorting, a preset, the next page, switching screens), writes the milliseconds and the worst stall of the main actor of each step as JSON and quits. The stall is how late a 5 ms heartbeat on the main actor ran during the step; over 16 ms is a dropped frame.
+
+| Step (20,000 tasks, 100 projects) | Budget |
+| --- | --- |
+| First rows on a reopened window (from the last read) | under 1 s |
+| First rows on a first run | under 5 s, with the progress shown |
+| Filter keystroke, sort, preset, section switch | under 250 ms |
+| Worst main-actor stall in any step | under 100 ms |
+
+These are targets. The benchmark and the budgets are in the tree, but the numbers were **not measured on a Mac with a window yet** (the one test Mac had no usable window session for an unattended run), so nothing above is a measurement.
+
 ## Reproduce
 
 ```sh
