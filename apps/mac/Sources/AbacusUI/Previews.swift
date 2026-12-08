@@ -44,8 +44,15 @@ enum PreviewModels {
         let m = AppModel(settings: AppSettings(demo: true), api: ServeBackend(PreviewServe()), pollInterval: nil)
         m.selection = section
         m.searchText = ""
+        if section == .settings { m.settingsPage = .general }
         if section == .history { m.historyTaskID = "ac-12" }
         if section == .search { m.globalQuery = "lease" }
+        return m
+    }
+
+    static func diagnostics() -> AppModel {
+        let m = model(.settings)
+        m.showDiagnostics()
         return m
     }
 
@@ -104,8 +111,8 @@ private struct UpdatePreview: View {
 #Preview("Leases dark") { RootView(model: PreviewModels.model(.leases)).preferredColorScheme(.dark).frame(width: 1000, height: 640) }
 #Preview("Queues light") { RootView(model: PreviewModels.model(.queues)).preferredColorScheme(.light).frame(width: 1000, height: 640) }
 #Preview("Queues dark") { RootView(model: PreviewModels.model(.queues)).preferredColorScheme(.dark).frame(width: 1000, height: 640) }
-#Preview("Doctor light") { RootView(model: PreviewModels.model(.doctor)).preferredColorScheme(.light).frame(width: 1000, height: 640) }
-#Preview("Doctor dark") { RootView(model: PreviewModels.model(.doctor)).preferredColorScheme(.dark).frame(width: 1000, height: 640) }
+#Preview("Doctor light") { RootView(model: PreviewModels.diagnostics()).preferredColorScheme(.light).frame(width: 1000, height: 640) }
+#Preview("Doctor dark") { RootView(model: PreviewModels.diagnostics()).preferredColorScheme(.dark).frame(width: 1000, height: 640) }
 #Preview("Settings light") { RootView(model: PreviewModels.model(.settings)).preferredColorScheme(.light).frame(width: 1000, height: 640) }
 #Preview("Settings dark") { RootView(model: PreviewModels.model(.settings)).preferredColorScheme(.dark).frame(width: 1000, height: 640) }
 #Preview("Confirm sheet light") { ReviewPreview(flow: PreviewModels.review()).preferredColorScheme(.light).frame(width: 600, height: 480) }

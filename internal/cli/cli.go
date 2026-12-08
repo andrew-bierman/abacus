@@ -234,7 +234,7 @@ func dispatch(args []string, d Deps) int {
 	}
 	var tab *string
 	if cmd == "tui" {
-		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; doctor opens the Doctor panel")
+		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; diagnostics (or doctor) opens Settings > Diagnostics")
 	}
 	if err := fs.Parse(rest); err != nil {
 		return core.ExitUsage
@@ -250,10 +250,10 @@ func dispatch(args []string, d Deps) int {
 		return code
 	}
 	if tab != nil && *tab != "" && !core.ValidTab(*tab) {
-		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents or doctor\n")
+		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents or diagnostics\n")
 		return core.ExitUsage
 	}
-	if tab != nil && *tab != "" && !strings.EqualFold(*tab, "doctor") && !o.Demo {
+	if tab != nil && *tab != "" && !strings.EqualFold(*tab, "doctor") && !strings.EqualFold(*tab, "diagnostics") && !o.Demo {
 		if st, err := configStore(d); err == nil {
 			cwd, _ := os.Getwd()
 			if eff, err := core.LoadEffective(st, cwd); err == nil && eff.Config.UI.Normalized().TabHidden(*tab) {
@@ -380,16 +380,16 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 			renderWorkspaces(w, *r.Workspaces)
 		}
 		if len(r.Modules) > 0 {
-			fmt.Fprintln(w, "\nProviders")
+			fmt.Fprintln(w, "\nDetails")
 		} else {
 			fmt.Fprintln(w, "\nno Beads tools detected")
 		}
 	}
 	for _, m := range r.Modules {
-		fmt.Fprintf(w, "%s\n", m.Name)
+		fmt.Fprintf(w, "%s\n", core.ProductTitle(m.ID, m.Name))
 		if cmd == "doctor" {
 			for _, c := range m.Checks {
-				fmt.Fprintf(w, "  %-4s  %-12s %s\n", c.Status, c.Name, c.Detail)
+				fmt.Fprintf(w, "  %-4s  %-12s %s\n", c.Status, core.ProductCheckName(c.Name), c.Detail)
 				if c.Fix != "" {
 					fmt.Fprintf(w, "        fix: %s\n", c.Fix)
 				}
@@ -428,11 +428,18 @@ func renderOverview(w io.Writer, o core.Overview) {
 	for _, d := range o.Domains {
 		fmt.Fprintf(w, "  %-7s %s\n", d.Title, d.Line)
 	}
-	fmt.Fprintln(w, "\nTools")
+	// The built-in components stay out of sight unless one has a problem (the JSON report always lists them).
+	show := false
 	for _, t := range o.Tools {
-		fmt.Fprintf(w, "  %-12s %-8s %s\n", t.ID, t.Label(), strings.TrimSpace(t.Version+"  "+t.Path))
-		if t.Note != "" {
-			fmt.Fprintf(w, "    %s\n", t.Note)
+		show = show || t.Note != ""
+	}
+	if show {
+		fmt.Fprintln(w, "\nBuilt-in components")
+		for _, t := range o.Tools {
+			fmt.Fprintf(w, "  %-12s %-8s %s\n", t.ID, t.Label(), strings.TrimSpace(t.Version+"  "+t.Path))
+			if t.Note != "" {
+				fmt.Fprintf(w, "    %s\n", t.Note)
+			}
 		}
 	}
 	fmt.Fprintln(w)

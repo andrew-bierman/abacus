@@ -26,6 +26,8 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
             if s == .history { m.historyTaskID = "ac-12" }
             await m.refresh(s)
         }
+        m.settingsPage = .diagnostics // Diagnostics reads the health report
+        await m.refresh(.settings)
         #expect(m.tasks.value?.rows.count == 12 && m.kanban.value?.columns?.count == 5 && m.graph.value?.nodes?.isEmpty == false)
         #expect(m.history.value?.events?.isEmpty == false && m.insights.value?.insights?.topPicks?.isEmpty == false)
         #expect(m.board.value != nil && m.leases.value != nil && m.queues.value != nil && m.agents.value != nil && m.doctor.value != nil && m.setup.value != nil)
@@ -536,10 +538,30 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
     }
 
     @Test func sectionsAreGroupedOnceAndEveryOneHasAShortcutOrTheSearchField() {
-        #expect(Set(AppSection.work + AppSection.fleet + AppSection.system + AppSection.status) == Set(AppSection.allCases))
-        #expect((AppSection.work + AppSection.fleet + AppSection.system + AppSection.status).count == AppSection.allCases.count)
-        #expect(AppSection.system == [.settings] && AppSection.status == [.doctor]) // Doctor is a footer item, not a sidebar row
+        #expect(Set(AppSection.work + AppSection.fleet + AppSection.system) == Set(AppSection.allCases))
+        #expect((AppSection.work + AppSection.fleet + AppSection.system).count == AppSection.allCases.count)
+        #expect(AppSection.system == [.settings]) // health is a footer item and a Settings page, not a sidebar row
         #expect(Set(Shortcuts.sections.map(\.0)) == Set(AppSection.allCases).subtracting([.search])) // search has its own
+    }
+
+    @MainActor @Test func doctorIsAnAliasForSettingsDiagnostics() {
+        #expect(AppSection.destination("doctor")?.section == .settings && AppSection.destination("doctor")?.page == .diagnostics)
+        #expect(AppSection.destination("Diagnostics")?.page == .diagnostics)
+        #expect(AppSection.destination("kanban")?.section == .kanban && AppSection.destination("kanban")?.page == nil)
+        #expect(AppSection.destination("nope") == nil)
+        let m = AppModel(settings: AppSettings(demo: true), api: ServeBackend(PreviewServe()), pollInterval: nil)
+        m.restorationJSON = #"{"section":"doctor","preset":"open","sort":"","reverse":false,"tasksMode":"list","kanbanGroup":"status","graphDepth":2}"#
+        #expect(m.selection == .settings && m.settingsPage == .diagnostics) // a window saved before the move
+        m.selection = .tasks
+        m.showDiagnostics()
+        #expect(m.selection == .settings && m.settingsPage == .diagnostics && m.restoration.settingsPage == "diagnostics")
+        #expect(!Shortcuts.reserved.contains { $0.signature == Shortcuts.diagnostics.signature })
+    }
+
+    @Test func theCopiedReportListsChecksWithTheirStatusWords() throws {
+        let r = try Contract.decoder.decode(Report.self, from: Data(#"{"schema_version":1,"version":"1.2.3","modules":[{"id":"tasks","name":"Tasks","detection":{"state":"found"},"checks":[{"name":"Tracker","status":"fail","detail":"not found","fix":"Run setup"}]}]}"#.utf8))
+        let t = DiagnosticsText.report(r)
+        #expect(t.contains("Abacus 1.2.3 diagnostics") && t.contains("[Fail] Tracker: not found") && t.contains("Fix: Run setup"))
     }
 
     @Test func insightsCountCellsMatchTheCounts() {

@@ -120,7 +120,7 @@ private struct InterfaceSettings: View {
                     Toggle("Key hints on the bottom line", isOn: Binding(
                         get: { !(ui?.hideFooterHints ?? false) },
                         set: { change(InterfaceEdit.setHidden(!$0, key: InterfaceEdit.hideFooterHints)) }))
-                    Toggle("Doctor indicator wording", isOn: Binding(
+                    Toggle("Health indicator wording", isOn: Binding(
                         get: { !(ui?.hideDoctorDetails ?? false) },
                         set: { change(InterfaceEdit.setHidden(!$0, key: InterfaceEdit.hideDoctorDetails)) }))
                 }

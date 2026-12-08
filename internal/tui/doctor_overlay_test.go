@@ -11,7 +11,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
-func doctorOpen(m tea.Model) bool { return m.(*Model).doctorOpen }
+func doctorOpen(m tea.Model) bool { return m.(*Model).diagnosticsOpen() }
 
 // Doctor is a panel, not a tab: five tabs, no sixth key, and D opens the panel on every tab and
 // esc, q or D close it without moving the tab.
@@ -34,7 +34,7 @@ func TestDoctorIsAPanelOpenedByDOnEveryTab(t *testing.T) {
 				t.Fatalf("%s: D did not open Doctor", tab)
 			}
 			out := strings.Join(lines(m), "\n")
-			for _, want := range []string{"▸ Doctor", "Areas", "Tools", "esc close"} {
+			for _, want := range []string{"▸ Settings - Diagnostics", "Areas", "esc close"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("%s: panel lacks %q:\n%s", tab, want, out)
 				}
@@ -57,8 +57,8 @@ func TestDoctorPanelIsOpenedByThePromptAndBySearch(t *testing.T) {
 	}
 	m = press(pm(t, 100, 32), "ctrl+k")
 	m = typeLine(m, "doc")
-	if out := strings.Join(lines(m), "\n"); !strings.Contains(out, "Go to") || !strings.Contains(out, "Doctor") {
-		t.Fatalf("search 'doc' offers no Doctor row:\n%s", out)
+	if out := strings.Join(lines(m), "\n"); !strings.Contains(out, "Go to") || !strings.Contains(out, "Diagnostics") {
+		t.Fatalf("search 'doc' offers no Diagnostics row:\n%s", out)
 	}
 	for i := 0; i < 30 && !m.(*Model).search.targets[m.(*Model).search.sel].doc; i++ {
 		m = press(m, "down")
@@ -262,5 +262,42 @@ func TestDoctorBeforeOnboardingSaysFinishSetup(t *testing.T) {
 	v := sized(m, 120, 40).View()
 	if !strings.Contains(v, "Finish setup") || strings.Contains(v, "Needs attention") || strings.Contains(v, "fail") {
 		t.Errorf("first run must not read as a failure:\n%s", v)
+	}
+}
+
+// Diagnostics is a pane of Settings: tab moves between the interface checklist and the checks, D opens it from
+// the checklist, and a shows the built-in components.
+func TestDiagnosticsIsAPaneOfSettings(t *testing.T) {
+	m := press(pm(t, 120, 40), ",")
+	if m.(*Model).settings == nil || m.(*Model).diagnosticsOpen() {
+		t.Fatal(", opens Settings on the interface pane")
+	}
+	m = press(m, "D")
+	if !m.(*Model).diagnosticsOpen() {
+		t.Fatal("D inside Settings shows Diagnostics")
+	}
+	if out := strings.Join(lines(m), "\n"); !strings.Contains(out, "Settings - Diagnostics") {
+		t.Fatalf("pane title:\n%s", out)
+	}
+	m = press(m, "a")
+	if !m.(*Model).doctor.advanced {
+		t.Fatal("a shows the built-in components")
+	}
+	m = press(m, "tab")
+	if m.(*Model).diagnosticsOpen() || m.(*Model).settings == nil {
+		t.Fatal("tab goes back to the interface pane without closing Settings")
+	}
+	m = press(m, "esc")
+	if m.(*Model).settings != nil {
+		t.Fatal("esc closes Settings")
+	}
+}
+
+func TestTabDiagnosticsIsTheOldDoctorTab(t *testing.T) {
+	for _, name := range []string{"doctor", "Diagnostics"} {
+		m := New(nil, WithTheme(asciiTheme()), WithFullView(noFullView), WithTab(name))
+		if !m.diagnosticsOpen() {
+			t.Errorf("--tab %s should open Settings > Diagnostics", name)
+		}
 	}
 }

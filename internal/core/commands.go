@@ -25,7 +25,7 @@ const (
 	ActFilter  ActionKind = "filter"  // apply (or clear) the Tasks list filter
 	ActContext ActionKind = "context" // say which tracker and board this is
 	ActHelp    ActionKind = "help"    // open the help overlay
-	ActDoctor  ActionKind = "doctor"  // open the Doctor panel (not a tab)
+	ActDoctor  ActionKind = "doctor"  // open Settings > Diagnostics (not a tab)
 	ActQuit    ActionKind = "quit"
 	// The session kinds change which data the front-end shows, never the data itself.
 	ActDemo    ActionKind = "demo"    // show invented demo data
@@ -73,7 +73,7 @@ var commands = []Command{
 	{Name: "search", Aliases: []string{"find"}, Arg: ArgSpec{Name: "TEXT"}, Group: "other", Kind: ActSearch, Desc: "search every tab, optionally for TEXT"},
 	{Name: "filter", Arg: ArgSpec{Name: "QUERY"}, Group: "other", Kind: ActFilter, Tab: "Tasks", Desc: "filter the Tasks list (no query clears it)"},
 	{Name: "ctx", Aliases: []string{"context"}, Arg: ArgSpec{Name: "NAME"}, Group: "other", Kind: ActContext, Desc: "show the tracker and board in use"},
-	{Name: "doctor", Group: "other", Kind: ActDoctor, Desc: "open Doctor, the health check"},
+	{Name: "doctor", Group: "other", Kind: ActDoctor, Desc: "open Diagnostics, the health check"},
 	{Name: "demo", Group: "session", Kind: ActDemo, Desc: "switch to invented demo data (nothing real is read)"},
 	{Name: "live", Group: "session", Kind: ActLive, Desc: "switch back to your own data"},
 	{Name: "welcome", Group: "session", Kind: ActWelcome, Desc: "open the first-run screen"},

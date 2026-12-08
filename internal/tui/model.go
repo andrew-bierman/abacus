@@ -1,5 +1,5 @@
 // Package tui is the interactive shell: a tab per fleet domain, hosting its section, plus a header
-// health indicator that opens the Doctor panel. It renders core's typed reports and holds no
+// health indicator that opens Settings > Diagnostics. It renders core's typed reports and holds no
 // business logic.
 package tui
 
@@ -71,12 +71,11 @@ type Model struct {
 	keptLive    []core.Entry        // your own providers, kept while demo data shows
 
 	ui          core.UIConfig  // what the user left out (settings: ui.*), already normalized
-	doctor      *doctorSection // the Doctor panel; opened by D, :doctor, search or `tui --tab doctor`
-	doctorOpen  bool
-	health      healthMsg // the header indicator; level "" until the first read arrives (never in a demo)
-	healthSeq   int       // the newest read or Doctor report: an older read that lands later is dropped
-	healthBusy  bool      // a header read is in flight: the tick never starts a second
-	healthAgain bool      // something asked for a read while one was in flight: one more follows it
+	doctor      *doctorSection // the Diagnostics pane of Settings; opened by D, :doctor, search or `tui --tab doctor`
+	health      healthMsg      // the header indicator; level "" until the first read arrives (never in a demo)
+	healthSeq   int            // the newest read or Doctor report: an older read that lands later is dropped
+	healthBusy  bool           // a header read is in flight: the tick never starts a second
+	healthAgain bool           // something asked for a read while one was in flight: one more follows it
 	readHealth  func(context.Context, []core.Entry) (core.HealthLevel, int)
 }
 
@@ -123,7 +122,7 @@ func WithAudit(a core.Audit) Option { return func(c *config) { c.audit = a } }
 // demo session keeps them for the session only).
 func WithTreeState(t *core.TreeState) Option { return func(c *config) { c.treeState = t } }
 
-// WithTab shows the named tab (board, tasks, leases, queues or agents) first; "doctor" opens the Doctor panel over the first tab. An unknown name is ignored.
+// WithTab shows the named tab (board, tasks, leases, queues or agents) first; "doctor" (or "diagnostics") opens Settings > Diagnostics over the first tab. An unknown name is ignored.
 func WithTab(name string) Option { return func(c *config) { c.tab = strings.ToLower(name) } }
 
 // WithUI sets what the cockpit leaves out (tabs, Tasks views, footer hints, Doctor wording, columns). Without
@@ -259,7 +258,11 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	m.readHealth = func(ctx context.Context, en []core.Entry) (core.HealthLevel, int) {
 		return core.BuildOverview(ctx, en).Health()
 	}
-	m.doctorOpen = cfg.tab == "doctor"
+	startDiag := strings.EqualFold(cfg.tab, "doctor") || strings.EqualFold(cfg.tab, "diagnostics") // `tui --tab doctor`
+	if startDiag {
+		m.openSettings()
+		m.settings.pane = paneDiagnostics
+	}
 	for _, t := range m.tabs {
 		t.sec.SetTheme(m.th)
 	}
@@ -268,7 +271,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			m.sel = i
 		}
 	}
-	if cfg.tab != "" && cfg.tab != "doctor" && cfg.ui.TabHidden(cfg.tab) {
+	if cfg.tab != "" && !startDiag && cfg.ui.TabHidden(cfg.tab) {
 		m.note = core.DomainID(cfg.tab).Title() + " is hidden by your settings (ui.hidden_tabs)"
 	}
 	if prov.Watcher != nil && !isDemo(entries) {
@@ -370,7 +373,7 @@ func (m *Model) programStatus() progStatus {
 	}
 	switch {
 	case m.health.level == core.HealthBlocked:
-		return progStatus{"blocked", "question", "Doctor needs attention"}
+		return progStatus{"blocked", "question", "Diagnostics need attention"}
 	case busy:
 		return progStatus{state: "working", msg: "Refreshing"}
 	}
@@ -421,7 +424,7 @@ func (m *Model) Init() tea.Cmd {
 		f := m.updateFn
 		cmds = append(cmds, func() tea.Msg { return updateHintMsg(f(context.Background())) })
 	}
-	if m.doctorOpen {
+	if m.diagnosticsOpen() {
 		cmds = append(cmds, m.doctor.open())
 	} else if !isDemo(m.entries) && !m.ui.ViewHidden("welcome") {
 		cmds = append(cmds, m.welcomeCmd(false))
@@ -470,12 +473,6 @@ func (m *Model) healthCmd() tea.Cmd {
 // healthQuiet is whether the tick may read now: not while a confirm screen, a form or a plan is up.
 func (m *Model) healthQuiet() bool {
 	return !m.active().Capturing() && !m.layerModal()
-}
-
-// openDoctor shows the Doctor panel over the active tab and reads it again.
-func (m *Model) openDoctor() tea.Cmd {
-	m.doctorOpen = true
-	return m.doctor.open()
 }
 
 // bodySize is the room left for a section between header and footer.
@@ -654,7 +651,7 @@ func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
 
 func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	sec := m.active()
-	if key.Matches(k, keyQuit) && (k.String() == "ctrl+c" || !(sec.Capturing() || m.search != nil || m.prompt != nil || m.over != nil || m.settings != nil || m.doctorOpen || m.layerModal())) {
+	if key.Matches(k, keyQuit) && (k.String() == "ctrl+c" || !(sec.Capturing() || m.search != nil || m.prompt != nil || m.over != nil || m.settings != nil || m.layerModal())) {
 		return m, tea.Quit
 	}
 	hidden := tooSmall(m.width(), m.h) // the section is not drawn, so it must not act on keys
@@ -673,14 +670,6 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.settings != nil {
 		return m.settingsKey(k, hidden)
-	}
-	if m.doctorOpen {
-		if key.Matches(k, keyDoctorClose) {
-			m.doctorOpen = false
-		} else if !hidden {
-			return m, m.doctor.key(k)
-		}
-		return m, nil
 	}
 	if h := m.activeHost(); h != nil && !hidden && !m.showHelp {
 		l := h.layer()
@@ -762,9 +751,6 @@ func (m *Model) ShortHelp() []key.Binding {
 	}
 	if m.settings != nil {
 		return m.settings.bindings()
-	}
-	if m.doctorOpen {
-		return m.doctor.Bindings()
 	}
 	if m.showHelp && !tooSmall(m.width(), m.h) { // the way out is always on the footer, whatever the scroll
 		return []key.Binding{keyHelpClose, keyViewerScroll}
@@ -937,8 +923,6 @@ func (m *Model) View() string {
 		body = m.over.view(m.th, w, bh)
 	case m.settings != nil:
 		body = m.settings.view(w, bh)
-	case m.doctorOpen:
-		body = m.doctor.view(w, bh)
 	case m.showHelp:
 		body, m.helpOff = scrollWindow(m.th, m.overlayLines(w, bh), m.helpOff, bh)
 	default:
@@ -974,7 +958,7 @@ func (m *Model) View() string {
 // browsing is the plain state of the cockpit: no form, confirm screen, prompt, overlay or help is open. Only then
 // may the footer hints be left out; a decision on the screen always shows its keys.
 func (m *Model) browsing() bool {
-	return m.welcome == nil && m.search == nil && m.over == nil && m.settings == nil && m.prompt == nil && !m.doctorOpen && !m.showHelp && !m.layerModal() && !m.active().Capturing()
+	return m.welcome == nil && m.search == nil && m.over == nil && m.settings == nil && m.prompt == nil && !m.showHelp && !m.layerModal() && !m.active().Capturing()
 }
 
 // fit enforces the width on every line and the height on the whole screen, header first.

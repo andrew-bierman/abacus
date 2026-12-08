@@ -19,7 +19,9 @@ struct AbacusMacApp: App {
         // `--section kanban` (or `--section=kanban`) and `--all-workspaces` open on that screen, for screenshots and acceptance runs on a Mac
         // where nothing can click (like `--demo`, they change only where the window starts).
         let args = CommandLine.arguments
-        if let v = Self.launchValue("--section"), let sec = AppSection(rawValue: v) { m.selection = sec }
+        if let v = Self.launchValue("--section"), let d = AppSection.destination(v) { m.selection = d.section; if let p = d.page { m.settingsPage = p } }
+        // `--section=settings --settings-page=diagnostics` opens Settings > Diagnostics; the old `--section=doctor` still does.
+        if let v = Self.launchValue("--settings-page"), let p = SettingsPage(rawValue: v.lowercased()) { m.settingsPage = p }
         if args.contains("--all-workspaces") { m.allWorkspaces = true }
         _model = State(initialValue: m)
     }

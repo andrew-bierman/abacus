@@ -100,7 +100,7 @@ func TestDoctorRefreshKeyIsIgnoredWhileARunIsPending(t *testing.T) {
 		m, cmd = m.Update(runeKey("r"))
 		cmds = append(cmds, cmd)
 	}
-	if !strings.Contains(m.View(), "running doctor") {
+	if !strings.Contains(m.View(), "running checks") {
 		t.Fatalf("a pending refresh must say so:\n%s", m.View())
 	}
 	issued := 0

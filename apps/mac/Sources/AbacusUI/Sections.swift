@@ -8,18 +8,22 @@ public enum AppBrand {
 
 public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     case tasks, kanban, graph, history, insights, search
-    case board, agents, leases, queues, doctor, settings
+    case board, agents, leases, queues, settings
     public var id: String { rawValue }
     public var title: String { rawValue.capitalized }
     /// Sections fed by the tracker: a `tasks.changed` notification refreshes them.
     public static let taskDomain: Set<AppSection> = [.tasks, .kanban, .graph, .history, .insights]
-    public static let workspaceDomain: Set<AppSection> = [.agents, .doctor]
+    public static let workspaceDomain: Set<AppSection> = [.agents, .settings]
     public static let work: [AppSection] = [.tasks, .kanban, .graph, .history, .insights, .search]
     public static let fleet: [AppSection] = [.board, .agents, .leases, .queues]
     public static let system: [AppSection] = [.settings]
-    /// Doctor is a feature, not a destination: it is the status item at the foot of the sidebar (with a health dot),
-    /// still reachable from the menu and its shortcut.
-    public static let status: [AppSection] = [.doctor]
+    /// What a name from a launch argument or saved window state opens. `doctor` (and `diagnostics`) is the old name of
+    /// Settings > Diagnostics, so existing scripts and saved windows keep working.
+    public static func destination(_ name: String) -> (section: AppSection, page: SettingsPage?)? {
+        let n = name.lowercased()
+        if n == "doctor" || n == "diagnostics" { return (.settings, .diagnostics) }
+        return AppSection(rawValue: n).map { ($0, nil) }
+    }
     public var symbol: String {
         switch self {
         case .board: "bubble.left.and.bubble.right"
@@ -32,13 +36,20 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .leases: "key"
         case .queues: "tray.full"
         case .agents: "terminal"
-        case .doctor: "stethoscope"
         case .settings: "gearshape"
         }
     }
 }
 
-/// The sidebar's Doctor item: a dot and how many things need attention, from the engine's overview.
+/// The pages of Settings. Diagnostics is the health check that used to be its own screen (Doctor).
+public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
+    case general, diagnostics
+    public var id: String { rawValue }
+    public var title: String { rawValue.capitalized }
+    public var symbol: String { self == .general ? "gearshape" : "stethoscope" }
+}
+
+/// The sidebar's health item: a dot and how many things need attention, from the engine's overview.
 public enum HealthLevel: Sendable, Equatable {
     case ok, attention, blocked
     /// First start: a built-in tool is still starting. Neutral, no count, never "blocked".

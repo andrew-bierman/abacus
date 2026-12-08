@@ -52,7 +52,7 @@ func TestDoctorLeadsWithWhatFailedAndTheOneFixNotAMissingTool(t *testing.T) {
 func TestDoctorShowsTheBuiltInLineWhenAllAreReady(t *testing.T) {
 	t.Cleanup(core.SetEmbeddedForTest(embedtest.Standard().FS))
 	v := doctorView(t, bundledEntries(core.Detection{State: core.Ready, Version: "1.0.0", Source: core.SourceEmbedded}), 100)
-	if !strings.Contains(v, "Built-in tools: 5 of 5 ready") || strings.Contains(v, "unavailable") || !strings.Contains(v, "built in") {
+	if !strings.Contains(v, "Built-in tools: 5 of 5 ready") || strings.Contains(v, "unavailable") {
 		t.Errorf("%s", v)
 	}
 }

@@ -73,7 +73,7 @@ func needsTracker(steps []core.StepInfo) bool {
 }
 
 func (m *Model) welcomeRead(msg welcomeMsg) {
-	if m.welcome != nil || m.settings != nil || m.search != nil || m.prompt != nil || m.doctorOpen || m.showHelp || m.over != nil {
+	if m.welcome != nil || m.settings != nil || m.search != nil || m.prompt != nil || m.showHelp || m.over != nil {
 		return // never takes the screen from something the person opened
 	}
 	if !msg.forced && (isDemo(m.entries) || !needsTracker(msg.steps) || m.welcomeSeen) {

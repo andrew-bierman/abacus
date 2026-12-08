@@ -367,7 +367,7 @@ func TestAnEmptyTrackerReadsAsNoTasksYetNotAsAFailure(t *testing.T) {
 func TestAFailedInsightsReadOnARealTrackerIsPlainAndKeepsTheReasonOut(t *testing.T) {
 	bi := &boomInsights{Fake: &modtest.Fake{IDStr: "graph"}}
 	in := core.ReadInsights(context.Background(), bi, "")
-	if in.State != core.Degraded || strings.Contains(in.Reason, "exited") || !strings.Contains(in.Reason, "Doctor") || in.HowToConnect != "" {
+	if in.State != core.Degraded || strings.Contains(in.Reason, "exited") || !strings.Contains(in.Reason, "Diagnostics") || in.HowToConnect != "" {
 		t.Fatalf("%+v", in)
 	}
 }

@@ -27,7 +27,7 @@ Keys
   1-5           jump to tab
   ctrl+k        search everything
   :             command
-  D             doctor
+  D             diagnostics
   ,             settings
   ?             help
   q             quit
@@ -39,7 +39,7 @@ Keys
   search TEXT   search every tab, opt…
   filter QUERY  filter the Tasks list…
   ctx NAME      show the tracker and …
-  doctor        open Doctor, the heal…
+  doctor        open Diagnostics, the…
   ↕ +4 more
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
@@ -71,7 +71,7 @@ Keys
   1-5           jump to tab
   ctrl+k        search everything
   :             command
-  D             doctor
+  D             diagnostics
   ,             settings
   ?             help
   q             quit
@@ -83,7 +83,7 @@ Keys
   search TEXT   search every tab, optionally for TEXT
   filter QUERY  filter the Tasks list (no query clears it)
   ctx NAME      show the tracker and board in use
-  doctor        open Doctor, the health check
+  doctor        open Diagnostics, the health check
   ↕ +4 more
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
@@ -114,7 +114,7 @@ Keys
   1-5           jump to tab
   ctrl+k        search everything
   :             command
-  D             doctor
+  D             diagnostics
   ,             settings
   ?             help
   q             quit
@@ -126,7 +126,7 @@ Keys
   search TEXT   search every tab, optionally for TEXT
   filter QUERY  filter the Tasks list (no query clears it)
   ctx NAME      show the tracker and board in use
-  doctor        open Doctor, the health check
+  doctor        open Diagnostics, the health check
   help          keys and commands
   ↕ +3 more
 ?/esc close · ↑/↓ scroll
