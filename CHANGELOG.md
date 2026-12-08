@@ -25,6 +25,14 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Reload background service: when the Queues service check warns that the service's PATH lacks your agent runner, Diagnostics offers the fix as a button in the Mac app and `S` in the cockpit. It asks first, says exactly what it does (reinstalls the launchd or systemd unit of the Queues supervisor, keeping the config it already runs) and runs through the tool bridge. It is never run automatically.
 
+### Fixed
+
+- Mac app sidebar spacing: the Health and update rows at the foot of the sidebar now line up with the section rows above them (same icon column, same rounded selection highlight, no more full-width slab against the window edge), "Relaunch to finish" and "Update available" stay on one line (a narrow sidebar drops the version before it wraps the title), and the sidebar is at least 200 pt wide (it was 170) with 220 pt as the default.
+
+### Added
+
+- Mac app launch options `--health-state=ok|attention[:N]|blocked|preparing|setup` and `--update-state=available|ready|relaunch` show a sidebar footer state for screenshots, like `--section`.
+
 ## [0.20.4] - 2026-12-08
 
 A wording patch: `abacus doctor` stays in product terms and shows no tool names or temporary folders when all is well.
