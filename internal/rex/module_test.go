@@ -219,6 +219,19 @@ func TestARealRexVersionWithoutAMinimumAndANewerRevisionAreReady(t *testing.T) {
 	}
 }
 
+// A real Rex 1.0.1 (api_revision 31) is inside the checked range: ready, and Doctor does not say "newer".
+func TestARealRex101IsInsideTheCheckedRange(t *testing.T) {
+	f := &fake{resp: map[string]resp{verLocal: {out: fixture(t, "version-31.json")}}}
+	m := newMod(f, map[string]string{"REX_BLOCK": "block:01a24ec7-e583-7098-8570-8a4909f1d054"})
+	d := detect(m)
+	if d.State != core.Ready || d.APIVersion != 31 || d.Version != "1.0.1" {
+		t.Fatalf("%+v", d)
+	}
+	if c := m.Doctor(context.Background()); c[0].Status != core.StatusOK || strings.Contains(c[0].Detail, "newer") {
+		t.Fatalf("%+v", c)
+	}
+}
+
 func TestEnvironmentDetectionSkipsTheProbeButStillGatesTheRevision(t *testing.T) {
 	for _, env := range []map[string]string{{"REX_SESSION": "session:x"}, {"REX_SERVER": "unix:///x"}, {"REX_BLOCK": "block:01a24ec7-e583-7098-8570-8a4909f1d054"}} {
 		f := &fake{resp: map[string]resp{verLocal: {out: fixture(t, "version-13.json")}}}
@@ -246,11 +259,11 @@ func TestRevisionGate(t *testing.T) {
 		want core.State
 	}{
 		{"min", resp{out: ver("10")}, core.Ready},
-		{"max", resp{out: ver("24")}, core.Ready},
+		{"max", resp{out: ver("31")}, core.Ready},
 		{"below", resp{out: ver("9")}, core.Incompatible},
 		{"zero", resp{out: ver("0")}, core.Incompatible},
-		{"newer server, still speaks 24", resp{out: ver("25")}, core.Ready},
-		{"newer server, oldest it speaks is 25", resp{out: `{"api_revision":25,"api_min_revision":25}`}, core.Incompatible},
+		{"newer server, still speaks 31", resp{out: ver("32")}, core.Ready},
+		{"newer server, oldest it speaks is 32", resp{out: `{"api_revision":32,"api_min_revision":32}`}, core.Incompatible},
 		{"no revision", resp{out: fixture(t, "version-no-revision.json")}, core.Incompatible},
 		{"garbage", resp{out: "nope"}, core.Incompatible},
 		{"exit 1", resp{exit: 1}, core.Incompatible},
@@ -278,15 +291,15 @@ func TestRevisionGate(t *testing.T) {
 }
 
 // help.json: api_revision is the newest revision the server supports, api_min_revision the oldest.
-// The two ranges must overlap: compatible iff api_revision >= 10 and api_min_revision <= 24.
+// The two ranges must overlap: compatible iff api_revision >= 10 and api_min_revision <= 31.
 func TestRevisionGateIsAnIntervalOverlap(t *testing.T) {
 	for _, tc := range []struct {
 		body string
 		want core.State
 	}{
-		{`{"api_revision":25,"api_min_revision":10}`, core.Ready},
-		{`{"api_revision":25,"api_min_revision":24}`, core.Ready}, // min == 24: boundary, overlaps
-		{`{"api_revision":25,"api_min_revision":25}`, core.Incompatible},
+		{`{"api_revision":32,"api_min_revision":10}`, core.Ready},
+		{`{"api_revision":40,"api_min_revision":31}`, core.Ready}, // min == 31: boundary, overlaps
+		{`{"api_revision":40,"api_min_revision":32}`, core.Incompatible},
 		{`{"api_revision":24,"api_min_revision":24}`, core.Ready}, // a real Rex 0.1.0-preview.25 is revision 24 or 14
 		{`{"api_revision":99,"api_min_revision":99}`, core.Incompatible},
 		{`{"api_revision":99}`, core.Ready}, // no min means 0
@@ -300,8 +313,8 @@ func TestRevisionGateIsAnIntervalOverlap(t *testing.T) {
 		}
 	}
 	// The detail names the cause.
-	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":25,"api_min_revision":25}`}}}
-	if d := detect(newMod(f, nil)); !strings.Contains(d.Detail, "25 or newer") || d.APIVersion != 25 {
+	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":32,"api_min_revision":32}`}}}
+	if d := detect(newMod(f, nil)); !strings.Contains(d.Detail, "32 or newer") || d.APIVersion != 32 {
 		t.Errorf("%+v", d)
 	}
 	f.resp[verLocal] = resp{out: `{"api_revision":9}`}
@@ -391,7 +404,7 @@ func TestNoServerAndAmbiguousServerExitsOnTheVersionCall(t *testing.T) {
 }
 
 func TestAnIncompatibleRexIsListedByVersionAndDoctorAsAWarning(t *testing.T) {
-	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":25,"api_min_revision":25}`}}}
+	f := &fake{resp: map[string]resp{lsLocal: {out: fixture(t, "ls-null.json")}, verLocal: {out: `{"api_revision":32,"api_min_revision":32}`}}}
 	m := newMod(f, nil)
 	entries := core.NewRegistry(m).Detect(context.Background())
 	if m.Quiet() {
