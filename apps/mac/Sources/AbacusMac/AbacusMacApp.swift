@@ -101,6 +101,7 @@ private struct WindowRoot: View {
     let onTryDemo: () -> Void
     let onLeaveDemo: () -> Void
     @State private var holder: Holder
+    @Environment(\.openWindow) private var openWindow
 
     init(store: EngineStore, seed: WindowSeed?, updates: UpdateModel, onTryDemo: @escaping () -> Void, onLeaveDemo: @escaping () -> Void) {
         self.store = store; self.updates = updates; self.onTryDemo = onTryDemo; self.onLeaveDemo = onLeaveDemo
@@ -123,12 +124,21 @@ private struct WindowRoot: View {
     var body: some View {
         RootView(model: holder.model, updates: updates, onTryDemo: onTryDemo, onLeaveDemo: onLeaveDemo)
             .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
+            .task { for seed in LaunchOptions.extraWindows(for: holder.seed) { openWindow(value: seed) } }
     }
 }
 
 /// The launch options apply to the first window only.
 @MainActor private enum LaunchOptions {
     private static var used = false
+    private static var opened = false
+    /// `--also-open=kanban,board` opens one more window per section after the first, for screenshots of several windows on a Mac where
+    /// nothing can click.
+    static func extraWindows(for seed: WindowSeed?) -> [WindowSeed] {
+        guard seed == nil, !opened, let v = AbacusMacApp.launchValue("--also-open") else { return [] }
+        opened = true
+        return v.split(separator: ",").map { WindowSeed(section: String($0)) }
+    }
     static func applyOnce(to m: AppModel) {
         guard !used else { return }
         used = true
