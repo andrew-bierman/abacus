@@ -162,6 +162,25 @@ func TestOverviewNotesAVersionThatDiffersFromTheBuiltInOneWithoutBlocking(t *tes
 	}
 }
 
+func TestUntestedOverrideIsOneCalmNoteNeverAFailure(t *testing.T) {
+	t.Cleanup(core.SetEmbeddedForTest(embedtest.New("n", nil, embedtest.Tool{Name: "bd", Version: "1.3.4", Body: "x"}).FS))
+	bd := tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, rep: core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: core.TaskCounts{Total: 1}}}
+	const note = "untested version: abacus may misread task data"
+	for _, c := range []struct{ ver, src, want string }{
+		{"1.4.0", string(core.SourceOverride), note}, // another minor
+		{"2.0.1", string(core.SourcePATH), note},
+		{"1.3.9", string(core.SourceOverride), ""}, // same major.minor: tested
+		{"v1.3.4", string(core.SourceOverride), ""},
+		{"1.4.0", string(core.SourceEmbedded), "version 1.4.0 differs from the built-in 1.3.4 (informational)"},
+		{"dev", string(core.SourceOverride), ""}, // unreadable: nothing to say
+	} {
+		o := core.BuildOverview(context.Background(), []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready, Version: c.ver, Source: core.Source(c.src)}}})
+		if has := strings.Contains(o.Tools[0].Note, note); has != (c.want == note) || (c.want != "" && c.want != note && o.Tools[0].Note != c.want) || !o.Ready {
+			t.Errorf("%s via %s: note %q ready=%v attention=%q", c.ver, c.src, o.Tools[0].Note, o.Ready, o.Attention)
+		}
+	}
+}
+
 func TestOverviewHeadlineCountsOptionalThingsToSetUp(t *testing.T) {
 	bd := tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, rep: core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: core.TaskCounts{Total: 1}}}
 	o := core.BuildOverview(context.Background(), []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready}}})

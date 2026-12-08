@@ -82,6 +82,8 @@ fleet:
 
 first run:
   setup       report and (with --yes) perform first-run setup; --dry-run, --repair fixes a half-created workspace
+  tool        run a bundled tool as it is: list | NAME [--project NAME] ARGS... (bd, beads-lease, lambe, board, abtop, rex); for agents
+  skill       the agent skill: show | path | install
   rex         layout: open the cockpit tabs in a terminal workspace (optional); --new NAME
   config      settings: list|get|set|unset|edit|schema|example|path; plain config says where the files are
   schema      the JSON Schemas of every --json output, for clients; --out DIR writes them
@@ -141,7 +143,7 @@ func run(args []string, d Deps) int {
 		fprintUsage(d.Out)
 		return core.ExitOK
 	}
-	if wantsHelp(args) {
+	if wantsHelp(args) && !toolOwnHelp(args) {
 		if code, ok := runHelp(args, d); ok {
 			return code
 		}
@@ -155,6 +157,11 @@ func run(args []string, d Deps) int {
 		return core.ExitOK
 	}
 	return dispatch(args, d)
+}
+
+// toolOwnHelp is `tool NAME ... --help`: the tool's help, not abacus's, so it goes to the tool.
+func toolOwnHelp(args []string) bool {
+	return len(args) >= 2 && args[0] == "tool" && args[1] != "list" && args[1] != "-h" && args[1] != "--help"
 }
 
 func dispatch(args []string, d Deps) int {
@@ -181,6 +188,10 @@ func dispatch(args []string, d Deps) int {
 		return runSetup(rest, d)
 	case "rex":
 		return runRex(rest, d)
+	case "tool":
+		return runTool(rest, d)
+	case "skill":
+		return runSkill(rest, d)
 	case "config":
 		return runConfig(rest, d)
 	case "workspaces":

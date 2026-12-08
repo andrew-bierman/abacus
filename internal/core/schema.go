@@ -44,6 +44,7 @@ func SchemaSpecs() []SchemaSpec {
 		{"search", "search", typeOf[SearchReport]()},
 		{"workspaces", "workspaces", typeOf[WorkspacesReport]()},
 		{"where", "where", typeOf[WhereReport]()},
+		{"tool-list", "tool list", typeOf[ToolList]()},
 		{"tasks-list", "tasks list", typeOf[TaskListReport]()},
 		{"tasks-tree", "tasks list --tree", typeOf[TaskTreeReport]()},
 		{"tasks-show", "tasks show", typeOf[TaskDetailReport]()},

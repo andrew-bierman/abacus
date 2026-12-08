@@ -47,6 +47,11 @@
       "file": "where.json"
     },
     {
+      "name": "tool-list",
+      "commands": "tool list",
+      "file": "tool-list.json"
+    },
+    {
       "name": "tasks-list",
       "commands": "tasks list",
       "file": "tasks-list.json"

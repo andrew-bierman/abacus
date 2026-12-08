@@ -57,13 +57,14 @@ func anyFlag(names ...string) func([]string) bool {
 }
 
 // verbCommands are the commands whose first word is a verb. An unlisted verb of one of them is unclassified.
-var verbCommands = map[string]bool{"tasks": true, "board": true, "config": true, "rex": true}
+var verbCommands = map[string]bool{"tasks": true, "board": true, "config": true, "rex": true, "skill": true}
 
 // boardVerbs, configVerbs and rexVerbs are the verbs of those commands, besides the tasks verbs (taskVerbs).
 var (
 	boardVerbs  = []string{"post", "reply"}
 	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path"}
 	rexVerbs    = []string{"layout"}
+	skillVerbs  = []string{"show", "path", "install"}
 )
 
 // serve is long-lived and classified as reads here so that `serve --demo` starts: the server itself enforces
@@ -93,6 +94,12 @@ var effects = func() map[string]effectRule {
 	m["config set"] = effectRule{changes, nil}
 	m["config unset"] = effectRule{changes, nil}
 	m["config edit"] = effectRule{changes, nil}
+	// tool runs a program that may change anything and has no plan to show: only `tool list` reads. skill install plans.
+	m["tool"] = effectRule{changes, func(a []string) bool { return len(a) == 0 || a[0] != "list" }}
+	m["skill"] = effectRule{reads, nil}
+	m["skill show"] = effectRule{reads, nil}
+	m["skill path"] = effectRule{reads, nil}
+	m["skill install"] = effectRule{planned, nil}
 	m["rex layout"] = effectRule{changes, nil} // there is no demo terminal workspace to plan against
 	return m
 }()

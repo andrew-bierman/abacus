@@ -6,6 +6,12 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `abacus tool NAME ARGS...` runs a tool abacus carries (bd, beads-lease, lambe, board, abtop) or Rex exactly as it is, with its input, output and exit code passed through and the project, actor and Queues config already set, so agents can use a tool's whole CLI without knowing paths. `abacus tool list [--json]` shows each tool, which copy is in use and what it is for. It skips abacus's confirmation and `--dry-run`; with several projects and none chosen, `tool bd` asks `which project? use --project NAME`. Design: `docs/design/2026-12-09-tool-bridge.md`.
+- `abacus skill show|path|install`: a short agent skill (built into the binary, so it matches the version) that teaches agents to use abacus and `abacus tool NAME --help`; `install` writes it to `~/.claude/skills` and `~/.agents/skills` only after you confirm.
+- Use your own copy of a tool: the `bd_path`, `beads_lease_path`, `lambe_path`, `board_path`, `abtop_path` and `rex_path` settings (global only; the `ABACUS_*_BIN` variables still win). Every read, the cockpit and `abacus tool` use the same program. A version other than the tested one is never refused; `tool list` and Doctor add one line, `untested version: abacus may misread task data`.
+
 ## [0.20.2] - 2026-12-08
 
 A speed-and-polish patch: `abacus doctor` and `abacus status` are much faster with many projects, and the demo setup shows the real first run.

@@ -155,7 +155,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		}
 	}
 	bdMod := bd.New(bd.Options{
-		Bin: e.Getenv("ABACUS_BD_BIN"), Ref: ref, InitDir: offer, ConfigMissing: choice.Missing,
+		Bin: toolBin(e, cfg, "bd", "ABACUS_BD_BIN"), Ref: ref, InitDir: offer, ConfigMissing: choice.Missing,
 		OnInit: saveTracker(e.Config), Store: e.Store,
 		Where: func() (roots, extra []string) {
 			roots, _ = core.ResolveRoots(nil, e.Getenv("ABACUS_ROOTS"), cfg)
@@ -172,13 +172,13 @@ func Build(o cli.Options, e Env) *core.Registry {
 	}
 	mods := []core.Module{
 		lambe.New(lambe.Options{
-			Bin:        e.Getenv("ABACUS_LAMBE_BIN"),
+			Bin:        toolBin(e, cfg, "lambe", "ABACUS_LAMBE_BIN"),
 			StateDir:   e.Getenv("ABACUS_LAMBE_STATE_DIR"),
 			ConfigPath: lambeCfg,
 			Selector:   lambe.Selector{ConfigPath: lambeCfg},
 		}),
 		beadslease.New(beadslease.Options{
-			Bin:   e.Getenv("ABACUS_BEADSLEASE_BIN"),
+			Bin:   toolBin(e, cfg, "beads-lease", "ABACUS_BEADSLEASE_BIN"),
 			Actor: leaseActor(e),
 		}),
 		bdMod,
@@ -190,19 +190,19 @@ func Build(o cli.Options, e Env) *core.Registry {
 		// labels `rex hosts list` prints), and
 		// ABACUS_REX_PASS_ENV the extra variables (such as SSH_AUTH_SOCK) rex is given.
 		// ABACUS_REX_PROBE_TIMEOUT bounds the startup probe (default 500ms).
-		rex.New(rex.Options{Bin: e.Getenv("ABACUS_REX_BIN"), Getenv: e.Getenv,
+		rex.New(rex.Options{Bin: toolBin(e, cfg, "rex", "ABACUS_REX_BIN"), Getenv: e.Getenv,
 			Hosts: rexHosts, HostsFromRex: rexFromRex, PassEnv: rex.ParsePassEnv(e.Getenv("ABACUS_REX_PASS_ENV")),
 			ProbeTimeout: probe}),
 		core.NewConfigCheck(e.Config),
 		core.NewInstallCheck(core.InstallOptions{Path: e.Getenv("PATH")}),
 	}
-	return core.NewRegistry(append(mods, agentFeeds(e, o.AllUsers)...)...)
+	return core.NewRegistry(append(mods, agentFeeds(e, cfg, o.AllUsers)...)...)
 }
 
 // agentFeeds are the Agents domain's modules: the native feed (processes and session files) and the
 // built-in live monitor, which adds context use, rate limits, ports and subagents when it is there.
 // ABACUS_ABTOP_BIN overrides the monitor's location.
-func agentFeeds(e Env, allUsers bool) []core.Module {
+func agentFeeds(e Env, cfg core.Config, allUsers bool) []core.Module {
 	if e.Agents == nil {
 		return nil
 	}
@@ -214,7 +214,7 @@ func agentFeeds(e Env, allUsers bool) []core.Module {
 	if e.Monitor != nil {
 		mo = *e.Monitor
 	}
-	mo.Bin, mo.Enrich = e.Getenv("ABACUS_ABTOP_BIN"), local.Enrich
+	mo.Bin, mo.Enrich = toolBin(e, cfg, "abtop", "ABACUS_ABTOP_BIN"), local.Enrich
 	return []core.Module{local, agents.NewMonitor(mo)}
 }
 
@@ -225,18 +225,22 @@ func insights(ref *core.TrackerRef, export func(context.Context) ([]byte, error)
 	return graph.NewModule(graph.Options{Source: graph.FileSource{Ref: ref, Fallback: export}, Analyzer: graph.NewEngine()})
 }
 
+// toolBin is the program chosen for a tool: its ABACUS_*_BIN variable, else the *_path setting, else "" (the
+// built-in copy). Every module, so every command, the TUI and serve, runs the same one; so does `abacus tool`.
+func toolBin(e Env, cfg core.Config, tool, env string) string {
+	if v := e.Getenv(env); v != "" {
+		return v
+	}
+	return cfg.ToolPath(tool)
+}
+
 func boardOptions(e Env, cfg core.Config) board.Options {
 	u, src, bad := boardURL(e, cfg)
-	return board.Options{Bin: e.Getenv("ABACUS_BOARD_BIN"), URL: u, URLSource: src, URLErr: bad, Getenv: e.Getenv}
+	return board.Options{Bin: toolBin(e, cfg, "board", "ABACUS_BOARD_BIN"), URL: u, URLSource: src, URLErr: bad, Getenv: e.Getenv}
 }
 
 // leaseActor is the actor the bundled lease tool runs under: the configured one, else a name from the user
 // and machine, so nobody has to set BEADS_ACTOR. `config set actor` overrides it.
 func leaseActor(e Env) func() string {
-	return func() string {
-		if c, _ := core.LoadEffective(e.Config, e.Cwd); c.Actor != "" {
-			return c.Actor
-		}
-		return core.SuggestActor()
-	}
+	return func() string { return core.ActorFor(e.Config, e.Cwd) }
 }

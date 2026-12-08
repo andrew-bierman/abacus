@@ -127,14 +127,11 @@ func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) (
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = r.Dir
 	setProcessGroup(cmd)
-	env := os.Environ()
-	if r.Scrub != nil {
-		env = r.Scrub(env)
-	}
+	var extra []string
 	if r.Env != nil {
-		env = append(env, r.Env()...)
+		extra = r.Env()
 	}
-	cmd.Env = SidecarEnv(NoTelemetryEnv(env))
+	cmd.Env = ToolEnv(r.Scrub, extra)
 	cmd.WaitDelay = waitDelay
 	var stderr capBuf
 	cmd.Stderr = &stderr

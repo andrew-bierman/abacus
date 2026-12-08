@@ -40,7 +40,7 @@ of each linked Go module are inside the binary: run `abacus licenses`.
 
 **Where a tool comes from**, first match wins, one resolver for all of them:
 
-1. an explicit `ABACUS_BD_BIN`, `ABACUS_LAMBE_BIN`, `ABACUS_BEADSLEASE_BIN` or `ABACUS_BOARD_BIN`
+1. an explicit `ABACUS_BD_BIN`, `ABACUS_LAMBE_BIN`, `ABACUS_BEADSLEASE_BIN` or `ABACUS_BOARD_BIN` (or the matching `bd_path`, `lambe_path`, `beads_lease_path`, `board_path` setting; the variable wins)
    (a path); you chose it, so abacus runs it as is;
 2. the built-in copy, extracted to `$ABACUS_TOOLS_DIR/<content hash>/<name>`, which defaults to
    `$XDG_DATA_HOME/abacus/tools` (`~/.local/share/abacus/tools`);
