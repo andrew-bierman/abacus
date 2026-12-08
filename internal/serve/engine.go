@@ -29,6 +29,7 @@ type Engine struct {
 	notify func(core.ServeNotice) bool
 	plans  *planStore
 	since  sinceStore
+	snaps  core.MemorySnapshotStore // each workspace's last snapshot, so a refresh reads only what changed
 
 	emu      sync.Mutex
 	reg      *core.Registry
@@ -380,7 +381,16 @@ func (e *Engine) globalRead(ctx context.Context) (core.ProjectDiscovery, []core.
 		}
 	}
 	disc := ps.DiscoverProjects(roots, extra)
-	reads := core.ReadProjects(ctx, disc.Projects, ps.SourceFor)
+	var disk core.SnapshotStore
+	if !e.cfg.Demo {
+		disk = core.DefaultSnapshotStore(e.cfg.Version, os.Getenv)
+	}
+	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(&e.snaps, disk), nil)
+	dirs := make([]string, len(disc.Projects))
+	for i, p := range disc.Projects {
+		dirs[i] = p.Dir
+	}
+	e.snaps.Retain(dirs)
 	snap := core.MergeProjects(reads)
 	if snap.ReadAt.IsZero() {
 		snap.ReadAt = e.cfg.Now()

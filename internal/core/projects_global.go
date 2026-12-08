@@ -23,16 +23,16 @@ type GlobalSource struct {
 	Rescan time.Duration
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Disk, when set, is also asked for (and given) each snapshot, so a new launch starts warm.
+	Disk SnapshotStore
+	// Progress, when set, is told how far a read is (done of total workspaces).
+	Progress ReadProgress
 
 	mu      sync.Mutex
 	disc    ProjectDiscovery
 	foundAt time.Time
-	cache   map[string]cachedRead
-}
-
-type cachedRead struct {
-	fp   string
-	read ProjectRead
+	mem     MemorySnapshotStore
+	late    bool // the last read stopped at its time limit with workspaces still unread
 }
 
 func (g *GlobalSource) now() time.Time {
@@ -81,38 +81,18 @@ func (g *GlobalSource) Snapshot(ctx context.Context) (TaskSnapshot, error) {
 	if err != nil {
 		return TaskSnapshot{}, err
 	}
-	reads := make([]ProjectRead, len(disc.Projects))
-	var todo []Project
-	var todoAt []int
-	fps := make([]string, len(disc.Projects))
-	g.mu.Lock()
-	cache := g.cache
-	g.mu.Unlock()
+	reads := ReadProjectsCached(ctx, disc.Projects, g.Source.SourceFor, layeredStore{&g.mem, g.Disk}, g.Progress)
+	dirs := make([]string, len(disc.Projects))
 	for i, p := range disc.Projects {
-		src := g.Source.SourceFor(p)
-		if src == nil {
-			reads[i] = ProjectRead{Project: p, Err: errors.New("no reader")}
-			continue
-		}
-		fps[i] = fingerprintOf(src, ctx)
-		if c, ok := cache[p.Dir]; ok && fps[i] != "" && c.fp == fps[i] && c.read.Err == nil {
-			reads[i] = c.read
-			reads[i].Project = p
-			continue
-		}
-		todo, todoAt = append(todo, p), append(todoAt, i)
+		dirs[i] = p.Dir
 	}
-	for j, r := range ReadProjects(ctx, todo, g.Source.SourceFor) {
-		reads[todoAt[j]] = r
-	}
-	next := make(map[string]cachedRead, len(reads))
-	for i, r := range reads {
-		if r.Err == nil {
-			next[r.Project.Dir] = cachedRead{fp: fps[i], read: r}
-		}
+	g.mem.Retain(dirs)
+	late := false
+	for _, r := range reads {
+		late = late || errors.Is(r.Err, ErrNotRead)
 	}
 	g.mu.Lock()
-	g.cache = next
+	g.late = late
 	g.mu.Unlock()
 	snap := MergeProjects(reads)
 	snap.Warnings = append(snap.Warnings, disc.Notes...)
@@ -143,7 +123,13 @@ func (g *GlobalSource) Fingerprint(ctx context.Context) (string, error) {
 		}
 		h.Write([]byte(p.Dir + "\x00" + fp + "\x00"))
 	}
-	if slow {
+	g.mu.Lock()
+	late := g.late
+	g.mu.Unlock()
+	switch {
+	case late: // unread workspaces are waiting: let the next refresh carry on at once
+		h.Write([]byte(g.now().Truncate(time.Second).String()))
+	case slow:
 		h.Write([]byte(g.now().Truncate(30 * time.Second).String()))
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8]), nil

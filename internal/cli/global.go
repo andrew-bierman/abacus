@@ -64,12 +64,51 @@ func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (g
 		return globalRead{}, code, false
 	}
 	g := globalRead{Disc: ps.DiscoverProjects(roots, extra)}
-	g.Reads = core.ReadProjects(ctx, g.Disc.Projects, ps.SourceFor)
+	var store core.SnapshotStore
+	if !o.Demo { // demo is never kept on disk
+		store = core.DefaultSnapshotStore(d.Version, d.getenv)
+	}
+	g.Reads = core.ReadProjectsCached(ctx, g.Disc.Projects, ps.SourceFor, store, progressTo(d.Err))
+	if ds, ok := store.(core.DiskSnapshotStore); ok && ctx.Err() == nil && !g.Disc.Truncated {
+		ds.Prune(projectDirs(g.Disc.Projects)) // a complete read: forget workspaces that are gone
+	}
 	g.Snap = core.MergeProjects(g.Reads)
 	if now := d.now(); g.Snap.ReadAt.IsZero() {
 		g.Snap.ReadAt = now
 	}
 	return g, 0, true
+}
+
+func projectDirs(ps []core.Project) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.Dir
+	}
+	return out
+}
+
+// progressTo draws "reading workspaces 12/1000" on one line of w, only when w is a terminal and the read is
+// long enough to matter (more than a handful of workspaces); nothing is written to a pipe or a file.
+func progressTo(w io.Writer) core.ReadProgress {
+	f, ok := w.(*os.File)
+	if !ok {
+		return nil
+	}
+	if fi, err := f.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	return func(done, total int) {
+		if total < 20 {
+			return
+		}
+		if done == total {
+			fmt.Fprint(w, "\r\033[K")
+			return
+		}
+		if done%10 == 0 {
+			fmt.Fprintf(w, "\rreading workspaces %d/%d", done, total)
+		}
+	}
 }
 
 // scanRoots is what the global view scans: the folders from --root, ABACUS_ROOTS or the roots setting,

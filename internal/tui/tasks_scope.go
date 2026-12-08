@@ -27,6 +27,7 @@ type scopeState struct {
 	where    func() (roots, extra []string, err error)
 	global   bool
 	gsrc     *core.GlobalSource
+	disk     core.SnapshotStore // where each workspace's last snapshot is kept between launches; nil for none
 
 	prov    core.TaskProvider
 	src     core.TaskSource
@@ -54,6 +55,9 @@ func (s *tasksSection) scopeBinding() []key.Binding {
 	}
 	return nil
 }
+
+// WithSnapshotStore keeps each workspace's last snapshot on disk, so all workspaces starts warm.
+func WithSnapshotStore(st core.SnapshotStore) Option { return func(c *config) { c.snaps = st } }
 
 // defaultWhere is where the roots come from in the cockpit: ABACUS_ROOTS, else the global setting, plus the
 // trackers the user opened.
@@ -110,7 +114,7 @@ func (s *tasksSection) toggleScope() tea.Cmd {
 		s.notice = "all workspaces is not available here"
 		return nil
 	}
-	g := &core.GlobalSource{Source: sc.projects, Where: sc.where}
+	g := &core.GlobalSource{Source: sc.projects, Where: sc.where, Disk: sc.disk}
 	if _, _, err := sc.where(); err != nil { // say so now, in one line, instead of an empty list
 		if strings.Contains(err.Error(), "roots are not set") {
 			s.notice = "no folder of projects set: run  abacus config set roots ~/Code  and press A again"

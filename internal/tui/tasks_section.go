@@ -186,7 +186,7 @@ func newTasksSection(p core.Providers, cfg *config) *tasksSection {
 	if s.sw.sw == nil && p.Switcher != nil {
 		s.sw.sw = core.NewSwitcher(core.ConfigStore{Path: configPath()}, cfg.recents, p.Switcher, trackerDirOf(p.Writer), cfg.audit)
 	}
-	s.sc.projects, s.sc.where = p.Projects, cfg.where
+	s.sc.projects, s.sc.where, s.sc.disk = p.Projects, cfg.where, cfg.snaps
 	if s.sc.where == nil {
 		s.sc.where = defaultWhere(cfg.recents)
 	}
