@@ -729,4 +729,8 @@ func TestWorkspacesAndScopeAll(t *testing.T) {
 		t.Errorf("board all: %+v", b.Error)
 	}
 	c.call("tasks.list", map[string]any{"scope": "everywhere"}).wantErr(t, core.CodeUsage)
+	if r := c.call("workspaces", map[string]any{"suggest": true}); r.Error != nil {
+		t.Errorf("workspaces suggest: %+v", r.Error)
+	}
+	c.call("workspaces", map[string]any{"bogus": true}).wantErr(t, core.CodeUsage)
 }

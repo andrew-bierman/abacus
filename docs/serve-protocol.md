@@ -175,7 +175,7 @@ is described by.
 | `tasks.history` | `id` (required), `limit` | `tasks-history` | `tasks history ID --json` |
 | `search` | `query` (required), `domains`, `limit` | `search` | `search QUERY --json` |
 | `workspace` | none | `workspace` | `status --json`, `domains.workspace` (an empty report when there is none) |
-| `workspaces` | none | `workspaces` | `workspaces --json` (every workspace under the roots, with counts) |
+| `workspaces` | `suggest` (optional: with no roots set, look in the usual project folders; reads only, saves nothing) | `workspaces` | `workspaces --json` (every workspace under the roots, with counts) |
 | `setup.state` | none | `setup` (steps and `plan_digest`; nothing is applied) | `setup --json` |
 | `config.show` | none | `config-show` | `config show --json` (the settings in force: the global file with the project file at the engine's working folder over it; `sources`, `project_path` and `notes` say how) |
 

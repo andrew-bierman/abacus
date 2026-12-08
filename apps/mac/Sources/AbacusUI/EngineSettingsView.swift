@@ -24,6 +24,10 @@ struct EngineSettingsView: View {
                     SettingRow(model: model, key: "board_url", title: "Board address", prompt: "https://board.example",
                                help: "Where the team board lives.")
                 }
+                GroupBox("Projects") {
+                    SettingRow(model: model, key: "roots", title: "Folder that holds your projects", prompt: "/Users/you/Code",
+                               help: "Abacus reads the task lists of the projects under this folder (separate several with a colon) and shows them together in All workspaces. Nothing in them is changed.", chooseFolder: true)
+                }
                 GroupBox("Tracker") {
                     SettingRow(model: model, key: "tracker_dir", title: "Tracker folder", prompt: "Default", help: "The folder of the task tracker the engine reads.", chooseFolder: true)
                 }

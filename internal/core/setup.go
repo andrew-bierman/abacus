@@ -182,8 +182,8 @@ func (s *Setup) existingTrackers() []Project {
 		}
 	}
 	if len(roots) == 0 {
-		if home, err := os.UserHomeDir(); err == nil && isDir(home+"/Code") {
-			roots = []string{home + "/Code"}
+		if home, err := os.UserHomeDir(); err == nil {
+			roots = SuggestedRoots(home)
 		}
 	}
 	return DiscoverProjects(roots, extra).Projects

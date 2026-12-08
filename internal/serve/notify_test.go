@@ -1,6 +1,7 @@
 package serve_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -134,6 +135,23 @@ func TestEngineDegradedIsToldOnceAndRecovers(t *testing.T) {
 	time.Sleep(60 * time.Millisecond)
 	f.tasks.setFP("", errors.New("disk again"))
 	wantNote(t, c, "engine.degraded", "engine") // a new episode after a good look
+}
+
+// First run: no tracker is selected yet, so reads say "not connected". That is not a failing tracker, and the
+// Mac app must not show "could not be checked" on its welcome screen.
+func TestNoTrackerYetIsNotEngineDegraded(t *testing.T) {
+	f := newFixture(t)
+	nf := noFPTasks{f.tasks}
+	f.cfg.Build = func() *core.Registry {
+		return core.NewRegistry(lambe.NewDemo(), f.leases, nf, f.board, fixedAgents{demo.NewAgents()})
+	}
+	f.tasks.mu.Lock()
+	f.tasks.snapHook = func(context.Context) error { return &core.NotConnectedError{Reason: "no project yet"} }
+	f.tasks.mu.Unlock()
+	c := startClient(t, f.cfg)
+	c.init()
+	subscribe(t, c, "tasks")
+	noNote(t, c, 800*time.Millisecond)
 }
 
 func TestNotificationsStopWithTheServer(t *testing.T) {

@@ -115,6 +115,8 @@ public protocol AbacusAPI: Sendable {
     func setupState() async throws -> SetupReport
     func configShow() async throws -> ConfigShow
     func workspaces() async throws -> WorkspacesReport
+    /// First run, no project folder chosen yet: the trackers found in the usual project folders (reads only, saves nothing).
+    func suggestedWorkspaces() async throws -> WorkspacesReport
 
     func plan(_ change: TaskChange) async throws -> WritePlan
     func apply(_ plan: WritePlan) async -> WriteOutcome
@@ -155,6 +157,7 @@ public actor AbacusClient: AbacusAPI {
     public func setupState() async throws -> SetupReport { try await read(["setup"]) }
     public func configShow() async throws -> ConfigShow { try await read(["config", "show"]) }
     public func workspaces() async throws -> WorkspacesReport { try await read(["workspaces"]) }
+    public func suggestedWorkspaces() async throws -> WorkspacesReport { try await read(["workspaces"]) } // the spawn path cannot guess folders
     public func taskList(_ q: TaskQuery) async throws -> TaskListReport { try await read(q.arguments) }
     public func taskTree(_ q: TaskQuery) async throws -> TaskTreeReport {
         var a = q.arguments; a.insert("--tree", at: 2); return try await read(a)

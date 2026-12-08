@@ -125,7 +125,7 @@ The first time, Abacus has nothing to show until it has a workspace: a folder wh
 4. **Look around first, if you like.** `abacus tui --demo` shows invented data and reads nothing of yours.
 
 ```sh
-abacus setup        # shows the steps; add --yes to create your workspace
+abacus setup        # shows the steps; add --yes to apply them (it never creates a tracker)
 abacus doctor       # explains anything still missing, with the next step
 abacus tui          # the cockpit (--demo to look around first)
 ```
@@ -187,7 +187,7 @@ Task changes and Board posts show a plan for confirmation. Add `--dry-run` to pr
 
 ## 🍎 Native app
 
-A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen shows the checklist above and a button for the next step (use a tracker abacus found, point it at your projects, or try demo data; choosing a single folder is an advanced link).
+A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen looks (read only) in the usual project folders such as `~/Code` and lists the projects it found with one button, "Show all of them", which remembers that folder after a plain-language review. If it finds none it asks for the folder that holds your projects. "Open just one project" and "Try demo data" are the other ways in. The app never creates a tracker.
 
 ```sh
 brew install --cask andrew-bierman/tap/abacus-app

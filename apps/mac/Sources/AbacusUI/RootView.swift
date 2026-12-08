@@ -134,7 +134,7 @@ struct DoctorFooter: View {
                 } else {
                     Image(systemName: AppSection.doctor.symbol).foregroundStyle(.secondary)
                 }
-                Text("Doctor")
+                Text("Doctor").lineLimit(1).fixedSize() // never wraps ("Doc-tor") in a narrow sidebar
                 Spacer()
                 if model.isDemo {
                     Text("demo").foregroundStyle(.secondary)

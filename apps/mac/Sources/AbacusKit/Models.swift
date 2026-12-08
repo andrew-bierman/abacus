@@ -630,6 +630,8 @@ public struct ConfigShow: Codable, Sendable, Equatable {
     public var lambeConfig: String?
     public var searchHistory: String?
     public var trackerDir: String?
+    /// The folders that hold the user's projects (the all-workspaces view reads the trackers under them).
+    public var roots: [String]?
     /// What the user chose to leave out of the front ends; absent when nothing is hidden. This is the setting in
     /// force: the project file (at the engine's working folder) over the global one.
     public var ui: UISettings?

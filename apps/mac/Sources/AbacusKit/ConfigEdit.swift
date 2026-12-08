@@ -10,6 +10,7 @@ public enum ConfigEdit {
         case "actor": return c.actor ?? ""
         case "board_url": return c.boardUrl ?? ""
         case "tracker_dir": return c.trackerDir ?? ""
+        case "roots": return (c.roots ?? []).joined(separator: ":")
         case "agent_command": return c.agentCommand.map(json) ?? ""
         default: return ""
         }

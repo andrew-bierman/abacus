@@ -52,6 +52,7 @@ public actor ServeBackend: AbacusAPI {
     public func configShow() async throws -> ConfigShow { try await read("config.show") }
     public func workspace() async throws -> WorkspaceReport { try await read("workspace") }
     public func workspaces() async throws -> WorkspacesReport { try await read("workspaces") }
+    public func suggestedWorkspaces() async throws -> WorkspacesReport { try await read("workspaces", ["suggest": .bool(true)]) }
     public func taskList(_ q: TaskQuery) async throws -> TaskListReport { try await read("tasks.list", q.params) }
     public func taskTree(_ q: TaskQuery) async throws -> TaskTreeReport { try await read("tasks.tree", q.params) }
     public func taskBoard(_ q: KanbanQuery) async throws -> KanbanReport { try await read("tasks.board", q.params) }
@@ -201,6 +202,7 @@ public actor AdaptiveBackend: AbacusAPI {
     public func setupState() async throws -> SetupReport { try await engine().setupState() }
     public func configShow() async throws -> ConfigShow { try await engine().configShow() }
     public func workspaces() async throws -> WorkspacesReport { try await engine().workspaces() }
+    public func suggestedWorkspaces() async throws -> WorkspacesReport { try await engine().suggestedWorkspaces() }
     public func plan(_ change: TaskChange) async throws -> WritePlan { try await engine().plan(change) }
     public func apply(_ plan: WritePlan) async -> WriteOutcome { await engine().apply(plan) }
     public func discard(_ plan: WritePlan) async { await engine().discard(plan) }

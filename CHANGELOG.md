@@ -9,6 +9,9 @@ may change behavior, and patch versions are fixes and small additions.
 ### Added
 
 - Doctor warns when more than one `abacus` is on PATH (for example `~/.local/bin` from the installer and `/opt/homebrew/bin` from Homebrew), since the copies drift apart in version. The warning shows which copy is running, which one wins on PATH, each copy's version and a one-line fix; symlinks to the same file count once and a single install shows nothing. It appears in `abacus doctor`, the terminal Doctor panel and the Mac app's Doctor.
+- Mac app, first run: the Welcome screen no longer offers to "Create a workspace". It looks (read only) in the usual project folders (`~/Code`, `~/Developer`, `~/dev`, `~/Projects`, `~/src`, `~/repos`, `~/work`, `~/GitHub`, `~/git`), lists the projects it found with one button, "Show all of them", and saves that folder as `roots` after a review. With none found it asks for "the folder that holds your projects"; "Open just one project..." and "Try demo data" remain. The Mac app never creates a tracker (a half-made one from an earlier version is still repaired). `workspaces` on `abacus serve` takes an optional `suggest` flag for this.
+- Mac app: every review sheet starts with one plain sentence of what changes ("Abacus will remember ~/Code as the folder that holds your projects. No project files are changed."); the commands and `apply plan_... expected_digest ...` moved into a collapsed Details section.
+
 - The installer script stops with a pointer to `brew upgrade abacus` when Homebrew already manages abacus (`--force` installs anyway), and prints the same duplicate-install warning after an install if another `abacus` is on PATH.
 
 ## [0.18.0] - 2026-12-07

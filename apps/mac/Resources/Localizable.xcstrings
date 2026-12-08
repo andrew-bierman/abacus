@@ -133,6 +133,17 @@
         }
       }
     },
+    "%@ open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ open"
+          }
+        }
+      }
+    },
     "%@ open blockers" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -255,6 +266,17 @@
         }
       }
     },
+    "/Users/you/Code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/Users/you/Code"
+          }
+        }
+      }
+    },
     "A filter sent to the tracker, for example status:open label:ui" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -332,6 +354,127 @@
         }
       }
     },
+    "Abacus will change one of its own settings. Your projects are not touched." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will change one of its own settings. Your projects are not touched."
+          }
+        }
+      }
+    },
+    "Abacus will connect to the team board at %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will connect to the team board at %@."
+          }
+        }
+      }
+    },
+    "Abacus will forget the folder that holds your projects. No project files are changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will forget the folder that holds your projects. No project files are changed."
+          }
+        }
+      }
+    },
+    "Abacus will remember %@ as the folder that holds your projects. No project files are changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will remember %@ as the folder that holds your projects. No project files are changed."
+          }
+        }
+      }
+    },
+    "Abacus will remember the name you claim tasks under." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will remember the name you claim tasks under."
+          }
+        }
+      }
+    },
+    "Abacus will run this command when you ask it to work on a task." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will run this command when you ask it to work on a task."
+          }
+        }
+      }
+    },
+    "Abacus will set aside an unfinished workspace and create it again. Nothing is deleted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will set aside an unfinished workspace and create it again. Nothing is deleted."
+          }
+        }
+      }
+    },
+    "Abacus will stop using one fixed project. No project files are changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will stop using one fixed project. No project files are changed."
+          }
+        }
+      }
+    },
+    "Abacus will use the name %@ when you claim a task." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will use the name %@ when you claim a task."
+          }
+        }
+      }
+    },
+    "Abacus will use the tasks in %@. No project files are changed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will use the tasks in %@. No project files are changed."
+          }
+        }
+      }
+    },
+    "Abacus will write a starter setup for Queues. Nothing is started." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will write a starter setup for Queues. Nothing is started."
+          }
+        }
+      }
+    },
     "Add" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -361,17 +504,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add or remove"
-          }
-        }
-      }
-    },
-    "Advanced: use a single project's tracker instead of finding them all" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Advanced: use a single project's tracker instead of finding them all"
           }
         }
       }
@@ -717,13 +849,35 @@
         }
       }
     },
-    "Choose a folder..." : {
+    "Choose another folder..." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose a folder..."
+            "value" : "Choose another folder..."
+          }
+        }
+      }
+    },
+    "Choose the folder that holds your projects. Abacus reads the task lists they already have and changes nothing in them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the folder that holds your projects. Abacus reads the task lists they already have and changes nothing in them."
+          }
+        }
+      }
+    },
+    "Choose the folder that holds your projects..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the folder that holds your projects..."
           }
         }
       }
@@ -1564,6 +1718,17 @@
         }
       }
     },
+    "Looking for your projects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for your projects"
+          }
+        }
+      }
+    },
     "Mark" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1806,6 +1971,17 @@
         }
       }
     },
+    "No projects found yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No projects found yet"
+          }
+        }
+      }
+    },
     "No task selected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1901,6 +2077,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open %@"
+          }
+        }
+      }
+    },
+    "Open just one project..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open just one project..."
           }
         }
       }
@@ -2088,6 +2275,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Processes"
+          }
+        }
+      }
+    },
+    "Projects" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projects"
+          }
+        }
+      }
+    },
+    "Projects found: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projects found: %@"
           }
         }
       }
@@ -2598,6 +2807,17 @@
         }
       }
     },
+    "Show all of them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show all of them"
+          }
+        }
+      }
+    },
     "Show everything" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2638,6 +2858,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shows exactly what will happen. Nothing is written yet."
+          }
+        }
+      }
+    },
+    "Shows what Abacus will remember. Nothing is written until you confirm it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows what Abacus will remember. Nothing is written until you confirm it."
           }
         }
       }
@@ -2847,17 +3078,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This build has no updater (a development build)."
-          }
-        }
-      }
-    },
-    "This is exactly what will happen" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is exactly what will happen"
           }
         }
       }
@@ -3115,6 +3335,17 @@
         }
       }
     },
+    "Use a single project's tasks instead of all of them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a single project's tasks instead of all of them"
+          }
+        }
+      }
+    },
     "Use demo data" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3166,6 +3397,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What the app sends"
+          }
+        }
+      }
+    },
+    "What will change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What will change"
           }
         }
       }
@@ -3243,6 +3485,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ac-12"
+          }
+        }
+      }
+    },
+    "and %@ more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "and %@ more"
           }
         }
       }
