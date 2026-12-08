@@ -65,6 +65,8 @@ struct LiveChanges: Equatable {
 public final class AppModel {
     // navigation and view state
     public var selection: AppSection = .tasks
+    /// In All workspaces: show one project only (its name, as in the `workspace:` filter); empty shows every project.
+    public var projectFilter = ""
     public var searchText = ""          // the Tasks filter (a core `--query`)
     public var globalQuery = ""         // the toolbar field: global search
     public private(set) var submittedQuery = ""
@@ -106,6 +108,8 @@ public final class AppModel {
     public let config: Loader<ConfigShow>
     /// The trackers found in the usual project folders, for the Welcome screen (read only; nothing is saved).
     public let suggestions: Loader<WorkspacesReport>
+    /// The projects under the saved folders, with counts: the choices of the project filter.
+    public let projects: Loader<WorkspacesReport>
     public let tasks: Loader<TaskListReport>
     public let tree: Loader<TaskTreeReport>
     public let detail: Loader<TaskDetailReport>
@@ -135,6 +139,7 @@ public final class AppModel {
         setup = Loader { try await api.setupState() }
         config = Loader { try await api.configShow() }
         suggestions = Loader { try await api.suggestedWorkspaces() }
+        projects = Loader { try await api.workspaces() }
         tasks = Loader { try await api.taskList(.init()) } // replaced by `refreshTasks`, which carries the query
         tree = Loader { try await api.taskTree(.init()) }
         detail = Loader { throw AbacusError.malformedOutput("no task selected") }
@@ -185,9 +190,19 @@ public final class AppModel {
     /// The single selected task, when exactly one row is selected.
     public var selectedTaskID: String? { selectedTaskIDs.count == 1 ? selectedTaskIDs.first : nil }
     public var taskQuery: TaskQuery {
-        TaskQuery(query: searchText.trimmingCharacters(in: .whitespaces), sort: sort.isEmpty ? nil : sort, reverse: reverse, preset: preset, all: allWorkspaces)
+        TaskQuery(query: effectiveQuery, sort: sort.isEmpty ? nil : sort, reverse: reverse, preset: preset, all: allWorkspaces)
     }
-    public var kanbanQuery: KanbanQuery { KanbanQuery(query: searchText.trimmingCharacters(in: .whitespaces), group: kanbanGroup, all: allWorkspaces) }
+    /// A project name the filter language takes as one word.
+    static func filterable(_ name: String) -> Bool { name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil }
+    /// The projects the picker offers (names that cannot be written as one filter word are left out).
+    public var projectChoices: [String] { (projects.value?.workspaces ?? []).map(\.name).filter(Self.filterable) }
+    /// The Tasks filter, with the chosen project added in All workspaces.
+    var effectiveQuery: String {
+        var q = searchText.trimmingCharacters(in: .whitespaces)
+        if allWorkspaces, Self.filterable(projectFilter) { q += (q.isEmpty ? "" : " ") + "workspace:" + projectFilter }
+        return q
+    }
+    public var kanbanQuery: KanbanQuery { KanbanQuery(query: effectiveQuery, group: kanbanGroup, all: allWorkspaces) }
     public var graphRequest: GraphRequest { GraphRequest(id: graphWhole ? nil : (selectedTaskID ?? historyTaskID), depth: graphDepth) }
 
     // MARK: lifecycle and live refresh
@@ -324,6 +339,7 @@ public final class AppModel {
     // MARK: refresh
 
     public func refreshTasks() async {
+        if allWorkspaces, projects.value == nil { await projects.refresh() }
         let q = taskQuery, a = api
         if tasksMode == .tree {
             tree.fetch = { try await a.taskTree(q) }

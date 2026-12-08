@@ -99,6 +99,7 @@ struct KanbanCardView: View {
                 else if card.ready == true { Image(systemName: "checkmark.circle").foregroundStyle(Tone.success.color) }
             }
             if let a = card.assignee { Safe(a).rowDetail() }
+            if let w = card.workspace { Label { Safe(w) } icon: { Image(systemName: "folder") }.rowDetail() }
         }
         .panel(.card)
         .cardOutline(selected: selected)

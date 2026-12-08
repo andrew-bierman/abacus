@@ -16,6 +16,7 @@ struct TasksView: View {
         .onChange(of: model.sort) { Task { await model.refreshTasks() } }
         .onChange(of: model.reverse) { Task { await model.refreshTasks() } }
         .onChange(of: model.tasksMode) { Task { await model.refreshTasks() } }
+        .onChange(of: model.projectFilter) { Task { await model.refreshTasks(); await model.refreshKanban() } }
         .onChange(of: model.allWorkspaces) {
             model.selectedTaskIDs = []
             model.clearMarks()
@@ -37,6 +38,9 @@ struct TasksView: View {
                             .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
                     }.width(IconSize.tableMark)
                     TableColumn("ID") { t in Safe(t.id).monospaced() }.width(Column.id)
+                    if model.allWorkspaces {
+                        TableColumn("Project") { t in Safe(t.workspace).accessibilityLabel("Project \(Sanitize.line(t.workspace ?? ""))") }.width(Column.name)
+                    }
                     TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
                     TableColumn("Status") { t in StatusLabel(status: t.status) }.width(Column.state)
                     TableColumn("Priority") { t in Text("P\(t.priority)") }.width(Column.short)
@@ -98,6 +102,16 @@ struct TasksToolbar: ToolbarContent {
             }
             .pickerStyle(.menu)
             .help("All workspaces shows the tasks of every workspace under your project folders. Read only.")
+        }
+        if model.allWorkspaces {
+            ToolbarItem {
+                Picker("Project", selection: $model.projectFilter) {
+                    Text("All projects").tag("")
+                    ForEach(model.projectChoices, id: \.self) { Text(verbatim: $0).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .help("Show the tasks of one project, or of all of them")
+            }
         }
         ToolbarItem {
             Picker("Show", selection: $model.preset) {
