@@ -113,7 +113,7 @@ func TestProgramStatusOfTheShell(t *testing.T) {
 		t.Fatalf("refreshing = %+v", got)
 	}
 	m.health.level = core.HealthBlocked
-	if got := m.programStatus(); got.state != "blocked" || got.msg != "Doctor needs attention" {
+	if got := m.programStatus(); got.state != "blocked" || got.msg != "Diagnostics need attention" {
 		t.Fatalf("red doctor = %+v", got)
 	}
 	m.health.level = core.HealthOK

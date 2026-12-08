@@ -13,7 +13,7 @@ import (
 )
 
 // The settings overlay (`,`): one checklist of the parts of the interface the user may leave out (tabs, Tasks views,
-// footer hints, Doctor wording, Tasks columns). A checked row is shown. Space stages the change as the same plan
+// footer hints, health indicator wording, Tasks columns). A checked row is shown. Space stages the change as the same plan
 // `config set` makes; y applies it (recorded in the audit log like any settings write), n cancels. The change goes to
 // the global file or, with `l`, this project's file, and takes effect at once.
 
@@ -23,6 +23,7 @@ var (
 	keySettingsLvl  = key.NewBinding(key.WithKeys("l"), key.WithHelp("l", "file"))
 	keySettingsAll  = key.NewBinding(key.WithKeys("R"), key.WithHelp("R", "show everything"))
 	keySettingsExit = key.NewBinding(key.WithKeys("esc", "q", ","), key.WithHelp("esc", "close"))
+	keySettingsPane = key.NewBinding(key.WithKeys("tab", "shift+tab", "left", "right", "h"), key.WithHelp("tab", "pane"))
 )
 
 type settingsKind int
@@ -66,7 +67,7 @@ func (r settingsRow) label() string {
 	case rowFooter:
 		return "Key hints on the bottom line"
 	case rowDoctor:
-		return "Doctor indicator wording"
+		return "Health indicator wording"
 	}
 	return "Tasks column " + r.name
 }
@@ -86,7 +87,15 @@ func settingsRows() []settingsRow {
 	return rows
 }
 
+// The panes of Settings: the interface checklist and Diagnostics (the health checks, once the Doctor panel).
+const (
+	paneInterface = iota
+	paneDiagnostics
+)
+
 type settingsOverlay struct {
+	pane     int
+	doc      *doctorSection
 	th       Theme
 	rows     []settingsRow
 	cur, off int
@@ -129,12 +138,26 @@ func (o *settingsOverlay) reload() {
 	}
 }
 
+// openDoctor shows Settings on its Diagnostics pane and runs the checks again.
+func (m *Model) openDoctor() tea.Cmd {
+	if m.settings == nil {
+		m.openSettings()
+	}
+	m.settings.pane = paneDiagnostics
+	return m.doctor.open()
+}
+
+// diagnosticsOpen is whether the Diagnostics pane is on screen.
+func (m *Model) diagnosticsOpen() bool {
+	return m.settings != nil && m.settings.pane == paneDiagnostics
+}
+
 func (m *Model) openSettings() {
 	cwd, _ := os.Getwd()
 	if m.cwd != nil {
 		cwd = m.cwd()
 	}
-	o := &settingsOverlay{th: m.th, rows: settingsRows(), level: core.LevelGlobal, global: m.cfgStore, cwd: cwd, demo: m.doctor.demo}
+	o := &settingsOverlay{th: m.th, rows: settingsRows(), level: core.LevelGlobal, global: m.cfgStore, cwd: cwd, demo: m.doctor.demo, doc: m.doctor}
 	o.reload()
 	if o.demo {
 		o.note = "demo data has no settings of its own: nothing here can be changed"
@@ -242,10 +265,23 @@ func (m *Model) settingsKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	o.note = ""
+	if o.pane == paneDiagnostics {
+		switch {
+		case key.Matches(k, keyDoctorClose):
+			m.settings = nil
+		case key.Matches(k, keySettingsPane):
+			o.pane = paneInterface
+		case !hidden:
+			return m, m.doctor.key(k)
+		}
+		return m, nil
+	}
 	switch {
 	case key.Matches(k, keySettingsExit):
 		m.settings = nil
 	case hidden:
+	case key.Matches(k, keyDoctor, keySettingsPane):
+		return m, m.openDoctor()
 	case k.Type == tea.KeyUp || k.String() == "k":
 		o.cur = max(o.cur-1, 0)
 	case k.Type == tea.KeyDown || k.String() == "j":
@@ -278,11 +314,17 @@ func (o *settingsOverlay) bindings() []key.Binding {
 	if o.staged != nil {
 		return []key.Binding{keyYes, keyNo}
 	}
-	return []key.Binding{keySettingsExit, keySettingsPick, keySettingsLvl, keySettingsAll, keyViewerScroll}
+	if o.pane == paneDiagnostics {
+		return o.doc.Bindings()
+	}
+	return []key.Binding{keySettingsExit, keySettingsPane, keySettingsPick, keySettingsLvl, keySettingsAll, keyViewerScroll}
 }
 
 // view draws the checklist in a body w wide and h tall.
 func (o *settingsOverlay) view(w, h int) []string {
+	if o.pane == paneDiagnostics {
+		return o.doc.view(w, h)
+	}
 	th := o.th
 	file := "global file"
 	if o.level == core.LevelProject {
@@ -312,7 +354,7 @@ func (o *settingsOverlay) view(w, h int) []string {
 	case o.note != "":
 		lines = append(lines, "", th.Text(KindWarn, san(o.note)))
 	}
-	return box(th, "Settings", lines, w, h)
+	return box(th, "Settings - Interface", lines, w, h)
 }
 
 // uiSetter is implemented by a section that follows the interface settings live.

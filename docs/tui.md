@@ -1,7 +1,7 @@
 # abacus TUI
 
 The TUI renders core's typed domain reports and holds no logic of its own. It is the fleet
-cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents). Doctor is not a tab: it is a panel opened from a health indicator in the header (see "Doctor" below). Tasks is abacus's own work
+cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents). Diagnostics (the health check, once called Doctor) is not a tab: it is a pane of Settings, opened from the health indicator in the header (see "Diagnostics" below). Tasks is abacus's own work
 browser: every task listed, sorted and filtered, with a detail pane (see "Tasks" below); the
 tree of epics and children is the default list when a tracker has parent-child links, the kanban
 board is the Kanban view and the dependency graph is the Graph view (both below).
@@ -39,8 +39,8 @@ Footer and the `?` overlay are generated from the `key.Binding` values in
 | --- | --- |
 | `tab`, `right` / `shift+tab`, `left` | next / previous domain |
 | `1`-`5` | jump to Board, Tasks, Leases, Queues, Agents |
-| `,` | open the settings checklist (not while a form or filter is taking text): tabs, Tasks views, footer hints, Doctor wording and Tasks columns, `[x]` shown and `[ ]` hidden. `space` stages a change and shows it, `y` applies it and `n` or `esc` cancels; `l` switches between the global file and this project's file, `R` shows everything again, `esc` closes. Applied changes take effect at once and are recorded in the audit log |
-| `D` | open the Doctor panel over the current tab (not while a form or filter is taking text). In the panel: `esc`, `q` or `D` close it, `j` `k` and `pgup` `pgdn` scroll, `r` runs doctor again |
+| `,` | open the settings checklist (not while a form or filter is taking text): tabs, Tasks views, footer hints, health indicator wording and Tasks columns, `[x]` shown and `[ ]` hidden. `tab` (or left and right) switches between this Interface pane and the Diagnostics pane. `space` stages a change and shows it, `y` applies it and `n` or `esc` cancels; `l` switches between the global file and this project's file, `R` shows everything again, `esc` closes. Applied changes take effect at once and are recorded in the audit log |
+| `D` | open Settings on its Diagnostics pane (not while a form or filter is taking text). In the pane: `esc`, `q` or `D` close it, `tab` goes to the Interface pane, `a` shows or hides the built-in components, `j` `k` and `pgup` `pgdn` scroll, `r` runs the checks again |
 | `j` `k`, `down` `up` | move the cursor (scroll elsewhere); on the Board it selects the next thread or task; on a Tasks detail they scroll it |
 | `n` `e` `x` | Tasks: new task, edit, close the selected task. Each opens a form (`enter` next field and, on the last, review; `tab`/`shift+tab` move; `esc` cancels) and then a confirm screen showing the exact change and command: `y` applies, `n` or `esc` cancels |
 | `t` `u` `a` `p` `b` `B` `c` | Tasks (List view): on the selected task, add a label, remove a label, assign (blank unassigns), set the priority, add a blocker, remove a blocker, add a comment. Each opens a one-field form (`enter` reviews, `esc` cancels) and then the same confirm screen: `y` applies, `n` or `esc` cancels. From another Tasks view they say `switch to the List view (v)` |
@@ -413,7 +413,7 @@ functions; a test proves no command can reach a writer). Unknown input shows
 | Command | Does |
 | --- | --- |
 | `:tasks` `:board` `:leases` `:queues` `:agents` | go to a tab |
-| `:doctor` | open the Doctor panel |
+| `:doctor` | open Settings > Diagnostics |
 | `:demo`, `:live` | switch to the invented demo data, or back to your own (same as `ctrl+d`); the tab you are on stays |
 | `:welcome` | open the first-run screen |
 | `:list` `:tree` `:kanban` `:graph` `:insights` | Tasks views (`:tree` and `:list` are the two modes of the List) |
@@ -535,9 +535,9 @@ A provider that was found but cannot be used (`broken`, `incompatible`) leaves i
 "not connected" with the reason; the Doctor panel says why. `abacus tui` always hands the TUI every
 detected provider.
 
-### Doctor
+### Diagnostics
 
-Doctor is a feature, not a tab. The right end of the tab bar carries a health indicator on every
+Diagnostics (formerly the Doctor panel) is a pane of Settings, not a tab. The right end of the tab bar carries a health indicator on every
 tab: a green dot and "ok", an amber "! N need attention · D" (Ready, with optional things left to set
 up) a red "× N blocked · D" (something required is missing or broken), or a neutral "… preparing · D" on the first run while a built-in tool is still starting (nothing to fix, no count). The glyph and the words
 differ by level, so the level survives NO_COLOR; the color is additive. The words shrink with the
@@ -548,16 +548,15 @@ run finishes, and every 30 seconds: one read at a time, never while a form, filt
 is open, and a read that a newer one overtook is dropped, so a fix made in another terminal shows up
 within half a minute. A demo session shows no indicator.
 
-`D` opens the Doctor panel over the current tab, `:doctor` does the same, and so does ctrl+k
-(type `doc`: a "Go to" row after the results). `abacus tui --tab doctor` is still accepted and opens
-the panel over the first tab. The panel is a full-screen focused panel: `esc`, `q` or `D` close
-it, `j` `k` scroll, `r` runs doctor again. The tab you were on does not change.
+`D` opens Settings on the Diagnostics pane, `:doctor` does the same, and so does ctrl+k
+(type `doc` or `diag`: a "Go to" row after the results). `abacus tui --tab diagnostics` opens it over the first tab; `--tab doctor` is still accepted. The pane is a full-screen focused panel: `esc`, `q` or `D` close
+it, `tab` switches to the Interface pane, `j` `k` scroll, `r` runs the checks again, `a` shows the built-in components. The tab you were on does not change.
 
 It leads with "Ready" or "Needs attention",
-one line per area, a "Built-in tools: 5 of 5 ready" line (a development build says "Development
-build: tools are not built in; build with make build" instead), and each tool with where it was
+one line per area and a "Built-in tools: 5 of 5 ready" line (a development build says "Development
+build: tools are not built in; build with make build" instead). The tools behind the areas, each with where it was
 found (`built in` or `override`; `bundled` or `PATH` in a development build; or `unavailable`
-for a built-in copy that cannot be set up) and its version, then the detailed checks.
+for a built-in copy that cannot be set up) and its version, are under "Built-in components": hidden until you press `a`, and open by themselves when one has a problem. The checks are titled with the product words (Tasks, Leases, Queues, Board, Agents), not the tool names; a tool is named only where you can configure it or a fix needs its name. Then the detailed checks.
 "Ready" needs bd, lambe and beads-lease usable; the Board CLI, also built in, never blocks it. It runs `core.DoctorReport` every time it opens and on `r` (ignored while a
 run is pending; a report from an older run is dropped); it is never
 polled because doctor shells out to each tool. Lambe polls every 5 seconds (not in demo), Tasks
@@ -581,7 +580,7 @@ Anything you do not want to see can be hidden with settings (see [settings](conf
 | `ui.hidden_tabs` | Tabs (`board`, `tasks`, `leases`, `queues`, `agents`). The number keys and tab cycling follow the tabs left; at least one always stays. |
 | `ui.hidden_views` | Tasks views and panels: `kanban`, `graph`, `insights`, `history` (the `H` panel) and `search` (`ctrl+k`). The List view always stays. |
 | `ui.hide_footer_hints` | The key hints on the bottom line while browsing. A form, a confirm screen, the prompt and help still show their keys. |
-| `ui.hide_doctor_details` | The Doctor indicator's wording; it keeps a mark, and a problem keeps its count. |
+| `ui.hide_doctor_details` | The health indicator's wording; it keeps a mark, and a problem keeps its count. |
 | `ui.columns.tasks` | Optional Tasks list columns (`dep`, `type`, `age`, `who`, `labels`). |
 
 Press `,` to change them from the cockpit, or run `abacus config set ui.hidden_tabs leases,queues`; `abacus config unset ui` shows everything again. They work in the global file and in a project file; the project's value replaces the global one. `abacus tui --tab leases` for a hidden tab says so and does not start; `abacus rex layout` leaves hidden tabs out. The Mac app sidebar honors the tabs and views too.

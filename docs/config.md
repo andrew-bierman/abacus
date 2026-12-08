@@ -52,7 +52,7 @@ The file is a flat JSON object. Lines that start with `//` are read as comments,
 | `ui.hidden_tabs` | list of tab names | none | global, project | - | Tabs to leave out of the cockpit and the Mac app sidebar; hidden tabs are not read. At least one tab always stays. A project value replaces the global one. |
 | `ui.hidden_views` | list of view names | none | global, project | - | Tasks views and panels to leave out (the List view always stays): kanban, graph, insights, history (the H panel) and search (ctrl+k). |
 | `ui.hide_footer_hints` | true or false | `false` | global, project | - | Leave out the key hints on the bottom line while browsing (they still show while a form, confirm screen or prompt is open; ? still opens help). |
-| `ui.hide_doctor_details` | true or false | `false` | global, project | - | Show the Doctor indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count. |
+| `ui.hide_doctor_details` | true or false | `false` | global, project | - | Show the health indicator in its shortest form. A problem is never hidden: attention and blocked still show a mark and a count. |
 | `ui.columns.tasks` | list of column names | none | global, project | - | Optional columns to leave out of the Tasks list (id, title, status and priority always stay). |
 | `agent_command` | list of words | none | global | - | What "work on this" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you. |
 | `roots` | list of absolute paths | none | global | `ABACUS_ROOTS` | The folders the all-workspaces view scans for trackers (at most 16). Global only, so a cloned repository cannot widen what is read. |

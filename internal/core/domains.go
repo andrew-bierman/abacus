@@ -169,7 +169,7 @@ type InsightsProvider interface {
 
 // InsightsUnavailable is the plain one-liner for a graph-insights read that failed on a tracker that has
 // tasks. The actual reason is kept for Doctor.
-const InsightsUnavailable = "Graph insights could not be read just now. Details are in Doctor."
+const InsightsUnavailable = "Graph insights could not be read just now. Details are in Diagnostics."
 
 // ErrInsightsPerProject is what an insights source says when every tracker found is shown together:
 // dependencies never cross trackers, so the graph is per project and there is no single one to analyze.

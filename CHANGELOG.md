@@ -16,6 +16,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Mac app updates: after `brew upgrade --cask abacus-app` replaced the app on disk while it was open, the running copy offered an update that failed with "An error occurred while launching the installer". It now says "Relaunch to finish" instead, and any update that cannot be started shows one plain message with Try Again, Download from GitHub and Copy Details (and the `brew upgrade --cask abacus-app` command for Homebrew installs) instead of Sparkle's wording.
 
+### Changed
+
+- Doctor is now Diagnostics and lives inside Settings instead of being a screen of its own. Mac app: Settings has General and Diagnostics pages; the Health item at the foot of the sidebar (and the Welcome screen when something is broken) opens Settings > Diagnostics, so does Help > Diagnostics (Shift-Command-D); Diagnostics has Run checks again and Copy report, and every check shows an icon and a word, not color alone. Terminal cockpit: `D`, `:doctor` and search open Settings on its Diagnostics pane (`tab` switches to the Interface pane). `abacus doctor`, `abacus tui --tab doctor` and the Mac `--section=doctor` launch argument keep working (`diagnostics` is accepted too, and the Mac app has `--settings-page=diagnostics`).
+- Diagnostics, the terminal Settings panes and `abacus doctor` speak in product terms: areas and checks are titled Tasks, Leases, Queues, Board and Agents, and the built-in tools with their versions and paths sit under "Built-in components" (collapsed in the Mac app and the cockpit, shown by `abacus doctor` only when one has a problem; `--json` is unchanged and Copy report still includes them). A tool is named only where you can configure it or a fix needs its name.
+
 ## [0.20.2] - 2026-12-08
 
 A speed-and-polish patch: `abacus doctor` and `abacus status` are much faster with many projects, and the demo setup shows the real first run.

@@ -216,7 +216,7 @@ func (o *searchOverlay) recall(d int) {
 // typing its name offers it as a row after the results.
 func asksForDoctor(text string) bool {
 	t := strings.ToLower(strings.TrimSpace(text))
-	return len(t) >= 2 && (strings.HasPrefix("doctor", t) || strings.HasPrefix("health", t))
+	return len(t) >= 2 && (strings.HasPrefix("doctor", t) || strings.HasPrefix("diagnostics", t) || strings.HasPrefix("health", t))
 }
 
 func (o *searchOverlay) hasDoctorRow() bool {
@@ -486,7 +486,7 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 		}
 		lines = append(lines, th.Section("Go to"))
 		at = append(at, len(lines))
-		lines = append(lines, "  Doctor"+th.Text(KindMuted, o.th.GS(" · the health check: what works and what needs setup")))
+		lines = append(lines, "  Diagnostics"+th.Text(KindMuted, o.th.GS(" · the health check: what works and what needs setup")))
 	}
 	if notes := o.noteLines(); len(notes) > 0 {
 		if len(lines) > 0 {
@@ -567,7 +567,7 @@ func (o *searchOverlay) lines(m *Model, w, h int) (out []string) {
 func (o *searchOverlay) selectedLine(iw, sel int, styled string) string {
 	th := o.th
 	if sel < len(o.targets) && o.targets[sel].doc {
-		return th.Selected.Render(padTo(o.th.Trunc(o.th.GS("▸ Doctor"), iw), iw))
+		return th.Selected.Render(padTo(o.th.Trunc(o.th.GS("▸ Diagnostics"), iw), iw))
 	}
 	if o.plain != nil && sel < len(o.plain) && len(o.targets) > 0 && o.targets[sel].hist == "" {
 		return th.Selected.Render(padTo(o.th.Trunc(o.th.GS("▸ ")+searchCols.rowT(o.th, o.widths, o.plain[sel]), iw), iw))

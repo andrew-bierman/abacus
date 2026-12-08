@@ -33,7 +33,7 @@ public struct RootView: View {
             .safeAreaInset(edge: .bottom, spacing: Space.none) {
                 VStack(spacing: Space.none) {
                     if let updates { UpdateIndicator(updates: updates) }
-                    DoctorFooter(model: model)
+                    HealthFooter(model: model)
                 }
             }
         } detail: {
@@ -112,29 +112,28 @@ public struct RootView: View {
         case .leases: LeasesView(model: model)
         case .queues: QueuesView(model: model)
         case .agents: AgentsView(model: model)
-        case .doctor: DoctorView(model: model)
-        case .settings: EngineSettingsView(model: model)
+        case .settings: SettingsScreen(model: model)
         }
     }
 }
 
-/// The foot of the sidebar: Doctor, with a health dot and what needs attention. It opens the Doctor screen.
-struct DoctorFooter: View {
+/// The foot of the sidebar: the health item, a dot and what needs attention. It opens Settings > Diagnostics.
+struct HealthFooter: View {
     let model: AppModel
     var overview: Overview? { model.doctor.value?.overview }
     var level: HealthLevel? { HealthLevel(overview) }
 
     var body: some View {
-        Button { model.selection = .doctor } label: {
+        Button { model.showDiagnostics() } label: {
             HStack(spacing: Space.sm) {
                 if model.isDemo {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
                 } else if let level {
                     Image(systemName: level.symbol).foregroundStyle(level.tone.color)
                 } else {
-                    Image(systemName: AppSection.doctor.symbol).foregroundStyle(.secondary)
+                    Image(systemName: SettingsPage.diagnostics.symbol).foregroundStyle(.secondary)
                 }
-                Text("Doctor").lineLimit(1).fixedSize() // never wraps ("Doc-tor") in a narrow sidebar
+                Text("Health").lineLimit(1).fixedSize()
                 Spacer()
                 if model.isDemo {
                     Text("demo").foregroundStyle(.secondary)
@@ -151,11 +150,12 @@ struct DoctorFooter: View {
             .font(.callout)
             .barInsets()
             .contentShape(Rectangle())
-            .background(model.selection == .doctor ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear))
+            .background(model.selection == .settings && model.settingsPage == .diagnostics ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear))
         }
         .buttonStyle(.plain)
         .background(.bar)
-        .help("Doctor: check connections and find setup steps")
+        .help("Open Settings > Diagnostics: check connections and find setup steps")
+        .accessibilityHint("Opens Diagnostics in Settings")
         .accessibilityElement(children: .combine)
     }
 }
@@ -224,6 +224,8 @@ public enum Shortcuts {
     public static let markSelected = b("markSelected", "m", [.command, .shift])
     public static let changeMarked = b("changeMarked", "b", [.command, .shift])
     public static let checkForUpdates = b("checkForUpdates", "u", [.command, .shift])
+    /// Settings > Diagnostics. Not Command-Option-D: macOS owns that one (show or hide the Dock).
+    public static let diagnostics = b("diagnostics", "d", [.command, .shift])
 
     /// Sections get Command-1 ... Command-9, then Command-0; one past ten takes Shift-Command-0. Search has its own.
     public static let sections: [(AppSection, Binding)] = {
@@ -233,7 +235,7 @@ public enum Shortcuts {
         }
     }()
 
-    public static var all: [Binding] { [newTask, newPost, searchAll, listOrTree, inspector, refresh, history, markSelected, changeMarked, checkForUpdates] + sections.map(\.1) }
+    public static var all: [Binding] { [newTask, newPost, searchAll, listOrTree, inspector, refresh, history, markSelected, changeMarked, checkForUpdates, diagnostics] + sections.map(\.1) }
 
     /// What the standard macOS menus (App, File, Edit, View, Window, Help) already use. The app replaces New (Command-N)
     /// and uses Refresh (Command-R) on purpose, so those two are not listed.
@@ -274,6 +276,9 @@ public struct AbacusCommands: Commands {
             Divider()
             Button("List or Tree") { if let m = model { m.tasksMode = m.tasksMode == .list ? .tree : .list } }.keyboardShortcut(Shortcuts.listOrTree.keyboardShortcut).disabled(model == nil)
             Button("Show or Hide Inspector") { model?.inspectorShown.toggle() }.keyboardShortcut(Shortcuts.inspector.keyboardShortcut).disabled(model == nil)
+        }
+        CommandGroup(after: .help) {
+            Button("Diagnostics") { model?.showDiagnostics() }.keyboardShortcut(Shortcuts.diagnostics.keyboardShortcut).disabled(model == nil)
         }
         CommandMenu("Task") {
             Button("Refresh") { if let m = model { Task { await m.refreshCurrent() } } }.keyboardShortcut(Shortcuts.refresh.keyboardShortcut).disabled(model == nil)

@@ -185,6 +185,7 @@ func TestQueuesPanelsFillATallTerminal(t *testing.T) {
 func doctorAt(w, h int, mods ...core.ModuleReport) tea.Model {
 	d := newDoctorSection(nil)
 	d.SetTheme(asciiTheme())
+	d.advanced = true // the layout tests look at the components panel
 	var m tea.Model = d
 	ov := &core.Overview{
 		Ready: false,
@@ -201,7 +202,7 @@ func doctorAt(w, h int, mods ...core.ModuleReport) tea.Model {
 func TestDoctorAreasAndToolsSitSideBySideFromOneHundredColumns(t *testing.T) {
 	both := func(v string) bool {
 		for _, l := range strings.Split(v, "\n") {
-			if strings.Contains(l, "─ Areas ") && strings.Contains(l, "─ Tools ") {
+			if strings.Contains(l, "─ Areas ") && strings.Contains(l, "─ Built-in components ") {
 				return true
 			}
 		}
@@ -232,9 +233,9 @@ func TestDoctorWrapsLongDetailsInsteadOfCuttingThem(t *testing.T) {
 	}
 }
 
-func TestDoctorModulePanelsAreTitledWithTheToolName(t *testing.T) {
-	v := doctorAt(80, 80, core.ModuleReport{Name: "Lambe", Detection: core.Detection{State: core.Ready, Version: "0.10.1"}}).View()
-	if !strings.Contains(v, "╭─ Lambe ") || !strings.Contains(v, "(ready) 0.10.1") {
+func TestDoctorModulePanelsAreTitledWithTheProductName(t *testing.T) {
+	v := doctorAt(80, 80, core.ModuleReport{ID: "lambe", Name: "Lambe", Detection: core.Detection{State: core.Ready, Version: "0.10.1"}}).View()
+	if !strings.Contains(v, "╭─ Queues ") || strings.Contains(v, "Lambe") || !strings.Contains(v, "(ready) 0.10.1") {
 		t.Fatalf("each tool gets its own titled panel:\n%s", v)
 	}
 }

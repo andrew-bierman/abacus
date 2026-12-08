@@ -69,7 +69,7 @@ func (m *Model) mouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 // blocked is whether something other than the tab body has the keys, so a click means nothing.
 func (m *Model) blocked() bool {
-	return m.welcome != nil || m.showHelp || m.search != nil || m.over != nil || m.doctorOpen || m.prompt != nil || m.layerModal() || m.active().Capturing()
+	return m.welcome != nil || m.showHelp || m.search != nil || m.over != nil || m.prompt != nil || m.layerModal() || m.active().Capturing()
 }
 
 // repeatKey sends n up or down keys through the shell, as if the keys were pressed.

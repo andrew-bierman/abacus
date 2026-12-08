@@ -27,21 +27,25 @@ type healthMsg struct {
 	seq   int // which read produced it (Model.healthSeq); only the newest is applied
 }
 
-var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "doctor"))
+var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "diagnostics"))
 
-// keyDoctorClose closes the panel; the scroll keys are the viewer's.
+// keyAdvanced shows or hides the built-in components (the tools behind the areas, with versions and paths).
+var keyAdvanced = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "components"))
+
+// keyDoctorClose closes the Diagnostics pane of Settings; the scroll keys are the viewer's.
 var keyDoctorClose = key.NewBinding(key.WithKeys("esc", "q", "D"), key.WithHelp("esc", "close"))
 
-// doctorSection is the Doctor panel (not a tab): core.DoctorReport for every detected module. It
+// doctorSection is the Diagnostics pane of Settings (not a tab): core.DoctorReport for every detected module. It
 // loads each time the panel opens and on `r`, never on a timer, because doctor shells out to each tool.
 type doctorSection struct {
-	entries []core.Entry
-	demo    bool
-	report  core.Report
-	loaded  bool
-	pending bool // a fetch is in flight: r is ignored until its report arrives
-	seq     int
-	th      Theme
+	entries  []core.Entry
+	demo     bool
+	report   core.Report
+	loaded   bool
+	advanced bool // the built-in components (tools, versions, paths) are shown
+	pending  bool // a fetch is in flight: r is ignored until its report arrives
+	seq      int
+	th       Theme
 	geom
 	off  int // scroll
 	rows int // visible rows at the last draw, for page keys
@@ -53,7 +57,7 @@ func newDoctorSection(entries []core.Entry) *doctorSection {
 
 // Bindings are the panel's keys, for the footer.
 func (s *doctorSection) Bindings() []key.Binding {
-	b := []key.Binding{keyDoctorClose, keyViewerScroll}
+	b := []key.Binding{keyDoctorClose, keySettingsPane, keyAdvanced, keyViewerScroll}
 	if !s.demo {
 		b = append(b, keyReload)
 	}
@@ -113,6 +117,8 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 		s.off = 0
 	case k.Type == tea.KeyEnd || k.String() == "G":
 		s.off = 1 << 30
+	case key.Matches(k, keyAdvanced):
+		s.advanced = !s.advanced
 	case key.Matches(k, keyReload) && !s.demo && !s.pending:
 		return s.fetch()
 	}
@@ -137,7 +143,7 @@ func (s *doctorSection) view(w, h int) []string {
 	s.rows = rows
 	vis, off := scrollWindow(s.th, all, s.off, rows)
 	s.off = off
-	return panel(s.th, "Doctor", vis, w, h, true)
+	return panel(s.th, "Settings - Diagnostics", vis, w, h, true)
 }
 
 func checkKind(c core.CheckStatus) Kind {
@@ -174,18 +180,18 @@ func (s *doctorSection) lines(w int) []string {
 		return panel(th, "Demo mode", body, w, 0, false)
 	}
 	if !s.loaded {
-		return []string{th.Text(KindMuted, s.th.GS("running doctor…"))}
+		return []string{th.Text(KindMuted, s.th.GS("running checks…"))}
 	}
 	var out []string
 	if s.pending {
-		out = append(out, th.Text(KindMuted, s.th.GS("running doctor…")), "")
+		out = append(out, th.Text(KindMuted, s.th.GS("running checks…")), "")
 	}
 	if ov := s.report.Overview; ov != nil {
 		out = append(out, s.statusLine(*ov), "")
 		out = append(out, s.overviewPanels(*ov, w)...)
 	}
 	if len(s.report.Modules) == 0 {
-		return append(out, th.Text(KindMuted, "no tools to check"))
+		return append(out, th.Text(KindMuted, "nothing to check"))
 	}
 	for _, m := range s.report.Modules {
 		out = append(out, s.modulePanel(m, w)...)
@@ -197,23 +203,23 @@ func (s *doctorSection) modulePanel(m core.ModuleReport, w int) []string {
 	th := s.th
 	iw := max(w-panelChromeW, 1)
 	head := th.Badge(stateKindOf(m.Detection.State), string(m.Detection.State))
-	if v := san(m.Detection.Version); v != "" {
+	if v := san(m.Detection.Version); v != "" && s.advanced {
 		head += " " + th.Text(KindMuted, v)
 	}
 	body := []string{head}
 	nameW := 0
 	for _, c := range m.Checks {
-		nameW = max(nameW, min(lipgloss.Width(san(c.Name)), 22))
+		nameW = max(nameW, min(lipgloss.Width(san(core.ProductCheckName(c.Name))), 22))
 	}
 	for _, c := range m.Checks {
 		st := c.Status.Normalize()
-		prefix := th.Badge(checkKind(st), string(st)) + " " + padTo(s.th.Trunc(san(c.Name), nameW), nameW) + "  "
+		prefix := th.Badge(checkKind(st), string(st)) + " " + padTo(s.th.Trunc(san(core.ProductCheckName(c.Name)), nameW), nameW) + "  "
 		body = append(body, hang(prefix, th.Text(KindMuted, san(c.Detail)), iw)...)
 		if c.Fix != "" {
 			body = append(body, hang("    "+th.Text(KindAccent, "fix:")+" ", san(c.Fix), iw)...)
 		}
 	}
-	return panel(th, san(m.Name), body, w, 0, false)
+	return panel(th, san(core.ProductTitle(m.ID, m.Name)), body, w, 0, false)
 }
 
 // statusLine leads Doctor: ready or needs attention in plain language.
@@ -248,16 +254,19 @@ func (s *doctorSection) overviewPanels(ov core.Overview, w int) []string {
 		rw = w - 1 - lw
 	}
 	areas := s.areaLines(ov, max(lw-panelChromeW, 1))
+	if !s.advanced && !componentsNeedALook(ov) { // the tools behind the areas stay out of sight unless they are broken or asked for
+		return append(panel(th, "Areas", areas, w, 0, false), s.componentsLine(ov, w)...)
+	}
 	tools := s.toolLines(ov, max(rw-panelChromeW, 1))
 	if !wide {
-		return append(panel(th, "Areas", areas, lw, 0, false), panel(th, "Tools", tools, rw, 0, false)...)
+		return append(panel(th, "Areas", areas, lw, 0, false), panel(th, "Built-in components", tools, rw, 0, false)...)
 	}
 	rows := max(len(areas), len(tools))
 	pad := func(l []string) []string {
 		return append(append([]string(nil), l...), make([]string, rows-len(l))...)
 	}
 	left := panel(th, "Areas", pad(areas), lw, 0, false)
-	right := panel(th, "Tools", pad(tools), rw, 0, false)
+	right := panel(th, "Built-in components", pad(tools), rw, 0, false)
 	return sideBySide(left, right)
 }
 
@@ -275,6 +284,26 @@ func (s *doctorSection) areaLines(ov core.Overview, iw int) []string {
 		out = append(out, hang(th.Label.Render(padTo(san(l.Title), 7))+" ", th.Text(kind, th.GS(san(tuiLine(l)))), iw)...)
 	}
 	return out
+}
+
+// componentsNeedALook is whether a built-in component has a problem (then its details open by themselves).
+func componentsNeedALook(ov core.Overview) bool {
+	for _, t := range ov.Tools {
+		if t.Note != "" {
+			return true
+		}
+	}
+	return len(ov.Bundled.Unusable) > 0 || len(ov.Bundled.Preparing) > 0
+}
+
+// componentsLine is the collapsed built-in components: the summary, muted, and how to open the details.
+func (s *doctorSection) componentsLine(ov core.Overview, w int) []string {
+	th := s.th
+	var out []string
+	for _, l := range wrap(san(ov.Bundled.Line)+" (a: details)", max(w, 1)) {
+		out = append(out, th.Text(KindMuted, l))
+	}
+	return append(out, "")
 }
 
 // toolLines is each tool with where it was found and its version; a note wraps under it.

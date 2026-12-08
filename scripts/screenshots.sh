@@ -77,7 +77,7 @@ rows=20; tui abacus-board board
 rows=16; tui abacus-leases leases
 rows=19; tui abacus-queues queues
 rows=30; tui abacus-agents agents
-rows=9; tui abacus-doctor tasks D
+rows=14; tui abacus-doctor tasks D
 
 # The live monitor, a frame of the full-screen view.
 rows=30

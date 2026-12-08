@@ -25,6 +25,7 @@ public struct Restoration: Codable, Equatable, Sendable {
     public var graphDepth = 2
     public var selectedTaskID: String?
     public var historyTaskID: String?
+    public var settingsPage: String?
     public init() {}
 }
 
@@ -65,6 +66,8 @@ struct LiveChanges: Equatable {
 public final class AppModel {
     // navigation and view state
     public var selection: AppSection = .tasks
+    /// Which page Settings shows: General, or Diagnostics (the health checks, once the Doctor screen).
+    public var settingsPage: SettingsPage = .general
     /// In All workspaces: show one project only (its name, as in the `workspace:` filter); empty shows every project.
     public var projectFilter = ""
     public var searchText = ""          // the Tasks filter (a core `--query`)
@@ -162,8 +165,8 @@ public final class AppModel {
         return Onboarding(setup: setup.value, setupError: setup.error, overview: doctor.value?.overview, roots: config.value?.roots ?? [])
     }
     /// The welcome screen replaces the tabs while there is nothing for them to show.
-    /// Doctor and Settings stay reachable from it: they explain and fix what the welcome screen asks for.
-    public var showsWelcome: Bool { !welcomeDismissed && (onboarding?.blocksApp ?? false) && selection != .doctor && selection != .settings }
+    /// Settings (with its Diagnostics page) stays reachable from it: it explains and fixes what the welcome screen asks for.
+    public var showsWelcome: Bool { !welcomeDismissed && (onboarding?.blocksApp ?? false) && selection != .settings }
     /// First read of the setup report is still running: show a short wait, not five empty tabs.
     public var checkingSetup: Bool { !isDemo && !welcomeDismissed && setup.value == nil && setup.error == nil }
 
@@ -221,9 +224,9 @@ public final class AppModel {
         }
     }
 
-    /// Whether the user's settings (ui.hidden_tabs, ui.hidden_views) leave a sidebar item out. Settings and Doctor never hide.
+    /// Whether the user's settings (ui.hidden_tabs, ui.hidden_views) leave a sidebar item out. Settings never hides.
     public func hides(_ s: AppSection) -> Bool {
-        guard s != .settings, s != .doctor else { return false }
+        guard s != .settings else { return false }
         return config.value?.ui?.hides(s.rawValue) ?? false
     }
 
@@ -401,8 +404,7 @@ public final class AppModel {
         case .leases: await leases.refresh()
         case .queues: await queues.refresh()
         case .agents: await agents.refresh()
-        case .doctor: await doctor.refresh(); await setup.refresh()
-        case .settings: await setup.refresh(); await config.refresh()
+        case .settings: await setup.refresh(); await config.refresh(); if settingsPage == .diagnostics { await doctor.refresh() }
         }
     }
 
@@ -431,6 +433,12 @@ public final class AppModel {
         selection = .history
     }
 
+    /// Open Settings on its Diagnostics page (the footer's health item, the Help menu, the welcome screen).
+    public func showDiagnostics() {
+        settingsPage = .diagnostics
+        selection = .settings
+    }
+
     public func focusSearch() { searchFocusToken += 1 }
 
     // MARK: marks (feed the bulk change)
@@ -448,12 +456,14 @@ public final class AppModel {
     public var restoration: Restoration {
         get {
             var r = Restoration()
-            r.section = selection.rawValue; r.preset = preset; r.sort = sort; r.reverse = reverse; r.tasksMode = tasksMode
+            r.section = selection.rawValue; r.settingsPage = selection == .settings ? settingsPage.rawValue : nil; r.preset = preset; r.sort = sort; r.reverse = reverse; r.tasksMode = tasksMode
             r.kanbanGroup = kanbanGroup; r.graphDepth = graphDepth; r.selectedTaskID = selectedTaskID; r.historyTaskID = historyTaskID
             return r
         }
         set {
-            selection = AppSection(rawValue: newValue.section) ?? .tasks
+            let d = AppSection.destination(newValue.section)
+            selection = d?.section ?? .tasks
+            settingsPage = d?.page ?? newValue.settingsPage.flatMap(SettingsPage.init(rawValue:)) ?? .general
             preset = newValue.preset; sort = newValue.sort; reverse = newValue.reverse; tasksMode = newValue.tasksMode
             kanbanGroup = newValue.kanbanGroup; graphDepth = min(6, max(1, newValue.graphDepth))
             selectedTaskIDs = newValue.selectedTaskID.flatMap { TaskChange.validID($0) ? Set([$0]) : nil } ?? []

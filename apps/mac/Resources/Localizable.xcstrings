@@ -354,6 +354,17 @@
         }
       }
     },
+    "Abacus version %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus version %@"
+          }
+        }
+      }
+    },
     "Abacus was updated to %@. Relaunch to finish." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -849,6 +860,17 @@
         }
       }
     },
+    "Check the details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the details"
+          }
+        }
+      }
+    },
     "Checking for updates" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1043,6 +1065,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Details"
+          }
+        }
+      }
+    },
+    "Copy report" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy report"
+          }
+        }
+      }
+    },
+    "Copy these results as plain text, to paste into a message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy these results as plain text, to paste into a message"
           }
         }
       }
@@ -1256,6 +1300,17 @@
         }
       }
     },
+    "Diagnostics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        }
+      }
+    },
     "Disconnected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1263,39 +1318,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disconnected"
-          }
-        }
-      }
-    },
-    "Doctor" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Doctor"
-          }
-        }
-      }
-    },
-    "Doctor indicator wording" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Doctor indicator wording"
-          }
-        }
-      }
-    },
-    "Doctor: check connections and find setup steps" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Doctor: check connections and find setup steps"
           }
         }
       }
@@ -1494,6 +1516,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Harness"
+          }
+        }
+      }
+    },
+    "Health" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Health"
+          }
+        }
+      }
+    },
+    "Health indicator wording" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Health indicator wording"
           }
         }
       }
@@ -2125,6 +2169,28 @@
         }
       }
     },
+    "Open Settings > Diagnostics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings > Diagnostics"
+          }
+        }
+      }
+    },
+    "Open Settings > Diagnostics: check connections and find setup steps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings > Diagnostics: check connections and find setup steps"
+          }
+        }
+      }
+    },
     "Open just one project..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2143,6 +2209,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open tasks"
+          }
+        }
+      }
+    },
+    "Opens Diagnostics in Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Diagnostics in Settings"
           }
         }
       }
@@ -2642,6 +2719,17 @@
         }
       }
     },
+    "Run checks again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run checks again"
+          }
+        }
+      }
+    },
     "Runs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2803,6 +2891,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings"
+          }
+        }
+      }
+    },
+    "Settings page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings page"
           }
         }
       }
@@ -3045,6 +3144,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Subagents"
+          }
+        }
+      }
+    },
+    "Summary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary"
           }
         }
       }

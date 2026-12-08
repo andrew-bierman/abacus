@@ -491,8 +491,8 @@ func TestWithTabShowsTheNamedTabFirst(t *testing.T) {
 // `--tab doctor` is still accepted: it opens the Doctor panel over the first tab.
 func TestWithTabDoctorOpensThePanelOverTheFirstTab(t *testing.T) {
 	m := New(nil, WithTheme(asciiTheme()), WithFullView(noFullView), WithTab("Doctor"))
-	if m.tabs[m.sel].name != "Board" || !m.doctorOpen {
-		t.Errorf("tab %s, panel open %v", m.tabs[m.sel].name, m.doctorOpen)
+	if m.tabs[m.sel].name != "Board" || !m.diagnosticsOpen() {
+		t.Errorf("tab %s, panel open %v", m.tabs[m.sel].name, m.diagnosticsOpen())
 	}
 }
 

@@ -126,6 +126,7 @@ struct WelcomeView: View {
                 Button("Open just one project...") { choose(.oneProject) }.buttonStyle(.link)
                     .help("Use a single project's tasks instead of all of them")
             }
+            if o.problem != nil { Button("Check the details") { model.showDiagnostics() }.buttonStyle(.link).help("Open Settings > Diagnostics") }
             Button("Read the guide") { openURL(Self.docs) }.buttonStyle(.link)
             Button("Skip for now") { model.welcomeDismissed = true }.buttonStyle(.link)
         }
