@@ -213,7 +213,7 @@ Product gaps found while shipping 0.12 to 0.16, stated plainly. "Unverified" mea
 | # | Gap | Kind | Severity |
 | --- | --- | --- | --- |
 | G2 | The Mac app's 0.16.0 layouts and first-run welcome have not been seen on a clean Mac, and the `.dmg` has not been opened on one | unverified | high |
-| G3 | The all-workspaces view has only run on throwaway trackers and demo data; scale beyond about 200 trackers is unmeasured | unverified | high |
+| G3 | ~~The all-workspaces view has only run on throwaway trackers and demo data; scale beyond about 200 trackers is unmeasured~~ Closed 2026-12-07: measured at 50, 200 and 1,000 real trackers; the 200-tracker cap and the 2 minute all-or-nothing read are gone; warm reads of 1,000 take under 2 s, a first read is resumable ([scale](scale.md)). Residual: no first read on an idle machine was timed; server-mode trackers have no change fingerprint | verified | high |
 | G4 | ~~Rex tab status (OSC 7501) never seen; `rex -S` and `ssh://` untested~~ Closed 2026-12-07: blocked and working seen from the real binary on Rex 0.1.0-preview.25 and 1.0.1, drawn by Rex.app (see `docs/tool-contract.md`, "Program status"); `-S` to a remote host and the layout on it verified. Residual: `idle` only from a hand-written sequence; `rex layout` prints an empty `plan_digest` | verified | medium |
 | G7 | The Mac app has no setup step to pick a folder of projects and no workspace column in All workspaces; users set `roots` by command | missing | medium |
 | G8 | The SBOM lists Go modules and the bundled tools but not the bundled tools' own dependencies | missing | low |
