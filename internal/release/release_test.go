@@ -219,7 +219,7 @@ func TestPackageUntouchedArchivePasses(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	files := strings.Join(r.outFiles(), " ")
-	if files != "EMBEDDED_TOOLS.md SHA256SUMS abacus_0.0.1_linux_amd64.tar.gz" {
+	if files != "EMBEDDED_TOOLS.md SHA256SUMS abacus_0.0.1_linux_amd64.tar.gz tool-deps.json" {
 		t.Fatalf("out: %s", files)
 	}
 	if b, _ := os.ReadFile(filepath.Join(r.out, "SHA256SUMS")); strings.Contains(string(b), "stale") || !strings.Contains(string(b), "abacus_0.0.1_linux_amd64.tar.gz") {
@@ -361,8 +361,8 @@ func TestPackageNoticesAreTruthfulAboutLinkedGoCode(t *testing.T) {
 	if c := strings.Count(n, "### modernc.org/sqlite v"); c != 1 {
 		t.Errorf("sqlite has %d sections, want 1", c)
 	}
-	// Listed in go.mod but not linked on linux (x/text), and the main module, are not listed.
-	for _, not := range []string{"### golang.org/x/text v", "### github.com/andrew-bierman/abacus"} {
+	// The main module is not listed.
+	for _, not := range []string{"### github.com/andrew-bierman/abacus"} {
 		if strings.Contains(n, not) {
 			t.Errorf("lists %q, which is not a linked dependency", not)
 		}

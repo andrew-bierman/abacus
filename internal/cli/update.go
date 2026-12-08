@@ -27,7 +27,14 @@ import (
 // anonymous quota (60 requests an hour per address) is easily spent by other tools on the same network.
 type UpdateSource struct {
 	DownloadURL string       // releases and their files, default https://github.com
+	APIURL      string       // the attestations API, default https://api.github.com (one request per update)
 	Client      *http.Client // nil means a client with a timeout
+	// Verify checks one attestation bundle for a file's sha256 and a release tag. Nil means attest.Verify against
+	// the Sigstore public-good trusted root, which is fetched only when a bundle has to be verified.
+	Verify func(bundle []byte, sha256Hex, tag string) error
+	// GH runs `gh attestation verify` on a downloaded file; nil means run gh if it is installed. It is the
+	// fallback when the attestations API cannot be reached (rate limit, offline), never for a failed verification.
+	GH func(ctx context.Context, file, tag string) error
 }
 
 const (
@@ -45,12 +52,14 @@ var (
 )
 
 // runUpdate replaces this binary with a release from GitHub after checking its sha256 against the release's
-// SHA256SUMS. It runs only when a person types it: nothing in abacus checks for updates on its own.
+// SHA256SUMS and its build provenance attestation (the release workflow of this repository built it, at that tag).
+// It runs only when a person types it: nothing in abacus checks for updates on its own.
 func runUpdate(args []string, d Deps) int {
 	fs := newFlagSet("update")
 	fs.SetOutput(d.Err)
 	check := fs.Bool("check", false, "report whether a newer release exists; change nothing")
 	pin := fs.String("version", "", "install this release (vX.Y.Z) instead of the latest")
+	checksumOnly := fs.Bool("checksum-only", false, "install after the sha256 check alone, without verifying the build attestation")
 	if err := fs.Parse(args); err != nil {
 		return core.ExitUsage
 	}
@@ -155,6 +164,11 @@ func runUpdate(args []string, d Deps) int {
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
 		return failf(d, core.CodeFailed, "update: checksum mismatch for %s (expected %s, got %s); nothing was changed\n", name, want, got)
+	}
+	if *checksumOnly {
+		fmt.Fprintf(d.Out, "Skipping the build attestation check (--checksum-only); the sha256 matches SHA256SUMS.\n")
+	} else if code := verifyAttestation(ctx, src, d, tag, name, archive.Name(), want); code != core.ExitOK {
+		return code
 	}
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
 		return failf(d, core.CodeFailed, "update: %v\n", err)

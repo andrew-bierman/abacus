@@ -10,7 +10,7 @@
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
             <description><![CDATA[<p>Abacus 0.18.0</p>
 ]]></description>
-            <enclosure url="https://github.com/andrew-bierman/abacus/releases/download/v0.18.0/Abacus-0.18.0-arm64.dmg" length="4745278" type="application/octet-stream" sparkle:edSignature="ug4sq0hV9keTwxFOsDIHb0B62srX4cbSuy9xp7mLR8ewujE/Q2lkq36vAQMGhTXB95GNYtRBFrR/rTAZmiqBAw=="/>
+            <enclosure url="https://github.com/andrew-bierman/abacus/releases/download/v0.18.0/Abacus-0.18.0-universal.dmg" length="4745278" type="application/octet-stream" sparkle:edSignature="ug4sq0hV9keTwxFOsDIHb0B62srX4cbSuy9xp7mLR8ewujE/Q2lkq36vAQMGhTXB95GNYtRBFrR/rTAZmiqBAw=="/>
         </item>
     </channel>
 </rss>

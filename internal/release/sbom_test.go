@@ -107,4 +107,143 @@ func TestReleaseWorkflowMergesBundledToolsIntoSBOM(t *testing.T) {
 	if m < 0 || a < 0 || m > a {
 		t.Fatal("publish must merge the bundled tools into the SBOM before attesting")
 	}
+	if !strings.Contains(pub[m:a], "dist/tool-deps.json") {
+		t.Error("the merge must include the bundled tools' own dependencies (dist/tool-deps.json)")
+	}
+	wf := releaseWorkflow(t)
+	keep := wf[strings.Index(wf, "name: unsigned-archives"):]
+	keep = keep[:strings.Index(keep, "retention-days")]
+	if !strings.Contains(keep, "dist/tool-deps.json") {
+		t.Error("the build job must pass dist/tool-deps.json to publish with the unsigned archives")
+	}
+}
+
+func runScript(t *testing.T, stdin string, name string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+type toolDep struct{ Ecosystem, Name, Version string }
+
+// tool-deps.sh reads the Go build info (the fixture is `go version -m` output): the main module is the
+// tool itself and is left out, a replaced module is listed as what was linked.
+func TestToolDepsListsGoModulesFromBuildInfo(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not installed")
+	}
+	fixture, err := os.ReadFile("testdata/go-version-m.txt")
+	must(t, err)
+	out, err := runScript(t, string(fixture), "../../scripts/tool-deps.sh", "go", "-")
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	var got []toolDep
+	must(t, json.Unmarshal([]byte(out), &got))
+	want := []toolDep{
+		{"golang", "github.com/a/one", "v0.1.0"},
+		{"golang", "github.com/b/fork", "v2.0.1"},
+		{"golang", "golang.org/x/sys", "v0.30.0"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("dep %d = %v, want %v", i, got[i], want[i])
+		}
+	}
+	// No build info is an error, never an empty list.
+	if out, err := runScript(t, "not a go binary\n", "../../scripts/tool-deps.sh", "go", "-"); err == nil {
+		t.Errorf("a binary without build info must fail, got %s", out)
+	}
+}
+
+func TestToolDepsListsNpmLockfilePackages(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not installed")
+	}
+	lock := filepath.Join(t.TempDir(), "package-lock.json")
+	must(t, os.WriteFile(lock, []byte(`{"lockfileVersion":3,"packages":{"":{"name":"root"},"node_modules/left":{"version":"1.0.0"},"node_modules/left/node_modules/@s/inner":{"version":"2.1.0"}}}`), 0o600))
+	out, err := runScript(t, "", "../../scripts/tool-deps.sh", "npm", lock)
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	var got []toolDep
+	must(t, json.Unmarshal([]byte(out), &got))
+	if len(got) != 2 || got[0] != (toolDep{"npm", "@s/inner", "2.1.0"}) || got[1] != (toolDep{"npm", "left", "1.0.0"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// With a tool-deps file, every dependency becomes a package with a purl and a DEPENDENCY_OF relationship to its
+// tool, and running the merge again does not duplicate anything.
+func TestSBOMIncludesTheBundledToolsOwnDependencies(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not installed")
+	}
+	dir := t.TempDir()
+	sbom, deps := filepath.Join(dir, "sbom.json"), filepath.Join(dir, "tool-deps.json")
+	must(t, os.WriteFile(sbom, []byte(`{"spdxVersion":"SPDX-2.3","packages":[{"name":"example.com/mod","versionInfo":"v1.0.0"}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relationshipType":"DESCRIBES","relatedSpdxElement":"SPDXRef-x"}]}`), 0o600))
+	must(t, os.WriteFile(deps, []byte(`{"bd":[{"ecosystem":"golang","name":"github.com/a/one","version":"v0.1.0"}],"board":[{"ecosystem":"npm","name":"@s/inner","version":"2.1.0"}]}`), 0o600))
+	for i := 0; i < 2; i++ {
+		if out, err := exec.Command("../../scripts/sbom-add-tools.sh", sbom, "../../bundled-tools.json", deps).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	var doc struct {
+		Packages []struct {
+			SPDXID, Name, VersionInfo, Comment string
+			ExternalRefs                       []struct{ ReferenceLocator string }
+		}
+		Relationships []struct{ SpdxElementId, RelationshipType, RelatedSpdxElement string }
+	}
+	b, err := os.ReadFile(sbom)
+	must(t, err)
+	must(t, json.Unmarshal(b, &doc))
+	purls := map[string]string{} // purl -> comment
+	for _, p := range doc.Packages {
+		if strings.HasPrefix(p.Comment, "bundled tool dependency of ") {
+			if len(p.ExternalRefs) != 1 {
+				t.Fatalf("%s: want one purl, got %v", p.Name, p.ExternalRefs)
+			}
+			purls[p.ExternalRefs[0].ReferenceLocator] = p.Comment
+		}
+	}
+	if len(purls) != 2 || purls["pkg:golang/github.com/a/one@v0.1.0"] != "bundled tool dependency of bd" || purls["pkg:npm/%40s/inner@2.1.0"] != "bundled tool dependency of board" {
+		t.Errorf("tool dependency packages = %v", purls)
+	}
+	var rel, kept int
+	for _, r := range doc.Relationships {
+		switch {
+		case r.RelationshipType == "DEPENDENCY_OF" && (r.RelatedSpdxElement == "SPDXRef-BundledTool-bd" || r.RelatedSpdxElement == "SPDXRef-BundledTool-board"):
+			rel++
+		case r.RelationshipType == "DESCRIBES":
+			kept++
+		}
+	}
+	if rel != 2 || kept != 1 {
+		t.Errorf("relationships: %d DEPENDENCY_OF (want 2), %d original kept (want 1): %+v", rel, kept, doc.Relationships)
+	}
+}
+
+// Every Go tool and the Board CLI in the manifest says how its dependencies are listed; abtop (Rust) cannot.
+func TestManifestSaysWhichToolsListTheirDependencies(t *testing.T) {
+	var pins struct {
+		Tools []struct {
+			Name     string
+			SbomDeps string `json:"sbom_deps"`
+		}
+	}
+	pb, err := os.ReadFile("../../bundled-tools.json")
+	must(t, err)
+	must(t, json.Unmarshal(pb, &pins))
+	want := map[string]string{"bd": "go-buildinfo", "lambe": "go-buildinfo", "beads-lease": "go-buildinfo", "board": "npm-lockfile", "abtop": ""}
+	for _, tl := range pins.Tools {
+		if w, ok := want[tl.Name]; !ok || tl.SbomDeps != w {
+			t.Errorf("tool %s: sbom_deps %q, want %q", tl.Name, tl.SbomDeps, w)
+		}
+	}
 }

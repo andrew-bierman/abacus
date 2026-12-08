@@ -57,7 +57,7 @@ If Homebrew already manages abacus, the installer stops and points you to `brew 
 
 Or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). macOS archives are signed with a Developer ID certificate and notarized by Apple. If Gatekeeper ever flags a downloaded archive, run `xattr -dr com.apple.quarantine <folder>` once, or use Homebrew or the installer, which set no quarantine flag.
 
-**Mac app** (Apple silicon): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#-native-app).
+**Mac app** (Apple silicon and Intel): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#-native-app).
 
 Try it on sample data:
 
@@ -67,7 +67,7 @@ abacus tui --demo
 
 Press **Tab** to explore, **?** for shortcuts, and **q** to quit.
 
-**Update.** `abacus update` downloads the latest release, checks its sha256 and replaces the binary; it runs only when you type it. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. A Homebrew install is upgraded with `brew upgrade abacus`. The terminal cockpit shows a one-line "Update available" hint on its footer when a newer release exists (it asks github.com for the release number at most once a day, and never in demo mode, in CI or without a terminal); turn it off with `abacus config set update_check off` or `ABACUS_UPDATE_CHECK=0`.
+**Update.** `abacus update` downloads the latest release, checks its sha256 and its build attestation (it must come from this project's release workflow at that tag) and replaces the binary; it runs only when you type it. A release without an attestation (before 0.14.0) is refused unless you add `--checksum-only`. `abacus update --check` only reports whether a newer release exists, and `--version vX.Y.Z` installs a specific one. A Homebrew install is upgraded with `brew upgrade abacus`. The terminal cockpit shows a one-line "Update available" hint on its footer when a newer release exists (it asks github.com for the release number at most once a day, and never in demo mode, in CI or without a terminal); turn it off with `abacus config set update_check off` or `ABACUS_UPDATE_CHECK=0`.
 
 **Verify a download.** Each release archive has a build provenance attestation from this repository's release workflow, and releases include an SPDX SBOM of the Go modules and the bundled tools, with each tool's version, license and sha256 (`abacus_<version>_sbom.spdx.json`):
 
@@ -187,13 +187,13 @@ Task changes and Board posts show a plan for confirmation. Add `--dry-run` to pr
 
 ## 🍎 Native app
 
-A native macOS app (SwiftUI, Apple silicon) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen looks (read only) in the usual project folders such as `~/Code` and lists the projects it found with one button, "Show all of them", which remembers that folder after a plain-language review. If it finds none it asks for the folder that holds your projects. "Open just one project" and "Try demo data" are the other ways in. The app never creates a tracker.
+A native macOS app (SwiftUI, Apple silicon and Intel) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen looks (read only) in the usual project folders such as `~/Code` and lists the projects it found with one button, "Show all of them", which remembers that folder after a plain-language review. If it finds none it asks for the folder that holds your projects. "Open just one project" and "Try demo data" are the other ways in. The app never creates a tracker.
 
 ```sh
 brew install --cask andrew-bierman/tap/abacus-app
 ```
 
-Or download `Abacus-<version>-arm64.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. The app checks GitHub for new versions on its own (about once a day, with no window) and shows "Update available" in the sidebar; clicking it shows what is new and installs in place. Automatic installs are off unless you turn them on in Settings. Updating the app updates the abacus engine inside it. To build from source: `make build-dev && make mac-build` (needs Xcode).
+Or download `Abacus-<version>-universal.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. The app checks GitHub for new versions on its own (about once a day, with no window) and shows "Update available" in the sidebar; clicking it shows what is new and installs in place. Automatic installs are off unless you turn them on in Settings. Updating the app updates the abacus engine inside it. To build from source: `make build-dev && make mac-build` (needs Xcode).
 
 ## 🤝 Contribute
 
@@ -210,6 +210,7 @@ which drives the same Makefile targets through [Turborepo](https://turborepo.com
   its code.
 - [gopsutil](https://github.com/shirou/gopsutil) (BSD-3-Clause): the process list.
 - [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (BSD-3-Clause): reads OpenCode's session database, linked in.
+- [sigstore-go](https://github.com/sigstore/sigstore-go) (Apache-2.0): verifies the build attestation in `abacus update`, linked in.
 - The other Go libraries linked into the binary (Bubble Tea, Bubbles, Lip Gloss and the Charm terminal
   packages, termenv and the rest) are listed with their license texts in
   [docs/built-in-tools.md](docs/built-in-tools.md) and by `abacus licenses`.

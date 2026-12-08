@@ -48,7 +48,7 @@ var subHelp = map[string]string{
 	"serve":          serveUsage,
 	"licenses":       "usage: abacus licenses\n\nPrints the third-party notices and license texts carried in this file.",
 	"completion":     "usage: abacus completion bash|zsh|fish\n\nPrints a shell completion script, for example: source <(abacus completion bash)",
-	"update":         "usage: abacus update [--check] [--version vX.Y.Z]\n\nDownloads the latest release (or the one named), checks its sha256 against the release's SHA256SUMS and replaces this binary. It runs only when you type it; abacus never checks for updates on its own.\n--check only reports whether a newer release exists. A copy installed by Homebrew is not changed: run `brew upgrade abacus`.",
+	"update":         "usage: abacus update [--check] [--version vX.Y.Z] [--checksum-only]\n\nDownloads the latest release (or the one named), checks its sha256 against the release's SHA256SUMS, verifies its build attestation (it must come from this project's release workflow at that tag) and replaces this binary. It runs only when you type it; abacus never checks for updates on its own.\n--check only reports whether a newer release exists. --checksum-only skips the attestation check, for a release that has none (before 0.14.0); a failed verification is always refused. A copy installed by Homebrew is not changed: run `brew upgrade abacus`.",
 	"help":           "usage: abacus help [command]",
 }
 

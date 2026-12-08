@@ -57,5 +57,11 @@ gh release download v0.15.0 -R andrew-bierman/abacus -p '*darwin_arm64*' -p SHA2
 scripts/release-acceptance-macos.sh /path/to/abacus_0.15.0_darwin_arm64.tar.gz /path/to/SHA256SUMS --signed
 ```
 
-It needs `shasum`, `tar`, `jq` and, for `--signed`, `codesign`. It passed against the published 0.15.0 archive. The release
-workflow does not run it yet (macOS runner minutes); adding that step is the remaining part of roadmap item N8.
+It needs `shasum`, `tar`, `jq` and, for `--signed`, `codesign`. It passed against the published 0.15.0 archive.
+
+The release workflow runs it on the signed `darwin/arm64` archive in the `sign-macos` job, after the archives are signed
+and verified and before they are uploaded, with `--signed` and on the runner that job already uses (no extra runner and
+no extra minutes beyond the few seconds the script takes). `SHA256SUMS` is written later, by `publish`, so the step gives
+the script a one-line sums file for that archive. If the script fails, `sign-macos` fails and `publish` does not run, so
+nothing is released. A release without macOS signing secrets has no macOS runner, so the script does not run for it.
+`internal/release/workflow_test.go` checks the order and that nothing in the step ignores a failure.

@@ -4,6 +4,7 @@
   "tools": [
     {
       "name": "bd",
+      "sbom_deps": "go-buildinfo",
       "repo": "steveyegge/beads",
       "license": "MIT",
       "version": "1.3.4",
@@ -41,6 +42,7 @@
     },
     {
       "name": "lambe",
+      "sbom_deps": "go-buildinfo",
       "repo": "andrew-bierman/lambe",
       "license": "GPL-3.0",
       "version": "0.15.0",
@@ -78,6 +80,7 @@
     },
     {
       "name": "beads-lease",
+      "sbom_deps": "go-buildinfo",
       "repo": "andrew-bierman/beads-lease",
       "license": "MIT",
       "version": "0.3.0",
@@ -115,6 +118,7 @@
     },
     {
       "name": "board",
+      "sbom_deps": "npm-lockfile",
       "kind": "npm-bun",
       "repo": "vercel/board",
       "package": "@vercel/board",
