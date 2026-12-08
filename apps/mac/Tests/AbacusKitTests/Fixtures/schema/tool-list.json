@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "ToolListEntry": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "using": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "for",
+        "kind",
+        "name",
+        "state"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: tool list",
+  "properties": {
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "tools": {
+      "items": {
+        "$ref": "#/$defs/ToolListEntry"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "tools"
+  ],
+  "title": "tool-list",
+  "type": "object",
+  "x-abacus-schema": 1
+}

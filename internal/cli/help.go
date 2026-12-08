@@ -11,7 +11,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "workspaces", "where", "monitor", "tui", "search", "rex", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "skill", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
@@ -49,6 +49,9 @@ var subHelp = map[string]string{
 	"licenses":       "usage: abacus licenses\n\nPrints the third-party notices and license texts carried in this file.",
 	"completion":     "usage: abacus completion bash|zsh|fish\n\nPrints a shell completion script, for example: source <(abacus completion bash)",
 	"update":         "usage: abacus update [--check] [--version vX.Y.Z] [--checksum-only]\n\nDownloads the latest release (or the one named), checks its sha256 against the release's SHA256SUMS, verifies its build attestation (it must come from this project's release workflow at that tag) and replaces this binary. It runs only when you type it; abacus never checks for updates on its own.\n--check only reports whether a newer release exists. --checksum-only skips the attestation check, for a release that has none (before 0.14.0); a failed verification is always refused. A copy installed by Homebrew is not changed: run `brew upgrade abacus`.",
+	"tool":           toolUsage,
+	"tool list":      "usage: abacus tool list [--json]",
+	"skill":          skillUsage,
 	"help":           "usage: abacus help [command]",
 }
 
@@ -138,15 +141,23 @@ func fprintUsage(w io.Writer) {
 func completionScript(shell string) (string, bool) {
 	top := strings.Join(topCommands, " ")
 	tv := strings.Join(taskVerbs, " ")
+	var names []string
+	for _, t := range core.BridgeTools {
+		names = append(names, t.Name)
+	}
+	tn := "list " + strings.Join(names, " ")
+	sv := "show path install"
 	switch shell {
 	case "bash":
-		return fmt.Sprintf("_abacus() {\n  local cur=${COMP_WORDS[COMP_CWORD]}\n  if [ \"$COMP_CWORD\" -eq 1 ]; then COMPREPLY=($(compgen -W \"%s\" -- \"$cur\"))\n  elif [ \"$COMP_CWORD\" -eq 2 ] && [ \"${COMP_WORDS[1]}\" = tasks ]; then COMPREPLY=($(compgen -W \"%s\" -- \"$cur\"))\n  fi\n}\ncomplete -F _abacus abacus\n", top, tv), true
+		return fmt.Sprintf("_abacus() {\n  local cur=${COMP_WORDS[COMP_CWORD]}\n  if [ \"$COMP_CWORD\" -eq 1 ]; then COMPREPLY=($(compgen -W \"%s\" -- \"$cur\"))\n  elif [ \"$COMP_CWORD\" -eq 2 ] && [ \"${COMP_WORDS[1]}\" = tasks ]; then COMPREPLY=($(compgen -W \"%s\" -- \"$cur\"))\n  elif [ \"$COMP_CWORD\" -eq 2 ] && [ \"${COMP_WORDS[1]}\" = tool ]; then COMPREPLY=($(compgen -W \"%s\" -- \"$cur\"))\n  elif [ \"$COMP_CWORD\" -eq 2 ] && [ \"${COMP_WORDS[1]}\" = skill ]; then COMPREPLY=($(compgen -W \"%s\" -- \"$cur\"))\n  fi\n}\ncomplete -F _abacus abacus\n", top, tv, tn, sv), true
 	case "zsh":
-		return fmt.Sprintf("#compdef abacus\n_abacus() {\n  if (( CURRENT == 2 )); then compadd %s\n  elif (( CURRENT == 3 )) && [[ $words[2] == tasks ]]; then compadd %s\n  fi\n}\ncompdef _abacus abacus\n", top, tv), true
+		return fmt.Sprintf("#compdef abacus\n_abacus() {\n  if (( CURRENT == 2 )); then compadd %s\n  elif (( CURRENT == 3 )) && [[ $words[2] == tasks ]]; then compadd %s\n  elif (( CURRENT == 3 )) && [[ $words[2] == tool ]]; then compadd %s\n  elif (( CURRENT == 3 )) && [[ $words[2] == skill ]]; then compadd %s\n  fi\n}\ncompdef _abacus abacus\n", top, tv, tn, sv), true
 	case "fish":
 		var b strings.Builder
 		fmt.Fprintf(&b, "complete -c abacus -f -n '__fish_use_subcommand' -a '%s'\n", top)
 		fmt.Fprintf(&b, "complete -c abacus -f -n '__fish_seen_subcommand_from tasks' -a '%s'\n", tv)
+		fmt.Fprintf(&b, "complete -c abacus -f -n '__fish_seen_subcommand_from tool' -a '%s'\n", tn)
+		fmt.Fprintf(&b, "complete -c abacus -f -n '__fish_seen_subcommand_from skill' -a '%s'\n", sv)
 		return b.String(), true
 	}
 	return "", false

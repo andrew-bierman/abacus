@@ -39,6 +39,18 @@ var configSchema = []ConfigKeyInfo{
 		Description: "The Queues config file to read."},
 	{Key: "board_url", Format: "URL", Project: true, Env: "ABACUS_BOARD_URL", Example: `"http://localhost:8080"`,
 		Description: "The team board to read and post to. A URL with credentials in it is refused."},
+	{Key: "bd_path", Format: "absolute path", Env: "ABACUS_BD_BIN", Example: `"/path/to/bd"`,
+		Description: "Use your own copy of bd instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+	{Key: "beads_lease_path", Format: "absolute path", Env: "ABACUS_BEADSLEASE_BIN", Example: `"/path/to/beads-lease"`,
+		Description: "Use your own copy of beads-lease instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+	{Key: "lambe_path", Format: "absolute path", Env: "ABACUS_LAMBE_BIN", Example: `"/path/to/lambe"`,
+		Description: "Use your own copy of lambe instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+	{Key: "board_path", Format: "absolute path", Env: "ABACUS_BOARD_BIN", Example: `"/path/to/board"`,
+		Description: "Use your own copy of board instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+	{Key: "abtop_path", Format: "absolute path", Env: "ABACUS_ABTOP_BIN", Example: `"/path/to/abtop"`,
+		Description: "Use your own copy of abtop instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+	{Key: "rex_path", Format: "absolute path", Env: "ABACUS_REX_BIN", Example: `"/path/to/rex"`,
+		Description: "Use your own copy of rex instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
 	{Key: "search_history", Format: "on or off", Enum: []string{"on", "off"}, Default: "on", Example: `"off"`,
 		Description: "off keeps no search history (queries are stored in plain text on this machine)."},
 	{Key: "update_check", Format: "on or off", Enum: []string{"on", "off"}, Default: "on", Env: "ABACUS_UPDATE_CHECK", Example: `"off"`,
@@ -141,6 +153,8 @@ func (c *Config) Unset(key string) error {
 		c.LambeConfig = ""
 	case "board_url":
 		c.BoardURL = ""
+	case "bd_path", "beads_lease_path", "lambe_path", "board_path", "abtop_path", "rex_path":
+		*c.toolPathPtr(key) = ""
 	case "search_history":
 		c.SearchHistory = ""
 	case "update_check":

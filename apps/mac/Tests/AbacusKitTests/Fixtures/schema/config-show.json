@@ -39,6 +39,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "The --json output of: config show",
   "properties": {
+    "abtop_path": {
+      "type": "string"
+    },
     "actor": {
       "type": "string"
     },
@@ -47,6 +50,15 @@
         "type": "string"
       },
       "type": "array"
+    },
+    "bd_path": {
+      "type": "string"
+    },
+    "beads_lease_path": {
+      "type": "string"
+    },
+    "board_path": {
+      "type": "string"
     },
     "board_url": {
       "type": "string"
@@ -59,6 +71,9 @@
       "type": "string"
     },
     "lambe_config": {
+      "type": "string"
+    },
+    "lambe_path": {
       "type": "string"
     },
     "level": {
@@ -74,6 +89,9 @@
       "type": "string"
     },
     "project_path": {
+      "type": "string"
+    },
+    "rex_path": {
       "type": "string"
     },
     "roots": {

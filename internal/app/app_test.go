@@ -387,7 +387,7 @@ func TestNativeClaudeQuotaConfigDir(t *testing.T) {
 			e.Agents.FS = fsys
 			e.Agents.Home = "/fixture/home"
 			e.Agents.Now = func() time.Time { return time.Unix(1767268800, 0) }
-			feed := agentFeeds(e, false)[0].(*agents.Local)
+			feed := agentFeeds(e, core.Config{}, false)[0].(*agents.Local)
 			_, extra, err := feed.Agents(ctx)
 			if err != nil || len(extra.RateLimits) != 1 {
 				t.Fatalf("quota = %+v, err = %v", extra.RateLimits, err)
@@ -414,5 +414,46 @@ func TestLeaseActorDefaultsWithoutConfig(t *testing.T) {
 	}
 	if got := leaseActor(e)(); got != "mei-mac" {
 		t.Fatalf("configured actor %q", got)
+	}
+}
+
+// Your own copy of a tool: ABACUS_*_BIN, then the *_path setting, then the built-in one; and the one chosen
+// is the one every read and `abacus tool` runs.
+func TestToolPathSettingOrderAndSharedBinary(t *testing.T) {
+	envBin := filepath.Join(fakeBinDir(t, "7.0.0"), "bd")
+	cfgBin := filepath.Join(fakeBinDir(t, "8.0.0"), "bd")
+	cfg := core.Config{BdPath: cfgBin}
+	e := Env{Getenv: func(k string) string {
+		if k == "ABACUS_BD_BIN" {
+			return envBin
+		}
+		return ""
+	}}
+	if got := toolBin(e, cfg, "bd", "ABACUS_BD_BIN"); got != envBin {
+		t.Errorf("the environment variable wins: %q", got)
+	}
+	if got := toolBin(Env{Getenv: func(string) string { return "" }}, cfg, "bd", "ABACUS_BD_BIN"); got != cfgBin {
+		t.Errorf("the setting is next: %q", got)
+	}
+	if got := toolBin(Env{Getenv: func(string) string { return "" }}, core.Config{}, "beads-lease", "ABACUS_BEADSLEASE_BIN"); got != "" {
+		t.Errorf("nothing chosen means the built-in copy: %q", got)
+	}
+
+	ev := env(t, nil)
+	if err := ev.Config.Update(func(c *core.Config) error { return c.Set("bd_path", cfgBin) }); err != nil {
+		t.Fatal(err)
+	}
+	var bd core.Entry
+	for _, en := range Build(cli.Options{}, ev).Detect(context.Background()) {
+		if en.Module.ID() == "bd" {
+			bd = en
+		}
+	}
+	if bd.Detection.State != core.Ready || bd.Detection.Version != "8.0.0" || bd.Detection.Source != core.SourceOverride || bd.Detection.Path != cfgBin {
+		t.Fatalf("reads use the chosen program: %+v", bd.Detection)
+	}
+	spec, err := bd.Module.(core.Bridger).Bridge(context.Background(), core.BridgeScope{Unscoped: true})
+	if err != nil || spec.Bin != bd.Detection.Path {
+		t.Fatalf("the bridge runs the same program the reads do: %+v %v", spec, err)
 	}
 }

@@ -290,6 +290,11 @@ func toolNote(e Entry, where string, pinned map[string]string) string {
 	if p := pinned[id]; where == string(SourceEmbedded) && p != "" && d.Version != "" && trimV(d.Version) != trimV(p) {
 		parts = append(parts, fmt.Sprintf("version %s differs from the built-in %s (informational)", trimV(d.Version), trimV(p)))
 	}
+	if p := pinned[id]; p != "" && d.State == Ready && where != string(SourceEmbedded) && where != string(SourceDemo) && where != "missing" {
+		if n := UntestedNote(d.Version, p); n != "" {
+			parts = append(parts, n)
+		}
+	}
 	return strings.Join(parts, "; ")
 }
 

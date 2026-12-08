@@ -24,6 +24,13 @@ type Config struct {
 	TrackerDir  string `json:"tracker_dir,omitempty"`
 	LambeConfig string `json:"lambe_config,omitempty"`
 	BoardURL    string `json:"board_url,omitempty"`
+	// The *Path settings use your own copy of a tool instead of the built-in one (global level only).
+	BdPath         string `json:"bd_path,omitempty"`
+	BeadsLeasePath string `json:"beads_lease_path,omitempty"`
+	LambePath      string `json:"lambe_path,omitempty"`
+	BoardPath      string `json:"board_path,omitempty"`
+	AbtopPath      string `json:"abtop_path,omitempty"`
+	RexPath        string `json:"rex_path,omitempty"`
 	// SearchHistory is "off" to keep no search history (queries are stored in plain text).
 	SearchHistory string `json:"search_history,omitempty"`
 	// UpdateCheck is "off" to turn off the one-line "update available" hint in the terminal cockpit.
@@ -80,6 +87,14 @@ func (c *Config) Set(key, val string) error {
 		} else {
 			c.LambeConfig = filepath.Clean(val)
 		}
+	case "bd_path", "beads_lease_path", "lambe_path", "board_path", "abtop_path", "rex_path":
+		if val != "" {
+			if !filepath.IsAbs(val) || Sanitize(val) != val {
+				return fmt.Errorf("%s must be an absolute path to the program", key)
+			}
+			val = filepath.Clean(val)
+		}
+		*c.toolPathPtr(key) = val
 	case "board_url":
 		if val != "" {
 			if err := ValidateBoardURL(val); err != nil {
@@ -177,6 +192,8 @@ func (c Config) Get(key string) (string, error) {
 		return c.LambeConfig, nil
 	case "board_url":
 		return c.BoardURL, nil
+	case "bd_path", "beads_lease_path", "lambe_path", "board_path", "abtop_path", "rex_path":
+		return *c.toolPathPtr(key), nil
 	case "search_history":
 		if c.SearchHistory == "off" {
 			return "off", nil
@@ -403,3 +420,25 @@ func DefaultLambeConfigPath() (string, error) {
 	}
 	return filepath.Join(d, "lambe.yaml"), nil
 }
+
+// ToolPathKey is the setting that points at your own copy of a tool.
+func ToolPathKey(tool string) string { return strings.ReplaceAll(tool, "-", "_") + "_path" }
+
+func (c *Config) toolPathPtr(key string) *string {
+	switch key {
+	case "bd_path":
+		return &c.BdPath
+	case "beads_lease_path":
+		return &c.BeadsLeasePath
+	case "lambe_path":
+		return &c.LambePath
+	case "board_path":
+		return &c.BoardPath
+	case "abtop_path":
+		return &c.AbtopPath
+	}
+	return &c.RexPath
+}
+
+// ToolPath is the program the settings choose for tool ("" means the built-in one).
+func (c Config) ToolPath(tool string) string { return *c.toolPathPtr(ToolPathKey(tool)) }

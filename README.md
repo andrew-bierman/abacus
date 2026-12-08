@@ -185,6 +185,18 @@ abacus search release
 
 Task changes and Board posts show a plan for confirmation. Add `--dry-run` to preview a write. The [tool contract](docs/tool-contract.md) describes the JSON reports (what stays stable and when releases ship: [stability policy](docs/stability-policy.md)), and the [stdio protocol](docs/serve-protocol.md) covers native clients.
 
+### For agents
+
+`abacus skill install` teaches Claude Code and other agents to use abacus (the skill is built in and always matches the version). Anything abacus does not wrap, an agent reaches with `abacus tool NAME ...`: it runs the tool as it is, with the right project and settings already set.
+
+```sh
+abacus tool list                          # the tools, which copy is in use, and what each is for
+abacus tool bd --help                     # the tool's own help, never out of date
+abacus tool bd --project myapp ready      # --project comes before the tool's own arguments
+```
+
+`abacus tool` skips abacus's confirmation and `--dry-run` (the tool itself decides what is allowed); use `tasks`, `leases`, `queues` and `board` where they exist. To use your own copy of a tool instead of the built-in one, set `bd_path` (or `lambe_path`, ...): [docs/config.md](docs/config.md). Design: [tool bridge](docs/design/2026-12-09-tool-bridge.md).
+
 ## 🍎 Native app
 
 A native macOS app (SwiftUI, Apple silicon and Intel) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen looks (read only) in the usual project folders such as `~/Code` and lists the projects it found with one button, "Show all of them", which remembers that folder after a plain-language review. If it finds none it asks for the folder that holds your projects. "Open just one project" and "Try demo data" are the other ways in. The app never creates a tracker.

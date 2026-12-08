@@ -55,6 +55,78 @@
       "description": "The team board to read and post to. A URL with credentials in it is refused."
     },
     {
+      "key": "bd_path",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_BD_BIN",
+      "description": "Use your own copy of bd instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."
+    },
+    {
+      "key": "beads_lease_path",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_BEADSLEASE_BIN",
+      "description": "Use your own copy of beads-lease instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."
+    },
+    {
+      "key": "lambe_path",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_LAMBE_BIN",
+      "description": "Use your own copy of lambe instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."
+    },
+    {
+      "key": "board_path",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_BOARD_BIN",
+      "description": "Use your own copy of board instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."
+    },
+    {
+      "key": "abtop_path",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_ABTOP_BIN",
+      "description": "Use your own copy of abtop instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."
+    },
+    {
+      "key": "rex_path",
+      "value": "",
+      "source": "default",
+      "default": "",
+      "type": "string",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_REX_BIN",
+      "description": "Use your own copy of rex instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."
+    },
+    {
       "key": "search_history",
       "value": "on",
       "source": "default",
