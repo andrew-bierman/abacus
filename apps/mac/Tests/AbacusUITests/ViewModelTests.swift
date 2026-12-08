@@ -87,6 +87,17 @@ import Testing
         #expect(m.tasks.value?.rows.map(\.id) == ["z-9", "a-1"])
     }
 
+    @Test func theProjectFilterBecomesAWorkspaceTermOnlyInAllWorkspaces() async throws {
+        let (m, _) = model([])
+        m.searchText = "label:ui"; m.projectFilter = "api-server"
+        #expect(m.taskQuery.query == "label:ui")
+        m.allWorkspaces = true
+        #expect(m.taskQuery.query == "label:ui workspace:api-server")
+        #expect(m.kanbanQuery.query == "label:ui workspace:api-server")
+        m.projectFilter = "has space"
+        #expect(m.taskQuery.query == "label:ui")
+    }
+
     @Test func aFailedRefreshKeepsTheLastGoodValueAndShowsTheError() async throws {
         let (m, _) = model([.json(J.taskList(ids: ["a-1"]), exit: 0), .error(.timedOut(seconds: 30))])
         await m.refreshTasks()
