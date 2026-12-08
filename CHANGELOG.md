@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- `abacus update --check` now gives the next step that works for the copy you run: `brew upgrade abacus` for a Homebrew install, "update from the app (Abacus > Check for Updates)" for the engine inside the Mac app, and `abacus update` only for a plain binary. It used to always say `abacus update`, which Homebrew and app copies refuse.
+
 ## [0.20.0] - 2026-12-08
 
 ### Added
