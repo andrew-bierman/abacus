@@ -9,6 +9,7 @@ may change behavior, and patch versions are fixes and small additions.
 ### Changed
 
 - Less work and memory while many projects are read. The engine no longer decodes a project's saved copy from disk again when it already holds it in memory (the Mac app asks for what has been read so far every couple of seconds during a first read: 92 ms and 72 MB down to 12 ms and 40 MB for 100 projects of 200 tasks), reading an export copies each task's text once instead of twice and allocates a line buffer once, and a read starts with the projects that changed most recently and leaves the ones that failed last, so a partial list shows the active work first.
+- The engine behind the Mac app keeps much less in memory for the all-projects view: it drops the free text of tasks (description, notes, comments) that the lists never show, keeping only whether a task has a description and its comment count. On 100 projects and 20,198 tasks the memory in use after a read went from 117 MB to 26 MB. Nothing visible changes. See `docs/design/2026-12-09-lazy-task-text.md`.
 
 ### Fixed
 

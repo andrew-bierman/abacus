@@ -10,6 +10,9 @@ import (
 // row's stored and derived fields, and a body of the description, design, notes, acceptance and
 // comment text. The derived fields (blocked, ready) are KTD4's, so search agrees with the list.
 func (v *View) SearchDocs() []core.SearchDoc {
+	if v.snap.Slimmed { // the text is what is searched
+		return nil
+	}
 	out := make([]core.SearchDoc, 0, len(v.rows))
 	for i, r := range v.rows {
 		it := v.snap.Issues[i]

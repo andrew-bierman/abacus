@@ -394,7 +394,10 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 		}
 	}
 	disc := e.discover(ps, roots, extra)
-	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(&e.snaps, e.diskStore()), nil)
+	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()), nil)
+	for i := range reads { // a copy from disk is whole: nothing here shows the text, so none is kept
+		reads[i].Snapshot = reads[i].Snapshot.Slim()
+	}
 	dirs := make([]string, len(disc.Projects))
 	for i, p := range disc.Projects {
 		dirs[i] = p.Dir
@@ -405,6 +408,15 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 		snap.ReadAt = e.cfg.Now()
 	}
 	return disc, reads, snap, nil
+}
+
+// slimMemory keeps each workspace's snapshot without its free text. The engine's all-projects reads feed lists, trees
+// and boards only, and the text was most of what the memory held (docs/design/2026-12-09-lazy-task-text.md); the
+// disk copy, which the command line shares, keeps the whole.
+type slimMemory struct{ *core.MemorySnapshotStore }
+
+func (m slimMemory) Save(dir, fp string, snap core.TaskSnapshot) {
+	m.MemorySnapshotStore.Save(dir, fp, snap.Slim())
 }
 
 func (e *Engine) diskStore() core.SnapshotStore {
@@ -438,7 +450,7 @@ func (e *Engine) lastGood() (core.TaskSnapshot, bool) {
 	if ok && snap.ReadAt.IsZero() {
 		snap.ReadAt = e.cfg.Now()
 	}
-	return snap, ok
+	return snap.Slim(), ok
 }
 
 // workspaces is the table of contents of the global view: each workspace found with its counts.
