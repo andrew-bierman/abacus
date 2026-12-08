@@ -149,3 +149,27 @@ func (s countingSrc) Snapshot(context.Context) (core.TaskSnapshot, error) {
 	s.reads.Add(1)
 	return s.snap, nil
 }
+
+// BenchmarkLastGoodWhileReading is the first-paint answer asked every couple of seconds during a first read, when
+// every workspace read so far is in memory and on disk: only the memory copy is used, the files are not decoded.
+func BenchmarkLastGoodWhileReading(b *testing.B) {
+	disk := core.DiskSnapshotStore{Dir: filepath.Join(b.TempDir(), "cache"), Version: "v1"}
+	mem := &core.MemorySnapshotStore{}
+	for w := 0; w < 100; w++ {
+		is := make([]core.TaskIssue, 200)
+		for i := range is {
+			is[i] = core.TaskIssue{ID: fmt.Sprintf("t-%d", i), Title: "A task of some length to be stored", Description: "Some description text.\nAnother line.", Status: "open"}
+		}
+		dir := fmt.Sprintf("/w/%d", w)
+		snap := core.TaskSnapshot{Tracker: fmt.Sprintf("p%d", w), ReadAt: time.Unix(5, 0), Issues: is}
+		disk.Save(dir, "fp", snap)
+		mem.Save(dir, "fp", snap)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, ok := core.LastGood(mem, disk); !ok {
+			b.Fatal("nothing kept")
+		}
+	}
+}

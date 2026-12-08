@@ -15,6 +15,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 - The scan for workspaces skips folders starting with `_` and `*.bak` / `*.backup` folders, as it already skipped hidden ones.
 - A workspace whose files are in the folder but whose database was never created on this machine (a fresh clone, or a git worktree, of a repository that commits its `.beads` folder) is no longer run through the tracker tool: it is reported at once as "its tracker files are here but its database was never created on this machine", and a stopped database server as "its database server is not running". Before, every such folder was a tool process that ended in "no tracker found here".
+- Less work and memory while many projects are read. The engine no longer decodes a project's saved copy from disk again when it already holds it in memory (the Mac app asks for what has been read so far every couple of seconds during a first read: 92 ms and 72 MB down to 12 ms and 40 MB for 100 projects of 200 tasks), reading an export copies each task's text once instead of twice and allocates a line buffer once, and a read starts with the projects that changed most recently and leaves the ones that failed last, so a partial list shows the active work first.
 
 ## [0.20.6] - 2026-12-08
 

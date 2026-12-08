@@ -79,8 +79,10 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 	var total int64
 	seen := map[string]int{}
 	var badTimes, dups int
+	var line []byte // reused: a record is decoded (and its strings copied) before the next is read
 	for n := 1; ; n++ {
-		line, err := br.ReadBytes('\n')
+		var err error
+		line, err = readLine(br, line[:0])
 		total += int64(len(line))
 		if total > MaxExport || len(line) > maxLine {
 			return core.TaskSnapshot{}, ErrTooLarge
@@ -120,6 +122,17 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 	}
 	snap.Warnings = append(snap.Warnings, Consistency(snap)...)
 	return snap, nil
+}
+
+// readLine appends the next line, with its newline, to buf. A line past maxLine is returned cut, for the caller to refuse.
+func readLine(br *bufio.Reader, buf []byte) ([]byte, error) {
+	for {
+		chunk, err := br.ReadSlice('\n')
+		buf = append(buf, chunk...)
+		if !errors.Is(err, bufio.ErrBufferFull) || len(buf) > maxLine {
+			return buf, err
+		}
+	}
 }
 
 func issueOf(r rawIssue) (core.TaskIssue, int, error) {

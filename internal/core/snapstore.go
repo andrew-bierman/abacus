@@ -51,7 +51,8 @@ func ReadProjectsCached(ctx context.Context, projects []Project, source func(Pro
 			progress(n, len(projects))
 		}
 	}
-	for i, p := range projects {
+	for _, i := range readOrder(projects, store) {
+		p := projects[i]
 		out[i].Project = p
 		select {
 		case sem <- struct{}{}:
@@ -75,6 +76,38 @@ func ReadProjectsCached(ctx context.Context, projects []Project, source func(Pro
 	}
 	wg.Wait()
 	return out
+}
+
+// readOrder is the order the projects are started in: the ones whose tracker changed most recently first (the
+// active work, which a partial answer should show before the rest), and the ones that failed their last read
+// last, so a broken tracker never holds a working one back. The result of the read stays indexed as given.
+func readOrder(projects []Project, store SnapshotStore) []int {
+	type key struct {
+		failed bool
+		mod    int64
+	}
+	keys := make([]key, len(projects))
+	fm, _ := store.(failureMemo)
+	for i, p := range projects {
+		if fi, err := os.Stat(filepath.Join(p.Dir, ".beads")); err == nil {
+			keys[i].mod = fi.ModTime().UnixNano()
+		}
+		if fm != nil {
+			_, keys[i].failed = fm.LoadFailure(p.Dir, "|"+FolderFingerprint(p.Dir))
+		}
+	}
+	order := make([]int, len(projects))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		ka, kb := keys[order[a]], keys[order[b]]
+		if ka.failed != kb.failed {
+			return kb.failed
+		}
+		return ka.mod > kb.mod
+	})
+	return order
 }
 
 func readOne(ctx context.Context, p Project, source func(Project) TaskSource, store SnapshotStore) (TaskSnapshot, error) {
@@ -290,7 +323,7 @@ func LastGood(mem *MemorySnapshotStore, disk SnapshotStore) (TaskSnapshot, bool)
 		}
 	}
 	if d, ok := disk.(DiskSnapshotStore); ok {
-		for _, k := range d.all() {
+		for _, k := range d.all(have) {
 			add(k)
 		}
 	}
@@ -560,10 +593,16 @@ func (s DiskSnapshotStore) Load(dir, fp string) (TaskSnapshot, bool) {
 	return f.Snapshot, true
 }
 
-// all is every readable file of this build, whatever its fingerprint, for LastGood.
-func (s DiskSnapshotStore) all() []keptSnapshot {
+// all is every readable file of this build, whatever its fingerprint, for LastGood. The files of the
+// directories in skip are not read: a client asks while a first read is in flight, and by then most of the
+// files are also in memory, so decoding them again each time was most of the cost of the answer.
+func (s DiskSnapshotStore) all(skip map[string]bool) []keptSnapshot {
 	if s.Dir == "" {
 		return nil
+	}
+	skipFile := make(map[string]bool, len(skip))
+	for d := range skip {
+		skipFile[s.path(d)] = true
 	}
 	ents, err := os.ReadDir(s.Dir)
 	if err != nil {
@@ -576,6 +615,9 @@ func (s DiskSnapshotStore) all() []keptSnapshot {
 			continue
 		}
 		p := filepath.Join(s.Dir, n)
+		if skipFile[p] {
+			continue
+		}
 		if fi, err := os.Lstat(p); err != nil || fi.Size() > maxSnapFile {
 			continue
 		}

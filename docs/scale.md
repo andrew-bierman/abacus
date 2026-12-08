@@ -76,6 +76,20 @@ What was not changed, and why:
 - `tasks.summary` (Insights) took 14 s at this size; it is not part of the list and was left alone.
 - Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
 
+### Engine profile at this size
+
+`abacus serve --stdio` driven through the Mac app's start-up reads (config, setup, the cached and the real `tasks.list` of every project, workspaces, doctor, board, agents, queues, leases and four changes of view) on 100 projects and 20,198 tasks, an empty state folder (cold), CPU and heap profiles of a dev build (a local `runtime/pprof` hook, not shipped). Cold: 8 to 10 s, 4.5 CPU-s, peak heap 220 to 245 MB, 1.6 to 1.7 GB allocated in all. Idle with the three watchers subscribed for 90 s: 5% of one core.
+
+| Where | Share | Note |
+| --- | --- | --- |
+| Buffering each tracker export (`limitBuf`) | 33% of allocations | the output is grown by doubling; the largest single item, not changed here |
+| Decoding the exports (`taskview.Parse`) | 25% of allocations, 75 MB of the 117 MB still in use afterwards | the task text itself: descriptions, design, notes and comments |
+| Scanning for project folders | 1.2 CPU-s, 8% of allocations | covered by the unreadable-projects work |
+| Agents read (process list and session files) | 0.9 CPU-s per read | one read at start-up and one per 30 s while subscribed |
+| A saved copy decoded again by the first-paint read | 0.44 CPU-s, 229 MB per call | fixed here: only what memory does not hold is decoded |
+
+The window and sidebar do not wait for any of this; on a real MacBook the app's main thread was idle while the engine worked.
+
 ## Doctor and status
 
 `abacus doctor` and `abacus status` read every tracker found when none is selected. They use the same pool of 8 readers, the same change check and the same on-disk snapshots as `tasks --all`, plus a limit of 30 seconds for any one tracker: a tracker that hangs or fails is one warning for that project and never holds up the others or the rest of the report. Finding the trackers is cached for 30 seconds inside one process. A linked git worktree that holds no data of its own reads its main checkout's tracker, so it is listed once, as the main checkout, instead of once per worktree.
