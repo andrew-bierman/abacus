@@ -270,7 +270,7 @@ struct UpdatesSection: View {
             }
             HStack {
                 Button("Check Now") { updates.checkNow() }.disabled(!updates.enabled || updates.state == .checking)
-                if let m: LocalizedStringKey = updates.state.message { Text(m).font(.footnote).foregroundStyle(.secondary) }
+                if let m: LocalizedStringKey = updates.state.message { Text(m).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled) }
                 if updates.hasUpdate { Button("Show Update") { updates.showUpdate() } }
                 if updates.needsRelaunch { Button("Relaunch Abacus") { updates.relaunch() }.disabled(updates.busy() != nil) }
             }

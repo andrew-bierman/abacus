@@ -161,9 +161,13 @@ private struct ReadProblemsView: View {
                 ForEach(problems) { p in
                     let a = p.error.advice(app: versions.app, engine: versions.engine)
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Label { Text(verbatim: "\(p.screen): \(a.message)").font(.sectionTitle) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
-                        Text(verbatim: a.step)
-                        if let d = a.detail { Text(verbatim: d).font(.footnote).foregroundStyle(.secondary) }
+                        CopyableMessage(report: ErrorReport.text(message: "\(p.screen): \(a.message) \(a.step)", detail: a.detail, app: versions.app, engine: versions.engine)) {
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                Label { Text(verbatim: "\(p.screen): \(a.message)").font(.sectionTitle) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+                                Text(verbatim: a.step)
+                                if let d = a.detail { Text(verbatim: d).font(.footnote).foregroundStyle(.secondary) }
+                            }
+                        }
                         Button("Try again") { Task { await p.retry() } }.buttonStyle(.link)
                     }
                     .accessibilityElement(children: .combine)
@@ -177,12 +181,16 @@ private struct ReadProblemsView: View {
 /// The result of the last "Reload background service": nothing until it is used.
 private struct ReloadOutcome: View {
     let state: ServiceReloader.State
+    @Environment(\.appVersions) private var versions
     var body: some View {
         switch state {
         case .idle: EmptyView()
         case .running: ProgressView("Reloading the background service…").controlSize(.small)
         case .done(let m): Label { Text("Background service reloaded. \(m)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.success.color) }
-        case .failed(let m): Label { Text("Could not reload the background service: \(m)") } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+        case .failed(let m):
+            CopyableMessage(report: ErrorReport.text(message: "Could not reload the background service: \(m)", app: versions.app, engine: versions.engine)) {
+                Label { Text("Could not reload the background service: \(m)") } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+            }
         }
     }
 }

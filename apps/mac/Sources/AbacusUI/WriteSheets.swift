@@ -3,6 +3,7 @@ import SwiftUI
 
 /// One sheet for the whole change: form -> exact plan and command -> result.
 struct WriteSheet: View {
+    @Environment(\.appVersions) private var versions
     @Bindable var flow: WriteFlow
     let channels: [String]
 
@@ -224,6 +225,11 @@ struct WriteSheet: View {
 
     // MARK: result
 
+    /// The message of a result that went wrong, selectable and copyable with the versions.
+    func failure(_ m: String) -> some View {
+        CopyableMessage(report: ErrorReport.text(message: m, app: versions.app, engine: versions.engine)) { Safe(m).multilineTextAlignment(.center) }
+    }
+
     func finished(_ r: WriteFlow.Result) -> some View {
         VStack(spacing: Space.md) {
             switch r {
@@ -240,19 +246,19 @@ struct WriteSheet: View {
             case .notApplied(let m), .planFailed(let m):
                 Image(systemName: "xmark.circle.fill").font(.largeTitle).foregroundStyle(Tone.danger.color).accessibilityHidden(true)
                 Text("Nothing was changed").font(.sectionTitle)
-                Safe(m).multilineTextAlignment(.center)
+                failure(m)
             case .replan(let m):
                 Image(systemName: "clock.badge.exclamationmark").font(.largeTitle).foregroundStyle(Tone.warning.color).accessibilityHidden(true)
                 Text("Nothing was changed").font(.sectionTitle)
-                Safe(m).multilineTextAlignment(.center)
+                failure(m)
             case .mismatch(let m):
                 Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(Tone.warning.color).accessibilityHidden(true)
                 Text("Changed, but not as asked").font(.sectionTitle)
-                Safe(m).multilineTextAlignment(.center)
+                failure(m)
             case .unknown(let m):
                 Image(systemName: "questionmark.circle.fill").font(.largeTitle).foregroundStyle(Tone.warning.color).accessibilityHidden(true)
                 Text("Result unknown").font(.sectionTitle)
-                Safe(m).multilineTextAlignment(.center)
+                failure(m)
                 Text("Refresh to see the current state before doing anything else. There is no retry here on purpose.").hint().multilineTextAlignment(.center)
             }
             Spacer()
