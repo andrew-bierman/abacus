@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,5 +146,29 @@ func TestReadSkipsATrackerWithNoDatabase(t *testing.T) {
 	}
 	if n := ps.reads["clone"].Load(); n != 0 {
 		t.Errorf("the tool was run %d times", n)
+	}
+}
+
+// One classification for every count of unreadable projects: a clone with no database is not set up (never a failure),
+// a really broken tracker is a failure, a read cut off by the time limit is neither. The counts path (doctor, status)
+// and the full read go through the same function, so they cannot disagree.
+func TestSplitFailureIsOneClassification(t *testing.T) {
+	root := t.TempDir()
+	clone, broken := filepath.Join(root, "clone"), filepath.Join(root, "broken")
+	writeMeta(t, clone, `{"backend":"dolt","dolt_mode":"embedded"}`)
+	writeMeta(t, broken, `{"backend":"dolt","dolt_mode":"embedded"}`, "embeddeddolt")
+	pc, pb := core.Project{Name: "clone", Dir: clone}, core.Project{Name: "broken", Dir: broken}
+	errBoom := errors.New("bd export exited 1")
+	reads := []core.ProjectRead{{Project: pc, Err: errBoom}, {Project: pb, Err: errBoom}, {Project: pb, Err: core.ErrNotRead}, {Project: pb}}
+	if got := core.Unreadable(reads); len(got) != 1 || !strings.HasPrefix(got[0], "broken: ") {
+		t.Errorf("unreadable %q", got)
+	}
+	if got := core.NotSetUp(reads); len(got) != 1 || !strings.HasPrefix(got[0], "clone: ") {
+		t.Errorf("not set up %q", got)
+	}
+	counts := []core.ProjectCount{{Project: pc, Err: errBoom}, {Project: pb, Err: errBoom}}
+	f, ns := core.UnreadableOutcomes(len(counts), func(i int) (core.Project, error) { return counts[i].Project, counts[i].Err })
+	if len(f) != 1 || len(ns) != 1 {
+		t.Errorf("counts path %q %q", f, ns)
 	}
 }

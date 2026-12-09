@@ -296,16 +296,47 @@ func projectNotSetUp(r ProjectRead) bool {
 	return r.Err != nil && DiagnoseTracker(r.Project.Dir, nil).NoDatabase()
 }
 
-// Unreadable is "name: why" for each project that could not be read (not the ones the time limit cut off, and not
-// the ones that are only not set up).
-func Unreadable(reads []ProjectRead) []string {
-	var out []string
-	for _, r := range reads {
-		if r.Err != nil && !errors.Is(r.Err, ErrNotRead) && !projectNotSetUp(r) {
-			out = append(out, r.Project.Name+": "+Sanitize(r.Err.Error()))
+// SplitFailure is the one place that sorts a failed project read: failed is "name: why" for a project that really
+// could not be read, notSetUp the same for one that is only not set up on this machine (no database), and neither
+// for a project that read fine or was cut off by the time limit. Every count of unreadable projects (doctor, status,
+// the task lists, the overview) goes through it, so none can disagree.
+func SplitFailure(p Project, err error) (failed, notSetUp string) {
+	if err == nil || errors.Is(err, ErrNotRead) {
+		return "", ""
+	}
+	line := p.Name + ": " + Sanitize(err.Error())
+	if DiagnoseTracker(p.Dir, nil).NoDatabase() {
+		return "", line
+	}
+	return line, ""
+}
+
+// UnreadableOutcomes sorts the outcomes (project, error) of a read of every project with SplitFailure.
+func UnreadableOutcomes(n int, at func(i int) (Project, error)) (failed, notSetUp []string) {
+	for i := 0; i < n; i++ {
+		p, err := at(i)
+		f, ns := SplitFailure(p, err)
+		if f != "" {
+			failed = append(failed, f)
+		}
+		if ns != "" {
+			notSetUp = append(notSetUp, ns)
 		}
 	}
-	return out
+	return failed, notSetUp
+}
+
+// Unreadable is "name: why" for each project that could not be read (not the ones the time limit cut off, and not
+// the ones that are only not set up: see NotSetUp).
+func Unreadable(reads []ProjectRead) []string {
+	f, _ := UnreadableOutcomes(len(reads), func(i int) (Project, error) { return reads[i].Project, reads[i].Err })
+	return f
+}
+
+// NotSetUp is "name: why" for each project whose tracker files are here without a database on this machine.
+func NotSetUp(reads []ProjectRead) []string {
+	_, ns := UnreadableOutcomes(len(reads), func(i int) (Project, error) { return reads[i].Project, reads[i].Err })
+	return ns
 }
 
 // maxFailureWarnings is how many unreadable projects MergeProjects names one by one; more are one line.

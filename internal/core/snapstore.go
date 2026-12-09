@@ -203,7 +203,7 @@ func ReadCountsCached(ctx context.Context, projects []Project, count func(contex
 			pctx, cancel := context.WithTimeout(ctx, ProjectReadTimeout)
 			defer cancel()
 			fm, _ := store.(failureMemo)
-			key := "|" + FolderFingerprint(p.Dir)
+			key := "counts|" + FolderFingerprint(p.Dir) // never the key of a whole read: this error is the vaguer one ("no tracker found here")
 			if fm != nil {
 				if err, ok := fm.LoadFailure(p.Dir, key); ok {
 					out[i].Err = err

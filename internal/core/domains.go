@@ -111,6 +111,9 @@ type TasksReport struct {
 	// Unreadable is "project: why" for each project of the all-projects read that could not be read; the
 	// summary counts them in one line instead of failing once per project.
 	Unreadable []string `json:"unreadable,omitempty"`
+	// NotSetUp is "project: why" for each project whose tracker files are here without a database on this machine (a
+	// clone, a git worktree). Nothing is wrong with them, so they are not in Unreadable. Additive.
+	NotSetUp []string `json:"not_set_up,omitempty"`
 	// TotalOnly marks a count-only read (doctor): Counts holds the total and nothing else, so the summary
 	// does not show a breakdown that would differ from `status`.
 	TotalOnly bool `json:"-"`

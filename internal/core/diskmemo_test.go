@@ -110,3 +110,23 @@ func TestReadCountsCachedSumsAndRemembersFailures(t *testing.T) {
 		t.Errorf("%d count calls, want 5", calls.Load())
 	}
 }
+
+// The vague error of the cheap count read (doctor) must not be shown for a project when the whole read would say more:
+// the two reads remember their failures apart, even for a tracker with no fingerprint.
+func TestCountFailureIsNotReusedByTheWholeRead(t *testing.T) {
+	var reads atomic.Int32
+	dir := t.TempDir()
+	proj := filepath.Join(dir, "p")
+	if err := os.MkdirAll(filepath.Join(proj, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ps := []core.Project{{Name: "p", Dir: proj}}
+	st := core.DiskSnapshotStore{Dir: filepath.Join(dir, "cache"), Version: "t"}
+	core.ReadCountsCached(context.Background(), ps, func(context.Context, core.Project) (core.TaskCounts, error) {
+		return core.TaskCounts{}, errors.New("no tracker found here")
+	}, st)
+	src := func(core.Project) core.TaskSource { return brokenSrc{fp: "", delay: time.Millisecond, reads: &reads} }
+	if err := core.ReadProjectsCached(context.Background(), ps, src, st, nil)[0].Err; err == nil || err.Error() != "server unreachable" {
+		t.Errorf("the whole read showed the count read's error: %v", err)
+	}
+}

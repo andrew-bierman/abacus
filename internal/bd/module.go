@@ -375,12 +375,11 @@ func (m *Module) allCounts(ctx context.Context) (core.TasksReport, error) {
 	var r core.TasksReport
 	r.Source, r.TotalOnly = core.SourceLive, true
 	for _, x := range reads {
-		if x.Err != nil {
-			r.Unreadable = append(r.Unreadable, x.Project.Name+": "+core.Sanitize(x.Err.Error()))
-			continue
+		if x.Err == nil {
+			r.Counts.Total += x.Counts.Total // bd's own open/blocked/ready differ from abacus's derived ones: only the total is shown
 		}
-		r.Counts.Total += x.Counts.Total // bd's own open/blocked/ready differ from abacus's derived ones: only the total is shown
 	}
+	r.Unreadable, r.NotSetUp = core.UnreadableOutcomes(len(reads), func(i int) (core.Project, error) { return reads[i].Project, reads[i].Err })
 	return r, nil
 }
 
@@ -390,7 +389,7 @@ func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
 	}
 	snap, reads := m.allRead(ctx)
 	v := taskview.Build(snap, time.Now())
-	r := core.TasksReport{Header: core.Header{Source: core.SourceLive, Summary: fmt.Sprintf("%d projects found, showing all", len(m.Found().Projects))}, Counts: v.Counts(), Unreadable: core.Unreadable(reads)}
+	r := core.TasksReport{Header: core.Header{Source: core.SourceLive, Summary: fmt.Sprintf("%d projects found, showing all", len(m.Found().Projects))}, Counts: v.Counts(), Unreadable: core.Unreadable(reads), NotSetUp: core.NotSetUp(reads)}
 	for _, row := range v.List(taskview.ListOptions{Sort: taskview.Sort{Key: taskview.SortUpdated, Desc: true}}).Rows {
 		if len(r.Recent) == 8 {
 			break

@@ -451,6 +451,12 @@ func renderOverview(w io.Writer, o core.Overview, verbose bool) {
 			fmt.Fprintf(w, "  %s\n", u)
 		}
 	}
+	if verbose && len(o.NotSetUp) > 0 {
+		fmt.Fprintf(w, "\nProjects not set up on this machine (%d)\n", len(o.NotSetUp))
+		for _, u := range o.NotSetUp {
+			fmt.Fprintf(w, "  %s\n", u)
+		}
+	}
 	// The built-in components stay out of sight unless one has a problem (the JSON report always lists them).
 	show := verbose
 	for _, t := range o.Tools {

@@ -76,6 +76,9 @@ type Overview struct {
 	// Unreadable is "project: why" for each project the Tasks read found but could not read; the text form
 	// lists them under `doctor --verbose` and otherwise counts them in the Tasks line. Additive.
 	Unreadable []string `json:"unreadable,omitempty"`
+	// NotSetUp is "project: why" for each project that is only not set up on this machine (no database): not an
+	// attention item, listed apart under `doctor --verbose`. Additive.
+	NotSetUp []string `json:"not_set_up,omitempty"`
 }
 
 // HealthLevel is how a front-end colors the health indicator: ok (green), attention (amber: Ready,
@@ -130,7 +133,7 @@ func readDomainsLite(ctx context.Context, entries []Entry) DomainsReport {
 }
 
 func overviewFrom(entries []Entry, d DomainsReport) Overview {
-	o := Overview{Ready: true, Unreadable: d.Tasks.Unreadable}
+	o := Overview{Ready: true, Unreadable: d.Tasks.Unreadable, NotSetUp: d.Tasks.NotSetUp}
 	pinned := PinnedVersions()
 	var required []string
 	broken := false

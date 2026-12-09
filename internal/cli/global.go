@@ -203,20 +203,39 @@ func runWorkspaces(rest []string, d Deps) int {
 	return core.ExitOK
 }
 
-// renderUnreadable lists each workspace that could not be read with the reason and one command that may help.
+// renderUnreadable lists each workspace that could not be read with the reason and one command that may help, and, under
+// their own heading, the ones that are only not set up on this machine (nothing is wrong with those).
 // Nothing here is run by abacus: the commands are for the person to run, or to leave the workspace out.
 func renderUnreadable(w io.Writer, r core.WorkspacesReport) {
 	if len(r.Workspaces) == 0 {
 		fmt.Fprintln(w, "Every workspace could be read.")
 		return
 	}
-	fmt.Fprintf(w, "Workspaces that could not be read  %d\n", len(r.Workspaces))
+	var failed, notSetUp []core.ProjectInfo
 	for _, p := range r.Workspaces {
-		fmt.Fprintf(w, "\n  %s  %s\n    %s\n", p.Name, p.Dir, core.Sanitize(p.Error))
-		if p.Suggest != "" {
-			fmt.Fprintf(w, "    try: %s\n", p.Suggest)
+		if p.Problem == core.ProblemNoDatabase || p.Problem == core.ProblemWorktree {
+			notSetUp = append(notSetUp, p)
+		} else {
+			failed = append(failed, p)
 		}
 	}
+	list := func(head string, ps []core.ProjectInfo) {
+		if len(ps) == 0 {
+			return
+		}
+		fmt.Fprintf(w, "%s  %d\n", head, len(ps))
+		for _, p := range ps {
+			fmt.Fprintf(w, "\n  %s  %s\n    %s\n", p.Name, p.Dir, core.Sanitize(p.Error))
+			if p.Suggest != "" {
+				fmt.Fprintf(w, "    try: %s\n", p.Suggest)
+			}
+		}
+	}
+	list("Workspaces that could not be read", failed)
+	if len(failed) > 0 && len(notSetUp) > 0 {
+		fmt.Fprintln(w)
+	}
+	list("Workspaces not set up on this machine (nothing is wrong)", notSetUp)
 	fmt.Fprintf(w, "\nTo stop listing one: %s<folder>  (settings only; the workspace itself is not touched)\n", "abacus config add exclude ")
 }
 

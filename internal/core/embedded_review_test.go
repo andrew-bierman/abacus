@@ -617,7 +617,7 @@ func TestEveryRefusalIsPlainWords(t *testing.T) {
 			if !strings.Contains(msg, sc.want) {
 				t.Errorf("want %q in %q", sc.want, msg)
 			}
-			if m := banned.FindString(strings.ReplaceAll(msg, root, "")); m != "" || bannedPATH.MatchString(msg) {
+			if m := banned.FindString(strings.ReplaceAll(strings.ReplaceAll(msg, os.TempDir(), "<tmp>"), root, "")); m != "" || bannedPATH.MatchString(msg) {
 				t.Errorf("advice %q in %q", m, msg)
 			}
 		})
@@ -626,7 +626,7 @@ func TestEveryRefusalIsPlainWords(t *testing.T) {
 		embeddedIn(t)
 		p, _ := core.ResolveEmbedded("bd")
 		msg := core.BuiltInExecProblem(p, -1, &fs.PathError{Op: "fork/exec", Path: p, Err: syscall.EACCES})
-		if msg == "" || banned.MatchString(strings.ReplaceAll(msg, filepath.Dir(p), "")) || bannedPATH.MatchString(msg) {
+		if msg == "" || banned.MatchString(strings.ReplaceAll(strings.ReplaceAll(msg, os.TempDir(), "<tmp>"), filepath.Dir(p), "")) || bannedPATH.MatchString(msg) {
 			t.Errorf("%q", msg)
 		}
 	})
