@@ -21,6 +21,8 @@ public final class EngineStore {
     public private(set) var mode: EngineMode?
     public private(set) var connection: ServeState?
     public var engineNote: String?
+    /// The version of this app, what the engine is compared with (Diagnostics).
+    public var appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     /// When the sidebar's health dot last asked the engine (Doctor feeds it); at most one read per `healthEvery`.
     public private(set) var lastHealthRead: Date?
     public static let healthEvery: TimeInterval = 30

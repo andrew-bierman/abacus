@@ -125,7 +125,7 @@ public actor ServeBackend: AbacusAPI {
             }
         }
         guard let a = try? Contract.decoder.decode(Reply<ServeApplied>.self, from: line).result else {
-            return .unknown(message: "The answer could not be read, so the result is not known.")
+            return .unknown(message: "The answer could not be read, so the result is not known. Refresh to see whether the change was made.")
         }
         let s = AppliedSummary(planDigest: a.planDigest, kind: a.kind, taskID: a.task?.id, title: a.task?.title,
                                messageID: a.board?.id, bulk: a.bulk, message: (a.setup ?? a.config)?.message)

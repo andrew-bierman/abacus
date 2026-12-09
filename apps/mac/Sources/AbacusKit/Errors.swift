@@ -33,6 +33,11 @@ public enum AbacusError: Error, Equatable, Sendable {
         }
     }
 
+    /// An answer that could not be read, was too large, or is newer than this app: Diagnostics explains these.
+    public var isUnreadable: Bool {
+        switch self { case .malformedOutput, .outputTooLarge, .unsupportedSchema: true; default: false }
+    }
+
     /// Short, human, no tool names (wording rule of the plan).
     public var userMessage: String {
         switch self {
@@ -55,10 +60,59 @@ public enum AbacusError: Error, Equatable, Sendable {
         case .crashed: "The engine stopped unexpectedly."
         case .launchFailed(let m): "The engine could not start: \(Sanitize.line(m))"
         case .timedOut: "This took too long. Try again."
-        case .outputTooLarge: "The answer was larger than the app accepts."
-        case .malformedOutput: "The answer could not be read."
+        case .outputTooLarge: "The answer was too large for the app. \(Self.tooLargeStep)"
+        case .malformedOutput: "The engine's answer could not be read. \(advice().step)"
         case .unsupportedSchema: "This data is newer than the app understands. Update the app."
         }
+    }
+}
+
+public extension AbacusError {
+    static let tooLargeStep = "Open one project instead of all of them, or leave out projects you do not use (abacus config add exclude PATH)."
+
+    /// A calm explanation and the one next step for a failure of the "could not be read" family, with what Diagnostics
+    /// shows next to it. `app` and `engine` are the versions of Abacus and of its engine when both are known: an app that
+    /// stayed open across an update talks to a newer engine, and then the step is to open it again.
+    struct Advice: Equatable, Sendable {
+        public var message: String
+        public var step: String
+        /// The request and the reason, in words that carry no task text: what to paste into a report.
+        public var detail: String?
+    }
+
+    func advice(app: String? = nil, engine: String? = nil) -> Advice {
+        switch self {
+        case .malformedOutput(let d):
+            var step = "Try again. If it keeps happening, copy the report in Settings > Diagnostics and send it."
+            if let a = app, let e = engine, a != e, a != "0", e != "dev" {
+                step = "Abacus \(a) is open with engine \(e). Quit Abacus and open it again."
+            }
+            return Advice(message: "The engine's answer could not be read.", step: step, detail: Sanitize.line(d))
+        case .outputTooLarge(let limit):
+            return Advice(message: "The answer was too large for the app.", step: Self.tooLargeStep, detail: "limit \(limit / 1024) KiB")
+        case .unsupportedSchema(let found):
+            return Advice(message: "This data is newer than the app understands.", step: "Update Abacus.", detail: "schema \(found)")
+        default:
+            return Advice(message: userMessage, step: "Try again.", detail: nil)
+        }
+    }
+
+    /// `method: why`, from a failed decode: the path of the field and what was wrong, never a value.
+    static func unreadable(_ method: String, _ error: Error) -> AbacusError {
+        guard let e = error as? DecodingError else { return .malformedOutput("\(method): the answer is not the expected document") }
+        func path(_ c: [CodingKey]) -> String {
+            let p = c.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
+            return (p.hasPrefix(".") ? String(p.dropFirst()) : p).replacingOccurrences(of: "result.", with: "")
+        }
+        let why: String
+        switch e {
+        case .keyNotFound(let k, let c): why = "missing \(path(c.codingPath + [k]))"
+        case .typeMismatch(_, let c): why = "unexpected type at \(path(c.codingPath))"
+        case .valueNotFound(_, let c): why = "empty value at \(path(c.codingPath))"
+        case .dataCorrupted(let c): why = "not valid JSON at \(path(c.codingPath))"
+        @unknown default: why = "not readable"
+        }
+        return .malformedOutput("\(method): \(why)")
     }
 }
 

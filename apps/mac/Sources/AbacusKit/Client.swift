@@ -220,7 +220,7 @@ public actor AbacusClient: AbacusAPI {
             throw AbacusError.unsupportedSchema(found: v)
         }
         do { return try Contract.decoder.decode(T.self, from: r.stdout) } catch {
-            throw AbacusError.malformedOutput(String(describing: error))
+            throw AbacusError.unreadable(String(describing: T.self), error)
         }
     }
 
@@ -281,7 +281,7 @@ public actor AbacusClient: AbacusAPI {
             return (b.failed + b.skipped + b.notRun) > 0 ? .partial(s) : .applied(s)
         }
         if r.exitCode == 2 { return .notApplied(.tool(code: .usage, message: Sanitize.line(r.stderr), retryable: false)) }
-        return .unknown(message: "The answer could not be read, so the result is not known.")
+        return .unknown(message: "The answer could not be read, so the result is not known. Refresh to see whether the change was made.")
     }
 
     static func message(of e: AbacusError) -> String {

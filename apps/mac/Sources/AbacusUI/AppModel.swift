@@ -320,6 +320,31 @@ public final class AppModel {
     public var kanbanQuery: KanbanQuery { KanbanQuery(query: effectiveQuery, group: kanbanGroup, all: allWorkspaces) }
     public var graphRequest: GraphRequest { GraphRequest(id: graphWhole ? nil : (selectedTaskID ?? historyTaskID), depth: graphDepth) }
 
+    // MARK: answers that could not be read
+
+    /// A read of this window that failed because its answer could not be read (or was too large, or is newer than this app),
+    /// with the way to ask again. Diagnostics lists them with what to do.
+    public struct ReadProblem: Identifiable {
+        public let id: String
+        public let screen: String
+        public let error: AbacusError
+        public let retry: @MainActor () async -> Void
+    }
+
+    public var readProblems: [ReadProblem] {
+        var out: [ReadProblem] = []
+        func add<V: Sendable>(_ name: String, _ l: Loader<V>) {
+            if let e = l.error, e.isUnreadable { out.append(ReadProblem(id: name, screen: name, error: e, retry: { await l.restart() })) }
+        }
+        if tasksMode == .tree { add("Tasks", tree) } else { add("Tasks", tasks) }; add("Task details", detail); add("Kanban", kanban); add("Graph", graph)
+        add("History", history); add("Search", search); add("Board", board); add("Leases", leases); add("Queues", queues)
+        add("Agents", agents); add("Insights", insights); add("Settings", config); add("Projects", projects)
+        return out
+    }
+
+    /// The versions of the app and of its engine, when both are known (the engine's comes with its last Doctor read).
+    public var versions: (app: String, engine: String?) { (store.appVersion, store.doctor.value?.version) }
+
     // MARK: lifecycle and live refresh
 
     /// Starts the engine if no window has yet, and follows what the store hands on: notifications, or the fallback's tick.
@@ -494,8 +519,12 @@ public final class AppModel {
         do { return try await read() } catch { throw CancellationError() }
     }
 
+    /// A task picked in All workspaces has an id of the form "project:id", which one workspace's engine cannot look up.
+    static let oneWorkspaceNeeded = AbacusError.tool(code: .usage, message: "This task is from the All workspaces list. Its details, history and graph need This workspace: switch Tasks to it and choose the task again.", retryable: false)
+
     public func refreshDetail() async {
         guard !allWorkspaces, let id = selectedTaskID else { detail.reset(); return }
+        guard TaskChange.validID(id) else { detail.fail(Self.oneWorkspaceNeeded); return }
         let a = api
         detail.fetch = { try await a.taskDetail(id: id) }
         await detail.refresh()
@@ -511,12 +540,14 @@ public final class AppModel {
 
     public func refreshGraph() async {
         let r = graphRequest, a = api
+        if let id = r.id, !TaskChange.validID(id) { graph.fail(Self.oneWorkspaceNeeded); return }
         graph.fetch = { try await a.taskGraph(r) }
         await graph.refresh()
     }
 
     public func refreshHistory() async {
         guard let id = historyTaskID ?? selectedTaskID else { history.reset(); return }
+        guard TaskChange.validID(id) else { history.fail(Self.oneWorkspaceNeeded); return }
         let a = api
         history.fetch = { try await a.taskHistory(id: id, limit: nil) }
         await history.refresh()

@@ -63,8 +63,19 @@ public final class Loader<Value: Sendable> {
         } catch is CancellationError {
             // a cancelled read changes nothing
         } catch {
-            if mine == generation { self.error = .malformedOutput(String(describing: error)) }
+            // Something that is not an engine answer failed (a task id this engine cannot look up, say): say so by its kind.
+            if mine == generation { self.error = error is TaskChange.Invalid ? Self.unavailable : .malformedOutput("unexpected \(type(of: error))") }
         }
+    }
+
+    /// An id from All workspaces ("project:id") is not one this engine can look up.
+    static var unavailable: AbacusError { .tool(code: .usage, message: "This task cannot be looked up here. Choose it again.", retryable: false) }
+
+    /// Shows `e` without asking the engine (a read that cannot be made from this view).
+    public func fail(_ e: AbacusError) {
+        error = e
+        isPartial = false
+        refreshedAt = now()
     }
 
     /// Shows what the read in flight has so far, while there is nothing better on screen. The real answer replaces it.
