@@ -87,7 +87,21 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 		if err := decodeParams(raw, &p); err != nil {
 			return nil, err
 		}
-		pr := core.ResolveProviders(e.entries(ctx))
+		pr, proj := core.ResolveProviders(e.entries(ctx)), ""
+		if op != core.TaskCreate { // PROJECT:id (the All workspaces list): the project's own tracker, the bare id
+			var err error
+			if pr, p.ID, proj, err = e.route(ctx, p.ID); err != nil {
+				return nil, err
+			}
+			if proj != "" {
+				if p.BlockedBy, err = sameProject(proj, p.BlockedBy); err != nil {
+					return nil, err
+				}
+				if p.Blocks, err = sameProject(proj, p.Blocks); err != nil {
+					return nil, err
+				}
+			}
+		}
 		w, r := pr.Writer, pr.Reader
 		if w == nil {
 			return nil, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
@@ -229,8 +243,29 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 			}
 			return &core.ServeApplied{PlanID: h.id, PlanDigest: h.digest, Kind: "task", Outcome: "applied", Task: &res}, true, nil
 		}
-		return e.hold(h, core.ServePlan{Op: string(op), Lines: plan.Lines, Argv: plan.Argv}), nil
+		return e.hold(h, core.ServePlan{Op: string(op), Lines: plan.Lines, Argv: plan.Argv, Context: projectContext(proj)}), nil
 	}
+}
+
+// sameProject is a dependency's other end as the project's tracker knows it: bare, or qualified with the same project.
+func sameProject(proj, id string) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	if p, bare, ok := core.SplitQualifiedID(id); ok {
+		if p != proj {
+			return "", usageErr("a dependency stays inside one project (%s and %s are different projects)", core.Sanitize(truncate(proj, 60)), core.Sanitize(truncate(p, 60)))
+		}
+		return bare, nil
+	}
+	return id, nil
+}
+
+func projectContext(proj string) []string {
+	if proj == "" {
+		return nil
+	}
+	return []string{"Project: " + core.Sanitize(truncate(proj, 80))}
 }
 
 var bulkOps = map[string]core.TaskOp{
@@ -282,12 +317,28 @@ func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error)
 	if err := core.CheckBulkSize(len(p.IDs)); err != nil {
 		return nil, usageErr("%v", err)
 	}
-	for _, id := range p.IDs {
-		if !core.TaskIDRE.MatchString(id) {
+	pr, proj := core.ResolveProviders(e.entries(ctx)), ""
+	ids := make([]string, len(p.IDs))
+	for i, id := range p.IDs {
+		name, bare, ok := core.SplitQualifiedID(id)
+		if !ok {
+			name, bare = "", id
+		}
+		if !core.TaskIDRE.MatchString(bare) {
 			return nil, usageErr("invalid issue id %q", core.Sanitize(truncate(id, 80)))
 		}
+		if i > 0 && name != proj {
+			return nil, usageErr("a batch changes the tasks of one project: choose tasks from the same project")
+		}
+		proj, ids[i] = name, bare
 	}
-	pr := core.ResolveProviders(e.entries(ctx))
+	if proj != "" {
+		var err error
+		if pr, err = e.projectProviders(ctx, proj); err != nil {
+			return nil, err
+		}
+	}
+	p.IDs = ids
 	w, r := pr.Writer, pr.Reader
 	if w == nil {
 		return nil, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
@@ -330,7 +381,7 @@ func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error)
 		}
 		return &core.ServeApplied{PlanID: h.id, PlanDigest: h.digest, Kind: "bulk", Outcome: out, Bulk: &rep}, true, nil
 	}
-	return e.hold(h, core.ServePlan{Op: p.Op, Lines: []string{plan.Spec.Summary() + " " + core.Plural(len(plan.Items), "task")}, Items: items, Skipped: plan.Skipped}), nil
+	return e.hold(h, core.ServePlan{Op: p.Op, Lines: []string{plan.Spec.Summary() + " " + core.Plural(len(plan.Items), "task")}, Items: items, Skipped: plan.Skipped, Context: projectContext(proj)}), nil
 }
 
 func (e *Engine) planBoard(op core.BoardOp) handler {

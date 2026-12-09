@@ -4,26 +4,31 @@ import Foundation
 import Testing
 @testable import AbacusUI
 
-/// The owner's report: tons of "The answer could not be read". A task picked in All workspaces has the id
-/// "project:id", which History, the graph and the details cannot look up: the app refused it with an error that the
-/// loader then showed as an unreadable answer.
+/// The owner's report: a task picked in All workspaces has the id "project:id". The app refused it (details, history,
+/// graph, every change) with a message to switch to This workspace; the engine takes the id, so the app now sends it.
 @MainActor @Suite struct UnreadableScreensTests {
-    @Test func aProjectQualifiedTaskIdIsExplainedNotCalledUnreadable() async throws {
+    @Test func aProjectQualifiedTaskIdIsSentToTheEngineAsItIs() async throws {
         let (m, r) = try serveModel()
+        let id = "agent-coordination:pg-1690ac0457cdbba9c20e"
         m.allWorkspaces = true
-        m.selectedTaskIDs = ["agent-coordination:pg-1690ac0457cdbba9c20e"]
+        m.selectedTaskIDs = [id]
         m.graphWhole = false
+        await m.refresh(.tasks)
         await m.refresh(.history)
         await m.refresh(.graph)
-        m.allWorkspaces = false
-        await m.refreshDetail()
-        for e in [m.history.error, m.graph.error, m.detail.error] {
-            #expect(e == AppModel.oneWorkspaceNeeded)
-            #expect(e?.isUnreadable == false)
-            #expect(e?.userMessage.contains("This workspace") == true)
+        for method in ["tasks.show", "tasks.history", "tasks.graph"] {
+            let c = r.calls.filter { $0.method == method }
+            #expect(c.count == 1 && c.first?.params?["id"] == .string(id), "\(method): \(c)")
         }
-        #expect(count(r, "tasks.history") == 0 && count(r, "tasks.graph") == 0 && count(r, "tasks.show") == 0)
-        #expect(m.readProblems.isEmpty)
+        #expect(m.detail.error == nil && m.history.error == nil && m.graph.error == nil && m.readProblems.isEmpty)
+    }
+
+    @Test func aWriteOnAQualifiedTaskNamesTheProjectTaskToTheEngine() async throws {
+        let id = "agent-coordination:pg-1690ac0457cdbba9c20e"
+        let (name, params) = try TaskChange.comment(id: id, text: "hi").serveCall()
+        #expect(name == "plan.task.comment" && params["id"] == .string(id))
+        let bulk = try TaskChange.bulk(ids: [id, "agent-coordination:ac-2"], op: .close, value: nil, clear: false).serveCall()
+        #expect(bulk.method == "plan.tasks.bulk")
     }
 
     @Test func anAnswerThatCannotBeReadIsListedWithTheRequestAndTheStep() async throws {
@@ -74,7 +79,7 @@ import Testing
             m.globalQuery = "lease"
             for s in AppSection.allCases { m.selection = s; await m.refresh(s) }
             #expect(m.readProblems.isEmpty, "all workspaces \(all): \(m.readProblems.map { "\($0.screen): \($0.error)" })")
-            if all { #expect(m.history.error == AppModel.oneWorkspaceNeeded && m.graph.error == AppModel.oneWorkspaceNeeded) } // asked of no engine
+            if all { #expect(m.history.error == nil && m.graph.error == nil && m.detail.error == nil, "a qualified task opens in All workspaces") }
             for e in [m.tasks.error, m.tree.error, m.kanban.error, m.search.error, m.board.error, m.agents.error, m.insights.error] { #expect(e == nil, "all workspaces \(all): \(String(describing: e))") }
         }
     }

@@ -519,12 +519,8 @@ public final class AppModel {
         do { return try await read() } catch { throw CancellationError() }
     }
 
-    /// A task picked in All workspaces has an id of the form "project:id", which one workspace's engine cannot look up.
-    static let oneWorkspaceNeeded = AbacusError.tool(code: .usage, message: "This task is from the All workspaces list. Its details, history and graph need This workspace: switch Tasks to it and choose the task again.", retryable: false)
-
     public func refreshDetail() async {
-        guard !allWorkspaces, let id = selectedTaskID else { detail.reset(); return }
-        guard TaskChange.validID(id) else { detail.fail(Self.oneWorkspaceNeeded); return }
+        guard let id = selectedTaskID, TaskChange.validID(id) else { detail.reset(); return }
         let a = api
         detail.fetch = { try await a.taskDetail(id: id) }
         await detail.refresh()
@@ -540,14 +536,13 @@ public final class AppModel {
 
     public func refreshGraph() async {
         let r = graphRequest, a = api
-        if let id = r.id, !TaskChange.validID(id) { graph.fail(Self.oneWorkspaceNeeded); return }
+        if let id = r.id, !TaskChange.validID(id) { graph.reset(); return }
         graph.fetch = { try await a.taskGraph(r) }
         await graph.refresh()
     }
 
     public func refreshHistory() async {
-        guard let id = historyTaskID ?? selectedTaskID else { history.reset(); return }
-        guard TaskChange.validID(id) else { history.fail(Self.oneWorkspaceNeeded); return }
+        guard let id = historyTaskID ?? selectedTaskID, TaskChange.validID(id) else { history.reset(); return }
         let a = api
         history.fetch = { try await a.taskHistory(id: id, limit: nil) }
         await history.refresh()

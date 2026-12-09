@@ -40,6 +40,9 @@ type Engine struct {
 	cached   []core.Entry
 	cachedAt time.Time
 
+	pmu   sync.Mutex // the providers of each project a qualified id was routed to (route.go)
+	projs map[string]projEntries
+
 	dmu    sync.Mutex // the last project scan, reused for EntryTTL: walking the folders costs about a second
 	disc   core.ProjectDiscovery
 	discAt time.Time
@@ -136,6 +139,9 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 func (e *Engine) invalidate() {
 	e.emu.Lock()
 	e.cached = nil
+	e.pmu.Lock()
+	e.projs = nil
+	e.pmu.Unlock()
 	e.emu.Unlock()
 	e.memo.clear()
 }
@@ -375,38 +381,10 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 	if ps == nil {
 		return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, failErr(core.CodeNotConnected, "workspaces: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
-	var roots, extra []string
-	var rules core.ScanRules
-	if !e.cfg.Demo {
-		st := e.cfg.Config
-		if st.Path == "" {
-			p, err := core.DefaultConfigPath()
-			if err != nil {
-				return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, fromErr(err)
-			}
-			st = core.ConfigStore{Path: p}
-		}
-		cwd, _ := os.Getwd()
-		eff, err := core.LoadEffective(st, cwd)
-		if err != nil {
-			return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, fromErr(err)
-		}
-		roots, err = core.ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), eff.Config)
-		if errors.Is(err, core.ErrNoRoots) && suggest { // first run: look in the usual project folders, save nothing
-			if home, herr := os.UserHomeDir(); herr == nil {
-				roots, err = core.SuggestedRoots(home), nil
-			}
-		}
-		if err != nil {
-			return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, usageErr("workspaces: %v", err)
-		}
-		for _, t := range core.DefaultRecentTrackers().List() {
-			extra = append(extra, t.Dir)
-		}
-		rules = eff.Config.ScanRules()
-		extra = append(extra, rules.IncludedDirs()...)
+	disc, err := e.scan(ps, suggest)
+	if err != nil {
+		return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, err
 	}
-	disc := rules.Apply(e.discover(ps, roots, extra))
 	e.reading.Store(&core.ReadingProgress{Total: len(disc.Projects)})
 	defer e.reading.Store(nil)
 	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()),
@@ -664,7 +642,13 @@ func (e *Engine) tasksShow(ctx context.Context, raw json.RawMessage) (any, error
 	if p.ID == "" {
 		return nil, usageErr("tasks.show needs an id")
 	}
-	snap, _, err := e.snapshot(ctx)
+	var snap core.TaskSnapshot
+	var err error
+	if proj, _, ok := core.SplitQualifiedID(p.ID); ok { // a task of the All workspaces list: its own project's tracker, text whole
+		snap, err = e.projectSnapshot(ctx, proj)
+	} else {
+		snap, _, err = e.snapshot(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -690,12 +674,20 @@ func (e *Engine) tasksGraph(ctx context.Context, raw json.RawMessage) (any, erro
 	if p.Depth < 1 || p.Depth > 6 || (p.Whole && p.ID != "") {
 		return nil, usageErr("graph takes an id or whole, and a depth of 1 to 6")
 	}
-	snap, pr, err := e.snapshot(ctx)
+	var snap core.TaskSnapshot
+	var pr core.Providers
+	var err error
+	proj, _, qualified := core.SplitQualifiedID(p.ID)
+	if qualified { // dependencies never cross trackers: the project's own graph
+		snap, err = e.projectSnapshot(ctx, proj)
+	} else {
+		snap, pr, err = e.snapshot(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
 	var ins *core.InsightsReport
-	if pr.Insights != nil { // the marks the TUI draws, when the engine is connected and read cleanly
+	if pr.Insights != nil && !qualified { // the marks the TUI draws (of the engine's own tracker), when connected and read cleanly
 		if rep := core.ReadInsights(ctx, pr.Insights, pr.InsightsWhy); rep.State == core.Connected && !rep.Empty {
 			ins = &rep
 		}
@@ -718,19 +710,26 @@ func (e *Engine) tasksHistory(ctx context.Context, raw json.RawMessage) (any, er
 	if p.Limit == 0 {
 		p.Limit = core.HistoryDefaultLimit
 	}
-	if !core.TaskIDRE.MatchString(p.ID) {
-		return nil, usageErr("%q is not a task id", core.Sanitize(p.ID))
-	}
 	if p.Limit < 1 || p.Limit > core.HistoryMaxLimit {
 		return nil, usageErr("limit is 1 to %d", core.HistoryMaxLimit)
 	}
-	src := core.ResolveProviders(e.entries(ctx)).History
+	pr, bare, proj, err := e.route(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !core.TaskIDRE.MatchString(bare) {
+		return nil, usageErr("%q is not a task id", core.Sanitize(truncate(p.ID, 80)))
+	}
+	src := pr.History
 	if src == nil {
 		return nil, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
-	rep, err := src.History(ctx, p.ID, p.Limit)
+	rep, err := src.History(ctx, bare, p.Limit)
 	if err != nil {
 		return nil, fromErr(err)
+	}
+	if proj != "" {
+		rep.ID = p.ID // the id the client asked with, so its screen matches its list
 	}
 	return rep, nil
 }
@@ -789,4 +788,40 @@ func (e *Engine) configShow(_ context.Context, raw json.RawMessage) (any, error)
 		return nil, fromErr(err)
 	}
 	return core.ConfigShow{Path: st.Path, Config: eff.Config, Sources: eff.Sources, ProjectPath: eff.ProjectPath, Notes: eff.Notes}, nil
+}
+
+// scan is the project list the global view reads: the roots and settings in force, the user's exclude and include rules applied.
+func (e *Engine) scan(ps core.ProjectSource, suggest bool) (core.ProjectDiscovery, error) {
+	var roots, extra []string
+	var rules core.ScanRules
+	if !e.cfg.Demo {
+		st := e.cfg.Config
+		if st.Path == "" {
+			p, err := core.DefaultConfigPath()
+			if err != nil {
+				return core.ProjectDiscovery{}, fromErr(err)
+			}
+			st = core.ConfigStore{Path: p}
+		}
+		cwd, _ := os.Getwd()
+		eff, err := core.LoadEffective(st, cwd)
+		if err != nil {
+			return core.ProjectDiscovery{}, fromErr(err)
+		}
+		roots, err = core.ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), eff.Config)
+		if errors.Is(err, core.ErrNoRoots) && suggest { // first run: look in the usual project folders, save nothing
+			if home, herr := os.UserHomeDir(); herr == nil {
+				roots, err = core.SuggestedRoots(home), nil
+			}
+		}
+		if err != nil {
+			return core.ProjectDiscovery{}, usageErr("workspaces: %v", err)
+		}
+		for _, t := range core.DefaultRecentTrackers().List() {
+			extra = append(extra, t.Dir)
+		}
+		rules = eff.Config.ScanRules()
+		extra = append(extra, rules.IncludedDirs()...)
+	}
+	return rules.Apply(e.discover(ps, roots, extra)), nil
 }

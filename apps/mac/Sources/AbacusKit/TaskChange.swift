@@ -59,8 +59,20 @@ public enum TaskChange: Sendable, Equatable {
         }
     }
 
-    public static func validID(_ s: String) -> Bool {
-        s.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"#, options: .regularExpression) != nil
+    /// A task id as the engine takes it: a bare id, or `PROJECT:id` as the All workspaces list names a task. A task id
+    /// never holds a colon, so the last colon ends the project name (which may hold one, and spaces).
+    public static func validID(_ s: String) -> Bool { split(s) != nil }
+
+    /// The project (nil for a bare id) and the bare id, or nil when `s` is neither. The project is a word that cannot
+    /// pass for a flag in the spawn fallback's positional slot.
+    public static func split(_ s: String) -> (project: String?, id: String)? {
+        let bareRE = #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z"#
+        guard let i = s.lastIndex(of: ":") else {
+            return s.range(of: bareRE, options: .regularExpression) != nil ? (nil, s) : nil
+        }
+        let project = String(s[..<i]), id = String(s[s.index(after: i)...])
+        guard project.utf8.count <= 200, validWord(project), id.range(of: bareRE, options: .regularExpression) != nil else { return nil }
+        return (project, id)
     }
 
     /// A word that goes in a positional slot: abacus parses positionals before flags, so a leading `-` is out.

@@ -32,6 +32,13 @@ func runTaskHistory(rest []string, d Deps) int {
 		fmt.Fprintf(d.Err, "tasks history: unexpected argument %q\n", fs.Arg(0))
 		return core.ExitUsage
 	}
+	if _, _, qualified := core.SplitQualifiedID(id); qualified { // PROJECT:id, as the all-workspaces list prints it
+		var code int
+		var routed bool
+		if id, code, routed = routeTaskWrite(d, &o, "history", "", id, false, false); !routed {
+			return code
+		}
+	}
 	if !core.TaskIDRE.MatchString(id) {
 		fmt.Fprintf(d.Err, "tasks history: %q is not a task id\n", core.Sanitize(id))
 		return core.ExitUsage

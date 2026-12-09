@@ -312,7 +312,7 @@ func routeTaskWrite(d Deps, o *Options, verb, project, id string, create, canAsk
 		return id, 0, true
 	}
 	if !create {
-		if name, rest, found := strings.Cut(id, ":"); found {
+		if name, rest, found := core.SplitQualifiedID(id); found {
 			if project != "" && project != name {
 				fmt.Fprintf(d.Err, "tasks %s: %q is in project %q but --project says %q\n", verb, id, name, project)
 				return "", core.ExitUsage, false

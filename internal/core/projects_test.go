@@ -334,3 +334,21 @@ func TestLinkedWorktreesShareTheirMainTracker(t *testing.T) {
 		t.Fatalf("projects %q (notes %v)", got, d.Notes)
 	}
 }
+
+func TestSplitQualifiedID(t *testing.T) {
+	for in, want := range map[string][3]string{
+		"abacus:ac-1":        {"abacus", "ac-1", "ok"},
+		"rex-fleet (Code):x": {"rex-fleet (Code)", "x", "ok"},
+		"a:b:c1":             {"a:b", "c1", "ok"}, // a project name may hold a colon; an id never does
+		"ac-1":               {"", "", ""},
+		":ac-1":              {"", "", ""},
+		"p:":                 {"", "", ""},
+		"p:-rf":              {"", "", ""},
+		"p:a b":              {"", "", ""},
+	} {
+		p, id, ok := core.SplitQualifiedID(in)
+		if (p != want[0] || id != want[1]) || ok != (want[2] == "ok") {
+			t.Errorf("SplitQualifiedID(%q) = %q %q %v", in, p, id, ok)
+		}
+	}
+}
