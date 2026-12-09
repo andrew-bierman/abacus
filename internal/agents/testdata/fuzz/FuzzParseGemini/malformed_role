@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"id\":\"m1\",\"timestamp\":\"bad\",\"type\":\"user\",\"content\":123}")

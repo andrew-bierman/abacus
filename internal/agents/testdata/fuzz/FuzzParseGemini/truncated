@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"id\":\"m2\",\"type\":\"gemini\",\"toolCalls\":[{\"status\":")

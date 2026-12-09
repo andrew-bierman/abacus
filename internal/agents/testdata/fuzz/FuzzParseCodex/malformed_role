@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"timestamp\":\"bad-ts\",\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":999}}")
