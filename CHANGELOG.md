@@ -6,6 +6,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- A project with no database on this machine (a clone, a git worktree) is no longer counted as "could not be read" by `abacus doctor`, `status`, the task lists or the overview: all of them sort a failed read in one place. These projects are counted apart: `not_set_up` (additive, in the Tasks report and the overview JSON), a "Projects not set up on this machine" list under `doctor --verbose`, and their own heading in `abacus workspaces --unreadable`. The Mac app's Diagnostics line shows "N not set up on this Mac" on its own.
+- A project that really failed no longer shows the vague "no tracker found here" for the whole read: the cheap count read that doctor makes keeps its failure memo apart from the full read's.
+
 ## [0.21.3] - 2026-12-09
 
 The Mac app opens every task of All workspaces, says calmly which projects need attention, and lets you copy any error.

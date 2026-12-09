@@ -914,6 +914,12 @@
         "headline": {
           "type": "string"
         },
+        "not_set_up": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "onboarding": {
           "type": "boolean"
         },
@@ -1399,6 +1405,12 @@
         },
         "insights": {
           "$ref": "#/$defs/InsightsReport"
+        },
+        "not_set_up": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "reason": {
           "type": "string"

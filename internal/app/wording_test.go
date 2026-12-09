@@ -75,10 +75,21 @@ func runAll(t *testing.T, e Env) string {
 	return all.String()
 }
 
+// scrubTemp removes the test's temp folder from text: its random name (mktemp in CI) can hold any letters, "npx" included.
+func scrubTemp(s string) string {
+	for _, d := range []string{os.TempDir(), "/tmp", "/private/var"} {
+		if r, err := filepath.EvalSymlinks(d); err == nil && r != d {
+			s = strings.ReplaceAll(s, r, "<tmp>")
+		}
+		s = strings.ReplaceAll(s, d, "<tmp>")
+	}
+	return s
+}
+
 func assertNoAdvice(t *testing.T, state, out string, allowPATH bool) {
 	t.Helper()
 	// Paths that the test itself created are not advice.
-	for _, line := range strings.Split(out, "\n") {
+	for _, line := range strings.Split(scrubTemp(out), "\n") {
 		if m := bannedAdvice.FindString(line); m != "" {
 			t.Errorf("%s: %q appears in %q", state, m, line)
 		}
