@@ -573,6 +573,10 @@ public struct WorkspaceRow: Codable, Sendable, Equatable, Identifiable {
     public var source: String
     public var state: String
     public var error: String?
+    /// Why it cannot be read in a word (`no_database`, `worktree`, `server_down`) and the one command that helps; absent
+    /// when the folder explains nothing.
+    public var problem: String?
+    public var suggest: String?
     public var tasks: Int
     public var open: Int
     public var ready: Int
@@ -645,6 +649,8 @@ public struct ConfigShow: Codable, Sendable, Equatable {
     public var trackerDir: String?
     /// The folders that hold the user's projects (the all-workspaces view reads the trackers under them).
     public var roots: [String]?
+    /// Trackers the all-workspaces view leaves out (absolute paths or folder names).
+    public var exclude: [String]?
     /// What the user chose to leave out of the front ends; absent when nothing is hidden. This is the setting in
     /// force: the project file (at the engine's working folder) over the global one.
     public var ui: UISettings?

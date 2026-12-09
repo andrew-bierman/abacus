@@ -53,6 +53,7 @@ struct DiagnosticsView: View {
             } message: { Text(verbatim: ServiceReloader.summary) }
             ReloadOutcome(state: reloader.state).screenInset()
             ReadProblemsView(problems: model.readProblems, versions: model.versions).screenInset()
+            ProjectsDiagnostics(model: model).screenInset()
             SetupStateView(loader: model.setup, demo: model.isDemo) { id in Task { await model.write.start(.setup(step: id)) } }
                 .screenInset()
             DomainScreen(loader: model.doctor, notice: { _ in nil }) { r in

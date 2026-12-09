@@ -5,7 +5,8 @@ struct TasksView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        Group {
+        VStack(spacing: Space.none) {
+            ProjectAttentionStrip(model: model)
             if model.tasksMode == .tree { treeContent } else { listContent }
         }
         .toolbar { TasksToolbar(model: model) }
