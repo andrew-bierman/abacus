@@ -110,6 +110,10 @@ needs it to answer (`tasks.list`, `tasks.show`, a plan).
 `initialize` must come first; every other request before it fails with -32002 `refused`, and
 `shutdown` is always answered. It is handled in order with the lines around it.
 
+A client that names itself `Abacus` (the Mac app) with its `version` gets one more check in `doctor`:
+`app and engine` under the `installs` module, `ok` when the versions match and `warn` with a `fix` (quit
+Abacus and open it again, or update it) when they differ. A development build (`dev`) and other clients get none.
+
 ```
 -> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":1,"client":{"name":"MyApp","version":"1.0"}}}
 <- {"jsonrpc":"2.0","id":1,"result":{"abacus_version":"0.5.0","capabilities":{"limits":{...},"methods":[...],"notifications":["tasks.changed","workspace.changed","engine.degraded"],"topics":["tasks","workspace"]},"protocol_version":1,"schema_version":1}}

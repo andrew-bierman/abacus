@@ -9,6 +9,12 @@ may change behavior, and patch versions are fixes and small additions.
 ### Fixed
 
 - Mac app spacing: the Agents screen no longer has a 52 pt empty band under the toolbar (the inspector now wraps the whole screen, as on Tasks, so the host and rate-limit strips sit right under it and the table header is not blurred). Cards and panels (Insights, setup steps, Welcome, rate limits) share one inset instead of text almost touching the card's edge, and their titles are real headings. History's task field no longer touches the toolbar, and the sidebar's Health row and the status bar stand off the window's bottom edge together.
+- The Mac app no longer shows "The answer could not be read" for History, the graph and the task details after you pick a task in All workspaces. A task there has an id of the form "project:id", which one workspace's engine cannot look up; the app asked anyway and showed its own refusal as an unreadable answer. It now says "This task is from the All workspaces list. Its details, history and graph need This workspace: switch Tasks to it and choose the task again." and asks no engine. The Tasks inspector for such a task says "Details need one workspace" instead of loading forever.
+
+### Changed
+
+- A real "could not be read" in the Mac app now says what to do: the message gives one next step, a Try again link sits next to it, and Settings > Diagnostics lists each screen whose answer could not be read with the request and the field that failed (never a task's text) and puts the same lines in Copy report. A too-large answer says to open one project or leave projects out (`abacus config add exclude PATH`). An unknown write result says to refresh.
+- The doctor, when asked by the Mac app, compares the app's version with the engine's: "Abacus 0.21.0 is open with engine 0.21.1" with the fix to quit and open Abacus again (or update it). Additive: one more check, `app and engine`, under Installs.
 
 ## [0.21.1] - 2026-12-09
 

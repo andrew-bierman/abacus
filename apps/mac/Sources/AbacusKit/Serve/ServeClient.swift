@@ -43,7 +43,7 @@ public extension ServeCalling {
     func call<T: Decodable & Sendable>(_ type: T.Type, _ method: String, _ params: Params? = nil, timeout: TimeInterval? = nil) async throws -> T {
         let line = try await call(method, params, timeout: timeout, write: false)
         do { return try Contract.decoder.decode(Reply<T>.self, from: line).result } catch {
-            throw AbacusError.malformedOutput(String(describing: error))
+            throw AbacusError.unreadable(method, error)
         }
     }
 }
@@ -195,7 +195,7 @@ public actor ServeClient: ServeCalling {
             }
             return info
         } catch {
-            let e = (error as? ServeFailure)?.error ?? (error as? AbacusError) ?? .malformedOutput(String(describing: error))
+            let e = (error as? ServeFailure)?.error ?? (error as? AbacusError) ?? .unreadable("initialize", error)
             teardown()
             set(.failed(e))
             throw e

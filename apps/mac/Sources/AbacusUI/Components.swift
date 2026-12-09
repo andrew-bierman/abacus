@@ -31,9 +31,14 @@ struct NoticeView: View {
 
 struct ErrorBanner: View {
     let error: AbacusError
+    /// Asks again (offered for an answer that could not be read, where a second try often works).
+    var retry: (() -> Void)?
     var body: some View {
-        Label { Text(verbatim: error.userMessage) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
-            .panel()
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Label { Text(verbatim: error.userMessage) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+            if let retry, error.isUnreadable { Button("Try again") { retry() }.buttonStyle(.link) }
+        }
+        .panel()
     }
 }
 
@@ -49,7 +54,7 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
 
     var body: some View {
         VStack(spacing: Space.sm) {
-            if let e = loader.error { ErrorBanner(error: e).screenInset() }
+            if let e = loader.error { ErrorBanner(error: e, retry: { Task { await loader.restart() } }).screenInset() }
             if let v = loader.value {
                 if let n = notice(v) { NoticeView(notice: n).screenInset() }
                 content(v)

@@ -732,6 +732,9 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 	}
 	s.initialized.Store(true)
 	s.eng.macClient.Store(p.Client != nil && p.Client.Name == "Abacus")
+	if p.Client != nil && p.Client.Name == "Abacus" {
+		s.eng.macVer.Store(core.Sanitize(p.Client.Version))
+	}
 	names := make([]string, 0, len(s.ms)+1)
 	for n := range s.ms {
 		names = append(names, n)
