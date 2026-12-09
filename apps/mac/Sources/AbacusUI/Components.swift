@@ -80,7 +80,7 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
             if loader.isLoading && loader.value != nil {
                 HStack(spacing: Space.sm) {
                     if let p = loader.value.flatMap(progress), p.total > 0 {
-                        Text("Reading \(p.done) of \(p.total) projects").hint().monospacedDigit()
+                        Text("Reading projects: \(p.done) of \(p.total)").hint().monospacedDigit()
                         ProgressView(value: Double(min(p.done, p.total)), total: Double(p.total)).progressViewStyle(.linear).frame(width: Layout.readProgressWidth)
                     } else {
                         if loader.isPartial { Text("Still reading. Showing what has been read so far.").hint() }

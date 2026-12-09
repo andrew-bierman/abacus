@@ -186,7 +186,8 @@ struct RateLimitStrip: View {
     }
     func windowTitle(_ minutes: Int?) -> String {
         guard let m = minutes else { return "7 days" }
-        return m % 1440 == 0 ? "\(m / 1440) days" : "\(m / 60) hours"
+        if m % 1440 == 0 { return m == 1440 ? "1 day" : "\(m / 1440) days" }
+        return m == 60 ? "1 hour" : "\(m / 60) hours"
     }
 }
 

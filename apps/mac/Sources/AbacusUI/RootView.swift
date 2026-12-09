@@ -69,7 +69,6 @@ public struct RootView: View {
                     }
                 }
         }
-        .environment(\.appVersions, AppVersions(app: model.versions.app, engine: model.versions.engine))
         .searchable(text: $model.globalQuery, placement: .toolbar, prompt: "Search everything, e.g. in:tasks lease")
         .searchFocused($searchFocused)
         .onSubmit(of: .search) {
@@ -80,6 +79,8 @@ public struct RootView: View {
         .sheet(isPresented: Binding(get: { model.write.isPresented }, set: { if !$0 { model.write.dismiss() } })) {
             WriteSheet(flow: model.write, channels: (model.board.value?.channels ?? []).map(\.path))
         }
+        // After the sheet: a sheet sees only the environment set outside the view it hangs on.
+        .environment(\.appVersions, AppVersions(app: model.versions.app, engine: model.versions.engine))
         .groupBoxStyle(PanelGroupBoxStyle())
         .focusedSceneValue(\.appModel, model)
         .task(id: ObjectIdentifier(model)) { updates?.busy = { [model] in model.write.updateWait } } // the model is replaced when settings change

@@ -59,8 +59,8 @@ struct TasksView: View {
             .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
             HStack {
                 Group {
-                    if model.marks.isEmpty { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready") }
-                    else { Text("\(r.matched) of \(r.total) tasks, \(r.ready) ready, \(model.marks.count) marked") }
+                    if model.marks.isEmpty { Text("Tasks: \(r.matched) of \(r.total), \(r.ready) ready") }
+                    else { Text("Tasks: \(r.matched) of \(r.total), \(r.ready) ready, \(model.marks.count) marked") }
                 }
                 if r.rows.count < r.matched {
                     Text("showing \(r.rows.count)")
@@ -90,7 +90,7 @@ struct TasksView: View {
                     .tag(t.id)
             }
             .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
-            Text("\(r.shown) rows of \(r.total) tasks").hint().footerBar()
+            Text("Showing \(r.shown) of \(r.total)").hint().footerBar()
             }
         }
     }
@@ -177,7 +177,7 @@ struct MarksMenu: View {
             } icon: { Image(systemName: "checkmark.circle") }
         }
         .help("Mark tasks, then change them all with one reviewed plan")
-        .accessibilityLabel(model.marks.isEmpty ? "Marks" : "\(model.marks.count) tasks marked")
+        .accessibilityLabel(model.marks.isEmpty ? "Marks" : "\(A11y.plural(model.marks.count, "task")) marked")
     }
 }
 

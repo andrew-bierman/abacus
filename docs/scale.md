@@ -118,7 +118,7 @@ Where the time went before (`doctor`, 8 s): finding the trackers 1.2 s (a 4 leve
 
 ## The Mac app at this size
 
-While the first read of every project runs, the app shows the rows read so far with "Reading N of M projects" and a determinate bar (the engine's `progress {done, total}`), never a bare spinner. A reopened window shows the last read at once.
+While the first read of every project runs, the app shows the rows read so far with "Reading projects: N of M" and a determinate bar (the engine's `progress {done, total}`), never a bare spinner. A reopened window shows the last read at once.
 
 `Abacus --perf-bench=/path/report.json [--all-workspaces]` opens the app on its own data, runs a fixed set of view changes through the model (typing a filter, sorting, a preset, the next page, switching screens), writes the milliseconds and the worst stall of the main actor of each step as JSON and quits. The stall is how late a 5 ms heartbeat on the main actor ran during the step; over 16 ms is a dropped frame.
 

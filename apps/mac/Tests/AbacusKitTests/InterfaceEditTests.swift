@@ -34,4 +34,17 @@ import Testing
         #expect(InterfaceEdit.overriddenByProject("ui.hidden_tabs", in: c))
         #expect(!InterfaceEdit.overriddenByProject("ui.hidden_views", in: c))
     }
+
+    /// Every setting the Mac UI can change must be a key the engine lists (`config list`), and every such change must
+    /// pass validation: a key missing from the allowlist made Exclude fail with "That change is not valid".
+    @Test func everySettingTheAppEditsIsAnEngineKeyAndValidates() throws {
+        let list = try JSONSerialization.jsonObject(with: Fixtures.data("contract/config-list.golden.json")) as? [String: Any]
+        let engine = Set((list?["settings"] as? [[String: Any]] ?? []).compactMap { $0["key"] as? String })
+        #expect(!engine.isEmpty)
+        for key in TaskChange.configKeys {
+            #expect(engine.contains(key) || (key == "ui" && engine.contains { $0.hasPrefix("ui.") }), "\(key) is not a setting of the engine") // `ui` alone resets every ui.* key
+            try TaskChange.configSet(key: key, value: "x").validate()
+        }
+        #expect(TaskChange.configKeys.contains("exclude") && TaskChange.configKeys.contains("include"))
+    }
 }

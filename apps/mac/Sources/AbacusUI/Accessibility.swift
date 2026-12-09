@@ -4,6 +4,8 @@ import Foundation
 /// Spoken descriptions of the custom views (cards, graph nodes, gauges, sparklines). Tool text is sanitized
 /// first; the strings are plain, with no tool names.
 public enum A11y {
+    /// "1 task", "2 tasks": for the plain strings that are not in the catalog (the catalog has plural rules for the rest).
+    public static func plural(_ n: Int, _ word: String) -> String { n == 1 ? "1 \(word)" : "\(n) \(word)s" }
     static func priority(_ p: Int) -> String { "priority \(p)" }
 
     public static func card(_ c: KanbanCard) -> String {
@@ -23,7 +25,7 @@ public enum A11y {
     }
 
     public static func graph(_ g: GraphReport) -> String {
-        "Dependency graph, \(g.nodes?.count ?? 0) tasks, \((g.edges ?? []).count) links" + ((g.cycles ?? []).isEmpty ? "" : ", with a cycle")
+        "Dependency graph, \(plural(g.nodes?.count ?? 0, "task")), \(plural((g.edges ?? []).count, "link"))" + ((g.cycles ?? []).isEmpty ? "" : ", with a cycle")
     }
 
     public static func gauge(_ name: String, pct: Double?, stale: Bool = false) -> String {

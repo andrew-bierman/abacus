@@ -45,35 +45,25 @@
         }
       }
     },
-    "%@ closed tasks hidden" : {
+    "%@ column, %lld tasks" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ closed tasks hidden"
-          }
-        }
-      }
-    },
-    "%@ column, %@ tasks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ column, %@ tasks"
-          }
-        }
-      }
-    },
-    "%@ groups" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ groups"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ column, %lld task"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%@ column, %lld tasks"
+                }
+              }
+            }
           }
         }
       }
@@ -89,35 +79,13 @@
         }
       }
     },
-    "%@ of %@ tasks" : {
+    "%@ not set up on this Mac" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ of %@ tasks"
-          }
-        }
-      }
-    },
-    "%@ of %@ tasks, %@ ready" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ of %@ tasks, %@ ready"
-          }
-        }
-      }
-    },
-    "%@ of %@ tasks, %@ ready, %@ marked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ of %@ tasks, %@ ready, %@ marked"
+            "value" : "%@ not set up on this Mac"
           }
         }
       }
@@ -144,17 +112,6 @@
         }
       }
     },
-    "%@ open blockers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ open blockers"
-          }
-        }
-      }
-    },
     "%@ per minute" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -162,83 +119,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ per minute"
-          }
-        }
-      }
-    },
-    "%@ projects need attention" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ projects need attention"
-          }
-        }
-      }
-    },
-    "%@ projects need attention, %@ are not set up on this Mac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ projects need attention, %@ are not set up on this Mac"
-          }
-        }
-      }
-    },
-    "%@ replies" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ replies"
-          }
-        }
-      }
-    },
-    "%@ results for %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ results for %@"
-          }
-        }
-      }
-    },
-    "%@ rows of %@ tasks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ rows of %@ tasks"
-          }
-        }
-      }
-    },
-    "%@ tasks selected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ tasks selected"
-          }
-        }
-      }
-    },
-    "%@ threads" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ threads"
           }
         }
       }
@@ -265,6 +145,52 @@
         }
       }
     },
+    "%lld closed tasks hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld closed task hidden"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld closed tasks hidden"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld groups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld group"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld groups"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld need attention" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -281,6 +207,144 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld need attention"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld open blockers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld open blocker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld open blockers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld projects need attention" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld project needs attention"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld projects need attention"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld replies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld reply"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld replies"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld results for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld result for %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld results for %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tasks selected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld task selected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tasks selected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld threads" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thread"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld threads"
                 }
               }
             }
@@ -889,6 +953,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Check for updates automatically"
+          }
+        }
+      }
+    },
+    "Check that the project's tracker folder is intact, or leave the project out of the list." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check that the project's tracker folder is intact, or leave the project out of the list."
           }
         }
       }
@@ -1509,13 +1584,25 @@
         }
       }
     },
-    "Expires in %@ minutes" : {
+    "Expires in %lld minutes" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Expires in %@ minutes"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Expires in %lld minute"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Expires in %lld minutes"
+                }
+              }
+            }
           }
         }
       }
@@ -2675,13 +2762,13 @@
         }
       }
     },
-    "Reading %lld of %lld projects" : {
+    "Reading projects: %@ of %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reading %lld of %lld projects"
+            "value" : "Reading projects: %@ of %@"
           }
         }
       }
@@ -3269,6 +3356,17 @@
         }
       }
     },
+    "Showing %@ of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing %@ of %@"
+          }
+        }
+      }
+    },
     "Shows every tab, view and column again. Opens a review first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3463,6 +3561,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tasks that wait for each other appear here."
+          }
+        }
+      }
+    },
+    "Tasks: %@ of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks: %@ of %@"
+          }
+        }
+      }
+    },
+    "Tasks: %@ of %@, %@ ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks: %@ of %@, %@ ready"
+          }
+        }
+      }
+    },
+    "Tasks: %@ of %@, %@ ready, %@ marked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks: %@ of %@, %@ ready, %@ marked"
           }
         }
       }

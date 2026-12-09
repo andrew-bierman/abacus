@@ -30,8 +30,10 @@ public enum TaskChange: Sendable, Equatable {
     case configSet(key: String, value: String)
 
     public static let setupSteps = ["queues", "actor", "repair"]
-    /// The settings the app edits. `agent_command` runs a program: its sheet carries a danger notice.
-    public static let configKeys = ["actor", "board_url", "tracker_dir", "roots", "agent_command"] + InterfaceEdit.keys
+    /// The settings the app edits (every one is a key of the engine's `config list`: a contract test checks it).
+    /// `agent_command` runs a program: its sheet carries a danger notice. `exclude` and `include` are the project
+    /// lists of the all-workspaces view; the engine keeps them global-only and a change only touches the settings file.
+    public static let configKeys = ["actor", "board_url", "tracker_dir", "roots", "exclude", "include", "agent_command"] + InterfaceEdit.keys
     public static let dangerousConfigKeys: Set<String> = ["agent_command"]
     /// True for the changes that exist only on the serve connection.
     public var needsServe: Bool {

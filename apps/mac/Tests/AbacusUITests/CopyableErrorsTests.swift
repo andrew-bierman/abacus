@@ -29,6 +29,14 @@ import Testing
         let c = files.first { $0.name == "Components.swift" }?.text ?? ""
         #expect(c.contains("Copy error") && c.contains(".contextMenu") && c.contains(".textSelection(.enabled)"))
     }
+
+    /// A sheet sees only the environment set outside the view it hangs on: the versions go on after the sheet.
+    @Test func theVersionsReachTheChangeSheet() throws {
+        let root = try ViewSource.files().first { $0.name == "RootView.swift" }?.text ?? ""
+        let sheet = root.range(of: ".sheet(isPresented: Binding(get: { model.write.isPresented }")
+        let env = root.range(of: ".environment(\\.appVersions")
+        #expect(sheet != nil && env != nil && sheet!.lowerBound < env!.lowerBound, "set appVersions after the write sheet, or the sheet's Copy error says \"engine unknown\"")
+    }
 }
 
 private struct AnyKey: CodingKey {
