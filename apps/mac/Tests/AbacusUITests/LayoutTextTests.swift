@@ -12,6 +12,37 @@ struct LayoutTextTests {
         #expect(tag.lowerBound > badge.lowerBound && tag.lowerBound > label.lowerBound)
     }
 
+    private func source(_ file: String) throws -> String {
+        try String(contentsOf: ViewSource.root.appendingPathComponent("Sources/AbacusUI/\(file)"), encoding: .utf8)
+    }
+
+    /// An inspector wraps the whole screen, outside `DomainScreen`: its container then starts under the toolbar, where the system
+    /// keeps content clear of it. On a table inside the screen the container (and its toolbar-high blur) started below the
+    /// banners and left a 52 pt dead band on Agents that a hand-made clearance only moved.
+    @Test func inspectorsWrapTheWholeScreen() throws {
+        let screen = try #require(try source("DomainViews.swift").components(separatedBy: "struct AgentsView").dropFirst().first)
+        let head = try #require(screen.components(separatedBy: ".inspector(").first)
+        let from = try #require(head.range(of: "DomainScreen(")).lowerBound
+        let depth = head[from...].filter { $0 == "{" }.count - head[from...].filter { $0 == "}" }.count
+        #expect(depth == 0, "AgentsView: .inspector is inside the screen's content")
+    }
+
+    /// No screen pads under the toolbar by a number of its own: the system's safe area does it.
+    @Test func noScreenPadsForTheToolbarByHand() throws {
+        for (name, text) in try ViewSource.files() {
+            #expect(!text.contains("toolbarClearance"), "\(name) clears the toolbar by hand")
+        }
+    }
+
+    /// Every GroupBox gets the one panel style (the system one inset its content by a few points beside 12 pt notices), and the
+    /// window's footer strips stand off the bottom edge together.
+    @Test func sharedStylesAreApplied() throws {
+        let root = try source("RootView.swift")
+        #expect(root.contains(".groupBoxStyle(PanelGroupBoxStyle())"))
+        #expect(root.contains(".windowFooterBar()"))
+        #expect(try source("WorkViews.swift").contains("}.headerRow()"))
+    }
+
     private let now = ISO8601DateFormatter().date(from: "2026-12-07T12:00:00Z")!
 
     @Test func resetTimesAreRelativeNotRawISO() {

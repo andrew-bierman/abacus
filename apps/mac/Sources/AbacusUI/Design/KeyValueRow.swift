@@ -58,8 +58,15 @@ public extension View {
     /// The strip at the foot of a screen: counts, live state, hints.
     func footerBar() -> some View { barInsets().background(.bar) }
 
+    /// The strip at the foot of the window (the status bar). It stands `Space.sm` off the window's bottom edge, like the sidebar's
+    /// footer rows beside it, so both read as one line and neither touches the rounded corner.
+    func windowFooterBar() -> some View { barInsets().padding(.bottom, Space.sm).background(.bar) }
+
     /// The horizontal inset of content that sits above or beside a table or list.
     func screenInset() -> some View { padding(.horizontal, Space.lg) }
+
+    /// A row of controls at the top of a screen, under the toolbar (a field and its button): the screen inset, and `Space.sm` of air above.
+    func headerRow() -> some View { screenInset().padding(.top, Space.sm) }
 
     /// A text field in a toolbar or header row.
     func filterField() -> some View { textFieldStyle(.roundedBorder).frame(minWidth: Layout.fieldMinWidth, idealWidth: Layout.fieldWidth, maxWidth: Layout.fieldMaxWidth) }

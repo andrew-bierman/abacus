@@ -46,6 +46,7 @@ public struct RootView: View {
                     if let updates { UpdateIndicator(updates: updates) }
                     HealthFooter(model: model)
                 }
+                .padding(.bottom, Space.sm)
             }
         } detail: {
             // A stack, not a safe-area inset: an inspector inside a screen extends under an inset bar and hides its bottom.
@@ -78,6 +79,7 @@ public struct RootView: View {
         .sheet(isPresented: Binding(get: { model.write.isPresented }, set: { if !$0 { model.write.dismiss() } })) {
             WriteSheet(flow: model.write, channels: (model.board.value?.channels ?? []).map(\.path))
         }
+        .groupBoxStyle(PanelGroupBoxStyle())
         .focusedSceneValue(\.appModel, model)
         .task(id: ObjectIdentifier(model)) { updates?.busy = { [model] in model.write.updateWait } } // the model is replaced when settings change
         .environment(\.openSetup, { model.welcomeDismissed = false })
@@ -197,7 +199,7 @@ struct StatusBar: View {
             Spacer()
         }
         .hint()
-        .footerBar()
+        .windowFooterBar()
         .accessibilityElement(children: .combine)
     }
 

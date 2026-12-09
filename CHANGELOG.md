@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac app spacing: the Agents screen no longer has a 52 pt empty band under the toolbar (the inspector now wraps the whole screen, as on Tasks, so the host and rate-limit strips sit right under it and the table header is not blurred). Cards and panels (Insights, setup steps, Welcome, rate limits) share one inset instead of text almost touching the card's edge, and their titles are real headings. History's task field no longer touches the toolbar, and the sidebar's Health row and the status bar stand off the window's bottom edge together.
+
 ## [0.21.1] - 2026-12-09
 
 Fixes the Mac app quitting when you click Relaunch to finish an update.
