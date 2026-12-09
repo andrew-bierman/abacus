@@ -241,6 +241,8 @@ struct TaskInspector: View {
                 ErrorBanner(error: e).padding(Space.lg)
             } else if model.selectedTaskID == nil {
                 EmptyState("No task selected", symbol: "checklist")
+            } else if model.allWorkspaces {
+                EmptyState("Details need one workspace", symbol: "info.circle", detail: "Switch Tasks to This workspace to see this task's details.")
             } else {
                 LoadingState("Loading")
             }
