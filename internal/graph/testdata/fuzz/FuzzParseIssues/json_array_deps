@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("[{\"id\":\"a\",\"title\":\"A\",\"status\":\"open\",\"blocks\":[\"b\"]},{\"id\":\"b\",\"title\":\"B\",\"status\":\"closed\",\"dependencies\":[\"a\",{\"id\":\"c\",\"dependency_type\":\"related\"}]}]")

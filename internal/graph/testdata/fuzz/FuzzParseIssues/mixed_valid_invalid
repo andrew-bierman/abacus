@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"id\":\"ok-1\",\"title\":\"Valid\"}\n{\"_type\":\"event\",\"id\":\"ev-1\"}\n{not-json}\n{\"title\":\"missing-id\"}\n")
