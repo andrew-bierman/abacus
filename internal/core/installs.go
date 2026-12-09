@@ -168,3 +168,19 @@ func runVersion(ctx context.Context, path string) string {
 	}
 	return ""
 }
+
+// AppEngineModule is the Diagnostics row that compares the version the Mac app says it is (its handshake) with
+// this engine's: an app that kept running across an update talks to a newer engine, and some answers then fail to
+// read. ok is false (no row) for a development build or a version the app did not give.
+func AppEngineModule(app, engine string) (ModuleReport, bool) {
+	if app == "" || engine == "" || app == "dev" || engine == "dev" || app == "0" {
+		return ModuleReport{}, false
+	}
+	c := Check{Name: "app and engine", Status: StatusOK, Detail: Sanitize(fmt.Sprintf("%s %s and its engine are the same version", brand.Name, app))}
+	if app != engine {
+		c = Check{Name: "app and engine", Status: StatusWarn,
+			Detail: Sanitize(fmt.Sprintf("%s %s is open with engine %s, so some answers may not be readable", brand.Name, app, engine)),
+			Fix:    "quit Abacus and open it again; if this stays, update Abacus (Settings > General > Check Now, or brew upgrade --cask abacus-app)"}
+	}
+	return ModuleReport{ID: "installs", Name: brand.Name + " installs", Detection: Detection{State: Ready}, Checks: []Check{c}}, true
+}

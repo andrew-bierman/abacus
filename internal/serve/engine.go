@@ -52,6 +52,7 @@ type Engine struct {
 
 	writeMu   chan struct{} // one write at a time: the client's applies are serialized here
 	macClient atomic.Bool   // the handshake named the native app, so its writes are audited via "mac"
+	macVer    atomic.Value  // the version that app said it is (a string), for the doctor's app-and-engine check
 	closing   atomic.Bool   // the server is shutting down: no apply that has not started may start
 
 	root context.Context
@@ -243,7 +244,13 @@ func (e *Engine) report(kind string) handler {
 		case "version":
 			return core.VersionReport(e.cfg.Version, en), nil
 		case "doctor":
-			return core.DoctorReport(ctx, e.cfg.Version, en), nil
+			r := core.DoctorReport(ctx, e.cfg.Version, en)
+			if v, _ := e.macVer.Load().(string); e.macClient.Load() {
+				if m, ok := core.AppEngineModule(v, e.cfg.Version); ok {
+					r.Modules = append(r.Modules, m)
+				}
+			}
+			return r, nil
 		}
 		return core.FleetStatusReport(ctx, e.cfg.Version, en), nil
 	}

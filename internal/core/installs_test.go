@@ -66,3 +66,21 @@ func TestInstallCheckWarnsWithRunningWinnerVersionsAndFix(t *testing.T) {
 		t.Errorf("fix: %s", got[0].Fix)
 	}
 }
+
+func TestAppEngineModule(t *testing.T) {
+	if _, ok := core.AppEngineModule("dev", "0.21.1"); ok {
+		t.Fatal("a development build must give no row")
+	}
+	if _, ok := core.AppEngineModule("", "0.21.1"); ok {
+		t.Fatal("no app version must give no row")
+	}
+	m, ok := core.AppEngineModule("0.21.1", "0.21.1")
+	if !ok || m.Checks[0].Status != core.StatusOK || m.Checks[0].Fix != "" {
+		t.Fatalf("same version: %+v", m)
+	}
+	m, ok = core.AppEngineModule("0.21.0", "0.21.1")
+	c := m.Checks[0]
+	if !ok || c.Status != core.StatusWarn || !strings.Contains(c.Detail, "0.21.0") || !strings.Contains(c.Detail, "0.21.1") || !strings.Contains(c.Fix, "open it again") {
+		t.Fatalf("different versions: %+v", c)
+	}
+}
