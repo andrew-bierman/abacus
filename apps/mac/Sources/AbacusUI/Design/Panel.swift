@@ -63,3 +63,19 @@ public extension View {
         )
     }
 }
+
+/// Every `GroupBox` in the app: the title sits above the box like a section header, and the content has the same padding,
+/// fill and radius as a neutral notice. The system style insets the content by a few points only, which left text almost
+/// touching the card's edge beside a notice.
+public struct PanelGroupBoxStyle: GroupBoxStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            configuration.label.font(.sectionTitle).accessibilityAddTraits(.isHeader)
+            configuration.content
+                .padding(Space.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.card))
+        }
+    }
+}

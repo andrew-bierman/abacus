@@ -46,7 +46,7 @@ struct WelcomeView: View {
                                 .accessibilityElement(children: .combine)
                                 .accessibilityLabel("\(r.title): \(Self.spoken(r.status)). \(r.detail)")
                             }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(Space.xs)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding(Space.xxl).frame(maxWidth: Layout.readableWidth, alignment: .leading).frame(maxWidth: .infinity)

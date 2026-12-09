@@ -224,7 +224,7 @@ struct HistoryView: View {
                     Button("Use selected task (\(Sanitize.line(id)))") { field = id; load() }
                 }
                 Spacer()
-            }.screenInset()
+            }.headerRow()
             DomainScreen(loader: model.history, notice: { _ in nil }) { r in
                 List {
                     Section { Text("History of \(Sanitize.line(r.id))").font(.sectionTitle) }
