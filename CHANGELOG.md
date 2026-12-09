@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-09
+
+The Mac app opens every task of All workspaces, says calmly which projects need attention, and lets you copy any error.
+
 ### Added
 
 - Mac app: errors and notices can be copied. Their text is selectable, each has a small Copy control and a right-click Copy that puts the message, the technical detail line (the request and the field that failed, never a value) and the app and engine versions on the clipboard. This covers the banners above lists, Doctor and Diagnostics problems, the status bar note, the welcome screen problem and the results of a change sheet.
