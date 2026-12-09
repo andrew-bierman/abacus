@@ -118,8 +118,10 @@ public final class AppModel {
     public var sort = ""
     public var reverse = false
     public var tasksMode: TasksMode = .list
-    /// Tasks of every workspace under the roots instead of the one tracker. Read only: no changes, no detail.
+    /// Tasks of every workspace under the roots instead of the one tracker.
     public var allWorkspaces = false
+    /// The "N projects need attention" line was dismissed (until the next launch).
+    public var attentionDismissed = false
     public var kanbanGroup = "status"
     public var graphDepth = 2
     public var graphWhole = true

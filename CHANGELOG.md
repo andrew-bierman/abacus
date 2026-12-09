@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Mac app: projects that cannot be read are no longer something you have to guess at. When some project of the All workspaces list really failed, one quiet line above Tasks says "N projects need attention" with Manage... and a dismiss button. Manage (also in Settings > Diagnostics) lists each project with the plain reason, the one command that would help as text you can select or copy (Abacus never runs it), and Exclude..., which only adds the project to the `exclude` setting after the usual review. Clones and git worktrees that merely have no database yet are listed under "Not set up on this Mac" and never raise the line.
+
 ### Fixed
 
 - The Mac app opens every task of the All workspaces list. Details, History, the graph, the inspector and every change (close, reopen, comment, priority, assign, label, edit, dependency, and a marked batch) used to be refused for a task from another project, because its id is `project:id`; the app now sends that id and the engine reads and writes that project's own tracker. A change goes only to the project named in the id (a plan shows `Project: NAME`), a dependency or a batch across two projects is refused with a plain message, and a project that cannot be opened says why (for example "its database was never created on this machine") with the one command to run. Additive in the engine: `tasks.show`, `tasks.graph`, `tasks.history` and every `plan.task.*` / `plan.tasks.bulk` accept `PROJECT:id`; bare ids work as before. `abacus tasks history PROJECT:ID` works too, and a project name that holds a colon is understood (the last colon ends the name).
