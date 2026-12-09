@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-09
+
+Fixes the Mac app quitting when you click Relaunch to finish an update.
+
 ### Fixed
 
 - The Mac app no longer quits when you click Relaunch to finish an update. It started the new copy and then crashed instead of relaunching, because the code that waits for the new copy to start ran on the wrong thread. It now starts the new copy, quits only after that copy is up, and ignores a second click while it starts. A test now guards this kind of callback.
