@@ -41,9 +41,15 @@ import Testing
     @Test func windowsOnTheSameSharedReportShareOneRead() async throws {
         let (s, a, b, r) = try twoWindows()
         a.selection = .board; b.selection = .board
-        async let x: Void = a.refreshCurrent(joining: true)
-        async let y: Void = b.refreshCurrent(joining: true)
-        _ = await (x, y)
+        // The first window's read is held in flight, so the second one always arrives while it runs and joins it. (Two
+        // `async let`s raced: the first could finish its whole read before the second began, which then read again.)
+        r.hold("board")
+        let x = Task { await a.refreshCurrent(joining: true) }
+        #expect(await eventually { count(r, "board") == 1 })
+        let y = Task { await b.refreshCurrent(joining: true) }
+        for _ in 0..<5 { await Task.yield() } // y runs up to the point where it waits for x's read
+        r.release("board")
+        await x.value; await y.value
         #expect(count(r, "board") == 1)
         await s.stop()
     }

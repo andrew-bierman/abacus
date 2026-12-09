@@ -151,7 +151,7 @@ struct GraphView: View {
 
     func summary(_ r: GraphReport) -> some View {
         HStack(spacing: Space.lg) {
-            Text("\(r.nodes?.count ?? 0) of \(r.total) tasks")
+            Text("Tasks: \(r.nodes?.count ?? 0) of \(r.total)")
             if let c = r.components { Text("\(c) groups") }
             if let b = r.openBlockers { Text("\(b) open blockers") }
             if !(r.cycles ?? []).isEmpty { Label("Cycle", systemImage: "arrow.triangle.2.circlepath").foregroundStyle(Tone.danger.color) }

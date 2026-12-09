@@ -10,6 +10,12 @@ may change behavior, and patch versions are fixes and small additions.
 
 - A project with no database on this machine (a clone, a git worktree) is no longer counted as "could not be read" by `abacus doctor`, `status`, the task lists or the overview: all of them sort a failed read in one place. These projects are counted apart: `not_set_up` (additive, in the Tasks report and the overview JSON), a "Projects not set up on this machine" list under `doctor --verbose`, and their own heading in `abacus workspaces --unreadable`. The Mac app's Diagnostics line shows "N not set up on this Mac" on its own.
 - A project that really failed no longer shows the vague "no tracker found here" for the whole read: the cheap count read that doctor makes keeps its failure memo apart from the full read's.
+- Mac app: Manage... > Exclude... works. The review of a change to the `exclude` (and `include`) setting was refused with "Nothing was changed. That change is not valid." because the app's list of settings it may change lacked them; a test now checks every setting the app edits against the engine's `config list`. The review shows the one setting that changes and nothing in the project is touched.
+- Mac app: the Copy error of a change sheet said "Abacus , engine unknown"; the versions now reach every sheet.
+- Mac app: a project that really failed shows the engine's reason (not the vague "no tracker found here") with a next step and a Copy details control. 
+- Mac app: counts read correctly in the singular ("1 project needs attention", "1 reply", "1 closed task hidden"); the footers "Tasks: N of M" and "Showing N of M" no longer say "1 of 1 tasks".
+- Mac app test: two windows joining one shared read no longer race.
+- Mac app: Settings > Diagnostics shows "N not set up on this Mac" on its own line, apart from the projects that need attention.
 
 ## [0.21.3] - 2026-12-09
 

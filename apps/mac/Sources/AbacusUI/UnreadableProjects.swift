@@ -21,6 +21,13 @@ struct ProjectAttention: Equatable {
     }
 }
 
+extension ProjectAttention {
+    /// What one project's "Copy details" puts on the pasteboard: the project, where it is, why it failed and the versions.
+    static func report(_ r: WorkspaceRow, app: String, engine: String?) -> String {
+        ErrorReport.text(message: "\(Sanitize.line(r.name)) could not be read: \(Sanitize.line(r.error ?? "no reason given"))", detail: Sanitize.line(r.dir), app: app, engine: engine)
+    }
+}
+
 /// One calm line above the list: how many projects really failed, with a way to look. Never shown for projects that are
 /// only not set up, and never red.
 struct ProjectAttentionStrip: View {
@@ -49,6 +56,7 @@ struct ProjectAttentionStrip: View {
 struct UnreadableProjectsSheet: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appVersions) private var versions
 
     var body: some View {
         let a = ProjectAttention(model.projects.value?.workspaces ?? [])
@@ -80,6 +88,12 @@ struct UnreadableProjectsSheet: View {
                     Safe(c).font(.codeCaption).foregroundStyle(.secondary)
                     CopyButton(text: c, label: "Copy command")
                 }
+            } else if r.problem == nil, r.state == "error" {
+                // The engine could not say more than the reason above: one next step, and the whole detail to copy.
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Text("Check that the project's tracker folder is intact, or leave the project out of the list.").foregroundStyle(.secondary)
+                    CopyButton(text: ProjectAttention.report(r, app: versions.app, engine: versions.engine), label: "Copy details")
+                }
             }
         }
     }
@@ -105,7 +119,12 @@ struct ProjectsDiagnostics: View {
         let a = ProjectAttention(model.projects.value?.workspaces ?? [])
         if !a.isEmpty {
             HStack {
-                Label { Text("\(a.failed.count) projects need attention, \(a.notSetUp.count) are not set up on this Mac") } icon: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
+                Label {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        if !a.failed.isEmpty { Text("\(a.failed.count) projects need attention") }
+                        if !a.notSetUp.isEmpty { Text("\(a.notSetUp.count) not set up on this Mac") }
+                    }
+                } icon: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
                 Spacer()
                 Button("Manage...") { showing = true }
             }

@@ -238,7 +238,7 @@ public actor AbacusClient: AbacusAPI {
         if case .bulk = change {
             let d = try Self.decode(BulkDryRun.self, from: r)
             guard ok(d.planDigest) else { throw AbacusError.malformedOutput("not a dry-run plan with a digest") }
-            return WritePlan(change: change, digest: d.planDigest, lines: ["\(d.op) on \(d.items.count) tasks"] + d.items.map(\.change),
+            return WritePlan(change: change, digest: d.planDigest, lines: ["\(d.op) on \(d.items.count == 1 ? "1 task" : "\(d.items.count) tasks")"] + d.items.map(\.change),
                              items: d.items, skipped: d.skipped ?? [], applyArguments: apply + [d.planDigest, "--json"])
         }
         let d = try Self.decode(DryRun.self, from: r)

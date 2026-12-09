@@ -19,4 +19,16 @@ import Testing
         #expect(ProjectAttention.exclude(adding: "/b", to: ["/a", "old-*"]) == "/a:old-*:/b")
         #expect(ProjectAttention.exclude(adding: "/a", to: ["/a"]) == "/a")
     }
+
+    @Test func excludingAProjectIsAValidChange() throws {
+        let c = TaskChange.configSet(key: "exclude", value: ProjectAttention.exclude(adding: "/code/epsilon", to: ["/code/old"]))
+        try c.validate()
+        #expect(c.isDangerous == false && c.needsServe)
+    }
+
+    @Test func aBrokenProjectGivesItsRealReasonToCopy() {
+        let r = WorkspaceRow(name: "eps", dir: "/code/eps", source: "root", state: "error", error: "bd export exited 1: corrupt manifest", problem: nil, suggest: nil, tasks: 0, open: 0, ready: 0, blocked: 0)
+        let t = ProjectAttention.report(r, app: "0.21.4", engine: "0.21.4")
+        #expect(t.contains("eps could not be read: bd export exited 1: corrupt manifest") && t.contains("Detail: /code/eps") && t.hasSuffix("Abacus 0.21.4, engine 0.21.4"))
+    }
 }
