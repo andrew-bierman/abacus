@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Mac app no longer quits when you click Relaunch to finish an update. It started the new copy and then crashed instead of relaunching, because the code that waits for the new copy to start ran on the wrong thread. It now starts the new copy, quits only after that copy is up, and ignores a second click while it starts. A test now guards this kind of callback.
+
 ## [0.21.0] - 2026-12-08
 
 The Mac app opens more than one window (Command-N is now New Window), sidebar clicks work again on macOS 27.2, the engine is lighter and faster with many projects, and projects abacus cannot read now say why.
