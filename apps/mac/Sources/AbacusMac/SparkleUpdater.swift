@@ -13,6 +13,7 @@ final class SparkleUpdater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUSta
     let model: UpdateModel
     private var controller: SPUStandardUpdaterController!
     private var manual = false
+    private let relauncher = Relauncher()
 
     /// A development build (`swift run`) has no feed in its bundle: the model is created disabled and Sparkle never starts.
     static var isConfigured: Bool { Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") is String }
@@ -61,11 +62,7 @@ final class SparkleUpdater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUSta
 
     private func relaunch() {
         guard model.busy() == nil else { return }
-        let c = NSWorkspace.OpenConfiguration()
-        c.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, error in
-            if error == nil { DispatchQueue.main.async { NSApp.terminate(nil) } }
-        }
+        relauncher.relaunch(at: Bundle.main.bundleURL)
     }
 
     static var isBrewManaged: Bool {
