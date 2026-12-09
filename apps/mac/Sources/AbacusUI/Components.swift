@@ -1,4 +1,5 @@
 import AbacusKit
+import AppKit
 import SwiftUI
 
 /// Tool text is untrusted: every string passes through `Sanitize` and is shown verbatim (no markdown,
@@ -16,12 +17,17 @@ struct Safe: View {
 /// Shown above a domain's content when it is not plainly connected.
 struct NoticeView: View {
     let notice: DomainNotice
+    @Environment(\.appVersions) private var versions
     @Environment(\.openSetup) private var openSetup
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Label(LocalizedStringKey(notice.headline), systemImage: "info.circle").font(.sectionTitle)
-            if let d = notice.detail { Safe(d).foregroundStyle(.secondary) }
-            if let h = notice.howToConnect { Safe(h).foregroundStyle(.secondary) }
+            CopyableMessage(report: ErrorReport.text(message: [notice.headline, notice.detail, notice.howToConnect].compactMap { $0 }.joined(separator: " "), app: versions.app, engine: versions.engine)) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Label(LocalizedStringKey(notice.headline), systemImage: "info.circle").font(.sectionTitle)
+                    if let d = notice.detail { Safe(d).foregroundStyle(.secondary) }
+                    if let h = notice.howToConnect { Safe(h).foregroundStyle(.secondary) }
+                }
+            }
             Button("Finish setup...") { openSetup() }.buttonStyle(.link).accessibilityHint("Opens the setup guide")
         }
         .panel()
@@ -33,9 +39,12 @@ struct ErrorBanner: View {
     let error: AbacusError
     /// Asks again (offered for an answer that could not be read, where a second try often works).
     var retry: (() -> Void)?
+    @Environment(\.appVersions) private var versions
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Label { Text(verbatim: error.userMessage) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+            CopyableMessage(report: ErrorReport.text(error, app: versions.app, engine: versions.engine)) {
+                Label { Text(verbatim: error.userMessage) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+            }
             if let retry, error.isUnreadable { Button("Try again") { retry() }.buttonStyle(.link) }
         }
         .panel()
@@ -108,3 +117,31 @@ extension TaskTreeReport: DomainHeaderLike {}
 extension KanbanReport: DomainHeaderLike {}
 extension GraphReport: DomainHeaderLike {}
 extension TasksReport: DomainHeaderLike {}
+
+/// The versions of the app and of its engine, for the technical line of "Copy error". Set once by the window's root view.
+public struct AppVersions: Equatable, Sendable { public var app = "", engine: String? }
+public extension EnvironmentValues {
+    @Entry var appVersions = AppVersions()
+}
+
+/// An error or notice a person can select and copy: the text is selectable, a small Copy control and the right-click
+/// menu put `report` (the message, a technical detail line and the versions) on the pasteboard. Every message that
+/// says something went wrong goes through this, so none is a dead end for a bug report.
+struct CopyableMessage<Content: View>: View {
+    let report: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            content.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            CopyButton(text: report, label: "Copy error")
+        }
+        .contextMenu { Button("Copy") { Pasteboard.copy(report) } }
+    }
+}
+
+enum Pasteboard {
+    static func copy(_ s: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+    }
+}

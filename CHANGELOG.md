@@ -8,6 +8,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Mac app: errors and notices can be copied. Their text is selectable, each has a small Copy control and a right-click Copy that puts the message, the technical detail line (the request and the field that failed, never a value) and the app and engine versions on the clipboard. This covers the banners above lists, Doctor and Diagnostics problems, the status bar note, the welcome screen problem and the results of a change sheet.
+
 - Mac app: projects that cannot be read are no longer something you have to guess at. When some project of the All workspaces list really failed, one quiet line above Tasks says "N projects need attention" with Manage... and a dismiss button. Manage (also in Settings > Diagnostics) lists each project with the plain reason, the one command that would help as text you can select or copy (Abacus never runs it), and Exclude..., which only adds the project to the `exclude` setting after the usual review. Clones and git worktrees that merely have no database yet are listed under "Not set up on this Mac" and never raise the line.
 
 ### Fixed

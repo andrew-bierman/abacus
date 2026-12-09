@@ -29,8 +29,10 @@ struct WelcomeView: View {
                         Text("Abacus shows your tasks, your coding agents and your team board in one place.").font(.title3).foregroundStyle(.secondary)
                     }
                     if let p = o.problem {
-                        Label { Text(verbatim: p) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
-                            .panel()
+                        CopyableMessage(report: ErrorReport.text(message: p, app: model.versions.app, engine: model.versions.engine)) {
+                            Label { Text(verbatim: p) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+                        }
+                        .panel()
                     }
                     if o.needsProjects { projects } // the one decision comes first, so it stays on screen at the smallest window
                     actions(o)

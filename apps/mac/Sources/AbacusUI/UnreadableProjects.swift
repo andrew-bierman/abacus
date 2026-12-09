@@ -91,8 +91,7 @@ struct CopyButton: View {
     var label: LocalizedStringKey = "Copy"
     var body: some View {
         Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            Pasteboard.copy(text)
         } label: { Image(systemName: "doc.on.doc") }
             .buttonStyle(.borderless).accessibilityLabel(label).help(label)
     }

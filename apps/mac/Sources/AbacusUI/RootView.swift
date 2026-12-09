@@ -69,6 +69,7 @@ public struct RootView: View {
                     }
                 }
         }
+        .environment(\.appVersions, AppVersions(app: model.versions.app, engine: model.versions.engine))
         .searchable(text: $model.globalQuery, placement: .toolbar, prompt: "Search everything, e.g. in:tasks lease")
         .searchFocused($searchFocused)
         .onSubmit(of: .search) {
@@ -193,7 +194,7 @@ struct StatusBar: View {
             Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
                 Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
             }
-            if let n = model.engineNote { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) } }
+            if let n = model.engineNote { CopyableMessage(report: ErrorReport.text(message: n, app: model.versions.app, engine: model.versions.engine)) { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) } } }
             if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.buttonStyle(.link) }
             if model.checkingSetup { Label("Checking your setup", systemImage: "hourglass") }
             Spacer()
