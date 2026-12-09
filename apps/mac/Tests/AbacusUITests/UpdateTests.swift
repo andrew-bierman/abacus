@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import AbacusUI
 
+@MainActor private final class RunCount { var n = 0 }
+
 @MainActor @Suite struct UpdateModelTests {
     func model(_ state: UpdateModel.State = .idle) -> UpdateModel { UpdateModel(appVersion: "0.17.0", state: state, poll: .milliseconds(10)) }
 
@@ -78,19 +80,19 @@ import Testing
         #expect(ran == 0)  // Sparkle relaunches itself when told not to wait
     }
 
-    @Test func relaunchWaitsForAChangeThenRuns() async throws {
+    @Test func relaunchWaitsForAChangeThenRuns() async {
         let m = model()
         var wait: UpdateModel.Wait? = .applying
         m.busy = { wait }
-        var ran = 0
-        #expect(m.postponeRelaunch(version: "0.18.0") { ran += 1 })
+        let ran = RunCount()
+        #expect(m.postponeRelaunch(version: "0.18.0") { ran.n += 1 })
         #expect(m.state == .deferred(version: "0.18.0", wait: .applying))
         wait = .reviewing
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(m.state == .deferred(version: "0.18.0", wait: .reviewing) && ran == 0)
+        // Wait for the watcher's next look, not for a fixed time: a loaded CI machine can hold its task far longer than 60 ms.
+        #expect(await eventually { m.state == .deferred(version: "0.18.0", wait: .reviewing) })
+        #expect(ran.n == 0)
         wait = nil
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(ran == 1)
+        #expect(await eventually { ran.n == 1 })
     }
 
     @Test func togglesReachTheUpdater() {
