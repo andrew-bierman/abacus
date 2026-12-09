@@ -15,7 +15,7 @@ Owner request: the Mac app should not be slow or heavy because there is a lot of
 | Reader | Needs the text | Scope |
 | --- | --- | --- |
 | `tasks.list`, `tasks.tree`, `tasks.board`, `workspaces` | no: rows carry `has:description` and a comment count, nothing more | one tracker or all projects |
-| `tasks.show` (detail) | yes | one tracker only; the Mac app and the engine refuse a detail in All workspaces |
+| `tasks.show` (detail) | yes | one tracker, or a qualified id: `tasks.show PROJECT:id` reads that one project's tracker with the text whole (see the qualified-id change) |
 | `search` (task documents) | yes (body) | one tracker (the engine), and the terminal's own all-projects view |
 | `tasks.since`, the watcher | yes (a hash per task) | one tracker |
 

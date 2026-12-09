@@ -6,6 +6,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Mac app opens every task of the All workspaces list. Details, History, the graph, the inspector and every change (close, reopen, comment, priority, assign, label, edit, dependency, and a marked batch) used to be refused for a task from another project, because its id is `project:id`; the app now sends that id and the engine reads and writes that project's own tracker. A change goes only to the project named in the id (a plan shows `Project: NAME`), a dependency or a batch across two projects is refused with a plain message, and a project that cannot be opened says why (for example "its database was never created on this machine") with the one command to run. Additive in the engine: `tasks.show`, `tasks.graph`, `tasks.history` and every `plan.task.*` / `plan.tasks.bulk` accept `PROJECT:id`; bare ids work as before. `abacus tasks history PROJECT:ID` works too, and a project name that holds a colon is understood (the last colon ends the name).
+- A project whose tracker files are here but whose database was never created on this machine (a clone, a linked git worktree) is no longer counted as "could not be read" in the tasks warnings and the doctor's Tasks line: nothing is wrong with it. `abacus workspaces --unreadable` still lists each one with the command that sets it up.
+
 ## [0.21.2] - 2026-12-09
 
 Fixes "The answer could not be read" for tasks picked in All workspaces, makes real unreadable answers say what to do, and evens out spacing in the Mac app.

@@ -168,7 +168,7 @@ struct MarksMenu: View {
     var body: some View {
         Menu {
             Button("Mark Selected") { model.toggleMarks(model.selectedTaskIDs.sorted()) }.disabled(model.selectedTaskIDs.isEmpty)
-            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty || model.allWorkspaces)
+            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty)
             Button("Clear Marks") { model.clearMarks() }.disabled(model.marks.isEmpty)
         } label: {
             Label {
@@ -187,7 +187,7 @@ struct TaskContextMenu: View {
     var body: some View {
         if ids.allSatisfy(model.marks.contains) { Button("Unmark") { model.toggleMarks(ids.sorted()) } }
         else { Button("Mark") { model.toggleMarks(ids.sorted()) } }
-        if ids.count == 1, let id = ids.first, !model.allWorkspaces {
+        if ids.count == 1, let id = ids.first {
             Divider()
             ForEach(ChangeKind.forTask) { k in
                 Button(LocalizedStringKey(k.title + "...")) { model.write.begin(k, taskID: id) }
@@ -241,8 +241,6 @@ struct TaskInspector: View {
                 ErrorBanner(error: e).padding(Space.lg)
             } else if model.selectedTaskID == nil {
                 EmptyState("No task selected", symbol: "checklist")
-            } else if model.allWorkspaces {
-                EmptyState("Details need one workspace", symbol: "info.circle", detail: "Switch Tasks to This workspace to see this task's details.")
             } else {
                 LoadingState("Loading")
             }

@@ -173,7 +173,7 @@ is described by.
 | `tasks.list` | `query`, `sort`, `reverse`, `preset`, `scope`, `limit`, `offset`, `max_age_ms`, `cached` | `tasks-list` | `tasks list --json` |
 | `tasks.tree` | `query`, `sort`, `reverse`, `preset`, `scope`, `max_age_ms`, `cached` | `tasks-tree` | `tasks list --tree --json` |
 | `tasks.board` | `query`, `group`, `closed`, `scope`, `max_age_ms`, `cached` | `tasks-board` | `tasks board --json` |
-| `tasks.show` | `id` (required) | `tasks-show` | `tasks show ID --json` |
+| `tasks.show` | `id` (required; `PROJECT:id` reads that project) | `tasks-show` | `tasks show ID --json` |
 | `tasks.since` | `fingerprint` (optional) | `serve-tasks-since` | none (see below) |
 | `tasks.graph` | `id` or `whole`, `depth` (1 to 6, default 2) | `tasks-graph` | `tasks graph --json` |
 | `tasks.history` | `id` (required), `limit` | `tasks-history` | `tasks history ID --json` |

@@ -10,8 +10,11 @@ import (
 // Config is everything the server needs from its process; every edge is injectable for tests.
 type Config struct {
 	// Build makes the provider registry. It is called once; detection reruns after EntryTTL.
-	Build   func() *core.Registry
-	Version string
+	Build func() *core.Registry
+	// BuildFor makes the registry of one project's tracker (a task of the All workspaces list is read and written
+	// there). Nil means the project's own tracker cannot be reached and a qualified id is refused.
+	BuildFor func(trackerDir string) *core.Registry
+	Version  string
 	// Demo serves invented fixture data: every result says "demo": true. Plans are made against it, flagged
 	// and with demo digests (except config set, which has no plan to show); apply is always refused.
 	Demo bool

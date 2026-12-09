@@ -276,15 +276,32 @@ func ReadProjects(ctx context.Context, projects []Project, source func(Project) 
 }
 
 // QualifiedID is how a task is named in the global view: ids repeat across trackers, so the project
-// name goes in front. A project name never contains a colon (Sanitize keeps it, folder names rarely have
-// one) and the first colon always ends it.
+// name goes in front.
 func QualifiedID(project, id string) string { return project + ":" + id }
 
-// Unreadable is "name: why" for each project that could not be read (not the ones the time limit cut off).
+// SplitQualifiedID is QualifiedID the other way. A task id never holds a colon (TaskIDRE), so the last colon ends
+// the project name, which may itself hold one. ok is false for a bare id and for anything that is not a task id.
+func SplitQualifiedID(s string) (project, id string, ok bool) {
+	i := strings.LastIndexByte(s, ':')
+	if i <= 0 || !TaskIDRE.MatchString(s[i+1:]) {
+		return "", "", false
+	}
+	return s[:i], s[i+1:], true
+}
+
+// projectNotSetUp is a project whose tracker files are here but whose database was never created on this machine (a clone, a
+// linked git worktree): nothing is wrong with it, it is just not set up, so it is no warning. `abacus workspaces
+// --unreadable` still lists it, with the one command that sets it up.
+func projectNotSetUp(r ProjectRead) bool {
+	return r.Err != nil && DiagnoseTracker(r.Project.Dir, nil).NoDatabase()
+}
+
+// Unreadable is "name: why" for each project that could not be read (not the ones the time limit cut off, and not
+// the ones that are only not set up).
 func Unreadable(reads []ProjectRead) []string {
 	var out []string
 	for _, r := range reads {
-		if r.Err != nil && !errors.Is(r.Err, ErrNotRead) {
+		if r.Err != nil && !errors.Is(r.Err, ErrNotRead) && !projectNotSetUp(r) {
 			out = append(out, r.Project.Name+": "+Sanitize(r.Err.Error()))
 		}
 	}
@@ -307,6 +324,9 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 		name := r.Project.Name
 		if errors.Is(r.Err, ErrNotRead) { // counted once below, not one warning each
 			late++
+			continue
+		}
+		if projectNotSetUp(r) {
 			continue
 		}
 		if r.Err != nil {
