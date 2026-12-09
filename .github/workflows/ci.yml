@@ -42,6 +42,20 @@ jobs:
         env:
           TURBO_TELEMETRY_DISABLED: "1"
         run: bun run check
+      - name: fuzz-smoke
+        run: make fuzz-smoke
+
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+        with:
+          go-version-file: go.mod
+          go-package: ./...
 
   # The native macOS app (apps/mac). Separate from the Go job above: nothing in `test` needs Xcode, and
   # this job is not needed for Go changes. macOS minutes are costly, so it runs on pushes to main and on

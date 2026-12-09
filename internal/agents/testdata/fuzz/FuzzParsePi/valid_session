@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"type\":\"session\",\"id\":\"pi-0001\",\"cwd\":\"/work/pear\"}\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"tally\"}]}}\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"model\":\"pi-demo-1\",\"stopReason\":\"stop\"}}")

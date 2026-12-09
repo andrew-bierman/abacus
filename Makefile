@@ -1,4 +1,4 @@
-.PHONY: help screenshots build build-dev release sign-macos-local check-tools test test-isolated fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures check-design-tokens mac-test mac-build
+.PHONY: help screenshots build build-dev release sign-macos-local check-tools test test-isolated fuzz-smoke fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures check-design-tokens mac-test mac-build
 
 # help: list the targets (each target's comment above it is the description).
 help:
@@ -7,6 +7,7 @@ help:
 	@echo "  build-dev    quick go build with no tools built in (for working on abacus)"
 	@echo "  test         go test ./... (use an isolated HOME and XDG_*; see CONTRIBUTING.md)"
 	@echo "  test-isolated  go test -count=1 in a temp HOME and XDG_* (what turbo runs)"
+	@echo "  fuzz-smoke   bounded native Go fuzz smoke run across parser packages"
 	@echo "  fmt-check    fail if gofmt would change anything"
 	@echo "  vet          go vet ./..."
 	@echo "  lint         shellcheck (and actionlint when installed)"
@@ -68,6 +69,10 @@ test:
 # test-isolated: the tests in a throwaway HOME and XDG_*, never cached by go (-count=1).
 test-isolated:
 	scripts/with-isolated-env.sh go test -count=1 ./...
+
+# fuzz-smoke: bounded native Go fuzz smoke run across parser packages in an isolated env.
+fuzz-smoke:
+	scripts/fuzz-smoke.sh
 
 fmt-check:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
