@@ -249,7 +249,7 @@ that is not one of the verb's own is refused.
 
 | Method | Params | Plans |
 |---|---|---|
-| `plan.task.create` | `title` (required), `description`, `priority`, `type` | `tasks create` |
+| `plan.task.create` | `title` (required), `description`, `priority`, `type`, `project` (All workspaces: the project, as `workspaces` names it, whose tracker gets the task; the review names it in `context`) | `tasks create` (`--project`) |
 | `plan.task.update` | `id`, `title`, `description`, `priority`, `status` | `tasks update` |
 | `plan.task.close` | `id`, `reason` | `tasks close` |
 | `plan.task.reopen` | `id`, `reason` | `tasks reopen` (refused unless the task is closed) |

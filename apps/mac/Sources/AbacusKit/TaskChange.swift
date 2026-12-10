@@ -17,7 +17,8 @@ public enum TaskChange: Sendable, Equatable {
     case assign(id: String, name: String?)
     case label(id: String, label: String, add: Bool)
     case update(id: String, title: String?, status: String?, priority: Int?, description: String? = nil)
-    case create(title: String, description: String?, priority: Int?, type: String?)
+    /// `project` (All workspaces): the project whose tracker gets the task; nil is the engine's own tracker.
+    case create(title: String, description: String?, priority: Int?, type: String?, project: String? = nil)
     /// `blockedBy`: `id` waits for `other`; otherwise `id` holds `other` back.
     case dependency(id: String, other: String, blockedBy: Bool, add: Bool)
     case bulk(ids: [String], op: BulkOp, value: String?, clear: Bool)
@@ -101,8 +102,9 @@ public enum TaskChange: Sendable, Equatable {
             if let s { guard Self.editableStatuses.contains(s) else { throw Invalid.status } }
             if let p { guard (0...4).contains(p) else { throw Invalid.priority } }
             guard t != nil || s != nil || p != nil || d != nil else { throw Invalid.nothingToChange }
-        case .create(let t, _, let p, _):
+        case .create(let t, _, let p, _, let proj):
             try Self.nonEmpty(t, "title")
+            if let proj { guard Self.validWord(proj) else { throw Invalid.text("project") } }
             if let p { guard (0...4).contains(p) else { throw Invalid.priority } }
         case .dependency(let id, let other, _, _):
             guard Self.validID(other), other != id else { throw Invalid.id(other) }
@@ -145,8 +147,8 @@ public enum TaskChange: Sendable, Equatable {
         case .update(let id, let t, let s, let pr, let d):
             p["id"] = .string(id); p.put("title", t); p.put("status", s); p.put("priority", pr); p.put("description", d)
             return ("plan.task.update", p)
-        case .create(let t, let d, let pr, let ty):
-            p["title"] = .string(t); p.put("description", d); p.put("priority", pr); p.put("type", ty)
+        case .create(let t, let d, let pr, let ty, let proj):
+            p["title"] = .string(t); p.put("description", d); p.put("priority", pr); p.put("type", ty); p.put("project", proj)
             return ("plan.task.create", p)
         case .dependency(let id, let other, let blockedBy, let add):
             p["id"] = .string(id); p[blockedBy ? "blocked_by" : "blocks"] = .string(other)
@@ -185,8 +187,9 @@ public enum TaskChange: Sendable, Equatable {
             if let s { a.append("--status=\(s)") }
             if let p { a.append("--priority=\(p)") }
             return a
-        case .create(let t, let d, let p, let ty):
+        case .create(let t, let d, let p, let ty, let proj):
             var a = ["tasks", "create", "--title=\(t)"]
+            if let proj { a.append("--project=\(proj)") }
             if let d, !d.isEmpty { a.append("--description=\(d)") }
             if let ty, !ty.isEmpty { a.append("--type=\(ty)") }
             if let p { a.append("--priority=\(p)") }

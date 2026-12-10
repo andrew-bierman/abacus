@@ -143,6 +143,107 @@ import Testing
     }
 }
 
+@MainActor @Suite struct RestoredSelectionTests {
+    /// The owner's report: after a relaunch the section came back but not the task. The window restores its selection and then its
+    /// scope; the scope change used to clear the selection.
+    @Test func aQualifiedSelectionSurvivesTheScopeItIsRestoredWith() throws {
+        let m = try serveModel().0
+        m.allWorkspaces = true; m.selectedTaskIDs = ["alpha:ac-12"]; m.historyTaskID = "alpha:ac-12"; m.marks = ["alpha:ac-12"]
+        let saved = m.restorationJSON
+        let n = try serveModel().0
+        n.restorationJSON = saved
+        n.scopeChanged() // what the Tasks view does when the scope it was just given differs from the default
+        #expect(n.allWorkspaces && n.selectedTaskID == "alpha:ac-12" && n.historyTaskID == "alpha:ac-12")
+        n.marks = ["alpha:ac-12", "ac-1"]; n.scopeChanged()
+        #expect(n.marks == ["alpha:ac-12"])
+    }
+
+    @Test func switchingScopeStillDropsASelectionFromTheOtherScope() throws {
+        let m = try serveModel().0
+        m.allWorkspaces = true; m.selectedTaskIDs = ["alpha:ac-12"]; m.marks = ["alpha:ac-12"]
+        m.allWorkspaces = false; m.scopeChanged()
+        #expect(m.selectedTaskIDs.isEmpty && m.marks.isEmpty)
+        m.selectedTaskIDs = ["ac-12"]; m.allWorkspaces = true; m.scopeChanged()
+        #expect(m.selectedTaskIDs.isEmpty)
+    }
+
+    @Test func eachWindowRestoresItsOwnStateFromItsOwnString() throws {
+        let r = try ReplayServe(["demo-reads", "plan-apply"])
+        let store = EngineStore(settings: .init(), api: ServeBackend(r), pollInterval: nil)
+        let a = AppModel(store: store), b = AppModel(store: store)
+        a.selection = .tasks; a.allWorkspaces = true; a.projectFilter = "alpha"; a.selectedTaskIDs = ["alpha:ac-1"]
+        b.selection = .kanban; b.allWorkspaces = false; b.selectedTaskIDs = ["ac-9"]; b.inspectorShown = false
+        let (sa, sb) = (a.restorationJSON, b.restorationJSON)
+        let (a2, b2) = (AppModel(store: store), AppModel(store: store))
+        a2.restorationJSON = sa; b2.restorationJSON = sb
+        #expect(a2.restoration == a.restoration && b2.restoration == b.restoration)
+        #expect(a2.selectedTaskID == "alpha:ac-1" && a2.projectFilter == "alpha" && b2.selectedTaskID == "ac-9" && b2.selection == .kanban && !b2.inspectorShown)
+    }
+}
+
+@MainActor @Suite struct NewTaskProjectTests {
+    @Test func theChangeCarriesTheProjectOnBothPaths() throws {
+        let c = TaskChange.create(title: "T", description: nil, priority: 2, type: nil, project: "alpha")
+        let call = try c.serveCall()
+        #expect(call.method == "plan.task.create" && call.params["project"] == .string("alpha"))
+        #expect(try c.arguments() == ["tasks", "create", "--title=T", "--project=alpha", "--priority=2"])
+        #expect(try TaskChange.create(title: "T", description: nil, priority: nil, type: nil).serveCall().params["project"] == nil)
+        #expect(throws: TaskChange.Invalid.self) { try TaskChange.create(title: "T", description: nil, priority: nil, type: nil, project: "--help").validate() }
+    }
+
+    @Test func allWorkspacesNeedsAProjectAndASingleWorkspaceDoesNot() {
+        var f = ChangeForm(kind: .create, taskID: ""); f.title = "T"
+        #expect(f.build().change == .create(title: "T", description: nil, priority: 2, type: nil))
+        f.projectChoices = ["alpha", "beta"]
+        #expect(f.build().change == nil && f.build().problem == "Choose a project.")
+        f.project = "beta"
+        #expect(f.build().change == .create(title: "T", description: nil, priority: 2, type: nil, project: "beta"))
+        f.projectChoices = []; f.project = ""
+        #expect(f.build().problem?.hasPrefix("No project can take") == true)
+    }
+
+    @Test func theDefaultIsTheSelectionsProjectElseTheFirst() throws {
+        let (m, _) = try serveModel()
+        m.write.beginCreate(choices: ["alpha", "beta"], preferred: "beta")
+        #expect(m.write.form.project == "beta" && m.write.form.projectChoices == ["alpha", "beta"])
+        m.write.dismiss()
+        m.write.beginCreate(choices: ["alpha", "beta"], preferred: "gone")
+        #expect(m.write.form.project == "alpha")
+        m.write.dismiss()
+        m.write.beginCreate(choices: nil, preferred: nil)
+        #expect(m.write.form.projectChoices == nil)
+    }
+
+    @Test func theAppOffersOnlyReadableProjects() async throws {
+        let (m, r) = try serveModel()
+        func row(_ n: String, _ state: String, _ problem: String? = nil) -> String {
+            let p = problem.map { ",\"problem\":\"\($0)\"" } ?? ""
+            return "{\"name\":\"\(n)\",\"dir\":\"/code/\(n)\",\"source\":\"root\",\"state\":\"\(state)\",\"tasks\":1,\"open\":1,\"ready\":1,\"blocked\":0\(p)}"
+        }
+        let rows = [row("alpha", "ready"), row("clone", "error", "no_database"), row("beta", "ready")].joined(separator: ",")
+        let zero = "{\"blocked\":0,\"closed\":0,\"deferred\":0,\"in_progress\":0,\"open\":2,\"ready\":2,\"total\":2}"
+        r.stub("workspaces", line: "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"schema_version\":1,\"roots\":[\"/code\"],\"workspaces\":[\(rows)],\"totals\":\(zero)}}")
+        m.allWorkspaces = true
+        await m.projects.refresh()
+        m.beginNewTask()
+        #expect(m.write.form.projectChoices == ["alpha", "beta"] && m.write.form.project == "alpha") // not-set-up projects are left out
+        let pick = "beta"
+        m.write.dismiss()
+        m.selectedTaskIDs = ["\(pick):ac-1"]
+        m.beginNewTask()
+        #expect(m.write.form.project == pick)
+        m.write.dismiss()
+        m.allWorkspaces = false
+        m.beginNewTask()
+        #expect(m.write.form.projectChoices == nil)
+    }
+
+    @Test func theReviewNamesTheProject() {
+        let p = WritePlan(change: .create(title: "T", description: nil, priority: nil, type: nil, project: "alpha"), digest: "d", lines: ["create a new task"])
+        #expect(WriteSheet.lead(p) != nil)
+    }
+}
+
 @Suite struct NewWindowShortcutTests {
     @Test func newWindowIsCommandNAndNewTaskIsShiftCommandN() {
         #expect(Shortcuts.newTask.key == "n" && Shortcuts.newTask.modifiers == [.command, .shift])

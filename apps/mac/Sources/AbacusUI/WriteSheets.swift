@@ -80,6 +80,11 @@ struct WriteSheet: View {
             Picker("This task", selection: $flow.form.depBlockedBy) { Text("waits for").tag(true); Text("holds back").tag(false) }
             TextField("Other task id", text: $flow.form.otherID)
         case .create:
+            if let choices = flow.form.projectChoices {
+                Picker("Project", selection: $flow.form.project) {
+                    ForEach(choices, id: \.self) { Text(verbatim: Sanitize.line($0)).tag($0) }
+                }
+            }
             TextField("Title", text: $flow.form.title)
             TextField("Description (optional)", text: $flow.form.text, axis: .vertical).lineLimit(3...8)
             priorityPicker
@@ -189,6 +194,7 @@ struct WriteSheet: View {
     static func lead(_ p: WritePlan) -> Text? {
         func shown(_ path: String) -> String { Sanitize.line((path as NSString).abbreviatingWithTildeInPath) }
         switch p.change {
+        case .create(_, _, _, _, let project?): return Text("Abacus will create a task in \(Sanitize.line(project)).")
         case .configSet(let key, let value):
             switch key {
             case "roots":

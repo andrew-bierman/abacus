@@ -46,6 +46,9 @@ public struct ChangeForm: Equatable, Sendable {
     public var again = false
     public var ids: [String] = []
     public var bulkOp = BulkOp.close
+    /// New Task in All workspaces: the readable projects it can go to (nil in a single-project workspace) and the pick.
+    public var projectChoices: [String]?
+    public var project = ""
 
     public init(kind: ChangeKind, taskID: String) {
         self.kind = kind
@@ -74,8 +77,10 @@ public struct ChangeForm: Equatable, Sendable {
             let o = otherID.trimmingCharacters(in: .whitespaces)
             return o.isEmpty ? (nil, "Enter the other task's id.") : (.dependency(id: taskID, other: o, blockedBy: depBlockedBy, add: depAdd), nil)
         case .create:
-            return ttl.isEmpty ? (nil, "A new task needs a title.")
-                : (.create(title: ttl, description: t.isEmpty ? nil : text, priority: priority, type: type.isEmpty ? nil : type), nil)
+            if ttl.isEmpty { return (nil, "A new task needs a title.") }
+            if let c = projectChoices, !c.contains(project) { return (nil, c.isEmpty ? "No project can take a new task: none is set up to be read." : "Choose a project.") }
+            return (.create(title: ttl, description: t.isEmpty ? nil : text, priority: priority, type: type.isEmpty ? nil : type,
+                            project: projectChoices == nil ? nil : project), nil)
         case .bulk:
             if ids.isEmpty { return (nil, "Mark some tasks first.") }
             if ids.count > TaskChange.maxBulk { return (nil, "At most \(TaskChange.maxBulk) tasks at a time. Unmark some.") }
@@ -172,6 +177,15 @@ public final class WriteFlow {
         formProblem = nil
         reviewedAll = false
         phase = .editing
+    }
+
+    /// New Task. In All workspaces `choices` are the readable projects and the task goes to one of them: `preferred` (the
+    /// project of the selection) when it is among them, else the first.
+    public func beginCreate(choices: [String]?, preferred: String?) {
+        begin(.create)
+        guard phase == .editing, let choices else { return }
+        form.projectChoices = choices
+        form.project = preferred.flatMap { choices.contains($0) ? $0 : nil } ?? choices.first ?? ""
     }
 
     public func beginBulk(ids: [String]) {
