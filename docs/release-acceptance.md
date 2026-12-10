@@ -66,6 +66,28 @@ the script a one-line sums file for that archive. If the script fails, `sign-mac
 nothing is released. A release without macOS signing secrets has no macOS runner, so the script does not run for it.
 `internal/release/workflow_test.go` checks the order and that nothing in the step ignores a failure.
 
+## Sparkle delta updates (Mac app)
+
+The release's `appcast` job builds `Abacus<new>-<old>.delta` files from the last three earlier releases (see "The Mac app's
+update feed" in docs/development.md); `publish` sums them in `SHA256SUMS`, attests them with the dmg and `appcast.xml`, and
+attaches them. Check a published release `vX.Y.Z` (replace `OLD` with an earlier release that should have a delta):
+
+1. Feed and assets: `gh release download vX.Y.Z -R andrew-bierman/abacus -p appcast.xml -p '*.delta' -p 'Abacus-X.Y.Z-universal.dmg' -p SHA256SUMS -D "$d"`,
+   then `scripts/verify-appcast.sh "$d/appcast.xml" X.Y.Z --assets "$d" --check-urls`. Expect `appcast ok: ... N deltas (from ...)` with
+   N up to 3 and no warning; a `no delta updates` warning means every update to this release is a full download (look for the
+   `no Sparkle deltas` annotation on the release run for why).
+2. Checksums and provenance: `(cd "$d" && shasum -a 256 -c --ignore-missing SHA256SUMS)` covers the dmg and every delta;
+   `gh attestation verify "$d"/Abacus<X.Y.Z>-OLD.delta -R andrew-bierman/abacus` for each delta, the dmg and `appcast.xml`.
+3. Apply, on a Mac, from the old release's image: mount `Abacus-OLD-universal.dmg` and `Abacus-X.Y.Z-universal.dmg` read-only, copy
+   the old `Abacus.app` out, and run `BinaryDelta apply OLD.app NEW.app "$d"/Abacus<X.Y.Z>-OLD.delta` (from the pinned Sparkle
+   package, `apps/mac/.build/artifacts/sparkle/Sparkle/bin`). Expect `diff -r` against the new image's app to be empty,
+   `codesign --verify --deep --strict` to pass and `spctl -a -t exec -vv` to say `accepted` with the Developer ID origin.
+4. Sparkle verifies each delta's signature and the applied result against the app's `SUPublicEDKey`, and falls back to the full
+   image if either fails, so a bad delta costs bandwidth, not an update.
+
+Measured with the real 0.21.5 and 0.21.6 images: the delta is 464,862 bytes and applying it reproduces 0.21.6 exactly
+(`docs/design/2026-12-09-smaller-mac-downloads.md`).
+
 ## Clean-Mac acceptance of the Mac app (0.18.0 arm64 `.dmg`), 2026-12-07
 
 Run on the Mac mini (macOS 27.0.1, arm64) with an empty `HOME`, to see the released app as a first-time user does. The GUI was driven only on the mini, never on a working laptop.

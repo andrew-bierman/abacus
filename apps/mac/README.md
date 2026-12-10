@@ -218,7 +218,8 @@ daily; when a version exists the sidebar shows "Update available" (and the app m
 Updates (Shift-Command-U) is in the app menu. Both open Sparkle's sheet with the version's CHANGELOG notes, Install and
 Relaunch, Skip This Version and Remind Me Later. Settings > Updates shows the app and engine versions, last checked, Check Now
 and two toggles: check automatically (on) and download and install automatically (off). An update waits to relaunch while a
-change is being applied or a review is open. The engine inside the app is the app's own version, so updating the app updates
+change is being applied or a review is open. Each release's feed also lists delta updates from the previous three releases (a
+few MB instead of the whole image; Sparkle picks the one for the installed version and falls back to the full image). The engine inside the app is the app's own version, so updating the app updates
 it; `abacus update` refuses for that copy. The cask declares `auto_updates true`.
 
 Code: `UpdateModel` and its views (`Sources/AbacusUI/Updates.swift`, tested without Sparkle) and `SparkleUpdater`
