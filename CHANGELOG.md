@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.21.6] - 2026-12-10
+
+Right-click on an error in the Mac app copies the whole error: message, detail and versions.
+
 ### Fixed
 
 - Mac app: right-click on an error message now offers "Copy error" and copies the message with its detail and versions. 0.21.5 added the menu, but the selectable text showed the system menu on top of it, whose Copy copies only the selected words; error messages are no longer selectable (the Copy error button and the menu copy all of it).
