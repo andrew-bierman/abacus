@@ -1199,6 +1199,17 @@
         }
       }
     },
+    "Copy error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy error"
+          }
+        }
+      }
+    },
     "Copy report" : {
       "extractionState" : "manual",
       "localizations" : {

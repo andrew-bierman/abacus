@@ -32,3 +32,15 @@ import Testing
         #expect(t.contains("eps could not be read: bd export exited 1: corrupt manifest") && t.contains("Detail: /code/eps") && t.hasSuffix("Abacus 0.21.4, engine 0.21.4"))
     }
 }
+
+@MainActor @Suite struct ProjectsRefreshTests {
+    /// Excluding a project, or pressing Refresh, reads the project list again: the "need attention" line followed a stale list.
+    @Test func refreshByHandReadsTheProjectListAgain() async throws {
+        let (m, r) = try serveModel()
+        m.allWorkspaces = true
+        await m.refreshByHand()
+        let first = count(r, "workspaces")
+        await m.refreshByHand()
+        #expect(count(r, "workspaces") > first)
+    }
+}
