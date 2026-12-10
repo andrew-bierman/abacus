@@ -124,8 +124,8 @@ struct TasksToolbar: ToolbarContent {
             .labelStyle(.iconOnly)
             .help("List or parent and child tree")
         }
-        // Where the tasks come from: one icon menu instead of two labelled pickers.
-        ToolbarItem {
+        // One capsule for what the list shows and how: where the tasks come from, their order, the marks.
+        ToolbarItemGroup {
             Menu {
                 Picker("Workspaces", selection: $model.allWorkspaces) {
                     Text("This workspace").tag(false)
@@ -144,8 +144,6 @@ struct TasksToolbar: ToolbarContent {
                 }
             } label: { Label("Workspaces", systemImage: "square.stack.3d.up") }
                 .help("All workspaces shows the tasks of every workspace under your project folders. Read only.")
-        }
-        ToolbarItemGroup {
             Menu {
                 Picker("Sort by", selection: $model.sort) {
                     Text("Default").tag("")
@@ -155,6 +153,9 @@ struct TasksToolbar: ToolbarContent {
             } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
                 .help("Order is decided by the tracker")
             MarksMenu(model: model)
+        }
+        ToolbarGap()
+        ToolbarItem {
             Button { model.beginNewTask() } label: { Label("New Task", systemImage: "plus") }
                 .help("Create a task. You review the exact change first.")
         }
@@ -256,7 +257,7 @@ struct TaskInspector: View {
                     .disabled(model.selectedTaskID == nil)
                     .help("Change this task. You review the exact change first.")
             }
-        }
+            }
     }
 
     @ViewBuilder func textSection(_ title: LocalizedStringKey, _ s: String?) -> some View {

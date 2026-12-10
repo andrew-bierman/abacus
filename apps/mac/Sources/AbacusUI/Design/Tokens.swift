@@ -106,7 +106,7 @@ public enum Layout {
 public enum Column {
     public struct Bounds: Sendable { public let min: CGFloat; public let ideal: CGFloat }
     public static let id = Bounds(min: 60, ideal: 70)
-    public static let title = Bounds(min: 140, ideal: 320)
+    public static let title = Bounds(min: 100, ideal: 320)
     public static let state = Bounds(min: 110, ideal: 120)
     public static let short = Bounds(min: 44, ideal: 56)
     /// A short column whose header is clickable: room for the word and the sort arrow.
