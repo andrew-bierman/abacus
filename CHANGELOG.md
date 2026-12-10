@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.21.5] - 2026-12-10
+
+The Mac app's "need attention" line follows an Exclude at once, and an error can be copied with its details from the right-click menu.
+
 ### Fixed
 
 - Mac app: after you Exclude a project (or press Refresh) the "N projects need attention" line follows the new project list; it used to keep the old one until the next launch. Right-click on an error message offers "Copy error", which copies the message with its detail and versions (the system menu copied only the selected text).
