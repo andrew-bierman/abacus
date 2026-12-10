@@ -27,7 +27,9 @@ import Testing
             #expect(text.contains("CopyableMessage"), "\(name) must use CopyableMessage for its errors")
         }
         let c = files.first { $0.name == "Components.swift" }?.text ?? ""
-        #expect(c.contains("Copy error") && c.contains(".contextMenu") && c.contains(".textSelection(.enabled)"))
+        // a selectable Text shows the system menu over ours (its Copy copies only the selection), so the message must not be one
+        let comp = c.components(separatedBy: "struct CopyableMessage").last?.components(separatedBy: "enum Pasteboard").first ?? ""
+        #expect(comp.contains("Button(\"Copy error\")") && comp.contains(".contextMenu") && !comp.contains(".textSelection(.enabled)"))
     }
 
     /// A sheet sees only the environment set outside the view it hangs on: the versions go on after the sheet.
