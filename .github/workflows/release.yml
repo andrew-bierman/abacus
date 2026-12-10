@@ -13,7 +13,7 @@ name: release
 # there are any, else the unsigned ones (the release notes then say so), writes SHA256SUMS over exactly
 # what ships and publishes. SHA256SUMS is written last so it always matches the final archives. With
 # only some of the secrets set the run fails rather than quietly shipping unsigned. appcast (macOS runner, after mac-app) signs the disk
-# image with the Sparkle EdDSA key and writes appcast.xml (the feed the Mac app's updater reads); publish attaches it. publish also writes an
+# image with the Sparkle EdDSA key and writes appcast.xml (the feed the Mac app's updater reads) and Sparkle delta updates from the last three releases' images (a few MB instead of the whole image; the full image stays the fallback); publish attaches them. publish also writes an
 # SPDX SBOM of the Go modules (anchore/sbom-action) plus the bundled tools (scripts/sbom-add-tools.sh) and attests the final archives, SHA256SUMS and the SBOM
 # (actions/attest-build-provenance) just before creating the release, so the attestation covers the exact
 # files that ship, signed darwin archives included. A manual run is a dry run: it builds the SBOM but
@@ -304,12 +304,16 @@ jobs:
   # The Sparkle feed for the Mac app: signs the notarized disk image with the EdDSA key (the SPARKLE_ED_PRIVATE_KEY
   # secret, held by this job alone) and writes appcast.xml with the version's CHANGELOG section as release notes
   # (scripts/make-appcast.sh), then checks it (scripts/verify-appcast.sh). Sparkle's tools come from the pinned
-  # Sparkle package (apps/mac/Package.resolved). It only builds a file: publish attaches it, a dry run never does.
+  # Sparkle package (apps/mac/Package.resolved). It also builds delta updates (Sparkle .delta files, a few MB instead of the
+  # whole image) from the last three releases' disk images, fetched from their GitHub releases and listed in the feed under
+  # <sparkle:deltas>. Deltas are a bonus: a release with no earlier image, an unreadable one or a failed delta run still ships
+  # with the full image as the only download and a warning annotation (scripts/make-appcast.sh); the full image is always in
+  # the feed. It only builds files: publish attaches them, a dry run never does.
   appcast:
     needs: [build, mac-app]
     if: needs.mac-app.result == 'success'
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -327,20 +331,48 @@ jobs:
         run: |
           swift package resolve --package-path apps/mac
           echo "SPARKLE_BIN=$PWD/apps/mac/.build/artifacts/sparkle/Sparkle/bin" >> "$GITHUB_ENV"
-      - name: sign the disk image and write appcast.xml
+      # The from-side of a delta is the earlier release's shipped (signed, notarized, stapled) image. Newest three older than
+      # this version that still have one; anything missing is a warning, never a failure (the full image is the fallback).
+      - name: earlier disk images for delta updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir previous
+          if ! gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' > tags.txt; then
+            echo "::warning title=no Sparkle deltas::could not list the releases; no deltas for $VERSION"; : > tags.txt
+          fi
+          grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' tags.txt > releases.txt || true
+          got=0
+          for v in $(sed 's/^v//' releases.txt | sort -V -r); do
+            [ "$got" -lt 3 ] || break
+            [ "$v" != "$VERSION" ] && [ "$(printf '%s\n%s\n' "$v" "$VERSION" | sort -V | tail -n1)" = "$VERSION" ] || continue
+            if gh release download "v$v" --repo "$GITHUB_REPOSITORY" --pattern "Abacus-$v-universal.dmg" --dir previous 2>/dev/null && [ -s "previous/Abacus-$v-universal.dmg" ]; then
+              got=$((got + 1))
+            else
+              rm -f "previous/Abacus-$v-universal.dmg"
+              echo "::warning title=no Sparkle delta from $v::release v$v has no downloadable Abacus-$v-universal.dmg; skipping it"
+            fi
+          done
+          echo "$got earlier disk images for deltas"; ls -l previous
+      - name: sign the disk image and write appcast.xml and the deltas
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           [ -n "$SPARKLE_ED_PRIVATE_KEY" ] || { echo "::error::SPARKLE_ED_PRIVATE_KEY is not set: the Mac app updates through the appcast, so a release with the app cannot ship without it (docs/development.md)."; exit 1; }
           mkdir appcast
-          scripts/make-appcast.sh "$VERSION" "dmg/Abacus-$VERSION-universal.dmg" appcast/appcast.xml
-      - name: keep the appcast
+          PREVIOUS_DMG_DIR="$PWD/previous" RELEASES_FILE="$PWD/releases.txt" \
+            scripts/make-appcast.sh "$VERSION" "dmg/Abacus-$VERSION-universal.dmg" appcast/appcast.xml
+          ls -l appcast
+      - name: keep the appcast and the deltas
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appcast
-          path: appcast/appcast.xml
+          path: |
+            appcast/appcast.xml
+            appcast/*.delta
           if-no-files-found: error
           retention-days: 7
+          compression-level: 0
 
   # The linux/arm64 archive is built by cross-compilation in build; this runs it on a native arm runner
   # (free for public repos) so a broken arm64 archive blocks publish. Skipped with the same gate as build.
@@ -432,14 +464,17 @@ jobs:
           [ "${#archives[@]}" = 4 ] || { echo "expected 4 archives, found ${#archives[@]}" >&2; exit 1; }
           shopt -s nullglob
           dmgs=(Abacus-*.dmg)
+          deltas=(Abacus*.delta)
           if [ "$APP" = true ]; then
+            [ "${#deltas[@]}" -le 3 ] || { echo "expected at most 3 delta updates, found ${deltas[*]}" >&2; exit 1; }
             [ "${#dmgs[@]}" = 1 ] && [ "${dmgs[0]}" = "Abacus-${VERSION}-universal.dmg" ] || { echo "expected Abacus-${VERSION}-universal.dmg, found ${dmgs[*]}" >&2; exit 1; }
             [ -s appcast.xml ] || { echo "the disk image has no appcast.xml" >&2; exit 1; }
           else
-            [ "${#dmgs[@]}" = 0 ] || { echo "unexpected disk image without a signed app build" >&2; exit 1; }
+            [ "${#dmgs[@]}" = 0 ] && [ "${#deltas[@]}" = 0 ] || { echo "unexpected disk image or delta without a signed app build" >&2; exit 1; }
             [ ! -e appcast.xml ] || { echo "unexpected appcast.xml without a disk image" >&2; exit 1; }
           fi
-          sha256sum "${archives[@]}" ${dmgs[@]+"${dmgs[@]}"} > SHA256SUMS
+          # The delta updates are release assets too (the appcast lists them with their own signatures); they are summed and attested like the image.
+          sha256sum "${archives[@]}" ${dmgs[@]+"${dmgs[@]}"} ${deltas[@]+"${deltas[@]}"} > SHA256SUMS
           sha256sum -c SHA256SUMS
       # anchore lists the Go modules; the merge step adds the bundled tools from bundled-tools.json.
       - name: sbom
@@ -460,6 +495,7 @@ jobs:
           subject-path: |
             dist/*.tar.gz
             dist/*.dmg
+            dist/*.delta
             dist/appcast.xml
             dist/SHA256SUMS
             dist/*_sbom.spdx.json
@@ -478,6 +514,14 @@ jobs:
           fi
           printf '%s\n\n%s\n' "$banner" "$notes" > dist/notes.md
           shopt -s nullglob
-          assets=(dist/*.tar.gz dist/*.dmg dist/appcast.xml dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
+          assets=(dist/*.tar.gz dist/*.dmg dist/*.delta dist/appcast.xml dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
           gh release create "v$VERSION" "${assets[@]}" \
             --title "abacus v$VERSION" --notes-file dist/notes.md --target "$GITHUB_SHA"
+      # After the release exists, every url in the feed (the image and each delta) must answer. Loud but it does not undo the
+      # release: the full image works without the deltas.
+      - name: check the published feed
+        if: github.event_name == 'push' || inputs.publish
+        continue-on-error: true
+        run: |
+          command -v xmllint >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq libxml2-utils; }
+          if [ "$APP" = true ]; then scripts/verify-appcast.sh dist/appcast.xml "$VERSION" --assets dist --check-urls; fi

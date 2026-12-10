@@ -12,6 +12,10 @@ may change behavior, and patch versions are fixes and small additions.
 - Sorting by title or type orders numbers inside the text as numbers ("task 2" before "task 10"), ids that tie are ordered the same way (`ac-9` before `ac-10`), and a task with no type sorts last in both directions (it sorted first). This is the order of `abacus tasks list --sort`, the Mac app and the terminal UI.
 - Mac app: the Board row's two-bubble symbol was wider than the sidebar's icon column and nearly touched its title (a 3 pt gap against 5 to 9 pt on the other rows); it now uses a single bubble, so every row keeps at least 5 pt between symbol and title.
 
+### Changed
+
+- Mac app: updates download a few MB instead of ~200 MB after the next release. Each release now also publishes small update files (deltas) from the three releases before it; the updater uses the one that matches the version you have and falls back to the full download if it cannot. Nothing changes for you: if you are on one of those three versions, the update to the next release is already small.
+
 ## [0.21.6] - 2026-12-10
 
 Right-click on an error in the Mac app copies the whole error: message, detail and versions.

@@ -224,6 +224,20 @@ and writes `appcast.xml` (`scripts/make-appcast.sh`, then `scripts/verify-appcas
 The app reads it at `releases/latest/download/appcast.xml`. The entry's release notes are that version's `CHANGELOG.md`
 section, so write the section before tagging.
 
+**Delta updates.** The same job also builds Sparkle deltas: it downloads the disk images of the last three earlier releases from
+their GitHub releases (`Abacus-<old>-universal.dmg`, the notarized, stapled images users installed) and `generate_appcast`
+writes `Abacus<new>-<old>.delta` for each, signed with the same key and listed in the entry under `<sparkle:deltas>` with
+`sparkle:deltaFrom`, `length` and `sparkle:edSignature`. The full image stays in the entry as the fallback. `publish` lists the
+deltas in `SHA256SUMS`, attests them and attaches them to the release. An installed app of version V downloads the delta whose
+`deltaFrom` is V (about 0.5 MB when only the app changed; a few MB more when a pinned tool changed) and falls back to the
+full image if the delta fails to apply or verify. So the feed of release N can only offer deltas from releases older than N:
+users on the previous releases get a delta on the very next update, and users more than three releases behind download the
+full image. Deltas are a bonus and never block a release: if an earlier image is missing, cannot be read, or `generate_appcast`
+fails with them, the job warns (a `no Sparkle deltas` annotation on the run, and `verify-appcast.sh` prints the same when the
+entry has none) and publishes the feed with the full image only. To check by hand, from the files that will ship:
+`scripts/verify-appcast.sh appcast.xml X.Y.Z --assets DIR --releases RELEASES.txt` (every delta present, signed, older, a real
+release, and its length equal to the file size) and, after publishing, `--check-urls` (every url answers; `publish` runs it).
+
 - **Secret:** `SPARKLE_ED_PRIVATE_KEY` (the exported private key, 44 characters). Only the `appcast` job uses it; a release
   with the app fails there without it. Set it from a file or stdin, never on a command line:
   `gh secret set SPARKLE_ED_PRIVATE_KEY --repo OWNER/REPO < key-file`.
@@ -235,7 +249,8 @@ section, so write the section before tagging.
 - **Trying it locally** (no GUI, no network): build an ad-hoc signed app, put it in a `.dmg` named `Abacus-X.Y.Z-universal.dmg`,
   and run `SPARKLE_BIN=apps/mac/.build/artifacts/sparkle/Sparkle/bin SPARKLE_ED_PRIVATE_KEY=... scripts/make-appcast.sh X.Y.Z
   IMAGE OUT.xml`. `generate_appcast` refuses an unsigned app and signs only when the key matches the app's `SUPublicEDKey`,
-  and `verify-appcast.sh` fails an entry with no signature.
+  and `verify-appcast.sh` fails an entry with no signature. Add `PREVIOUS_DMG_DIR=DIR` (earlier images named the same way) to
+  build deltas as well.
 - **Testing an update end to end** needs two published releases (the first with Sparkle, then a newer one): install the older
   app on a Mac, run Check for Updates, and confirm the sheet shows the CHANGELOG notes and the app restarts on the new
   version. Design and decisions: [docs/design/2026-12-07-mac-updates.md](design/2026-12-07-mac-updates.md).

@@ -3,7 +3,7 @@ title: Smaller Mac app downloads - Design
 type: plan
 date: 2026-12-09
 execution: release.yml jobs `mac-app` and `appcast`, scripts/sign-macos.sh, scripts/make-appcast.sh, scripts/verify-appcast.sh, tap sync_abacus_app.py
-status: measured, not built (owner: nice to have, not urgent). Nothing in the release pipeline has changed.
+status: option 1 (Sparkle deltas) built in the release workflow; options 2 to 4 measured, not built (owner approved only the deltas).
 ---
 
 # Smaller Mac app downloads
