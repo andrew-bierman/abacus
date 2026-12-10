@@ -12,6 +12,15 @@ struct LayoutTextTests {
         #expect(tag.lowerBound > badge.lowerBound && tag.lowerBound > label.lowerBound)
     }
 
+    /// The system's sidebar gives a symbol a column about 20 pt wide and ignores any frame set on it, so a wider symbol (Board's old
+    /// `bubble.left.and.bubble.right`, 23 pt) nearly touched its title. These are the symbols measured on a running build (19 pt at
+    /// most); measure a new one in the sidebar before adding it here.
+    @Test func sidebarSymbolsFitTheSidebarIconColumn() {
+        let measured: Set<String> = ["text.bubble", "rectangle.split.3x1", "point.3.connected.trianglepath.dotted", "clock.arrow.circlepath",
+                                     "chart.bar.xaxis", "magnifyingglass", "checklist", "key", "tray.full", "terminal", "gearshape"]
+        for s in AppSection.allCases { #expect(measured.contains(s.symbol), "\(s.symbol) is not a measured sidebar symbol") }
+    }
+
     private func source(_ file: String) throws -> String {
         try String(contentsOf: ViewSource.root.appendingPathComponent("Sources/AbacusUI/\(file)"), encoding: .utf8)
     }
