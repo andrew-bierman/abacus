@@ -31,11 +31,14 @@ struct KanbanView: View {
         }
         .toolbar {
             ToolbarItem {
-                Picker("Group by", selection: $model.kanbanGroup) {
-                    ForEach(UIStrings.groups, id: \.self) { Text(UIStrings.key($0)).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .help("Group cards into columns. Only Status columns accept drops.")
+                Menu {
+                    Picker("Group by", selection: $model.kanbanGroup) {
+                        ForEach(UIStrings.groups, id: \.self) { Text(UIStrings.key($0)).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: { Label(UIStrings.key(model.kanbanGroup), systemImage: "rectangle.3.group") }
+                    .labelStyle(.titleAndIcon)
+                    .help("Group cards into columns. Only Status columns accept drops.")
             }
         }
         .onChange(of: model.kanbanGroup) { Task { await model.refreshKanban() } }
@@ -131,14 +134,16 @@ struct GraphView: View {
             }
         }
         .toolbar {
-            ToolbarItem {
-                Picker("Scope", selection: $model.graphWhole) {
-                    Text("Whole graph").tag(true)
-                    Text("Around selected task").tag(false)
-                }
-                .pickerStyle(.menu)
-            }
-            ToolbarItem {
+            ToolbarItemGroup {
+                Menu {
+                    Picker("Scope", selection: $model.graphWhole) {
+                        Text("Whole graph").tag(true)
+                        Text("Around selected task").tag(false)
+                    }
+                    .pickerStyle(.inline)
+                } label: { Label(model.graphWhole ? LocalizedStringKey("Whole graph") : LocalizedStringKey("Around selected task"), systemImage: "point.3.connected.trianglepath.dotted") }
+                    .labelStyle(.titleAndIcon)
+                    .help("The whole dependency graph, or the tasks around the selected one")
                 Stepper("Depth \(model.graphDepth)", value: $model.graphDepth, in: 1...6)
                     .disabled(model.graphWhole)
                     .help("How many steps around the selected task")
