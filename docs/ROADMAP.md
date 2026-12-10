@@ -1,8 +1,8 @@
 # Abacus roadmap
 
-Written 2026-12-03 against `main` at 0.10.0 (`e634a59`) and updated 2026-12-07 against `main` at 0.14.0 (`4f8d000`). This is a proposal for the owner to accept, change or drop. Nothing here
-is a promise, and nothing here changes behavior. For what Abacus does today, use the [README](../README.md) and the guides in
-[docs/](README.md).
+Reviewed 2026-12-10 against `origin/main` at [`011878bb`](https://github.com/andrew-bierman/abacus/commit/011878bbbea1d90df5f20522ca55e3b8b59f1946).
+The [next go-live slice](#31-next-go-live-slice) starts after the published [v0.21.6 release](https://github.com/andrew-bierman/abacus/releases/tag/v0.21.6).
+Sections 2 and 3 retain the 0.14-era inventory. The [README](../README.md) and [guides](README.md) describe current behavior.
 
 Every item carries an evidence label, the same way the [native clients plan](design/2026-11-24-plan-native-clients.md) does:
 
@@ -65,8 +65,7 @@ Two statements in older docs are stale and are corrected here rather than rewrit
 
 ## 3. Now
 
-The next one or two releases (0.14+ / 1.0 readiness). Theme: make what exists trustworthy to download, and stop licence and supply-chain risk
-from growing.
+The 0.14-era priorities focused on trustworthy downloads, licensing and supply-chain checks. [Section 3.1](#31-next-go-live-slice) records their disposition and the current release gates.
 
 | ID | Outcome (user terms) | Why it matters | Size | Depends on | Risks | Acceptance check | Plan |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -80,19 +79,35 @@ from growing.
 | N8 | The packaged-archive acceptance test runs on a Mac archive too. **[done in the release-gaps PR]**: `scripts/release-acceptance-macos.sh --signed` runs in the `sign-macos` job before publish, on the runner that job already uses | `docs/release-acceptance.md` covers linux amd64 only; the macOS archives are never run before publishing | S | N1 for the signed case | macOS runner minutes are the costly ones [doc, ci.yml] | The release workflow runs `abacus version` and `status --demo --json` from the darwin-arm64 archive before publishing | [release acceptance](release-acceptance.md) |
 | N9 | Good-first-issues and a Discussions or SUPPORT route | The community files exist; there is no visible way in for a new contributor | S | none | Maintenance load on one person | At least five open issues labelled `good first issue`, each with files named and an acceptance check; `SUPPORT.md` or the issue-form `config.yml` points to where questions go | [doc, unreleased] `SUPPORT.md`, Discussions enabled; five issue drafts in `docs/good-first-issues.md` (not yet opened) |
 
-### 3.1 Next go-live slice (0.14+ / 1.0 readiness)
+### 3.1 Next go-live slice
 
-Newly queued `gasgrid-auto` beads in the `abacus` rig for the next go-live slice:
+The next pre-1.0 readiness slice covers the supported CLI, TUI and the shipping Mac app in `apps/mac`. GitHub listed no open
+[milestone](https://github.com/andrew-bierman/abacus/milestones) on 2026-12-10. The v0.21.6 release published four CLI archives,
+checksums, an SPDX SBOM, a universal Mac disk image and an appcast. The [tagged release run](https://github.com/andrew-bierman/abacus/actions/runs/48449947814)
+records successful signing, notarization and provenance steps. The read-only [SwiftUI prototype](https://github.com/andrew-bierman/abacus/pull/278)
+is outside this slice.
 
-| Bead | Roadmap IDs | Scope |
+Run N7 first on the Go CI runner. The Mac checks can proceed independently when suitable isolated hosts are available.
+Record each result before clearing its release gate.
+
+| Order | ID | Release blocker | Prerequisite | Evidence that clears the gate |
+| --- | --- | --- | --- | --- |
+| 1 | N7 | Large-tracker filter regressions can pass CI. **[code]** The 20,000-task [benchmarks and measurements](scale.md) exist. | Go CI runner | Set a reproducible allocation budget for the task-view filter and the TUI filter-keystroke paths with the 20,000-task fixture. On the Go CI runner, the check passes the measured baseline and rejects a representative extra allocation. |
+| 2 | M1 | Intel first launch of a published universal image is still **[unverified]**. | Authorized clean Intel Mac and signed release image | Check the published checksum, Gatekeeper approval, stapled ticket and app signature. Launch the app on Intel and confirm that the embedded engine reports the matching version. Record the result in [release acceptance](release-acceptance.md). |
+| 3 | M2 | Keyboard and VoiceOver navigation in the released app is still **[unverified]**. | Authorized isolated Mac with interactive accessibility access | Run Welcome, all five tabs, Settings and the review sheet in light and dark. Record keyboard and VoiceOver results by screen and link any release-blocking findings in [release acceptance](release-acceptance.md). |
+| 4 | M3 | A real task write from the released app's review sheet through the engine and back into the UI is still **[unverified]**. | Authorized isolated Mac and disposable Beads tracker | Run `LiveTrackerTests`, then create one task through the published app. Match the preview target, persisted task, audit record and next UI read in [release acceptance](release-acceptance.md). |
+| 5 | M4 | An installed app completing a signed Sparkle update is still **[unverified]**. **[doc]** Offline delta reconstruction is recorded in the [Sparkle acceptance procedure](release-acceptance.md#sparkle-delta-updates-mac-app). | Authorized isolated Mac and older signed direct-download build | Check the feed and asset checksum, update through the installed app and record before and after app and engine versions. Confirm signature validation and a successful full-image fallback for a feed without an applicable delta. |
+
+| Historical queue | Roadmap IDs | Disposition |
 | --- | --- | --- |
-| `aba-zdyk` | N3 | Merge `bundled-tools.json` into release SPDX SBOM (`abacus_<version>_sbom.spdx.json`) and add CI drift check |
-| `aba-im51` | N5, X2 | Publish contract stability policy (`docs/tool-contract.md`, PR template) and add attestation verification to `abacus update` |
-| `aba-8mir` | N6 | Make all 9 non-unix `_other.go` fallbacks fail closed with `GOOS=windows` tests and surface status in Doctor |
-| `aba-obuq` | Q2, Q3 | Add CI `govulncheck` job and untrusted-input parser fuzz targets with seed corpora |
-| `aba-54ju` | N8 | Add packaged macOS `darwin-arm64` archive acceptance smoke test to `.github/workflows/release.yml` and `docs/release-acceptance.md` |
+| `aba-zdyk` | N3 | **[code]** The [distribution changes](https://github.com/andrew-bierman/abacus/pull/206) merged and v0.21.6 publishes an SPDX SBOM with the bundled tools. |
+| `aba-im51` | N5, X2 | **[doc]** The [stability policy](stability-policy.md) is published. **[code]** The [distribution changes](https://github.com/andrew-bierman/abacus/pull/206) added provenance verification to the updater. |
+| `aba-8mir` | N6 | **[doc]** [Platform support](platforms.md) sets Windows scope at WSL2. Native Windows fallback work sits outside this slice. |
+| `aba-obuq` | Q2, Q3 | **[code]** [Parser fuzz targets and the CI vulnerability scan](https://github.com/andrew-bierman/abacus/pull/250) merged. The 1.0 checklist still asks for coverage of every untrusted-input parser. |
+| `aba-54ju` | N8 | **[code]** The [distribution changes](https://github.com/andrew-bierman/abacus/pull/206) wired the signed macOS CLI archive smoke check into release automation. M1 tracks the Mac app on Intel. |
 
-Existing open beads in the `abacus` rig (`aba-nxm`, `aba-n12a`, `aba-0qnb`, `aba-1f7t`, `aba-r1rg`) remain tracked separately and untouched.
+The historical bead IDs above and the former open IDs `aba-nxm`, `aba-n12a`, `aba-0qnb`, `aba-1f7t` and `aba-r1rg` were
+**[unverified]** in the live Abacus rig store on 2026-12-10.
 
 ## 4. Next
 
@@ -115,7 +130,7 @@ The contract is ready; the work is shipping it. See the stale-status note in sec
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | M1 | The Mac app is in the release as a signed, notarized `.dmg` with the abacus helper inside. **[shipped in 0.14.0]**: release job `mac-app` builds signed, notarized and stapled `Abacus-<version>-arm64.dmg` (Apple silicon, PR #144), cask `abacus-app` in the tap; takes effect with the next release; the clean-Mac check below is still open | The README says the app has "no bundled release yet"; the plan promises "one download, no setup" | M | N1, D1, D4 (app name and repo) | The helper unpacks about 250 MB of tools on first run [doc, native clients plan]; each extracted tool must run under hardened runtime, the biggest unknown | Clean Mac, quarantined download: the app opens, shows the `preparing` state, then the demo, with no Gatekeeper dialog; `codesign --verify --deep --strict` passes on the bundle | [native clients plan](design/2026-11-24-plan-native-clients.md) section 11, [mac dmg design](design/2026-12-06-mac-dmg.md) |
 | M2 | A visual and accessibility review of every screen | The app README states no window was ever opened by the tests: no light and dark check, no VoiceOver pass, no review of drag, the graph `Canvas` or the confirm sheet's scroll gate | M | none (a person with a Mac) | Findings may reorder everything below | A checklist per screen at three window sizes in light and dark, run with VoiceOver on; every finding is an issue; the README "Not done" list shrinks accordingly | none |
-| M3 | One write verified end to end against a throwaway tracker | Writes are covered by transcripts and fakes only | S | M2 helps | Must use a `mktemp` tracker and isolated HOME, never a real one | A test (or a recorded session) runs `plan.task.create` then `apply` against a temporary `bd init` tracker and the new task appears in the next read | none |
+| M3 | One write verified end to end against a disposable tracker | Opt-in [`LiveTrackerTests`](../apps/mac/README.md#build-and-test-headless) cover task creation through the backend. The published-app write still needs evidence. | S | M2 helps | Use a disposable tracker and isolated configuration | Follow the [M3 release gate in §3.1](#31-next-go-live-slice) | none |
 | M4 | Updates arrive without a manual download | A Mac app that cannot update is abandoned within a month | M | M1; D5 (Sparkle or manual) | Sparkle adds the app's first network call and an EdDSA key to guard; the plan requires that call to be explicit and only to the release host [doc, native clients plan section 11] | An older signed build offers the next build, verifies its signature, and a build with a bad signature is refused | stub |
 | M5 | A menu bar item shows health and what needs attention without opening the window | Agents and queues need glancing, not opening | M | M1 | Always-on polling cost; keep to the existing `agents.changed` and `tasks.changed` notifications | A menu bar extra shows the Doctor dot and counts of stale leases and attention runs; with the window closed, CPU stays near zero for ten minutes (measured) | none |
 | M6 | Audit entries say where a write came from (`via`) | The only half of C7 still open; matters once two front ends write | S | none | Additive field | An audit line from the Mac app carries `via: mac`, from the CLI `via: cli`; a golden covers it | native clients plan section 9 |
@@ -246,16 +261,16 @@ Closed (release-gaps PR): **G8** the SBOM lists every module compiled into the G
 
 Abacus is pre-1.0: minor versions may change behavior [CHANGELOG]. 1.0 means a promise, so each line below is testable.
 
-- [ ] **Contract.** The stability policy (N5) is published; `schema_version` 1 has been additive-only for at least two releases; every report and every serve method has a schema and a golden (met today for reports and serve [code]); a removal needs a version bump and one release of overlap.
-- [ ] **Distribution.** Signed and notarized macOS archives (N1 — shipped in `0.12.1`); attested archives (N2 — shipped in `0.14.0`, effective next release); an SBOM (N3 — Go modules shipped in `0.14.0`, `bundled-tools.json` merge `[code, unreleased]`, effective next release); checksum (`0.13.0`) and attestation (`[code, unreleased]`, effective next release) verified by `abacus update` (X2); a Homebrew tap (X1).
-- [ ] **Safety.** Threat model published (Q1); every parser that reads untrusted input has a fuzz target (Q2); `govulncheck` clean (Q3); non-unix fallbacks fail closed (N6).
+- [ ] **Contract.** **[doc]** The [stability policy](stability-policy.md) is published (N5). Verify the additive-only history across at least two releases and check schema and golden coverage for every report and serve method. The policy requires a version bump and one release of overlap for removals.
+- [ ] **Distribution.** **[code]** The v0.21.6 release run signed and notarized the macOS archives (N1), generated provenance (N2) and published the merged SPDX SBOM (N3). The updater checks the checksum and attestation (X2). **[doc]** The [Homebrew formula and cask](../README.md#-install) are documented (X1). Record clean Homebrew installs on macOS and Linux and verify each archive against its published provenance.
+- [ ] **Safety.** **[doc]** The [threat model](threat-model.md) is published (Q1). **[code]** Parser fuzz targets exist, and `govulncheck` runs in CI (Q2, Q3). Confirm fuzz coverage for every untrusted-input parser and capture the green scan for the release candidate. Windows scope is WSL2 (D6).
 - [ ] **Licensing.** The license gate is in CI and green (N4 — shipped in `0.12.0`); `THIRD_PARTY_NOTICES.md` matches the binary; D10 answered.
-- [ ] **Quality.** Performance budgets at 20,000 tasks are enforced in CI (N7); a flaky-test policy exists (Q5); a macOS archive is smoke-tested before publishing (N8).
-- [ ] **Mac app.** Shipped as a signed `.dmg` (M1 — in release workflow as of `0.14.0`, effective next release) with updates (M4), a reviewed set of screens (M2) and one verified write (M3). Or it is explicitly labelled beta and excluded from the 1.0 promise.
+- [ ] **Quality.** **[code]** The release workflow runs the signed macOS CLI archive smoke test (N8), and [contributing guidance](../CONTRIBUTING.md#flaky-tests) covers flaky tests (Q5). Enforce the [N7 allocation budget in §3.1](#31-next-go-live-slice).
+- [ ] **Mac app.** **[code]** A signed universal disk image and Sparkle appcast are published. **[unverified]** Record clean Intel first launch (M1), the interactive accessibility tour (M2), a real write through the review sheet (M3) and an installed-app update (M4). Otherwise label the app beta and exclude it from the 1.0 promise.
 - [ ] **Docs.** README, `docs/` and the landing page agree (W1); every command in `abacus --help` has a documented JSON shape or says it has none.
 - [ ] **Community.** Good-first-issues exist (N9); the security reporting path has been exercised once with a test report.
 - [ ] **Cadence.** At least three consecutive releases cut on the policy's schedule with no hot-fix patch.
-- [ ] **Decision on Windows** recorded (D6), even if the answer is "WSL only".
+- [x] **Decision on Windows.** **[doc]** [WSL2 is the Windows route](platforms.md) (D6).
 
 ## 9. How this roadmap was checked
 
