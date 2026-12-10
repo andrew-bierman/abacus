@@ -1,0 +1,20 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Abacus</title>
+        <item>
+            <title>0.18.0</title>
+            <sparkle:version>0.18.0</sparkle:version>
+            <sparkle:shortVersionString>0.18.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<p>Abacus 0.18.0</p>
+]]></description>
+            <enclosure url="https://github.com/andrew-bierman/abacus/releases/download/v0.18.0/Abacus-0.18.0-universal.dmg" length="4745278" type="application/octet-stream" sparkle:edSignature="ug4sq0hV9keTwxFOsDIHb0B62srX4cbSuy9xp7mLR8ewujE/Q2lkq36vAQMGhTXB95GNYtRBFrR/rTAZmiqBAw=="/>
+            <sparkle:deltas>
+                <enclosure url="https://github.com/andrew-bierman/abacus/releases/download/v0.18.0/Abacus0.18.0-0.17.0.delta" sparkle:deltaFrom="0.17.0" length="464862" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="979056" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="1+bq8GOdrfMmHu0Jc5gsJhWxYspBQp9jFepobqPH/olGR73u6GVk90U3EeX+JCta3ZykSacLXYYOEn0QqujWDQ=="/>
+                <enclosure url="https://github.com/andrew-bierman/abacus/releases/download/v0.18.0/Abacus0.18.0-0.16.0.delta" sparkle:deltaFrom="0.16.0" length="12619254" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="979056" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="TWQvvW5gtWJIDsttEwPOLthDMWtPTgoQKUAw5RoRlz9SJcqDN5LMMOMCGHYDHXVPBT4iG4NLCLOhS8zQWPG2Cg=="/>
+            </sparkle:deltas>
+        </item>
+    </channel>
+</rss>
