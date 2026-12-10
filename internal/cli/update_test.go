@@ -69,6 +69,8 @@ func releaseServerAttesting(t *testing.T, ver, content, sumOf, att string) *http
 			fmt.Fprint(w, `{"attestations":[]}`)
 		case "limit":
 			w.WriteHeader(http.StatusForbidden)
+		case "malformed":
+			fmt.Fprint(w, `{broken`)
 		default:
 			fmt.Fprintf(w, `{"attestations":[{"bundle":{"verdict":%q}}]}`, att)
 		}
@@ -143,17 +145,19 @@ func TestUpdateReplacesTheBinary(t *testing.T) {
 }
 
 func TestUpdateRefusesAChecksumMismatchAndKeepsTheOldBinary(t *testing.T) {
-	exe := fakeBinary(t)
-	srv := releaseServer(t, "1.2.0", "tampered", strings.Repeat("0", 64))
-	code, _, errOut := runUpdateCmd(srv, exe, "1.1.0")
-	if code != core.ExitFail || !strings.Contains(errOut, "checksum mismatch") {
-		t.Fatalf("code=%d err=%q", code, errOut)
-	}
-	if got := readFile(t, exe); got != "old" {
-		t.Errorf("binary changed to %q", got)
-	}
-	if ents, _ := os.ReadDir(filepath.Dir(exe)); len(ents) != 1 {
-		t.Errorf("temp files left behind: %v", ents)
+	for _, args := range [][]string{nil, {"--checksum-only"}} {
+		exe := fakeBinary(t)
+		srv := releaseServer(t, "1.2.0", "tampered", strings.Repeat("0", 64))
+		code, _, errOut := runUpdateCmd(srv, exe, "1.1.0", args...)
+		if code != core.ExitFail || !strings.Contains(errOut, "checksum mismatch") {
+			t.Fatalf("args=%v: code=%d err=%q", args, code, errOut)
+		}
+		if got := readFile(t, exe); got != "old" {
+			t.Errorf("args=%v: binary changed to %q", args, got)
+		}
+		if ents, _ := os.ReadDir(filepath.Dir(exe)); len(ents) != 1 {
+			t.Errorf("args=%v: temp files left behind: %v", args, ents)
+		}
 	}
 }
 
@@ -351,6 +355,18 @@ func TestUpdateFallsBackToGhWhenTheAttestationsAPIIsLimited(t *testing.T) {
 	code, _, errOut = runUpdateWith(srv, cli.UpdateSource{Verify: testVerify, GH: func(context.Context, string, string) error { return errors.New("gh is not installed") }}, exe, "1.1.0")
 	if code != core.ExitFail || !strings.Contains(errOut, "cannot check the build attestation") || !strings.Contains(errOut, "rate limit") || readFile(t, exe) != "old" {
 		t.Errorf("code=%d err=%q", code, errOut)
+	}
+}
+
+func TestUpdateRefusesMalformedAttestationJSON(t *testing.T) {
+	exe := fakeBinary(t)
+	srv := releaseServerAttesting(t, "1.2.0", "new", "", "malformed")
+	code, _, errOut := runUpdateCmd(srv, exe, "1.1.0")
+	if code != core.ExitFail || !strings.Contains(errOut, "cannot check the build attestation") || !strings.Contains(errOut, "not readable") || readFile(t, exe) != "old" {
+		t.Fatalf("code=%d err=%q", code, errOut)
+	}
+	if ents, _ := os.ReadDir(filepath.Dir(exe)); len(ents) != 1 {
+		t.Errorf("temp files left behind: %v", ents)
 	}
 }
 
