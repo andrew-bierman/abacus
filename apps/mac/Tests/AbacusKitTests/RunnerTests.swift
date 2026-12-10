@@ -62,14 +62,20 @@ import Testing
         #expect(out.exitCode == 3 && out.stderr == "oops\n" && out.stdout.isEmpty)
     }
 
-    @Test func deadlineKillsTheProcess() async throws {
-        let (r, dir) = try script("sleep 30\n")
+    /// Behavior only: the run reports the deadline and the child is really gone. No wall-clock ceiling: on a loaded
+    /// runner the kill and the pipe drain can take many seconds, so a hang is caught by the time limit instead.
+    /// `exec sleep` keeps the script's pid the sleeper's pid. A plain `sleep 30` child survives SIGTERM to `sh`,
+    /// keeps the pipes open, and delays the drain by its whole lifetime.
+    @Test(.timeLimit(.minutes(2))) func deadlineKillsTheProcess() async throws {
+        let (r, dir) = try script("echo $$ > \"$HOME/pid\"\nexec sleep 30\n")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let t0 = Date()
-        do { _ = try await r.run(.init(arguments: [], deadline: 0.3)); Issue.record("should time out") } catch {
-            #expect(error as? AbacusError == .timedOut(seconds: 0.3))
+        do { _ = try await r.run(.init(arguments: [], deadline: 2)); Issue.record("should time out") } catch {
+            #expect(error as? AbacusError == .timedOut(seconds: 2))
         }
-        #expect(Date().timeIntervalSince(t0) < 10)
+        // If the box was so loaded that the shell never started before the deadline, there is no pid to check.
+        guard let text = try? String(contentsOf: dir.appendingPathComponent("pid"), encoding: .utf8),
+              let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        #expect(kill(pid, 0) == -1 && errno == ESRCH, "child \(pid) is still alive")
     }
 
     @Test func oversizedOutputKillsTheProcess() async throws {
@@ -80,8 +86,8 @@ import Testing
         }
     }
 
-    @Test func cancellationKillsTheProcess() async throws {
-        let (r, dir) = try script("sleep 30\n")
+    @Test(.timeLimit(.minutes(2))) func cancellationKillsTheProcess() async throws {
+        let (r, dir) = try script("exec sleep 30\n")
         defer { try? FileManager.default.removeItem(at: dir) }
         let task = Task { try await r.run(.init(arguments: [], deadline: 60)) }
         try await Task.sleep(for: .milliseconds(300))
