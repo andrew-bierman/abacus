@@ -26,7 +26,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     }
     public var symbol: String {
         switch self {
-        case .board: "bubble.left.and.bubble.right"
+        case .board: "text.bubble"
         case .kanban: "rectangle.split.3x1"
         case .graph: "point.3.connected.trianglepath.dotted"
         case .history: "clock.arrow.circlepath"

@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac app: the Board row's two-bubble symbol was wider than the sidebar's icon column and nearly touched its title (a 3 pt gap against 5 to 9 pt on the other rows); it now uses a single bubble, so every row keeps at least 5 pt between symbol and title.
+
 ## [0.21.6] - 2026-12-10
 
 Right-click on an error in the Mac app copies the whole error: message, detail and versions.
