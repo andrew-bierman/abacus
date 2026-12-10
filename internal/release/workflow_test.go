@@ -132,19 +132,20 @@ func TestReleaseWorkflowAppcastJob(t *testing.T) {
 		"secrets.SPARKLE_ED_PRIVATE_KEY", // the private key reaches only this job
 		"scripts/make-appcast.sh",        // generate_appcast, release notes from CHANGELOG.md, then verify-appcast.sh
 		"name: appcast",
+		"gh release download", "PREVIOUS_DMG_DIR", "appcast/*.delta", // the earlier images in, the deltas out
 	} {
 		if !strings.Contains(job, want) {
 			t.Errorf("appcast lacks %q", want)
 		}
 	}
-	if strings.Contains(job, "inputs.publish") || strings.Contains(job, "gh release") {
+	if strings.Contains(job, "inputs.publish") || strings.Contains(job, "gh release create") {
 		t.Error("appcast must not depend on or perform publishing")
 	}
 	if n := strings.Count(wf, "SPARKLE_ED_PRIVATE_KEY:"); n != 1 || strings.Count(wf, "secrets.SPARKLE_ED_PRIVATE_KEY") != 1 {
 		t.Error("the Sparkle private key must be referenced exactly once, in the appcast job")
 	}
 	pub := jobBlock(t, wf, "publish")
-	for _, want := range []string{"appcast", "name: appcast", "dist/appcast.xml"} {
+	for _, want := range []string{"appcast", "name: appcast", "dist/appcast.xml", "dist/*.delta", `${deltas[@]+"${deltas[@]}"} > SHA256SUMS`} {
 		if !strings.Contains(pub, want) {
 			t.Errorf("publish lacks %q", want)
 		}
@@ -155,8 +156,16 @@ func TestReleaseWorkflowAppcastJob(t *testing.T) {
 	// attested with the other files, and attached in the same `gh release create` as the image
 	att := pub[strings.Index(pub, "attest-build-provenance@"):]
 	att = att[:strings.Index(att, "- name: publish")]
-	if !strings.Contains(att, "dist/appcast.xml") {
-		t.Error("the appcast must be attested")
+	if !strings.Contains(att, "dist/appcast.xml") || !strings.Contains(att, "dist/*.delta") {
+		t.Error("the appcast and the delta updates must be attested")
+	}
+	if !strings.Contains(pub[strings.Index(pub, "assets=("):], "dist/*.delta") {
+		t.Error("the delta updates must be release assets")
+	}
+	// Deltas are a bonus: finding no earlier image or none that works must warn, never fail the release.
+	step := job[strings.Index(job, "earlier disk images for delta updates"):strings.Index(job, "sign the disk image")]
+	if !strings.Contains(step, "::warning") || strings.Contains(step, "exit 1") {
+		t.Error("the step that fetches earlier images must warn and never fail")
 	}
 	if !strings.Contains(pub[strings.Index(pub, "assets=("):], "dist/appcast.xml") {
 		t.Error("the appcast must be a release asset")
