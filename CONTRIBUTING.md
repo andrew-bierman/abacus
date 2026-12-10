@@ -117,6 +117,11 @@ license. A new dependency or built-in tool needs a compatible license and an ent
 
 What may change between releases, and how often they ship, is in [docs/stability-policy.md](docs/stability-policy.md).
 
+When reconciling a release gate, check the asset and its tagged workflow run, then look for a recorded user-facing result
+from the published build. The v0.21.6 appcast and the [offline delta check](docs/release-acceptance.md#sparkle-delta-updates-mac-app)
+establish what the feed offers and what Sparkle can reconstruct. Keep the installed-app update gate open until an older
+signed app completes the update and reports the expected app and engine versions after relaunch.
+
 Cut the release with a tag; the `release` workflow does the rest:
 
 ```
