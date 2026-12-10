@@ -8,7 +8,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [0.22.0] - 2026-12-10
 
-Updates start getting small (a few MB instead of ~200 MB, from the release after this one), and the Mac app gets sortable Tasks headers, tidier toolbars and sidebar, a project picker for New Task in All workspaces, and a selection that survives a restore.
+Mac app updates from 0.21.4 and later now download a few MB instead of about 200 MB, and the Mac app gets sortable Tasks headers, tidier toolbars and sidebar, a project picker for New Task in All workspaces, and a selection that survives a restore.
 
 ### Fixed
 
@@ -21,7 +21,7 @@ Updates start getting small (a few MB instead of ~200 MB, from the release after
 
 ### Changed
 
-- Mac app: updates download a few MB instead of ~200 MB, starting with the release after this one. Each release now also publishes small update files (deltas) from the three releases before it; the updater uses the one that matches the version you have and falls back to the full download if it cannot. Nothing changes for you: if you are on one of those three versions, the update to the next release is already small.
+- Mac app: updates download a few MB instead of about 200 MB. Each release now also publishes small update files (deltas) from the three releases before it; the updater uses the one that matches the version you have and falls back to the full download if it cannot (more than three releases behind downloads the full dmg). Nothing changes for you: if you are on 0.21.4 or later, the update to 0.22.0 is already small.
 
 ## [0.21.6] - 2026-12-10
 
