@@ -156,7 +156,6 @@ struct TasksToolbar: ToolbarContent {
                 .help("Order is decided by the tracker")
             MarksMenu(model: model)
             Button { model.beginNewTask() } label: { Label("New Task", systemImage: "plus") }
-                .disabled(model.allWorkspaces)
                 .help("Create a task. You review the exact change first.")
         }
     }
