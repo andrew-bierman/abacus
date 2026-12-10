@@ -151,7 +151,7 @@ struct TasksToolbar: ToolbarContent {
                 }
                 Toggle("Reverse order", isOn: $model.reverse)
             } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
-                .help("Order is decided by the tracker. A column header sorts too.")
+                .help("Order is decided by the tracker")
             MarksMenu(model: model)
         }
         ToolbarGap()

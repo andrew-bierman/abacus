@@ -141,9 +141,8 @@ struct GraphView: View {
                         Text("Around selected task").tag(false)
                     }
                     .pickerStyle(.inline)
-                } label: { Label(model.graphWhole ? LocalizedStringKey("Whole graph") : LocalizedStringKey("Around selected task"), systemImage: "point.3.connected.trianglepath.dotted") }
+                } label: { Label(scopeLabel, systemImage: "point.3.connected.trianglepath.dotted") }
                     .labelStyle(.titleAndIcon)
-                    .help("The whole dependency graph, or the tasks around the selected one")
                 Stepper("Depth \(model.graphDepth)", value: $model.graphDepth, in: 1...6)
                     .disabled(model.graphWhole)
                     .help("How many steps around the selected task")
@@ -153,6 +152,8 @@ struct GraphView: View {
         .onChange(of: model.graphDepth) { Task { await model.refreshGraph() } }
         .onChange(of: model.selectedTaskIDs) { if !model.graphWhole { Task { await model.refreshGraph() } } }
     }
+
+    var scopeLabel: LocalizedStringKey { model.graphWhole ? "Whole graph" : "Around selected task" }
 
     func summary(_ r: GraphReport) -> some View {
         HStack(spacing: Space.lg) {
