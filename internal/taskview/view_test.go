@@ -443,3 +443,65 @@ func TestFiveThousandTasksStayFast(t *testing.T) {
 	}
 	t.Logf("build %v, ten list/sort/filter operations %v", build, ops)
 }
+
+// Numbers inside text and ids compare as numbers, and an empty type sorts last in both directions.
+func TestSortNaturalTextAndMissingType(t *testing.T) {
+	mk := func(id, title, typ string) core.TaskIssue {
+		i := iss(id, "open", 2)
+		i.Title, i.Type = title, typ
+		return i
+	}
+	v := view(mk("p-10", "Task 10", "task"), mk("p-2", "task 2", ""), mk("p-1", "Task 1", "bug"), mk("p-9", "task 9", "task"))
+	for _, c := range []struct {
+		s    Sort
+		want string
+	}{
+		{Sort{SortTitle, false}, "p-1 p-2 p-9 p-10"},
+		{Sort{SortTitle, true}, "p-10 p-9 p-2 p-1"},
+		{Sort{SortType, false}, "p-1 p-9 p-10 p-2"}, // ties on type break by id as a number: p-9 before p-10; no type last
+		{Sort{SortType, true}, "p-9 p-10 p-1 p-2"},
+		{Sort{SortPriority, false}, "p-1 p-2 p-9 p-10"},
+	} {
+		if got := strings.Join(sortedIDs(v, c.s), " "); got != c.want {
+			t.Errorf("sort %s desc=%v = %q, want %q", c.s.Key, c.s.Desc, got, c.want)
+		}
+	}
+}
+
+// In All workspaces the order is one order across projects, applied before the page is cut: the pages of any
+// sort, put together, are the whole list, and two projects with the same ids interleave by the sort key.
+func TestAllWorkspacesSortsAcrossProjectsBeforePaging(t *testing.T) {
+	var reads []core.ProjectRead
+	for p, name := range []string{"alpha", "beta", "gamma"} {
+		var issues []core.TaskIssue
+		for i := 0; i < 7; i++ {
+			it := iss(fmt.Sprintf("t-%d", i+1), "open", (i+p)%5)
+			it.Title = fmt.Sprintf("Job %d%s", 10-i, name[:1])
+			it.CreatedAt = fixedNow.Add(-time.Duration((i*3+p)%11+1) * time.Hour)
+			issues = append(issues, it)
+		}
+		reads = append(reads, core.ProjectRead{Project: core.Project{Name: name}, Snapshot: core.TaskSnapshot{Issues: issues, ReadAt: fixedNow}})
+	}
+	v := Build(core.MergeProjects(reads), fixedNow)
+	for _, k := range SortKeys {
+		for _, desc := range []bool{false, true} {
+			o := ListOptions{Preset: PresetAll, Sort: Sort{k, desc}}
+			full := ids(v.List(o).Rows)
+			var paged []string
+			for off := 0; off < len(full); off += 4 {
+				paged = append(paged, ids(v.List(o).Window(off, 4).Rows)...)
+			}
+			if !slices.Equal(full, paged) || len(full) != 21 {
+				t.Errorf("sort %s desc=%v: pages %v != whole %v", k, desc, paged, full)
+			}
+		}
+	}
+	got := ids(v.List(ListOptions{Preset: PresetAll, Sort: Sort{SortPriority, false}}).Rows)
+	projects := map[string]bool{}
+	for _, id := range got[:6] { // P0 rows come from every project before any P1 row
+		projects[id[:strings.Index(id, ":")]] = true
+	}
+	if len(projects) != 3 {
+		t.Errorf("the first rows of a priority sort should come from all three projects: %v", got[:6])
+	}
+}

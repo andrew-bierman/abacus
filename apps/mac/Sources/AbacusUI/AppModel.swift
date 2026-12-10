@@ -643,7 +643,7 @@ public final class AppModel {
             let d = AppSection.destination(newValue.section)
             selection = d?.section ?? .tasks
             settingsPage = d?.page ?? newValue.settingsPage.flatMap(SettingsPage.init(rawValue:)) ?? .general
-            preset = newValue.preset; sort = newValue.sort; reverse = newValue.reverse; tasksMode = newValue.tasksMode
+            preset = newValue.preset; sort = UIStrings.sorts.contains(newValue.sort) ? newValue.sort : ""; reverse = newValue.reverse; tasksMode = newValue.tasksMode
             kanbanGroup = newValue.kanbanGroup; graphDepth = min(6, max(1, newValue.graphDepth))
             selectedTaskIDs = newValue.selectedTaskID.flatMap { TaskChange.validID($0) ? Set([$0]) : nil } ?? []
             historyTaskID = newValue.historyTaskID.flatMap { TaskChange.validID($0) ? $0 : nil }

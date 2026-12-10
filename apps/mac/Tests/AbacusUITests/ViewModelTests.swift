@@ -96,6 +96,33 @@ import Testing
         #expect(m.taskQuery.params["limit"] == .int(3 * AppModel.taskPage))
     }
 
+    /// A header click and the Sort menu are one state: the header shows the column of the active key, in the direction the
+    /// list runs, and a click sends the engine the key and a Reverse that gives that direction.
+    @Test func theTableHeaderAndTheSortMenuAreOneSortState() async throws {
+        let (m, _) = model([])
+        #expect(m.headerSort == [ColumnSort(column: .priority, order: .forward)])      // the default is priority, P0 first
+        m.sortFromHeader(ColumnSort(column: .priority, order: .reverse))
+        #expect(m.sort == "priority" && m.reverse && m.sortDescending)
+        m.sortFromHeader(ColumnSort(column: .title, order: .forward))                  // A to Z is the title's natural direction
+        #expect(m.sort == "title" && !m.reverse && m.headerSort == [ColumnSort(column: .title, order: .forward)])
+        m.sortFromHeader(ColumnSort(column: .age, order: .forward))                    // youngest first is the newest first: created, descending
+        #expect(m.sort == "created" && !m.reverse && m.sortDescending)
+        #expect(m.headerSort == [ColumnSort(column: .age, order: .forward)])
+        m.sortFromHeader(ColumnSort(column: .age, order: .reverse))                    // oldest first
+        #expect(m.sort == "created" && m.reverse && !m.sortDescending)
+        m.sort = "updated"; m.reverse = false                                          // a key with no column leaves no header marked
+        #expect(m.headerSort.isEmpty)
+        #expect(m.taskQuery.params["sort"] == .string("updated"))
+    }
+
+    @Test func aSavedSortTheEngineDoesNotKnowIsDroppedOnRestore() async throws {
+        let (m, _) = model([])
+        m.restorationJSON = #"{"section":"tasks","preset":"open","sort":"nosuch","reverse":true,"tasksMode":"list","kanbanGroup":"status","graphDepth":2}"#
+        #expect(m.sort == "" && m.reverse)
+        m.restorationJSON = #"{"section":"tasks","preset":"open","sort":"created","reverse":true,"tasksMode":"list","kanbanGroup":"status","graphDepth":2}"#
+        #expect(m.sort == "created")
+    }
+
     @Test func aRefreshThatFoundNothingNewKeepsTheValueOnScreen() async throws {
         let (m, _) = model([.json(J.taskList(ids: ["a-1", "b-2"]), exit: 0), .json(J.taskList(ids: ["a-1", "b-2"]), exit: 0), .json(J.taskList(ids: ["a-1"]), exit: 0)])
         await m.refreshTasks()
