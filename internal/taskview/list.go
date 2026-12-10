@@ -78,6 +78,9 @@ func (v *View) List(o ListOptions) core.TaskListReport {
 	}
 	rows := make([]row, 0, len(v.rows))
 	for _, r := range v.rows {
+		if !o.Query.Empty() && r.Title != "" {
+			r.Title = strings.Clone(r.Title)
+		}
 		if o.Preset.keeps(r) && (o.Query.Empty() || o.Query.Match(r, v.now)) {
 			rows = append(rows, r)
 		}
