@@ -76,6 +76,34 @@ What was not changed, and why:
 - `tasks.summary` (Insights) took 14 s at this size; it is not part of the list and was left alone.
 - Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
 
+### Filtering allocation budgets in Go CI
+
+The `Check 20,000-task filtering allocations` step runs both workloads with
+`GOMAXPROCS=4` and fixed iteration counts. An operation in the TUI benchmark
+includes typing, drawing, backspacing, and drawing again. The Go benchmark
+output includes elapsed time, and CI enforces the allocation ceilings.
+
+| Benchmark | Iterations | Hosted repeats (allocs/op) | Ceiling (allocs/op) |
+| --- | ---: | --- | ---: |
+| `BenchmarkScale20kFilter` | 67 | 143,510 / 143,510 / 143,510 | 143,511 |
+| `BenchmarkScaleTUI20kFilterKeystroke` | 7 | 602,209 / 602,212 / 602,211 | 602,215 |
+
+The fixed counts are the medians of three default benchmark runs on
+`ubuntu-latest` (Ubuntu 26.04, Go 1.27.0). The task-view benchmark includes
+setup allocations in its average, so changing its iteration count changes the
+baseline. Each ceiling adds the larger of one allocation per operation or the
+observed spread to the highest fixed-count result. The task-view runs matched
+exactly, and the TUI runs varied by three.
+[Hosted calibration job](https://github.com/andrew-bierman/abacus/actions/runs/48615486181/job/149399084621)
+
+Run from the repository root with the Go version used by CI and a disk-backed
+scratch directory.
+
+```sh
+mkdir -p "$HOME/.cache/abacus/bench-tmp"
+TMPDIR="$HOME/.cache/abacus/bench-tmp" scripts/check-filter-allocs.sh
+```
+
 ### Engine profile at this size
 
 `abacus serve --stdio` driven through the Mac app's start-up reads (config, setup, the cached and the real `tasks.list` of every project, workspaces, doctor, board, agents, queues, leases and four changes of view) on 100 projects and 20,198 tasks, an empty state folder (cold), CPU and heap profiles of a dev build (a local `runtime/pprof` hook, not shipped). Cold: 8 to 10 s, 4.5 CPU-s, peak heap 220 to 245 MB, 1.6 to 1.7 GB allocated in all. Idle with the three watchers subscribed for 90 s: 5% of one core.
