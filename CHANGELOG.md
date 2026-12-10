@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-10
+
+Updates start getting small (a few MB instead of ~200 MB, from the release after this one), and the Mac app gets sortable Tasks headers, tidier toolbars and sidebar, a project picker for New Task in All workspaces, and a selection that survives a restore.
+
 ### Fixed
 
 - Mac app: the Kanban "Group by" and the Graph "Scope" menus showed an empty box (the chosen value had no label); they now show it with an icon, like the Tasks "Show" menu. In the Tasks toolbar the New Task button sits apart from the list controls (a flexible gap on macOS 26 and later), and the Tasks table's columns can shrink to fit beside the inspector at the minimum window width (the Assignee and Age columns were pushed off to a horizontal scroll).
@@ -17,7 +21,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
-- Mac app: updates download a few MB instead of ~200 MB after the next release. Each release now also publishes small update files (deltas) from the three releases before it; the updater uses the one that matches the version you have and falls back to the full download if it cannot. Nothing changes for you: if you are on one of those three versions, the update to the next release is already small.
+- Mac app: updates download a few MB instead of ~200 MB, starting with the release after this one. Each release now also publishes small update files (deltas) from the three releases before it; the updater uses the one that matches the version you have and falls back to the full download if it cannot. Nothing changes for you: if you are on one of those three versions, the update to the next release is already small.
 
 ## [0.21.6] - 2026-12-10
 
