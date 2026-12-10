@@ -586,7 +586,14 @@ public final class AppModel {
         leaveHiddenSelection()
         await refreshSetup() // the first-run screen moves on once the step landed
         await refreshCurrent()
+        if allWorkspaces { await projects.refresh() } // a change to what is excluded moves projects out of "need attention"
         if selection != .tasks { await refreshDetail() }
+    }
+
+    /// The toolbar's Refresh: the screen, and the project list behind the "need attention" line.
+    public func refreshByHand() async {
+        await refreshCurrent()
+        if allWorkspaces { await projects.refresh() }
     }
 
     // MARK: navigation

@@ -64,7 +64,7 @@ public struct RootView: View {
                 .navigationSubtitle(model.windowSubtitle)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
-                        Button { Task { await model.refreshCurrent() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                        Button { Task { await model.refreshByHand() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                             .help("Refresh (Command-R)")
                     }
                 }
@@ -305,7 +305,7 @@ public struct AbacusCommands: Commands {
             Button("Diagnostics") { model?.showDiagnostics() }.keyboardShortcut(Shortcuts.diagnostics.keyboardShortcut).disabled(model == nil)
         }
         CommandMenu("Task") {
-            Button("Refresh") { if let m = model { Task { await m.refreshCurrent() } } }.keyboardShortcut(Shortcuts.refresh.keyboardShortcut).disabled(model == nil)
+            Button("Refresh") { if let m = model { Task { await m.refreshByHand() } } }.keyboardShortcut(Shortcuts.refresh.keyboardShortcut).disabled(model == nil)
             Divider()
             Menu("Change Selected Task") {
                 ForEach(ChangeKind.forTask) { k in

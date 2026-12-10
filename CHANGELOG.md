@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac app: after you Exclude a project (or press Refresh) the "N projects need attention" line follows the new project list; it used to keep the old one until the next launch. Right-click on an error message offers "Copy error", which copies the message with its detail and versions (the system menu copied only the selected text).
+
 ## [0.21.4] - 2026-12-09
 
 Manage > Exclude works in the Mac app, and projects that are only not set up on this machine stop counting as unreadable everywhere.

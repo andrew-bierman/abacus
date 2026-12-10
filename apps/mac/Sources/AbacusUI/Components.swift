@@ -132,7 +132,9 @@ struct CopyableMessage<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         HStack(alignment: .top, spacing: Space.sm) {
-            content.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            // The menu is on the text itself: a selectable Text has its own menu, which copies only the selection.
+            content.contextMenu { Button("Copy error") { Pasteboard.copy(report) } }
+                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             CopyButton(text: report, label: "Copy error")
         }
         .contextMenu { Button("Copy") { Pasteboard.copy(report) } }
