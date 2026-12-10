@@ -31,6 +31,14 @@ A tool is composable when it provides the first five items. The sixth is optiona
    envelope. Client duties (loopback check before sending the token, no redirects, bounded
    timeouts, never print the token) are in Lambe's state-API doc. Mutating routes need an explicit decision.
 
+## Contract stability policy
+
+See [docs/stability-policy.md](stability-policy.md) for the companion release-cadence and test-enforcement policy. Within the machine-readable contract (`--json` reports, `docs/schema/v1/` schemas, and `abacus serve --stdio` results):
+
+- **Additive-only within `schema_version` 1.** Permitted changes: new optional JSON keys, new CLI commands or `serve` methods and notifications, new plain-string values for open-set fields (clients must ignore unknown keys and treat unknown string values as "other"), and new `core.ErrorCode` entries (clients treat unknown error codes as `failed`). Forbidden changes within `schema_version` 1: removing or renaming keys, changing field types or semantics, making optional keys required, or shrinking or adding values to closed schema enums (such as setup step `state` and `serve-tasks-since` `kind`).
+- **Deprecation and removal overlap.** Any breaking removal or replacement requires a minimum of one full release of overlap—announced as deprecated in `CHANGELOG.md` while still emitted and accepted—before removal in a bumped version.
+- **Version bump rules.** Any breaking change increments `schema_version` (and `protocol_version` if `abacus serve --stdio` framing or envelope changes). Clients must check `schema_version` and treat any higher version than they support as incompatible.
+
 ## What the umbrella reports
 
 Detection has five states, and one exit-code rule covers all of them:
