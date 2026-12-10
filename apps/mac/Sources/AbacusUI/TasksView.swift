@@ -19,8 +19,7 @@ struct TasksView: View {
         .onChange(of: model.tasksMode) { Task { await model.viewChanged() } }
         .onChange(of: model.projectFilter) { Task { await model.viewChanged(); await model.refreshKanban() } }
         .onChange(of: model.allWorkspaces) {
-            model.selectedTaskIDs = []
-            model.clearMarks()
+            model.scopeChanged()
             Task { await model.viewChanged() }
         }
         .onChange(of: model.selectedTaskIDs) {
@@ -156,7 +155,7 @@ struct TasksToolbar: ToolbarContent {
             } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
                 .help("Order is decided by the tracker")
             MarksMenu(model: model)
-            Button { model.write.begin(.create) } label: { Label("New Task", systemImage: "plus") }
+            Button { model.beginNewTask() } label: { Label("New Task", systemImage: "plus") }
                 .disabled(model.allWorkspaces)
                 .help("Create a task. You review the exact change first.")
         }

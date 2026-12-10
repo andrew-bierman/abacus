@@ -289,7 +289,7 @@ public struct AbacusCommands: Commands {
             }
         }
         CommandGroup(after: .newItem) { // File > New Window (Command-N) stays the system's
-            Button("New Task...") { model?.write.begin(.create) }.keyboardShortcut(Shortcuts.newTask.keyboardShortcut)
+            Button("New Task...") { model?.beginNewTask() }.keyboardShortcut(Shortcuts.newTask.keyboardShortcut)
             Button("New Board Post...") { model?.write.begin(.boardPost) }.keyboardShortcut(Shortcuts.newPost.keyboardShortcut)
         }
         CommandGroup(after: .sidebar) {

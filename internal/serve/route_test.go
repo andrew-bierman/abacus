@@ -72,3 +72,18 @@ func TestQualifiedWritesStayInOneProject(t *testing.T) {
 	// the same batch inside one project plans
 	plan(t, c, "plan.tasks.bulk", map[string]any{"ids": []string{"fleet:ac-12", "fleet:ac-03"}, "op": "close"})
 }
+
+func TestNewTaskGoesToTheChosenProject(t *testing.T) {
+	c := qualifiedClient(t)
+	p := plan(t, c, "plan.task.create", map[string]any{"title": "new thing", "project": "docs-site"})
+	if strings.Join(p.Context, "|") != "Project: docs-site" {
+		t.Errorf("a new task in a chosen project names it: %+v", p)
+	}
+	for name, tc := range map[string]struct{ project, want string }{
+		"no such project": {"nope", "no project"},
+	} {
+		if m := c.call("plan.task.create", map[string]any{"title": "x", "project": tc.project}); m.Error == nil || !strings.Contains(m.Error.Message, tc.want) {
+			t.Errorf("%s: want a refusal mentioning %q, got %+v", name, tc.want, m)
+		}
+	}
+}

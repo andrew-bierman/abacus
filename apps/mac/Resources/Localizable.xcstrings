@@ -484,6 +484,17 @@
         }
       }
     },
+    "Abacus will create a task in %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abacus will create a task in %@."
+          }
+        }
+      }
+    },
     "Abacus will forget the folder that holds your projects. No project files are changed." : {
       "extractionState" : "manual",
       "localizations" : {

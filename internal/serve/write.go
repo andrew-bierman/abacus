@@ -21,7 +21,7 @@ import (
 
 // taskFields are the params each plan.task.* accepts: a field of another verb is refused, not ignored.
 var taskFields = map[core.TaskOp][]string{
-	core.TaskCreate:      {"title", "description", "priority", "type"},
+	core.TaskCreate:      {"title", "description", "priority", "type", "project"},
 	core.TaskUpdate:      {"id", "title", "description", "priority", "status"},
 	core.TaskClose:       {"id", "reason"},
 	core.TaskReopen:      {"id", "reason"},
@@ -48,6 +48,7 @@ type taskParams struct {
 	BlockedBy   string  `json:"blocked_by"`
 	Blocks      string  `json:"blocks"`
 	Text        string  `json:"text"`
+	Project     string  `json:"project"`
 }
 
 func (e *Engine) hold(h *heldPlan, p core.ServePlan) core.ServePlan {
@@ -88,6 +89,13 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 			return nil, err
 		}
 		pr, proj := core.ResolveProviders(e.entries(ctx)), ""
+		if op == core.TaskCreate && p.Project != "" { // All workspaces: a new task goes to the chosen project's tracker
+			var err error
+			if pr, err = e.projectProviders(ctx, p.Project); err != nil {
+				return nil, err
+			}
+			proj = p.Project
+		}
 		if op != core.TaskCreate { // PROJECT:id (the All workspaces list): the project's own tracker, the bare id
 			var err error
 			if pr, p.ID, proj, err = e.route(ctx, p.ID); err != nil {

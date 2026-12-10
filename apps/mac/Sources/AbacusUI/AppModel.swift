@@ -313,6 +313,14 @@ public final class AppModel {
     static func filterable(_ name: String) -> Bool { name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil }
     /// The projects the picker offers (names that cannot be written as one filter word are left out).
     public var projectChoices: [String] { (projects.value?.workspaces ?? []).map(\.name).filter(Self.filterable) }
+    /// File > New Task. In All workspaces the person picks the project (a readable one: the selection's, the filter's, else
+    /// the first); otherwise the engine's own tracker takes it.
+    public func beginNewTask() {
+        guard allWorkspaces else { write.beginCreate(choices: nil, preferred: nil); return }
+        let readable = (projects.value?.workspaces ?? []).filter { $0.state == "ready" }.map(\.name).filter(TaskChange.validWord)
+        let fromSelection = selectedTaskID.flatMap { TaskChange.split($0)?.project }
+        write.beginCreate(choices: readable, preferred: fromSelection ?? (projectFilter.isEmpty ? nil : projectFilter))
+    }
     /// The Tasks filter, with the chosen project added in All workspaces.
     var effectiveQuery: String {
         var q = searchText.trimmingCharacters(in: .whitespaces)
@@ -627,6 +635,13 @@ public final class AppModel {
         else { for i in ids where !marks.contains(i) { marks.append(i) } }
     }
     public func clearMarks() { marks = [] }
+    /// All workspaces went on or off: a selection or mark from the other scope names no task here (All workspaces ids are
+    /// `PROJECT:id`). One that fits stays: a restored window sets the scope after its selection, and must keep it.
+    public func scopeChanged() {
+        let fits: (String) -> Bool = { (TaskChange.split($0)?.project != nil) == self.allWorkspaces }
+        if !selectedTaskIDs.allSatisfy(fits) { selectedTaskIDs = selectedTaskIDs.filter(fits) }
+        marks.removeAll { !fits($0) }
+    }
     public var markedForBulk: [String] { marks }
 
     // MARK: restoration
