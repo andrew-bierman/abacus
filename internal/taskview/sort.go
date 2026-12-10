@@ -86,14 +86,14 @@ func cmpKey(k SortKey, a, b row) (c int, missing bool) {
 	case SortDeferred:
 		return cmpTime(a.deferUntil, b.deferUntil)
 	case SortTitle:
-		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), false
+		return cmpText(a.Title, b.Title)
 	case SortStatus:
 		if c := cmpInt(statusRank(a.Status), statusRank(b.Status)); c != 0 {
 			return c, false
 		}
 		return strings.Compare(a.Status, b.Status), false
 	case SortType:
-		return strings.Compare(a.Type, b.Type), false
+		return cmpText(a.Type, b.Type)
 	case SortDeps:
 		if c := cmpInt(a.BlockedBy, b.BlockedBy); c != 0 {
 			return c, false
@@ -138,7 +138,60 @@ func less(s Sort, a, b row) bool {
 		}
 		return c < 0
 	}
+	if c := natural(a.ID, b.ID); c != 0 {
+		return c < 0
+	}
 	return a.ID < b.ID
+}
+
+// cmpText compares text without regard to case, with runs of digits as numbers ("task 2" before "task 10"); an
+// empty value is missing and sorts last in both directions.
+func cmpText(a, b string) (int, bool) {
+	switch {
+	case a == "" && b == "":
+		return 0, true
+	case a == "":
+		return 1, true
+	case b == "":
+		return -1, true
+	}
+	if c := natural(strings.ToLower(a), strings.ToLower(b)); c != 0 {
+		return c, false
+	}
+	return strings.Compare(a, b), false
+}
+
+// natural is strings.Compare with each run of digits compared by value (a longer run of zeros only breaks a tie).
+func natural(a, b string) int {
+	for a != "" && b != "" {
+		if isDigit(a[0]) && isDigit(b[0]) {
+			i, j := digitRun(a), digitRun(b)
+			x, y := strings.TrimLeft(a[:i], "0"), strings.TrimLeft(b[:j], "0")
+			if len(x) != len(y) {
+				return cmpInt(len(x), len(y))
+			}
+			if c := strings.Compare(x, y); c != 0 {
+				return c
+			}
+			a, b = a[i:], b[j:]
+			continue
+		}
+		if a[0] != b[0] {
+			return cmpInt(int(a[0]), int(b[0]))
+		}
+		a, b = a[1:], b[1:]
+	}
+	return cmpInt(len(a), len(b))
+}
+
+func isDigit(c byte) bool { return '0' <= c && c <= '9' }
+
+func digitRun(s string) int {
+	i := 0
+	for i < len(s) && isDigit(s[i]) {
+		i++
+	}
+	return i
 }
 
 func sortRows(rows []row, s Sort) {

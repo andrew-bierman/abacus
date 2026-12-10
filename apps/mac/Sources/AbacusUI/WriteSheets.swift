@@ -39,7 +39,7 @@ struct WriteSheet: View {
             Form {
                 Section { Text(verbatim: heading).font(.sectionTitle) }
                 fields
-                if let p = flow.formProblem { Text(verbatim: p).foregroundStyle(.red).accessibilityLabel("Problem: \(p)") }
+                if let p = flow.formProblem { Text(verbatim: p).foregroundStyle(Tone.danger.color).accessibilityLabel("Problem: \(p)") }
             }
             .formStyle(.grouped)
             Divider()

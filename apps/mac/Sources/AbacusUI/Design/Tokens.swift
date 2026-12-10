@@ -109,6 +109,8 @@ public enum Column {
     public static let title = Bounds(min: 140, ideal: 320)
     public static let state = Bounds(min: 110, ideal: 120)
     public static let short = Bounds(min: 44, ideal: 56)
+    /// A short column whose header is clickable: room for the word and the sort arrow.
+    public static let sortable = Bounds(min: 76, ideal: 84)
     public static let person = Bounds(min: 60, ideal: 90)
     public static let age = Bounds(min: 70, ideal: 90)
     public static let name = Bounds(min: 70, ideal: 100)

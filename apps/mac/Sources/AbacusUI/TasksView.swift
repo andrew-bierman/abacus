@@ -36,7 +36,7 @@ struct TasksView: View {
     @ViewBuilder var listContent: some View {
         DomainScreen(loader: model.tasks, waitingFor: waitingFor, notice: { notice($0) }, progress: { $0.progress }) { r in
             VStack(spacing: Space.none) {
-                Table(r.rows, selection: $model.selectedTaskIDs) {
+                Table(r.rows, selection: $model.selectedTaskIDs, sortOrder: Binding(get: { model.headerSort }, set: { model.sortFromHeader($0.first) })) {
                     TableColumn("") { t in
                         Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : Color.secondary.opacity(Fade.quiet))
@@ -46,11 +46,11 @@ struct TasksView: View {
                     if model.allWorkspaces {
                         TableColumn("Project") { t in Safe(t.workspace).accessibilityLabel("Project \(Sanitize.line(t.workspace ?? ""))") }.width(Column.name)
                     }
-                    TableColumn("Title") { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
-                    TableColumn("Status") { t in StatusLabel(status: t.status) }.width(Column.state)
-                    TableColumn("Priority") { t in Text("P\(t.priority)") }.width(Column.short)
+                    TableColumn("Title", sortUsing: ColumnSort(column: .title)) { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
+                    TableColumn("Status", sortUsing: ColumnSort(column: .status)) { t in StatusLabel(status: t.status) }.width(Column.state)
+                    TableColumn("Priority", sortUsing: ColumnSort(column: .priority)) { t in Text("P\(t.priority)") }.width(Column.sortable)
                     TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person)
-                    TableColumn("Age") { t in Safe(t.age) }.width(Column.short)
+                    TableColumn("Age", sortUsing: ColumnSort(column: .age)) { t in Safe(t.age) }.width(Column.sortable)
             }
             .alternatingRowBackgrounds(.disabled)
             .contextMenu(forSelectionType: String.self) { ids in

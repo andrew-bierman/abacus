@@ -8,6 +8,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- Mac app: the Tasks table's column headers sort now. Click Title, Status, Priority or Age to sort by it and click again to reverse; the header arrow shows the active sort and direction, and the Sort menu and the header are one setting (a selected task stays selected). Before, the headers did nothing and the only way to sort was the toolbar menu. A saved sort the engine does not know is dropped when a window is restored instead of failing the list.
+- Sorting by title or type orders numbers inside the text as numbers ("task 2" before "task 10"), ids that tie are ordered the same way (`ac-9` before `ac-10`), and a task with no type sorts last in both directions (it sorted first). This is the order of `abacus tasks list --sort`, the Mac app and the terminal UI.
 - Mac app: the Board row's two-bubble symbol was wider than the sidebar's icon column and nearly touched its title (a 3 pt gap against 5 to 9 pt on the other rows); it now uses a single bubble, so every row keeps at least 5 pt between symbol and title.
 
 ## [0.21.6] - 2026-12-10
