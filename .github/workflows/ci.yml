@@ -21,44 +21,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Calibrate 20,000-task filtering allocations
+      - name: Check 20,000-task filtering allocations
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GOMAXPROCS: "4"
-          LC_ALL: C
           TMPDIR: ${{ runner.temp }}
-        run: |
-          set -euo pipefail
-          printf 'Checkout SHA: %s\nPR base SHA: %s\n' "$(git rev-parse HEAD)" "$BASE_SHA"
-          printf 'Runner: %s (%s/%s) Image: %s %s\n' "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH" "$ImageOS" "$ImageVersion"
-          go version
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          changed_files=$(git diff --name-only "$BASE_SHA" HEAD)
-          printf 'Files changed from base: %s\n' "$changed_files"
-          test "$changed_files" = '.github/workflows/ci.yml'
-
-          default_results="$RUNNER_TEMP/n7-default-benchmarks.txt"
-          nice -n 10 scripts/with-isolated-env.sh go test -p 3 -parallel 4 \
-            -run '^$' -bench 'Benchmark(Scale20kFilter|ScaleTUI20kFilterKeystroke)$' \
-            -benchmem -count 3 ./internal/taskview ./internal/tui | tee "$default_results"
-
-          fixed_runs() {
-            local benchmark=$1 package=$2 iterations
-            iterations=$(awk -v benchmark="$benchmark" '
-              $1 ~ ("^" benchmark "(-[0-9]+)?$") && $2 ~ /^[1-9][0-9]*$/ {
-                print $2
-                rows++
-              }
-              END { if (rows != 3) exit 1 }
-            ' "$default_results" | sort -n | sed -n '2p')
-            printf 'Fixed iterations for %s: %s\n' "$benchmark" "$iterations"
-            nice -n 10 scripts/with-isolated-env.sh go test -p 3 -parallel 4 \
-              -run '^$' -bench "^${benchmark}$" -benchmem -count 3 \
-              -benchtime="${iterations}x" "$package"
-          }
-
-          fixed_runs BenchmarkScale20kFilter ./internal/taskview
-          fixed_runs BenchmarkScaleTUI20kFilterKeystroke ./internal/tui
+        run: scripts/check-filter-allocs.sh
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
