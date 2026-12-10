@@ -21,16 +21,14 @@ check_allocations() {
   awk -v benchmark="$benchmark" -v iterations="$iterations" -v ceiling="$ceiling" '
     $1 ~ ("^" benchmark "(-[0-9]+)?$") {
       rows++
-      if ($2 != iterations || NF % 2 != 0) next
-      for (i = 4; i <= NF; i += 2) {
-        if ($i == "allocs/op") {
-          measurements++
-          allocations = $(i - 1)
-        }
-      }
+      valid = NF == 8 && $2 ~ /^[0-9]+$/ && $2 == iterations &&
+        $3 ~ /^[0-9]+([.][0-9]+)?$/ && $4 == "ns/op" &&
+        $5 ~ /^[0-9]+$/ && $6 == "B/op" &&
+        $7 ~ /^[0-9]+$/ && $8 == "allocs/op"
+      allocations = $7
     }
     END {
-      if (rows != 1 || measurements != 1 || allocations !~ /^[0-9]+$/) {
+      if (rows != 1 || !valid) {
         if (rows == 0) reason = "missing benchmark result"
         else if (rows > 1) reason = "duplicate benchmark results"
         else reason = "malformed benchmark result"
