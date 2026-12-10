@@ -24,7 +24,7 @@ public enum ConfigurationError: Error, LocalizedError, Equatable, Sendable {
 /// Configuration for locating and validating the locally built `abacus` binary.
 public struct AbacusConfiguration: Sendable, Equatable {
     /// Explicit absolute default path to the locally built `abacus` binary.
-    public static let defaultBinaryPath = "/Volumes/CrucialX10/andrewbierman/Code/gascity-config/runtime/mac-fleet/rigs/abacus/worktrees/ab-yv9zv/bin/abacus"
+    public static let defaultBinaryPath = "/Volumes/CrucialX10/andrewbierman/Code/gascity-config/runtime/mac-fleet/rigs/abacus/worktrees/ab-b1trm/bin/abacus"
 
     /// Absolute path to the `abacus` executable.
     public let binaryPath: String

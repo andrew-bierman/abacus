@@ -474,4 +474,38 @@ struct AbacusClientTests {
             #expect(stderr.contains("demo database locked"))
         }
     }
+
+    @Test("Live abacus serve --stdio --demo handshake, tasks.since full/delta, agents, and shutdown")
+    func liveDemoHandshakeEndToEnd() async throws {
+        let configuration = try AbacusConfiguration.validated()
+        let client = AbacusClient(configuration: configuration)
+
+        let initResp = try await client.initialize()
+        #expect(initResp.protocolVersion == 1)
+        #expect(initResp.schemaVersion == 1)
+        #expect(initResp.demo == true)
+
+        let fullTasks = try await client.fetchTasksSince()
+        #expect(fullTasks.kind == .full)
+        #expect(fullTasks.schemaVersion == 1)
+        #expect(!fullTasks.fingerprint.isEmpty)
+        #expect(fullTasks.total == (fullTasks.rows?.count ?? 0))
+        #expect(await client.lastFingerprint == fullTasks.fingerprint)
+
+        let deltaTasks = try await client.fetchTasksSince()
+        #expect(deltaTasks.kind == .delta)
+        #expect(deltaTasks.schemaVersion == 1)
+        #expect(!deltaTasks.fingerprint.isEmpty)
+        #expect(await client.lastFingerprint == deltaTasks.fingerprint)
+
+        let agentsResp = try await client.fetchAgents()
+        #expect(agentsResp.schemaVersion == 1)
+        #expect(agentsResp.domain == "agents")
+        #expect(!agentsResp.state.isEmpty)
+
+        await client.disconnect()
+        #expect(await client.isInitialized == false)
+        #expect(await client.initializeResponse == nil)
+        #expect(await client.lastFingerprint == nil)
+    }
 }
