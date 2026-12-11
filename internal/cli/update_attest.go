@@ -126,7 +126,8 @@ func ghAttestationVerify(ctx context.Context, file, tag string) error {
 		return errors.New("gh is not installed")
 	}
 	out, err := exec.CommandContext(ctx, gh, "attestation", "verify", file, "--repo", updateRepo,
-		"--signer-workflow", attest.Workflow, "--source-ref", "refs/tags/"+tag).CombinedOutput()
+		"--cert-identity", attest.ReleaseIdentity(tag), "--source-ref", "refs/tags/"+tag,
+		"--predicate-type", attest.ProvenancePredicate).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("gh attestation verify failed: %s", core.Sanitize(string(out)))
 	}

@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/root"
+	"github.com/sigstore/sigstore-go/pkg/verify"
 )
 
 // The fixtures are real: the attestation bundle GitHub served for the abacus v0.18.0 linux/amd64 archive (made by
@@ -79,5 +81,32 @@ func TestVerifyPinsTheWorkflowIdentity(t *testing.T) {
 	Workflow = "andrew-bierman/abacus/.github/workflows/other.yml"
 	if err := Verify(tr, b, digest, tag); err == nil {
 		t.Fatal("a certificate for another workflow file must not verify")
+	}
+}
+
+func TestVerifyProvenanceRequiresSLSAV1(t *testing.T) {
+	if err := verifyProvenance(&verify.VerificationResult{}); err == nil || !strings.Contains(err.Error(), "no statement") {
+		t.Fatalf("missing statement: got %v, want a missing statement error", err)
+	}
+
+	_, raw := fixtures(t)
+	var b bundle.Bundle
+	if err := b.UnmarshalJSON(raw); err != nil {
+		t.Fatal(err)
+	}
+	envelope, err := b.Envelope()
+	if err != nil {
+		t.Fatal(err)
+	}
+	statement, err := envelope.Statement()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, predicate := range []string{"", "https://slsa.dev/provenance/v0.2"} {
+		statement.PredicateType = predicate
+		err := verifyProvenance(&verify.VerificationResult{Statement: statement})
+		if err == nil || !strings.Contains(err.Error(), "predicate type") {
+			t.Errorf("predicate %q: got %v, want a predicate type error", predicate, err)
+		}
 	}
 }
