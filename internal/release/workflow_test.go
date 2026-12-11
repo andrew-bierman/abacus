@@ -3,6 +3,7 @@ package release
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,27 @@ func jobBlock(t *testing.T, wf, name string) string {
 		rest = rest[:j[0]+1]
 	}
 	return rest
+}
+
+// workflowStep returns the position and body of the step that uses an action or runs a command.
+func workflowStep(t *testing.T, job, identifier string) (int, string) {
+	t.Helper()
+	const stepStart = "\n      - "
+	preamble, steps, _ := strings.Cut(job, stepStart)
+	offset := len(preamble)
+	for _, body := range strings.Split(steps, stepStart) {
+		if strings.Contains(body, identifier) {
+			return offset, "      - " + body
+		}
+		offset += len(stepStart) + len(body)
+	}
+	t.Fatalf("no step matching %q", strings.TrimSpace(identifier))
+	return 0, ""
+}
+
+func allowsStepFailure(step string) bool {
+	return strings.Contains(step, "\n        continue-on-error:") &&
+		!strings.Contains(step+"\n", "\n        continue-on-error: false\n")
 }
 
 func TestReleaseWorkflowActionsArePinnedByCommitSHA(t *testing.T) {
@@ -66,23 +88,36 @@ func TestReleaseWorkflowGrantsAttestationPermissionsOnlyToPublish(t *testing.T) 
 
 func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *testing.T) {
 	pub := jobBlock(t, releaseWorkflow(t), "publish")
-	cks, att, rel := strings.Index(pub, "name: checksums"), strings.Index(pub, "attest-build-provenance@"), strings.Index(pub, "gh release create")
-	if cks < 0 || att < 0 || rel < 0 || !(cks < att && att < rel) {
+	checksumsIndex, _ := workflowStep(t, pub, "\n          sha256sum \"${archives[@]}\"")
+	attestIndex, attest := workflowStep(t, pub, "\n        uses: actions/attest-build-provenance@")
+	publishIndex, publish := workflowStep(t, pub, "\n          gh release create ")
+	if !(checksumsIndex < attestIndex && attestIndex < publishIndex) {
 		t.Fatal("publish must write SHA256SUMS, then attest, then create the release")
 	}
-	step := pub[att:]
-	step = step[:strings.Index(step, "- name: publish")]
-	for _, want := range []string{"dist/*.tar.gz", "dist/*.dmg", "dist/SHA256SUMS", "_sbom.spdx.json"} {
-		if !strings.Contains(step, want) {
+
+	const sbomAsset = "dist/*_sbom.spdx.json"
+	_, subjects, found := strings.Cut(attest, "\n          subject-path: |\n")
+	if !found {
+		t.Fatal("the provenance action must have an explicit subject-path")
+	}
+	for _, want := range []string{"dist/*.tar.gz", "dist/*.dmg", "dist/SHA256SUMS", sbomAsset} {
+		if !slices.Contains(strings.Split(subjects, "\n"), "            "+want) {
 			t.Errorf("attestation subjects lack %s", want)
 		}
 	}
-	pre := pub[strings.LastIndex(pub[:att], "- name:"):att]
-	if !strings.Contains(pre, "github.event_name == 'push' || inputs.publish") {
-		t.Error("attestation must run only when publishing (a dispatch dry run never attests)")
+
+	assets := regexp.MustCompile(`(?m)^          assets=\(([^)\n]*)\)$`).FindStringSubmatch(publish)
+	if len(assets) == 0 || !slices.Contains(strings.Fields(assets[1]), sbomAsset) ||
+		!strings.Contains(publish, "gh release create \"v$VERSION\" \"${assets[@]}\"") {
+		t.Error("release creation must upload the merged SBOM from the assets array")
 	}
-	if !strings.Contains(pub[strings.Index(pub, "assets=("):], "dist/*_sbom.spdx.json") {
-		t.Error("the SBOM must be a release asset")
+
+	// With no status function in these conditions, GitHub Actions applies its implicit success() check.
+	const releaseCondition = "\n        if: github.event_name == 'push' || inputs.publish\n"
+	for _, step := range []string{attest, publish} {
+		if !strings.Contains(step+"\n", releaseCondition) {
+			t.Errorf("%s must require prior success and skip dispatch dry runs", strings.SplitN(step, "\n", 2)[0])
+		}
 	}
 }
 
