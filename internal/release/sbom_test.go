@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -102,18 +103,43 @@ func TestSBOMListsEveryBundledTool(t *testing.T) {
 
 // The release workflow must run the merge on the SBOM it ships, before the attestation.
 func TestReleaseWorkflowMergesBundledToolsIntoSBOM(t *testing.T) {
-	pub := jobBlock(t, releaseWorkflow(t), "publish")
-	m, a := strings.Index(pub, "scripts/sbom-add-tools.sh"), strings.Index(pub, "attest-build-provenance@")
-	if m < 0 || a < 0 || m > a {
-		t.Fatal("publish must merge the bundled tools into the SBOM before attesting")
-	}
-	if !strings.Contains(pub[m:a], "dist/tool-deps.json") {
-		t.Error("the merge must include the bundled tools' own dependencies (dist/tool-deps.json)")
-	}
 	wf := releaseWorkflow(t)
-	keep := wf[strings.Index(wf, "name: unsigned-archives"):]
-	keep = keep[:strings.Index(keep, "retention-days")]
-	if !strings.Contains(keep, "dist/tool-deps.json") {
+	pub := jobBlock(t, wf, "publish")
+	generatorIndex, generator := workflowStep(t, pub, "sbom")
+	mergeIndex, merge := workflowStep(t, pub, "add the bundled tools and their dependencies to the sbom")
+	attestIndex, _ := workflowStep(t, pub, "attest the release files")
+	publishIndex, _ := workflowStep(t, pub, "publish")
+	if !(generatorIndex < mergeIndex && mergeIndex < attestIndex && mergeIndex < publishIndex) {
+		t.Fatal("publish must generate and merge the SBOM before attesting or publishing it")
+	}
+
+	const version = "${{ needs.build.outputs.version }}"
+	for _, want := range []string{
+		"uses: anchore/sbom-action@",
+		"format: spdx-json\n",
+		"output-file: dist/abacus_" + version + "_sbom.spdx.json\n",
+		"upload-artifact: false\n",
+		"upload-release-assets: false\n",
+	} {
+		if !strings.Contains(generator+"\n", want) {
+			t.Errorf("SBOM generator lacks %q", strings.TrimSpace(want))
+		}
+	}
+	if !strings.Contains(pub[:generatorIndex], "\n      VERSION: "+version+"\n") {
+		t.Error("the merge must use the same build version as the generator")
+	}
+
+	const mergeCommand = "run: scripts/sbom-add-tools.sh \"dist/abacus_${VERSION}_sbom.spdx.json\" bundled-tools.json dist/tool-deps.json"
+	if !strings.Contains(merge+"\n", "\n        "+mergeCommand+"\n") {
+		t.Errorf("the merge must take the generated SPDX path, bundled-tools.json and dist/tool-deps.json with %q", mergeCommand)
+	}
+	if strings.Contains(merge, "\n        if:") || allowsStepFailure(merge) {
+		t.Error("the SBOM merge must run unconditionally and its failure must block publication")
+	}
+
+	_, upload := workflowStep(t, jobBlock(t, wf, "build"), "keep the archives for the next jobs")
+	if !strings.Contains(upload, "\n          name: unsigned-archives\n") ||
+		!strings.Contains(upload, "\n            dist/tool-deps.json\n") {
 		t.Error("the build job must pass dist/tool-deps.json to publish with the unsigned archives")
 	}
 }
@@ -186,46 +212,127 @@ func TestSBOMIncludesTheBundledToolsOwnDependencies(t *testing.T) {
 	}
 	dir := t.TempDir()
 	sbom, deps := filepath.Join(dir, "sbom.json"), filepath.Join(dir, "tool-deps.json")
-	must(t, os.WriteFile(sbom, []byte(`{"spdxVersion":"SPDX-2.3","packages":[{"name":"example.com/mod","versionInfo":"v1.0.0"}],"relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relationshipType":"DESCRIBES","relatedSpdxElement":"SPDXRef-x"}]}`), 0o600))
-	must(t, os.WriteFile(deps, []byte(`{"bd":[{"ecosystem":"golang","name":"github.com/a/one","version":"v0.1.0"}],"board":[{"ecosystem":"npm","name":"@s/inner","version":"2.1.0"}]}`), 0o600))
-	for i := 0; i < 2; i++ {
-		if out, err := exec.Command("../../scripts/sbom-add-tools.sh", sbom, "../../bundled-tools.json", deps).CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s", err, out)
-		}
+	const moduleID = "SPDXRef-Abacus"
+	module := map[string]any{
+		"SPDXID":           moduleID,
+		"name":             "example.com/mod",
+		"versionInfo":      "v1.0.0",
+		"downloadLocation": "https://example.com/mod",
+		"filesAnalyzed":    false,
 	}
-	var doc struct {
-		Packages []struct {
-			SPDXID, Name, VersionInfo, Comment string
-			ExternalRefs                       []struct{ ReferenceLocator string }
-		}
-		Relationships []struct{ SpdxElementId, RelationshipType, RelatedSpdxElement string }
+	describes := map[string]any{
+		"spdxElementId":      "SPDXRef-DOCUMENT",
+		"relationshipType":   "DESCRIBES",
+		"relatedSpdxElement": moduleID,
 	}
-	b, err := os.ReadFile(sbom)
+	original, err := json.Marshal(map[string]any{
+		"spdxVersion":   "SPDX-2.3",
+		"packages":      []map[string]any{module},
+		"relationships": []map[string]any{describes},
+	})
 	must(t, err)
-	must(t, json.Unmarshal(b, &doc))
-	purls := map[string]string{} // purl -> comment
-	for _, p := range doc.Packages {
-		if strings.HasPrefix(p.Comment, "bundled tool dependency of ") {
-			if len(p.ExternalRefs) != 1 {
-				t.Fatalf("%s: want one purl, got %v", p.Name, p.ExternalRefs)
+	must(t, os.WriteFile(sbom, original, 0o600))
+	must(t, os.WriteFile(deps, []byte(`{"bd":[{"ecosystem":"golang","name":"github.com/a/one","version":"v0.1.0"}],"board":[{"ecosystem":"npm","name":"@s/inner","version":"2.1.0"}]}`), 0o600))
+	want := []struct{ id, name, version, tool, purl string }{
+		{"SPDXRef-ToolDep-bd-golang-github.com-a-one-v0.1.0", "github.com/a/one", "v0.1.0", "bd", "pkg:golang/github.com/a/one@v0.1.0"},
+		{"SPDXRef-ToolDep-board-npm--s-inner-2.1.0", "@s/inner", "2.1.0", "board", "pkg:npm/%40s/inner@2.1.0"},
+	}
+
+	for _, merge := range []string{"first merge", "second merge"} {
+		if out, err := runScript(t, "", "../../scripts/sbom-add-tools.sh", sbom, "../../bundled-tools.json", deps); err != nil {
+			t.Fatalf("%s: %v: %s", merge, err, out)
+		}
+		t.Run(merge, func(t *testing.T) {
+			var doc struct {
+				Packages, Relationships []map[string]any
 			}
-			purls[p.ExternalRefs[0].ReferenceLocator] = p.Comment
-		}
+			b, err := os.ReadFile(sbom)
+			must(t, err)
+			must(t, json.Unmarshal(b, &doc))
+
+			packages := make(map[string][]map[string]any)
+			var depCount int
+			for _, p := range doc.Packages {
+				id, _ := p["SPDXID"].(string)
+				comment, _ := p["comment"].(string)
+				packages[id] = append(packages[id], p)
+				if strings.HasPrefix(id, "SPDXRef-ToolDep-") || strings.HasPrefix(comment, "bundled tool dependency of ") {
+					depCount++
+				}
+			}
+			if got := packages[moduleID]; len(got) != 1 || !reflect.DeepEqual(got[0], module) {
+				t.Errorf("original Go module package = %v, want exactly %v", got, module)
+			}
+			if depCount != len(want) {
+				t.Errorf("tool dependency packages = %d, want %d", depCount, len(want))
+			}
+
+			relationships := make(map[string][]map[string]any)
+			for _, r := range doc.Relationships {
+				source, _ := r["spdxElementId"].(string)
+				relationships[source] = append(relationships[source], r)
+			}
+			if got := relationships["SPDXRef-DOCUMENT"]; len(got) != 1 || !reflect.DeepEqual(got[0], describes) {
+				t.Errorf("original Go module relationship = %v, want exactly %v", got, describes)
+			}
+			if len(doc.Relationships) != 1+len(want) {
+				t.Errorf("total relationships = %d, want %d", len(doc.Relationships), 1+len(want))
+			}
+
+			for _, dep := range want {
+				toolID := "SPDXRef-BundledTool-" + dep.tool
+				if len(packages[toolID]) != 1 {
+					t.Errorf("want exactly one bundled-tool package with ID %s, got %v", toolID, packages[toolID])
+				}
+				wantRelationship := map[string]any{
+					"spdxElementId":      dep.id,
+					"relationshipType":   "DEPENDENCY_OF",
+					"relatedSpdxElement": toolID,
+				}
+				if got := relationships[dep.id]; len(got) != 1 || !reflect.DeepEqual(got[0], wantRelationship) {
+					t.Errorf("%s relationships = %v, want exactly %v", dep.id, got, wantRelationship)
+				}
+
+				got := packages[dep.id]
+				if len(got) != 1 {
+					t.Errorf("want exactly one dependency package with ID %s, got %v", dep.id, got)
+					continue
+				}
+				p := got[0]
+				if p["name"] != dep.name || p["versionInfo"] != dep.version || p["comment"] != "bundled tool dependency of "+dep.tool {
+					t.Errorf("%s package = %v, want %s %s as a dependency of %s", dep.id, p, dep.name, dep.version, dep.tool)
+				}
+				wantRefs := []any{map[string]any{
+					"referenceCategory": "PACKAGE-MANAGER",
+					"referenceType":     "purl",
+					"referenceLocator":  dep.purl,
+				}}
+				if !reflect.DeepEqual(p["externalRefs"], wantRefs) {
+					t.Errorf("%s externalRefs = %v, want exactly %v", dep.id, p["externalRefs"], wantRefs)
+				}
+			}
+		})
 	}
-	if len(purls) != 2 || purls["pkg:golang/github.com/a/one@v0.1.0"] != "bundled tool dependency of bd" || purls["pkg:npm/%40s/inner@2.1.0"] != "bundled tool dependency of board" {
-		t.Errorf("tool dependency packages = %v", purls)
+}
+
+func TestSBOMMissingExplicitToolDependenciesLeavesOriginalFile(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("jq not installed")
 	}
-	var rel, kept int
-	for _, r := range doc.Relationships {
-		switch {
-		case r.RelationshipType == "DEPENDENCY_OF" && (r.RelatedSpdxElement == "SPDXRef-BundledTool-bd" || r.RelatedSpdxElement == "SPDXRef-BundledTool-board"):
-			rel++
-		case r.RelationshipType == "DESCRIBES":
-			kept++
-		}
+	dir := t.TempDir()
+	sbom := filepath.Join(dir, "sbom.json")
+	deps := filepath.Join(dir, "missing-tool-deps.json")
+	const original = `{"spdxVersion":"SPDX-2.3","packages":[{"SPDXID":"SPDXRef-Abacus","name":"example.com/mod"}]}`
+	must(t, os.WriteFile(sbom, []byte(original), 0o600))
+
+	out, err := runScript(t, "", "../../scripts/sbom-add-tools.sh", sbom, "../../bundled-tools.json", deps)
+	if exitErr, ok := err.(*exec.ExitError); !ok || exitErr.ExitCode() <= 0 {
+		t.Errorf("merge with missing %s must exit nonzero, got %v: %s", deps, err, out)
 	}
-	if rel != 2 || kept != 1 {
-		t.Errorf("relationships: %d DEPENDENCY_OF (want 2), %d original kept (want 1): %+v", rel, kept, doc.Relationships)
+	got, err := os.ReadFile(sbom)
+	must(t, err)
+	if string(got) != original {
+		t.Errorf("failed merge changed the original SBOM: got %q, want %q", got, original)
 	}
 }
 
