@@ -1,7 +1,8 @@
 name: release
 
-# The one release path: `git tag -a vX.Y.Z -m ... && git push origin vX.Y.Z` (or run manually with a
-# version). The workflow builds the four archives with the pinned built-in tools, runs the linux/amd64
+# Push a release tag with `git tag -a vX.Y.Z -m ... && git push origin vX.Y.Z`. To publish manually,
+# dispatch on the existing `vX.Y.Z` tag with `version=X.Y.Z` and `publish=true`.
+# The workflow builds the four archives with the pinned built-in tools, runs the linux/amd64
 # one (`abacus version`, `abacus doctor`), then publishes the release with SHA256SUMS and
 # EMBEDDED_TOOLS.md. If a release for the tag already exists (made by hand), the run logs that and
 # stops without touching its assets. Every pinned tool is a public release, so downloads are anonymous.
@@ -11,13 +12,13 @@ name: release
 # "Signing and notarizing a release"); it signs and notarizes the two darwin archives with
 # the reusable .github/actions/sign-and-notarize action and re-archives them. publish (ubuntu): takes the signed darwin archives when
 # there are any, else the unsigned ones (the release notes then say so), writes SHA256SUMS over exactly
-# what ships and publishes. SHA256SUMS is written last so it always matches the final archives. With
-# only some of the secrets set the run fails rather than quietly shipping unsigned. appcast (macOS runner, after mac-app) signs the disk
+# what ships after assembling the final assets. A partial set of signing secrets fails the run.
+# appcast (macOS runner, after mac-app) signs the disk
 # image with the Sparkle EdDSA key and writes appcast.xml (the feed the Mac app's updater reads) and Sparkle delta updates from the last three releases' images (a few MB instead of the whole image; the full image stays the fallback); publish attaches them. publish also writes an
 # SPDX SBOM of the Go modules (anchore/sbom-action) plus the bundled tools (scripts/sbom-add-tools.sh) and attests the final archives, SHA256SUMS and the SBOM
 # (actions/attest-build-provenance) just before creating the release, so the attestation covers the exact
-# files that ship, signed darwin archives included. A manual run is a dry run: it builds the SBOM but
-# never attests or publishes.
+# files that ship, signed darwin archives included. Manual runs default to a dry run, which builds
+# and verifies the release files. Attestation and publication run only when publishing is enabled.
 
 on:
   push:
@@ -28,7 +29,7 @@ on:
         description: "Version without the leading v (for example 0.2.0)"
         required: true
       publish:
-        description: "Publish the release (false builds and verifies only: a dry run)"
+        description: "Publish at the existing matching tag (false runs a dry run)"
         type: boolean
         default: false
 
@@ -54,9 +55,14 @@ jobs:
         id: v
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
+          PUBLISH_RELEASE: ${{ github.event_name == 'push' || inputs.publish }}
         run: |
           v="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "bad version '$v'" >&2; exit 1; }
+          if [[ "$PUBLISH_RELEASE" == true && "$GITHUB_REF" != "refs/tags/v${v}" ]]; then
+            echo "::error::Publishing v${v} requires refs/tags/v${v} (got $GITHUB_REF)." >&2
+            exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           # The Mac app's bundle version must be numeric, so a pre-release tag ships without the app.
           if [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
