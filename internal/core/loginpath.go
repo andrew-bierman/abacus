@@ -128,12 +128,14 @@ func loginShellPATH(ctx context.Context, shell string) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, loginShellTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-l", "-i", "-c", `printf '%s%s%s' `+pathSentinel+` "$PATH" `+pathSentinel)
+	if err := setProcessGroup(cmd); err != nil {
+		return "", false
+	}
 	cmd.Env = append(os.Environ(), probeGuardEnv+"=1")
 	cmd.Stdin = nil // /dev/null
 	out := &cappedBuffer{max: 1 << 16}
 	cmd.Stdout = out
 	cmd.WaitDelay = 500 * time.Millisecond
-	setProcessGroup(cmd)
 	var res loginResult
 	if err := cmd.Run(); err == nil || out.Len() > 0 {
 		s := out.String()

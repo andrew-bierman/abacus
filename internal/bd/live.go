@@ -42,12 +42,14 @@ func (m *Module) History(ctx context.Context, id string, limit int) (core.TaskHi
 
 var dbNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
+var errGuardedLiveRead = fmt.Errorf("%w: nonblocking, no-follow Beads live-state reads are unavailable on this build: %w", core.ErrNoFingerprint, errors.ErrUnsupported)
+
 // Fingerprint is a cheap change check that runs no process: the content of the embedded Dolt store's
 // manifest, a file of about 150 bytes that bd rewrites on every write and never on a read (measured
 // against bd 1.3.4, see testdata/README.md). Two equal fingerprints mean nothing was written between.
 //
-// core.ErrNoFingerprint says the tracker has no usable manifest (not an embedded store, no such file,
-// or something that is not a small regular file: a symlink, a FIFO, a directory). core.ErrFingerprintFailed
+// core.ErrNoFingerprint says the tracker has no usable manifest or the build cannot guard the read.
+// An unusable manifest may be absent, oversized, or something other than a regular file. core.ErrFingerprintFailed
 // says only this read failed (I/O error, timeout). The read runs in its own goroutine and gives up when
 // ctx does, so a hung filesystem cannot hold the caller past its deadline. The files are found through
 // the tracker directory abacus was pointed at: a bd redirect or an environment override could make bd
@@ -55,6 +57,9 @@ var dbNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 func (m *Module) Fingerprint(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
+	}
+	if !core.UnixSafeguardsAvailable {
+		return "", errGuardedLiveRead
 	}
 	type result struct {
 		fp  string
@@ -104,6 +109,9 @@ func (m *Module) fingerprint() (string, error) {
 // the file is opened (a FIFO would block the open for ever), the file is opened without following a
 // symlink and without blocking, and the type and size are checked again on the open descriptor.
 func readSmall(path string, max int64) ([]byte, error) {
+	if !core.UnixSafeguardsAvailable {
+		return nil, errGuardedLiveRead
+	}
 	fi, err := os.Lstat(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -113,7 +121,7 @@ func readSmall(path string, max int64) ([]byte, error) {
 	case !fi.Mode().IsRegular() || fi.Size() > max:
 		return nil, core.ErrNoFingerprint
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|openNoBlockNoFollow, 0)
+	f, err := openLiveState(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist) || isSymlinkRefusal(err):
 		return nil, core.ErrNoFingerprint
