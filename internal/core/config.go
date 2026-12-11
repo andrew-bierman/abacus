@@ -369,10 +369,10 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 	return note, nil
 }
 
-// ConfigCheck is a module that only exists to put the config file's health in Doctor.
+// ConfigCheck reports settings health and build capabilities in Doctor.
 type ConfigCheck struct{ store ConfigStore }
 
-// NewConfigCheck returns the module that reports on abacus's own settings file.
+// NewConfigCheck returns the module for Abacus settings and build capabilities.
 func NewConfigCheck(s ConfigStore) *ConfigCheck { return &ConfigCheck{store: s} }
 
 // ID implements Module.
@@ -390,11 +390,47 @@ func (*ConfigCheck) Status(context.Context) Status { return Status{} }
 // Quiet marks a module the overview and `version` leave out of the tool list.
 func (*ConfigCheck) Quiet() bool { return true }
 
-// Doctor reports whether the settings file can be read.
+// Doctor reports whether the settings file can be read and which safeguards are unavailable.
 func (m *ConfigCheck) Doctor(context.Context) []Check {
 	checks := m.settingsChecks()
 	if LoginPathApplied() {
 		checks = append(checks, Check{Name: "PATH", Status: StatusOK, Detail: "using your login shell's PATH"})
+	}
+	if !UnixSafeguardsAvailable {
+		const fix = "use an Abacus build with Unix safeguards, such as Linux or macOS"
+		checks = append(checks,
+			Check{
+				Name: "locked state writes", Status: StatusWarn, Fix: fix,
+				Detail: "guarded settings, history, filter, tracker, and tree state writes require unavailable file locks",
+			},
+			Check{
+				Name: "workspace repair", Status: StatusWarn, Fix: fix,
+				Detail: "workspace repair is refused because the workspace lock is unavailable",
+			},
+			Check{
+				Name: "embedded cache coordination", Status: StatusWarn, Fix: fix,
+				Detail: "embedded tool preparation and cache cleanup require unavailable cache locks",
+			},
+			Check{
+				Name: "ownership and tracker trust", Status: StatusWarn, Fix: fix,
+				Detail: "tracker selection and sidecar tool lookup require unavailable ownership and permission checks",
+			},
+			Check{
+				Name: "live Beads fingerprints", Status: StatusWarn, Fix: fix,
+				Detail: "live Beads fingerprints require unavailable nonblocking reads that do not follow symbolic links",
+			},
+			Check{
+				Name: "guarded subprocesses", Status: StatusWarn, Fix: fix,
+				Detail: "guarded subprocesses are refused because process-group control is unavailable",
+			},
+		)
+	}
+	if !lambeProcessProbesAvailable {
+		checks = append(checks, Check{
+			Name: "Lambe process probes", Status: StatusWarn,
+			Detail: "Lambe discovery excludes processes whose liveness and identity cannot be verified on this build",
+			Fix:    "use an Abacus build for Linux or macOS to discover Lambe processes",
+		})
 	}
 	return checks
 }

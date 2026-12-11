@@ -133,9 +133,6 @@ func (r RecentTrackers) Touch(dir string, now time.Time) error {
 	if !filepath.IsAbs(r.Path) || underTrackerDir(r.Path) {
 		return errors.New("recent trackers: abacus does not write into a tracker directory")
 	}
-	if !UnixSafeguardsAvailable {
-		return fmt.Errorf("recent trackers: %w", errConfigLockUnsupported)
-	}
 	if err := os.MkdirAll(filepath.Dir(r.Path), 0o700); err != nil {
 		return fmt.Errorf("recent trackers: %w", err)
 	}
