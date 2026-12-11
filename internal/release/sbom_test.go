@@ -2,103 +2,278 @@ package release
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// The release SBOM must list exactly the bundled tools in bundled-tools.json, with version, license and
-// the pinned sha256 values.
+const bundledToolManifest = "../../bundled-tools.json"
+const bundledToolSPDXPrefix = "SPDXRef-BundledTool-"
+const bundledToolPinComment = "bundled tool pinned in bundled-tools.json"
+
+type sbomChecksum struct {
+	Algorithm, ChecksumValue string
+}
+
+type sbomPackage struct {
+	SPDXID, Name, VersionInfo, LicenseDeclared, Comment string
+	Checksums                                           []sbomChecksum
+}
+
+type bundledToolDigestPin struct {
+	SHA256 string
+}
+
+type bundledToolPin struct {
+	Name, Version, License string
+	Assets                 map[string]bundledToolDigestPin
+	BunRuntime             map[string]bundledToolDigestPin `json:"bun_runtime"`
+	LockfileSHA256         string                          `json:"lockfile_sha256"`
+}
+
 func TestSBOMListsEveryBundledTool(t *testing.T) {
+	sbom := newSBOMFixture(t)
+	pins := readBundledToolPins(t, bundledToolManifest)
+	for merge := 1; merge <= 2; merge++ {
+		packages := mergeSBOMTools(t, sbom, bundledToolManifest)
+		if err := compareSBOMToolPackages(packages, pins); err != nil {
+			t.Errorf("merge %d: %v", merge, err)
+		}
+		if want := len(pins) + 1; len(packages) != want {
+			t.Errorf("merge %d: %d package rows, want %d including the Go module", merge, len(packages), want)
+		}
+	}
+}
+
+func newSBOMFixture(t *testing.T) string {
+	t.Helper()
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("jq not installed")
 	}
-	dir := t.TempDir()
-	sbom := filepath.Join(dir, "sbom.json")
+	sbom := filepath.Join(t.TempDir(), "sbom.json")
 	must(t, os.WriteFile(sbom, []byte(`{"spdxVersion":"SPDX-2.3","packages":[{"name":"example.com/mod","versionInfo":"v1.0.0"}]}`), 0o600))
-	out, err := exec.Command("../../scripts/sbom-add-tools.sh", sbom, "../../bundled-tools.json").CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	// Running it twice must not duplicate the tools.
-	if out, err := exec.Command("../../scripts/sbom-add-tools.sh", sbom, "../../bundled-tools.json").CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	var doc struct {
-		Packages []struct {
-			Name, VersionInfo, LicenseDeclared string
-			Comment                            string
-			Checksums                          []struct{ Algorithm, ChecksumValue string }
-		}
-	}
-	b, err := os.ReadFile(sbom)
+	return sbom
+}
+
+func readBundledToolPins(t *testing.T, manifest string) []bundledToolPin {
+	t.Helper()
+	var pins struct{ Tools []bundledToolPin }
+	data, err := os.ReadFile(manifest)
 	must(t, err)
-	must(t, json.Unmarshal(b, &doc))
-	var pins struct {
-		Tools []struct {
-			Name, Version, License, Lockfile string
-			Assets                           map[string]struct{ Sha256 string }
-			BunRuntime                       map[string]struct{ Sha256 string } `json:"bun_runtime"`
-			LockfileSha256                   string                             `json:"lockfile_sha256"`
-		}
+	must(t, json.Unmarshal(data, &pins))
+	return pins.Tools
+}
+
+func mergeSBOMTools(t *testing.T, sbom, manifest string) []sbomPackage {
+	t.Helper()
+	if out, err := runScript(t, "", "../../scripts/sbom-add-tools.sh", sbom, manifest); err != nil {
+		t.Fatalf("merge SBOM: %v: %s", err, out)
 	}
-	pb, err := os.ReadFile("../../bundled-tools.json")
+	var doc struct{ Packages []sbomPackage }
+	data, err := os.ReadFile(sbom)
 	must(t, err)
-	must(t, json.Unmarshal(pb, &pins))
-	got := map[string][]string{}
-	var mod int
-	for _, p := range doc.Packages {
-		if !strings.HasPrefix(p.Comment, "bundled tool") {
-			mod++
+	must(t, json.Unmarshal(data, &doc))
+	return doc.Packages
+}
+
+func compareSBOMToolPackages(packages []sbomPackage, pins []bundledToolPin) error {
+	expected := make(map[string]bundledToolPin, len(pins))
+	for _, pin := range pins {
+		expected[pin.Name] = pin
+	}
+
+	seen := make(map[string]bool, len(pins))
+	var errs []error
+	for _, pkg := range packages {
+		if !strings.HasPrefix(pkg.SPDXID, bundledToolSPDXPrefix) && pkg.Comment != bundledToolPinComment {
 			continue
 		}
-		var s []string
-		for _, c := range p.Checksums {
-			if c.Algorithm != "SHA256" {
-				t.Errorf("%s: unexpected checksum algorithm %s", p.Name, c.Algorithm)
-			}
-			s = append(s, c.ChecksumValue)
-		}
-		sort.Strings(s)
-		got[p.Name+"|"+p.VersionInfo+"|"+p.LicenseDeclared] = s
-	}
-	if mod != 1 {
-		t.Errorf("Go module packages kept: %d, want 1", mod)
-	}
-	if len(got) != len(pins.Tools) {
-		t.Fatalf("SBOM lists %d bundled tools, bundled-tools.json has %d", len(got), len(pins.Tools))
-	}
-	for _, tl := range pins.Tools {
-		s, ok := got[tl.Name+"|"+tl.Version+"|"+tl.License]
+		pin, ok := expected[pkg.Name]
 		if !ok {
-			t.Errorf("tool %s %s (%s) is not in the SBOM", tl.Name, tl.Version, tl.License)
+			errs = append(errs, fmt.Errorf("%s: unexpected bundled-tool package", pkg.Name))
 			continue
 		}
-		want := map[string]bool{}
-		for _, a := range tl.Assets {
-			if a.Sha256 != "" {
-				want[a.Sha256] = true
-			}
+		if seen[pkg.Name] {
+			errs = append(errs, fmt.Errorf("%s: duplicate bundled-tool package", pkg.Name))
+			continue
 		}
-		for _, a := range tl.BunRuntime {
-			want[a.Sha256] = true
+		if want := bundledToolSPDXPrefix + pkg.Name; pkg.SPDXID != want {
+			errs = append(errs, fmt.Errorf("%s: SPDXID = %q, want %q", pkg.Name, pkg.SPDXID, want))
 		}
-		if tl.LockfileSha256 != "" {
-			want[tl.LockfileSha256] = true
+		if pkg.VersionInfo != pin.Version {
+			errs = append(errs, fmt.Errorf("%s: versionInfo = %q, want %q", pkg.Name, pkg.VersionInfo, pin.Version))
 		}
-		if len(want) == 0 || len(s) != len(want) {
-			t.Errorf("tool %s: %d checksums in the SBOM, %d pinned", tl.Name, len(s), len(want))
+		if pkg.LicenseDeclared != pin.License {
+			errs = append(errs, fmt.Errorf("%s: licenseDeclared = %q, want %q", pkg.Name, pkg.LicenseDeclared, pin.License))
 		}
-		for _, v := range s {
-			if !want[v] {
-				t.Errorf("tool %s: checksum %s is not pinned", tl.Name, v)
+		if err := compareSBOMToolChecksums(pkg.Checksums, pin); err != nil {
+			errs = append(errs, err)
+		}
+		seen[pkg.Name] = true
+	}
+	for _, pin := range pins {
+		if !seen[pin.Name] {
+			errs = append(errs, fmt.Errorf("%s: missing bundled-tool package", pin.Name))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func compareSBOMToolChecksums(checksums []sbomChecksum, pin bundledToolPin) error {
+	expected := make(map[string]bool)
+	for _, assets := range []map[string]bundledToolDigestPin{pin.Assets, pin.BunRuntime} {
+		for _, asset := range assets {
+			if asset.SHA256 != "" {
+				expected[asset.SHA256] = true
 			}
 		}
 	}
+	if pin.LockfileSHA256 != "" {
+		expected[pin.LockfileSHA256] = true
+	}
+
+	seen := make(map[string]bool, len(checksums))
+	var errs []error
+	for _, checksum := range checksums {
+		digest := checksum.ChecksumValue
+		if checksum.Algorithm != "SHA256" {
+			errs = append(errs, fmt.Errorf("%s: checksum %q algorithm = %q, want SHA256", pin.Name, digest, checksum.Algorithm))
+			continue
+		}
+		if seen[digest] {
+			errs = append(errs, fmt.Errorf("%s: duplicate SHA-256 checksum %q", pin.Name, digest))
+			continue
+		}
+		seen[digest] = true
+		if !expected[digest] {
+			errs = append(errs, fmt.Errorf("%s: unexpected SHA-256 checksum %q", pin.Name, digest))
+		}
+	}
+	var missing []string
+	for digest := range expected {
+		if !seen[digest] {
+			missing = append(missing, digest)
+		}
+	}
+	slices.Sort(missing)
+	for _, digest := range missing {
+		errs = append(errs, fmt.Errorf("%s: missing SHA-256 checksum %q", pin.Name, digest))
+	}
+	return errors.Join(errs...)
+}
+
+func TestSBOMRejectsBundledToolDrift(t *testing.T) {
+	packages := mergeSBOMTools(t, newSBOMFixture(t), bundledToolManifest)
+	pins := readBundledToolPins(t, bundledToolManifest)
+	must(t, compareSBOMToolPackages(packages, pins))
+	board := slices.IndexFunc(packages, func(pkg sbomPackage) bool { return pkg.Name == "board" })
+	if board < 0 || len(packages[board].Checksums) < 2 {
+		t.Fatal("fixture needs a Board package with at least two checksums")
+	}
+
+	for _, tc := range []struct {
+		name string
+		edit func([]sbomPackage, int) []sbomPackage
+		want string
+	}{
+		{"missing package", func(rows []sbomPackage, i int) []sbomPackage {
+			return slices.Delete(rows, i, i+1)
+		}, "board: missing bundled-tool package"},
+		{"unexpected package", func(rows []sbomPackage, i int) []sbomPackage {
+			extra := rows[i]
+			extra.Name, extra.SPDXID, extra.Comment = "extra", bundledToolSPDXPrefix+"extra", ""
+			return append(rows, extra)
+		}, "extra: unexpected bundled-tool package"},
+		{"duplicate package", func(rows []sbomPackage, i int) []sbomPackage {
+			return append(rows, rows[i])
+		}, "board: duplicate bundled-tool package"},
+		{"noncanonical ID", func(rows []sbomPackage, i int) []sbomPackage {
+			rows[i].SPDXID = "SPDXRef-Board"
+			return rows
+		}, "board: SPDXID"},
+		{"wrong version", func(rows []sbomPackage, i int) []sbomPackage {
+			rows[i].VersionInfo += "-wrong"
+			return rows
+		}, "board: versionInfo"},
+		{"wrong license", func(rows []sbomPackage, i int) []sbomPackage {
+			rows[i].LicenseDeclared = "NOASSERTION"
+			return rows
+		}, "board: licenseDeclared"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := tc.edit(slices.Clone(packages), board)
+			requireSBOMDrift(t, compareSBOMToolPackages(rows, pins), tc.want)
+		})
+	}
+
+	unpinned := sbomChecksum{Algorithm: "SHA256", ChecksumValue: strings.Repeat("0", 64)}
+	for _, tc := range []struct {
+		name string
+		edit func([]sbomChecksum) []sbomChecksum
+		want []string
+	}{
+		{"missing checksum", func(sums []sbomChecksum) []sbomChecksum {
+			return sums[1:]
+		}, []string{"board: missing SHA-256 checksum"}},
+		{"extra checksum", func(sums []sbomChecksum) []sbomChecksum {
+			return append(sums, unpinned)
+		}, []string{"board: unexpected SHA-256 checksum"}},
+		{"wrong checksum", func(sums []sbomChecksum) []sbomChecksum {
+			sums[0] = unpinned
+			return sums
+		}, []string{"board: unexpected SHA-256 checksum", "board: missing SHA-256 checksum"}},
+		{"wrong algorithm", func(sums []sbomChecksum) []sbomChecksum {
+			sums[0].Algorithm = "SHA1"
+			return sums
+		}, []string{fmt.Sprintf("board: checksum %q algorithm = \"SHA1\", want SHA256", packages[board].Checksums[0].ChecksumValue)}},
+		{"extra duplicate checksum", func(sums []sbomChecksum) []sbomChecksum {
+			return append(sums, sums[0])
+		}, []string{"board: duplicate SHA-256 checksum"}},
+		{"duplicate checksum replaces a pin", func(sums []sbomChecksum) []sbomChecksum {
+			sums[0] = sums[1]
+			return sums
+		}, []string{"board: duplicate SHA-256 checksum", "board: missing SHA-256 checksum"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := slices.Clone(packages)
+			rows[board].Checksums = tc.edit(slices.Clone(rows[board].Checksums))
+			requireSBOMDrift(t, compareSBOMToolPackages(rows, pins), tc.want...)
+		})
+	}
+}
+
+func requireSBOMDrift(t *testing.T, err error, diagnostics ...string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("expected SBOM drift diagnostics %q", diagnostics)
+	}
+	for _, diagnostic := range diagnostics {
+		if !strings.Contains(err.Error(), diagnostic) {
+			t.Errorf("missing diagnostic %q in %v", diagnostic, err)
+		}
+	}
+}
+
+func TestSBOMAcceptsUpdatedManifestPin(t *testing.T) {
+	sbom := newSBOMFixture(t)
+	manifest := filepath.Join(filepath.Dir(sbom), "bundled-tools.json")
+	digest := strings.Repeat("1", 64)
+	out, err := runScript(t, "", "jq", "--arg", "digest", digest,
+		`(.tools[] | select(.name == "board") | .lockfile_sha256) = $digest`, bundledToolManifest)
+	if err != nil {
+		t.Fatalf("update temporary manifest: %v: %s", err, out)
+	}
+	must(t, os.WriteFile(manifest, []byte(out), 0o600))
+	packages := mergeSBOMTools(t, sbom, manifest)
+	must(t, compareSBOMToolPackages(packages, readBundledToolPins(t, manifest)))
+	requireSBOMDrift(t, compareSBOMToolPackages(packages, readBundledToolPins(t, bundledToolManifest)),
+		"board: unexpected SHA-256 checksum", "board: missing SHA-256 checksum")
 }
 
 // The release workflow must run the merge on the SBOM it ships, before the attestation.
