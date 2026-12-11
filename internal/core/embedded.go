@@ -39,6 +39,10 @@ const ToolsDirEnv = "ABACUS_TOOLS_DIR"
 // only a damaged download causes; BundledProblem words that case differently from a folder problem.
 const damagedMark = "does not match what was built into abacus"
 
+const embeddedCoordinationUnavailable = "embedded tool cache coordination is unavailable on this build"
+
+var errEmbeddedCoordinationUnsupported = fmt.Errorf("%s: %w", embeddedCoordinationUnavailable, errors.ErrUnsupported)
+
 type embeddedSet struct {
 	fsys fs.FS
 	man  *embedtools.Manifest
@@ -50,7 +54,7 @@ type embeddedSet struct {
 	byPath  map[string]embedtools.Tool // verified path -> tool
 	failed  map[string]string          // tool -> why it could not be set up, until the next refresh
 	noticed bool                       // the "preparing" notice was shown
-	touched bool                       // the last-used stamp was refreshed
+	touched map[string]bool            // cache directories whose last-used stamp was refreshed
 }
 
 var (
@@ -63,7 +67,10 @@ func init() { setEmbedded(embedtools.FS) }
 func setEmbedded(fsys fs.FS) {
 	var s *embeddedSet
 	if fsys != nil {
-		s = &embeddedSet{fsys: fsys, paths: map[string]string{}, byPath: map[string]embedtools.Tool{}, failed: map[string]string{}}
+		s = &embeddedSet{
+			fsys: fsys, paths: map[string]string{}, byPath: map[string]embedtools.Tool{},
+			failed: map[string]string{}, touched: map[string]bool{},
+		}
 		b, err := fs.ReadFile(fsys, embedtools.ManifestFile)
 		if err == nil {
 			s.man, err = embedtools.Parse(b)
@@ -186,6 +193,9 @@ func ResolveEmbeddedCtx(ctx context.Context, tool string) (path, why string) {
 	if !ok {
 		return "", "this copy of abacus does not include " + tool
 	}
+	if !UnixSafeguardsAvailable {
+		return "", s.rememberFailure(ctx, tool, errEmbeddedCoordinationUnsupported)
+	}
 	s.mu.Lock()
 	if p, ok := s.paths[tool]; ok {
 		if cheapVerify(p, t) == nil {
@@ -210,12 +220,17 @@ func ResolveEmbeddedCtx(ctx context.Context, tool string) (path, why string) {
 			return p, ""
 		}
 	}
+	return "", s.rememberFailure(ctx, tool, err)
+}
+
+func (s *embeddedSet) rememberFailure(ctx context.Context, tool string, err error) string {
+	why := err.Error()
 	if ctx.Err() == nil { // an interruption is not a failure to remember
 		s.mu.Lock()
-		s.failed[tool] = err.Error()
+		s.failed[tool] = why
 		s.mu.Unlock()
 	}
-	return "", err.Error()
+	return why
 }
 
 // ResolvedEmbedded is the path of a built-in tool that has already been set up in this process, or
@@ -302,38 +317,54 @@ func (s *embeddedSet) notice() {
 	}
 }
 
-// touch refreshes the last-used stamp of the directory a process runs tools from (once per process)
-// and keeps a shared "in use" lock on it for the life of the process, so another abacus never
-// removes it from under us.
-func (s *embeddedSet) touch(root string) {
-	s.mu.Lock()
-	first := !s.touched
-	s.touched = true
-	s.mu.Unlock()
-	if !first {
-		return
+// touch prepares or verifies a tool under a shared in-use lock. Success keeps the lock for
+// the life of the process and refreshes the directory's last-used stamp once.
+func (s *embeddedSet) touch(dir string, verify func() error) error {
+	if err := holdInUse(dir+".use", verify); err != nil {
+		return err
 	}
-	dir := filepath.Join(root, s.hash)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.touched[dir] {
+		return nil
+	}
 	stamp := filepath.Join(dir, usedStamp)
 	now := time.Now()
 	if err := os.Chtimes(stamp, now, now); err != nil {
 		_ = os.WriteFile(stamp, nil, 0o600)
 	}
-	holdInUse(filepath.Join(root, s.hash) + ".use")
+	s.touched[dir] = true
+	return nil
 }
 
 const usedStamp = ".used"
 
+// reuse probes for a cache hit without changing anything, then verifies the copy again under
+// the in-use lock. A cache miss gives up any provisional lock before waiting for extraction.
+func (s *embeddedSet) reuse(dir string, t embedtools.Tool) (string, error) {
+	if _, err := statExtracted(dir, t); err != nil {
+		return "", err
+	}
+	if err := checkRoot(filepath.Dir(dir)); err != nil {
+		return "", err
+	}
+	err := s.touch(dir, func() error { return verifyExtracted(dir, t) })
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, t.Name), nil
+}
+
 func (s *embeddedSet) ensure(ctx context.Context, root string, t embedtools.Tool) (string, error) {
+	if !UnixSafeguardsAvailable {
+		return "", errEmbeddedCoordinationUnsupported
+	}
 	dir := filepath.Join(root, s.hash)
 	if err := checkAncestors(root); err != nil {
 		return "", err
 	}
-	if p, err := verifyExtracted(dir, t, false); err == nil {
-		s.touch(root)
-		return p, nil
-	} else if !errors.Is(err, errNotThere) && !errors.Is(err, errRepair) {
-		return "", err
+	if p, err := s.reuse(dir, t); !errors.Is(err, errNotThere) && !errors.Is(err, errRepair) {
+		return p, err
 	}
 	s.notice()
 	if err := ensureRoot(root); err != nil {
@@ -352,23 +383,20 @@ func (s *embeddedSet) ensure(ctx context.Context, root string, t embedtools.Tool
 		defer unlock()
 		lockAcquisitions.Add(1)
 	}
-	if p, err := verifyExtracted(dir, t, false); err == nil { // another abacus finished while we waited
-		s.touch(root)
-		return p, nil
-	} else if !errors.Is(err, errNotThere) && !errors.Is(err, errRepair) {
+	if p, err := s.reuse(dir, t); !errors.Is(err, errNotThere) && !errors.Is(err, errRepair) {
+		return p, err // another abacus may have finished while we waited
+	}
+	if err := s.touch(dir, func() error {
+		if err := ensureDir(dir); err != nil {
+			return err
+		}
+		reapTmp(dir)
+		return s.extract(ctx, dir, t)
+	}); err != nil {
 		return "", err
 	}
-	if err := ensureDir(dir); err != nil {
-		return "", err
-	}
-	reapTmp(dir)
-	p, err := s.extract(ctx, dir, t)
-	if err != nil {
-		return "", err
-	}
-	s.touch(root)
 	s.pruneOld(root)
-	return p, nil
+	return filepath.Join(dir, t.Name), nil
 }
 
 // reapTmp removes the leftovers of an extraction that was killed: .tmp- files old enough that no
@@ -437,6 +465,10 @@ func ensureRoot(root string) error {
 	if err := checkAncestors(root); err != nil {
 		return err
 	}
+	return checkRoot(root)
+}
+
+func checkRoot(root string) error {
 	fi, err := os.Stat(root) // the root itself may be a link (a dotfiles setup); nothing below it may be
 	switch {
 	case err != nil:
@@ -484,55 +516,64 @@ func plainWhy(err error) string {
 
 func markerOf(path string) string { return path + ".ok" }
 
-// verifyExtracted checks the extracted copy of t in dir. It returns errNotThere when nothing is
+// statExtracted checks the cache directory and the extracted file's metadata. It returns errNotThere when nothing is
 // there, errRepair when the copy is stale or damaged and may be replaced, and any other error when
-// something is wrong that must not be repaired in place (a link, someone else's file, an open
-// folder). verifyHash forces the sha256 even when the marker matches.
-func verifyExtracted(dir string, t embedtools.Tool, verifyHash bool) (string, error) {
+// something is wrong that must not be repaired in place (a link, someone else's file, an open folder).
+func statExtracted(dir string, t embedtools.Tool) (os.FileInfo, error) {
 	di, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", errNotThere
+		return nil, errNotThere
 	}
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("could not read %s: %s", dir, plainWhy(err))
+		return nil, fmt.Errorf("could not read %s: %s", dir, plainWhy(err))
 	case !di.IsDir():
-		return "", fmt.Errorf("%s is not a plain folder (a link or a file is in its place)", dir)
+		return nil, fmt.Errorf("%s is not a plain folder (a link or a file is in its place)", dir)
 	case !isMine(di):
-		return "", fmt.Errorf("%s belongs to another user", dir)
+		return nil, fmt.Errorf("%s belongs to another user", dir)
 	case di.Mode().Perm()&0o077 != 0:
-		return "", fmt.Errorf("%s is open to other users", dir)
+		return nil, fmt.Errorf("%s is open to other users", dir)
 	}
 	path := filepath.Join(dir, t.Name)
 	fi, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", errNotThere
+		return nil, errNotThere
 	}
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("could not read %s: %s", path, plainWhy(err))
+		return nil, fmt.Errorf("could not read %s: %s", path, plainWhy(err))
 	case !fi.Mode().IsRegular():
-		return "", fmt.Errorf("%s is not a plain file (a link or a folder is in its place)", path)
+		return nil, fmt.Errorf("%s is not a plain file (a link or a folder is in its place)", path)
 	case !isMine(fi):
-		return "", fmt.Errorf("%s belongs to another user", path)
+		return nil, fmt.Errorf("%s belongs to another user", path)
 	case fi.Mode().Perm()&0o077 != 0 || fi.Mode().Perm()&0o100 == 0:
-		return "", fmt.Errorf("%s has unsafe permissions (%v)", path, fi.Mode().Perm())
+		return nil, fmt.Errorf("%s has unsafe permissions (%v)", path, fi.Mode().Perm())
 	case fi.Size() != t.Size:
-		return "", errRepair
+		return nil, errRepair
 	}
+	return fi, nil
+}
+
+// verifyExtracted checks the cache under the in-use lock and refreshes a missing or stale marker.
+func verifyExtracted(dir string, t embedtools.Tool) error {
+	fi, err := statExtracted(dir, t)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, t.Name)
 	want := fmt.Sprintf("v1 %s %d %d", t.SHA256, fi.Size(), fi.ModTime().UnixNano())
-	if mb, err := os.ReadFile(markerOf(path)); err == nil && !verifyHash && strings.TrimSpace(string(mb)) == want {
-		return path, nil
+	if mb, err := os.ReadFile(markerOf(path)); err == nil && strings.TrimSpace(string(mb)) == want {
+		return nil
 	}
 	got, err := fileSHA256(path)
 	if err != nil {
-		return "", fmt.Errorf("could not read %s: %s", path, plainWhy(err))
+		return fmt.Errorf("could not read %s: %s", path, plainWhy(err))
 	}
 	if got != t.SHA256 {
-		return "", errRepair
+		return errRepair
 	}
 	_ = writeAtomic(markerOf(path), []byte(want+"\n"), 0o600)
-	return path, nil
+	return nil
 }
 
 func fileSHA256(path string) (string, error) {
@@ -612,27 +653,27 @@ func writeFailure(dir string, err error) error {
 
 // extract decompresses the embedded blob into dir, checking length and sha256 against the manifest
 // before the file gets its final name: a truncated or altered blob fails closed and leaves nothing.
-func (s *embeddedSet) extract(ctx context.Context, dir string, t embedtools.Tool) (string, error) {
+func (s *embeddedSet) extract(ctx context.Context, dir string, t embedtools.Tool) error {
 	path := filepath.Join(dir, t.Name)
 	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
-		return "", fmt.Errorf("%s is not a plain file (a link or a folder is in its place)", path)
+		return fmt.Errorf("%s is not a plain file (a link or a folder is in its place)", path)
 	}
 	src, err := s.fsys.Open(t.File)
 	if err != nil {
-		return "", fmt.Errorf("the built-in %s is missing from this copy of abacus (%s), which %s", t.Name, err, damagedMark)
+		return fmt.Errorf("the built-in %s is missing from this copy of abacus (%s), which %s", t.Name, err, damagedMark)
 	}
 	defer src.Close()
 	dec, err := zstd.NewReader(ctxReader{ctx, src})
 	if err != nil {
-		return "", fmt.Errorf("the built-in %s cannot be read: %w", t.Name, err)
+		return fmt.Errorf("the built-in %s cannot be read: %w", t.Name, err)
 	}
 	defer dec.Close()
 	tmp, err := os.CreateTemp(dir, ".tmp-"+t.Name+"-")
 	if err != nil {
-		return "", writeFailure(dir, err)
+		return writeFailure(dir, err)
 	}
 	tmpName := tmp.Name()
-	fail := func(err error) (string, error) { tmp.Close(); os.Remove(tmpName); return "", err }
+	fail := func(err error) error { tmp.Close(); os.Remove(tmpName); return err }
 	h := sha256.New()
 	rec := &recWriter{w: extractWrap(tmp)}
 	n, err := io.Copy(io.MultiWriter(rec, h), io.LimitReader(dec, t.Size+1)) // never more than declared
@@ -651,15 +692,15 @@ func (s *embeddedSet) extract(ctx context.Context, dir string, t embedtools.Tool
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmpName)
-		return "", writeFailure(dir, err)
+		return writeFailure(dir, err)
 	}
 	if err := os.Chmod(tmpName, 0o700); err != nil {
 		os.Remove(tmpName)
-		return "", err
+		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {
 		os.Remove(tmpName)
-		return "", fmt.Errorf("could not place %s: %s", path, plainWhy(err))
+		return fmt.Errorf("could not place %s: %s", path, plainWhy(err))
 	}
 	if d, err := os.Open(dir); err == nil { // make the rename durable
 		_ = d.Sync()
@@ -667,10 +708,10 @@ func (s *embeddedSet) extract(ctx context.Context, dir string, t embedtools.Tool
 	}
 	fi, err := os.Lstat(path)
 	if err != nil {
-		return "", err
+		return err
 	}
 	_ = writeAtomic(markerOf(path), []byte(fmt.Sprintf("v1 %s %d %d\n", t.SHA256, fi.Size(), fi.ModTime().UnixNano())), 0o600)
-	return path, nil
+	return nil
 }
 
 var hashDirRE = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -681,9 +722,12 @@ var hashDirRE = regexp.MustCompile(`^[0-9a-f]{16}$`)
 // non-blocking exclusive locks on its extraction lock and its in-use lock are both free, so no
 // abacus is preparing it or running from it. Lock files are never removed.
 func (s *embeddedSet) pruneOld(root string) {
+	if !UnixSafeguardsAvailable {
+		return
+	}
 	cur := filepath.Join(root, s.hash)
 	for _, t := range s.man.Tools {
-		if _, err := verifyExtracted(cur, t, false); err != nil {
+		if err := verifyExtracted(cur, t); err != nil {
 			return
 		}
 	}
@@ -717,12 +761,12 @@ func (s *embeddedSet) pruneOld(root string) {
 			continue
 		}
 		base := filepath.Join(root, c.name)
-		lk, ok, _ := tryFlock(base+".lock", true)
-		if !ok {
+		lk, ok, err := tryFlock(base+".lock", true)
+		if err != nil || !ok {
 			continue
 		}
-		uk, ok, _ := tryFlock(base+".use", true)
-		if ok {
+		uk, ok, err := tryFlock(base+".use", true)
+		if err == nil && ok {
 			os.RemoveAll(base)
 			closeLock(uk)
 		}

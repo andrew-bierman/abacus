@@ -52,14 +52,15 @@ func bundledWhat(tool, refused string) string {
 	return fmt.Sprintf("The built-in %s could not be set up: %s.", tool, strings.TrimSuffix(refused, "."))
 }
 
-// bundledFix is the one user-level fix: a folder abacus may write to, or a fresh download. It is
-// never an install. A development build has none to offer.
+// bundledFix suggests a next step for the reason a bundled tool was refused.
 func bundledFix(refused string) string {
 	switch {
 	case !EmbeddedEnabled():
 		return ""
 	case strings.Contains(refused, damagedMark):
 		return "This copy of abacus is damaged; download it again."
+	case strings.Contains(refused, embeddedCoordinationUnavailable):
+		return "Use an Abacus build that supports embedded tool cache coordination."
 	}
 	return "Choose a folder you can write to with " + ToolsDirEnv + "=<folder>, then press r."
 }

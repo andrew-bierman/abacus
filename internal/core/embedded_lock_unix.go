@@ -26,7 +26,10 @@ func tryFlock(path string, exclusive bool) (f *os.File, ok bool, err error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB); err != nil {
 		f.Close()
-		return nil, false, nil
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, false, nil
+		}
+		return nil, false, err
 	}
 	return f, true, nil
 }
@@ -49,7 +52,7 @@ func lockWait(ctx context.Context, path string, timeout time.Duration) (unlock f
 		}
 		f, ok, err := tryFlock(path, true)
 		if err != nil {
-			return nil, fmt.Errorf("could not open the lock file %s: %s", path, plainWhy(err))
+			return nil, fmt.Errorf("could not lock %s: %w", path, err)
 		}
 		if ok {
 			return func() { closeLock(f) }, nil
@@ -69,17 +72,35 @@ var (
 	useHeld = map[string]*os.File{}
 )
 
-// holdInUse takes a shared lock on path for the life of the process (never released: the process
-// ending releases it), the signal other abacus processes read as "do not remove this version".
-func holdInUse(path string) {
+// holdInUse runs verify with a shared lock. Keep the lock for the life of the process after
+// verification succeeds, or release a provisional lock before the caller attempts extraction.
+func holdInUse(path string, verify func() error) error {
 	useMu.Lock()
-	defer useMu.Unlock()
-	if _, ok := useHeld[path]; ok {
-		return
+	_, held := useHeld[path]
+	useMu.Unlock()
+	if held {
+		return verify()
 	}
-	if f, ok, _ := tryFlock(path, false); ok {
+
+	f, ok, err := tryFlock(path, false)
+	if err != nil {
+		return fmt.Errorf("could not acquire the in-use lock %s: %w", path, err)
+	}
+	if !ok {
+		return fmt.Errorf("could not acquire the in-use lock %s: another abacus holds it exclusively", path)
+	}
+	defer func() { closeLock(f) }()
+	if err := verify(); err != nil {
+		return err
+	}
+
+	useMu.Lock()
+	if _, held := useHeld[path]; !held {
 		useHeld[path] = f
+		f = nil
 	}
+	useMu.Unlock()
+	return nil
 }
 
 // interruptContext cancels on SIGINT or SIGTERM, so an extraction can remove its partial file.

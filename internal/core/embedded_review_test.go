@@ -1,3 +1,5 @@
+//go:build unix
+
 package core_test
 
 import (
@@ -633,3 +635,74 @@ func TestEveryRefusalIsPlainWords(t *testing.T) {
 }
 
 func regexpMust(s string) *regexp.Regexp { return regexp.MustCompile(s) }
+
+func TestConcurrentCachedResolutionRequiresInUseLock(t *testing.T) {
+	set, root := embeddedIn(t)
+	dir := filepath.Join(root, set.Manifest.Hash())
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "bd")
+	if err := os.WriteFile(path, []byte(embedtest.Script("bd")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stamp := filepath.Join(dir, core.UsedStamp)
+	if err := os.WriteFile(stamp, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Truncate(time.Second).Add(-time.Hour)
+	if err := os.Chtimes(stamp, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	lockPath := dir + ".use"
+	lock := flockExclusive(t, lockPath)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			<-start
+			if got, why := core.ResolveEmbeddedCtx(context.Background(), "bd"); got != "" || !strings.Contains(why, "in-use lock") {
+				t.Errorf("resolution under exclusive lock = %q, %q", got, why)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if got := core.ResolvedEmbedded("bd"); got != "" || core.IsBuiltInPath(path) {
+		t.Errorf("unguarded path was registered: %q", got)
+	}
+	if fi, err := os.Stat(stamp); err != nil || !fi.ModTime().Equal(old) {
+		t.Errorf("last-use stamp changed during refusal: %v, %v", fi, err)
+	}
+	if _, err := os.Stat(path + ".ok"); !os.IsNotExist(err) {
+		t.Errorf("verification stamp was written before acquisition: %v", err)
+	}
+
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, why := core.ResolveEmbedded("bd"); got != "" || !strings.Contains(why, "in-use lock") {
+		t.Errorf("expected the remembered failure until refresh, got %q, %q", got, why)
+	}
+	core.ClearEmbeddedFailures()
+
+	// The cache can be reused without waiting on another preparation.
+	flockExclusive(t, dir+".lock")
+	for range 2 {
+		if got, why := core.ResolveEmbedded("bd"); got != path || why != "" {
+			t.Fatalf("guarded retry = %q, %q, want %q", got, why, path)
+		}
+	}
+	if fi, err := os.Stat(stamp); err != nil || !fi.ModTime().After(old) {
+		t.Errorf("last-use stamp was not refreshed: %v, %v", fi, err)
+	}
+	f, err := os.OpenFile(lockPath, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+		t.Errorf("guarded retry must keep its shared lock: %v", err)
+	}
+}
