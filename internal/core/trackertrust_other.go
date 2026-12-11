@@ -4,5 +4,5 @@ package core
 
 import "os"
 
-// UntrustedDir has no ownership model off unix: nothing is refused.
-func UntrustedDir(os.FileInfo, int) string { return "" }
+// UntrustedDir reports that this build cannot verify directory trust.
+func UntrustedDir(os.FileInfo, int) string { return directoryTrustUnavailable }

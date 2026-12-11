@@ -9,7 +9,7 @@ import (
 
 // setProcessGroup puts the command in its own process group and makes a timeout or cancel kill
 // the whole group, so a timed-out tool does not leave a child it started running.
-func setProcessGroup(cmd *exec.Cmd) {
+func setProcessGroup(cmd *exec.Cmd) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
@@ -17,4 +17,5 @@ func setProcessGroup(cmd *exec.Cmd) {
 		}
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
+	return nil
 }

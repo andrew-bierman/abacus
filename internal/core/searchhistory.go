@@ -92,6 +92,9 @@ func (h SearchHistory) Add(kind, q string) error {
 	if underTrackerDir(h.Path) {
 		return errors.New("search history: abacus does not write into a tracker directory")
 	}
+	if !UnixSafeguardsAvailable {
+		return fmt.Errorf("search history: %w", errConfigLockUnsupported)
+	}
 	dir := filepath.Dir(h.Path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("search history: %w", err)

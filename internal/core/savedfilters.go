@@ -175,6 +175,9 @@ func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) erro
 	if underTrackerDir(f.Path) {
 		return errors.New("saved filters: abacus does not write into a tracker directory")
 	}
+	if !UnixSafeguardsAvailable {
+		return fmt.Errorf("saved filters: %w", errConfigLockUnsupported)
+	}
 	dir := filepath.Dir(f.Path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("saved filters: %w", err)

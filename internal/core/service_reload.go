@@ -57,8 +57,10 @@ func ReloadQueuesService(ctx context.Context, entries []Entry) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, spec.Bin, append(append([]string{}, spec.Pre...), "service", "install", "--force")...)
+	if err := setProcessGroup(cmd); err != nil {
+		return "", err
+	}
 	cmd.Env = ToolEnv(spec.Scrub, spec.Env)
-	setProcessGroup(cmd)
 	out, err := cmd.CombinedOutput()
 	last := lastLine(Sanitize(string(out)))
 	if err != nil {

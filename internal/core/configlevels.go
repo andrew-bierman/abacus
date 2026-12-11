@@ -120,6 +120,8 @@ func readProjectConfig(path string) (map[string]any, string) {
 	switch {
 	case err != nil:
 		return nil, "project settings not read: " + Sanitize(err.Error())
+	case !UnixSafeguardsAvailable:
+		return nil, "project settings not read: " + directoryTrustUnavailable
 	case !fi.Mode().IsRegular():
 		return nil, "project settings not read: not a regular file"
 	case fi.Size() > maxProjectConfig:

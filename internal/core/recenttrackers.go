@@ -65,6 +65,9 @@ func ValidateTrackerDir(dir string) (string, error) {
 		return "", errors.New("give the project directory that holds .beads, not .beads itself")
 	}
 	dir = filepath.Clean(dir)
+	if !UnixSafeguardsAvailable {
+		return "", fmt.Errorf("not switching: %s: %w", directoryTrustUnavailable, errors.ErrUnsupported)
+	}
 	if !HasOwnTracker(dir) {
 		return "", fmt.Errorf("%s is not a tracker: no .beads/metadata.json in it", Sanitize(dir))
 	}

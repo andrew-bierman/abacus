@@ -126,7 +126,9 @@ func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) (
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = r.Dir
-	setProcessGroup(cmd)
+	if err := setProcessGroup(cmd); err != nil {
+		return nil, nil, -1, err
+	}
 	var extra []string
 	if r.Env != nil {
 		extra = r.Env()
@@ -193,7 +195,9 @@ func ExecStream(scrub func([]string) []string) StreamFunc {
 			return -1, err
 		}
 		cmd := exec.CommandContext(ctx, name, args...)
-		setProcessGroup(cmd)
+		if err := setProcessGroup(cmd); err != nil {
+			return -1, err
+		}
 		env := os.Environ()
 		if scrub != nil {
 			env = scrub(env)

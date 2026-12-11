@@ -2,6 +2,8 @@
 
 package bd
 
-const openNoBlockNoFollow = 0
+import "os"
+
+func openLiveState(string) (*os.File, error) { return nil, errGuardedLiveRead }
 
 func isSymlinkRefusal(error) bool { return false }

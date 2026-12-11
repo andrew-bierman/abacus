@@ -2,6 +2,12 @@
 
 package core
 
-import "os/exec"
+import (
+	"errors"
+	"fmt"
+	"os/exec"
+)
 
-func setProcessGroup(*exec.Cmd) {}
+func setProcessGroup(*exec.Cmd) error {
+	return fmt.Errorf("guarded subprocess launch requires process-group containment and cancellation, which are unavailable on this build: %w", errors.ErrUnsupported)
+}

@@ -4,4 +4,4 @@ package core
 
 import "time"
 
-func lockTree(string, time.Duration) (func(), error) { return func() {}, nil }
+func lockTree(string, time.Duration) (func(), error) { return nil, errTreeLockUnsupported }
