@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 
 	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -19,11 +18,19 @@ const (
 	// Issuer is the OIDC issuer of GitHub Actions workflow identities.
 	Issuer = "https://token.actions.githubusercontent.com"
 	Repo   = "andrew-bierman/abacus"
+
+	// ProvenancePredicate is the predicate type required for release attestations.
+	ProvenancePredicate = "https://slsa.dev/provenance/v1"
 )
 
 // Workflow is the one workflow that may produce a release: its certificate identity is
 // https://github.com/<Workflow>@refs/tags/<tag>. A variable only so a test can pin another identity.
 var Workflow = Repo + "/.github/workflows/release.yml"
+
+// ReleaseIdentity is the certificate identity for the release workflow at tag.
+func ReleaseIdentity(tag string) string {
+	return "https://github.com/" + Workflow + "@refs/tags/" + tag
+}
 
 // PublicGoodRoot loads the Sigstore public-good trusted root through TUF (the root of trust is embedded in
 // sigstore-go, the rest is fetched from tuf-repo-cdn.sigstore.dev). Nothing is cached on disk.
@@ -39,7 +46,7 @@ func PublicGoodRoot() (root.TrustedMaterial, error) {
 
 // Verify checks that bundleJSON is a valid Sigstore bundle, signed by a certificate whose workflow identity is this
 // repository's release workflow at refs/tags/<tag>, with a transparency log entry and a signed certificate
-// timestamp, whose statement lists the sha256 digest (64 hex characters) as a subject.
+// timestamp. Its SLSA v1 provenance statement must list the sha256 digest (64 hex characters) as a subject.
 func Verify(trusted root.TrustedMaterial, bundleJSON []byte, sha256Hex, tag string) error {
 	digest, err := hex.DecodeString(sha256Hex)
 	if err != nil || len(digest) != 32 {
@@ -49,8 +56,7 @@ func Verify(trusted root.TrustedMaterial, bundleJSON []byte, sha256Hex, tag stri
 	if err := b.UnmarshalJSON(bundleJSON); err != nil {
 		return fmt.Errorf("the attestation bundle is not valid: %v", err)
 	}
-	id, err := verify.NewShortCertificateIdentity(Issuer, "", "",
-		"^https://github\\.com/"+regexp.QuoteMeta(Workflow)+"@refs/tags/"+regexp.QuoteMeta(tag)+"$")
+	id, err := verify.NewShortCertificateIdentity(Issuer, "", ReleaseIdentity(tag), "")
 	if err != nil {
 		return err
 	}
@@ -58,8 +64,19 @@ func Verify(trusted root.TrustedMaterial, bundleJSON []byte, sha256Hex, tag stri
 	if err != nil {
 		return err
 	}
-	if _, err := v.Verify(&b, verify.NewPolicy(verify.WithArtifactDigest("sha256", digest), verify.WithCertificateIdentity(id))); err != nil {
+	result, err := v.Verify(&b, verify.NewPolicy(verify.WithArtifactDigest("sha256", digest), verify.WithCertificateIdentity(id)))
+	if err != nil {
 		return fmt.Errorf("the attestation does not verify: %v", err)
+	}
+	return verifyProvenance(result)
+}
+
+func verifyProvenance(result *verify.VerificationResult) error {
+	if result.Statement == nil {
+		return errors.New("the verified attestation has no statement")
+	}
+	if predicate := result.Statement.GetPredicateType(); predicate != ProvenancePredicate {
+		return fmt.Errorf("the verified attestation has predicate type %q, want %q", predicate, ProvenancePredicate)
 	}
 	return nil
 }

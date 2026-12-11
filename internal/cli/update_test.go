@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -146,6 +147,7 @@ func TestUpdateReplacesTheBinary(t *testing.T) {
 
 func TestUpdateRefusesAChecksumMismatchAndKeepsTheOldBinary(t *testing.T) {
 	for _, args := range [][]string{nil, {"--checksum-only"}} {
+		resetAttestationLog()
 		exe := fakeBinary(t)
 		srv := releaseServer(t, "1.2.0", "tampered", strings.Repeat("0", 64))
 		code, _, errOut := runUpdateCmd(srv, exe, "1.1.0", args...)
@@ -154,6 +156,9 @@ func TestUpdateRefusesAChecksumMismatchAndKeepsTheOldBinary(t *testing.T) {
 		}
 		if got := readFile(t, exe); got != "old" {
 			t.Errorf("args=%v: binary changed to %q", args, got)
+		}
+		if len(attDigests) != 0 {
+			t.Errorf("args=%v: requested attestations after a checksum mismatch: %v", args, attDigests)
 		}
 		if ents, _ := os.ReadDir(filepath.Dir(exe)); len(ents) != 1 {
 			t.Errorf("args=%v: temp files left behind: %v", args, ents)
@@ -343,16 +348,55 @@ func TestUpdateWithoutAnAttestationIsRefusedUntilChecksumOnly(t *testing.T) {
 // When the attestations API cannot answer, gh (if present) verifies the same attestation; if it cannot either, the
 // update is refused.
 func TestUpdateFallsBackToGhWhenTheAttestationsAPIIsLimited(t *testing.T) {
-	var ghFile, ghTag string
+	stubDir := t.TempDir()
+	argsPath := filepath.Join(stubDir, "args")
+	archivePath := filepath.Join(stubDir, "archive")
+	const stub = `#!/bin/sh
+printf '%s\n' "$@" > "$ABACUS_TEST_GH_ARGS" || exit 1
+cat "$3" > "$ABACUS_TEST_GH_ARCHIVE" || exit 1
+exit "$ABACUS_TEST_GH_EXIT"
+`
+	if err := os.WriteFile(filepath.Join(stubDir, "gh"), []byte(stub), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("ABACUS_TEST_GH_ARGS", argsPath)
+	t.Setenv("ABACUS_TEST_GH_ARCHIVE", archivePath)
+	t.Setenv("ABACUS_TEST_GH_EXIT", "0")
+
 	exe := fakeBinary(t)
 	srv := releaseServerAttesting(t, "1.2.0", "new", "", "limit")
-	gh := func(_ context.Context, file, tag string) error { ghFile, ghTag = file, tag; return nil }
-	code, out, errOut := runUpdateWith(srv, cli.UpdateSource{Verify: testVerify, GH: gh}, exe, "1.1.0")
-	if code != core.ExitOK || !strings.Contains(out, "Verified the build attestation with gh") || readFile(t, exe) != "new" || ghTag != "v1.2.0" || ghFile == "" {
-		t.Fatalf("code=%d out=%q err=%q file=%q tag=%q", code, out, errOut, ghFile, ghTag)
+	src := cli.UpdateSource{Verify: testVerify}
+	code, out, errOut := runUpdateWith(srv, src, exe, "1.1.0")
+	if code != core.ExitOK || !strings.Contains(out, "Verified the build attestation with gh") || readFile(t, exe) != "new" {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
+	installDir, err := filepath.EvalSymlinks(filepath.Dir(exe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSuffix(readFile(t, argsPath), "\n"), "\n")
+	if len(args) < 3 || filepath.Dir(args[2]) != installDir || !strings.HasPrefix(filepath.Base(args[2]), ".abacus-update-archive-") {
+		t.Fatalf("gh did not receive the downloaded archive path: %q", args)
+	}
+	want := []string{
+		"attestation", "verify", args[2],
+		"--repo", "andrew-bierman/abacus",
+		"--cert-identity", "https://github.com/andrew-bierman/abacus/.github/workflows/release.yml@refs/tags/v1.2.0",
+		"--source-ref", "refs/tags/v1.2.0",
+		"--predicate-type", "https://slsa.dev/provenance/v1",
+	}
+	if !slices.Equal(args, want) {
+		t.Errorf("gh args = %q, want %q", args, want)
+	}
+	_, downloaded := releaseArchive(t, "1.2.0", "new")
+	if readFile(t, archivePath) != string(downloaded) {
+		t.Error("gh did not receive the downloaded archive contents")
+	}
+
+	t.Setenv("ABACUS_TEST_GH_EXIT", "1")
 	exe = fakeBinary(t)
-	code, _, errOut = runUpdateWith(srv, cli.UpdateSource{Verify: testVerify, GH: func(context.Context, string, string) error { return errors.New("gh is not installed") }}, exe, "1.1.0")
+	code, _, errOut = runUpdateWith(srv, src, exe, "1.1.0")
 	if code != core.ExitFail || !strings.Contains(errOut, "cannot check the build attestation") || !strings.Contains(errOut, "rate limit") || readFile(t, exe) != "old" {
 		t.Errorf("code=%d err=%q", code, errOut)
 	}
@@ -370,11 +414,20 @@ func TestUpdateRefusesMalformedAttestationJSON(t *testing.T) {
 	}
 }
 
-func TestUpdateCheckNeverTouchesAttestations(t *testing.T) {
-	resetAttestationLog()
-	srv := releaseServer(t, "1.2.0", "new", "")
-	if code, _, _ := runUpdateCmd(srv, fakeBinary(t), "1.1.0", "--check"); code != core.ExitOK || len(attDigests) != 0 {
-		t.Errorf("--check asked for attestations: %v", attDigests)
+func TestUpdateCheckSkipsAssetsAndAttestations(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/andrew-bierman/abacus/releases/latest" {
+			t.Errorf("--check made an unexpected request: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, "/andrew-bierman/abacus/releases/tag/v1.2.0", http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	exe := fakeBinary(t)
+	code, out, errOut := runUpdateCmd(srv, exe, "1.1.0", "--check")
+	if code != core.ExitOK || !strings.Contains(out, "An update is available: v1.2.0") || readFile(t, exe) != "old" {
+		t.Errorf("code=%d out=%q err=%q", code, out, errOut)
 	}
 }
 

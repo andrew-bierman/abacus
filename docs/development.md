@@ -98,8 +98,17 @@ Without blobs it says so and skips (hosted CI does this). The unit tests describ
 without the tag. `ABACUS_REAL_SIZE=1 go test ./internal/core -run RealSize -v` runs a 100 MB blob
 through the real extraction path and logs its timings.
 
-Releases: `git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z`; the `release` workflow builds, verifies and
-publishes (see CONTRIBUTING.md, "Releasing"). It skips a tag whose release already exists; a manual run is a dry run (`-f publish=true` to publish).
+Push an annotated tag with `git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z` to build, verify, and
+publish the release (see CONTRIBUTING.md, "Releasing"). To publish manually, dispatch the workflow at the
+existing tag that matches the version input. The tag gives the build attestation the identity that
+`abacus update` expects.
+
+```sh
+gh workflow run release.yml --ref vX.Y.Z -f version=X.Y.Z -f publish=true
+```
+
+With `publish=false` (the default for a manual run), you can run a dry run from a branch. The workflow skips
+tags with an existing GitHub release.
 
 Note: the two `signalZero` bodies under `internal/lambe` are kept separate on purpose; they port
 Lambe's own process-liveness logic per platform, and merging them would drift from it.

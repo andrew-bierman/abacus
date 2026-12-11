@@ -113,3 +113,28 @@ Repeat it like this (replace the version):
 - Input could not be driven on the mini because it has no Accessibility permission for the automation helper, so clicks and keystrokes did nothing. The tab-by-tab tour (Board, Tasks, Leases, Queues, Agents), Settings, Updates and the review sheet were therefore not seen in the released app. Window captures taken during the tour all showed the welcome screen and were discarded.
 - To see a screen without clicking, the app now takes `--section <tab>` and `--all-workspaces` launch arguments; use them for steps 5 and 6 when Accessibility is unavailable. Grant Accessibility on the mini once and the full tour can be repeated.
 - The universal `.dmg` that replaces the arm64 one from 0.19.0 was not opened on an Intel Mac.
+
+## Intel Mac first-launch acceptance (0.21.6 universal DMG), 2026-12-10
+
+Intel first-launch acceptance is open. No authorized Intel Mac with a clean GUI
+test account or operator results were available for this attempt. The checksum
+check below ran on the Linux x86_64 implementation host.
+
+Selected [v0.21.6](https://github.com/andrew-bierman/abacus/releases/tag/v0.21.6), the current published
+release with a signed universal image on the date above.
+[Universal DMG](https://github.com/andrew-bierman/abacus/releases/download/v0.21.6/Abacus-0.21.6-universal.dmg) ·
+[SHA256SUMS](https://github.com/andrew-bierman/abacus/releases/download/v0.21.6/SHA256SUMS)
+
+| Check | Result |
+| --- | --- |
+| Intel host and OS | Pending. CPU architecture, CPU model, and supported macOS version require the Intel test host. |
+| Same-release image checksum | Passed on Linux. `SHA256SUMS` contains one exact entry and `shasum -a 256 -c --ignore-missing SHA256SUMS` returned `Abacus-0.21.6-universal.dmg: OK`. Repeat on the Intel host. |
+| DMG Gatekeeper assessment and stapled ticket | Skipped. `spctl` and `xcrun stapler` require the macOS test host. |
+| Read-only mount, app copy, and strict deep signature verification | Skipped. These require the macOS test host and passing Gatekeeper and stapled ticket checks. |
+| First visible window in the clean account with isolated HOME and XDG directories | Skipped. Welcome or the demo still needs to be observed on the Intel host after the installed app passes signature verification. |
+| Installed app version and bundled `abacus version` | Pending. Both versions must match `0.21.6`, and the helper must exit with status 0 in the isolated environment. No installed version or helper output was observed. |
+| Quit app and detach image | Skipped. The run never started the app or mounted the image. |
+
+Intel host confirmation, package acceptance, and first launch (REQ-001 through
+REQ-003) remain open. M1 also requires green applicable CI and the merged
+evidence PR URL and merge SHA (REQ-005).
