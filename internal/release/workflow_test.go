@@ -29,15 +29,20 @@ func jobBlock(t *testing.T, wf, name string) string {
 	return rest
 }
 
-// workflowStep returns the position and body of a named step in a job.
-func workflowStep(t *testing.T, job, name string) (int, string) {
+// workflowStep returns the position and body of the step that uses an action or runs a command.
+func workflowStep(t *testing.T, job, identifier string) (int, string) {
 	t.Helper()
-	start := strings.Index(job, "\n      - name: "+name+"\n")
-	if start < 0 {
-		t.Fatalf("no step %q", name)
+	const stepStart = "\n      - "
+	preamble, steps, _ := strings.Cut(job, stepStart)
+	offset := len(preamble)
+	for _, body := range strings.Split(steps, stepStart) {
+		if strings.Contains(body, identifier) {
+			return offset, "      - " + body
+		}
+		offset += len(stepStart) + len(body)
 	}
-	step, _, _ := strings.Cut(job[start+1:], "\n      - ")
-	return start, step
+	t.Fatalf("no step matching %q", strings.TrimSpace(identifier))
+	return 0, ""
 }
 
 func allowsStepFailure(step string) bool {
@@ -83,17 +88,17 @@ func TestReleaseWorkflowGrantsAttestationPermissionsOnlyToPublish(t *testing.T) 
 
 func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *testing.T) {
 	pub := jobBlock(t, releaseWorkflow(t), "publish")
-	checksumsIndex, _ := workflowStep(t, pub, "checksums")
-	attestIndex, attest := workflowStep(t, pub, "attest the release files")
-	publishIndex, publish := workflowStep(t, pub, "publish")
+	checksumsIndex, _ := workflowStep(t, pub, "\n          sha256sum \"${archives[@]}\"")
+	attestIndex, attest := workflowStep(t, pub, "\n        uses: actions/attest-build-provenance@")
+	publishIndex, publish := workflowStep(t, pub, "\n          gh release create ")
 	if !(checksumsIndex < attestIndex && attestIndex < publishIndex) {
 		t.Fatal("publish must write SHA256SUMS, then attest, then create the release")
 	}
 
 	const sbomAsset = "dist/*_sbom.spdx.json"
-	action, subjects, found := strings.Cut(attest, "\n          subject-path: |\n")
-	if !found || !strings.Contains(action, "\n        uses: actions/attest-build-provenance@") {
-		t.Fatal("attestation must use the provenance action with an explicit subject-path")
+	_, subjects, found := strings.Cut(attest, "\n          subject-path: |\n")
+	if !found {
+		t.Fatal("the provenance action must have an explicit subject-path")
 	}
 	for _, want := range []string{"dist/*.tar.gz", "dist/*.dmg", "dist/SHA256SUMS", sbomAsset} {
 		if !slices.Contains(strings.Split(subjects, "\n"), "            "+want) {

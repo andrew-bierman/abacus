@@ -280,17 +280,16 @@ func TestSBOMAcceptsUpdatedManifestPin(t *testing.T) {
 func TestReleaseWorkflowMergesBundledToolsIntoSBOM(t *testing.T) {
 	wf := releaseWorkflow(t)
 	pub := jobBlock(t, wf, "publish")
-	generatorIndex, generator := workflowStep(t, pub, "sbom")
-	mergeIndex, merge := workflowStep(t, pub, "add the bundled tools and their dependencies to the sbom")
-	attestIndex, _ := workflowStep(t, pub, "attest the release files")
-	publishIndex, _ := workflowStep(t, pub, "publish")
+	generatorIndex, generator := workflowStep(t, pub, "\n        uses: anchore/sbom-action@")
+	mergeIndex, merge := workflowStep(t, pub, "\n        run: scripts/sbom-add-tools.sh ")
+	attestIndex, _ := workflowStep(t, pub, "\n        uses: actions/attest-build-provenance@")
+	publishIndex, _ := workflowStep(t, pub, "\n          gh release create ")
 	if !(generatorIndex < mergeIndex && mergeIndex < attestIndex && mergeIndex < publishIndex) {
 		t.Fatal("publish must generate and merge the SBOM before attesting or publishing it")
 	}
 
 	const version = "${{ needs.build.outputs.version }}"
 	for _, want := range []string{
-		"uses: anchore/sbom-action@",
 		"format: spdx-json\n",
 		"output-file: dist/abacus_" + version + "_sbom.spdx.json\n",
 		"upload-artifact: false\n",
@@ -312,7 +311,7 @@ func TestReleaseWorkflowMergesBundledToolsIntoSBOM(t *testing.T) {
 		t.Error("the SBOM merge must run unconditionally and its failure must block publication")
 	}
 
-	_, upload := workflowStep(t, jobBlock(t, wf, "build"), "keep the archives for the next jobs")
+	_, upload := workflowStep(t, jobBlock(t, wf, "build"), "\n        uses: actions/upload-artifact@")
 	if !strings.Contains(upload, "\n          name: unsigned-archives\n") ||
 		!strings.Contains(upload, "\n            dist/tool-deps.json\n") {
 		t.Error("the build job must pass dist/tool-deps.json to publish with the unsigned archives")
