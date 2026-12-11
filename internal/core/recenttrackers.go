@@ -65,6 +65,9 @@ func ValidateTrackerDir(dir string) (string, error) {
 		return "", errors.New("give the project directory that holds .beads, not .beads itself")
 	}
 	dir = filepath.Clean(dir)
+	if !UnixSafeguardsAvailable {
+		return "", fmt.Errorf("not switching: %s: %w", directoryTrustUnavailable, errors.ErrUnsupported)
+	}
 	if !HasOwnTracker(dir) {
 		return "", fmt.Errorf("%s is not a tracker: no .beads/metadata.json in it", Sanitize(dir))
 	}
@@ -129,6 +132,9 @@ func (r RecentTrackers) Touch(dir string, now time.Time) error {
 	}
 	if !filepath.IsAbs(r.Path) || underTrackerDir(r.Path) {
 		return errors.New("recent trackers: abacus does not write into a tracker directory")
+	}
+	if !UnixSafeguardsAvailable {
+		return fmt.Errorf("recent trackers: %w", errConfigLockUnsupported)
 	}
 	if err := os.MkdirAll(filepath.Dir(r.Path), 0o700); err != nil {
 		return fmt.Errorf("recent trackers: %w", err)

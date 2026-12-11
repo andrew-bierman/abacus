@@ -303,6 +303,9 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 	if !filepath.IsAbs(s.Path) {
 		return "", errors.New("config: no usable path (no home directory?)")
 	}
+	if !UnixSafeguardsAvailable {
+		return "", fmt.Errorf("config: %w", errConfigLockUnsupported)
+	}
 	dir := filepath.Dir(s.Path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("config: %w", err)

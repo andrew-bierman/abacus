@@ -214,6 +214,9 @@ func (s *Setup) planRepair() (SetupPlan, error) {
 func (s *Setup) applyRepair(ctx context.Context, p SetupPlan) (string, error) {
 	e := AuditEntry{Domain: string(p.Domain), Verb: "setup-repair", Argv: p.Argv, Tracker: p.dir}
 	err := s.gate.do(p.id, e, func() error {
+		if !UnixSafeguardsAvailable {
+			return errWorkspaceLockUnsupported
+		}
 		if err := s.initPreflight(); err != nil {
 			return fmt.Errorf("cannot repair: %w; nothing was changed", err)
 		}

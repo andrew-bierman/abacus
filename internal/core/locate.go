@@ -75,6 +75,9 @@ func SetCurrentUIDForTest(f func() int) (restore func()) {
 func ownerOK(fi os.FileInfo) (string, bool) {
 	uid, ok := sidecarOwnerUID(fi)
 	if !ok {
+		if !UnixSafeguardsAvailable {
+			return "ownership cannot be verified on this build", false
+		}
 		return "ownership cannot be verified", false
 	}
 	if uid == 0 || uid == currentUID() {

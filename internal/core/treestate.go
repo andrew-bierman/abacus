@@ -139,6 +139,9 @@ func (s *TreeState) Save(tracker string, l TreeLayout) error {
 	if !filepath.IsAbs(s.path) {
 		return errors.New("tree state: path is empty or not absolute")
 	}
+	if !UnixSafeguardsAvailable {
+		return errTreeLockUnsupported
+	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
