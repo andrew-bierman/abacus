@@ -117,6 +117,19 @@ license. A new dependency or built-in tool needs a compatible license and an ent
 
 What may change between releases, and how often they ship, is in [docs/stability-policy.md](docs/stability-policy.md).
 
+The release workflow publishes `abacus_<version>_sbom.spdx.json` in the GitHub Release assets.
+The SPDX inventory includes Abacus Go modules, bundled tools, and the dependencies collected for
+those tools. The SHA-256 digests from [`bundled-tools.json`](bundled-tools.json) cover the pinned
+per-platform tool archives and the Board CLI's Bun runtime archives and lockfile.
+`EMBEDDED_TOOLS.md` lists the checksums of the embedded executables.
+
+Run the bundled-tool SBOM drift check from the repository root with the Go version in `go.mod`,
+Bash, and `jq` on your `PATH`. CI runs the same command.
+
+```sh
+jq --version && go test -count=1 -run '^TestSBOM' ./internal/release
+```
+
 Cut the release with a tag; the `release` workflow does the rest:
 
 ```
