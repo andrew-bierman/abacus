@@ -46,25 +46,40 @@ The amd64 opt-in test above is unchanged.
 
 ## darwin/arm64 archive
 
-On an Apple silicon Mac, `scripts/release-acceptance-macos.sh` checks the archive headlessly (no window is opened):
-it verifies the checksum, extracts into a fresh temp dir, and with an isolated HOME and XDG dirs requires `version`
-to print the release, `status --demo --json` to say `demo: true`, and `doctor --json` to report every built-in tool
-verified. `--signed` also runs `codesign --verify --strict` (`spctl --assess` is printed for information only: a bare
-command-line binary is reported as "does not seem to be an app"). The temp dir is removed on exit.
+The release workflow runs this headless check in the native arm64
+`sign-macos` job after signing and verification and before uploading the signed
+archives. It selects `signed/abacus_<version>_darwin_arm64.tar.gz` from the same
+run and computes a checksum file for that exact archive. The publish job
+generates the release's final `SHA256SUMS` later.
+
+The helper verifies the checksum and extracts the archive into temporary
+storage. It runs `<archive-stem>/abacus` from a private working directory with
+a private home and XDG config, data, state, and cache directories.
+
+- `abacus version` must exit with code 0. Its first line must be exactly
+  `abacus <version>`, with the version taken from the archive name.
+- `abacus status --demo --json` must exit with code 0 and print one UTF-8
+  JSON object whose top-level `demo` field is the boolean `true`.
+- `abacus doctor --json` must report all bundled tools verified. With
+  `--signed`, `codesign --verify --strict` must also pass. The helper prints
+  the `spctl --assess` result for information.
+
+A failed check fails `sign-macos` and blocks publication. The workflow skips
+signing and this check when macOS signing secrets are absent.
+
+To reproduce from the repository root on Apple silicon, use a published
+signed release and download both files from the same tag. The helper needs
+`shasum`, `tar`, `python3`, and `jq`, plus `codesign` and `spctl` in signed mode.
 
 ```sh
-gh release download v0.15.0 -R andrew-bierman/abacus -p '*darwin_arm64*' -p SHA256SUMS -D "$(mktemp -d)"
-scripts/release-acceptance-macos.sh /path/to/abacus_0.15.0_darwin_arm64.tar.gz /path/to/SHA256SUMS --signed
+version=0.15.0
+archive="abacus_${version}_darwin_arm64.tar.gz"
+download=$(mktemp -d)
+test "$(uname -m)" = arm64 &&
+  gh release download "v$version" -R andrew-bierman/abacus \
+    -p "$archive" -p SHA256SUMS -D "$download" &&
+  scripts/release-acceptance-macos.sh "$download/$archive" "$download/SHA256SUMS" --signed
 ```
-
-It needs `shasum`, `tar`, `jq` and, for `--signed`, `codesign`. It passed against the published 0.15.0 archive.
-
-The release workflow runs it on the signed `darwin/arm64` archive in the `sign-macos` job, after the archives are signed
-and verified and before they are uploaded, with `--signed` and on the runner that job already uses (no extra runner and
-no extra minutes beyond the few seconds the script takes). `SHA256SUMS` is written later, by `publish`, so the step gives
-the script a one-line sums file for that archive. If the script fails, `sign-macos` fails and `publish` does not run, so
-nothing is released. A release without macOS signing secrets has no macOS runner, so the script does not run for it.
-`internal/release/workflow_test.go` checks the order and that nothing in the step ignores a failure.
 
 ## Sparkle delta updates (Mac app)
 
