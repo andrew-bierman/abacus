@@ -153,3 +153,91 @@ release with a signed universal image on the date above.
 Intel host confirmation, package acceptance, and first launch (REQ-001 through
 REQ-003) remain open. M1 also requires green applicable CI and the merged
 evidence PR URL and merge SHA (REQ-005).
+
+## M2 Mac keyboard and VoiceOver acceptance, 2026-12-13 UTC
+
+**Blocked at Mac session preflight.** The roadmap baseline is
+[v0.21.6](https://github.com/andrew-bierman/abacus/releases/tag/v0.21.6). This
+attempt selected [v0.22.0](https://github.com/andrew-bierman/abacus/releases/tag/v0.22.0),
+listed as the latest stable release at the time and published on 2026-12-12 at
+00:09:22 UTC. The release notes describe a signed, notarized, stapled universal
+image with a matching engine.
+[Abacus-0.22.0-universal.dmg](https://github.com/andrew-bierman/abacus/releases/download/v0.22.0/Abacus-0.22.0-universal.dmg) ·
+[SHA256SUMS](https://github.com/andrew-bierman/abacus/releases/download/v0.22.0/SHA256SUMS)
+
+### Package and input preflight
+
+| Check | Status | Observation |
+| --- | --- | --- |
+| Exact DMG digest | pass | On Linux x86_64 with disk-backed scratch, `shasum -a 256 -c --ignore-missing SHA256SUMS` returned `Abacus-0.22.0-universal.dmg: OK`. The single manifest entry and GitHub asset metadata both gave `2ef971dfd73b55ef6d419e895ea6a6a7f4e16f6a7c95b76f1f95a425ed070358`. |
+| Mac package trust | blocked | Gatekeeper, Developer ID, stapled ticket, read-only mount, and installed app signature checks await access to the Mac. |
+| Installed app and bundled engine | blocked | Installation and the two version receipts await the Mac. |
+| Mac environment | blocked | The session did not open. The Mac's current OS version, build, and architecture are unverified. |
+| Input and appearance | blocked | Rex refused the worker connection before the isolated account, keyboard input and settings, light and dark appearance, or VoiceOver settings and audible speech could be verified. [Blocker and retest](#launch-blocker-and-retest) |
+| Scratch state | blocked | The attempt ended before Mac launch, fresh Welcome state, isolated HOME, XDG directories and TMPDIR, or scratch-only fixture checks. |
+
+### Navigation results
+
+Each blocked cell indicates an unobserved interaction. Focus order, visibility,
+destination, and primary action behavior need observation. VoiceOver trials
+also need the spoken names, roles, and states.
+
+| Surface and intended interaction | Keyboard light | Keyboard dark | VoiceOver light | VoiceOver dark |
+| --- | --- | --- | --- | --- |
+| Welcome — Fresh first run, checklist, project choice, and entry into the app | blocked | blocked | blocked | blocked |
+| Board — Channels, a recent thread, New Post and Reply | blocked | blocked | blocked | blocked |
+| Tasks — Filter, selection, inspector and Change menu | blocked | blocked | blocked | blocked |
+| Leases — Row, resource, state and holder | blocked | blocked | blocked | blocked |
+| Queues — Runs, status or empty state | blocked | blocked | blocked | blocked |
+| Agents — Table, selection and inspector | blocked | blocked | blocked | blocked |
+| Settings — General, Diagnostics and harmless scratch setting | blocked | blocked | blocked | blocked |
+| Review sheet — Summary, Details, Apply availability and dismissal focus | blocked | blocked | blocked | blocked |
+
+### Review gates and fixture readback
+
+Each blocked cell covers Summary and Details where exposed, the disabled Apply
+state, reaching the review end and observing enabled Apply, and using Cancel
+and Apply on independent fresh plans. The M2 plan identifies Leases, Queues,
+and Agents as read-only. Applicability and any additional entry points still
+need confirmation in the selected release.
+
+| Planned entry point | Keyboard light | Keyboard dark | VoiceOver light | VoiceOver dark | Readback |
+| --- | --- | --- | --- | --- | --- |
+| Welcome — Scratch folder or disposable project setup | blocked | blocked | blocked | blocked | No scratch workspace configuration baseline or readback. |
+| Board — Demo New Post | blocked | blocked | blocked | blocked | No demo refusal, Cancel, or unchanged-record readback. |
+| Board — Demo Reply, where available | blocked | blocked | blocked | blocked | No demo refusal, Cancel, or unchanged-thread readback. |
+| Tasks — Create or edit a disposable task | blocked | blocked | blocked | blocked | No fixture baseline, unchanged-after-Cancel readback, or expected-delta readback. |
+| Settings — Change a harmless scratch setting | blocked | blocked | blocked | blocked | No scratch setting baseline, unchanged-after-Cancel readback, or expected-delta readback. |
+
+### Launch blocker and retest
+
+The acceptance worker expected Rex to open an authorized isolated Mac test
+session. Rex exited 4 and reported `forbidden: tagged tailscale nodes are not the node owner identity`
+before the session opened. This blocked all eight navigation surfaces and all
+listed review entry points for both keyboard and VoiceOver in light and dark.
+The earlier Clean-Mac attempt separately observed an Accessibility permission
+blocker for its input helper. The December 13 attempt ended before it could
+check that permission. [Earlier input blocker](#what-was-not-seen)
+
+Retest the Rex preflight from the acceptance worker and verify keyboard delivery
+and audible VoiceOver in the isolated test account. Repeat the pending Mac
+package and installed version checks, then rerun all blocked combinations in
+both appearances. Use fresh first-run state for each Welcome trial and capture
+the before and after fixture readbacks for Cancel and Apply. Record the exact
+supported signed tag, asset, digest, installed build, and outcomes beside this
+attempt. A passing retest is still pending.
+
+The attempt ended before any Mac install, launch, mount, fixture, service, or
+account change. The worker cleaned the Linux download and scratch files after
+checksum verification.
+
+### Release-owner handoff
+
+Publish the evidence change through build-basic. On the evidence PR, verify
+`ci / test`, `ci / govulncheck`, and `ci / mac-changes` pass. The change filter
+skips `ci / mac` for this documentation-only diff. If the diff later includes a
+Mac-triggering path, verify `ci / mac` as well. [CI workflow](../.github/workflows/ci.yml)
+
+Keep M2 open until the applicable Mac checks have passing observations, the
+launch and input blockers have passing retests, and the release owner records
+the merged evidence PR URL and merge SHA in the M2 work record.
