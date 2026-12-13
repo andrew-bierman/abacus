@@ -153,3 +153,67 @@ release with a signed universal image on the date above.
 Intel host confirmation, package acceptance, and first launch (REQ-001 through
 REQ-003) remain open. M1 also requires green applicable CI and the merged
 evidence PR URL and merge SHA (REQ-005).
+
+## M2 Mac accessibility acceptance (0.21.6 universal DMG), 2026-12-12
+
+**Readiness remains open.** The released image matched its published checksum on
+Linux x86_64. Mac package verification and the interactive tour require an
+authorized isolated graphical Mac session with working keyboard input and
+VoiceOver.
+
+This run used [Abacus v0.21.6](https://github.com/andrew-bierman/abacus/releases/tag/v0.21.6).
+[Universal DMG](https://github.com/andrew-bierman/abacus/releases/download/v0.21.6/Abacus-0.21.6-universal.dmg) ·
+[Same-release SHA256SUMS](https://github.com/andrew-bierman/abacus/releases/download/v0.21.6/SHA256SUMS)
+
+| Setup check | Result |
+| --- | --- |
+| Published image checksum | Pass on Linux. The manifest had one entry for `Abacus-0.21.6-universal.dmg` and `shasum -a 256 -c DMG.SHA256` returned `OK`. SHA-256: `5e2b1b5bdc6ef8b317a8b9f8cf9ad6b00da803557c676caee1cd782435dc8be3`. |
+| Mac test session | Blocked. The Rex connection to Andrew’s Mac mini timed out. The worker had no other authorized isolated Mac session with keyboard and VoiceOver access. |
+| macOS version, native hardware architecture, and Rosetta status | Pending Mac preflight. |
+| Image Gatekeeper assessment, stapled ticket, and signature details | Blocked. `spctl`, `xcrun stapler validate`, and `codesign -dvv` require the Mac test session. |
+| Read-only mount, app copy, Gatekeeper, and strict deep signature verification | Blocked. These checks require a Mac and successful image verification. |
+| Installed app and bundled helper versions | Blocked pending installation and verification. |
+| Disk-backed test profile, clean Welcome state, and fixtures | The download and checksum check used disk-backed Linux scratch. The isolated Mac home, XDG directories, app preferences, window and engine state, empty helper override, and disposable fixtures await setup. |
+| Keyboard navigation and VoiceOver input and activation | Blocked pending a working graphical session. No Mac input settings or control announcements were observed. |
+
+### Navigation and review matrix
+
+All 32 combinations are blocked at session preflight. The routes identify the
+checks that still need an interactive run. Focus order and visibility,
+keyboard activation, VoiceOver names and states, and entry and exit results
+are unobserved throughout.
+
+| View | Route or representative action | Light keyboard | Dark keyboard | Light VoiceOver | Dark VoiceOver |
+| --- | --- | --- | --- | --- | --- |
+| Welcome | From clean first-run state, activate Try demo data and inspect the project or empty-state choices. | Blocked | Blocked | Blocked | Blocked |
+| Board | Read a demo thread and reach New Post or Reply. | Blocked | Blocked | Blocked | Blocked |
+| Tasks | Select a task and use a filter or open the inspector. | Blocked | Blocked | Blocked | Blocked |
+| Leases | Traverse rows and read the resource, state, and holder. | Blocked | Blocked | Blocked | Blocked |
+| Queues | Read a queue item, run state, or attention message. | Blocked | Blocked | Blocked | Blocked |
+| Agents | Select an agent and read its state and inspector. | Blocked | Blocked | Blocked | Blocked |
+| Settings | Reach General and Diagnostics and operate a representative control. | Blocked | Blocked | Blocked | Blocked |
+| Review sheet | Read the plan, reach the end, confirm or cancel, and check where focus returns. | Blocked | Blocked | Blocked | Blocked |
+
+### Apply gate
+
+For each applicable route, the keyboard and VoiceOver checks in both
+appearances are blocked by the same session preflight. Each check needs a
+fresh eligible plan with the end initially offscreen. The session still needs
+to establish the Apply state before and after reaching the end and verify the
+result against the selected fixture.
+
+| Origin | Review action | Apply before reaching the end | Apply after reaching the end | Fixture result |
+| --- | --- | --- | --- | --- |
+| Welcome | Review Show all of them using isolated discovered projects. | Blocked | Blocked | Pending verification of the isolated project roots and fixture task records. |
+| Board | Review a new post or reply in demo. | Blocked | Blocked | Pending verification of demo refusal and unchanged demo data. |
+| Tasks | Review a change or New Task in a single disposable tracker. | Blocked | Blocked | Pending verification of the intended fixture-only change. |
+| Settings | Review a harmless setting such as the lease holder name. | Blocked | Blocked | Pending verification of demo refusal or the isolated setting change. |
+| Leases, Queues, Agents | Read-only routes in v0.21.6. | Inapplicable | Inapplicable | Inapplicable |
+
+### M2 closeout
+
+The earlier Clean Mac acceptance documents the prior input-permission blocker.
+This run did not reach an interactive check or retest. [Clean Mac input record](#clean-mac-acceptance-of-the-mac-app-0180-arm64-dmg-2026-12-07)
+
+Package and tour acceptance, applicable PR checks, and the canonical merged
+evidence PR URL and merge SHA are pending.
