@@ -1,0 +1,9 @@
+UTC run ID: 20261213T155631Z
+Operator: abacus/gc.implementation-worker-1
+Source assignment: aba-f3lac
+Workflow context_path: empty
+Authorized Mac host label: absent from the assignment
+Isolated macOS login: absent from the assignment
+Approved connection: absent from the assignment
+The approved implementation plan treats the host, login, and connection as execution inputs.
+Connection checks started: zero
