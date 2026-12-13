@@ -185,7 +185,7 @@ are unobserved throughout.
 
 | View | Route or representative action | Light keyboard | Dark keyboard | Light VoiceOver | Dark VoiceOver |
 | --- | --- | --- | --- | --- | --- |
-| Welcome | From clean first-run state, activate Try demo data and inspect the project or empty-state choices. | Blocked | Blocked | Blocked | Blocked |
+| Welcome | From clean first-run state, inspect the project or empty-state choices, then activate Try demo data and verify that the demo opens. | Blocked | Blocked | Blocked | Blocked |
 | Board | Read a demo thread and reach New Post or Reply. | Blocked | Blocked | Blocked | Blocked |
 | Tasks | Select a task and use a filter or open the inspector. | Blocked | Blocked | Blocked | Blocked |
 | Leases | Traverse rows and read the resource, state, and holder. | Blocked | Blocked | Blocked | Blocked |
