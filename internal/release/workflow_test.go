@@ -127,6 +127,67 @@ func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *te
 	}
 }
 
+func TestReleaseWorkflowPublishAttachesLinuxPackagesWithOrWithoutAppcast(t *testing.T) {
+	publish := jobBlock(t, releaseWorkflow(t), "publish")
+	_, step := workflowStep(t, publish, "name: publish\n")
+	_, script, ok := strings.Cut(step, "        run: |\n")
+	if !ok {
+		t.Fatal("missing publish script")
+	}
+	script, _, _ = strings.Cut(script, "\n      #")
+
+	for _, tc := range []struct {
+		name    string
+		version string
+		app     string
+	}{
+		{name: "prerelease without app", version: "1.2.3-rc.1", app: "false"},
+		{name: "stable with app", version: "1.2.3", app: "true"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			must(t, os.Mkdir(filepath.Join(dir, "dist"), 0o755))
+			must(t, os.WriteFile(filepath.Join(dir, "CHANGELOG.md"), nil, 0o644))
+			must(t, os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/bash\nprintf '%s\\n' \"$@\"\n"), 0o755))
+
+			prefix := "abacus_" + tc.version + "_linux_"
+			packages := []string{
+				"dist/" + prefix + "amd64.deb", "dist/" + prefix + "amd64.rpm",
+				"dist/" + prefix + "arm64.deb", "dist/" + prefix + "arm64.rpm",
+			}
+			for _, path := range packages {
+				must(t, os.WriteFile(filepath.Join(dir, path), []byte(path), 0o644))
+			}
+			if tc.app == "true" {
+				must(t, os.WriteFile(filepath.Join(dir, "dist", "appcast.xml"), []byte("<rss/>"), 0o644))
+			}
+
+			cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script)
+			cmd.Dir = dir
+			cmd.Env = []string{
+				"PATH=" + dir + ":" + os.Getenv("PATH"), "HOME=" + dir,
+				"VERSION=" + tc.version, "APP=" + tc.app, "SIGNED=true", "GITHUB_SHA=test-sha",
+			}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("publish failed: %v\n%s", err, out)
+			}
+			args := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+			if len(args) < 3 || !slices.Equal(args[:3], []string{"release", "create", "v" + tc.version}) {
+				t.Fatalf("expected gh release create for v%s, got %q", tc.version, args)
+			}
+			for _, asset := range packages {
+				if !slices.Contains(args, asset) {
+					t.Errorf("missing Linux package %s in %q", asset, args)
+				}
+			}
+			if hasAppcast := slices.Contains(args, "dist/appcast.xml"); hasAppcast != (tc.app == "true") {
+				t.Errorf("appcast presence = %t with APP=%s in %q", hasAppcast, tc.app, args)
+			}
+		})
+	}
+}
+
 func TestReleaseWorkflowVerifiesLinuxPackagesBeforePublishing(t *testing.T) {
 	wf := releaseWorkflow(t)
 	build := jobBlock(t, wf, "build")
@@ -326,9 +387,6 @@ func TestReleaseWorkflowAppcastJob(t *testing.T) {
 	step := job[strings.Index(job, "earlier disk images for delta updates"):strings.Index(job, "sign the disk image")]
 	if !strings.Contains(step, "::warning") || strings.Contains(step, "exit 1") {
 		t.Error("the step that fetches earlier images must warn and never fail")
-	}
-	if !strings.Contains(pub[strings.Index(pub, "assets=("):], "dist/appcast.xml") {
-		t.Error("the appcast must be a release asset")
 	}
 }
 

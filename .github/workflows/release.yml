@@ -561,7 +561,10 @@ jobs:
           fi
           printf '%s\n\n%s\n' "$banner" "$notes" > dist/notes.md
           shopt -s nullglob
-          assets=(dist/*.tar.gz dist/*.deb dist/*.rpm dist/*.dmg dist/*.delta dist/appcast.xml dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
+          assets=(dist/*.tar.gz dist/*.deb dist/*.rpm dist/*.dmg dist/*.delta dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
+          if [ "$APP" = true ]; then
+            assets+=(dist/appcast.xml)
+          fi
           gh release create "v$VERSION" "${assets[@]}" \
             --title "abacus v$VERSION" --notes-file dist/notes.md --target "$GITHUB_SHA"
       # After the release exists, every url in the feed (the image and each delta) must answer. Loud but it does not undo the
