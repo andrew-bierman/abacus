@@ -73,7 +73,8 @@ new here:
 
 fleet:
   board       channels and recent threads; board post|reply send a message
-  tasks       task summary; list|show|board|graph|history browse; export saves a snapshot; create|update|close|reopen|label|assign|priority|dep|comment change one task; bulk changes up to 25
+  tasks       task summary; list|show|board|graph|history browse; create|update|close|reopen|label|assign|priority|dep|comment change one task; bulk changes up to 25
+              %[1]s tasks export --format json|csv|markdown saves a snapshot
   leases      held, stale and free leases
   queues      runs, queue, attention and history
   agents      every running coding agent; --harness, --state, --repo, --all
@@ -99,7 +100,7 @@ diagnostics:
   completion  print a shell completion script (bash, zsh or fish)
   update      install the latest release over this binary, after checking its sha256; --check, --version vX.Y.Z
 
-flags: --json on every command that reads or reports; writes also take --yes and --dry-run
+flags: see each command's help for --json support. Writes also take --yes and --dry-run
        --demo (invented data; also ABACUS_DEMO=1) on every command that reads data (not version); --tracker DIR on tasks, search, status and doctor
 exit codes: 0 ok (also no arguments, which print this), 1 something failed or is not ready, 2 usage error
 `, brand.Name)

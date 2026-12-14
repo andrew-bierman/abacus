@@ -63,6 +63,14 @@ func assertHelpParity(t *testing.T, command []string) {
 
 func TestHelpTopLevelAndUnknownCommand(t *testing.T) {
 	_, usage, _ := run(t, nil, "--help")
+	for _, text := range []string{
+		"abacus tasks export --format json|csv|markdown",
+		"see each command's help for --json support",
+	} {
+		if !strings.Contains(usage, text) {
+			t.Errorf("top-level help is missing %q", text)
+		}
+	}
 	for _, tc := range []struct {
 		args   []string
 		prefix string
