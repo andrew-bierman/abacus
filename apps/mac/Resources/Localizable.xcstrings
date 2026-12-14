@@ -4081,13 +4081,13 @@
         }
       }
     },
-    "Which tasks to show" : {
+    "Which tasks to show: %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Which tasks to show"
+            "value" : "Which tasks to show: %@"
           }
         }
       }

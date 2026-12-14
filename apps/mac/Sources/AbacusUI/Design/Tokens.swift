@@ -73,9 +73,9 @@ public enum RowMetrics {
 
 /// Window, column and control widths. One place, so the screens agree on their minimums.
 public enum Layout {
-    public static let windowMinWidth: CGFloat = 1080
+    public static let windowMinWidth: CGFloat = 1240
     public static let windowMinHeight: CGFloat = 600
-    public static let windowDefaultWidth: CGFloat = 1180
+    public static let windowDefaultWidth: CGFloat = 1300
     public static let windowDefaultHeight: CGFloat = 720
     public static let sidebar: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 220, 260)
     /// Task and agent details use the same inspector width.
@@ -104,7 +104,7 @@ public enum Layout {
 /// Table column bounds, so the same kind of column has the same width in every table.
 public enum Column {
     public struct Bounds: Sendable { public let min: CGFloat; public let ideal: CGFloat }
-    public static let id = Bounds(min: 72, ideal: 84)
+    public static let id = Bounds(min: 92, ideal: 100)
     public static let title = Bounds(min: 160, ideal: 320)
     public static let state = Bounds(min: 100, ideal: 116)
     public static let short = Bounds(min: 44, ideal: 56)
@@ -122,20 +122,24 @@ public enum Column {
 /// The width a table needs before an optional column earns its place. Below it the column is left out (the inspector shows
 /// the same value), so no column is ever cut off at the window's minimum width with the inspector open.
 public enum ColumnFit {
-    /// Tasks: Title keeps its room first; Priority, then Age, then Assignee join as the table widens. In All workspaces the
-    /// Project column takes Priority's room, so each optional column needs a little more.
-    public static let tasksPriority: CGFloat = 600
-    public static let tasksAge: CGFloat = 690
-    public static let tasksAssignee: CGFloat = 780
-    public static let tasksPriorityInAllWorkspaces: CGFloat = 690
-    public static let tasksAgeInAllWorkspaces: CGFloat = 780
-    public static let tasksAssigneeInAllWorkspaces: CGFloat = 870
-    /// Agents: the columns that go first when the inspector is open.
-    public static let agentsRepo: CGFloat = 660
-    public static let agentsBranch: CGFloat = 590
-    public static let agentsContext: CGFloat = 500
     /// What one cell adds to its column's minimum (the table's own padding).
     public static let cellPadding: CGFloat = 17
+    /// Room kept free for a table's scroller and edge.
+    public static let slack: CGFloat = 24
+
+    /// What a column of these bounds needs at its minimum, padding included.
+    public static func need(_ b: Column.Bounds) -> CGFloat { b.min + cellPadding }
+
+    /// Which optional columns fit a table `width` wide beside the `core` columns, taken in the order given. The first one that
+    /// does not fit closes the door on the rest, so the table never shows a gap and never scrolls sideways.
+    public static func plan(width: CGFloat, core: [CGFloat], optional: [Column.Bounds]) -> [Bool] {
+        var left = width - slack - core.reduce(0, +)
+        return optional.map { b in
+            guard left >= need(b) else { left = -1; return false }
+            left -= need(b)
+            return true
+        }
+    }
 }
 
 public extension TableColumn {

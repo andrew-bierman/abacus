@@ -6,6 +6,12 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac: with a task open in All workspaces at the smallest window, the Tasks table keeps Title and Status, always shows the Priority column that carries the sort arrow, and drops ID, Project, Age and Assignee in a fixed order as the table narrows instead of scrolling sideways; long titles end in an ellipsis. The Agents table keeps Agent, State, Task and Last activity the same way. The window's smallest width is now 1240 so Refresh and Change stay in the toolbar with the detail panel open (the Show menu is icon only).
+- Mac: Settings > Diagnostics showed the Summary's first line as the first check of every area (the Queues error under Leases) and clipped its "Run checks again" row under the toolbar; both are fixed, and the Summary no longer repeats the headline.
+- Queues setup in All workspaces now says to choose the project in Settings (Tracker folder) instead of "run `abacus` inside that project, or pass --tracker DIR".
+
 ## [0.22.1] - 2026-12-14
 
 Mac app layout and wording fixes: nothing is cut off at the smallest window width with the detail panel open, every toolbar has one order, the sidebar footer says what to set up or fix, and Graph, Queues and the pickers read clearly. `abacus doctor` also reports platform safeguards that are unavailable.

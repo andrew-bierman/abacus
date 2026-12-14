@@ -130,7 +130,7 @@ func (s *Setup) blockedQueuesReason() error {
 		return errors.New("create your fleet workspace first (Tasks tab, press i, or run `" + brand.Name + " setup`)")
 	}
 	if s.allWorkspaces() { // Tasks works (every project is shown); the starter files just need one project
-		return errors.New("Queues keep their starter files in one project: run `" + brand.Name + "` inside that project, or pass --tracker DIR")
+		return errors.New("Queues keep their starter files in one project, and every project is showing. Choose the project first: set the Tracker folder in Settings to that project, then set up Queues")
 	}
 	return errors.New("Tasks has no usable tracker yet: fix what the Tasks tab says first")
 }

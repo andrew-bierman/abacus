@@ -1,17 +1,35 @@
 import AbacusKit
 import SwiftUI
 
-/// Which optional columns the tasks table can afford at its current width (Title is never squeezed to make room), and how an id reads when the Project column
-/// already names the project.
+/// Which columns the tasks table can afford at its current width. Title and Status always stay (Title shrinks to its minimum
+/// and then ends in an ellipsis); the rest join in a fixed order as the table widens, each only when everything before it
+/// already fits, so a narrow table never scrolls sideways: Priority (the default sort), ID, Project (All workspaces), Age, Assignee.
 struct TaskColumns: Equatable {
-    let assignee: Bool
+    let id: Bool
+    let project: Bool
     let priority: Bool
     let age: Bool
+    let assignee: Bool
+
+    /// What the always-present columns need: the mark, Title at its minimum, and Status.
+    static var core: CGFloat { IconSize.tableMark + ColumnFit.cellPadding + ColumnFit.need(Column.title) + ColumnFit.need(Column.state) }
+    static var slack: CGFloat { ColumnFit.slack }
+
     init(width: CGFloat, allWorkspaces: Bool) {
-        priority = width >= (allWorkspaces ? ColumnFit.tasksPriorityInAllWorkspaces : ColumnFit.tasksPriority)
-        age = width >= (allWorkspaces ? ColumnFit.tasksAgeInAllWorkspaces : ColumnFit.tasksAge)
-        assignee = width >= (allWorkspaces ? ColumnFit.tasksAssigneeInAllWorkspaces : ColumnFit.tasksAssignee)
+        let optional = [Column.sortable, Column.id] + (allWorkspaces ? [Column.name] : []) + [Column.age, Column.person]
+        var p = ColumnFit.plan(width: width, core: [Self.core], optional: optional)[...]
+        priority = p.removeFirst()
+        id = p.removeFirst()
+        project = allWorkspaces ? p.removeFirst() : false
+        age = p.removeFirst()
+        assignee = p.removeFirst()
     }
+
+    /// The table's width in a window: what is left of it after the sidebar and, when open, the inspector.
+    static func tableWidth(window: CGFloat, inspectorOpen: Bool) -> CGFloat {
+        window - Layout.sidebar.ideal - (inspectorOpen ? Layout.inspector.ideal : 0)
+    }
+
     /// `fleet:ac-12` in a table that has a Project column reads `ac-12`.
     static func displayID(_ id: String, project: String?) -> String {
         guard let project, !project.isEmpty, id.hasPrefix(project + ":") else { return id }
@@ -58,15 +76,15 @@ struct TasksView: View {
                             .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : Color.secondary.opacity(Fade.quiet))
                             .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
                     }.width(IconSize.tableMark)
-                    TableColumn("ID") { t in Safe(model.allWorkspaces ? TaskColumns.displayID(t.id, project: t.workspace) : t.id).monospaced().lineLimit(1).help(Sanitize.line(t.id)) }.width(Column.id)
-                    if model.allWorkspaces {
-                        TableColumn("Project") { t in Safe(t.workspace).accessibilityLabel("Project \(Sanitize.line(t.workspace ?? ""))") }.width(Column.name)
+                    if cols.id { TableColumn("ID") { t in Safe(cols.project ? TaskColumns.displayID(t.id, project: t.workspace) : t.id, selectable: false).monospaced().lineLimit(1).help(Sanitize.line(t.id)) }.width(Column.id) }
+                    if cols.project {
+                        TableColumn("Project") { t in Safe(t.workspace, selectable: false).lineLimit(1).truncationMode(.tail).accessibilityLabel("Project \(Sanitize.line(t.workspace ?? ""))") }.width(Column.name)
                     }
-                    TableColumn("Title", sortUsing: ColumnSort(column: .title)) { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
+                    TableColumn("Title", sortUsing: ColumnSort(column: .title)) { t in Safe(t.title, selectable: false).lineLimit(1).truncationMode(.tail).help(Sanitize.line(t.title)).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
                     TableColumn("Status", sortUsing: ColumnSort(column: .status)) { t in StatusLabel(status: t.status) }.width(Column.state)
                     if cols.priority { TableColumn("Priority", sortUsing: ColumnSort(column: .priority)) { t in Text("P\(t.priority)") }.width(Column.sortable) }
-                    if cols.assignee { TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person) }
-                    if cols.age { TableColumn("Age", sortUsing: ColumnSort(column: .age)) { t in Safe(t.age) }.width(Column.sortable) }
+                    if cols.assignee { TableColumn("Assignee") { t in Safe(t.assignee, selectable: false).lineLimit(1).truncationMode(.tail) }.width(Column.person) }
+                    if cols.age { TableColumn("Age", sortUsing: ColumnSort(column: .age)) { t in Safe(t.age, selectable: false).lineLimit(1) }.width(Column.sortable) }
             }
             .alternatingRowBackgrounds(.disabled)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
@@ -131,8 +149,8 @@ struct TasksToolbar: ToolbarContent {
                 }
                 .pickerStyle(.inline)
             } label: { Label("Show \(UIStrings.display(model.preset))", systemImage: "line.3.horizontal.decrease") }
-                .labelStyle(.titleAndIcon)
-                .help("Which tasks to show")
+                .labelStyle(.iconOnly) // icon only: a titled menu pushed Change and Refresh behind the overflow at the minimum width
+                .help("Which tasks to show: \(UIStrings.display(model.preset))")
             Picker("View", selection: $model.tasksMode) {
                 Label("List", systemImage: "list.bullet").tag(TasksMode.list)
                 Label("Tree", systemImage: "list.bullet.indent").tag(TasksMode.tree)
