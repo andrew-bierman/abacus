@@ -25,15 +25,12 @@ struct LayoutTextTests {
         try String(contentsOf: ViewSource.root.appendingPathComponent("Sources/AbacusUI/\(file)"), encoding: .utf8)
     }
 
-    /// An inspector wraps the whole screen, outside `DomainScreen`: its container then starts under the toolbar, where the system
-    /// keeps content clear of it. On a table inside the screen the container (and its toolbar-high blur) started below the
-    /// banners and left a 52 pt dead band on Agents that a hand-made clearance only moved.
-    @Test func inspectorsWrapTheWholeScreen() throws {
-        let screen = try #require(try source("DomainViews.swift").components(separatedBy: "struct AgentsView").dropFirst().first)
-        let head = try #require(screen.components(separatedBy: ".inspector(").first)
-        let from = try #require(head.range(of: "DomainScreen(")).lowerBound
-        let depth = head[from...].filter { $0 == "{" }.count - head[from...].filter { $0 == "}" }.count
-        #expect(depth == 0, "AgentsView: .inspector is inside the screen's content")
+    /// The detail panel of Tasks and Agents hangs on the window's detail column in RootView, beside the screen and its status
+    /// bar, so it runs to the window's bottom edge. Inside a screen it ended above the status bar and left a strip of another
+    /// colour under it (light mode).
+    @Test func inspectorsSpanTheWindowHeight() throws {
+        #expect(try source("RootView.swift").contains(".inspector(isPresented: inspectorShown)"))
+        for f in ["TasksView.swift", "DomainViews.swift", "WorkViews.swift"] { #expect(!(try source(f)).contains(".inspector("), "\(f) hangs an inspector inside its screen") }
     }
 
     /// No screen pads under the toolbar by a number of its own: the system's safe area does it.
@@ -49,7 +46,6 @@ struct LayoutTextTests {
         let root = try source("RootView.swift")
         #expect(root.contains(".groupBoxStyle(PanelGroupBoxStyle())"))
         #expect(root.contains(".windowFooterBar()"))
-        #expect(try source("WorkViews.swift").contains("}.headerRow()"))
     }
 
     private let now = ISO8601DateFormatter().date(from: "2026-12-07T12:00:00Z")!

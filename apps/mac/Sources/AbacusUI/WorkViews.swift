@@ -29,7 +29,7 @@ struct KanbanView: View {
             }
             .motion(value: refusal)
         }
-        .toolbar {
+        .screenToolbar(model) {
             ToolbarItem {
                 Menu {
                     Picker("Group by", selection: $model.kanbanGroup) {
@@ -54,6 +54,7 @@ struct KanbanView: View {
                 if let b = col.blocked, b > 0 { Label { Text(b, format: .number) } icon: { Image(systemName: "nosign") }.labelStyle(.titleAndIcon).foregroundStyle(Tone.danger.color).accessibilityLabel("\(b) blocked") }
             }
             .accessibilityElement(children: .combine)
+            if (col.cards ?? []).isEmpty, col.count > 0 { Text("Not shown on the board").hint() }
             ScrollView {
                 LazyVStack(spacing: Space.sm) {
                     ForEach(col.cards ?? []) { card in
@@ -122,7 +123,6 @@ struct GraphView: View {
         DomainScreen(loader: model.graph, notice: { notice($0) }) { r in
             let layout = GraphLayout(nodes: r.nodes ?? [])
             VStack(spacing: Space.none) {
-                summary(r)
                 if layout.nodes.isEmpty {
                     EmptyState("No dependencies to show", symbol: "point.3.connected.trianglepath.dotted", detail: "Tasks that wait for each other appear here.")
                 } else {
@@ -131,21 +131,26 @@ struct GraphView: View {
                             .frame(width: layout.size.width, height: layout.size.height)
                     }
                 }
+                summary(r)
             }
         }
-        .toolbar {
-            ToolbarItemGroup {
+        .screenToolbar(model) {
+            ToolbarItem {
                 Menu {
                     Picker("Scope", selection: $model.graphWhole) {
                         Text("Whole graph").tag(true)
                         Text("Around selected task").tag(false)
                     }
                     .pickerStyle(.inline)
+                    if !model.graphWhole {
+                        Picker("Steps around the task", selection: $model.graphDepth) {
+                            ForEach(1...6, id: \.self) { Text($0, format: .number).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                    }
                 } label: { Label(scopeLabel, systemImage: "point.3.connected.trianglepath.dotted") }
                     .labelStyle(.titleAndIcon)
-                Stepper("Depth \(model.graphDepth)", value: $model.graphDepth, in: 1...6)
-                    .disabled(model.graphWhole)
-                    .help("How many steps around the selected task")
+                    .help("The whole graph, or the tasks within a few steps of the selected one")
             }
         }
         .onChange(of: model.graphWhole) { Task { await model.refreshGraph() } }
@@ -153,7 +158,7 @@ struct GraphView: View {
         .onChange(of: model.selectedTaskIDs) { if !model.graphWhole { Task { await model.refreshGraph() } } }
     }
 
-    var scopeLabel: LocalizedStringKey { model.graphWhole ? "Whole graph" : "Around selected task" }
+    var scopeLabel: LocalizedStringKey { model.graphWhole ? "Whole graph" : "Around selected task, \(model.graphDepth) steps" }
 
     func summary(_ r: GraphReport) -> some View {
         HStack(spacing: Space.lg) {
@@ -164,7 +169,7 @@ struct GraphView: View {
             Spacer()
             if let id = model.selectedTaskID { Button("Open \(Sanitize.line(id))") { model.reveal(task: id) } }
         }
-        .hint().screenInset().padding(.bottom, Space.sm)
+        .hint().footerBar()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(A11y.graph(r))
     }
@@ -221,35 +226,41 @@ struct HistoryView: View {
     @State private var field = ""
 
     var body: some View {
-        VStack(spacing: Space.sm) {
-            HStack(spacing: Space.sm) {
+        content.screenToolbar(model) {
+            ToolbarItem {
                 TextField("Task id", text: $field, prompt: Text("ac-12")).filterField()
                     .onSubmit(load).accessibilityLabel("Task id")
-                Button("Show") { load() }
-                if let id = model.selectedTaskID, id != model.historyTaskID {
-                    Button("Use selected task (\(Sanitize.line(id)))") { field = id; load() }
-                }
-                Spacer()
-            }.headerRow()
-            DomainScreen(loader: model.history, notice: { _ in nil }) { r in
-                List {
-                    Section { Text("History of \(Sanitize.line(r.id))").font(.sectionTitle) }
-                    ForEach(Array((r.events ?? []).enumerated()), id: \.offset) { _, e in
-                        HStack(alignment: .top, spacing: Space.md) {
-                            Image(systemName: Self.symbol(e.kind)).frame(width: IconSize.slot).foregroundStyle(.secondary).accessibilityHidden(true)
-                            RowContainer {
-                                HStack { Safe(Self.title(e.kind)).font(.rowTitle); if let a = e.actor { Text("by \(Sanitize.line(a))").foregroundStyle(.secondary) }; Spacer(); Safe(e.at).rowDetail() }
-                                if let d = e.detail { Safe(d, multiline: true).foregroundStyle(.secondary) }
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    if r.truncated == true { Text("Older events are not shown.").foregroundStyle(.secondary) }
-                    if (r.events ?? []).isEmpty { Text("Nothing recorded yet.").foregroundStyle(.secondary) }
-                }
+            }
+            ToolbarItem { Button("Show") { load() } }
+            if let id = model.selectedTaskID, id != model.historyTaskID {
+                ToolbarItem { Button("Use selected task (\(Sanitize.line(id)))") { field = id; load() } }
             }
         }
         .onAppear { field = model.historyTaskID ?? model.selectedTaskID ?? "" }
+    }
+
+    @ViewBuilder private var content: some View {
+        if model.historyTaskID == nil && model.selectedTaskID == nil {
+            EmptyState("Show a task's history", symbol: "clock.arrow.circlepath", detail: "Type a task id in the toolbar and press Return, or select a task in Tasks and press Command-Y.")
+        } else {
+            DomainScreen(loader: model.history, notice: { _ in nil }) { r in
+            List {
+                Section { Text("History of \(Sanitize.line(r.id))").font(.sectionTitle) }
+                ForEach(Array((r.events ?? []).enumerated()), id: \.offset) { _, e in
+                    HStack(alignment: .top, spacing: Space.md) {
+                        Image(systemName: Self.symbol(e.kind)).frame(width: IconSize.slot).foregroundStyle(.secondary).accessibilityHidden(true)
+                        RowContainer {
+                            HStack { Safe(Self.title(e.kind)).font(.rowTitle); if let a = e.actor { Text("by \(Sanitize.line(a))").foregroundStyle(.secondary) }; Spacer(); Safe(e.at).rowDetail() }
+                            if let d = e.detail { Safe(d, multiline: true).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if r.truncated == true { Text("Older events are not shown.").foregroundStyle(.secondary) }
+                if (r.events ?? []).isEmpty { Text("Nothing recorded yet.").foregroundStyle(.secondary) }
+            }
+        }
+        }
     }
 
     func load() {
@@ -279,6 +290,10 @@ struct InsightsView: View {
     let model: AppModel
 
     var body: some View {
+        screen.screenToolbar(model)
+    }
+
+    private var screen: some View {
         DomainScreen(loader: model.insights, notice: { notice($0) }) { r in
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
@@ -357,6 +372,10 @@ struct SearchView: View {
     let model: AppModel
 
     var body: some View {
+        content.screenToolbar(model)
+    }
+
+    private var content: some View {
         Group {
             if model.submittedQuery.isEmpty {
                 EmptyState("Search everything", symbol: "magnifyingglass", detail: "Type in the toolbar field. Narrow it with in:tasks, in:board, in:leases, in:queues or in:agents.")

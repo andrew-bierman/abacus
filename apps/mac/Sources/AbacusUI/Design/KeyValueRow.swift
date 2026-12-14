@@ -65,9 +65,6 @@ public extension View {
     /// The horizontal inset of content that sits above or beside a table or list.
     func screenInset() -> some View { padding(.horizontal, Space.lg) }
 
-    /// A row of controls at the top of a screen, under the toolbar (a field and its button): the screen inset, and `Space.sm` of air above.
-    func headerRow() -> some View { screenInset().padding(.top, Space.sm) }
-
-    /// A text field in a toolbar or header row.
+    /// A text field in a toolbar.
     func filterField() -> some View { textFieldStyle(.roundedBorder).frame(minWidth: Layout.fieldMinWidth, idealWidth: Layout.fieldWidth, maxWidth: Layout.fieldMaxWidth) }
 }
