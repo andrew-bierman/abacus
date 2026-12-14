@@ -21,6 +21,43 @@ TMPDIR="$HOME/.cache/abacus-release-acceptance/tmp" \
 The default Go suite skips this test when both environment variables are unset.
 The check uses demo fixtures and reads an existing archive from disk.
 
+## Linux packages
+
+Use the [release build prerequisites](development.md#building-from-source),
+including the Bun version pinned in `bundled-tools.json`, plus Docker and `jq`.
+From the repository root on Linux, install the same nFPM version as the release
+workflow and build into fresh directories.
+
+```bash
+scratch=$(mktemp -d)
+export GOBIN="$scratch/bin"
+export PATH="$GOBIN:$PATH"
+go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
+
+for version in 1.2.3 1.2.3-rc.1; do
+  assets="$scratch/$version"
+  ABACUS_PUBLIC_DOWNLOADS=1 scripts/package-release.sh "v$version" --linux-packages --out "$assets" || exit 1
+  (cd "$assets" && sha256sum -c SHA256SUMS) || exit 1
+done
+```
+
+For each candidate, run the following checks on the matching native Linux
+hosts. Copy the candidate's asset directory to the arm64 host if needed and
+set `version` and `assets` there. Docker must have access to `debian:13-slim`
+and `fedora:44` for the selected architecture.
+
+```bash
+scripts/verify-linux-packages.sh "$version" amd64 "$assets"
+scripts/verify-linux-packages.sh "$version" arm64 "$assets"
+```
+
+The verifier checks the package headers and licenses, compares each packaged
+executable's SHA-256 with its matching archive, and installs each package in a
+clean container. It confirms `abacus` is on PATH and reports the exact candidate
+version. Repeat for the stable and prerelease assets. The hosted release workflow
+runs both architectures on native runners and checks the assembled release
+assets against the final `SHA256SUMS` before publication.
+
 ## linux/arm64 archive
 
 The release workflow checks `abacus_VERSION_linux_arm64.tar.gz` on a native arm

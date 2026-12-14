@@ -57,6 +57,29 @@ If Homebrew already manages abacus, the installer stops and points you to `brew 
 
 Or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). macOS archives are signed with a Developer ID certificate and notarized by Apple. If Gatekeeper ever flags a downloaded archive, run `xattr -dr com.apple.quarantine <folder>` once, or use Homebrew or the installer, which set no quarantine flag.
 
+**Linux packages.**
+
+Download one package and `SHA256SUMS` from the same [GitHub release](https://github.com/andrew-bierman/abacus/releases). Pick `.deb` for Debian or Ubuntu, or `.rpm` for an RPM-based distribution such as Fedora. Use `linux_amd64` when `uname -m` reports `x86_64`, or `linux_arm64` when it reports `aarch64`.
+
+From the download directory, set `package` to the exact filename you downloaded and check its checksum.
+
+```sh
+package=abacus_X.Y.Z_linux_amd64.deb
+awk -v file="$package" '$2 == file { entry = $0; matches++ } END { if (matches == 1) print entry }' SHA256SUMS |
+  sha256sum --check --strict
+```
+
+After the check reports `OK`, install with the command for your package format.
+
+```sh
+sudo dpkg -i "./$package"   # .deb
+sudo rpm -i "./$package"   # .rpm
+```
+
+Run `abacus version` and confirm it reports the release you downloaded. For upgrades, download and verify the newer package, then use `sudo dpkg -i "./$package"` for a `.deb` or `sudo rpm -U "./$package"` for an `.rpm`.
+
+Verify RPMs using the release checksums and GitHub build provenance described below. If your system requires an RPM-native signature, use the verified Linux archive for your architecture.
+
 **Mac app** (Apple silicon and Intel): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#-native-app).
 
 Try it on sample data:
@@ -67,15 +90,16 @@ abacus tui --demo
 
 Press **Tab** to explore, **?** for shortcuts, and **q** to quit.
 
-**Update.** `abacus update` downloads the latest release archive for your platform. Before replacing the executable, it checks the archive's SHA-256 against `SHA256SUMS` and verifies SLSA v1 build provenance for that archive from this repository's release workflow at the selected tag. If either check fails, including when provenance is missing or unavailable, the update stops and leaves the installed executable in place. For a legacy release without an attestation, such as one before v0.14.0, explicitly opt in with `abacus update --checksum-only --version vX.Y.Z`. This still requires a matching SHA-256 checksum.
+**Update an archive install.** `abacus update` downloads the latest release archive for your platform. Before replacing the executable, it checks the archive's SHA-256 against `SHA256SUMS` and verifies SLSA v1 build provenance for that archive from this repository's release workflow at the selected tag. If either check fails, including when provenance is missing or unavailable, the update stops and leaves the installed executable in place. For a legacy release without an attestation, such as one before v0.14.0, explicitly opt in with `abacus update --checksum-only --version vX.Y.Z`. This still requires a matching SHA-256 checksum.
 
 `abacus update --check` only reports whether a newer release exists, and `abacus update --version vX.Y.Z` installs a specific release. Upgrade a Homebrew install with `brew upgrade abacus`. The terminal cockpit shows a one-line "Update available" hint on its footer when a newer release exists (it asks github.com for the release number at most once a day, and never in demo mode, in CI or without a terminal). Turn it off with `abacus config set update_check off` or `ABACUS_UPDATE_CHECK=0`.
 
-**Verify a download.** The release workflow attests the four final CLI archives for Linux and macOS on amd64 and arm64, including the signed macOS archives when available. It also attests `SHA256SUMS`, the SPDX SBOM, and the Mac app disk image, Sparkle deltas, and appcast when those assets are present. Set `tag` to the release you downloaded and pass the corresponding archive to the command below.
+**Verify a download.** The release workflow attests the four final CLI archives for Linux and macOS on amd64 and arm64, including the signed macOS archives when available, and the Linux `.deb` and `.rpm` packages. It also attests `SHA256SUMS`, the SPDX SBOM, and the Mac app disk image, Sparkle deltas, and appcast when those assets are present. Set `tag` to the release you downloaded and set `asset` to the exact archive or package filename.
 
 ```sh
 tag=vX.Y.Z
-gh attestation verify "abacus_${tag#v}_linux_amd64.tar.gz" \
+asset="abacus_${tag#v}_linux_amd64.tar.gz"
+gh attestation verify "$asset" \
   --repo andrew-bierman/abacus \
   --cert-identity "https://github.com/andrew-bierman/abacus/.github/workflows/release.yml@refs/tags/${tag}" \
   --source-ref "refs/tags/${tag}" \
