@@ -53,7 +53,7 @@ public struct Onboarding: Equatable, Sendable {
         var rows: [Row] = []
         if setup == nil, let e = setupError, !Self.isUnsupported(e) {
             problem = Self.explain(e)
-            rows.append(Row(id: "engine", title: "Engine", detail: Self.explain(e), status: .todo))
+            rows.append(Row(id: "engine", title: "Engine", detail: "Not running.", status: .todo))
         } else {
             rows.append(Row(id: "engine", title: "Engine", detail: "Running.", status: .done))
         }

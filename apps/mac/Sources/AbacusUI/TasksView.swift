@@ -1,14 +1,16 @@
 import AbacusKit
 import SwiftUI
 
-/// Which optional columns the tasks table can afford at its current width, and how an id reads when the Project column
+/// Which optional columns the tasks table can afford at its current width (Title is never squeezed to make room), and how an id reads when the Project column
 /// already names the project.
 struct TaskColumns: Equatable {
     let assignee: Bool
     let priority: Bool
+    let age: Bool
     init(width: CGFloat, allWorkspaces: Bool) {
-        assignee = width >= ColumnFit.tasksAssignee
-        priority = !allWorkspaces || width >= ColumnFit.tasksPriorityInAllWorkspaces
+        priority = width >= (allWorkspaces ? ColumnFit.tasksPriorityInAllWorkspaces : ColumnFit.tasksPriority)
+        age = width >= (allWorkspaces ? ColumnFit.tasksAgeInAllWorkspaces : ColumnFit.tasksAge)
+        assignee = width >= (allWorkspaces ? ColumnFit.tasksAssigneeInAllWorkspaces : ColumnFit.tasksAssignee)
     }
     /// `fleet:ac-12` in a table that has a Project column reads `ac-12`.
     static func displayID(_ id: String, project: String?) -> String {
@@ -64,7 +66,7 @@ struct TasksView: View {
                     TableColumn("Status", sortUsing: ColumnSort(column: .status)) { t in StatusLabel(status: t.status) }.width(Column.state)
                     if cols.priority { TableColumn("Priority", sortUsing: ColumnSort(column: .priority)) { t in Text("P\(t.priority)") }.width(Column.sortable) }
                     if cols.assignee { TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person) }
-                    TableColumn("Age", sortUsing: ColumnSort(column: .age)) { t in Safe(t.age) }.width(Column.sortable)
+                    if cols.age { TableColumn("Age", sortUsing: ColumnSort(column: .age)) { t in Safe(t.age) }.width(Column.sortable) }
             }
             .alternatingRowBackgrounds(.disabled)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
@@ -128,7 +130,7 @@ struct TasksToolbar: ToolbarContent {
                     ForEach(UIStrings.presets, id: \.self) { Text(UIStrings.key($0)).tag($0) }
                 }
                 .pickerStyle(.inline)
-            } label: { Label(UIStrings.key(model.preset), systemImage: "line.3.horizontal.decrease") }
+            } label: { Label("Show \(UIStrings.display(model.preset))", systemImage: "line.3.horizontal.decrease") }
                 .labelStyle(.titleAndIcon)
                 .help("Which tasks to show")
             Picker("View", selection: $model.tasksMode) {
@@ -165,7 +167,10 @@ struct TasksToolbar: ToolbarContent {
                     ForEach(UIStrings.sorts, id: \.self) { Text(UIStrings.key($0)).tag($0) }
                 }
                 Toggle("Reverse order", isOn: $model.reverse)
-            } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
+            } label: {
+                if model.sort.isEmpty { Label("Sort", systemImage: "arrow.up.arrow.down") }
+                else { Label("Sort by \(UIStrings.display(model.sort))", systemImage: "arrow.up.arrow.down") }
+            }
                 .help("Order is decided by the tracker")
         }
         ToolbarGap()

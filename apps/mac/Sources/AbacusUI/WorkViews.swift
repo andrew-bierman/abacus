@@ -36,7 +36,7 @@ struct KanbanView: View {
                         ForEach(UIStrings.groups, id: \.self) { Text(UIStrings.key($0)).tag($0) }
                     }
                     .pickerStyle(.inline)
-                } label: { Label(UIStrings.key(model.kanbanGroup), systemImage: "rectangle.3.group") }
+                } label: { Label("Group by \(UIStrings.display(model.kanbanGroup))", systemImage: "rectangle.3.group") }
                     .labelStyle(.titleAndIcon)
                     .help("Group cards into columns. Only Status columns accept drops.")
             }
@@ -183,13 +183,11 @@ struct GraphCanvas: View {
 
     var body: some View {
         Canvas { ctx, _ in
-            for e in edges {
-                guard let (a, b) = layout.endpoints(e) else { continue }
+            for (e, points) in zip(edges.filter { layout.rects[$0.from] != nil && layout.rects[$0.to] != nil }, layout.routes(edges)) {
+                guard let b = points.last else { continue }
                 var p = Path()
-                p.move(to: a)
-                let dx = max(GraphMetrics.minCurve, abs(b.x - a.x) / 2)
-                p.addCurve(to: b, control1: CGPoint(x: a.x + dx, y: a.y), control2: CGPoint(x: b.x - dx, y: b.y))
-                ctx.stroke(p, with: .color(e.drawn ? .secondary : .secondary.opacity(Fade.border)), style: StrokeStyle(lineWidth: Stroke.hairline, dash: e.drawn ? [] : Stroke.dash))
+                p.addLines(points)
+                ctx.stroke(p, with: .color(e.drawn ? .secondary : .secondary.opacity(Fade.border)), style: StrokeStyle(lineWidth: Stroke.hairline, lineJoin: .round, dash: e.drawn ? [] : Stroke.dash))
                 let arrow = GraphMetrics.arrow
                 var head = Path()
                 head.move(to: b); head.addLine(to: CGPoint(x: b.x - arrow.width, y: b.y - arrow.height)); head.addLine(to: CGPoint(x: b.x - arrow.width, y: b.y + arrow.height)); head.closeSubpath()

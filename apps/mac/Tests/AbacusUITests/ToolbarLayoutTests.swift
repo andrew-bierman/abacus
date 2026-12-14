@@ -1,3 +1,4 @@
+import AbacusKit
 import SwiftUI
 import Testing
 @testable import AbacusUI
@@ -26,22 +27,23 @@ struct ToolbarLayoutTests {
     }
 
     /// With the inspector open at the minimum window width the tasks table gets what is left of the window; its core columns
-    /// (mark, ID, Title, Status, Age, and Priority) must fit there without a horizontal scroll bar.
+    /// (mark, ID, Title, Status) must fit there with Title at its full minimum width and room to spare.
     @Test func coreTaskColumnsFitTheMinimumWindowWithTheInspector() {
         let pad = ColumnFit.cellPadding
-        let core = [IconSize.tableMark, Column.id.min, Column.title.min, Column.state.min, Column.sortable.min, Column.sortable.min].reduce(0) { $0 + $1 + pad }
+        let core = [IconSize.tableMark, Column.id.min, Column.title.min, Column.state.min].reduce(0) { $0 + $1 + pad }
         let table = Layout.windowMinWidth - Layout.sidebar.ideal - Layout.inspector.ideal
-        #expect(core <= table, "core columns need \(core) but the table gets \(table)")
+        #expect(core + 80 <= table, "Title keeps 80 points beyond its minimum: core columns need \(core) but the table gets \(table)")
     }
 
     @Test func tasksTableDropsOptionalColumnsInOrder() {
         #expect(TaskColumns(width: 1000, allWorkspaces: false) == TaskColumns(width: .infinity, allWorkspaces: false))
         let narrow = TaskColumns(width: 540, allWorkspaces: false)
-        #expect(!narrow.assignee && narrow.priority)
+        #expect(!narrow.assignee && !narrow.age && !narrow.priority)
         let narrowAll = TaskColumns(width: 540, allWorkspaces: true)
-        #expect(!narrowAll.assignee && !narrowAll.priority)
+        #expect(!narrowAll.assignee && !narrowAll.age && !narrowAll.priority)
         let wide = TaskColumns(width: 900, allWorkspaces: true)
-        #expect(wide.assignee && wide.priority)
+        #expect(wide.assignee && wide.age && wide.priority)
+        #expect(Column.title.min >= 160, "Title keeps room for about 20 characters at the minimum width")
     }
 
     @Test func agentsTableKeepsItsCoreColumnsWhenNarrow() {
@@ -72,5 +74,38 @@ struct ToolbarLayoutTests {
     @Test func fallsBackToACountThatSaysWhatToDo() {
         #expect(HealthLevel.footerText(.attention, attention: [], count: 0) == "1 to set up")
         #expect(HealthLevel.footerText(.blocked, attention: ["no colon here"], count: 1) == "1 to fix")
+    }
+}
+
+@Suite struct QueueAndGraphLayoutTests {
+    private func decode<T: Decodable>(_ json: String) -> T { try! Contract.decoder.decode(T.self, from: Data(json.utf8)) }
+
+    @Test func anIssueNeedingAttentionIsListedOnceNotAlsoUnderRuns() {
+        let r: QueuesReport = decode("""
+        {"domain":"queues","title":"Queues","state":"connected",
+         "attention":[{"issue":"T-2","reason":"stalled"}],
+         "runs":[{"issue":"T-2","state":"running","phase":"test","stalled":true},{"issue":"T-3","state":"running"}]}
+        """)
+        let split = QueueSplit(r)
+        #expect(split.attention.map(\.0.issue) == ["T-2"])
+        #expect(split.attention.first?.1?.state == "running")
+        #expect(split.runs.map(\.issue) == ["T-3"])
+    }
+
+    @Test func noEdgeCrossesATaskItIsNotAttachedTo() {
+        let nodes: [GraphNode] = ["a", "b", "c", "d"].enumerated().map { i, id in
+            decode(#"{"id":"\#(id)","title":"\#(id)","status":"open","priority":2,"layer":\#(i),"order":0}"#)
+        }
+        let layout = GraphLayout(nodes: nodes)
+        let edges: [GraphEdge] = [("a", "b", true), ("d", "a", false), ("a", "d", false), ("c", "a", false), ("c", "c", false)].map {
+            decode(#"{"from":"\#($0.0)","to":"\#($0.1)","drawn":\#($0.2)}"#)
+        }
+        let routes = layout.routes(edges)
+        #expect(routes.count == edges.count)
+        for (e, points) in zip(edges, routes) {
+            for n in nodes where n.id != e.from && n.id != e.to {
+                #expect(!GraphLayout.crosses(points, layout.rects[n.id]!), "\(e.from) to \(e.to) crosses \(n.id)")
+            }
+        }
     }
 }

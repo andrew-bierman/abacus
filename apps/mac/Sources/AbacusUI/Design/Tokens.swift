@@ -105,7 +105,7 @@ public enum Layout {
 public enum Column {
     public struct Bounds: Sendable { public let min: CGFloat; public let ideal: CGFloat }
     public static let id = Bounds(min: 72, ideal: 84)
-    public static let title = Bounds(min: 80, ideal: 320)
+    public static let title = Bounds(min: 160, ideal: 320)
     public static let state = Bounds(min: 100, ideal: 116)
     public static let short = Bounds(min: 44, ideal: 56)
     /// A short column whose header is clickable: room for the word and the sort arrow.
@@ -122,9 +122,14 @@ public enum Column {
 /// The width a table needs before an optional column earns its place. Below it the column is left out (the inspector shows
 /// the same value), so no column is ever cut off at the window's minimum width with the inspector open.
 public enum ColumnFit {
-    /// Tasks: Assignee needs room beside the six core columns; in All workspaces the Project column outranks Priority.
-    public static let tasksAssignee: CGFloat = 690
-    public static let tasksPriorityInAllWorkspaces: CGFloat = 615
+    /// Tasks: Title keeps its room first; Priority, then Age, then Assignee join as the table widens. In All workspaces the
+    /// Project column takes Priority's room, so each optional column needs a little more.
+    public static let tasksPriority: CGFloat = 600
+    public static let tasksAge: CGFloat = 690
+    public static let tasksAssignee: CGFloat = 780
+    public static let tasksPriorityInAllWorkspaces: CGFloat = 690
+    public static let tasksAgeInAllWorkspaces: CGFloat = 780
+    public static let tasksAssigneeInAllWorkspaces: CGFloat = 870
     /// Agents: the columns that go first when the inspector is open.
     public static let agentsRepo: CGFloat = 660
     public static let agentsBranch: CGFloat = 590
@@ -149,4 +154,13 @@ public enum GraphMetrics {
     public static let subtitleHeight: CGFloat = 16
     public static let arrow = CGSize(width: 8, height: 4)
     public static let minCurve: CGFloat = 30
+    /// Edges that cannot run straight between two tasks use lanes in the top margin, one `laneSpacing` apart.
+    public static let laneTop: CGFloat = 6
+    public static let laneSpacing: CGFloat = 4
+    public static let laneCount = 5
+    /// Points in a lane route (out, up, across, down, in, plus both ends).
+    public static let laneRoutePoints = 6
+    public static let curveSteps = 24
+    /// How close a line may pass a task it is not attached to.
+    public static let edgeClearance: CGFloat = 2
 }
