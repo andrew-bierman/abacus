@@ -148,6 +148,9 @@ private struct WindowRoot: View {
         // `--section=settings --settings-page=diagnostics` opens Settings > Diagnostics; the old `--section=doctor` still does.
         if let v = AbacusMacApp.launchValue("--settings-page"), let p = SettingsPage(rawValue: v.lowercased()) { m.settingsPage = p }
         if CommandLine.arguments.contains("--all-workspaces") { m.allWorkspaces = true }
+        // `--task=ac-12` and `--agent=ID` start with that task or agent selected (its detail panel open), for screenshots.
+        if let t = AbacusMacApp.launchValue("--task"), TaskChange.validID(t) { m.selectedTaskIDs = [t] }
+        if let a = AbacusMacApp.launchValue("--agent"), !a.isEmpty { m.selectedAgentID = a }
         // `--perf-bench=PATH` times the app opening on its own data and a fixed run of view changes, writes the report to PATH and quits
         // (docs/scale.md says what the numbers are and their budgets).
         if let path = PerfBench.requested() {

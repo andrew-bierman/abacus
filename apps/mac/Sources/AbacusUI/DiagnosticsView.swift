@@ -8,18 +8,21 @@ struct SettingsScreen: View {
 
     var body: some View {
         VStack(spacing: Space.none) {
-            Picker("Settings page", selection: $model.settingsPage) {
-                ForEach(SettingsPage.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .padding(.vertical, Space.md)
-            .accessibilityLabel("Settings page")
             switch model.settingsPage {
             case .general: EngineSettingsView(model: model)
             case .diagnostics: DiagnosticsView(model: model)
             }
         }
         .task(id: model.settingsPage) { if model.settingsPage == .diagnostics { await model.doctor.refresh() } }
+        .screenToolbar(model) {
+            ToolbarItem(placement: .principal) {
+                Picker("Settings page", selection: $model.settingsPage) {
+                    ForEach(SettingsPage.allCases) { Text(LocalizedStringKey($0.title)).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .accessibilityLabel("Settings page")
+            }
+        }
     }
 }
 

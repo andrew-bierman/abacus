@@ -193,9 +193,10 @@ import Testing
         #expect(HostStrip.memText(full) == "11.0 / 16.0 GB")
         #expect(HostStrip.loadText(full) == "2.40 1.90 1.60")
         let none = HostVitals(cpuPercent: nil, memUsed: nil, memTotal: nil, load: nil)
-        #expect(!HostStrip.hasAny(none))
+        #expect(!HostStrip.hasAny(none, tokenRate: nil))
         let part = HostVitals(cpuPercent: nil, memUsed: 5, memTotal: 0, load: [1, 2])   // zero total, short load: unknown
-        #expect(!HostStrip.hasAny(part))
+        #expect(!HostStrip.hasAny(part, tokenRate: nil))
+        #expect(HostStrip.hasAny(nil, tokenRate: 310)) // the token rate is part of the strip now, with or without vitals
     }
 
     @Test func decodesTheCoreObjectWithMissingPartsAsNil() throws {

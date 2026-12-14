@@ -12,17 +12,6 @@
         }
       }
     },
-    "%@ Marked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ Marked"
-          }
-        }
-      }
-    },
     "%@ added, %@ modified" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -108,17 +97,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ open"
-          }
-        }
-      }
-    },
-    "%@ per minute" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ per minute"
           }
         }
       }
@@ -880,13 +858,13 @@
         }
       }
     },
-    "Change this task. You review the exact change first." : {
+    "Change the selected task, or mark tasks and change them all with one reviewed plan" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change this task. You review the exact change first."
+            "value" : "Change the selected task, or mark tasks and change them all with one reviewed plan"
           }
         }
       }
@@ -1430,17 +1408,6 @@
         }
       }
     },
-    "Depth %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Depth %@"
-          }
-        }
-      }
-    },
     "Description (optional)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1772,17 +1739,6 @@
         }
       }
     },
-    "How many steps around the selected task" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How many steps around the selected task"
-          }
-        }
-      }
-    },
     "ID" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2080,17 +2036,6 @@
         }
       }
     },
-    "Mark tasks, then change them all with one reviewed plan" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mark tasks, then change them all with one reviewed plan"
-          }
-        }
-      }
-    },
     "Mark them to change them all at once." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2102,13 +2047,13 @@
         }
       }
     },
-    "Marks" : {
+    "Marked tasks" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marks"
+            "value" : "Marked tasks"
           }
         }
       }
@@ -2340,6 +2285,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not set up on this Mac"
+          }
+        }
+      }
+    },
+    "Not shown on the board" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not shown on the board"
           }
         }
       }
@@ -3147,6 +3103,17 @@
         }
       }
     },
+    "Selected task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected task"
+          }
+        }
+      }
+    },
     "Send again even if the same message was just sent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3323,6 +3290,17 @@
         }
       }
     },
+    "Show a task's history" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show a task's history"
+          }
+        }
+      }
+    },
     "Show all of them" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3484,6 +3462,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Status"
+          }
+        }
+      }
+    },
+    "Steps around the task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steps around the task"
           }
         }
       }
@@ -3686,6 +3675,17 @@
         }
       }
     },
+    "The whole graph, or the tasks within a few steps of the selected one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The whole graph, or the tasks within a few steps of the selected one"
+          }
+        }
+      }
+    },
     "This build has no updater (a development build)." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3869,6 +3869,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Type"
+          }
+        }
+      }
+    },
+    "Type a task id in the toolbar and press Return, or select a task in Tasks and press Command-Y." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type a task id in the toolbar and press Return, or select a task in Tasks and press Command-Y."
           }
         }
       }

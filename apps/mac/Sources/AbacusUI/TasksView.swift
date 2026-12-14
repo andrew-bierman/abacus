@@ -1,8 +1,25 @@
 import AbacusKit
 import SwiftUI
 
+/// Which optional columns the tasks table can afford at its current width, and how an id reads when the Project column
+/// already names the project.
+struct TaskColumns: Equatable {
+    let assignee: Bool
+    let priority: Bool
+    init(width: CGFloat, allWorkspaces: Bool) {
+        assignee = width >= ColumnFit.tasksAssignee
+        priority = !allWorkspaces || width >= ColumnFit.tasksPriorityInAllWorkspaces
+    }
+    /// `fleet:ac-12` in a table that has a Project column reads `ac-12`.
+    static func displayID(_ id: String, project: String?) -> String {
+        guard let project, !project.isEmpty, id.hasPrefix(project + ":") else { return id }
+        return String(id.dropFirst(project.count + 1))
+    }
+}
+
 struct TasksView: View {
     @Bindable var model: AppModel
+    @State private var tableWidth: CGFloat = .infinity
 
     var body: some View {
         VStack(spacing: Space.none) {
@@ -10,9 +27,6 @@ struct TasksView: View {
             if model.tasksMode == .tree { treeContent } else { listContent }
         }
         .toolbar { TasksToolbar(model: model) }
-        .inspector(isPresented: $model.inspectorShown) {
-            TaskInspector(model: model).inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
-        }
         .onChange(of: model.preset) { Task { await model.viewChanged() } }
         .onChange(of: model.sort) { Task { await model.viewChanged() } }
         .onChange(of: model.reverse) { Task { await model.viewChanged() } }
@@ -34,6 +48,7 @@ struct TasksView: View {
 
     @ViewBuilder var listContent: some View {
         DomainScreen(loader: model.tasks, waitingFor: waitingFor, notice: { notice($0) }, progress: { $0.progress }) { r in
+            let cols = TaskColumns(width: tableWidth, allWorkspaces: model.allWorkspaces)
             VStack(spacing: Space.none) {
                 Table(r.rows, selection: $model.selectedTaskIDs, sortOrder: Binding(get: { model.headerSort }, set: { model.sortFromHeader($0.first) })) {
                     TableColumn("") { t in
@@ -41,17 +56,18 @@ struct TasksView: View {
                             .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : Color.secondary.opacity(Fade.quiet))
                             .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
                     }.width(IconSize.tableMark)
-                    TableColumn("ID") { t in Safe(t.id).monospaced() }.width(Column.id)
+                    TableColumn("ID") { t in Safe(model.allWorkspaces ? TaskColumns.displayID(t.id, project: t.workspace) : t.id).monospaced().lineLimit(1).help(Sanitize.line(t.id)) }.width(Column.id)
                     if model.allWorkspaces {
                         TableColumn("Project") { t in Safe(t.workspace).accessibilityLabel("Project \(Sanitize.line(t.workspace ?? ""))") }.width(Column.name)
                     }
                     TableColumn("Title", sortUsing: ColumnSort(column: .title)) { t in Safe(t.title).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
                     TableColumn("Status", sortUsing: ColumnSort(column: .status)) { t in StatusLabel(status: t.status) }.width(Column.state)
-                    TableColumn("Priority", sortUsing: ColumnSort(column: .priority)) { t in Text("P\(t.priority)") }.width(Column.sortable)
-                    TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person)
+                    if cols.priority { TableColumn("Priority", sortUsing: ColumnSort(column: .priority)) { t in Text("P\(t.priority)") }.width(Column.sortable) }
+                    if cols.assignee { TableColumn("Assignee") { t in Safe(t.assignee) }.width(Column.person) }
                     TableColumn("Age", sortUsing: ColumnSort(column: .age)) { t in Safe(t.age) }.width(Column.sortable)
             }
             .alternatingRowBackgrounds(.disabled)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
             .contextMenu(forSelectionType: String.self) { ids in
                 TaskContextMenu(model: model, ids: ids)
             }
@@ -99,7 +115,6 @@ struct TasksToolbar: ToolbarContent {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
     var body: some ToolbarContent {
-        // The filter gives way first: it shrinks to its minimum before any button is pushed into the overflow chevron.
         ToolbarItem {
             TextField("Filter tasks", text: $model.searchText, prompt: Text("status:open label:ui"))
                 .filterField()
@@ -124,7 +139,7 @@ struct TasksToolbar: ToolbarContent {
             .labelStyle(.iconOnly)
             .help("List or parent and child tree")
         }
-        // One capsule for what the list shows and how: where the tasks come from, their order, the marks.
+        // Where the tasks come from and their order.
         ToolbarItemGroup {
             Menu {
                 Picker("Workspaces", selection: $model.allWorkspaces) {
@@ -152,31 +167,38 @@ struct TasksToolbar: ToolbarContent {
                 Toggle("Reverse order", isOn: $model.reverse)
             } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
                 .help("Order is decided by the tracker")
-            MarksMenu(model: model)
         }
         ToolbarGap()
-        ToolbarItem {
+        ToolbarItemGroup {
             Button { model.beginNewTask() } label: { Label("New Task", systemImage: "plus") }
                 .help("Create a task. You review the exact change first.")
+            ChangeMenu(model: model)
         }
+        RefreshToolbarItem(model: model)
     }
 }
 
-/// Marked tasks feed the bulk change.
-struct MarksMenu: View {
+/// Everything that changes tasks, in one toolbar menu: the selected task, and the marked tasks (a mark count shows on the
+/// sidebar's Tasks row).
+struct ChangeMenu: View {
     let model: AppModel
     var body: some View {
         Menu {
-            Button("Mark Selected") { model.toggleMarks(model.selectedTaskIDs.sorted()) }.disabled(model.selectedTaskIDs.isEmpty)
-            Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty)
-            Button("Clear Marks") { model.clearMarks() }.disabled(model.marks.isEmpty)
-        } label: {
-            Label {
-                if model.marks.isEmpty { Text("Marks") } else { Text("\(model.marks.count) Marked") }
-            } icon: { Image(systemName: "checkmark.circle") }
-        }
-        .help("Mark tasks, then change them all with one reviewed plan")
-        .accessibilityLabel(model.marks.isEmpty ? "Marks" : "\(A11y.plural(model.marks.count, "task")) marked")
+            Section("Selected task") {
+                ForEach(ChangeKind.forTask) { k in
+                    Button(LocalizedStringKey(k.title + "...")) { if let id = model.selectedTaskID { model.write.begin(k, taskID: id) } }
+                }
+                Button("Show History") { if let id = model.selectedTaskID { model.showHistory(of: id) } }
+            }
+            .disabled(model.selectedTaskID == nil)
+            Section("Marked tasks") {
+                Button("Mark Selected") { model.toggleMarks(model.selectedTaskIDs.sorted()) }.disabled(model.selectedTaskIDs.isEmpty)
+                Button("Change Marked Tasks...") { model.write.beginBulk(ids: model.marks) }.disabled(model.marks.isEmpty)
+                Button("Clear Marks") { model.clearMarks() }.disabled(model.marks.isEmpty)
+            }
+        } label: { Label("Change", systemImage: "square.and.pencil") }
+            .help("Change the selected task, or mark tasks and change them all with one reviewed plan")
+            .accessibilityLabel(model.marks.isEmpty ? "Change" : "Change, \(A11y.plural(model.marks.count, "task")) marked")
     }
 }
 
@@ -245,19 +267,6 @@ struct TaskInspector: View {
                 LoadingState("Loading")
             }
         }
-        .toolbar {
-            ToolbarItem {
-                Menu {
-                    ForEach(ChangeKind.forTask) { k in
-                        Button(LocalizedStringKey(k.title + "...")) { if let id = model.selectedTaskID { model.write.begin(k, taskID: id) } }
-                    }
-                    Divider()
-                    Button("Show History") { if let id = model.selectedTaskID { model.showHistory(of: id) } }
-                } label: { Label("Change", systemImage: "square.and.pencil") }
-                    .disabled(model.selectedTaskID == nil)
-                    .help("Change this task. You review the exact change first.")
-            }
-            }
     }
 
     @ViewBuilder func textSection(_ title: LocalizedStringKey, _ s: String?) -> some View {

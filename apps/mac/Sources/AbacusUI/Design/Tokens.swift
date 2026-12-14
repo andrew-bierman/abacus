@@ -79,7 +79,7 @@ public enum Layout {
     public static let windowDefaultHeight: CGFloat = 720
     public static let sidebar: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 220, 260)
     /// Task and agent details use the same inspector width.
-    public static let inspector: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (280, 340, 520)
+    public static let inspector: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (280, 320, 520)
     /// Filter and id fields in a toolbar or header row.
     public static let fieldWidth: CGFloat = 180
     /// A toolbar field shrinks to this before a button is pushed out of the toolbar, and grows no wider than the max.
@@ -91,31 +91,46 @@ public enum Layout {
     public static let sheetMinWidth: CGFloat = 540
     public static let sheetIdealWidth: CGFloat = 600
     public static let sheetMinHeight: CGFloat = 340
-    /// A gauge card in the rate-limit strip, and the small card next to it.
+    /// A gauge card in the rate-limit strip.
     public static let gaugeCard: CGFloat = 190
-    public static let statCard: CGFloat = 120
     /// The determinate bar beside "Reading N of M projects".
     public static let readProgressWidth: CGFloat = 120
     /// A tree row indents by one `Space.lg` per level, up to this many.
     public static let treeDepthMax = 8
     /// Kanban column bounds.
-    public static let kanbanColumn: (min: CGFloat, max: CGFloat) = (220, 320)
+    public static let kanbanColumn: (min: CGFloat, max: CGFloat) = (190, 320)
 }
 
 /// Table column bounds, so the same kind of column has the same width in every table.
 public enum Column {
     public struct Bounds: Sendable { public let min: CGFloat; public let ideal: CGFloat }
-    public static let id = Bounds(min: 60, ideal: 70)
-    public static let title = Bounds(min: 100, ideal: 320)
-    public static let state = Bounds(min: 110, ideal: 120)
+    public static let id = Bounds(min: 72, ideal: 84)
+    public static let title = Bounds(min: 80, ideal: 320)
+    public static let state = Bounds(min: 100, ideal: 116)
     public static let short = Bounds(min: 44, ideal: 56)
     /// A short column whose header is clickable: room for the word and the sort arrow.
-    public static let sortable = Bounds(min: 76, ideal: 84)
+    public static let sortable = Bounds(min: 70, ideal: 80)
     public static let person = Bounds(min: 60, ideal: 90)
     public static let age = Bounds(min: 70, ideal: 90)
     public static let name = Bounds(min: 70, ideal: 100)
+    /// An agent's harness ("claude-code" is the longest of the usual ones).
+    public static let agent = Bounds(min: 96, ideal: 110)
     public static let branch = Bounds(min: 70, ideal: 120)
     public static let wide = Bounds(min: 90, ideal: 180)
+}
+
+/// The width a table needs before an optional column earns its place. Below it the column is left out (the inspector shows
+/// the same value), so no column is ever cut off at the window's minimum width with the inspector open.
+public enum ColumnFit {
+    /// Tasks: Assignee needs room beside the six core columns; in All workspaces the Project column outranks Priority.
+    public static let tasksAssignee: CGFloat = 690
+    public static let tasksPriorityInAllWorkspaces: CGFloat = 615
+    /// Agents: the columns that go first when the inspector is open.
+    public static let agentsRepo: CGFloat = 660
+    public static let agentsBranch: CGFloat = 590
+    public static let agentsContext: CGFloat = 500
+    /// What one cell adds to its column's minimum (the table's own padding).
+    public static let cellPadding: CGFloat = 17
 }
 
 public extension TableColumn {

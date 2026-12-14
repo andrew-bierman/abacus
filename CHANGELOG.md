@@ -6,6 +6,13 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac app: with the detail panel open at the smallest window width, nothing is cut off any more. The Tasks table shows ID, Title, Status, Priority and Age (the Project column in All workspaces) and leaves Assignee, and Priority in All workspaces, to the panel when it is narrow; ids in All workspaces read `ac-12` beside the Project column instead of `fleet:a...`; the Agents table drops Repo, then Branch, then Context the same way, and Last activity is always there.
+- Mac app: every toolbar now ends with Refresh, then the search field, instead of Refresh jumping in front of the filter. In Tasks the Change menu (selected task and marked tasks together) sits beside New Task, so nothing falls into the overflow chevron at 1080 wide; it used to be a second Change item that overflowed once a task was selected.
+- Mac app: the detail panel of Tasks and Agents runs to the bottom of the window beside the status bar. In light mode a strip of another colour showed under it.
+- Mac app: History's task id and Show button are in the toolbar (a second row under it is gone), and History says what to do when no task is chosen instead of showing Loading forever. Graph's depth is in the Scope menu and its counts are at the foot of the screen; Settings' General and Diagnostics switch sits in the toolbar; the Agents token rate is a line beside CPU and memory instead of a half-empty card, and CPU, memory and load no longer wrap; Kanban columns are narrower so four fit at 1080 wide.
+
 ## [0.22.0] - 2026-12-10
 
 Mac app updates from 0.21.4 and later now download a few MB instead of about 200 MB, and the Mac app gets sortable Tasks headers, tidier toolbars and sidebar, a project picker for New Task in All workspaces, and a selection that survives a restore.

@@ -13,3 +13,28 @@ struct ToolbarGap: ToolbarContent {
         #endif
     }
 }
+
+/// Refresh, the last action of every screen's toolbar (just before the search field), so it never moves between screens. The
+/// root view cannot place it: the system puts an outer toolbar's items before the screen's own, which pulled Refresh in
+/// front of the filter field.
+struct RefreshToolbarItem: ToolbarContent {
+    let model: AppModel
+    var body: some ToolbarContent {
+        ToolbarItem {
+            Button { Task { await model.refreshByHand() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                .help("Refresh (Command-R)")
+        }
+    }
+}
+
+extension View {
+    /// A screen's toolbar: its own items (filters and view controls, then actions), then Refresh. A screen with nothing of its
+    /// own calls it with no content.
+    func screenToolbar<Content: ToolbarContent>(_ model: AppModel, @ToolbarContentBuilder content: () -> Content) -> some View {
+        toolbar { content(); RefreshToolbarItem(model: model) }
+    }
+
+    func screenToolbar(_ model: AppModel) -> some View {
+        toolbar { RefreshToolbarItem(model: model) }
+    }
+}

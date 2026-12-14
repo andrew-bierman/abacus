@@ -6,7 +6,7 @@ struct BoardView: View {
     let model: AppModel
     var body: some View {
         content
-            .toolbar {
+            .screenToolbar(model) {
                 ToolbarItem {
                     Button { model.write.begin(.boardPost) } label: { Label("New Post", systemImage: "square.and.pencil") }
                         .help("Post to a channel. You review the exact message first.")
@@ -53,6 +53,9 @@ struct LeasesView: View {
     let model: AppModel
     @State private var selection: String?
     var body: some View {
+        screen.screenToolbar(model)
+    }
+    private var screen: some View {
         DomainScreen(loader: model.leases, notice: { notice($0) }) { r in
             Table(r.leases, selection: $selection) {
                 TableColumn("Resource") { l in Safe(l.resource) }
@@ -69,6 +72,9 @@ struct LeasesView: View {
 struct QueuesView: View {
     let model: AppModel
     var body: some View {
+        screen.screenToolbar(model)
+    }
+    private var screen: some View {
         DomainScreen(loader: model.queues, notice: { notice($0) }) { r in
             List {
                 if let s = r.summary { Section { Safe(s).foregroundStyle(.secondary) } }
@@ -101,40 +107,55 @@ struct QueuesView: View {
     }
 }
 
+/// The agents table's optional columns at a given width (the inspector takes about a third of a minimum-width window).
+struct AgentColumns: Equatable {
+    let repo: Bool, branch: Bool, context: Bool
+    init(width: CGFloat) {
+        repo = width >= ColumnFit.agentsRepo
+        branch = width >= ColumnFit.agentsBranch
+        context = width >= ColumnFit.agentsContext
+    }
+}
+
 struct AgentsView: View {
     @Bindable var model: AppModel
+    @State private var tableWidth: CGFloat = .infinity
     var body: some View {
         DomainScreen(loader: model.agents, notice: { notice($0) }) { r in
+            let cols = AgentColumns(width: tableWidth)
             VStack(spacing: Space.sm) {
-                if let h = r.host, HostStrip.hasAny(h) { HostStrip(host: h) }
-                if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits, tokenRate: r.tokenRate) }
+                if HostStrip.hasAny(r.host, tokenRate: r.tokenRate) { HostStrip(host: r.host, tokenRate: r.tokenRate) }
+                if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits) }
                 Table(r.agents, selection: $model.selectedAgentID) {
-                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)) }.width(Column.name)
+                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(Column.agent)
                     TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
-                    TableColumn("Repo") { a in Safe(a.repo) }.width(Column.person)
-                    TableColumn("Branch") { a in Safe(a.branch) }.width(Column.branch)
+                    if cols.repo { TableColumn("Repo") { a in Safe(a.repo) }.width(Column.person) }
+                    if cols.branch { TableColumn("Branch") { a in Safe(a.branch) }.width(Column.branch) }
                     TableColumn("Task") { a in Safe(a.task) }.width(Column.wide)
-                    TableColumn("Context") { a in
-                        if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(width: RowMetrics.cellGauge) } else { Text(verbatim: "") }
-                    }.width(Column.name)
+                    if cols.context {
+                        TableColumn("Context") { a in
+                            if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(maxWidth: RowMetrics.cellGauge) } else { Text(verbatim: "") }
+                        }.width(Column.name)
+                    }
                     TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).help(Sanitize.line($0)) } }.width(Column.age)
                 }
                 .alternatingRowBackgrounds(.disabled)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                 .overlay { if r.agents.isEmpty { EmptyState("No agents running", symbol: "terminal") } }
             }
         }
-        // On the whole screen, as the tasks screen does: the inspector's container then starts under the toolbar.
-        .inspector(isPresented: .constant(model.selectedAgentID != nil)) {
-            if let a = model.agents.value?.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
-        }
+        .screenToolbar(model)
     }
 }
 
 /// A compact strip of the machine's CPU, memory and load. Parts that could not be read are left out; the
 /// whole strip is hidden when none could.
 struct HostStrip: View {
-    let host: HostVitals
-    static func hasAny(_ h: HostVitals) -> Bool { cpuText(h) != nil || memText(h) != nil || loadText(h) != nil }
+    let host: HostVitals?
+    let tokenRate: Double?
+    static func hasAny(_ h: HostVitals?, tokenRate: Double?) -> Bool {
+        tokenRate != nil || h.map { cpuText($0) != nil || memText($0) != nil || loadText($0) != nil } == true
+    }
     static func cpuText(_ h: HostVitals) -> String? { h.cpuPercent.map { "\(Int(min(100, max(0, $0)).rounded()))%" } }
     static func memText(_ h: HostVitals) -> String? {
         guard let u = h.memUsed, let t = h.memTotal, t > 0 else { return nil }
@@ -147,9 +168,12 @@ struct HostStrip: View {
     }
     var body: some View {
         HStack(spacing: Space.xl) {
-            if let c = Self.cpuText(host) { item(Text("CPU"), c) }
-            if let m = Self.memText(host) { item(Text("Memory"), m) }
-            if let l = Self.loadText(host) { item(Text("Load"), l) }
+            if let h = host {
+                if let c = Self.cpuText(h) { item(Text("CPU"), c) }
+                if let m = Self.memText(h) { item(Text("Memory"), m) }
+                if let l = Self.loadText(h) { item(Text("Load"), l) }
+            }
+            if let r = tokenRate { item(Text("Token rate"), "\(Int(r)) per minute") }
             Spacer()
         }
         .font(.callout)
@@ -158,13 +182,13 @@ struct HostStrip: View {
     }
     private func item(_ title: Text, _ value: String) -> some View {
         HStack(spacing: Space.sm) { title.foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }
+            .lineLimit(1).fixedSize()
     }
 }
 
 /// One line of gauges per harness: how much of its 5-hour and 7-day allowance is used.
 struct RateLimitStrip: View {
     let limits: [RateLimit]
-    let tokenRate: Double?
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: Space.lg) {
@@ -177,7 +201,6 @@ struct RateLimitStrip: View {
                         }.frame(width: Layout.gaugeCard)
                     }
                 }
-                if let r = tokenRate { GroupBox { VStack(alignment: .leading) { Text("Token rate").font(.sectionTitle); Text("\(Int(r)) per minute").foregroundStyle(.secondary) }.frame(width: Layout.statCard) } }
             }
             .screenInset()
         }
@@ -273,6 +296,5 @@ struct AgentInspector: View {
             }
         }
         .formStyle(.grouped)
-        .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
     }
 }

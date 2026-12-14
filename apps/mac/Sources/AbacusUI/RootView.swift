@@ -62,11 +62,9 @@ public struct RootView: View {
             }
                 .navigationTitle(model.windowTitle)
                 .navigationSubtitle(model.windowSubtitle)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { Task { await model.refreshByHand() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                            .help("Refresh (Command-R)")
-                    }
+                // After the screen and its status bar, so the panel runs to the bottom edge beside the footer, not under it.
+                .inspector(isPresented: inspectorShown) {
+                    inspectorContent.inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
                 }
         }
         .searchable(text: $model.globalQuery, placement: .toolbar, prompt: "Search everything, e.g. in:tasks lease")
@@ -119,6 +117,30 @@ public struct RootView: View {
         switch s {
         case .tasks: model.marks.count
         default: 0
+        }
+    }
+
+    /// Tasks and Agents have a detail panel beside the list; it spans the window's full height, status bar included.
+    private var inspectorShown: Binding<Bool> {
+        Binding(
+            get: {
+                if model.showsWelcome { return false }
+                switch model.selection {
+                case .tasks: return model.inspectorShown
+                case .agents: return model.selectedAgentID != nil
+                default: return false
+                }
+            },
+            set: { if model.selection == .tasks { model.inspectorShown = $0 } }
+        )
+    }
+
+    @ViewBuilder private var inspectorContent: some View {
+        switch model.selection {
+        case .tasks: TaskInspector(model: model)
+        case .agents:
+            if let a = model.agents.value?.agents.first(where: { $0.id == model.selectedAgentID }) { AgentInspector(agent: a) }
+        default: EmptyView()
         }
     }
 
