@@ -60,3 +60,17 @@ struct ToolbarLayoutTests {
         #expect(TaskColumns.displayID("fleet:ac-12", project: "other") == "fleet:ac-12")
     }
 }
+
+/// The footer names what needs a look and what to do; a bare count read like the project line in Tasks.
+@Suite struct HealthFooterTextTests {
+    @Test func namesTheAreaAndTheAction() {
+        #expect(HealthLevel.footerText(.attention, attention: ["Queues: no supervisor config"], count: 1) == "Set up Queues")
+        #expect(HealthLevel.footerText(.attention, attention: ["Queues: a", "Board: b"], count: 2) == "Set up Queues +1")
+        #expect(HealthLevel.footerText(.attention, attention: ["Queues: a", "Queues: b"], count: 2) == "Set up Queues")
+        #expect(HealthLevel.footerText(.blocked, attention: ["Tasks: cannot read"], count: 1) == "Fix Tasks")
+    }
+    @Test func fallsBackToACountThatSaysWhatToDo() {
+        #expect(HealthLevel.footerText(.attention, attention: [], count: 0) == "1 to set up")
+        #expect(HealthLevel.footerText(.blocked, attention: ["no colon here"], count: 1) == "1 to fix")
+    }
+}

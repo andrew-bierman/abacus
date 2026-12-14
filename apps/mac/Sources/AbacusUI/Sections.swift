@@ -75,7 +75,7 @@ public enum HealthLevel: Sendable, Equatable {
 
     /// `--health-state=attention` (or `ok`, `blocked`, `preparing`, `setup`; `attention:3` sets the count) shows that state in the
     /// sidebar footer, for screenshots on a Mac where nothing can break the engine on demand.
-    static let launchPreview: (level: HealthLevel, count: Int)? = {
+    static let launchPreview: (level: HealthLevel, count: Int, items: [String])? = {
         guard let a = CommandLine.arguments.first(where: { $0.hasPrefix("--health-state=") }) else { return nil }
         let v = a.dropFirst("--health-state=".count).split(separator: ":")
         let level: HealthLevel
@@ -87,12 +87,35 @@ public enum HealthLevel: Sendable, Equatable {
         case "setup": level = .setup
         default: return nil
         }
-        return (level, v.count > 1 ? Int(v[1]) ?? 1 : 1)
+        // `--health-items="Queues: no supervisor config;Board: no address"` gives the footer the lines to name.
+        let items = CommandLine.arguments.first(where: { $0.hasPrefix("--health-items=") }).map { $0.dropFirst("--health-items=".count).split(separator: ";").map(String.init) } ?? []
+        return (level, v.count > 1 ? Int(v[1]) ?? 1 : max(items.count, 1), items)
     }()
 
-    /// The number beside "need attention": never zero when not ok, nothing when ok. The words themselves are the
-    /// catalog's plural-varied "%lld need attention".
+    /// The count behind the footer's words: never zero when not ok, nothing when ok.
     public static func count(_ level: HealthLevel, attention: Int) -> Int { (level == .ok || level == .preparing || level == .setup) ? 0 : max(attention, 1) }
+
+    /// The part of Abacus an attention line is about: "Queues: no supervisor config" names Queues. A line that does not start
+    /// with a short name and a colon names nothing.
+    static func area(of item: String) -> String? {
+        let line = Sanitize.line(item)
+        guard let i = line.firstIndex(of: ":") else { return nil }
+        let name = line[..<i].trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || name.count > 24 ? nil : name
+    }
+
+    /// What the sidebar footer says beside "Health": which part needs a look and what to do, never a bare count (a bare
+    /// "1 needs attention" read like the project line in Tasks). A required part is fixed, an optional one is set up.
+    /// `attention` is the engine's overview list ("Queues: ..." lines); `count` stands in when it is not known.
+    public static func footerText(_ level: HealthLevel, attention: [String], count: Int) -> String {
+        let verb = level == .blocked ? "Fix" : "Set up"
+        let areas = attention.compactMap(area(of:)).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        guard !attention.isEmpty, areas.count == Set(attention.map { area(of: $0) ?? $0 }).count, let first = areas.first else {
+            let n = HealthLevel.count(level, attention: count)
+            return level == .blocked ? "\(n) to fix" : "\(n) to set up"
+        }
+        return areas.count == 1 ? "\(verb) \(first)" : "\(verb) \(first) +\(areas.count - 1)"
+    }
 }
 
 public extension TaskStatus {

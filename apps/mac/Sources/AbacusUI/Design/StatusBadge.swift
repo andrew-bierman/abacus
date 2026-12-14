@@ -29,7 +29,7 @@ public struct Pill: View {
     public var body: some View {
         Text(title)
             .font(.rowDetail)
-            .foregroundStyle(tone.color)
+            .foregroundStyle(.primary) // not the tone: coloured text on a fill of the same colour is hard to read in either appearance
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)
             .background(tone.color.opacity(Fade.wash), in: Capsule())
     }
