@@ -6,6 +6,14 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-14
+
+Mac app layout and wording fixes: nothing is cut off at the smallest window width with the detail panel open, every toolbar has one order, the sidebar footer says what to set up or fix, and Graph, Queues and the pickers read clearly. `abacus doctor` also reports platform safeguards that are unavailable.
+
+### Added
+
+- `abacus doctor` (text and `--json`) reports any platform safeguard the system lacks, with a reason and a next step. Operations that need a missing safeguard (configuration and tracker state writes, embedded-tool cache coordination, live tracker reads, process launches) are refused instead of running without it. macOS and Linux provide all of them, so nothing changes there.
+
 ### Changed
 
 - Mac app: the sidebar footer says what needs a look and what to do ("Set up Queues", "Fix Tasks", with "+1" for more; the tooltip lists them all) instead of a bare "1 needs attention", which read like the project line in Tasks. That line now says "N projects can't be read", and the Setup card says "Finish setting up". Status pills use normal text on their tinted fill, because coloured text on the same colour was hard to read.
