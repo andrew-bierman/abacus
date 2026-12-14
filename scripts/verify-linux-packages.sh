@@ -5,7 +5,7 @@ set -euo pipefail
 die() { echo "$*" >&2; exit 1; }
 
 [ "$#" = 3 ] || die "usage: $0 VERSION {amd64|arm64} ASSET_DIR"
-version=$1
+version=${1#v}
 arch=$2
 [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)([-.]([0-9A-Za-z.]+))?$ ]] || die "invalid version: $version"
 package_version=${BASH_REMATCH[1]}
