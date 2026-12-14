@@ -101,6 +101,17 @@
         }
       }
     },
+    "%@ projects can't be read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ projects can't be read"
+          }
+        }
+      }
+    },
     "%@, %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -169,29 +180,6 @@
         }
       }
     },
-    "%lld need attention" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld needs attention"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld need attention"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld open blockers" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -215,7 +203,7 @@
         }
       }
     },
-    "%lld projects need attention" : {
+    "%lld projects can't be read" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -224,13 +212,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld project needs attention"
+                  "value" : "%lld project can't be read"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld projects need attention"
+                  "value" : "%lld projects can't be read"
                 }
               }
             }
@@ -821,6 +809,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Cannot be read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cannot be read"
           }
         }
       }
@@ -1607,6 +1606,17 @@
         }
       }
     },
+    "Finish setting up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish setting up"
+          }
+        }
+      }
+    },
     "Finish setup..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2102,17 +2112,6 @@
         }
       }
     },
-    "Need attention" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Need attention"
-          }
-        }
-      }
-    },
     "Needs attention" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2395,17 +2394,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Settings > Diagnostics"
-          }
-        }
-      }
-    },
-    "Open Settings > Diagnostics: check connections and find setup steps" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Settings > Diagnostics: check connections and find setup steps"
           }
         }
       }
@@ -3231,17 +3219,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Setup is complete"
-          }
-        }
-      }
-    },
-    "Setup needs attention" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Setup needs attention"
           }
         }
       }

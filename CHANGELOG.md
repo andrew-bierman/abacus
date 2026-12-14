@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Mac app: the sidebar footer says what needs a look and what to do ("Set up Queues", "Fix Tasks", with "+1" for more; the tooltip lists them all) instead of a bare "1 needs attention", which read like the project line in Tasks. That line now says "N projects can't be read", and the Setup card says "Finish setting up". Status pills use normal text on their tinted fill, because coloured text on the same colour was hard to read.
+
 ### Fixed
 
 - Mac app: with the detail panel open at the smallest window width, nothing is cut off any more. The Tasks table shows ID, Title, Status, Priority and Age (the Project column in All workspaces) and leaves Assignee, and Priority in All workspaces, to the panel when it is narrow; ids in All workspaces read `ac-12` beside the Project column instead of `fleet:a...`; the Agents table drops Repo, then Branch, then Context the same way, and Last activity is always there.

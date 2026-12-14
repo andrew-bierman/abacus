@@ -28,7 +28,7 @@ extension ProjectAttention {
     }
 }
 
-/// One calm line above the list: how many projects really failed, with a way to look. Never shown for projects that are
+/// One calm line above the list: how many projects cannot be read, with a way to look. Never shown for projects that are
 /// only not set up, and never red.
 struct ProjectAttentionStrip: View {
     let model: AppModel
@@ -38,7 +38,7 @@ struct ProjectAttentionStrip: View {
         let a = ProjectAttention(model.projects.value?.workspaces ?? [])
         if model.allWorkspaces, !a.failed.isEmpty, !model.attentionDismissed {
             HStack(spacing: Space.md) {
-                Label { Text("\(a.failed.count) projects need attention") } icon: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
+                Label { Text("\(a.failed.count) projects can't be read") } icon: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
                 Spacer()
                 Button("Manage...") { showing = true }.buttonStyle(.link)
                 Button { model.attentionDismissed = true } label: { Image(systemName: "xmark") }
@@ -64,7 +64,7 @@ struct UnreadableProjectsSheet: View {
             Text("Projects that cannot be read").font(.title2).accessibilityAddTraits(.isHeader)
             if a.isEmpty { Text("Every project can be read.").foregroundStyle(.secondary) }
             List {
-                if !a.failed.isEmpty { Section("Need attention") { ForEach(a.failed) { row($0) } } }
+                if !a.failed.isEmpty { Section("Cannot be read") { ForEach(a.failed) { row($0) } } }
                 if !a.notSetUp.isEmpty {
                     Section {
                         ForEach(a.notSetUp) { row($0) }
@@ -121,7 +121,7 @@ struct ProjectsDiagnostics: View {
             HStack {
                 Label {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        if !a.failed.isEmpty { Text("\(a.failed.count) projects need attention") }
+                        if !a.failed.isEmpty { Text("\(a.failed.count) projects can't be read") }
                         if !a.notSetUp.isEmpty { Text("\(a.notSetUp.count) not set up on this Mac") }
                     }
                 } icon: { Image(systemName: "info.circle").foregroundStyle(.secondary) }

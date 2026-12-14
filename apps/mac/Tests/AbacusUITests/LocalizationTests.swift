@@ -166,12 +166,12 @@ enum ViewSource {
     /// "1 projects need attention" was shown: a count in a sentence has a singular form in the catalog.
     @Test func countedStringsHaveASingularForm() throws {
         let c = try ViewSource.loadCatalog()
-        for k in ["%lld projects need attention", "%lld threads", "%lld replies", "%lld groups", "%lld open blockers", "%lld closed tasks hidden",
+        for k in ["%lld projects can't be read", "%lld threads", "%lld replies", "%lld groups", "%lld open blockers", "%lld closed tasks hidden",
                   "%@ column, %lld tasks", "%lld results for %@", "%lld tasks selected", "Expires in %lld minutes"] {
             let p = c.strings[k]?.localizations?["en"]?.variations?.plural
             #expect(p?["one"] != nil && p?["other"] != nil, "\(k) needs one and other forms")
         }
-        #expect(c.strings["%lld projects need attention"]?.localizations?["en"]?.variations?.plural["one"]?.stringUnit.value == "%lld project needs attention")
+        #expect(c.strings["%lld projects can't be read"]?.localizations?["en"]?.variations?.plural["one"]?.stringUnit.value == "%lld project can't be read")
     }
 
     @Test func everyCatalogEntryHasItsEnglishText() throws {

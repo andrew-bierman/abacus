@@ -169,6 +169,11 @@ struct HealthFooter: View {
     private let preview = HealthLevel.launchPreview
     private var isDemo: Bool { model.isDemo && preview == nil }
     private var selected: Bool { model.selection == .settings && model.settingsPage == .diagnostics }
+    /// The tooltip lists what needs a look; Diagnostics has the steps.
+    private var helpText: String {
+        let items = (preview?.items ?? overview?.attention ?? []).map(Sanitize.line)
+        return items.isEmpty ? "Open Settings > Diagnostics: check connections and find setup steps" : items.joined(separator: "\n") + "\nOpen Settings > Diagnostics for the steps."
+    }
 
     var body: some View {
         Button { model.showDiagnostics() } label: {
@@ -189,7 +194,7 @@ struct HealthFooter: View {
                         if level == .ok { Text("ok") }
                         else if level == .preparing { Text("preparing") }
                         else if level == .setup { Text("finish setup") }
-                        else { Text("\(HealthLevel.count(level, attention: preview?.count ?? overview?.attention?.count ?? 0)) need attention") }
+                        else { Text(verbatim: HealthLevel.footerText(level, attention: preview?.items ?? overview?.attention ?? [], count: preview?.count ?? overview?.attention?.count ?? 0)) }
                     }
                     .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
                 }
@@ -198,7 +203,7 @@ struct HealthFooter: View {
             .sidebarFooterRow(selected: selected)
         }
         .buttonStyle(.plain)
-        .help("Open Settings > Diagnostics: check connections and find setup steps")
+        .help(helpText)
         .accessibilityHint("Opens Diagnostics in Settings")
         .accessibilityElement(children: .combine)
     }
