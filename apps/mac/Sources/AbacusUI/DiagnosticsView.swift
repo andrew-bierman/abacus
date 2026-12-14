@@ -49,7 +49,7 @@ struct DiagnosticsView: View {
                 }
                 Spacer()
             }
-            .screenInset().padding(.bottom, Space.sm)
+            .screenInset().padding(.vertical, Space.sm)
             .confirmationDialog("Reload the background service?", isPresented: $confirmReload, titleVisibility: .visible) {
                 Button("Reload background service") { Task { await reloader.run(model.runEngine); await model.doctor.refresh() } }
                 Button("Cancel", role: .cancel) {}
@@ -65,9 +65,10 @@ struct DiagnosticsView: View {
                         Section("Summary") {
                             let tone = o.onboarding == true ? Tone.neutral : o.ready ? Tone.success : Tone.warning
                             Label { Safe(o.headline).font(.sectionTitle) } icon: { Image(systemName: o.onboarding == true ? "info.circle" : o.ready ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle(tone.color) }
-                            ForEach(Array((o.attention ?? []).enumerated()), id: \.offset) { _, a in Safe(a).foregroundStyle(.secondary) }
+                            ForEach(Indexed.rows((o.attention ?? []).filter { !o.headline.contains($0) }, scope: "attention")) { r in Safe(r.value).foregroundStyle(.secondary) }
                             let shown = Set(DoctorLines.distinct(o.domainLines.map(\.line), besides: o.attention ?? []))
-                            ForEach(Array(o.domainLines.enumerated()), id: \.offset) { _, d in
+                            ForEach(Indexed.rows(o.domainLines, scope: "line")) { r in
+                                let d = r.value
                                 if case .connected = d.state {} else if shown.contains(d.line) {
                                     RowContainer {
                                         Label { Safe(d.line) } icon: { Image(systemName: "info.circle") }
@@ -79,7 +80,8 @@ struct DiagnosticsView: View {
                     }
                     ForEach(DiagnosticsSection.group(r.modules)) { sec in
                         Section {
-                            ForEach(Array(sec.checks.enumerated()), id: \.offset) { _, c in
+                            ForEach(Indexed.rows(sec.checks, scope: sec.id)) { r in
+                                let c = r.value
                                 RowContainer {
                                     HStack {
                                         Label { Text(verbatim: DiagnosticsText.checkName(c.name)) } icon: { Image(systemName: c.status.symbol).foregroundStyle(c.status.tone.color) }
@@ -115,6 +117,16 @@ struct DiagnosticsView: View {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// A list row with an identity of its own: rows of different sections of one List must not share an id (0, 1, 2 ...), or the
+/// List shows one section's row in another (the Summary's first line appeared as the first check of every area).
+struct Indexed<Value>: Identifiable {
+    let id: String
+    let value: Value
+    static func rows(_ values: [Value], scope: String) -> [Indexed] {
+        values.enumerated().map { Indexed(id: "\(scope)#\($0.offset)", value: $0.element) }
     }
 }
 

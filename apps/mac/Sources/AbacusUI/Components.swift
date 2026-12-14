@@ -7,11 +7,16 @@ import SwiftUI
 struct Safe: View {
     let text: String
     var multiline = false
-    init(_ text: String?, multiline: Bool = false) {
+    /// A table cell is not selectable text: it truncates with an ellipsis and a click selects the row.
+    var selectable = true
+    init(_ text: String?, multiline: Bool = false, selectable: Bool = true) {
         self.text = Sanitize.text(text ?? "", multiline: multiline)
         self.multiline = multiline
+        self.selectable = selectable
     }
-    var body: some View { Text(verbatim: text).textSelection(.enabled) }
+    var body: some View {
+        if selectable { Text(verbatim: text).textSelection(.enabled) } else { Text(verbatim: text).textSelection(.disabled) }
+    }
 }
 
 /// Shown above a domain's content when it is not plainly connected.

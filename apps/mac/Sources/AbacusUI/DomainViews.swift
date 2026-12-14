@@ -136,13 +136,14 @@ struct QueuesView: View {
     }
 }
 
-/// The agents table's optional columns at a given width (the inspector takes about a third of a minimum-width window).
+/// The agents table's optional columns at a given width. Agent, State, Task and Last activity always stay; Context, then
+/// Branch, then Repo join as the table widens.
 struct AgentColumns: Equatable {
-    let repo: Bool, branch: Bool, context: Bool
+    let context: Bool, branch: Bool, repo: Bool
+    static var core: [CGFloat] { [Column.agent, Column.state, Column.wide, Column.age].map(ColumnFit.need) }
     init(width: CGFloat) {
-        repo = width >= ColumnFit.agentsRepo
-        branch = width >= ColumnFit.agentsBranch
-        context = width >= ColumnFit.agentsContext
+        let p = ColumnFit.plan(width: width, core: Self.core, optional: [Column.name, Column.branch, Column.person])
+        context = p[0]; branch = p[1]; repo = p[2]
     }
 }
 
@@ -158,15 +159,15 @@ struct AgentsView: View {
                 Table(r.agents, selection: $model.selectedAgentID) {
                     TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(Column.agent)
                     TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
-                    if cols.repo { TableColumn("Repo") { a in Safe(a.repo) }.width(Column.person) }
-                    if cols.branch { TableColumn("Branch") { a in Safe(a.branch) }.width(Column.branch) }
-                    TableColumn("Task") { a in Safe(a.task) }.width(Column.wide)
+                    if cols.repo { TableColumn("Repo") { a in Safe(a.repo, selectable: false).lineLimit(1) }.width(Column.person) }
+                    if cols.branch { TableColumn("Branch") { a in Safe(a.branch, selectable: false).lineLimit(1) }.width(Column.branch) }
+                    TableColumn("Task") { a in Safe(a.task, selectable: false).lineLimit(1).truncationMode(.tail) }.width(Column.wide)
                     if cols.context {
                         TableColumn("Context") { a in
                             if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(maxWidth: RowMetrics.cellGauge) } else { Text(verbatim: "") }
                         }.width(Column.name)
                     }
-                    TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).help(Sanitize.line($0)) } }.width(Column.age)
+                    TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age)
                 }
                 .alternatingRowBackgrounds(.disabled)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }

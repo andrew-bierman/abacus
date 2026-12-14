@@ -35,24 +35,101 @@ struct ToolbarLayoutTests {
         #expect(core + 80 <= table, "Title keeps 80 points beyond its minimum: core columns need \(core) but the table gets \(table)")
     }
 
-    @Test func tasksTableDropsOptionalColumnsInOrder() {
-        #expect(TaskColumns(width: 1000, allWorkspaces: false) == TaskColumns(width: .infinity, allWorkspaces: false))
-        let narrow = TaskColumns(width: 540, allWorkspaces: false)
-        #expect(!narrow.assignee && !narrow.age && !narrow.priority)
-        let narrowAll = TaskColumns(width: 540, allWorkspaces: true)
-        #expect(!narrowAll.assignee && !narrowAll.age && !narrowAll.priority)
-        let wide = TaskColumns(width: 900, allWorkspaces: true)
-        #expect(wide.assignee && wide.age && wide.priority)
+    /// The whole plan as a string, so a table of cases reads at a glance: P priority, I id, J project, A age, S assignee.
+    private func plan(_ c: TaskColumns) -> String {
+        (c.priority ? "P" : "") + (c.id ? "I" : "") + (c.project ? "J" : "") + (c.age ? "A" : "") + (c.assignee ? "S" : "")
+    }
+
+    /// Optional columns join in one fixed order as the table widens, and never leave a gap (no Project without its ID).
+    @Test func tasksTableAddsColumnsInOrderAsItWidens() {
+        let core = TaskColumns.core + TaskColumns.slack
+        #expect(plan(TaskColumns(width: core - 1, allWorkspaces: true)) == "")
+        var seen: [String] = []
+        for w in stride(from: core, through: 1200, by: 1) {
+            let p = plan(TaskColumns(width: w, allWorkspaces: true))
+            if seen.last != p { seen.append(p) }
+        }
+        #expect(seen == ["", "P", "PI", "PIJ", "PIJA", "PIJAS"])
+        var one: [String] = []
+        for w in stride(from: core, through: 1200, by: 1) {
+            let p = plan(TaskColumns(width: w, allWorkspaces: false))
+            if one.last != p { one.append(p) }
+        }
+        #expect(one == ["", "P", "PI", "PIA", "PIAS"])
+        #expect(TaskColumns(width: .infinity, allWorkspaces: true) == TaskColumns(width: 5000, allWorkspaces: true))
         #expect(Column.title.min >= 160, "Title keeps room for about 20 characters at the minimum width")
     }
 
-    @Test func agentsTableKeepsItsCoreColumnsWhenNarrow() {
-        let narrow = AgentColumns(width: 520)
-        #expect(!narrow.repo && !narrow.branch && narrow.context)
-        let wide = AgentColumns(width: 900)
-        #expect(wide.repo && wide.branch && wide.context)
-        let core = [Column.agent.min, Column.state.min, Column.wide.min, Column.name.min, Column.age.min].reduce(0) { $0 + $1 + ColumnFit.cellPadding }
-        #expect(core <= Layout.windowMinWidth - Layout.sidebar.ideal - Layout.inspector.ideal)
+    /// Title and Status always fit: for every window width from the minimum up, with the sidebar and with or without the
+    /// inspector, in either scope, the chosen columns (at their minimums) fit the table with the slack left over.
+    @Test func chosenTaskColumnsAlwaysFitTheTable() {
+        let cell = { (b: Column.Bounds) in b.min + ColumnFit.cellPadding }
+        for window in stride(from: Layout.windowMinWidth, through: 2400, by: 20) {
+            for inspector in [false, true] {
+                for all in [false, true] {
+                    let table = TaskColumns.tableWidth(window: window, inspectorOpen: inspector)
+                    let c = TaskColumns(width: table, allWorkspaces: all)
+                    var need = TaskColumns.core
+                    if c.priority { need += cell(Column.sortable) }
+                    if c.id { need += cell(Column.id) }
+                    if c.project { need += cell(Column.name) }
+                    if c.age { need += cell(Column.age) }
+                    if c.assignee { need += cell(Column.person) }
+                    #expect(need + TaskColumns.slack <= table, "window \(window), inspector \(inspector), all workspaces \(all): needs \(need) of \(table)")
+                }
+            }
+        }
+    }
+
+    /// At the minimum window with the inspector open, All workspaces keeps the Project column and the default sort's column
+    /// (Priority), so the header can show the sort arrow; one workspace also keeps ID.
+    @Test func minimumWindowWithInspectorKeepsProjectAndTheSortedColumn() {
+        let table = TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: true)
+        let all = TaskColumns(width: table, allWorkspaces: true)
+        #expect(all.priority && all.id && all.project)
+        let one = TaskColumns(width: table, allWorkspaces: false)
+        #expect(one.priority && one.id)
+        #expect(TaskColumns.tableWidth(window: 1180, inspectorOpen: false) == 1180 - Layout.sidebar.ideal)
+    }
+
+    /// The default sort is Priority, so the table has to draw that column whenever the sorted column is one of the optional ones.
+    @Test func headerSortNamesAColumnTheTableDraws() {
+        let c = TaskColumns(width: TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: true), allWorkspaces: true)
+        #expect(c.priority, "the default (priority) sort has a column to carry the arrow")
+    }
+
+    /// Agent, State, Task and Last activity are never dropped; the rest join Context, Branch, Repo and always fit.
+    @Test func agentsTableKeepsItsCoreColumnsAndNeverOverflows() {
+        let core = AgentColumns.core.reduce(0, +) + ColumnFit.slack
+        let none = AgentColumns(width: core - 1)
+        #expect(!none.context && !none.branch && !none.repo)
+        var seen: [String] = []
+        for w in stride(from: core, through: 1600, by: 1) {
+            let c = AgentColumns(width: w)
+            let p = (c.context ? "C" : "") + (c.branch ? "B" : "") + (c.repo ? "R" : "")
+            if seen.last != p { seen.append(p) }
+        }
+        #expect(seen == ["", "C", "CB", "CBR"])
+        for window in stride(from: Layout.windowMinWidth, through: 2400, by: 20) {
+            for inspector in [false, true] {
+                let table = TaskColumns.tableWidth(window: window, inspectorOpen: inspector)
+                let c = AgentColumns(width: table)
+                var need = AgentColumns.core.reduce(0, +)
+                if c.context { need += ColumnFit.need(Column.name) }
+                if c.branch { need += ColumnFit.need(Column.branch) }
+                if c.repo { need += ColumnFit.need(Column.person) }
+                #expect(need + ColumnFit.slack <= table || table < core, "window \(window), inspector \(inspector)")
+                #expect(table >= core, "the core columns fit the minimum window (inspector \(inspector)): table \(table), core \(core)")
+            }
+        }
+    }
+
+    /// Rows of one List need ids of their own: Diagnostics' sections once shared 0, 1, 2 ..., and the List drew the Summary's
+    /// first line as the first check of every area (the Queues error under Leases).
+    @Test func diagnosticsRowsHaveUniqueIdentities() throws {
+        let rows = Indexed.rows(["a", "b"], scope: "x") + Indexed.rows(["a", "b"], scope: "y")
+        #expect(Set(rows.map(\.id)).count == rows.count)
+        #expect(!(try source("DiagnosticsView.swift")).contains("id: \\.offset"), "Diagnostics rows are identified by their offset alone")
     }
 
     @Test func projectPrefixIsDroppedOnlyWhenTheProjectColumnNamesIt() {
