@@ -2,6 +2,8 @@ package release
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -100,16 +102,20 @@ func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *te
 	if !found {
 		t.Fatal("the provenance action must have an explicit subject-path")
 	}
-	for _, want := range []string{"dist/*.tar.gz", "dist/*.dmg", "dist/SHA256SUMS", sbomAsset} {
+	for _, want := range []string{"dist/*.tar.gz", "dist/*.deb", "dist/*.rpm", "dist/*.dmg", "dist/SHA256SUMS", sbomAsset} {
 		if !slices.Contains(strings.Split(subjects, "\n"), "            "+want) {
 			t.Errorf("attestation subjects lack %s", want)
 		}
 	}
 
 	assets := regexp.MustCompile(`(?m)^          assets=\(([^)\n]*)\)$`).FindStringSubmatch(publish)
-	if len(assets) == 0 || !slices.Contains(strings.Fields(assets[1]), sbomAsset) ||
-		!strings.Contains(publish, "gh release create \"v$VERSION\" \"${assets[@]}\"") {
-		t.Error("release creation must upload the merged SBOM from the assets array")
+	if len(assets) == 0 || !strings.Contains(publish, "gh release create \"v$VERSION\" \"${assets[@]}\"") {
+		t.Fatal("release creation must upload the assets array")
+	}
+	for _, want := range []string{sbomAsset, "dist/*.deb", "dist/*.rpm"} {
+		if !slices.Contains(strings.Fields(assets[1]), want) {
+			t.Errorf("the release assets lack %s", want)
+		}
 	}
 
 	// With no status function in these conditions, GitHub Actions applies its implicit success() check.
@@ -118,6 +124,125 @@ func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *te
 		if !strings.Contains(step+"\n", releaseCondition) {
 			t.Errorf("%s must require prior success and skip dispatch dry runs", strings.SplitN(step, "\n", 2)[0])
 		}
+	}
+}
+
+func TestReleaseWorkflowVerifiesLinuxPackagesBeforePublishing(t *testing.T) {
+	wf := releaseWorkflow(t)
+	build := jobBlock(t, wf, "build")
+	setup, _ := workflowStep(t, build, "uses: actions/setup-go@")
+	install, installStep := workflowStep(t, build, "go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0")
+	pkg, packageStep := workflowStep(t, build, "scripts/package-release.sh")
+	archiveAmd, _ := workflowStep(t, build, "name: verify the linux/amd64 archive")
+	verifyAmd, amdStep := workflowStep(t, build, `run: scripts/verify-linux-packages.sh "$VERSION" amd64 dist`)
+	upload, uploadStep := workflowStep(t, build, "name: linux-packages")
+	if !(setup < install && install < pkg && pkg < archiveAmd && archiveAmd < verifyAmd && verifyAmd < upload) {
+		t.Fatal("build must install nFPM, build assets, verify the amd64 archive and packages, then upload")
+	}
+	for _, step := range []string{installStep, packageStep, amdStep, uploadStep} {
+		if !strings.Contains(step, "steps.exists.outputs.exists != 'true'") || allowsStepFailure(step) {
+			t.Errorf("release guard or failure gate is missing from %q", strings.SplitN(step, "\n", 2)[0])
+		}
+	}
+	for _, want := range []string{`>> "$GITHUB_PATH"`, "--linux-packages", "rm -rf -- dist",
+		"uses: actions/upload-artifact@", "dist/*.deb", "dist/*.rpm", "if-no-files-found: error"} {
+		if !strings.Contains(installStep+packageStep+uploadStep, want) {
+			t.Errorf("build package handling lacks %q", want)
+		}
+	}
+
+	arm := jobBlock(t, wf, "verify-arm64")
+	armArchives, _ := workflowStep(t, arm, "name: unsigned-archives")
+	armPackages, armDownload := workflowStep(t, arm, "name: linux-packages")
+	archiveArm, _ := workflowStep(t, arm, "name: verify the linux/arm64 archive")
+	verifyArm, armStep := workflowStep(t, arm, `run: scripts/verify-linux-packages.sh "$VERSION" arm64 dist`)
+	if !strings.Contains(arm, "runs-on: ubuntu-24.04-arm") || !strings.Contains(arm, "needs: build") ||
+		armArchives >= archiveArm || armPackages >= verifyArm || archiveArm >= verifyArm || allowsStepFailure(armStep) {
+		t.Fatal("verify-arm64 must download and verify the archive and packages on a native runner")
+	}
+
+	pub := jobBlock(t, wf, "publish")
+	pubDownload, pubDownloadStep := workflowStep(t, pub, "name: linux-packages")
+	checksums, _ := workflowStep(t, pub, "name: checksums")
+	if pubDownload >= checksums || !strings.Contains(pub, "needs.verify-arm64.result == 'success'") {
+		t.Fatal("publish must wait for arm64 verification and download packages before calculating checksums")
+	}
+	for _, step := range []string{armDownload, pubDownloadStep} {
+		if !strings.Contains(step, "uses: actions/download-artifact@") || !strings.Contains(step, "path: dist") {
+			t.Errorf("packages must be downloaded alongside the archives in dist: %s", step)
+		}
+	}
+}
+
+func TestReleaseWorkflowChecksumsRequireExactlyFourLinuxPackages(t *testing.T) {
+	publish := jobBlock(t, releaseWorkflow(t), "publish")
+	_, step := workflowStep(t, publish, "name: checksums")
+	_, script, ok := strings.Cut(step, "        run: |\n")
+	if !ok {
+		t.Fatal("missing checksum script")
+	}
+	// The final step text can contain YAML comments after the run block.
+	script, _, _ = strings.Cut(script, "\n      #")
+	archives := []string{
+		"abacus_1.2.3-rc.1_darwin_amd64.tar.gz", "abacus_1.2.3-rc.1_darwin_arm64.tar.gz",
+		"abacus_1.2.3-rc.1_linux_amd64.tar.gz", "abacus_1.2.3-rc.1_linux_arm64.tar.gz",
+	}
+	packages := []string{
+		"abacus_1.2.3-rc.1_linux_amd64.deb", "abacus_1.2.3-rc.1_linux_amd64.rpm",
+		"abacus_1.2.3-rc.1_linux_arm64.deb", "abacus_1.2.3-rc.1_linux_arm64.rpm",
+	}
+	for _, tc := range []struct {
+		name    string
+		omit    string
+		empty   string
+		extra   string
+		wantErr string
+	}{
+		{name: "all required packages"},
+		{name: "missing", omit: packages[0], wantErr: "expected exactly 4 Linux packages"},
+		{name: "empty", empty: packages[1], wantErr: "missing or empty Linux package"},
+		{name: "extra", extra: "unexpected.rpm", wantErr: "expected exactly 4 Linux packages"},
+		{name: "wrong name", omit: packages[2], extra: "wrong_version.deb", wantErr: "missing or empty Linux package"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			dist := filepath.Join(dir, "dist")
+			must(t, os.Mkdir(dist, 0o755))
+			for _, name := range append(slices.Concat(archives, packages), tc.extra) {
+				if name == "" || name == tc.omit {
+					continue
+				}
+				content := []byte(name)
+				if name == tc.empty {
+					content = nil
+				}
+				must(t, os.WriteFile(filepath.Join(dist, name), content, 0o644))
+			}
+			cmd := exec.Command("bash", "-e", "-o", "pipefail", "-c", script)
+			cmd.Dir = dir
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "VERSION=1.2.3-rc.1", "APP=false"}
+			out, err := cmd.CombinedOutput()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(string(out), tc.wantErr) {
+					t.Fatalf("expected %q, got %v\n%s", tc.wantErr, err, out)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("checksums failed: %v\n%s", err, out)
+			}
+			manifest, err := os.ReadFile(filepath.Join(dist, "SHA256SUMS"))
+			must(t, err)
+			lines := strings.Split(strings.TrimSpace(string(manifest)), "\n")
+			if len(lines) != len(archives)+len(packages) {
+				t.Fatalf("expected one checksum per archive and package, got %q", manifest)
+			}
+			for _, name := range packages {
+				if !strings.Contains(string(manifest), "  "+name+"\n") || !strings.Contains(string(out), name+": OK\n") {
+					t.Errorf("missing verified checksum for %s", name)
+				}
+			}
+		})
 	}
 }
 
