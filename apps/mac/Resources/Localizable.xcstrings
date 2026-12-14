@@ -1672,6 +1672,17 @@
         }
       }
     },
+    "Group by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group by %@"
+          }
+        }
+      }
+    },
     "Group cards into columns. Only Status columns accept drops." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3406,6 +3417,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sort by"
+          }
+        }
+      }
+    },
+    "Sort by %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort by %@"
           }
         }
       }

@@ -69,6 +69,24 @@ struct LeasesView: View {
     }
 }
 
+/// An issue that needs attention and is also running is listed once, under Needs attention, with its run state beneath;
+/// Runs holds only the other runs.
+struct QueueSplit {
+    let attention: [(QueueAttention, QueueRun?)]
+    let runs: [QueueRun]
+    init(_ r: QueuesReport) {
+        let runs = r.runs ?? []
+        attention = (r.attention ?? []).map { a in (a, runs.first { $0.issue == a.issue }) }
+        let flagged = Set((r.attention ?? []).map(\.issue))
+        self.runs = runs.filter { !flagged.contains($0.issue) }
+    }
+    static func runText(_ x: QueueRun) -> String {
+        // "deferred / deferred" says it once.
+        let parts = [x.state, x.phase].compactMap { $0 }
+        return (parts.count == 2 && parts[0] == parts[1] ? parts[0] : parts.joined(separator: " / ")) + (x.stalled == true ? " (stalled)" : "")
+    }
+}
+
 struct QueuesView: View {
     let model: AppModel
     var body: some View {
@@ -78,28 +96,39 @@ struct QueuesView: View {
         DomainScreen(loader: model.queues, notice: { notice($0) }) { r in
             List {
                 if let s = r.summary { Section { Safe(s).foregroundStyle(.secondary) } }
-                if let a = r.attention, !a.isEmpty {
+                let split = QueueSplit(r)
+                if !split.attention.isEmpty {
                     Section("Needs attention") {
-                        ForEach(a) { x in
-                            RowContainer { Label { Safe(x.issue) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }; Safe([x.reason, x.detail].compactMap { $0 }.joined(separator: ": ")).foregroundStyle(.secondary) }
+                        ForEach(split.attention, id: \.0.id) { x, run in
+                            RowContainer {
+                                Label { Safe(x.issue) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
+                                Safe([x.reason, x.detail].compactMap { $0 }.joined(separator: ": ")).foregroundStyle(.secondary)
+                                if let run { Safe("Run: " + QueueSplit.runText(run)).rowDetail() }
+                            }
                         }
                     }
                 }
-                if let runs = r.runs, !runs.isEmpty {
+                if !split.runs.isEmpty {
                     Section("Runs") {
-                        ForEach(runs) { x in
-                            LabeledContent { Safe([x.state, x.phase].compactMap { $0 }.joined(separator: " / ") + (x.stalled == true ? " (stalled)" : "")).foregroundStyle(.secondary) } label: { Safe(x.issue) }
+                        ForEach(split.runs) { x in
+                            LabeledContent { Safe(QueueSplit.runText(x)).foregroundStyle(.secondary) } label: { Safe(x.issue) }
                         }
                     }
                 }
                 if let q = r.queue, !q.isEmpty {
                     Section("Queue") {
-                        ForEach(q) { x in LabeledContent { if x.blocked == true { Text("Blocked").foregroundStyle(.secondary) } } label: { Safe(x.title ?? x.id) } }
+                        ForEach(q) { x in
+                            if x.blocked == true { LabeledContent { Text("Blocked").foregroundStyle(.secondary) } label: { Safe(x.title ?? x.id) } }
+                            else { Safe(x.title ?? x.id) }
+                        }
                     }
                 }
                 if let h = r.history, !h.isEmpty {
                     Section("History") {
-                        ForEach(h) { x in LabeledContent { Safe(x.outcome).foregroundStyle(.secondary) } label: { Safe(x.title ?? x.issue) } }
+                        ForEach(h) { x in
+                            if let o = x.outcome { LabeledContent { Safe(o).foregroundStyle(.secondary) } label: { Safe(x.title ?? x.issue) } }
+                            else { Safe(x.title ?? x.issue) }
+                        }
                     }
                 }
             }

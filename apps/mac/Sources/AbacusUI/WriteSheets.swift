@@ -36,8 +36,9 @@ struct WriteSheet: View {
 
     var editor: some View {
         VStack(spacing: Space.none) {
+            Text(verbatim: heading).font(.sectionTitle).frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .top], Space.lg).accessibilityAddTraits(.isHeader)
             Form {
-                Section { Text(verbatim: heading).font(.sectionTitle) }
                 fields
                 if let p = flow.formProblem { Text(verbatim: p).foregroundStyle(Tone.danger.color).accessibilityLabel("Problem: \(p)") }
             }

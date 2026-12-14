@@ -15,7 +15,6 @@ struct EngineSettingsView: View {
                     Label("Demo data has no settings of its own. You can open the review, but the engine refuses the change.", systemImage: "theatermasks")
                         .foregroundStyle(Tone.demo.color)
                 }
-                InterfaceSettings(model: model)
                 GroupBox("Your name") {
                     SettingRow(model: model, key: "actor", title: "Name leases are held under", prompt: "your-name",
                                help: "Shown to other agents and people when you claim a task.")
@@ -35,6 +34,7 @@ struct EngineSettingsView: View {
                     SettingRow(model: model, key: "agent_command", title: "Command that works on a task", prompt: #"["program", "Work on {task_id}: {title}"]"#,
                                help: "A JSON list: the program, then its arguments.", danger: true)
                 }
+                InterfaceSettings(model: model) // a long list that rarely changes: after the settings people come here for
             }
             .padding(Space.lg)
         }
