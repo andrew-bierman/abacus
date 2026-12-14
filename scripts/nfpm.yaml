@@ -1,0 +1,32 @@
+name: abacus
+arch: ${ABACUS_PACKAGE_ARCH}
+version: ${ABACUS_PACKAGE_VERSION}
+version_schema: none
+release: "1"
+description: Terminal cockpit for coding agents and their work
+maintainer: Andrew Bierman <94939237+andrew-bierman@users.noreply.github.com>
+homepage: https://github.com/andrew-bierman/abacus
+license: GPL-3.0-or-later
+
+contents:
+  - src: ${ABACUS_PACKAGE_STAGE}/abacus
+    dst: /usr/bin/abacus
+    expand: true
+    file_info:
+      mode: 0755
+  - src: ${ABACUS_PACKAGE_STAGE}/LICENSE
+    dst: /usr/share/doc/abacus/copyright
+    packager: deb
+    expand: true
+  - src: ${ABACUS_PACKAGE_STAGE}/LICENSE
+    dst: /usr/share/licenses/abacus/LICENSE
+    type: license
+    packager: rpm
+    expand: true
+  - src: ${ABACUS_PACKAGE_STAGE}/THIRD_PARTY_NOTICES.md
+    dst: /usr/share/doc/abacus/THIRD_PARTY_NOTICES.md
+    expand: true
+  - src: ${ABACUS_PACKAGE_STAGE}/third_party
+    dst: /usr/share/doc/abacus/third_party
+    type: tree
+    expand: true

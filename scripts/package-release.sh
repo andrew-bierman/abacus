@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Build the release archives: one self-contained abacus binary per platform, tools inside.
+# Build release archives and optional Linux packages from one self-contained binary per platform.
 #
-#   scripts/package-release.sh VERSION [--platforms "darwin-arm64 linux-amd64"] [--out DIR]
+#   scripts/package-release.sh VERSION [--platforms "darwin-arm64 linux-amd64"] [--out DIR] [--linux-packages]
+#
+# --linux-packages uses nFPM v2.48.0 from PATH for the selected Linux targets.
 #
 # For each platform it runs scripts/embed-tools.sh (fetch and verify bd, lambe and beads-lease, build
 # the Board CLI from its pinned npm package, compress them, write the notices) and then builds abacus
@@ -33,15 +35,17 @@ manifest="${ABACUS_BUNDLE_MANIFEST:-$root/bundled-tools.json}"
 cache="${ABACUS_BUNDLE_CACHE:-$root/.cache/bundle}"
 out="$root/dist"
 platforms="darwin-amd64 darwin-arm64 linux-amd64 linux-arm64"
+linux_packages=false
 # shellcheck source=lib/bundle.sh
 source "$root/scripts/lib/bundle.sh"
 
-[ $# -ge 1 ] || die "usage: $0 VERSION [--platforms \"darwin-arm64 ...\"] [--out DIR]"
+[ $# -ge 1 ] || die "usage: $0 VERSION [--platforms \"darwin-arm64 ...\"] [--out DIR] [--linux-packages]"
 version="${1#v}"; shift
 while [ $# -gt 0 ]; do
   case "$1" in
     --platforms) platforms="${2:?}"; shift 2 ;;
     --out) out="${2:?}"; shift 2 ;;
+    --linux-packages) linux_packages=true; shift ;;
     *) die "unknown argument $1" ;;
   esac
 done
@@ -58,6 +62,20 @@ fi
 
 mkdir -p "$out"
 rm -f "$out/SHA256SUMS" "$out/EMBEDDED_TOOLS.md" "$out/tool-deps.json" # stale files must never describe a different build
+package_version=
+if "$linux_packages"; then
+  for p in $platforms; do
+    [[ "$p" == linux-* ]] || continue
+    need nfpm
+    [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)([-.]([0-9A-Za-z.]+))?$ ]] \
+      || die "bad Linux package version '$version'"
+    package_version="${BASH_REMATCH[1]}"
+    suffix="${BASH_REMATCH[3]}"
+    [ -z "$suffix" ] || package_version+="~$suffix"
+    break
+  done
+fi
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/abacus-package.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/out"
@@ -79,9 +97,12 @@ blobs_base="${ABACUS_EMBED_BLOBS_DIR:-$root/internal/embedtools/blobs}"
   echo "| --- | --- | --- | --- | --- |"
 } >"$work/EMBEDDED_TOOLS.md"
 
+assets=()
 for p in $platforms; do
   os="${p%-*}"; arch="${p#*-}"
   name="abacus_${version}_${os}_${arch}"
+  archive="$name.tar.gz"
+  [ ! -f "$work/out/$archive" ] || continue # A repeated platform still produces one asset set.
   stage="$work/$name"
   blobs="$blobs_base/$p"
   mkdir -p "$stage"
@@ -147,16 +168,40 @@ for p in $platforms; do
   echo "   abacus binary: $(wc -c <"$stage/abacus" | tr -d ' ') bytes"
 
   # Sorted entries, every mtime SOURCE_DATE_EPOCH, no owner, no gzip name or time (bsdtar and GNU tar differ).
-  go run -C "$root" ./internal/release/cmd/reprotar -epoch "$SOURCE_DATE_EPOCH" -o "$work/out/$name.tar.gz" -C "$work" "$name"
+  go run -C "$root" ./internal/release/cmd/reprotar -epoch "$SOURCE_DATE_EPOCH" -o "$work/out/$archive" -C "$work" "$name"
+  assets+=("$archive")
+
+  if [ "$os" = linux ] && [ -n "$package_version" ]; then
+    for format in deb rpm; do
+      asset="$name.$format"
+      ABACUS_PACKAGE_STAGE="$stage" ABACUS_PACKAGE_VERSION="$package_version" \
+        ABACUS_PACKAGE_ARCH="$arch" SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+        nfpm package --config "$root/scripts/nfpm.yaml" --packager "$format" --target "$work/out/$asset" \
+        || die "nFPM failed to build $asset"
+      [ -s "$work/out/$asset" ] || die "nFPM did not produce a nonempty $asset"
+      assets+=("$asset")
+    done
+  fi
+
   rm -rf "$stage" "$work/tools-$p"
 done
 
-( cd "$work/out" && for p in $platforms; do f="abacus_${version}_${p%-*}_${p#*-}.tar.gz"; echo "$(sha "$f")  $f"; done >SHA256SUMS )
+(
+  cd "$work/out"
+  for f in ${assets[@]+"${assets[@]}"}; do
+    digest="$(sha "$f")"
+    printf '%s  %s\n' "$digest" "$f"
+  done >SHA256SUMS
+)
 cp "$work/EMBEDDED_TOOLS.md" "$work/out/"
 # tool-deps.json: {"<tool>": [{ecosystem,name,version}]}, the union over the platforms (not a release asset;
 # the release workflow merges it into the SBOM with scripts/sbom-add-tools.sh).
 { echo '{}'; cat "$work"/deps-*.jsonl 2>/dev/null || true; } | jq -s 'reduce .[] as $o ({}; reduce ($o | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value | unique)))' >"$work/out/tool-deps.json"
-# Every platform succeeded: only now does anything reach the output directory.
-for f in "$work"/out/*; do mv -f "$f" "$out/"; done
-for p in $platforms; do f="abacus_${version}_${p%-*}_${p#*-}.tar.gz"; echo "   $(du -h "$out/$f" | cut -f1)  $out/$f"; done
+# Every platform succeeded. Promote the checksum manifest last.
+for f in ${assets[@]+"${assets[@]}"}; do
+  mv -f "$work/out/$f" "$out/"
+  echo "   $(du -h "$out/$f" | cut -f1)  $out/$f"
+done
+mv -f "$work/out/EMBEDDED_TOOLS.md" "$work/out/tool-deps.json" "$out/"
+mv -f "$work/out/SHA256SUMS" "$out/"
 echo "wrote $out/SHA256SUMS and $out/EMBEDDED_TOOLS.md"

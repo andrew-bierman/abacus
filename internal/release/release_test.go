@@ -10,15 +10,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/andrew-bierman/abacus/internal/embedtools"
-	"github.com/klauspost/compress/zstd"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/andrew-bierman/abacus/internal/embedtools"
+	"github.com/klauspost/compress/zstd"
 )
 
 var platforms = []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64"}
@@ -279,6 +281,146 @@ func TestPackageUntouchedArchivePasses(t *testing.T) {
 	rel, _ := os.ReadFile(filepath.Join(r.out, "EMBEDDED_TOOLS.md"))
 	if !strings.Contains(string(rel), "| linux-amd64 | bd | 1.0.0 | `"+tl.SHA256+"` |") {
 		t.Fatalf("release notes lack the executable hash:\n%s", rel)
+	}
+}
+
+// fakeNfpm writes the staged executable as the package payload so the tests can
+// compare it to the corresponding tarball without requiring nFPM on PATH.
+func (r *rig) fakeNfpm() string {
+	log := filepath.Join(r.root, "nfpm.log")
+	r.env = append(r.env, "FAKE_NFPM_LOG="+log, "SOURCE_DATE_EPOCH=1700000000")
+	must(r.t, os.WriteFile(filepath.Join(r.root, "bin", "nfpm"), []byte(`#!/bin/sh
+set -eu
+[ "$#" = 7 ] && [ "$1" = package ] && [ "$2" = --config ] &&
+    [ "$4" = --packager ] && [ "$6" = --target ] || exit 2
+test -f "$3"
+test -x "$ABACUS_PACKAGE_STAGE/abacus"
+test -s "$ABACUS_PACKAGE_STAGE/LICENSE"
+test -s "$ABACUS_PACKAGE_STAGE/THIRD_PARTY_NOTICES.md"
+test -s "$ABACUS_PACKAGE_STAGE/third_party/bd/LICENSE"
+printf '%s %s %s %s %s\n' "${7##*/}" "$5" "$ABACUS_PACKAGE_ARCH" "$ABACUS_PACKAGE_VERSION" "$SOURCE_DATE_EPOCH" >>"$FAKE_NFPM_LOG"
+if [ "$ABACUS_PACKAGE_ARCH/$5" = arm64/rpm ]; then
+    case "${FAKE_NFPM_FAILURE:-}" in
+        fail) exit 42 ;;
+        missing) exit 0 ;;
+        empty) : >"$7"; exit 0 ;;
+    esac
+fi
+cp "$ABACUS_PACKAGE_STAGE/abacus" "$7"
+`), 0o755))
+	return log
+}
+
+func TestPackageLinuxAssets(t *testing.T) {
+	for _, tc := range []struct {
+		name, version, packageVersion, targets string
+		platforms                              []string
+	}{
+		{"stable", "1.2.3", "1.2.3", "linux-amd64 darwin-arm64 linux-arm64 linux-amd64", []string{"linux-amd64", "darwin-arm64", "linux-arm64"}},
+		{"dash prerelease", "1.2.3-rc.1", "1.2.3~rc.1", "linux-amd64", []string{"linux-amd64"}},
+		{"dot prerelease", "1.2.3.rc.1", "1.2.3~rc.1", "linux-arm64", []string{"linux-arm64"}},
+		{"macOS only", "snapshot", "", "darwin-arm64", []string{"darwin-arm64"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, nil)
+			log := r.fakeNfpm()
+			if out, err := r.run("package-release.sh", "v"+tc.version, "--out", r.out, "--linux-packages", "--platforms", tc.targets); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+
+			var wantSums, wantInvocations strings.Builder
+			wantFiles := []string{"EMBEDDED_TOOLS.md", "SHA256SUMS", "tool-deps.json"}
+			for _, platform := range tc.platforms {
+				base := "abacus_" + tc.version + "_" + strings.ReplaceAll(platform, "-", "_")
+				archive := base + ".tar.gz"
+				archiveBytes, err := os.ReadFile(filepath.Join(r.out, archive))
+				must(t, err)
+				wantFiles = append(wantFiles, archive)
+				wantSums.WriteString(sum(archiveBytes) + "  " + archive + "\n")
+				arch, linux := strings.CutPrefix(platform, "linux-")
+				if !linux {
+					continue
+				}
+				binary, err := exec.Command("tar", "-xOzf", filepath.Join(r.out, archive), base+"/abacus").Output()
+				must(t, err)
+				for _, format := range []string{"deb", "rpm"} {
+					asset := base + "." + format
+					payload, err := os.ReadFile(filepath.Join(r.out, asset))
+					must(t, err)
+					if !bytes.Equal(payload, binary) {
+						t.Errorf("%s did not use the archive's executable", asset)
+					}
+					wantFiles = append(wantFiles, asset)
+					wantSums.WriteString(sum(payload) + "  " + asset + "\n")
+					wantInvocations.WriteString(strings.Join([]string{asset, format, arch, tc.packageVersion, "1700000000"}, " ") + "\n")
+				}
+			}
+			sort.Strings(wantFiles)
+			if got := r.outFiles(); !slices.Equal(got, wantFiles) {
+				t.Errorf("output files = %v, want %v", got, wantFiles)
+			}
+			sums, err := os.ReadFile(filepath.Join(r.out, "SHA256SUMS"))
+			must(t, err)
+			if string(sums) != wantSums.String() {
+				t.Errorf("SHA256SUMS = %q, want %q", sums, wantSums.String())
+			}
+			invocations, err := os.ReadFile(log)
+			if wantInvocations.Len() == 0 && os.IsNotExist(err) {
+				return
+			}
+			must(t, err)
+			if string(invocations) != wantInvocations.String() {
+				t.Errorf("nFPM invocations = %q, want %q", invocations, wantInvocations.String())
+			}
+		})
+	}
+}
+
+func TestPackageLinuxFailureDoesNotPromoteAssets(t *testing.T) {
+	for _, tc := range []struct{ failure, diagnostic string }{
+		{"fail", "nFPM failed to build"},
+		{"missing", "nFPM did not produce a nonempty"},
+		{"empty", "nFPM did not produce a nonempty"},
+	} {
+		t.Run(tc.failure, func(t *testing.T) {
+			r := newRig(t, nil)
+			log := r.fakeNfpm()
+			r.env = append(r.env, "FAKE_NFPM_FAILURE="+tc.failure)
+			must(t, os.WriteFile(filepath.Join(r.out, "SHA256SUMS"), []byte("stale\n"), 0o644))
+			out, err := r.pkg("--linux-packages", "--platforms", "linux-amd64 linux-arm64")
+			want := tc.diagnostic + " abacus_0.0.1_linux_arm64.rpm"
+			if err == nil || !strings.Contains(out, want) {
+				t.Fatalf("wanted failure containing %q, got %v\n%s", want, err, out)
+			}
+			calls, err := os.ReadFile(log)
+			must(t, err)
+			if !strings.Contains(string(calls), "abacus_0.0.1_linux_amd64.rpm") {
+				t.Fatalf("expected the earlier platform to build first, got %q", calls)
+			}
+			if got := r.outFiles(); len(got) != 0 {
+				t.Fatalf("failed package build left output files %v", got)
+			}
+		})
+	}
+}
+
+func TestPackageLinuxRequiresNfpm(t *testing.T) {
+	r := newRig(t, nil)
+	// Hide any host nFPM and expose only the commands used before its lookup.
+	bin := filepath.Join(r.root, "bin")
+	for _, tool := range []string{"dirname", "go", "jq", "mkdir", "rm"} {
+		path, err := exec.LookPath(tool)
+		must(t, err)
+		must(t, os.Symlink(path, filepath.Join(bin, tool)))
+	}
+	r.env = append(r.env, "PATH="+bin, "SOURCE_DATE_EPOCH=1700000000")
+	must(t, os.WriteFile(filepath.Join(r.out, "SHA256SUMS"), []byte("stale\n"), 0o644))
+	out, err := r.pkg("--linux-packages", "--platforms", "linux-amd64")
+	if err == nil || !strings.Contains(out, "nfpm") {
+		t.Fatalf("wanted missing nFPM failure, got %v\n%s", err, out)
+	}
+	if got := r.outFiles(); len(got) != 0 {
+		t.Fatalf("missing nFPM left output files %v", got)
 	}
 }
 
