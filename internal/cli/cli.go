@@ -26,6 +26,8 @@ type Options struct {
 	// Tracker is the validated tracker folder from --tracker ("" means the usual choice).
 	Tracker    string
 	trackerSet bool // --tracker was given, even with an empty value
+	// SingleTracker requires the task source to read one tracker, without workspace discovery.
+	SingleTracker bool
 	// All reads every workspace under the roots instead of one tracker; Roots are the --root folders.
 	All   bool
 	Roots []string
@@ -71,7 +73,7 @@ new here:
 
 fleet:
   board       channels and recent threads; board post|reply send a message
-  tasks       task summary; list|show|board|graph|history browse; create|update|close|reopen|label|assign|priority|dep|comment change one task; bulk changes up to 25
+  tasks       task summary; list|show|board|graph|history browse; export saves a snapshot; create|update|close|reopen|label|assign|priority|dep|comment change one task; bulk changes up to 25
   leases      held, stale and free leases
   queues      runs, queue, attention and history
   agents      every running coding agent; --harness, --state, --repo, --all

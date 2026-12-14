@@ -14,7 +14,7 @@ import (
 var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "skill", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
-var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
+var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "export", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
 
 const writeFlags = "[--yes] [--dry-run] [--expect-digest DIGEST] [--json]"
 
@@ -27,6 +27,7 @@ var subHelp = map[string]string{
 	"tasks board":    "usage: abacus tasks board [--all [--root DIR]] [--query Q] [--group status|priority|type] [--closed] [--json]",
 	"tasks graph":    "usage: abacus tasks graph [ID | --whole] [--depth 1-6] [--json]",
 	"tasks history":  "usage: abacus tasks history ID [--limit N] [--json]",
+	"tasks export":   "usage: abacus tasks export --format " + exportFormats + " [--demo | --tracker DIR]\n\nExport all statuses from one tracker to stdout.",
 	"tasks create":   "usage: abacus tasks create --title TITLE [--description TEXT] [--type TYPE] [--priority 0-4] " + writeFlags,
 	"tasks update":   "usage: abacus tasks update ID [--title TITLE] [--description TEXT] [--status STATUS] [--priority 0-4] " + writeFlags,
 	"tasks close":    "usage: abacus tasks close ID [--reason TEXT] " + writeFlags,
