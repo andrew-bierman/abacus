@@ -246,6 +246,8 @@ Or download `Abacus-<version>-universal.dmg` from the [latest release](https://g
 
 ## 🤝 Contribute
 
+Run `scripts/e2e` on Linux or macOS with Python 3.9+ and the Go toolchain in `go.mod`. It builds Abacus, checks filtered demo tasks across the CLI and stdio server, and confirms settings changes against a concurrent edit in a disposable home. No tracker or credentials are needed.
+
 Start with the [development guide](docs/development.md) and [contribution guide](CONTRIBUTING.md). Abacus is licensed under [GPL-3.0-or-later](LICENSE).
 
 Developer commands: `make check` (Go only, no Node needed) or, with [Bun](https://bun.sh) installed, `bun install && bun run check`,
