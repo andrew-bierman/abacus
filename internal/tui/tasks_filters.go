@@ -15,6 +15,7 @@ var (
 	keyFilterSave = key.NewBinding(key.WithKeys("ctrl+s", "ctrl+o"), key.WithHelp("ctrl+s/o", "save/apply filter"))
 	keyRecall     = key.NewBinding(key.WithKeys("ctrl+p", "ctrl+n"), key.WithHelp("ctrl+p/n", "recent"))
 	keyPickEnter  = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "apply"))
+	keyPickPin    = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pin/unpin"))
 	keyPickDelete = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete"))
 )
 
@@ -47,27 +48,32 @@ type recallState struct {
 }
 
 // openSave asks for a name for the query on screen.
-func (s *tasksSection) openSave() {
-	l := &s.list
+func (f *filterUI) openSave(text string, valid bool) string {
 	switch {
-	case l.text == "" || l.qerr != nil:
-		s.notice = "type a query with / first: ctrl+s saves it under a name"
-	case s.fil.store.Path == "":
-		s.notice = "saved filters are not kept in this session"
-	default:
-		l.typing = false // saving a query being typed keeps it, as enter does
-		s.fil.mode, s.fil.name, s.fil.err = filterName, "", ""
+	case strings.TrimSpace(text) == "" || !valid:
+		return "type a query with / first: ctrl+s saves it under a name"
+	case f.store.Path == "":
+		return "saved filters are not kept in this session"
+	}
+	f.mode, f.name, f.err = filterName, "", ""
+	return ""
+}
+
+func (s *tasksSection) openSave() {
+	s.notice = s.fil.openSave(s.list.text, s.list.qerr == nil)
+	if s.fil.mode == filterName {
+		s.list.typing = false
 	}
 }
 
 // openPicker lists the saved filters.
-func (s *tasksSection) openPicker() {
-	list := s.fil.store.List()
+func (f *filterUI) openPicker() string {
+	list := f.store.List()
 	if len(list) == 0 {
-		s.notice = "no saved filters yet: type a query with / and press ctrl+s"
-		return
+		return "no saved filters yet: type a query with / and press ctrl+s"
 	}
-	s.fil.mode, s.fil.list, s.fil.cur, s.fil.err = filterPick, list, 0, ""
+	f.mode, f.list, f.cur, f.err = filterPick, list, 0, ""
+	return ""
 }
 
 // typingKey is the extra keys while the `/` query is being typed: enter records it in the recent
@@ -111,8 +117,8 @@ func (s *tasksSection) typingKey(k tea.KeyMsg) (tea.Cmd, bool) {
 }
 
 // filterOverlayKey handles the keys of the name prompt, the picker and the delete confirmation.
-func (s *tasksSection) filterOverlayKey(k tea.KeyMsg) tea.Cmd {
-	f := &s.fil
+func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string, query.Query)) string {
+	var notice string
 	switch f.mode {
 	case filterName:
 		switch k.Type {
@@ -123,11 +129,11 @@ func (s *tasksSection) filterOverlayKey(k tea.KeyMsg) tea.Cmd {
 				f.name, f.err = string(r[:len(r)-1]), ""
 			}
 		case tea.KeyEnter:
-			if err := f.store.Save(f.name, s.list.text); err != nil {
+			if err := f.store.Save(f.name, text); err != nil {
 				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
-				return nil
+				return ""
 			}
-			s.notice = fmt.Sprintf("saved filter %q", san(f.name))
+			notice = fmt.Sprintf("saved filter %q", san(f.name))
 			f.mode = filterNone
 		case tea.KeyRunes, tea.KeySpace:
 			f.name, f.err = f.name+string(k.Runes), ""
@@ -141,8 +147,28 @@ func (s *tasksSection) filterOverlayKey(k tea.KeyMsg) tea.Cmd {
 		case key.Matches(k, keyDown):
 			f.cur = min(len(f.list)-1, f.cur+1)
 		case key.Matches(k, keyPickEnter):
-			s.applyFilter(f.list[f.cur])
+			sf := f.list[f.cur]
 			f.mode = filterNone
+			q, err := query.Parse(sf.Query)
+			if err != nil { // never replace a working query with an invalid one
+				return fmt.Sprintf("filter %q no longer parses", san(sf.Name))
+			}
+			apply(sf.Query, q)
+			return fmt.Sprintf("applied filter %q", san(sf.Name))
+		case key.Matches(k, keyPickPin):
+			sf := f.list[f.cur]
+			if err := f.store.Pin(sf.Name, !sf.Pinned); err != nil {
+				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
+				return ""
+			}
+			f.err = ""
+			f.reload()
+			for i, item := range f.list {
+				if item.Name == sf.Name {
+					f.cur = i
+					break
+				}
+			}
 		case key.Matches(k, keyPickDelete):
 			f.mode = filterDelete
 		}
@@ -151,48 +177,47 @@ func (s *tasksSection) filterOverlayKey(k tea.KeyMsg) tea.Cmd {
 		case key.Matches(k, keyYes):
 			name := f.list[f.cur].Name
 			if err := f.store.Delete(name); err != nil {
-				s.notice = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
-			} else {
-				s.notice = fmt.Sprintf("deleted filter %q", san(name))
+				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
+				f.mode = filterPick
+				return f.err
 			}
-			f.list = f.store.List()
-			f.cur = min(f.cur, len(f.list)-1)
-			f.mode = filterPick
-			if len(f.list) == 0 {
-				f.mode = filterNone
-			}
+			f.err = ""
+			notice = fmt.Sprintf("deleted filter %q", san(name))
+			f.reload()
 		case key.Matches(k, keyNo):
 			f.mode = filterPick
 		}
 	}
-	return nil
+	return notice
 }
 
-// applyFilter makes a saved query the one in force.
-func (s *tasksSection) applyFilter(sf core.SavedFilter) {
-	l := &s.list
-	q, err := query.Parse(sf.Query)
-	if err != nil { // parse first: a query that no longer parses must not replace the one in force
-		s.notice = fmt.Sprintf("filter %q no longer parses", san(sf.Name))
-		return
+func (f *filterUI) reload() {
+	f.list = f.store.List()
+	f.cur = min(f.cur, len(f.list)-1)
+	f.mode = filterPick
+	if len(f.list) == 0 {
+		f.mode = filterNone
 	}
-	l.text, l.q, l.qerr = sf.Query, q, nil
+}
+
+func (s *tasksSection) applyFilter(text string, q query.Query) {
+	l := &s.list
+	l.text, l.q, l.qerr = text, q, nil
 	s.recompute()
 	s.moved()
-	s.notice = fmt.Sprintf("applied filter %q", san(sf.Name))
 }
 
-func (s *tasksSection) filterBindings() []key.Binding {
-	switch s.fil.mode {
+func (f *filterUI) bindings(w int) []key.Binding {
+	switch f.mode {
 	case filterName:
 		return []key.Binding{key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "save")), key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel"))}
 	case filterDelete:
 		return []key.Binding{keyYes, keyNo}
 	}
-	if s.width() < 60 { // a narrow footer must keep "q quit"
+	if w < 60 { // a narrow footer must keep "q quit"
 		return []key.Binding{keyPickEnter, keyBack}
 	}
-	return []key.Binding{keyPickEnter, keyPickDelete, moveBindings()[0], keyBack}
+	return []key.Binding{keyPickEnter, keyPickDelete, keyPickPin, keyBack, moveBindings()[0]}
 }
 
 // pickWindow is the first row to draw so that cur is visible in rows rows.
@@ -204,40 +229,47 @@ func pickWindow(cur, n, rows int) int {
 }
 
 // filterView is the screen of the name prompt, the picker and the delete confirmation.
-func (s *tasksSection) filterView() []string {
-	th, w, inner := s.th, s.width(), innerW(s.width())
-	f := &s.fil
+func (f *filterUI) filterView(th Theme, w, h int, text string) []string {
+	inner := innerW(w)
 	switch f.mode {
 	case filterName:
-		body := wrap(th.Text(KindMuted, "query: ")+san(s.list.text), inner)
+		body := wrap(th.Text(KindMuted, "query: ")+san(text), inner)
 		body = append(body, "")
 		body = append(body, fieldRows(th, []formField{{label: "Name", value: f.name}}, 0, inner)...)
 		if f.err != "" {
 			body = append(body, "")
 			body = append(body, wrap(th.Text(KindFail, san(f.err)), inner)...)
 		}
-		return box(th, "Save this filter", body, w, s.h)
+		return box(th, "Save this filter", body, w, h)
 	case filterDelete:
 		sf := f.list[f.cur]
 		body := wrap("delete the saved filter "+th.Header.Render(san(sf.Name))+"?", inner)
 		body = append(body, wrap(th.Text(KindMuted, san(sf.Query)), inner)...)
-		return reviewBox(th, "Delete this filter", body, w, s.h)
+		return reviewBox(th, "Delete this filter", body, w, h)
 	}
-	rows := max(s.h-panelChromeH, 1)
-	if s.h <= 0 {
+	rows := max(h-panelChromeH, 1)
+	if h <= 0 {
 		rows = len(f.list)
 	}
-	top := pickWindow(f.cur, len(f.list), rows)
 	var body []string
+	if f.err != "" {
+		body = append(body, th.Text(KindFail, th.Trunc(san(f.err), inner)))
+		rows--
+	}
+	top := pickWindow(f.cur, len(f.list), rows)
 	for i := top; i < len(f.list) && i < top+rows; i++ {
 		sf := f.list[i]
-		line := "  " + san(sf.Name) + "  " + th.Text(KindMuted, san(sf.Query))
+		name := san(sf.Name)
+		if sf.Pinned {
+			name = "* " + name
+		}
+		line := "  " + name + "  " + th.Text(KindMuted, san(sf.Query))
 		if i == f.cur {
-			line = th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+san(sf.Name)+"  "+san(sf.Query), inner), inner))
+			line = th.Selected.Render(padTo(th.Trunc(th.GS("▸ ")+name+"  "+san(sf.Query), inner), inner))
 		} else {
-			line = s.th.Trunc(line, inner)
+			line = th.Trunc(line, inner)
 		}
 		body = append(body, line)
 	}
-	return box(th, fmt.Sprintf("Saved filters (%d)", len(f.list)), body, w, s.h)
+	return box(th, fmt.Sprintf("Saved filters (%d)", len(f.list)), body, w, h)
 }

@@ -98,7 +98,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 │ ▸  #15  dev/web  ada  15h  checkout times out for carts over 40 ite… │ │ rate                                        │
 │   ↕ +5 more                                                          │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll · / filter …
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll · / filter …
 === 60x24 ===
  [Board]  Tasks  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
@@ -187,4 +187,4 @@ abacus   [Board]  Tasks  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │                                                          │ │                                     │
 │                                                          │ │                                     │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll · / filter …

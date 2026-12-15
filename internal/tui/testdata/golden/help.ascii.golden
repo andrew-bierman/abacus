@@ -7,9 +7,9 @@ Keys
   enter         details
   r             refresh
   pgup/pgdn     scroll
-  Everywhere
-  tab/→         next tab
-  ↕ +21 more
+  /             filter
+  ctrl+s/o      save/apply filter
+  ↕ +23 more
 ?/esc close · ↑/↓ scroll
 === 40x30 ===
  [Board]  1/5            × 3 blocked · D
@@ -21,6 +21,8 @@ Keys
   enter         details
   r             refresh
   pgup/pgdn     scroll
+  /             filter
+  ctrl+s/o      save/apply filter
   Everywhere
   tab/→         next tab
   shift+tab/←   prev tab
@@ -38,9 +40,7 @@ Keys
   Demo data an… demo live welcome
   search TEXT   search every tab, opt…
   filter QUERY  filter the Tasks list…
-  ctx NAME      show the tracker and …
-  doctor        open Diagnostics, the…
-  ↕ +4 more
+  ↕ +6 more
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
@@ -51,9 +51,9 @@ Keys
   enter         details
   r             refresh
   pgup/pgdn     scroll
-  Everywhere
-  tab/→         next tab
-  ↕ +21 more
+  /             filter
+  ctrl+s/o      save/apply filter
+  ↕ +23 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
@@ -65,6 +65,8 @@ Keys
   enter         details
   r             refresh
   pgup/pgdn     scroll
+  /             filter
+  ctrl+s/o      save/apply filter
   Everywhere
   tab/→         next tab
   shift+tab/←   prev tab
@@ -82,9 +84,7 @@ Keys
   Demo data an… demo live welcome
   search TEXT   search every tab, optionally for TEXT
   filter QUERY  filter the Tasks list (no query clears it)
-  ctx NAME      show the tracker and board in use
-  doctor        open Diagnostics, the health check
-  ↕ +4 more
+  ↕ +6 more
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -94,10 +94,10 @@ Keys
   ↑/↓           move
   r             refresh
   pgup/pgdn     scroll
+  /             filter
+  ctrl+s/o      save/apply filter
   Everywhere
-  tab/→         next tab
-  shift+tab/←   prev tab
-  ↕ +20 more
+  ↕ +22 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
@@ -108,6 +108,8 @@ Keys
   ↑/↓           move
   r             refresh
   pgup/pgdn     scroll
+  /             filter
+  ctrl+s/o      save/apply filter
   Everywhere
   tab/→         next tab
   shift+tab/←   prev tab
@@ -126,7 +128,5 @@ Keys
   search TEXT   search every tab, optionally for TEXT
   filter QUERY  filter the Tasks list (no query clears it)
   ctx NAME      show the tracker and board in use
-  doctor        open Diagnostics, the health check
-  help          keys and commands
-  ↕ +3 more
+  ↕ +5 more
 ?/esc close · ↑/↓ scroll

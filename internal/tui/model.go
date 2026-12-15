@@ -286,7 +286,10 @@ func domainSection(d core.DomainID, p core.Providers, handoff func([]string) tea
 	switch d {
 	case core.DomainBoard:
 		if p.Board != nil {
-			return newBoardSection(p.Board).withWriter(p.BoardWriter, cfg.audit)
+			board := newBoardSection(p.Board).withWriter(p.BoardWriter, cfg.audit)
+			board.fil.store = cfg.filters
+			board.fil.store.Board = true
+			return board
 		}
 	case core.DomainTasks:
 		if p.Tasks != nil {
@@ -869,25 +872,28 @@ var helpKeys = table{cols: []column{{min: 13, max: 13, prio: 0}, {min: 1, prio: 
 func (m *Model) overlayLines(w, h int) []string {
 	var rows []string
 	widths := helpKeys.fit(max(w-panelChromeW, 1))
-	if n, ok := inner(m.active()).(helpNoter); ok { // what the numbers of the view on screen mean, before the keys
-		if title, notes := n.helpNotes(); len(notes) > 0 {
-			rows = append(rows, m.th.Section(title))
-			for _, note := range notes {
-				rows = append(rows, wrap(note, max(w-panelChromeW, 1))...)
-			}
-			rows = append(rows, "")
-		}
-	}
 	for gi, g := range m.FullHelp() {
 		title := "Everywhere" // the group's heading is also the gap above it
 		if gi == 0 {
-			title = m.tabs[m.sel].name + " keys"
+			title = m.tabs[m.sel].name
+			if tasks, ok := inner(m.active()).(*tasksSection); ok {
+				title += " " + tasks.helpView()
+			}
+			title += " keys"
 		}
 		rows = append(rows, m.th.Section(title))
 		for _, b := range g {
 			if b.Enabled() {
 				hp := b.Help()
 				rows = append(rows, helpKeys.rowT(m.th, widths, []string{m.th.Key(m.th.GS(hp.Key)), hp.Desc}))
+			}
+		}
+	}
+	if n, ok := inner(m.active()).(helpNoter); ok {
+		if title, notes := n.helpNotes(); len(notes) > 0 {
+			rows = append(rows, "", m.th.Section(title))
+			for _, note := range notes {
+				rows = append(rows, wrap(note, max(w-panelChromeW, 1))...)
 			}
 		}
 	}

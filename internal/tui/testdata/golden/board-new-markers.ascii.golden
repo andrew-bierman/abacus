@@ -98,7 +98,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 │ ▸  #15  dev/web  ada    15h  checkout times out for carts over 40 i… │ │ rate                                        │
 │   ↕ +6 more                                                          │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll …
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll …
 === 60x24 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────

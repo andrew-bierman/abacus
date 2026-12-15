@@ -98,7 +98,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 │ ▸  #16  claimed  codex via ada  fix CVE-123 in acme/web              │ │                                             │
 │   ↕ +5 more                                                          │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll · / filter …
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,4 +129,4 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 │                                                                      │ │                                             │
 │                                                                      │ │                                             │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · ↑/↓ move · r refresh · pgup/pgdn scroll · / filter …

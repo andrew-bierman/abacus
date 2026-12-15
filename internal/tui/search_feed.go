@@ -159,6 +159,9 @@ func (s *boardSection) searchLoad() tea.Cmd {
 }
 
 func (s *boardSection) jumpTo(r core.SearchResult) (jumpResult, string) {
+	if s.filter.text != "" {
+		s.setFilter("", query.Query{})
+	}
 	id := r.Jump()
 	for i, x := range s.ids() {
 		if x == id {

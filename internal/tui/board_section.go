@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/query"
 )
 
 // boardInspector is implemented by a Board provider that can hand the terminal to its local
@@ -43,6 +44,8 @@ type boardSection struct {
 	inspect func() *exec.Cmd // nil: the provider has no inspector
 
 	report  core.BoardReport
+	fil     filterUI
+	filter  boardFilter
 	err     error
 	loaded  bool
 	readAt  time.Time // when the last read arrived (global search marks a stale one)
@@ -86,7 +89,9 @@ func newBoardSection(p core.BoardProvider) *boardSection {
 }
 
 func (s *boardSection) SetTheme(t Theme) { s.th = t }
-func (s *boardSection) Capturing() bool  { return s.mode != bmList }
+func (s *boardSection) Capturing() bool {
+	return s.mode != bmList || s.filter.typing || s.fil.mode != filterNone
+}
 
 // canInspect: the browser handoff is offered only for a loaded, healthy board.
 func (s *boardSection) canInspect() bool { return s.inspect != nil && s.loaded && s.err == nil }
@@ -95,7 +100,14 @@ func (s *boardSection) Bindings() []key.Binding {
 	if s.mode != bmList {
 		return s.composeBindings()
 	}
+	if s.fil.mode != filterNone {
+		return s.fil.bindings(s.width())
+	}
+	if s.filter.typing {
+		return []key.Binding{key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "keep")), key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear"))}
+	}
 	enter, back := s.bindings(s.width(), len(s.rows()))
+	back.SetEnabled(s.drilled || s.filter.text != "")
 	var out []key.Binding
 	if s.canWrite() { // writing first: the footer cuts from the end
 		out = append(out, keyBoardNew)
@@ -110,6 +122,9 @@ func (s *boardSection) Bindings() []key.Binding {
 	}
 	if s.canInspect() {
 		out = append(out, keyBrowser)
+	}
+	if s.loaded && s.err == nil {
+		out = append(out, keyFilter, keyFilterSave)
 	}
 	return out
 }
@@ -154,11 +169,12 @@ type boardRow struct {
 }
 
 func (s *boardSection) rows() []boardRow {
+	r := s.visibleReport()
 	var out []boardRow
-	for _, t := range s.report.Threads {
+	for _, t := range r.Threads {
 		out = append(out, boardRow{id: "t:" + t.Root.ID, msgID: t.Root.ID, desc: replyDesc(t.Root), body: func() []string { return threadBody(t) }})
 	}
-	for _, t := range s.report.Tasks {
+	for _, t := range r.Tasks {
 		out = append(out, boardRow{id: "k:" + t.ID, msgID: t.ID, desc: replyDesc(core.BoardMessage{ID: t.ID, Channel: t.Channel, Text: t.Text}), body: func() []string { return taskBody(t) }})
 	}
 	return out
@@ -166,11 +182,12 @@ func (s *boardSection) rows() []boardRow {
 
 // ids is one stable id per row, in cursor order.
 func (s *boardSection) ids() []string {
-	out := make([]string, 0, len(s.report.Threads)+len(s.report.Tasks))
-	for _, t := range s.report.Threads {
+	r := s.visibleReport()
+	out := make([]string, 0, len(r.Threads)+len(r.Tasks))
+	for _, t := range r.Threads {
 		out = append(out, "t:"+t.Root.ID)
 	}
-	for _, t := range s.report.Tasks {
+	for _, t := range r.Tasks {
 		out = append(out, "k:"+t.ID)
 	}
 	return out
@@ -224,8 +241,10 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case boardMsg:
 		s.report, s.err, s.loaded, s.busy, s.readAt = m.report, m.err, true, false, nowFn()
-		s.reanchor(s.ids(), true) // follow: the clamped row under the cursor is selected
-		s.settle(len(s.report.Threads) + len(s.report.Tasks))
+		if s.err != nil && s.filter.typing { // never capture typing behind an error screen
+			s.filter = boardFilter{}
+		}
+		s.refilter()
 		s.absorb()
 		if s.refetch { // a write landed while this read was in flight: its answer may predate it
 			s.refetch = false
@@ -256,6 +275,16 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if s.mode != bmList {
 			return s.compose(m)
 		}
+		if s.fil.mode != filterNone {
+			s.notice = s.fil.filterOverlayKey(m, s.filter.text, s.setFilter)
+			s.markSeen()
+			return s, nil
+		}
+		if s.filter.typing {
+			s.filterKey(m)
+			s.markSeen()
+			return s, nil
+		}
 		ids := s.ids()
 		before := s.cursor
 		switch {
@@ -270,8 +299,17 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(m, keyEnter):
 			s.enter(s.width(), len(ids))
 			s.detailOff = 0
+		case s.loaded && s.err == nil && key.Matches(m, keyFilter):
+			s.filter.typing, s.drilled = true, false
+		case s.loaded && s.err == nil && m.Type == tea.KeyCtrlS:
+			s.filterKey(m)
+		case s.loaded && s.err == nil && m.Type == tea.KeyCtrlO:
+			s.notice = s.fil.openPicker()
 		case key.Matches(m, keyBack):
-			s.back()
+			if !s.back() && s.filter.text != "" {
+				s.setFilter("", query.Query{})
+				ids = s.ids()
+			}
 			s.detailOff = 0
 		case key.Matches(m, keyReload):
 			if !s.busy {
@@ -373,7 +411,7 @@ func (s *boardSection) isNew(id string) bool {
 
 // markSeen marks the row whose message is on screen (beside the list, or drilled into) as seen.
 func (s *boardSection) markSeen() {
-	if !s.loaded || s.err != nil || s.mode != bmList || !(!isStacked(s.width()) || s.drilled) {
+	if !s.loaded || s.err != nil || s.Capturing() || !(!isStacked(s.width()) || s.drilled) {
 		return
 	}
 	if ids := s.ids(); s.cursor < len(ids) {
@@ -412,6 +450,9 @@ func (s *boardSection) stateView() string {
 func (s *boardSection) View() string {
 	if s.mode != bmList {
 		return joinLines(s.composeView())
+	}
+	if s.fil.mode != filterNone {
+		return joinLines(s.fil.filterView(s.th, s.width(), s.h, s.filter.text))
 	}
 	if s.loaded && s.err == nil {
 		return s.connectedView()
@@ -488,8 +529,17 @@ func (s *boardSection) markCell(th Theme, row, id string) (styled, plain string)
 // or task in a detail panel beside it from bpWide columns, or after Enter below that.
 func (s *boardSection) connectedView() string {
 	th, w := s.th, s.width()
-	r := s.report
-	g := duoLayout(w, s.bodyH(s.notice))
+	r := s.visibleReport()
+	notice := s.notice
+	if s.filter.err != nil {
+		notice = "Invalid filter: " + core.Sanitize(s.filter.err.Error())
+	}
+	h := s.bodyH(notice)
+	line := s.filterLine()
+	if line != "" && h > 0 {
+		h = max(h-1, 1)
+	}
+	g := duoLayout(w, h)
 	iw := g.listInner()
 	rows := s.rows()
 	canPost := s.writer != nil
@@ -511,7 +561,9 @@ func (s *boardSection) connectedView() string {
 	lines = append(lines, "", th.Section("Recent threads"))
 	if len(r.Threads) == 0 {
 		none := "no threads yet"
-		if canPost {
+		if !s.filter.q.Empty() {
+			none = "no matching threads"
+		} else if canPost {
 			none += ": press n to start one"
 		}
 		lines = append(lines, wrap(th.Text(KindMuted, none), iw)...)
@@ -527,7 +579,11 @@ func (s *boardSection) connectedView() string {
 	lines = append(lines, renderRows(th, threadCols, iw, trows, tplain, s.cursor)...)
 	lines = append(lines, "", th.Section("Tasks"))
 	if len(r.Tasks) == 0 {
-		lines = append(lines, th.Text(KindMuted, "no open tasks"))
+		none := "no open tasks"
+		if !s.filter.q.Empty() {
+			none = "no matching tasks"
+		}
+		lines = append(lines, th.Text(KindMuted, none))
 	}
 	var krows, kplain [][]string
 	for _, t := range r.Tasks {
@@ -561,23 +617,27 @@ func (s *boardSection) connectedView() string {
 	}
 	list := windowLines(th, lines, cursorLine, g.inner, &s.top)
 	body := g.draw(th, title, list, detailTitle, scrollLines(th, detail, g.inner, &s.detailOff), s.drilled)
-	if s.notice != "" {
-		body = append(body, noticeLine(th, w, s.notice)...)
+	if line != "" {
+		body = append(body, th.Trunc(line, w))
+	}
+	if notice != "" {
+		body = append(body, noticeLine(th, w, notice)...)
 	}
 	return joinLines(body)
 }
 
 // cursorCut is whether the selected message was cut short by the read.
 func (s *boardSection) cursorCut() bool {
+	r := s.visibleReport()
 	ids := s.ids()
 	if s.cursor >= len(ids) {
 		return false
 	}
-	if s.cursor < len(s.report.Threads) {
-		t := s.report.Threads[s.cursor]
+	if s.cursor < len(r.Threads) {
+		t := r.Threads[s.cursor]
 		return t.Root.Cut || (t.Last != nil && t.Last.Cut)
 	}
-	return s.report.Tasks[s.cursor-len(s.report.Threads)].Cut
+	return r.Tasks[s.cursor-len(r.Threads)].Cut
 }
 
 // activityAt is when a thread last changed: its latest reply, else its root.

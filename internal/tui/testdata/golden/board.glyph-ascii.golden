@@ -28,4 +28,4 @@ abacus   [Board]  Tasks  Leases  Queues  Agents          fleet , 14 tasks , 3 re
 |                                                          | |                                     |
 |                                                          | |                                     |
 +----------------------------------------------------------+ +-------------------------------------+
-? help , q quit , tab/> next tab , : command , ^/v move , r refresh , pgup/pgdn scroll
+? help , q quit , tab/> next tab , : command , ^/v move , r refresh , pgup/pgdn scroll , / filter ~

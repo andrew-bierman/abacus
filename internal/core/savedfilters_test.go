@@ -206,3 +206,36 @@ func TestSavedFiltersConcurrentWritersUnderLockLoseNothing(t *testing.T) {
 		t.Errorf("%d of %d concurrent saves survived", got, n)
 	}
 }
+
+func TestSavedFiltersSeparateBoardNamesAndShareBound(t *testing.T) {
+	tasks, path := filtersAt(t)
+	board := core.SavedFilters{Path: path, Board: true}
+	for _, store := range []core.SavedFilters{tasks, board} {
+		if err := store.Save("mine", "who:me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := board.Pin("mine", true); err != nil {
+		t.Fatal(err)
+	}
+	for i := 2; i < core.MaxSavedFilters; i++ {
+		if err := board.Save(fmt.Sprintf("f%02d", i), "channel:ui"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if board.Save("extra", "hello") == nil || tasks.Save("extra", "hello") == nil {
+		t.Fatal("both domains must respect the shared bound")
+	}
+	if err := board.Save("mine", "channel:docs"); err != nil {
+		t.Fatal(err)
+	}
+	if sf := board.List()[0]; sf.Name != "mine" || !sf.Pinned || sf.Query != "channel:docs" {
+		t.Fatalf("overwrite must preserve pin and sort it first: %+v", sf)
+	}
+	if sf := tasks.List()[0]; sf.Pinned || sf.Query != "who:me" {
+		t.Fatalf("Board touched Tasks filter: %+v", sf)
+	}
+	if err := board.Delete("mine"); err != nil || board.Pin("mine", true) == nil || len(tasks.List()) != 1 {
+		t.Fatalf("domain-specific delete failed: %v", err)
+	}
+}

@@ -327,7 +327,11 @@ func (s *tasksSection) dropStale(msg tea.Msg) (tea.Cmd, bool) {
 // liveBindings are the keys of this unit, shown after the section's own.
 func (s *tasksSection) liveBindings() []key.Binding {
 	if s.list.cur != viewList {
-		return append([]key.Binding{keySwitch}, s.scopeBinding()...)
+		bs := []key.Binding{keySwitch}
+		if s.list.cur == viewKanban && !s.kb.detail {
+			bs = append(bs, keyFilterSave)
+		}
+		return append(bs, s.scopeBinding()...)
 	}
 	var bs []key.Binding
 	if s.live.newest != "" {
@@ -375,7 +379,8 @@ func (s *tasksSection) hideBindings(bs []key.Binding) []key.Binding {
 func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	switch {
 	case s.fil.mode != filterNone:
-		return s.filterOverlayKey(k), true
+		s.notice = s.fil.filterOverlayKey(k, s.list.text, s.applyFilter)
+		return nil, true
 	case s.sw.mode != switchNone:
 		return s.switchOverlayKey(k), true
 	case s.list.typing:
@@ -391,6 +396,16 @@ func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "A":
 		return s.toggleScope(), true
 	}
+	if s.list.cur == viewList || (s.list.cur == viewKanban && !s.kb.detail) {
+		switch k.Type {
+		case tea.KeyCtrlS:
+			s.openSave()
+			return nil, true
+		case tea.KeyCtrlO:
+			s.notice = s.fil.openPicker()
+			return nil, true
+		}
+	}
 	if s.list.cur != viewList {
 		return nil, false
 	}
@@ -402,10 +417,6 @@ func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return s.toggleHistory(), true
-	case "ctrl+s":
-		s.openSave()
-	case "ctrl+o":
-		s.openPicker()
 	default:
 		return nil, false
 	}
