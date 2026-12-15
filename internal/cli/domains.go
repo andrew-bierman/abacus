@@ -173,6 +173,9 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	if cmd == "tasks" && len(rest) > 0 && rest[0] == "graph" {
 		return runTaskGraph(rest[1:], d)
 	}
+	if cmd == "tasks" && firstOf(rest) == "export" {
+		return runTasksExport(rest[1:], d)
+	}
 	if cmd == "tasks" && firstOf(rest) == "bulk" {
 		return runTaskBulk(rest[1:], d)
 	}
@@ -252,7 +255,7 @@ func firstOf(a []string) string {
 func runTaskWrite(verb string, rest []string, d Deps) int {
 	op := core.TaskOp(verb)
 	if op != core.TaskCreate && op != core.TaskUpdate && op != core.TaskClose && op != core.TaskReopen {
-		fmt.Fprintf(d.Err, "unknown tasks command %q (list, show, board, graph, history, create, update, close, reopen, label, assign, priority, dep, comment, bulk)\n", verb)
+		fmt.Fprintf(d.Err, "unknown tasks command %q (list, show, board, graph, history, export, create, update, close, reopen, label, assign, priority, dep, comment, bulk)\n", verb)
 		return core.ExitUsage
 	}
 	ch := core.TaskChange{Op: op}

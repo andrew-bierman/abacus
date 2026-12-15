@@ -42,6 +42,8 @@ type Options struct {
 	// ConfigMissing is the tracker_dir saved in the config when that path no longer holds a
 	// tracker. Tasks then says so plainly and nothing offers to replace it.
 	ConfigMissing string
+	// SingleTracker makes Snapshot require one tracker without scanning for projects.
+	SingleTracker bool
 	// Where returns the folders to scan and the extra single trackers (the recent list): what the
 	// all-workspaces view reads. With no tracker selected and at least one found, Tasks is ready in
 	// that view and nothing asks for a choice. Nil means nothing is scanned.
@@ -404,6 +406,11 @@ func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
 func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	if nc := m.configMissing(); nc != nil {
 		return core.TaskSnapshot{}, nc
+	}
+	if m.o.SingleTracker && m.noTracker() {
+		return core.TaskSnapshot{}, &core.NotConnectedError{
+			Reason: "Export requires a tracker.", HowToConnect: "Run inside a tracker or pass --tracker DIR.",
+		}
 	}
 	if g := m.Guide(ctx); g != nil {
 		return core.TaskSnapshot{}, &core.NeedsSetupError{Guide: *g}

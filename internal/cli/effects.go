@@ -79,7 +79,7 @@ var effects = func() map[string]effectRule {
 	// update replaces the binary and has no demo plan; --check only reads
 	m["update"] = effectRule{changes, func(a []string) bool { return !hasFlag(a, "check") }}
 	m["setup"] = effectRule{planned, anyFlag("yes", "repair")}
-	for _, v := range []string{"summary", "list", "show", "board", "graph", "history"} {
+	for _, v := range []string{"summary", "list", "show", "board", "graph", "history", "export"} {
 		m["tasks "+v] = effectRule{reads, nil}
 	}
 	for _, v := range []string{"create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"} {

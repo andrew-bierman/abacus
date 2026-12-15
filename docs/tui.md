@@ -351,6 +351,35 @@ differ by a refresh.)
 only) the TUI renders. `abacus tasks board [--query Q] [--group status|priority|type] [--closed]
 [--json]` prints the kanban columns, counts and cards.
 
+Use `abacus tasks export` to save a read-only task list to a file. The required `--format` flag
+accepts `json`, `csv`, or `markdown`. The examples use built-in demo tasks.
+
+```sh
+abacus tasks export --demo --format json > tasks.json
+abacus tasks export --demo --format csv > tasks.csv
+abacus tasks export --demo --format markdown > tasks.md
+```
+
+For live data, use `--tracker DIR` to select the folder that holds `.beads`. With that flag omitted,
+Abacus checks `ABACUS_BD_DIR`, the working directory and its parents, the configured tracker, then
+the managed workspace. Export requires a single tracker and includes all its task statuses,
+including closed. Use `--demo` or `ABACUS_DEMO=1` for fixture data. Demo mode and `--tracker` are
+mutually exclusive.
+
+All three formats use the same task-list fields in the same row order. The fields are `id`,
+`status`, `priority`, `type`, `assignee`, and `title`. Status values use tokens such as
+`in_progress`, priority is numeric, and unassigned tasks have an empty assignee. The live tracker
+parser replaces tabs, line feeds, and carriage returns in list text with spaces before export.
+
+- JSON writes an object with `schema_version` set to `1` and a `rows` array, which is empty when
+  there are no tasks. Demo output also includes `"demo": true`.
+- CSV writes a header with the six field names and one record per task. A cell starting with
+  `=`, `+`, `-`, or `@` gets a literal leading apostrophe to reduce spreadsheet formula
+  interpretation. An empty export contains just the header.
+- Markdown writes a table with a header, a separator, and one row per task. It flattens line
+  breaks and escapes Markdown delimiters and markup in cells. An empty export contains the
+  header and separator.
+
 The new and edit forms, the "Checking the current state…" screen, the confirm screen and its
 "applying…" state are each one framed panel with the title in the border. The form is a table: a
 marker column (`▸` on the focused field, with the caret `▏` at the end of its value, so focus

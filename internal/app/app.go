@@ -156,7 +156,8 @@ func Build(o cli.Options, e Env) *core.Registry {
 	}
 	bdMod := bd.New(bd.Options{
 		Bin: toolBin(e, cfg, "bd", "ABACUS_BD_BIN"), Ref: ref, InitDir: offer, ConfigMissing: choice.Missing,
-		OnInit: saveTracker(e.Config), Store: e.Store, Rules: cfg.ScanRules(),
+		SingleTracker: o.SingleTracker,
+		OnInit:        saveTracker(e.Config), Store: e.Store, Rules: cfg.ScanRules(),
 		Where: func() (roots, extra []string) {
 			roots, _ = core.ResolveRoots(nil, e.Getenv("ABACUS_ROOTS"), cfg)
 			for _, t := range core.DefaultRecentTrackers().List() {

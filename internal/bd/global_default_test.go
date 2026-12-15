@@ -155,3 +155,24 @@ func TestFoundAppliesTheScanRules(t *testing.T) {
 		t.Errorf("projects %v, excluded %d", got, d.Excluded)
 	}
 }
+
+func TestSingleTrackerSnapshotDoesNotDiscoverOrExportWithoutSelection(t *testing.T) {
+	t.Chdir(t.TempDir())
+	root := trackers(t, "discoverable")
+	run := &countRun{exportRun: exportRun{*newFake()}}
+	scans := 0
+	m := New(Options{LookPath: found, Runner: run, SingleTracker: true, Where: func() ([]string, []string) {
+		scans++
+		return []string{root}, nil
+	}})
+	ctx := context.Background()
+	m.Detect(ctx)
+	_, err := m.Snapshot(ctx)
+	var missing *core.NotConnectedError
+	if !errors.As(err, &missing) || !strings.Contains(missing.HowToConnect, "--tracker") {
+		t.Fatalf("expected a missing tracker with a selector hint: %v", err)
+	}
+	if scans != 0 || run.exports.Load() != 0 {
+		t.Fatalf("unselected tracker: %d discovery calls, %d exports", scans, run.exports.Load())
+	}
+}

@@ -9,6 +9,8 @@ may change behavior, and patch versions are fixes and small additions.
 ### Added
 
 - GitHub releases include Debian and RPM packages for Linux amd64 and arm64.
+- `abacus tasks export --format json|csv|markdown` writes a task list, including closed tasks,
+  from one tracker or the built-in demo to standard output.
 
 ### Fixed
 

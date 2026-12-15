@@ -1,0 +1,118 @@
+{
+  "demo": true,
+  "rows": [
+    {
+      "id": "ac-12",
+      "status": "in_progress",
+      "priority": 0,
+      "type": "bug",
+      "assignee": "ada",
+      "title": "wire the lease heartbeat"
+    },
+    {
+      "id": "ac-01",
+      "status": "open",
+      "priority": 1,
+      "type": "epic",
+      "assignee": "mei",
+      "title": "Fleet workspace"
+    },
+    {
+      "id": "ac-15",
+      "status": "open",
+      "priority": 1,
+      "type": "feature",
+      "assignee": "mei",
+      "title": "lease holder column"
+    },
+    {
+      "id": "ac-20",
+      "status": "in_progress",
+      "priority": 1,
+      "type": "task",
+      "assignee": "ada",
+      "title": "split graph source from export"
+    },
+    {
+      "id": "ac-04",
+      "status": "closed",
+      "priority": 2,
+      "type": "chore",
+      "assignee": "mei",
+      "title": "document the write gate"
+    },
+    {
+      "id": "ac-09",
+      "status": "open",
+      "priority": 2,
+      "type": "feature",
+      "assignee": "",
+      "title": "queue attention digest"
+    },
+    {
+      "id": "ac-16",
+      "status": "open",
+      "priority": 2,
+      "type": "task",
+      "assignee": "",
+      "title": "stale lease warning"
+    },
+    {
+      "id": "ac-21",
+      "status": "open",
+      "priority": 2,
+      "type": "task",
+      "assignee": "",
+      "title": "export reader"
+    },
+    {
+      "id": "ac-25",
+      "status": "blocked",
+      "priority": 2,
+      "type": "bug",
+      "assignee": "ada",
+      "title": "doctor: stale export warning"
+    },
+    {
+      "id": "ac-03",
+      "status": "closed",
+      "priority": 3,
+      "type": "task",
+      "assignee": "ada",
+      "title": "retire the old poller"
+    },
+    {
+      "id": "ac-27",
+      "status": "blocked",
+      "priority": 3,
+      "type": "feature",
+      "assignee": "",
+      "title": "board thread digest"
+    },
+    {
+      "id": "ac-30",
+      "status": "open",
+      "priority": 3,
+      "type": "feature",
+      "assignee": "",
+      "title": "saved filters"
+    },
+    {
+      "id": "ac-33",
+      "status": "in_progress",
+      "priority": 3,
+      "type": "task",
+      "assignee": "mei",
+      "title": "help overlay per view"
+    },
+    {
+      "id": "ac-36",
+      "status": "deferred",
+      "priority": 3,
+      "type": "chore",
+      "assignee": "mei",
+      "title": "verify tool flags against help"
+    }
+  ],
+  "schema_version": 1
+}
