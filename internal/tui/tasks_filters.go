@@ -149,7 +149,11 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 		case key.Matches(k, keyPickEnter):
 			sf := f.list[f.cur]
 			f.mode = filterNone
-			q, err := query.Parse(sf.Query)
+			parse := query.Parse
+			if f.store.Board {
+				parse = query.ParseBoard
+			}
+			q, err := parse(sf.Query)
 			if err != nil { // never replace a working query with an invalid one
 				return fmt.Sprintf("filter %q no longer parses", san(sf.Name))
 			}
@@ -157,7 +161,7 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 			return fmt.Sprintf("applied filter %q", san(sf.Name))
 		case key.Matches(k, keyPickPin):
 			sf := f.list[f.cur]
-			if err := f.store.Pin(sf.Name, !sf.Pinned); err != nil {
+			if err := f.store.TogglePin(sf.Name); err != nil {
 				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
 			} else {
 				f.err = ""
@@ -202,11 +206,11 @@ func (f *filterUI) reload(name string) {
 }
 
 func (s *tasksSection) restoreKanbanFilter() {
-	saved := s.fil.store.List() // pins sort first within the Tasks collection
-	if len(saved) == 0 || !saved[0].Pinned {
+	saved, ok := s.fil.store.Pinned()
+	if !ok {
 		return
 	}
-	text := saved[0].Query
+	text := saved.Query
 	q, err := query.Parse(text)
 	if err == nil && !q.Empty() {
 		s.applyFilter(text, q)

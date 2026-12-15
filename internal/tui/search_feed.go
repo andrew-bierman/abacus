@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -159,18 +160,20 @@ func (s *boardSection) searchLoad() tea.Cmd {
 }
 
 func (s *boardSection) jumpTo(r core.SearchResult) (jumpResult, string) {
-	if s.filter.text != "" {
-		s.setFilter("", query.Query{})
-	}
 	id := r.Jump()
-	for i, x := range s.ids() {
-		if x == id {
-			s.cursor, s.drilled = i, false
-			s.remember(s.ids())
-			return jumpOK, ""
+	i := slices.Index(s.ids(), id)
+	res := jumpOK
+	if i < 0 {
+		i = slices.Index(boardRowIDs(s.report), id)
+		if i < 0 {
+			return jumpGone, ""
 		}
+		s.setFilter("", query.Query{})
+		res = jumpCleared
 	}
-	return jumpGone, ""
+	s.cursor, s.selected, s.drilled, s.detailOff = i, id, false, 0
+	s.markSeen()
+	return res, ""
 }
 
 // ---- Leases

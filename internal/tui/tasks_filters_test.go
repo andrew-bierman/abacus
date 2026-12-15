@@ -142,6 +142,22 @@ func TestPickerDeleteNeedsConfirmation(t *testing.T) {
 	}
 }
 
+func TestPickerTogglesPinChangedByAnotherSession(t *testing.T) {
+	s, store, _ := filterSection(t, 100, 32)
+	if err := store.Save("ui", "label:ui"); err != nil {
+		t.Fatal(err)
+	}
+	ctrl(s, tea.KeyCtrlO)
+	other := core.SavedFilters{Path: store.Path}
+	if err := other.TogglePin("ui"); err != nil {
+		t.Fatal(err)
+	}
+	send(s, "p")
+	if _, ok := store.Pinned(); ok || len(s.fil.list) != 1 || s.fil.list[0].Pinned {
+		t.Fatalf("pin remained after toggle: %+v", s.fil.list)
+	}
+}
+
 func TestPickerRefreshesWhenAnotherSessionDeletesTheSelection(t *testing.T) {
 	for _, action := range []string{"pin", "delete"} {
 		t.Run(action, func(t *testing.T) {

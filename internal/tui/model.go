@@ -644,6 +644,11 @@ func (m *Model) sectionBindings() []key.Binding {
 }
 
 func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
+	if read, ok := msg.(boardMsg); ok {
+		read.detailCovered = tooSmall(m.width(), m.h) || m.welcome != nil || m.search != nil ||
+			m.over != nil || m.settings != nil || m.showHelp
+		msg = read
+	}
 	var cmds []tea.Cmd
 	for _, t := range m.tabs {
 		_, c := t.sec.Update(msg)

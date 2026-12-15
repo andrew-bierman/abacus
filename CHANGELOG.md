@@ -8,6 +8,9 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Kanban and Board restore an independently pinned saved filter on their first visit each session.
+  Use `ctrl+s` to save, `ctrl+o` to open the picker, and `p` to pin or unpin. Kanban shares its
+  active query and saved filters with the Tasks List.
 - GitHub releases include Debian and RPM packages for Linux amd64 and arm64.
 - `abacus tasks export --format json|csv|markdown` writes a task list, including closed tasks,
   from one tracker or the built-in demo to standard output.

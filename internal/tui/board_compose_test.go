@@ -495,6 +495,7 @@ func TestAWriteLandingDuringAReadReadsOnceMore(t *testing.T) {
 
 func TestRowsThatAppearOrChangeAfterTheFirstReadAreMarkedNewUntilSeen(t *testing.T) {
 	s, _, _ := composeRig(t, 60, 30) // stacked: the message is shown only when drilled into
+	s.activate()
 	if strings.Contains(s.View(), "●") {
 		t.Fatalf("nothing is new on the first read:\n%s", s.View())
 	}

@@ -251,14 +251,16 @@ differ by a refresh.)
   command; adding a comment is not an event in bd 1.3.4). It reads one task at a time and keeps the
   answers while the list on screen stays the same. `abacus tasks history ID [--limit N] [--json]`
   prints the same report.
-- **Saved filters and recent queries.** List and Kanban share named queries. Board has its own
-  names. Press `ctrl+s` to save a query and `ctrl+o` to open the picker. Press `p` to pin a filter
-  at the top of the picker across restarts (marked `*`), or press it again to unpin. Press
-  `enter` to apply or `d` then `y` to delete. The config file `saved-filters.json` holds up to
-  50 filters across both domains, with names up to 32 characters. Writes are atomic and private
-  (mode 0600) and never go in a tracker directory. The last 100
-  `/` queries are kept in the same search history file as global search (`search_history off` keeps
-  none).
+- **Saved filters and recent queries.** List and Kanban share the active Tasks query and saved
+  names. In either view, press `ctrl+s` to save the query and `ctrl+o` to open the picker. Press
+  `p` to pin the highlighted filter as Kanban's startup query (marked `*`), or press it again
+  to unpin. The first visit to Kanban in a session applies the pin to the shared Tasks query.
+  Later visits keep any edits made in the session. Press `enter` to apply or `d` then `y` to
+  delete. The config file `saved-filters.json` holds up to 50 filters across Tasks and Board, with
+  names up to 32 characters. Writes are atomic and private (mode 0600). Back up this file before
+  saving filters with an older Abacus binary, which can discard Board entries and startup pins.
+  The last 100 `/` queries are kept in the same history file as global search
+  (`search_history off` keeps none).
 - **Tracker switcher.** `P` (or `:ctx NAME`, which opens the same confirm screen for the known tracker
   of that name) lists the trackers you opened (remembered in `recent-trackers.json` in the abacus
   state directory, 20 at most) and the saved `tracker_dir`, never a folder abacus found by looking.
@@ -471,11 +473,16 @@ tasks), and the selected message or task in a detail panel beside it from 100 co
 first as the panel narrows; ids and text stay. Selection follows the thread or task, not its row,
 across refreshes.
 
-Press `/` to narrow threads and tasks using the global search grammar. For example, try
-`channel:work`, `who:ada` or `status:ready`. Matching the latest reply keeps its thread visible.
-The channel directory stays visible. Press `enter` to keep the filter or `esc` to clear it.
-Use `ctrl+s` to save and `ctrl+o` to pick a Board filter. Global search still covers every
-loaded row and jumping to a result clears the filter.
+Press `/` to narrow threads and tasks by free text or channel. Try `"review the fix"` or
+`channel:work`. A match in the latest reply keeps its thread visible. The channel directory stays
+visible. Press `enter` to keep the filter or `esc` to cancel the edit. In the list, `esc` clears
+the active query.
+
+Use `ctrl+s` to save a Board filter and `ctrl+o` to open the Board picker. Press `enter` to
+apply, `p` to pin or unpin the highlighted filter, or `d` then `y` to delete. The first visit to
+Board in a session applies its own pin. Later visits keep the current query. Global search covers
+every loaded row. Jumping to a row hidden by the filter clears the session query and keeps the
+saved pin.
 
 A dot before an id marks a thread or task that appeared or changed since you last looked (this session
 only; the first read is the baseline, a thread that is merely old and enters the read is not news, your
