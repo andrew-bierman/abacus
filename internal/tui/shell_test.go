@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -509,5 +510,150 @@ func TestHelpOverlayStartsWithViewKeysAndScrollsToCommands(t *testing.T) {
 	m = press(m, "?")
 	if m.View() != closed {
 		t.Fatalf("? must restore the Board view:\n%s", m.View())
+	}
+}
+
+func helpGroups(t *testing.T, view, name string) (local, global []string) {
+	t.Helper()
+	rows := normalizedHelpRows(strings.Split(view, "\n"))
+	start, everywhere := slices.Index(rows, name+" keys"), slices.Index(rows, "Everywhere")
+	if start < 0 || everywhere <= start {
+		t.Fatalf("%s: expected view keys before Everywhere:\n%s", name, view)
+	}
+	global = rows[everywhere+1:]
+	// Notes and prompt commands are separated from the global keys by a blank line.
+	end := slices.Index(global, "")
+	if end < 0 {
+		t.Fatalf("%s: missing the end of the global key group:\n%s", name, view)
+	}
+	return rows[start+1 : everywhere], global[:end]
+}
+
+func assertHelpRow(t *testing.T, name, group string, rows []string, row string, want bool) {
+	t.Helper()
+	if got := slices.Contains(rows, row); got != want {
+		if want {
+			t.Errorf("%s: missing %s row %q in %q", name, group, row, rows)
+		} else {
+			t.Errorf("%s: unexpected %s row %q in %q", name, group, row, rows)
+		}
+	}
+}
+
+func assertGlobalHelpRows(t *testing.T, m *Model, name string, rows []string) {
+	t.Helper()
+	for _, b := range []key.Binding{keyPrompt, keyDoctor, keyOpenSettings, keyHelp, keyQuit} {
+
+		checkHelpRow(t, rows, b, true)
+	}
+	jump := keyJump.Help()
+	jump.Key = "1-" + strconv.Itoa(len(m.tabs))
+	demo := m.demoKey()
+	for _, entry := range []struct {
+		help key.Help
+		show bool
+	}{
+		{keyNext.Help(), len(m.tabs) > 1},
+		{keyPrev.Help(), len(m.tabs) > 1},
+		{jump, len(m.tabs) > 1},
+		{keySearch.Help(), !m.ui.ViewHidden("search")},
+		{demo.Help(), demo.Enabled()},
+	} {
+		assertHelpRow(t, name, "global", rows, entry.help.Key+" "+entry.help.Desc, entry.show)
+	}
+}
+
+func TestHelpOverlayFollowsActiveView(t *testing.T) {
+	// Below the split-pane width, Board offers Enter to open details.
+	m := pm(t, 80, 40).(*Model)
+	press(m, "?")
+	local, global := helpGroups(t, m.View(), "Board")
+
+	assertHelpRow(t, "Board", "local", local, "enter details", true)
+	assertHelpRow(t, "Board", "global", global, "q quit", true)
+
+	press(m, "esc")
+	press(m, "2")
+	press(m, "V")
+	press(m, "?")
+	local, global = helpGroups(t, m.View(), "Tasks Insights")
+
+	assertHelpRow(t, "Tasks Insights", "local", local, "enter open task", true)
+	assertHelpRow(t, "Tasks Insights", "local", local, "enter details", false)
+	assertHelpRow(t, "Tasks Insights", "global", global, "q quit", true)
+}
+
+type helpWithoutLocalBindings struct{ *notConnectedSection }
+
+func (*helpWithoutLocalBindings) Bindings() []key.Binding {
+	disabled := keyEnter
+	disabled.SetEnabled(false)
+	return []key.Binding{disabled}
+}
+
+func TestHelpOverlayShowsGlobalRowsWithoutLocalBindings(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		tabs int
+		ui   core.UIConfig
+		demo func() []core.Entry
+	}{
+		{
+			name: "single tab with hidden search",
+			tabs: 1,
+			ui: core.UIConfig{
+				HiddenTabs:  []string{"tasks", "leases", "queues", "agents"},
+				HiddenViews: []string{"search"},
+			},
+		},
+		{
+			name: "two tabs with a demo destination",
+			tabs: 2,
+			ui:   core.UIConfig{HiddenTabs: []string{"leases", "queues", "agents"}},
+			demo: func() []core.Entry { return entriesFor(fake("demo", core.Ready)) },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := New(nil, WithTheme(asciiTheme()), WithUI(tc.ui), WithSessions(tc.demo, nil))
+			if len(m.tabs) != tc.tabs {
+				t.Fatalf("fixture has %d tabs, want %d", len(m.tabs), tc.tabs)
+			}
+			m.tabs[0].sec = &helpWithoutLocalBindings{newNotConnectedSection(core.Header{}, nil)}
+			sized(m, 80, 40)
+			local, global := helpGroups(t, press(m, "?").View(), "Board")
+			if len(local) != 0 {
+				t.Errorf("Board: expected no local rows, got %q", local)
+			}
+			assertGlobalHelpRows(t, m, "Board", global)
+		})
+	}
+}
+
+func TestHelpOverlayScrollsToGlobalRowsAndResetsOnReopen(t *testing.T) {
+	m := pm(t, 40, 12)
+	first := press(m, "?").View()
+	rows := normalizedHelpRows(lines(m))
+	assertHelpRow(t, "Board", "local", rows, "enter details", true)
+	assertHelpRow(t, "Board", "global", rows, "Everywhere", false)
+
+	reached := false
+	for range 20 {
+		rows = normalizedHelpRows(lines(press(m, "down")))
+		if slices.Contains(rows, "Everywhere") && slices.Contains(rows, "tab/→ next tab") {
+			reached = true
+			break
+		}
+	}
+	if !reached {
+		t.Fatalf("Board: scrolling never showed Everywhere with the full next-tab row:\n%s", m.View())
+	}
+	if rows := normalizedHelpRows(lines(press(m, "esc"))); slices.Contains(rows, "Keys") || slices.Contains(rows, "Everywhere") {
+		t.Fatalf("Esc did not dismiss help:\n%s", m.View())
+	}
+	if reopened := press(m, "?").View(); reopened != first {
+		t.Fatalf("reopened help did not reset its viewport:\n%s\nwant:\n%s", reopened, first)
+	}
+	if rows := normalizedHelpRows(lines(press(m, "?"))); slices.Contains(rows, "Keys") {
+		t.Fatalf("? did not dismiss help:\n%s", m.View())
 	}
 }
