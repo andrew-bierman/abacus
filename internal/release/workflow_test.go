@@ -1,7 +1,11 @@
 package release
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -279,5 +283,280 @@ func TestReleaseWorkflowChecksReproducibilityBeforeUploading(t *testing.T) {
 	// No second job or runner: only one rebuild.
 	if strings.Count(releaseWorkflow(t), "check-reproducible.sh") != 1 {
 		t.Error("the reproducibility check must run once")
+	}
+}
+
+func TestReleaseWorkflowLinuxPackagesGatePublish(t *testing.T) {
+	wf := releaseWorkflow(t)
+	pub := jobBlock(t, wf, "publish")
+	stageIndex, stage := workflowStep(t, pub, `verify-release-inputs.sh "$VERSION" dist "$proof" "$SIGNED"`)
+	checksumsIndex, checksums := workflowStep(t, pub, "sha256sum --strict -c SHA256SUMS")
+	attestIndex, attest := workflowStep(t, pub, "uses: actions/attest-build-provenance@")
+	publishIndex, publish := workflowStep(t, pub, "gh release create ")
+	if !(stageIndex < checksumsIndex && checksumsIndex < attestIndex && attestIndex < publishIndex) ||
+		allowsStepFailure(stage) || allowsStepFailure(checksums) {
+		t.Fatal("producer verification and final checksums must gate attestation and publishing")
+	}
+	if !strings.Contains(pub, "needs: [build, sign-macos, mac-app, appcast, verify-arm64]") ||
+		!strings.Contains(pub, "needs.build.result == 'success'") ||
+		!strings.Contains(pub, "needs.verify-arm64.result == 'success'") {
+		t.Fatal("publishing must require both Linux jobs to succeed")
+	}
+
+	for _, target := range []struct{ arch, rpm, job, runner string }{
+		{"amd64", "x86_64", "build", "ubuntu-latest"},
+		{"arm64", "aarch64", "verify-arm64", "ubuntu-24.04-arm"},
+	} {
+		job := jobBlock(t, wf, target.job)
+		smokeIndex, smoke := workflowStep(t, job, "name: verify the linux/"+target.arch+" archive")
+		installIndex, install := workflowStep(t, job, "sudo apt-get install -y -qq rpm")
+		verifyIndex, verify := workflowStep(t, job, "scripts/verify-linux-packages.sh")
+		uploadIndex, upload := workflowStep(t, job, "name: linux-packages-"+target.arch)
+		hash := strings.Index(smoke, `--linux-archive "$VERSION" dist `+target.arch)
+		unpack := strings.Index(smoke, "tar -xzf ")
+		if !strings.Contains(job, "runs-on: "+target.runner) || hash < 0 || unpack <= hash ||
+			!(smokeIndex < installIndex && installIndex < verifyIndex && verifyIndex < uploadIndex) {
+			t.Errorf("%s needs a native runner, a checksum before extraction, then packaging and upload", target.job)
+		}
+		if !strings.Contains(verify, `scripts/package-linux-release.sh "$VERSION" `+target.arch) ||
+			!strings.Contains(verify, `--linux-packages "$VERSION" "$packages" `+target.arch) ||
+			!strings.Contains(upload, "SHA256SUMS.linux-"+target.arch) ||
+			!strings.Contains(pub, "name: linux-packages-"+target.arch) {
+			t.Errorf("%s must build, verify, and pass the package pair and its manifest to publish", target.job)
+		}
+		for _, step := range []string{smoke, install, verify, upload} {
+			if allowsStepFailure(step) || (target.job == "build" && !strings.Contains(step, "if: steps.exists.outputs.exists != 'true'")) {
+				t.Errorf("step must fail closed and honor the existing release gate: %s", strings.SplitN(step, "\n", 2)[0])
+			}
+		}
+		for _, suffix := range []string{"_linux_" + target.arch + ".deb", "_linux_" + target.rpm + ".rpm"} {
+			if !strings.Contains(upload, suffix) ||
+				!strings.Contains(checksums, `"abacus_${VERSION}`+suffix+`"`) ||
+				!strings.Contains(attest, "dist/abacus_${{ env.VERSION }}"+suffix) ||
+				!strings.Contains(publish, `"dist/abacus_${VERSION}`+suffix+`"`) {
+				t.Errorf("%s must be uploaded, checksummed, attested, and attached", suffix)
+			}
+		}
+	}
+
+	signed := jobBlock(t, wf, "sign-macos")
+	acceptIndex, _ := workflowStep(t, signed, "scripts/release-acceptance-macos.sh")
+	digestIndex, _ := workflowStep(t, signed, "> SHA256SUMS.signed-darwin")
+	uploadIndex, upload := workflowStep(t, signed, "name: signed-darwin-archives")
+	if !(acceptIndex < digestIndex && digestIndex < uploadIndex) ||
+		!strings.Contains(upload, "signed/SHA256SUMS.signed-darwin") {
+		t.Error("the signed digest manifest must describe the final accepted archives")
+	}
+}
+
+func TestReleaseWorkflowVerifiesProducerDigests(t *testing.T) {
+	for _, tool := range []string{"bash", "sha256sum", "awk"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is required for the Linux release verifier", tool)
+		}
+	}
+
+	const version = "9.87.6-rc.1"
+	archs := []string{"darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64"}
+	archives := make([]string, len(archs))
+	for i, arch := range archs {
+		archives[i] = "abacus_" + version + "_" + arch + ".tar.gz"
+	}
+	packages := []string{
+		"abacus_" + version + "_linux_amd64.deb",
+		"abacus_" + version + "_linux_x86_64.rpm",
+		"abacus_" + version + "_linux_arm64.deb",
+		"abacus_" + version + "_linux_aarch64.rpm",
+	}
+	pub := jobBlock(t, releaseWorkflow(t), "publish")
+	_, stage := workflowStep(t, pub, "name: stage and verify release inputs")
+	_, checksums := workflowStep(t, pub, "name: checksums")
+	_, publish := workflowStep(t, pub, "gh release create ")
+	// Execute the same staging and checksum shell blocks that run in publish.
+	runBlock := func(step string) string {
+		t.Helper()
+		_, body, ok := strings.Cut(step, "        run: |\n")
+		if !ok {
+			t.Fatal("expected a shell block in the publish job")
+		}
+		lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
+		for i, line := range lines {
+			lines[i] = strings.TrimPrefix(line, "          ")
+		}
+		return strings.Join(lines, "\n")
+	}
+	script, err := os.ReadFile("../../scripts/verify-release-inputs.sh")
+	must(t, err)
+
+	for _, tc := range []struct {
+		name, wantError string
+		signed          bool
+	}{
+		{name: "unsigned"},
+		{name: "signed", signed: true},
+		{name: "missing package", wantError: "expected exactly three files"},
+		{name: "empty package", wantError: "expected a nonempty regular file"},
+		{name: "unexpected package", wantError: "unexpected package in dist"},
+		{name: "tampered package", wantError: ": FAILED"},
+		{name: "tampered archive", wantError: ": FAILED"},
+		{name: "duplicate Linux record", wantError: "duplicate checksum record"},
+		{name: "missing Linux record", wantError: "missing checksum for"},
+		{name: "malformed Linux record", wantError: "malformed, unexpected, or duplicate checksum record"},
+		{name: "conflicting Linux archive digest", wantError: archives[2] + ": FAILED"},
+		{name: "missing signed archive", signed: true, wantError: archives[0]},
+		{name: "tampered signed archive", signed: true, wantError: archives[0] + ": FAILED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, dir := range []string{"dist", "scripts", "runner/release-linux-amd64", "runner/release-linux-arm64", "runner/release-signed-darwin"} {
+				must(t, os.MkdirAll(filepath.Join(root, dir), 0o700))
+			}
+			must(t, os.WriteFile(filepath.Join(root, "scripts", "verify-release-inputs.sh"), script, 0o700))
+			write := func(path, data string) {
+				t.Helper()
+				must(t, os.WriteFile(filepath.Join(root, path), []byte(data), 0o600))
+			}
+			record := func(name, data string) string {
+				return fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(data)), name)
+			}
+
+			var original strings.Builder
+			for _, name := range archives {
+				data := "unsigned archive " + name
+				write("dist/"+name, data)
+				original.WriteString(record(name, data))
+			}
+			write("dist/SHA256SUMS", original.String())
+			for i, arch := range []string{"amd64", "arm64"} {
+				dir := "runner/release-linux-" + arch + "/"
+				var proof strings.Builder
+				for _, name := range packages[2*i : 2*i+2] {
+					data := "verified package " + name
+					write(dir+name, data)
+					proof.WriteString(record(name, data))
+				}
+				name := archives[2+i]
+				archiveRecord := record(name, "unsigned archive "+name)
+				if i == 0 {
+					switch tc.name {
+					case "missing package":
+						must(t, os.Remove(filepath.Join(root, dir, packages[0])))
+					case "empty package":
+						write(dir+packages[0], "")
+					case "tampered package":
+						write(dir+packages[0], "changed package")
+					case "duplicate Linux record":
+						proof.WriteString(record(packages[0], "verified package "+packages[0]))
+					case "missing Linux record":
+						archiveRecord = ""
+					case "malformed Linux record":
+						archiveRecord = strings.Replace(archiveRecord, "  ", "\x00  ", 1)
+					case "conflicting Linux archive digest":
+						archiveRecord = record(name, "different archive")
+					}
+				}
+				write(dir+"SHA256SUMS.linux-"+arch, proof.String()+archiveRecord)
+			}
+			if tc.name == "tampered archive" {
+				write("dist/"+archives[2], "changed archive")
+			}
+			if tc.name == "unexpected package" {
+				write("dist/.extra.rpm", "extra package")
+			}
+			var macAssets []string
+			if tc.signed {
+				const signedDir = "runner/release-signed-darwin/"
+				var proof strings.Builder
+				for _, name := range archives[:2] {
+					data := "signed archive " + name
+					write(signedDir+name, data)
+					proof.WriteString(record(name, data))
+				}
+				write(signedDir+"SHA256SUMS.signed-darwin", proof.String())
+				if tc.name == "missing signed archive" {
+					must(t, os.Remove(filepath.Join(root, signedDir, archives[0])))
+				}
+				if tc.name == "tampered signed archive" {
+					write(signedDir+archives[0], "changed signed archive")
+				}
+				macAssets = []string{"Abacus-" + version + "-universal.dmg", "Abacus-previous.delta"}
+				for _, name := range append(macAssets, "appcast.xml") {
+					write("dist/"+name, "optional macOS asset")
+				}
+			}
+
+			for _, arch := range []string{"amd64", "arm64"} {
+				cmd := exec.Command("bash", "scripts/verify-release-inputs.sh", "--linux-archive", version, "dist", arch)
+				cmd.Dir = root
+				output, err := cmd.CombinedOutput()
+				wantFailure := tc.name == "tampered archive" && arch == "amd64"
+				if (err != nil) != wantFailure {
+					t.Fatalf("native archive check for %s: %v\n%s", arch, err, output)
+				}
+			}
+
+			cmd := exec.Command("bash", "-e", "-c", runBlock(stage)+"\n"+runBlock(checksums))
+			cmd.Dir = root
+			cmd.Env = append(os.Environ(), "VERSION="+version, "RUNNER_TEMP="+filepath.Join(root, "runner"),
+				fmt.Sprintf("SIGNED=%t", tc.signed), fmt.Sprintf("APP=%t", tc.signed))
+			output, err := cmd.CombinedOutput()
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(string(output), tc.wantError) {
+					t.Fatalf("expected rejection with %q: %v\n%s", tc.wantError, err, output)
+				}
+				if _, err := os.Stat(filepath.Join(root, "dist", "SHA256SUMS")); !os.IsNotExist(err) {
+					t.Fatal("failed verification produced final SHA256SUMS")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("release assembly failed: %v\n%s", err, output)
+			}
+			manifest, err := os.ReadFile(filepath.Join(root, "dist", "SHA256SUMS"))
+			must(t, err)
+			want := append(slices.Concat(archives, packages), macAssets...)
+			var got []string
+			for _, line := range strings.Split(strings.TrimSpace(string(manifest)), "\n") {
+				_, name, ok := strings.Cut(line, "  ")
+				if !ok {
+					t.Fatalf("malformed final checksum record %q", line)
+				}
+				got = append(got, name)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("final checksum assets = %v, want %v", got, want)
+			}
+
+			// Stub gh so the publish block can prove the exact arguments without contacting GitHub.
+			sbom := "abacus_" + version + "_sbom.spdx.json"
+			write("dist/"+sbom, "synthetic SBOM")
+			write("dist/EMBEDDED_TOOLS.md", "synthetic tool report")
+			write("CHANGELOG.md", "# Changelog\n")
+			publishCmd := exec.Command("bash", "-e", "-c", `gh() { printf '%s\n' "$@"; }`+"\n"+runBlock(publish))
+			publishCmd.Dir = root
+			publishCmd.Env = append(cmd.Env, "GITHUB_SHA=test-sha")
+			publishOutput, err := publishCmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("release command failed: %v\n%s", err, publishOutput)
+			}
+			var attachments []string
+			for _, arg := range strings.Split(string(publishOutput), "\n") {
+				if arg == "--title" {
+					break
+				}
+				if name, ok := strings.CutPrefix(arg, "dist/"); ok {
+					attachments = append(attachments, name)
+				}
+			}
+			want = append(want, "SHA256SUMS", "EMBEDDED_TOOLS.md", sbom)
+			if tc.signed {
+				want = append(want, "appcast.xml")
+			}
+			slices.Sort(attachments)
+			slices.Sort(want)
+			if !slices.Equal(attachments, want) {
+				t.Errorf("release attachments = %v, want %v", attachments, want)
+			}
+		})
 	}
 }

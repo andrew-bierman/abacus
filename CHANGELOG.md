@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- GitHub releases include Debian and RPM packages for Linux amd64 and arm64.
+
 ### Fixed
 
 - Mac: with a task open in All workspaces at the smallest window, the Tasks table keeps Title and Status, always shows the Priority column that carries the sort arrow, and drops ID, Project, Age and Assignee in a fixed order as the table narrows instead of scrolling sideways; long titles end in an ellipsis. The Agents table keeps Agent, State, Task and Last activity the same way. The window's smallest width is now 1240 so Refresh and Change stay in the toolbar with the detail panel open (the Show menu is icon only).
