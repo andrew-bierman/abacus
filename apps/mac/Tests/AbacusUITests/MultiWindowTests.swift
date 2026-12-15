@@ -251,3 +251,58 @@ import Testing
         #expect(Shortcuts.reserved.contains { $0.id == "newWindow" && $0.key == "n" && $0.modifiers == .command })
     }
 }
+
+@MainActor @Suite struct MenuBarTests {
+    @Test func countsFollowNoticesWithoutAWindow() async throws {
+        let r = try ReplayServe()
+        let store = EngineStore(settings: .init(), api: ServeBackend(r))
+        #expect(store.staleLeaseCount == nil && store.attentionRunCount == nil)
+        store.startMenuBar()
+        store.startMenuBar()
+        // Queues is a degraded snapshot in the recording, but it has one real attention item.
+        #expect(await eventually { store.staleLeaseCount == 1 && store.attentionRunCount == 1 })
+        #expect(store.subscriberCount == 0 && count(r, "leases") == 1 && count(r, "queues") == 1)
+
+        r.stub("doctor", line: #"{"jsonrpc":"2.0","id":1,"result":{"schema_version":1,"version":"test","modules":[],"overview":{"headline":"Ready","ready":true,"bundled":{"embedded":false,"line":"","total":0,"verified":0},"domain_lines":[],"tools":[]}}}"#)
+        r.stub("leases", line: #"{"jsonrpc":"2.0","id":1,"result":{"schema_version":1,"domain":"leases","title":"Leases","state":"connected","leases":[]}}"#)
+        r.stub("queues", line: #"{"jsonrpc":"2.0","id":1,"result":{"schema_version":1,"domain":"queues","title":"Queues","state":"connected"}}"#)
+        for seq in 1...5 {
+            r.emit(.notification(ServeNotification(method: "tasks.changed", topic: "tasks", seq: seq, reason: "fingerprint")))
+        }
+        #expect(await eventually { store.staleLeaseCount == 0 && store.attentionRunCount == 0 && store.menuHealth == .ok })
+        #expect(count(r, "leases") == 2 && count(r, "queues") == 2)
+        r.unstub("leases"); r.unstub("queues")
+        r.emit(.notification(ServeNotification(method: "agents.changed", topic: "agents", seq: 6, reason: "fingerprint")))
+        #expect(await eventually { store.staleLeaseCount == 1 && store.attentionRunCount == 1 })
+        #expect(count(r, "doctor") == 1) // the second notice respects the health rate limit
+        #expect(count(r, "agents") == 0 && count(r, "tasks.list") == 0)
+        await store.stop()
+    }
+
+    @Test func replacingAnEngineWithAReadInFlightRefreshesTheMenuWithoutAWindow() async throws {
+        let old = try ReplayServe()
+        old.hold("queues")
+        let store = EngineStore(settings: .init(), api: ServeBackend(old))
+        store.startMenuBar()
+        #expect(await eventually { count(old, "queues") == 1 })
+        let fresh = try ReplayServe()
+        fresh.stub("queues", line: #"{"jsonrpc":"2.0","id":1,"result":{"schema_version":1,"domain":"queues","title":"Queues","state":"connected"}}"#)
+        await store.replaceEngine(settings: .init(), api: ServeBackend(fresh), runEngine: nil)
+        #expect(await eventually { store.attentionRunCount == 0 && store.staleLeaseCount == 1 })
+        old.release("queues")
+        await store.stop()
+    }
+
+    @Test func unavailableIsDistinctFromZero() async throws {
+        let r = try ReplayServe()
+        let store = EngineStore(settings: .init(), api: ServeBackend(r))
+        await store.queues.refresh()
+        #expect(store.attentionRunCount == 1)
+        store.queues.fail(.launchFailed("offline"))
+        r.stub("leases", line: #"{"jsonrpc":"2.0","id":1,"result":\#(J.leases)}"#)
+        await store.leases.refresh()
+        #expect(store.leases.value?.state == .notConnected)
+        #expect(store.staleLeaseCount == nil && store.attentionRunCount == nil)
+        await store.stop()
+    }
+}

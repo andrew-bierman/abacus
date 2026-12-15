@@ -90,6 +90,7 @@ public struct RootView: View {
         .task(id: ObjectIdentifier(model)) { // the footer's health dot: after the launch read of Doctor, on a timer (and after every live change, in `flushLive`)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(AppModel.healthEvery))
+                guard !Task.isCancelled else { return }
                 await model.refreshHealth()
             }
         }
