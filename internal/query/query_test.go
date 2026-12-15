@@ -85,6 +85,38 @@ func TestParseTable(t *testing.T) {
 	}
 }
 
+func TestParseBoard(t *testing.T) {
+	q, err := ParseBoard(`"release notes" channel:Dev/Build,Docs !channel:Docs`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := doc{text: []string{"Draft release notes"}}
+	for _, tc := range []struct {
+		channel string
+		want    bool
+	}{{"dev/BUILD", true}, {"build", false}, {"docs", false}} {
+		d.vals = map[string]Value{"channel": strs(tc.channel)}
+		if got := q.Match(d, now); got != tc.want {
+			t.Errorf("channel %q matched = %v, want %v", tc.channel, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		input, msg string
+		col        int
+	}{
+		{"notes status:open", "not supported", 7},
+		{"priority<2", "not supported", 1},
+		{"channel>docs", "does not take", 9},
+		{`channel:"docs`, "unterminated quote", 9},
+	} {
+		_, err := ParseBoard(tc.input)
+		var qe *Error
+		if !errors.As(err, &qe) || qe.Col != tc.col || !strings.Contains(qe.Msg, tc.msg) {
+			t.Errorf("ParseBoard(%q) = %v, want %q at column %d", tc.input, err, tc.msg, tc.col)
+		}
+	}
+}
+
 func TestParseErrorsCarryTheColumn(t *testing.T) {
 	cases := []struct {
 		in  string

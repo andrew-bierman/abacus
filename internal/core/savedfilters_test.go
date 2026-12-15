@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -85,12 +86,15 @@ func TestSavedFiltersAreBounded(t *testing.T) {
 
 func TestSavedFiltersCorruptFileIsKeptAside(t *testing.T) {
 	f, p := filtersAt(t)
-	_ = os.MkdirAll(filepath.Dir(p), 0o700)
-	if err := os.WriteFile(p, []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeFiltersFixture(t, p, "{not json")
 	if len(f.List()) != 0 {
 		t.Error("a corrupt file reads as empty")
+	}
+	if err := f.Delete("missing"); err == nil {
+		t.Fatal("deletion should be refused")
+	}
+	if b, err := os.ReadFile(p); err != nil || string(b) != "{not json" {
+		t.Fatalf("a rejected update changed the unreadable file: %q %v", b, err)
 	}
 	if err := f.Save("a", "label:ui"); err != nil {
 		t.Fatal(err)
@@ -98,8 +102,27 @@ func TestSavedFiltersCorruptFileIsKeptAside(t *testing.T) {
 	if b, err := os.ReadFile(p + ".corrupt"); err != nil || string(b) != "{not json" {
 		t.Errorf("the unreadable file must be kept: %q %v", b, err)
 	}
+	if st, err := os.Stat(p + ".corrupt"); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("backup mode %v %v, want 0600", st, err)
+	}
 	if len(f.List()) != 1 {
 		t.Error("the save started from empty")
+	}
+}
+
+func TestSavedFiltersBoundFileReads(t *testing.T) {
+	f, p := filtersAt(t)
+	raw := `{"schema_version":1,"filters":[{"name":"default","query":"status:open"}]}` +
+		strings.Repeat(" ", 1<<20)
+	writeFiltersFixture(t, p, raw)
+	if got := f.List(); len(got) != 0 {
+		t.Fatalf("read entries from an oversized file: %+v", got)
+	}
+	if err := f.Save("new", "status:blocked"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(p + ".corrupt"); err != nil || string(b) != raw {
+		t.Fatalf("oversized backup: read %d bytes, want %d: %v", len(b), len(raw), err)
 	}
 }
 
@@ -160,7 +183,16 @@ func TestSavedFiltersWriteIsAtomic(t *testing.T) {
 // Readers during a burst of writers always see a whole, parseable file, and concurrent writers
 // (here goroutines opening the store independently, as separate abacus processes would) lose nothing.
 func TestSavedFiltersConcurrentWritersUnderLockLoseNothing(t *testing.T) {
-	f, p := filtersAt(t)
+	tasks, p := filtersAt(t)
+	board := core.SavedFilters{Path: p, Board: true}
+	for _, store := range []core.SavedFilters{tasks, board} {
+		if err := store.Save("default", "initial"); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.TogglePin("default"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	const n = 20
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
@@ -172,7 +204,7 @@ func TestSavedFiltersConcurrentWritersUnderLockLoseNothing(t *testing.T) {
 				return
 			default:
 			}
-			if b, err := os.ReadFile(p); err == nil && len(b) > 0 && b[len(b)-1] != '\n' {
+			if b, err := os.ReadFile(p); err == nil && !json.Valid(b) {
 				select {
 				case bad <- string(b):
 				default:
@@ -185,8 +217,9 @@ func TestSavedFiltersConcurrentWritersUnderLockLoseNothing(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			var err error
+			store := core.SavedFilters{Path: p, Board: i%2 == 0}
 			for try := 0; try < 100; try++ { // the lock wait is short (500 ms): a busy answer is retried, as a person would
-				if err = (core.SavedFilters{Path: p}).Save(fmt.Sprintf("w%02d", i), "label:ui"); !errors.Is(err, core.ErrFiltersBusy) {
+				if err = store.Save(fmt.Sprintf("w%02d", i), "release notes"); !errors.Is(err, core.ErrFiltersBusy) {
 					break
 				}
 			}
@@ -202,18 +235,22 @@ func TestSavedFiltersConcurrentWritersUnderLockLoseNothing(t *testing.T) {
 		t.Fatalf("a reader saw a partial file: %q", b)
 	default:
 	}
-	if got := len(f.List()); got != n {
-		t.Errorf("%d of %d concurrent saves survived", got, n)
+	for _, store := range []core.SavedFilters{tasks, board} {
+		if got := len(store.List()); got != n/2+1 {
+			t.Errorf("Board=%v: %d entries after concurrent saves", store.Board, got)
+		}
+		requireSavedPin(t, store, "default", "initial")
 	}
 }
 
 func TestSavedFiltersSeparateBoardNamesAndShareBound(t *testing.T) {
 	tasks, path := filtersAt(t)
 	board := core.SavedFilters{Path: path, Board: true}
-	for _, store := range []core.SavedFilters{tasks, board} {
-		if err := store.Save("mine", "who:me"); err != nil {
-			t.Fatal(err)
-		}
+	if err := tasks.Save("mine", "who:me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := board.Save("mine", "channel:ui"); err != nil {
+		t.Fatal(err)
 	}
 	if err := board.Pin("mine", true); err != nil {
 		t.Fatal(err)
@@ -235,7 +272,178 @@ func TestSavedFiltersSeparateBoardNamesAndShareBound(t *testing.T) {
 	if sf := tasks.List()[0]; sf.Pinned || sf.Query != "who:me" {
 		t.Fatalf("Board touched Tasks filter: %+v", sf)
 	}
+	if err := tasks.TogglePin("mine"); err != nil {
+		t.Fatal(err)
+	}
 	if err := board.Delete("mine"); err != nil || board.Pin("mine", true) == nil || len(tasks.List()) != 1 {
 		t.Fatalf("domain-specific delete failed: %v", err)
+	}
+	requireSavedPin(t, tasks, "mine", "who:me")
+}
+
+func writeFiltersFixture(t *testing.T, path, contents string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func requireSavedPin(t *testing.T, store core.SavedFilters, name, q string) {
+	t.Helper()
+	pin, ok := store.Pinned()
+	if !ok || !pin.Pinned || pin.Name != name || pin.Query != q || pin.Board != store.Board {
+		t.Fatalf("Board=%v: got pin %+v (%v), want %q with query %q", store.Board, pin, ok, name, q)
+	}
+}
+
+func TestSavedFiltersMigrateVersionOneEntries(t *testing.T) {
+	tasks, path := filtersAt(t)
+	board := core.SavedFilters{Path: path, Board: true}
+	writeFiltersFixture(t, path, `{"schema_version":1,"filters":[
+		{"name":"plain","query":"status:open"},
+		{"name":"zebra","query":"status:closed","pinned":true},
+		{"name":"default","query":"status:blocked","pinned":true},
+		{"name":"default","query":"channel:dev","board":true,"pinned":true}
+	]}`)
+	if sf, ok := tasks.Get("plain"); !ok || sf.Query != "status:open" {
+		t.Fatalf("legacy Tasks entry = %+v, %v", sf, ok)
+	}
+	requireSavedPin(t, tasks, "default", "status:blocked")
+	requireSavedPin(t, board, "default", "channel:dev")
+	if err := tasks.Save("plain", "status:open label:ui"); err != nil {
+		t.Fatal(err)
+	}
+	var olderReader struct {
+		Version int                `json:"schema_version"`
+		Filters []core.SavedFilter `json:"filters"`
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &olderReader); err != nil || olderReader.Version != 1 || len(olderReader.Filters) != 3 {
+		t.Fatalf("legacy Tasks layout changed: %+v, %v", olderReader, err)
+	}
+	for _, sf := range olderReader.Filters {
+		if sf.Board || sf.Pinned {
+			t.Fatalf("unexpected inline flags: %+v", sf)
+		}
+	}
+	requireSavedPin(t, tasks, "default", "status:blocked")
+	requireSavedPin(t, board, "default", "channel:dev")
+}
+
+func TestSavedFiltersIgnoreBadPinReferencesIndependently(t *testing.T) {
+	for _, tc := range []struct {
+		name, refs string
+		board      bool
+	}{
+		{"wrong-type Kanban", `"kanban_pin":{"name":"task"},"board_pin":"thread"`, false},
+		{"stale Board", `"kanban_pin":"task","board_pin":"missing"`, true},
+		{"invalid Board query", `"kanban_pin":"task","board_pin":"invalid"`, true},
+		{"null Board", `"kanban_pin":"task","board_pin":null`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tasks, path := filtersAt(t)
+			board := core.SavedFilters{Path: path, Board: true}
+			writeFiltersFixture(t, path, `{"schema_version":1,"filters":[{"name":"task","query":"status:open"}],
+				"board_filters":[{"name":"thread","query":"channel:dev"},{"name":"invalid","query":"status:open"}],`+tc.refs+`}`)
+			if len(tasks.List()) != 1 || len(board.List()) != 2 {
+				t.Fatalf("bad pin hid entries: Tasks=%+v Board=%+v", tasks.List(), board.List())
+			}
+			bad := tasks
+			if tc.board {
+				bad = board
+				requireSavedPin(t, tasks, "task", "status:open")
+			} else {
+				requireSavedPin(t, board, "thread", "channel:dev")
+			}
+			if pin, ok := bad.Pinned(); ok {
+				t.Fatalf("restored an unusable pin: %+v", pin)
+			}
+		})
+	}
+}
+
+func TestSavedFiltersPinChangesUseCurrentState(t *testing.T) {
+	tasks, path := filtersAt(t)
+	other := core.SavedFilters{Path: path}
+	for _, name := range []string{"first", "second"} {
+		if err := tasks.Save(name, "status:open"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tasks.TogglePin("first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.TogglePin("second"); err != nil {
+		t.Fatal(err)
+	}
+	requireSavedPin(t, tasks, "second", "status:open")
+	if err := tasks.TogglePin("second"); err != nil {
+		t.Fatal(err)
+	}
+	if pin, ok := other.Pinned(); ok || len(other.List()) != 2 {
+		t.Fatalf("unpin should keep both entries, got pin %+v and list %+v", pin, other.List())
+	}
+	if err := tasks.TogglePin("second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Delete("second"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tasks.TogglePin("second"); err == nil {
+		t.Fatal("pin toggle revived a selection deleted by another store")
+	}
+	if err := tasks.Save("second", "status:blocked"); err != nil {
+		t.Fatal(err)
+	}
+	if pin, ok := other.Pinned(); ok {
+		t.Fatalf("the deleted pin survived: %+v", pin)
+	}
+}
+
+func TestSavedFiltersConcurrentDeletionClearsPin(t *testing.T) {
+	f, path := filtersAt(t)
+	if err := f.Save("default", "status:open"); err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	toggled := make(chan error, 1)
+	go func() {
+		<-start
+		toggled <- (core.SavedFilters{Path: path}).TogglePin("default")
+	}()
+	close(start)
+	deleteErr := f.Delete("default")
+	toggleErr := <-toggled
+	if deleteErr != nil {
+		t.Fatal(deleteErr)
+	}
+	if toggleErr != nil && toggleErr.Error() != "saved filters: no filter named default" {
+		t.Fatal(toggleErr)
+	}
+	if err := f.Save("default", "status:blocked"); err != nil {
+		t.Fatal(err)
+	}
+	if pin, ok := f.Pinned(); ok {
+		t.Fatalf("concurrent deletion left a pin for the recreated name: %+v", pin)
+	}
+}
+
+func TestSavedFiltersBoardSaveRejectsTasksPredicates(t *testing.T) {
+	tasks, path := filtersAt(t)
+	board := core.SavedFilters{Path: path, Board: true}
+	if err := tasks.Save("mine", "status:open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := board.Save("mine", "channel:dev status:open"); err == nil {
+		t.Fatal("saved a Tasks predicate in the Board collection")
+	}
+	if len(board.List()) != 0 || len(tasks.List()) != 1 {
+		t.Fatalf("rejected save changed entries: Tasks=%+v Board=%+v", tasks.List(), board.List())
 	}
 }

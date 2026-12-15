@@ -203,6 +203,20 @@ func Parse(s string) (Query, error) {
 	return q, nil
 }
 
+// ParseBoard parses a Board query, which supports free text and channel predicates.
+func ParseBoard(s string) (Query, error) {
+	q, err := Parse(s)
+	if err != nil {
+		return Query{}, err
+	}
+	for _, p := range q.Preds {
+		if p.Field != "channel" {
+			return Query{}, &Error{Col: p.Col, Msg: fmt.Sprintf("field %q is not supported on Board", p.Field)}
+		}
+	}
+	return q, nil
+}
+
 // splitPred splits name, operator and value of a field token: name is letters only.
 func splitPred(s string) (name string, op Op, val string, ok bool, colon bool) {
 	i := 0
