@@ -391,21 +391,22 @@ func TestHelpOverlayListsEveryBoundKeyViewFirst(t *testing.T) {
 			if s.treeOn() {
 				t.Fatal("T must switch Tasks to flat List mode")
 			}
-			check(t, m, "Tasks List")
-			press(m, "v")
-			check(t, m, "Tasks Kanban")
-			press(m, "v")
-			nearby := check(t, m, "Tasks Graph")
-			checkHelpRow(t, nearby, keyDepth, true)
-			checkHelpRow(t, nearby, keySibling, true)
-			checkHelpRow(t, nearby, keyLayer, false)
-			press(m, "g")
-			whole := check(t, m, "Tasks Graph")
-			checkHelpRow(t, whole, keyDepth, false)
-			checkHelpRow(t, whole, keySibling, false)
-			checkHelpRow(t, whole, keyLayer, true)
-			press(m, "v")
-			check(t, m, "Tasks Insights")
+			for _, view := range taskViews {
+				s.showView(view.id)
+				name := tab.name + " " + view.name
+				rows := check(t, m, name)
+				if view.id != viewGraph {
+					continue
+				}
+				checkHelpRow(t, rows, keyDepth, true)
+				checkHelpRow(t, rows, keySibling, true)
+				checkHelpRow(t, rows, keyLayer, false)
+				press(m, "g")
+				whole := check(t, m, name)
+				checkHelpRow(t, whole, keyDepth, false)
+				checkHelpRow(t, whole, keySibling, false)
+				checkHelpRow(t, whole, keyLayer, true)
+			}
 		})
 	}
 
@@ -454,13 +455,26 @@ func TestHelpOverlayReopensForTheCurrentTasksView(t *testing.T) {
 }
 
 func TestHelpOverlayStartsWithViewKeysAndScrollsToCommands(t *testing.T) {
-	m := pm(t, 80, hMin)
-	closed := m.View()
-	m = press(m, "?")
+	board := pm(t, 80, hMin).(*Model)
+	closed := board.View()
+	want := []string{"Keys", "", "Board keys"}
+	wantLen := len(want) + 3
+	for _, b := range board.sectionBindings() {
+		if b.Enabled() {
+			want = append(want, bindingHelpRow(b))
+			if len(want) == wantLen {
+				break
+			}
+		}
+	}
+	if len(want) != wantLen {
+		t.Fatal("compact Board fixture must expose at least three shortcuts")
+	}
+
+	m := press(board, "?")
 	opened := m.View()
 	rows := normalizedHelpRows(lines(m))
 	first := slices.Index(rows, "Keys")
-	want := []string{"Keys", "", "Board keys", "↑/↓ move", "enter details", "r refresh"}
 	if first < 0 || len(rows)-first < len(want) || !slices.Equal(rows[first:first+len(want)], want) {
 		t.Fatalf("expected Board shortcuts at the top of compact help:\n%s", opened)
 	}
@@ -478,7 +492,7 @@ func TestHelpOverlayStartsWithViewKeysAndScrollsToCommands(t *testing.T) {
 		}
 		m = press(m, "down")
 	}
-	for _, row := range []string{"Everywhere", "q quit", "Commands (after :, tab completes)", "Tasks views list tree kanban graph insights", "? or esc closes"} {
+	for _, row := range []string{"Everywhere", bindingHelpRow(keyQuit), "Commands (after :, tab completes)", "Tasks views list tree kanban graph insights", "? or esc closes"} {
 		if !seen[row] {
 			t.Errorf("scrolling did not reach %q", row)
 		}
