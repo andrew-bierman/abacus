@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -315,48 +316,87 @@ func TestDemoSessionDoesNotWriteTheRealAuditLog(t *testing.T) {
 	}
 }
 
-// Check complete rows in their own group: a single-letter key could occur in
-// the description of another key or in the command list.
 func TestHelpOverlayListsEveryBoundKeyViewFirst(t *testing.T) {
-	check := func(m *Model, name string) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	check := func(model tea.Model, name string, wantHistory bool) tea.Model {
 		t.Helper()
-		out := strings.Join(m.overlayLines(120, 1), "\n") // unframed, without scrolling
-		own, global, ok := strings.Cut(out, "Everywhere")
-		if !ok || !strings.HasPrefix(strings.TrimSpace(own), "Keys\n\n  "+name+" keys\n") {
+		m := model.(*Model)
+		localBindings := slices.Clone(m.active().Bindings())
+		if host, ok := inner(m.active()).(wsHost); ok {
+			localBindings = append(localBindings, host.layer().actionBindings(host)...)
+		}
+		if _, ok := inner(m.active()).(describable); ok {
+			localBindings = append(localBindings, keyDescribe, keyJSON)
+		}
+		globalBindings := m.FullHelp()[1]
+
+		model = press(model, "?")
+		out := model.View()
+		rows := strings.Split(out, "\n")
+		body := rows[m.headerHeight() : len(rows)-1]
+		side := m.th.G("│")
+		for i, line := range body {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, side) && strings.HasSuffix(line, side) {
+				line = strings.TrimSuffix(strings.TrimPrefix(line, side), side)
+			}
+			body[i] = strings.Join(strings.Fields(line), " ")
+		}
+		localStart := slices.Index(body, name+" keys")
+		globalStart := slices.Index(body, "Everywhere")
+		if localStart < 0 || globalStart <= localStart {
 			t.Fatalf("%s: expected view keys first, then global keys:\n%s", name, out)
 		}
-		global, _, _ = strings.Cut(global, "Commands (")
-		assertRows := func(group string, bindings []key.Binding) {
+		local := body[localStart+1 : globalStart]
+		global := body[globalStart+1:]
+		// Notes and commands begin after the blank line below the global keys.
+		if end := slices.Index(global, ""); end >= 0 {
+			global = global[:end]
+		}
+
+		assertRows := func(group string, rows []string, bindings []key.Binding) {
 			t.Helper()
-			rows := map[string]bool{}
-			for _, line := range strings.Split(group, "\n") {
-				rows[strings.Join(strings.Fields(line), " ")] = true
-			}
 			for _, b := range bindings {
 				h := b.Help()
-				if b.Enabled() && !rows[h.Key+" "+h.Desc] {
-					t.Errorf("%s: missing %q (%s) in:\n%s", name, h.Key, h.Desc, group)
+				if row := m.th.GS(h.Key) + " " + h.Desc; b.Enabled() && !slices.Contains(rows, row) {
+					t.Errorf("%s: missing %q in %s keys", name, row, group)
 				}
 			}
 		}
-		assertRows(own, m.sectionBindings())
-		assertRows(own, m.describeKeys())
-		assertRows(global, m.FullHelp()[1])
-	}
-	m := pm(t, 120, 40).(*Model)
-	for i, tab := range m.tabs {
-		press(m, string(rune('1'+i)))
-		if s, ok := inner(m.active()).(*tasksSection); ok {
-			if s.treeOn() {
-				check(m, tab.name+" Tree")
-			}
-			s.list.tree.mode = "flat"
-			for _, view := range taskViews {
-				s.showView(view.id)
-				check(m, tab.name+" "+view.name)
-			}
-			continue
+		assertRows("local", local, localBindings)
+		assertRows("Everywhere", global, globalBindings)
+		if !slices.Contains(global, "q quit") {
+			t.Errorf("%s: missing %q in Everywhere keys", name, "q quit")
 		}
-		check(m, tab.name)
+		if got := slices.Contains(local, "H history"); got != wantHistory {
+			t.Errorf("%s: local keys contain H history = %v, want %v", name, got, wantHistory)
+		}
+		return press(model, "?")
 	}
+
+	m := check(press(pm(t, 120, 60), "1"), "Board", false)
+	m = press(m, "2")
+	for _, view := range []struct {
+		command, title string
+		history        bool
+	}{
+		{"list", "Tasks List", true},
+		{"kanban", "Tasks Kanban", false},
+		{"tree", "Tasks Tree", true},
+		{"graph", "Tasks Graph", false},
+		{"insights", "Tasks Insights", false},
+	} {
+		m = check(cmd(m, view.command), view.title, view.history)
+	}
+	m = check(press(m, "3"), "Leases", false)
+	m = check(press(m, "4"), "Queues", false)
+	check(press(m, "5"), "Agents", false)
+
+	hidden := uiModel(t, core.UIConfig{HiddenViews: []string{"history"}}, WithTheme(asciiTheme().WithASCII(true)))
+	hidden = cmd(press(sized(hidden, 120, 60), "2"), "list")
+	check(hidden, "Tasks List", false)
+
+	workspace, _, _ := wsLive(t, newWSRunner(t), nil, 120, 60)
+	check(workspace, "Leases", false)
 }

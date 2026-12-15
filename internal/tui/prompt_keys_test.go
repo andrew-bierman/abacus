@@ -143,6 +143,8 @@ func TestShellKeysNeverCollideWithAnySectionKey(t *testing.T) {
 }
 
 func TestHelpOverlayListsThePromptCommands(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
 	m := press(pm(t, 100, 40), "?")
 	out := strings.Join(lines(m), "\n")
 	for _, want := range []string{"Commands", "tasks board leases queues agents", "list tree kanban graph insights", "search TEXT", "filter QUERY", "ctx NAME", "doctor", "help", ": ", "command"} {
@@ -150,14 +152,47 @@ func TestHelpOverlayListsThePromptCommands(t *testing.T) {
 			t.Errorf("help lacks %q:\n%s", want, out)
 		}
 	}
-	// at 24 rows the overlay scrolls instead of cutting the commands off
-	m = press(pm(t, 60, 24), "?")
-	first := strings.Join(lines(m), "\n")
-	for i := 0; i < 30; i++ {
-		m = press(m, "j")
+	m = cmd(press(pm(t, 60, 24), "2"), "list")
+	origin := m.View()
+	m = press(m, "?")
+	first := m.View()
+	if strings.Contains(first, "Commands (") {
+		t.Fatalf("expected a viewport that needs scrolling:\n%s", first)
 	}
-	last := strings.Join(lines(m), "\n")
-	if first == last || !strings.Contains(last, "quit") {
-		t.Errorf("the help overlay must scroll to its end at 60x24:\n--- first\n%s\n--- last\n%s", first, last)
+	m = press(m, "j")
+	if m.View() == first {
+		t.Fatal("j must scroll help down")
+	}
+	m = press(m, "k")
+	if got := m.View(); got != first {
+		t.Fatalf("k must scroll help back to the top:\n%s", got)
+	}
+
+	seen := map[string]bool{}
+	last := first
+	for range 60 {
+		m = press(m, "j")
+		next := m.View()
+		if next == last {
+			break
+		}
+		last = next
+		for _, line := range strings.Split(last, "\n") {
+			seen[strings.Join(strings.Fields(line), " ")] = true
+		}
+	}
+	for _, want := range []string{"Everywhere", "q quit"} {
+		if !seen[want] {
+			t.Errorf("scrolling help did not reach %q", want)
+		}
+	}
+	for _, want := range []string{"Commands (after :, tab completes)", "list tree kanban graph insights", "doctor"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("scrolled help lacks %q:\n%s", want, last)
+		}
+	}
+	m = press(m, "esc")
+	if got := m.View(); got != origin {
+		t.Errorf("esc must return to the originating view:\n%s", got)
 	}
 }
