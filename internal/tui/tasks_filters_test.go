@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,6 +182,141 @@ func TestRecentQueriesRecallWithCtrlPAndCtrlN(t *testing.T) {
 	send(s, "enter")
 	if n := len(hist.Load(core.HistoryTasksFilter)); n != 3 {
 		t.Errorf("a bad query was recorded (%d entries)", n)
+	}
+}
+
+func kanbanFilterModel(store core.SavedFilters, snapshot bool) *Model {
+	p := tasksFake()
+	m := New([]core.Entry{{Module: p, Detection: p.Det}},
+		WithTheme(asciiTheme()), WithSavedFilters(store), WithAudit(&memAudit{}), WithFullView(noFullView))
+	sized(m, 120, 40)
+	if snapshot {
+		m.Update(tasksMsg{report: fixtureTasks()})
+		m.Update(taskSnapshotMsg{snap: fixtureSnapshot()})
+	}
+	press(m, "2")
+	return m
+}
+
+func kanbanFilterCards(s *tasksSection) string {
+	var ids []string
+	for _, col := range shownColumns(s.board()) {
+		for _, card := range col.Cards {
+			ids = append(ids, card.ID)
+		}
+	}
+	slices.Sort(ids)
+	return strings.Join(ids, " ")
+}
+
+func TestKanbanSavedFilterNamesAreIndependentAndMatchTypedQueries(t *testing.T) {
+	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "filters.json")}
+	m := kanbanFilterModel(store, true)
+	s := tasksSec(m)
+	press(typeLine(press(m, "/"), "id:ac-01"), "enter")
+	press(typeLine(press(m, "ctrl+s"), "mine"), "enter")
+	cmd(m, "kanban")
+	if got := kanbanFilterCards(s); got != "ac-01" {
+		t.Fatalf("Kanban did not share the List query: %s", got)
+	}
+	press(m, "esc")
+	press(typeLine(press(m, "/"), "label:ui"), "enter")
+	want := kanbanFilterCards(s)
+	if want != "ac-15 ac-30 ac-33" {
+		t.Fatalf("typed query matched %q", want)
+	}
+	press(typeLine(press(m, "ctrl+s"), "mine"), "enter")
+	if entries := store.List(); len(entries) != 1 || entries[0].Query != "id:ac-01" {
+		t.Fatalf("Kanban save changed List entries: %+v", entries)
+	}
+
+	m = kanbanFilterModel(store, true)
+	press(m, "v")
+	s = tasksSec(m)
+	if s.list.cur != viewKanban || s.list.text != "" {
+		t.Fatalf("a named filter without a default applied at startup: view %v, query %q", s.list.cur, s.list.text)
+	}
+	press(press(m, "ctrl+o"), "enter")
+	if got := kanbanFilterCards(s); got != want {
+		t.Fatalf("saved query matched %q, typed query matched %q", got, want)
+	}
+	cmd(m, "list")
+	press(press(m, "ctrl+o"), "enter")
+	if got := s.list.text; got != "id:ac-01" {
+		t.Fatalf("List picker applied %q", got)
+	}
+}
+
+func TestKanbanPickerDefaultReplacementUnpinAndDelete(t *testing.T) {
+	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "filters.json")}
+	kanban := store
+	kanban.Kanban = true
+	for _, sf := range []core.SavedFilter{{Name: "first", Query: "id:ac-01"}, {Name: "second", Query: "label:ui"}} {
+		if err := kanban.Save(sf.Name, sf.Query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := kanbanFilterModel(store, true)
+	s := tasksSec(m)
+	press(press(press(m, "v"), "ctrl+o"), "P")
+	if out := m.View(); !strings.Contains(out, "▸ [default] first") || !strings.Contains(out, "toggle startup default") {
+		t.Fatalf("picker does not show the default and its control:\n%s", out)
+	}
+	press(press(m, "j"), "p")
+	if out := m.View(); !strings.Contains(out, "▸ * second") || !strings.Contains(out, "[default] first") {
+		t.Fatalf("favoriting moved focus or changed the default:\n%s", out)
+	}
+	press(m, "P")
+	if out := m.View(); !strings.Contains(out, "▸ * [default] second") || strings.Contains(out, "[default] first") {
+		t.Fatalf("selecting a new default did not replace the prior one:\n%s", out)
+	}
+	if s.list.text != "" {
+		t.Fatalf("changing the default applied %q to the current view", s.list.text)
+	}
+	press(m, "P")
+	if _, ok := kanban.Default(); ok || len(kanban.List()) != 2 {
+		t.Fatal("unpin must clear the preference and keep both saved entries")
+	}
+	press(m, "P")
+	press(press(m, "d"), "n")
+	if sf, ok := kanban.Default(); !ok || sf.Name != "second" {
+		t.Fatal("cancelled delete lost the default")
+	}
+	press(press(m, "d"), "y")
+	if entries := kanban.List(); len(entries) != 1 || entries[0].Name != "first" || s.fil.cur != 0 {
+		t.Fatalf("confirmed delete did not leave the remaining entry selected: %+v", entries)
+	}
+	if _, ok := kanban.Default(); ok {
+		t.Fatal("deleting the default left a persisted preference")
+	}
+	restart := kanbanFilterModel(store, true)
+	cmd(restart, "kanban")
+	if got := tasksSec(restart).list.text; got != "" {
+		t.Fatalf("deleted default restored %q", got)
+	}
+}
+
+func TestTasksFilterOverlayKeepsItsOpeningScope(t *testing.T) {
+	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "filters.json")}
+	m := kanbanFilterModel(store, true)
+	cmd(m, "kanban")
+	press(typeLine(press(m, "/"), "label:ui"), "enter")
+	press(m, "ctrl+s")
+	s := tasksSec(m)
+	s.showView(viewList)
+	press(typeLine(m, "kanban filter"), "enter")
+
+	kanban := store
+	kanban.Kanban = true
+	if entries := kanban.List(); len(entries) != 1 || entries[0].Name != "kanban filter" || len(store.List()) != 0 {
+		t.Fatalf("the save prompt changed scope: List %+v, Kanban %+v", store.List(), entries)
+	}
+	cmd(m, "kanban")
+	press(m, "ctrl+o")
+	s.showView(viewList)
+	press(m, "P")
+	if sf, ok := kanban.Default(); !ok || sf.Name != "kanban filter" {
+		t.Fatalf("the picker changed scope: %+v", sf)
 	}
 }
 

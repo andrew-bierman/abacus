@@ -250,6 +250,10 @@ func (s *tasksSection) showView(next taskViewID) tea.Cmd {
 	prev := l.cur
 	l.cur = next
 	s.drilled, l.detailFocus, s.kb.detail = false, false, false
+	if next == viewKanban && !s.kanbanDefaultChecked {
+		s.kanbanDefaultChecked = true
+		s.restoreKanbanDefault()
+	}
 	s.carrySelection(prev, next)
 	if next == viewGraph && prev != viewGraph { // the graph is about the task selected now, not the one it last showed
 		if prev == viewKanban && s.kb.sel != "" { // ...and on the board that is the selected card

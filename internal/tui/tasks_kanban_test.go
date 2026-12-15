@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -155,6 +158,77 @@ func TestKanbanUsesTheListQueryAndEscClearsIt(t *testing.T) {
 	send(s, "esc")
 	if s.list.text != "" || s.board().Shown != 12 {
 		t.Fatalf("esc clears the query: %q %d", s.list.text, s.board().Shown)
+	}
+}
+
+func TestKanbanRestoresStartupDefaultBeforeOpeningPicker(t *testing.T) {
+	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "filters.json")}
+	kanban := store
+	kanban.Kanban = true
+	if err := kanban.Save("mine", "label:ui"); err != nil {
+		t.Fatal(err)
+	}
+	if err := kanban.ToggleDefault("mine"); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []string{"v", ":kanban"} {
+		t.Run(entry, func(t *testing.T) {
+			m := kanbanFilterModel(store, entry == "v")
+			s := tasksSec(m)
+			if entry == "v" {
+				press(m, "v")
+			} else {
+				cmd(m, "kanban")
+			}
+			if s.list.cur != viewKanban || s.list.text != "label:ui" {
+				t.Fatalf("first entry: view %v, query %q", s.list.cur, s.list.text)
+			}
+			if entry == ":kanban" {
+				m.Update(tasksMsg{report: fixtureTasks()})
+				m.Update(taskSnapshotMsg{snap: fixtureSnapshot()})
+			}
+			if got := kanbanFilterCards(s); got != "ac-15 ac-30 ac-33" {
+				t.Fatalf("restored query matched %q", got)
+			}
+			m.View()
+			if !slices.Contains([]string{"ac-15", "ac-30", "ac-33"}, s.kb.sel) {
+				t.Fatalf("selection was not resolved against the filtered cards: %q", s.kb.sel)
+			}
+			press(m, "esc")
+			press(typeLine(press(m, "/"), "id:ac-01"), "enter")
+			cmd(m, "list")
+			cmd(m, "kanban")
+			if got := kanbanFilterCards(s); got != "ac-01" {
+				t.Fatalf("returning to Kanban restored the default over the live query: %q", got)
+			}
+			s.resetForTracker()
+			cmd(m, "kanban")
+			if s.list.text != "" {
+				t.Fatalf("tracker switch re-applied the startup default %q", s.list.text)
+			}
+		})
+	}
+}
+
+func TestKanbanUnusableDefaultKeepsLiveListQuery(t *testing.T) {
+	for _, tc := range []struct{ name, file string }{
+		{"missing", `{"schema_version":1,"pins":{"kanban":"gone"}}`},
+		{"invalid query", `{"schema_version":1,"kanban_filters":[{"name":"mine","query":"bogus:"}],"pins":{"kanban":"mine"}}`},
+		{"malformed pin", `{"schema_version":1,"pins":{"kanban":42}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "filters.json")}
+			if err := os.WriteFile(store.Path, []byte(tc.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m := kanbanFilterModel(store, true)
+			press(typeLine(press(m, "/"), "id:ac-01"), "enter")
+			cmd(m, "kanban")
+			s := tasksSec(m)
+			if s.list.cur != viewKanban || s.list.text != "id:ac-01" || kanbanFilterCards(s) != "ac-01" {
+				t.Fatalf("unusable default changed the live List query: %q", s.list.text)
+			}
+		})
 	}
 }
 

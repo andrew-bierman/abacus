@@ -62,7 +62,7 @@ func TestBoardAndKanbanSavedFiltersSurviveRestart(t *testing.T) {
 		if strings.Contains(m.View(), "mine") || !strings.Contains(m.View(), "another") {
 			t.Fatalf("delete in %s:\n%s", tab, m.View())
 		}
-		if len((core.SavedFilters{Path: path, Board: tab == "1"}).List()) != 1 {
+		if len((core.SavedFilters{Path: path, Board: tab == "1", Kanban: tab == "2"}).List()) != 1 {
 			t.Fatal("delete did not persist")
 		}
 	}

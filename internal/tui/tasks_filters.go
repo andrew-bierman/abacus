@@ -12,11 +12,12 @@ import (
 )
 
 var (
-	keyFilterSave = key.NewBinding(key.WithKeys("ctrl+s", "ctrl+o"), key.WithHelp("ctrl+s/o", "save/apply filter"))
-	keyRecall     = key.NewBinding(key.WithKeys("ctrl+p", "ctrl+n"), key.WithHelp("ctrl+p/n", "recent"))
-	keyPickEnter  = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "apply"))
-	keyPickPin    = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pin/unpin"))
-	keyPickDelete = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete"))
+	keyFilterSave  = key.NewBinding(key.WithKeys("ctrl+s", "ctrl+o"), key.WithHelp("ctrl+s/o", "save/apply filter"))
+	keyRecall      = key.NewBinding(key.WithKeys("ctrl+p", "ctrl+n"), key.WithHelp("ctrl+p/n", "recent"))
+	keyPickEnter   = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "apply"))
+	keyPickPin     = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pin/unpin"))
+	keyPickDefault = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "toggle startup default"))
+	keyPickDelete  = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete"))
 )
 
 type filterMode int
@@ -36,6 +37,9 @@ type filterUI struct {
 	err   string
 	cur   int
 	list  []core.SavedFilter
+
+	startupDefault bool
+	defaultName    string
 }
 
 // recallState walks the recent `/` queries with ctrl+p and ctrl+n while typing one.
@@ -59,7 +63,15 @@ func (f *filterUI) openSave(text string, valid bool) string {
 	return ""
 }
 
+// scopeFilterOverlay selects the store once, when the overlay opens.
+func (s *tasksSection) scopeFilterOverlay() {
+	kanban := s.list.cur == viewKanban
+	s.fil.store.Board, s.fil.store.Kanban = false, kanban
+	s.fil.startupDefault = kanban
+}
+
 func (s *tasksSection) openSave() {
+	s.scopeFilterOverlay()
 	s.notice = s.fil.openSave(s.list.text, s.list.qerr == nil)
 	if s.fil.mode == filterName {
 		s.list.typing = false
@@ -68,11 +80,11 @@ func (s *tasksSection) openSave() {
 
 // openPicker lists the saved filters.
 func (f *filterUI) openPicker() string {
-	list := f.store.List()
-	if len(list) == 0 {
+	f.cur, f.err = 0, ""
+	f.reload("")
+	if f.mode == filterNone {
 		return "no saved filters yet: type a query with / and press ctrl+s"
 	}
-	f.mode, f.list, f.cur, f.err = filterPick, list, 0, ""
 	return ""
 }
 
@@ -155,20 +167,18 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 			}
 			apply(sf.Query, q)
 			return fmt.Sprintf("applied filter %q", san(sf.Name))
-		case key.Matches(k, keyPickPin):
-			sf := f.list[f.cur]
-			if err := f.store.Pin(sf.Name, !sf.Pinned); err != nil {
+		case key.Matches(k, keyPickPin), f.startupDefault && key.Matches(k, keyPickDefault):
+			name := f.list[f.cur].Name
+			toggle := f.store.TogglePin
+			if key.Matches(k, keyPickDefault) {
+				toggle = f.store.ToggleDefault
+			}
+			if err := toggle(name); err != nil {
 				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
 				return ""
 			}
 			f.err = ""
-			f.reload()
-			for i, item := range f.list {
-				if item.Name == sf.Name {
-					f.cur = i
-					break
-				}
-			}
+			f.reload(name)
 		case key.Matches(k, keyPickDelete):
 			f.mode = filterDelete
 		}
@@ -183,7 +193,7 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 			}
 			f.err = ""
 			notice = fmt.Sprintf("deleted filter %q", san(name))
-			f.reload()
+			f.reload("")
 		case key.Matches(k, keyNo):
 			f.mode = filterPick
 		}
@@ -191,12 +201,34 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 	return notice
 }
 
-func (f *filterUI) reload() {
+func (f *filterUI) reload(selected string) {
 	f.list = f.store.List()
-	f.cur = min(f.cur, len(f.list)-1)
-	f.mode = filterPick
+	f.defaultName = ""
 	if len(f.list) == 0 {
 		f.mode = filterNone
+		return
+	}
+	f.cur = min(f.cur, len(f.list)-1)
+	f.mode = filterPick
+	if f.startupDefault {
+		if sf, ok := f.store.Default(); ok {
+			f.defaultName = sf.Name
+		}
+	}
+	for i, item := range f.list {
+		if item.Name == selected {
+			f.cur = i
+			break
+		}
+	}
+}
+
+func (s *tasksSection) restoreKanbanDefault() {
+	store := core.SavedFilters{Path: s.fil.store.Path, Kanban: true}
+	if sf, ok := store.Default(); ok {
+		if q, err := query.Parse(sf.Query); err == nil {
+			s.applyFilter(sf.Query, q)
+		}
 	}
 }
 
@@ -217,7 +249,11 @@ func (f *filterUI) bindings(w int) []key.Binding {
 	if w < 60 { // a narrow footer must keep "q quit"
 		return []key.Binding{keyPickEnter, keyBack}
 	}
-	return []key.Binding{keyPickEnter, keyPickDelete, keyPickPin, keyBack, moveBindings()[0]}
+	bindings := []key.Binding{keyPickEnter, keyPickDelete, keyPickPin}
+	if f.startupDefault {
+		bindings = append(bindings, keyPickDefault)
+	}
+	return append(bindings, keyBack, moveBindings()[0])
 }
 
 // pickWindow is the first row to draw so that cur is visible in rows rows.
@@ -260,6 +296,9 @@ func (f *filterUI) filterView(th Theme, w, h int, text string) []string {
 	for i := top; i < len(f.list) && i < top+rows; i++ {
 		sf := f.list[i]
 		name := san(sf.Name)
+		if sf.Name == f.defaultName {
+			name = "[default] " + name
+		}
 		if sf.Pinned {
 			name = "* " + name
 		}

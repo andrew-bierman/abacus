@@ -123,6 +123,8 @@ type tasksSection struct {
 	sw    switchUI
 	extra []tea.Cmd // commands queued by code that cannot return one
 
+	kanbanDefaultChecked bool // first-entry state survives tracker switches
+
 	sc scopeState // this workspace or all workspaces (tasks_scope.go)
 
 	th Theme

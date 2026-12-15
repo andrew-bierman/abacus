@@ -402,6 +402,7 @@ func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			s.openSave()
 			return nil, true
 		case tea.KeyCtrlO:
+			s.scopeFilterOverlay()
 			s.notice = s.fil.openPicker()
 			return nil, true
 		}
