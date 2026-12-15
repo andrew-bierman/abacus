@@ -2,13 +2,13 @@
  [Tasks]  2/5            × 3 blocked · D
 Keys
 
-  What the Insights numbers mean
-  Next picks: ready work ranked by how
-  much it unblocks and how urgent it
-  is. 'unblocks N' (u N when narrow)
-  counts the tasks waiting on it; the
-  reasons show under the selected row.
-  Blockers to clear: open work other
+  Tasks Insights keys
+  v             view
+  enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
   ↕ +65 more
 ?/esc close · ↑/↓ scroll
 === 40x30 ===
@@ -16,43 +16,43 @@ Keys
 ────────────────────────────────────────
 Keys
 
+  Tasks Insights keys
+  v             view
+  enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
+  o             full view
+  r             refresh
+  P             switch tracker
+  d             describe
+  y             json
+  Everywhere
+  tab/→         next tab
+  shift+tab/←   prev tab
+  1-5           jump to tab
+  ctrl+k        search everything
+  :             command
+  D             diagnostics
+  ,             settings
+  ?             help
+  q             quit
+
   What the Insights numbers mean
-  Next picks: ready work ranked by how
-  much it unblocks and how urgent it
-  is. 'unblocks N' (u N when narrow)
-  counts the tasks waiting on it; the
-  reasons show under the selected row.
-  Blockers to clear: open work other
-  tasks are waiting on, the most-
-  blocking first.
-  Bottlenecks: tasks that sit on the
-  most dependency paths between other
-  tasks (betweenness). A high value
-  means a delay here ripples through
-  many chains.
-  Longest chain: tasks ranked by how
-  long a chain of work hangs off them
-  (impact depth). The top ones set the
-  minimum time left.
-  Most depended on: a PageRank-style
-  score (eigenvector centrality),
-  higher when important tasks depend
-  on a task. It finds well-connected
-  keystones the other two can miss.
-  Cycles: tasks that wait on each
   ↕ +48 more
 ?/esc close · ↑/↓ scroll
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 Keys
 
-  What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is.
-  'unblocks N' (u N when narrow) counts the tasks waiting on it; the reasons
-  show under the selected row.
-  Blockers to clear: open work other tasks are waiting on, the most-blocking
-  first.
-  Bottlenecks: tasks that sit on the most dependency paths between other tasks
+  Tasks Insights keys
+  v             view
+  enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
   ↕ +49 more
 ?/esc close · ↑/↓ scroll
 === 80x30 ===
@@ -60,43 +60,43 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 ────────────────────────────────────────────────────────────────────────────────
 Keys
 
-  What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is.
-  'unblocks N' (u N when narrow) counts the tasks waiting on it; the reasons
-  show under the selected row.
-  Blockers to clear: open work other tasks are waiting on, the most-blocking
-  first.
-  Bottlenecks: tasks that sit on the most dependency paths between other tasks
-  (betweenness). A high value means a delay here ripples through many chains.
-  Longest chain: tasks ranked by how long a chain of work hangs off them
-  (impact depth). The top ones set the minimum time left.
-  Most depended on: a PageRank-style score (eigenvector centrality), higher
-  when important tasks depend on a task. It finds well-connected keystones the
-  other two can miss.
-  Cycles: tasks that wait on each other in a loop. None of them can become
-  ready until one link is removed; the longest chain is skipped while a cycle
-  exists.
-  Parallel tracks: groups of ready work that do not depend on each other, so
-  they can proceed side by side.
-  s changes the row order (rank, id, title), S reverses it, enter opens the
-  task in the List, g shows its graph.
-
-  Tasks keys
+  Tasks Insights keys
   v             view
   enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
+  o             full view
+  r             refresh
+  P             switch tracker
+  d             describe
+  y             json
+  Everywhere
+  tab/→         next tab
+  shift+tab/←   prev tab
+  1-5           jump to tab
+  ctrl+k        search everything
+  :             command
+  D             diagnostics
+  ,             settings
+  ?             help
+  q             quit
+
+  What the Insights numbers mean
   ↕ +32 more
 ?/esc close · ↑/↓ scroll
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 Keys
 
-  What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N when narrow) counts
-  the tasks waiting on it; the reasons show under the selected row.
-  Blockers to clear: open work other tasks are waiting on, the most-blocking first.
-  Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
-  delay here ripples through many chains.
-  Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum
+  Tasks Insights keys
+  v             view
+  enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
   ↕ +43 more
 ?/esc close · ↑/↓ scroll
 === 120x30 ===
@@ -104,22 +104,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 Keys
 
-  What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N when narrow) counts
-  the tasks waiting on it; the reasons show under the selected row.
-  Blockers to clear: open work other tasks are waiting on, the most-blocking first.
-  Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A high value means a
-  delay here ripples through many chains.
-  Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top ones set the minimum
-  time left.
-  Most depended on: a PageRank-style score (eigenvector centrality), higher when important tasks depend on a task. It
-  finds well-connected keystones the other two can miss.
-  Cycles: tasks that wait on each other in a loop. None of them can become ready until one link is removed; the
-  longest chain is skipped while a cycle exists.
-  Parallel tracks: groups of ready work that do not depend on each other, so they can proceed side by side.
-  s changes the row order (rank, id, title), S reverses it, enter opens the task in the List, g shows its graph.
-
-  Tasks keys
+  Tasks Insights keys
   v             view
   enter         open task
   g             graph
@@ -128,6 +113,21 @@ Keys
   n             new
   o             full view
   r             refresh
+  P             switch tracker
+  d             describe
+  y             json
+  Everywhere
+  tab/→         next tab
+  shift+tab/←   prev tab
+  1-5           jump to tab
+  ctrl+k        search everything
+  :             command
+  D             diagnostics
+  ,             settings
+  ?             help
+  q             quit
+
+  What the Insights numbers mean
   ↕ +26 more
 ?/esc close · ↑/↓ scroll
 === 60x24 ===
@@ -135,49 +135,7 @@ Keys
 ────────────────────────────────────────────────────────────
 Keys
 
-  What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks
-  and how urgent it is. 'unblocks N' (u N when narrow)
-  counts the tasks waiting on it; the reasons show under
-  the selected row.
-  Blockers to clear: open work other tasks are waiting on,
-  the most-blocking first.
-  Bottlenecks: tasks that sit on the most dependency paths
-  between other tasks (betweenness). A high value means a
-  delay here ripples through many chains.
-  Longest chain: tasks ranked by how long a chain of work
-  hangs off them (impact depth). The top ones set the
-  minimum time left.
-  Most depended on: a PageRank-style score (eigenvector
-  centrality), higher when important tasks depend on a
-  task. It finds well-connected keystones the other two
-  can miss.
-  Cycles: tasks that wait on each other in a loop. None of
-  ↕ +42 more
-?/esc close · ↑/↓ scroll
-=== 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
-────────────────────────────────────────────────────────────────────────────────────────────────────
-Keys
-
-  What the Insights numbers mean
-  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N
-  when narrow) counts the tasks waiting on it; the reasons show under the selected row.
-  Blockers to clear: open work other tasks are waiting on, the most-blocking first.
-  Bottlenecks: tasks that sit on the most dependency paths between other tasks (betweenness). A
-  high value means a delay here ripples through many chains.
-  Longest chain: tasks ranked by how long a chain of work hangs off them (impact depth). The top
-  ones set the minimum time left.
-  Most depended on: a PageRank-style score (eigenvector centrality), higher when important tasks
-  depend on a task. It finds well-connected keystones the other two can miss.
-  Cycles: tasks that wait on each other in a loop. None of them can become ready until one link is
-  removed; the longest chain is skipped while a cycle exists.
-  Parallel tracks: groups of ready work that do not depend on each other, so they can proceed side
-  by side.
-  s changes the row order (rank, id, title), S reverses it, enter opens the task in the List, g
-  shows its graph.
-
-  Tasks keys
+  Tasks Insights keys
   v             view
   enter         open task
   g             graph
@@ -186,5 +144,47 @@ Keys
   n             new
   o             full view
   r             refresh
+  P             switch tracker
+  d             describe
+  y             json
+  Everywhere
+  tab/→         next tab
+  shift+tab/←   prev tab
+  1-5           jump to tab
+  ctrl+k        search everything
+  :             command
+  ↕ +42 more
+?/esc close · ↑/↓ scroll
+=== 100x32 ===
+abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Keys
+
+  Tasks Insights keys
+  v             view
+  enter         open task
+  g             graph
+  s/S           sort
+  ↑/↓           move
+  n             new
+  o             full view
+  r             refresh
+  P             switch tracker
+  d             describe
+  y             json
+  Everywhere
+  tab/→         next tab
+  shift+tab/←   prev tab
+  1-5           jump to tab
+  ctrl+k        search everything
+  :             command
+  D             diagnostics
+  ,             settings
+  ?             help
+  q             quit
+
+  What the Insights numbers mean
+  Next picks: ready work ranked by how much it unblocks and how urgent it is. 'unblocks N' (u N
+  when narrow) counts the tasks waiting on it; the reasons show under the selected row.
   ↕ +26 more
 ?/esc close · ↑/↓ scroll

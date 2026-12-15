@@ -60,6 +60,19 @@ func (s *tasksSection) shownViews() []struct {
 	return out
 }
 
+// helpView follows the view strip and distinguishes the two modes of the List.
+func (s *tasksSection) helpView() string {
+	if s.list.cur == viewList && s.treeOn() {
+		return "Tree"
+	}
+	for _, v := range taskViews {
+		if v.id == s.list.cur {
+			return v.name
+		}
+	}
+	return "List"
+}
+
 // body draws the active view.
 func (s *tasksSection) body() string {
 	switch s.list.cur {

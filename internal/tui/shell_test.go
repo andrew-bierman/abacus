@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
@@ -314,26 +315,48 @@ func TestDemoSessionDoesNotWriteTheRealAuditLog(t *testing.T) {
 	}
 }
 
-// The overlay is generated from FullHelp, so every key a view binds appears in it: the view's own
-// keys first, then the global ones.
+// Check complete rows in their own group: a single-letter key could occur in
+// the description of another key or in the command list.
 func TestHelpOverlayListsEveryBoundKeyViewFirst(t *testing.T) {
-	var m tea.Model = New(entriesFor(fake("a", core.Ready)), WithTheme(asciiTheme()))
-	m = sized(m, 100, 200)
-	for i := range m.(*Model).tabs {
-		m = press(m, "esc")
-		m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune('1' + i)}})
-		mm := m.(*Model)
-		groups := mm.FullHelp()
-		out := strings.Join(mm.overlayLines(100, 0), "\n")
-		for _, g := range groups {
-			for _, b := range g {
-				if b.Enabled() && !strings.Contains(out, b.Help().Key) {
-					t.Errorf("tab %s: bound key %q (%s) missing from help", mm.tabs[i].name, b.Help().Key, b.Help().Desc)
+	check := func(m *Model, name string) {
+		t.Helper()
+		out := strings.Join(m.overlayLines(120, 1), "\n") // unframed, without scrolling
+		own, global, ok := strings.Cut(out, "Everywhere")
+		if !ok || !strings.HasPrefix(strings.TrimSpace(own), "Keys\n\n  "+name+" keys\n") {
+			t.Fatalf("%s: expected view keys first, then global keys:\n%s", name, out)
+		}
+		global, _, _ = strings.Cut(global, "Commands (")
+		assertRows := func(group string, bindings []key.Binding) {
+			t.Helper()
+			rows := map[string]bool{}
+			for _, line := range strings.Split(group, "\n") {
+				rows[strings.Join(strings.Fields(line), " ")] = true
+			}
+			for _, b := range bindings {
+				h := b.Help()
+				if b.Enabled() && !rows[h.Key+" "+h.Desc] {
+					t.Errorf("%s: missing %q (%s) in:\n%s", name, h.Key, h.Desc, group)
 				}
 			}
 		}
-		if own := strings.Index(out, mm.tabs[i].name+" keys"); own < 0 || own > strings.Index(out, "Everywhere") {
-			t.Errorf("tab %s: view keys must come before global keys:\n%s", mm.tabs[i].name, out)
+		assertRows(own, m.sectionBindings())
+		assertRows(own, m.describeKeys())
+		assertRows(global, m.FullHelp()[1])
+	}
+	m := pm(t, 120, 40).(*Model)
+	for i, tab := range m.tabs {
+		press(m, string(rune('1'+i)))
+		if s, ok := inner(m.active()).(*tasksSection); ok {
+			if s.treeOn() {
+				check(m, tab.name+" Tree")
+			}
+			s.list.tree.mode = "flat"
+			for _, view := range taskViews {
+				s.showView(view.id)
+				check(m, tab.name+" "+view.name)
+			}
+			continue
 		}
+		check(m, tab.name)
 	}
 }

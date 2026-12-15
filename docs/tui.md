@@ -32,8 +32,9 @@ so when nothing is missing). Turn the automatic opening off with `abacus config 
 
 ## Keys
 
-Footer and the `?` overlay are generated from the `key.Binding` values in
-`internal/tui/keys.go`, so they match what the keys do.
+The footer and `?` overlay use each view’s enabled `key.Binding` entries and the global
+bindings in `internal/tui/keys.go`. On Tasks, the heading names the active view. Insights
+explains its numbers below the key lists.
 
 | Key | Action |
 | --- | --- |
