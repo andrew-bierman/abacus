@@ -67,6 +67,17 @@ The app finds abacus at `Contents/Helpers/abacus` inside the bundle, or at the p
 searches `PATH`, and a wrong configured path is an error, not a fallback. The tracker folder (Settings) becomes
 `ABACUS_BD_DIR` for the child; no global config is written.
 
+## Menu bar
+
+The Doctor symbol sits beside two counts, stale leases on the left and runs needing attention on the right.
+A dash means the report is unavailable. Open the menu to see the labels and go directly to Diagnostics,
+Leases or Queues. Closing the last window leaves the menu active. Pass `--menu-bar-only` to launch without
+a window. Use Quit Abacus to stop the app.
+
+The menu reads the shared reports once and refreshes them on `tasks.changed` and `agents.changed` notifications
+or a reconnect. A burst shares one refresh, and Doctor keeps the sidebar's 30-second rate limit. The menu
+doesn't poll when idle. An older engine without notifications supplies only the initial and manual reads.
+
 ## Changing the app icon
 
 The icon is generated from the project artwork (`apps/mac/Icon/source.png`, project artwork under the project's license unless stated). To change it: replace `apps/mac/Icon/source.png`, run `scripts/make-app-icon.sh` (needs python3 with Pillow, numpy and scipy; no window is opened), look at `apps/mac/Icon/AppIcon-1024.png`, and commit the source and everything the script wrote (`Icon/AppIcon-1024.png`, `Icon/AppIcon.icns`, `Resources/Assets.xcassets/AppIcon.appiconset`). The build picks the icon up through `ASSETCATALOG_COMPILER_APPICON_NAME` in `project.yml`; the cask and the disk image need nothing else.

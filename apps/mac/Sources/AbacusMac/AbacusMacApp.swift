@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct AbacusMacApp: App {
+    private static let menuOnly = CommandLine.arguments.contains("--menu-bar-only")
     @State private var settings: AppSettings
     @State private var store: EngineStore
     @State private var updater: SparkleUpdater
@@ -19,6 +20,9 @@ struct AbacusMacApp: App {
         let store = EngineStore(settings: s, api: api)
         store.runEngine = run
         _store = State(initialValue: store)
+        store.startMenuBar()
+        // A regular window reads Doctor after its first screen has settled.
+        if Self.menuOnly { Task { await store.refreshHealth() } }
     }
 
     /// One engine for every window: the client (and its `abacus serve` helper) is made here, once per settings.
@@ -86,11 +90,49 @@ struct AbacusMacApp: App {
         WindowGroup(AppBrand.name, id: "main", for: WindowSeed.self) { $seed in
             WindowRoot(store: store, seed: seed, updates: Self.previewUpdates ?? updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
         }
+        .defaultLaunchBehavior(Self.menuOnly ? .suppressed : .automatic)
         .defaultSize(Self.launchWindowSize ?? CGSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))
         .commands { AbacusCommands(updates: updater.model) }
+        MenuBarExtra {
+            HealthMenu(store: store)
+        } label: {
+            Label("\(store.staleLeaseCount.map(String.init) ?? "–") / \(store.attentionRunCount.map(String.init) ?? "–")",
+                  systemImage: store.menuHealth?.symbol ?? (store.isDemo ? "checkmark.circle.fill" : "questionmark.circle"))
+                .labelStyle(.titleAndIcon)
+                .accessibilityLabel(HealthMenu.summary(store))
+        }
         Settings {
             SettingsView(settings: Binding(get: { settings }, set: { apply($0) }), updates: updater.model)
         }
+    }
+}
+
+private struct HealthMenu: View {
+    let store: EngineStore
+    @Environment(\.openWindow) private var openWindow
+
+    private static func status(_ store: EngineStore) -> String {
+        switch store.menuHealth {
+        case .ok: "Healthy"
+        case .attention: "Needs attention"
+        case .blocked: "Blocked"
+        case .preparing: "Preparing"
+        case .setup: "Finish setup"
+        case nil: store.isDemo ? "Demo" : "Unavailable"
+        }
+    }
+
+    static func summary(_ store: EngineStore) -> String {
+        "Abacus, Doctor \(status(store)), stale leases \(store.staleLeaseCount.map(String.init) ?? "unavailable"), runs needing attention \(store.attentionRunCount.map(String.init) ?? "unavailable")"
+    }
+
+    var body: some View {
+        Button("Doctor — \(Self.status(store))") { openWindow(value: WindowSeed(section: "doctor")) }
+        Button("Stale leases — \(store.staleLeaseCount.map(String.init) ?? "Unavailable")") { openWindow(value: WindowSeed(section: "leases")) }
+        Button("Runs needing attention — \(store.attentionRunCount.map(String.init) ?? "Unavailable")") { openWindow(value: WindowSeed(section: "queues")) }
+        Divider()
+        Button("Open Abacus") { openWindow(id: "main") }
+        Button("Quit Abacus") { NSApplication.shared.terminate(nil) }
     }
 }
 
@@ -124,6 +166,7 @@ private struct WindowRoot: View {
     var body: some View {
         RootView(model: holder.model, updates: updates, onTryDemo: onTryDemo, onLeaveDemo: onLeaveDemo)
             .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
+            .onDisappear { Task { await holder.model.stop() } } // drop this window's subscription, keep the menu
             .task { for seed in LaunchOptions.extraWindows(for: holder.seed) { openWindow(value: seed) } }
     }
 }
