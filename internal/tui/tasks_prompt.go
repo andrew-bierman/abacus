@@ -67,9 +67,7 @@ func (s *tasksSection) setFilter(text string) string {
 		return "bad filter: " + core.Sanitize(err.Error())
 	}
 	s.showView(viewList)
-	l.text, l.q, l.qerr = text, q, nil
-	s.recompute()
-	s.moved()
+	s.applyFilter(text, q)
 	return ""
 }
 

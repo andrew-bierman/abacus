@@ -113,8 +113,7 @@ func (s *tasksSection) jumpTo(r core.SearchResult) (jumpResult, string) {
 		l.preset, l.presetSet = taskview.PresetAll, true
 		s.recompute()
 		if !s.rowShown(id) {
-			l.text, l.q, l.qerr = "", query.Query{}, nil
-			s.recompute()
+			s.applyFilter("", query.Query{})
 		}
 	}
 	s.selected = id

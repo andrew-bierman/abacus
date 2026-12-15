@@ -225,8 +225,8 @@ func (s *tasksSection) showTask(id string) {
 		return false
 	}
 	if !has() && l.view != nil {
-		l.text, l.q, l.qerr, l.typing = "", query.Query{}, nil, false
-		s.recompute()
+		l.typing = false
+		s.applyFilter("", query.Query{})
 		if !has() {
 			l.preset, l.presetSet = taskview.PresetAll, true
 			s.recompute()

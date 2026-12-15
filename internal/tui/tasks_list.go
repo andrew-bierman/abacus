@@ -50,16 +50,27 @@ type tasksList struct {
 	preset    taskview.Preset
 	presetSet bool // the user chose a quick filter, so a new snapshot leaves it alone
 	sort      taskview.Sort
-	text      string // the query text, as typed
-	q         query.Query
-	qerr      *query.Error
-	typing    bool
-	rep       core.TaskListReport
+	tasksQuery
+	typing bool
+	rep    core.TaskListReport
 
 	detailFocus bool // wide layout: j/k scroll the detail pane
 	dOff        int
 	cur         taskViewID
 	tree        taskTree // the tree mode of this view (tasks_tree.go)
+}
+
+type tasksQuery struct {
+	text string
+	q    query.Query
+	qerr *query.Error
+}
+
+func (s *tasksSection) currentQuery() *tasksQuery {
+	if s.list.cur == viewKanban && s.kb.startupQuery != nil {
+		return s.kb.startupQuery
+	}
+	return &s.list.tasksQuery
 }
 
 func newTasksList() tasksList {
@@ -213,8 +224,7 @@ func (s *tasksSection) listKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			s.back()
 			l.detailFocus = false
 		case l.text != "":
-			l.text, l.q, l.qerr = "", query.Query{}, nil
-			s.recompute()
+			s.applyFilter("", query.Query{})
 		default:
 			return nil, false
 		}
@@ -249,6 +259,9 @@ func (s *tasksSection) showView(next taskViewID) tea.Cmd {
 	l := &s.list
 	prev := l.cur
 	l.cur = next
+	if next == viewKanban {
+		s.restoreKanbanStartup()
+	}
 	s.drilled, l.detailFocus, s.kb.detail = false, false, false
 	s.carrySelection(prev, next)
 	if next == viewGraph && prev != viewGraph { // the graph is about the task selected now, not the one it last showed
@@ -264,12 +277,15 @@ func (s *tasksSection) showView(next taskViewID) tea.Cmd {
 
 // typeKey edits the query: every change filters live, enter keeps the query, esc clears it.
 func (s *tasksSection) typeKey(k tea.KeyMsg) {
-	l := &s.list
+	l, current := &s.list, s.currentQuery()
 	switch k.Type {
 	case tea.KeyEsc:
-		l.typing, l.text, l.q, l.qerr = false, "", query.Query{}, nil
+		l.typing = false
+		s.applyFilter("", query.Query{})
+		return
 	case tea.KeyEnter:
 		l.typing = false
+		return
 	case tea.KeyUp:
 		s.up(s.ids())
 		s.moved()
@@ -279,13 +295,13 @@ func (s *tasksSection) typeKey(k tea.KeyMsg) {
 		s.moved()
 		return
 	case tea.KeyBackspace:
-		if r := []rune(l.text); len(r) > 0 {
-			l.text = string(r[:len(r)-1])
+		if r := []rune(current.text); len(r) > 0 {
+			current.text = string(r[:len(r)-1])
 		}
 	case tea.KeyCtrlU:
-		l.text = ""
+		current.text = ""
 	case tea.KeyRunes, tea.KeySpace:
-		l.text += string(k.Runes)
+		current.text += string(k.Runes)
 	default:
 		return
 	}
@@ -295,17 +311,15 @@ func (s *tasksSection) typeKey(k tea.KeyMsg) {
 // reparse parses the query text: a good query filters, a bad one keeps the last good filter and
 // shows what is wrong under the cursor's column.
 func (s *tasksSection) reparse() {
-	l := &s.list
-	q, err := query.Parse(l.text)
+	current := s.currentQuery()
+	q, err := query.Parse(current.text)
 	if err != nil {
 		if qe, ok := err.(*query.Error); ok {
-			l.qerr = qe
+			current.qerr = qe
 		}
 		return
 	}
-	l.q, l.qerr = q, nil
-	s.recompute()
-	s.moved()
+	s.applyFilter(current.text, q)
 }
 
 func (s *tasksSection) listBindings() []key.Binding {

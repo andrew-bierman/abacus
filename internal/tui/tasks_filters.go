@@ -12,11 +12,12 @@ import (
 )
 
 var (
-	keyFilterSave = key.NewBinding(key.WithKeys("ctrl+s", "ctrl+o"), key.WithHelp("ctrl+s/o", "save/apply filter"))
-	keyRecall     = key.NewBinding(key.WithKeys("ctrl+p", "ctrl+n"), key.WithHelp("ctrl+p/n", "recent"))
-	keyPickEnter  = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "apply"))
-	keyPickPin    = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pin/unpin"))
-	keyPickDelete = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete"))
+	keyFilterSave  = key.NewBinding(key.WithKeys("ctrl+s", "ctrl+o"), key.WithHelp("ctrl+s/o", "save/apply filter"))
+	keyRecall      = key.NewBinding(key.WithKeys("ctrl+p", "ctrl+n"), key.WithHelp("ctrl+p/n", "recent"))
+	keyPickEnter   = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "apply"))
+	keyPickPin     = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "pin/unpin"))
+	keyPickStartup = key.NewBinding(key.WithKeys("P"), key.WithHelp("P", "startup filter"))
+	keyPickDelete  = key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete"))
 )
 
 type filterMode int
@@ -30,12 +31,13 @@ const (
 
 // filterUI is the saved-filter prompt and picker.
 type filterUI struct {
-	store core.SavedFilters
-	mode  filterMode
-	name  string
-	err   string
-	cur   int
-	list  []core.SavedFilter
+	store   core.SavedFilters
+	mode    filterMode
+	name    string
+	err     string
+	cur     int
+	list    []core.SavedFilter
+	startup bool // this picker can change the startup choice
 }
 
 // recallState walks the recent `/` queries with ctrl+p and ctrl+n while typing one.
@@ -60,47 +62,48 @@ func (f *filterUI) openSave(text string, valid bool) string {
 }
 
 func (s *tasksSection) openSave() {
-	s.notice = s.fil.openSave(s.list.text, s.list.qerr == nil)
+	current := s.currentQuery()
+	s.notice = s.fil.openSave(current.text, current.qerr == nil)
 	if s.fil.mode == filterName {
 		s.list.typing = false
 	}
 }
 
 // openPicker lists the saved filters.
-func (f *filterUI) openPicker() string {
+func (f *filterUI) openPicker(startup bool) string {
 	list := f.store.List()
 	if len(list) == 0 {
 		return "no saved filters yet: type a query with / and press ctrl+s"
 	}
-	f.mode, f.list, f.cur, f.err = filterPick, list, 0, ""
+	f.mode, f.list, f.cur, f.err, f.startup = filterPick, list, 0, "", startup
 	return ""
 }
 
 // typingKey is the extra keys while the `/` query is being typed: enter records it in the recent
 // list (the section's own handler still keeps it), ctrl+p and ctrl+n walk that list, ctrl+s saves it.
 func (s *tasksSection) typingKey(k tea.KeyMsg) (tea.Cmd, bool) {
-	l, r := &s.list, &s.rec
+	current, r := s.currentQuery(), &s.rec
 	switch k.Type {
 	case tea.KeyEnter:
-		if l.qerr == nil {
-			_ = r.hist.Add(core.HistoryTasksFilter, l.text) // a busy file only means this query is not recalled later
+		if current.qerr == nil {
+			_ = r.hist.Add(core.HistoryTasksFilter, current.text) // a busy file only means this query is not recalled later
 		}
 		r.on = false
 		return nil, false
 	case tea.KeyCtrlP, tea.KeyCtrlN:
 		if !r.on {
-			r.items, r.pos, r.draft, r.on = r.hist.Load(core.HistoryTasksFilter), 0, l.text, true
+			r.items, r.pos, r.draft, r.on = r.hist.Load(core.HistoryTasksFilter), 0, current.text, true
 			r.pos = len(r.items)
 		}
 		switch {
 		case k.Type == tea.KeyCtrlP && r.pos > 0:
 			r.pos--
-			l.text = r.items[r.pos]
+			current.text = r.items[r.pos]
 		case k.Type == tea.KeyCtrlN && r.pos < len(r.items):
 			r.pos++
-			l.text = r.draft
+			current.text = r.draft
 			if r.pos < len(r.items) {
-				l.text = r.items[r.pos]
+				current.text = r.items[r.pos]
 			}
 		default:
 			return nil, true
@@ -155,9 +158,15 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 			}
 			apply(sf.Query, q)
 			return fmt.Sprintf("applied filter %q", san(sf.Name))
-		case key.Matches(k, keyPickPin):
+		case key.Matches(k, keyPickPin), f.startup && key.Matches(k, keyPickStartup):
 			sf := f.list[f.cur]
-			if err := f.store.Pin(sf.Name, !sf.Pinned); err != nil {
+			var err error
+			if key.Matches(k, keyPickStartup) {
+				err = f.store.SetStartup(sf.Name, !sf.Startup)
+			} else {
+				err = f.store.Pin(sf.Name, !sf.Pinned)
+			}
+			if err != nil {
 				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
 				return ""
 			}
@@ -201,8 +210,8 @@ func (f *filterUI) reload() {
 }
 
 func (s *tasksSection) applyFilter(text string, q query.Query) {
-	l := &s.list
-	l.text, l.q, l.qerr = text, q, nil
+	s.kb.startupQuery = nil
+	s.list.tasksQuery = tasksQuery{text: text, q: q}
 	s.recompute()
 	s.moved()
 }
@@ -214,10 +223,18 @@ func (f *filterUI) bindings(w int) []key.Binding {
 	case filterDelete:
 		return []key.Binding{keyYes, keyNo}
 	}
-	if w < 60 { // a narrow footer must keep "q quit"
-		return []key.Binding{keyPickEnter, keyBack}
+	bindings := []key.Binding{keyPickEnter}
+	if f.startup {
+		startup := keyPickStartup
+		if w < 60 {
+			startup.SetHelp("P", "startup")
+		}
+		bindings = append(bindings, startup)
 	}
-	return []key.Binding{keyPickEnter, keyPickDelete, keyPickPin, keyBack, moveBindings()[0]}
+	if w < 60 { // a narrow footer must keep "q quit"
+		return append(bindings, keyBack)
+	}
+	return append(bindings, keyPickDelete, keyPickPin, keyBack, moveBindings()[0])
 }
 
 // pickWindow is the first row to draw so that cur is visible in rows rows.
@@ -262,6 +279,9 @@ func (f *filterUI) filterView(th Theme, w, h int, text string) []string {
 		name := san(sf.Name)
 		if sf.Pinned {
 			name = "* " + name
+		}
+		if f.startup && sf.Startup {
+			name = "[startup] " + name
 		}
 		line := "  " + name + "  " + th.Text(KindMuted, san(sf.Query))
 		if i == f.cur {
