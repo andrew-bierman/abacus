@@ -39,10 +39,28 @@ type kanban struct {
 	showClosed bool
 	detail     bool // the selected card in full, instead of the columns
 	top        int  // scroll of the active column
+
+	startupChecked bool
+	startupQuery   *tasksQuery // local to Kanban until a manual edit or apply
+}
+
+func (s *tasksSection) restoreKanbanStartup() {
+	if s.kb.startupChecked {
+		return
+	}
+	s.kb.startupChecked = true
+	if s.list.text != "" {
+		return
+	}
+	if saved, ok := s.fil.store.Startup(); ok {
+		if q, err := query.Parse(saved.Query); err == nil {
+			s.kb.startupQuery = &tasksQuery{text: saved.Query, q: q}
+		}
+	}
 }
 
 func (s *tasksSection) board() core.KanbanReport {
-	return s.list.view.Board(taskview.BoardOptions{Query: s.list.q, Group: s.kb.group, ShowClosed: s.kb.showClosed})
+	return s.list.view.Board(taskview.BoardOptions{Query: s.currentQuery().q, Group: s.kb.group, ShowClosed: s.kb.showClosed})
 }
 
 // shownColumns are the columns drawn: folded ones (closed, until Z) are a count in the query line.
@@ -150,12 +168,10 @@ func (s *tasksSection) kanbanKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			kb.detail, l.dOff = true, 0
 		}
 	case key.Matches(k, keyBack):
-		if l.text == "" {
+		if s.currentQuery().text == "" {
 			return nil, false
 		}
-		l.text, l.qerr = "", nil
-		l.q = query.Query{}
-		s.recompute()
+		s.applyFilter("", query.Query{})
 	case key.Matches(k, keyMove):
 		d := 1
 		if k.String() == "H" {
@@ -250,7 +266,7 @@ func (s *tasksSection) kbMove(cols []core.KanbanColumn, ci int, card core.Kanban
 func (s *tasksSection) kanbanBindings() []key.Binding {
 	enter, back := keyEnter, keyBack
 	enter.SetEnabled(len(s.board().Columns) > 0)
-	back.SetEnabled(s.kb.detail || s.list.text != "")
+	back.SetEnabled(s.kb.detail || s.currentQuery().text != "")
 	if s.kb.detail {
 		return []key.Binding{key.NewBinding(key.WithKeys("up", "k", "down", "j"), key.WithHelp("↑/↓", "scroll")), back}
 	}
@@ -310,7 +326,7 @@ func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw
 		lines = append(lines, th.Text(KindMuted, s.th.Trunc(sum, iw)))
 	}
 	if len(c.Cards) == 0 {
-		if s.list.text != "" { // the query is the only filter the board takes: esc clears it
+		if s.currentQuery().text != "" { // the query is the only filter the board takes: esc clears it
 			lines = append(lines, emptyFilterHint(th, "cards", "esc to clear it", iw)...)
 		} else {
 			lines = append(lines, th.Text(KindMuted, "no cards"))
@@ -354,7 +370,7 @@ func columnSummary(th Theme, c core.KanbanColumn) string {
 // kbQueryLine is the row under the view strip: the grouping, the folded closed count and the
 // query on the left, how many tasks match on the right (or what is wrong with the query).
 func (s *tasksSection) kbQueryLine(rep core.KanbanReport, w int) string {
-	th, l := s.th, s.list
+	th, current := s.th, s.currentQuery()
 	left := th.Text(KindMuted, "group: "+rep.Group)
 	switch {
 	case rep.ClosedHidden > 0:
@@ -363,20 +379,20 @@ func (s *tasksSection) kbQueryLine(rep core.KanbanReport, w int) string {
 		left += th.Text(KindMuted, " "+th.G("·")+" closed shown (Z)")
 	}
 	left += " " + th.G("·") + " "
-	if l.text == "" && !l.typing {
+	if current.text == "" && !s.list.typing {
 		left += th.Text(KindMuted, "/ to filter")
 	} else {
-		left += th.Text(KindAccent, "/") + san(l.text)
-		if l.typing {
+		left += th.Text(KindAccent, "/") + san(current.text)
+		if s.list.typing {
 			left += th.G("▏")
 		}
 	}
 	right := th.Text(KindMuted, fmt.Sprintf("%d of %d", rep.Shown+rep.ClosedHidden, rep.Total))
-	if l.qerr != nil {
-		right = th.Text(KindFail, san(l.qerr.Msg)+fmt.Sprintf(" (col %d)", l.qerr.Col))
+	if current.qerr != nil {
+		right = th.Text(KindFail, san(current.qerr.Msg)+fmt.Sprintf(" (col %d)", current.qerr.Col))
 	}
 	if lipgloss.Width(left)+1+lipgloss.Width(right) > w {
-		if l.qerr != nil {
+		if current.qerr != nil {
 			return s.th.Trunc(right, w)
 		}
 		left = s.th.Trunc(left, max(w-lipgloss.Width(right)-1, 12))

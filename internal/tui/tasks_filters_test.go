@@ -451,6 +451,26 @@ func liveScenarios() []scenario {
 		m, _ = m.Update(taskSnapshotMsg{snap: fixtureSnapshot()})
 		return m
 	}
+	startupModel := func(t *testing.T, th Theme) tea.Model {
+		path := filepath.Join(t.TempDir(), "saved-filters.json")
+		for _, preset := range []struct {
+			board bool
+			text  string
+		}{{false, "label:ui"}, {true, "channel:work"}} {
+			f := core.SavedFilters{Path: path, Board: preset.board}
+			if err := f.Save("current work", preset.text); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.SetStartup("current work", true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m := startupFilterModel(path, "tasks", th)
+		m.Update(boardMsg{report: fixtureBoard()})
+		m.Update(tasksMsg{report: fixtureTasks()})
+		m.Update(taskSnapshotMsg{snap: fixtureSnapshot()})
+		return m
+	}
 	switchModel := func(t *testing.T, th Theme) tea.Model {
 		root := t.TempDir()
 		a, b, c := mkTrk(t, root, "fleet"), mkTrk(t, root, "side-project"), mkTrk(t, root, "docs")
@@ -510,6 +530,8 @@ func liveScenarios() []scenario {
 		{name: "tasks-history-hostile", build: withHistory(true), keys: nil, tab: "Tasks", extra: framedSizes},
 		{name: "tasks-filter-save", lite: true, build: savedModel, keys: append(append([]string{"2", "/"}, typed("label:ui")...), "ctrl+s", "u", "i", " "), tab: "Tasks", extra: framedSizes},
 		{name: "tasks-filter-pick", lite: true, build: savedModel, keys: []string{"2", "ctrl+o"}, tab: "Tasks", extra: framedSizes},
+		{name: "tasks-kanban-startup-pick", lite: true, build: startupModel, keys: []string{"2", "v", "ctrl+o"}, tab: "Tasks", extra: framedSizes},
+		{name: "board-startup-pick", lite: true, build: startupModel, keys: []string{"1", "ctrl+o"}, tab: "Board", extra: framedSizes},
 		{name: "tasks-switch-pick", lite: true, build: switchModel, keys: []string{"2", "P"}, tab: "Tasks", extra: framedSizes},
 		{name: "tasks-switch-confirm", lite: true, build: switchModel, keys: []string{"2", "P", "enter"}, tab: "Tasks", extra: framedSizes},
 	}
