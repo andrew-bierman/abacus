@@ -59,9 +59,9 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
         return m
     }()
 
-    /// Goldens with no model (the schema index is a list of schema names; config list is for scripts, not the app). Listed so a new golden cannot
-    /// slip in unnoticed: it fails `everyGoldenIsAccountedFor`.
-    static let unmodeled: Set<String> = ["contract/schema-index", "contract/config-list"]
+    /// The app has no model for the schema index or the CLI-only config list and task export.
+    /// List them explicitly so new goldens fail `everyGoldenIsAccountedFor`.
+    static let unmodeled: Set<String> = ["contract/schema-index", "contract/config-list", "testdata/tasks-export"]
 
     static func key(_ path: String) -> String { path.replacingOccurrences(of: ".golden.json", with: "") }
 
