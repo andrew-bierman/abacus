@@ -298,6 +298,10 @@ func (f SavedFilters) Save(name, q string) error {
 		if len(ff.Filters)+len(ff.KanbanFilters) >= MaxSavedFilters {
 			return fmt.Errorf("saved filters: at most %d are kept: delete one first", MaxSavedFilters)
 		}
+		// A missing default stays cleared when its name is reused.
+		if name == f.defaultName(ff.Defaults) {
+			f.setDefaultName(ff, "")
+		}
 		*list = append(*list, SavedFilter{Name: name, Query: q, Board: f.Board && !f.Kanban})
 		return nil
 	})

@@ -384,6 +384,20 @@ func TestSavedFiltersIgnoreUnusableStartupDefaults(t *testing.T) {
 			if err := kanban.ToggleDefault("absent"); err == nil {
 				t.Fatal("set a default for an absent entry")
 			}
+			if tc.name == "missing" {
+				if err := kanban.Save("missing", "status:open"); err != nil {
+					t.Fatal(err)
+				}
+				if sf, ok := kanban.Default(); ok {
+					t.Fatalf("saving a name revived its stale default: %+v", sf)
+				}
+				if err := kanban.ToggleDefault("missing"); err != nil {
+					t.Fatal(err)
+				}
+				if sf, ok := kanban.Default(); !ok || sf.Name != "missing" {
+					t.Fatalf("explicit default = %+v, %t", sf, ok)
+				}
+			}
 			if tc.name == "empty query" || tc.name == "invalid query" {
 				if err := kanban.Save("valid", "label:ui"); err != nil {
 					t.Fatal(err)
