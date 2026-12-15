@@ -1,7 +1,7 @@
 # Abacus roadmap
 
 Reviewed 2026-12-10 against `origin/main` at [`011878bb`](https://github.com/andrew-bierman/abacus/commit/011878bbbea1d90df5f20522ca55e3b8b59f1946).
-The [next go-live slice](#31-next-go-live-slice) starts after the published [v0.21.6 release](https://github.com/andrew-bierman/abacus/releases/tag/v0.21.6).
+The [next go-live slice](#31-next-go-live-slice) includes evidence through [PR #304](https://github.com/andrew-bierman/abacus/pull/304) following the published [v0.21.6 release](https://github.com/andrew-bierman/abacus/releases/tag/v0.21.6).
 Sections 2 and 3 retain the 0.14-era inventory. The [README](../README.md) and [guides](README.md) describe current behavior.
 
 Every item carries an evidence label, the same way the [native clients plan](design/2026-11-24-plan-native-clients.md) does:
@@ -87,12 +87,16 @@ checksums, an SPDX SBOM, a universal Mac disk image and an appcast. The [tagged 
 records successful signing, notarization and provenance steps. The read-only [SwiftUI prototype](https://github.com/andrew-bierman/abacus/pull/278)
 is outside this slice.
 
-Run N7 first on the Go CI runner. The Mac checks can proceed independently when suitable isolated hosts are available.
+[PR #282](https://github.com/andrew-bierman/abacus/pull/282) added the N7 filtering allocation checks to Go CI.
+The Mac checks can proceed independently on suitable isolated hosts. Linux checksum checks passed, but
+[the Intel attempt](release-acceptance.md#intel-mac-first-launch-acceptance-0216-universal-dmg-2026-12-10)
+lacked an Intel Mac. The [keyboard and VoiceOver run](release-acceptance.md#m2-mac-keyboard-and-voiceover-acceptance-2026-12-13-utc)
+and [task write](https://github.com/andrew-bierman/abacus/pull/294) also stopped at preflight.
 Record each result before clearing its release gate.
 
-| Order | ID | Release blocker | Prerequisite | Evidence that clears the gate |
+| Order | ID | Status | Prerequisite | Evidence |
 | --- | --- | --- | --- | --- |
-| 1 | N7 | Large-tracker filter regressions can pass CI. **[code]** The 20,000-task [benchmarks and measurements](scale.md) exist. | Go CI runner | Set a reproducible allocation budget for the task-view filter and the TUI filter-keystroke paths with the 20,000-task fixture. On the Go CI runner, the check passes the measured baseline and rejects a representative extra allocation. |
+| 1 | N7 | **[code]** Go CI enforces the [20,000-task filtering budgets](scale.md#filtering-allocation-budgets-in-go-ci). | Go CI runner | [The check](../scripts/check-filter-allocs.sh) measures allocations per operation for the task-view filter and TUI filter keystroke against separate ceilings. |
 | 2 | M1 | Intel first launch of a published universal image is still **[unverified]**. | Authorized clean Intel Mac and signed release image | Check the published checksum, Gatekeeper approval, stapled ticket and app signature. Launch the app on Intel and confirm that the embedded engine reports the matching version. Record the result in [release acceptance](release-acceptance.md). |
 | 3 | M2 | Keyboard and VoiceOver navigation in the released app is still **[unverified]**. | Authorized isolated Mac with interactive accessibility access | Run Welcome, all five tabs, Settings and the review sheet in light and dark. Record keyboard and VoiceOver results by screen and link any release-blocking findings in [release acceptance](release-acceptance.md). |
 | 4 | M3 | A real task write from the released app's review sheet through the engine and back into the UI is still **[unverified]**. | Authorized isolated Mac and disposable Beads tracker | Run `LiveTrackerTests`, then create one task through the published app. Match the preview target, persisted task, audit record and next UI read in [release acceptance](release-acceptance.md). |
@@ -101,10 +105,10 @@ Record each result before clearing its release gate.
 | Historical queue | Roadmap IDs | Disposition |
 | --- | --- | --- |
 | `aba-zdyk` | N3 | **[code]** The [distribution changes](https://github.com/andrew-bierman/abacus/pull/206) merged and v0.21.6 publishes an SPDX SBOM with the bundled tools. |
-| `aba-im51` | N5, X2 | **[doc]** The [stability policy](stability-policy.md) is published. **[code]** The [distribution changes](https://github.com/andrew-bierman/abacus/pull/206) added provenance verification to the updater. |
-| `aba-8mir` | N6 | **[doc]** [Platform support](platforms.md) sets Windows scope at WSL2. Native Windows fallback work sits outside this slice. |
+| `aba-im51` | N5, X2 | **[doc]** The [stability policy](stability-policy.md) is published. **[code]** [PR #288](https://github.com/andrew-bierman/abacus/pull/288) enforces provenance and release tag checks in the updater. |
+| `aba-8mir` | N6 | **[doc]** [Platform support](platforms.md) sets Windows scope at WSL2. [PR #289](https://github.com/andrew-bierman/abacus/pull/289) requires platform safeguards and reports their availability in Doctor. |
 | `aba-obuq` | Q2, Q3 | **[code]** [Parser fuzz targets and the CI vulnerability scan](https://github.com/andrew-bierman/abacus/pull/250) merged. The 1.0 checklist still asks for coverage of every untrusted-input parser. |
-| `aba-54ju` | N8 | **[code]** The [distribution changes](https://github.com/andrew-bierman/abacus/pull/206) wired the signed macOS CLI archive smoke check into release automation. M1 tracks the Mac app on Intel. |
+| `aba-54ju` | N8 | **[code]** [PR #291](https://github.com/andrew-bierman/abacus/pull/291) enforces packaged macOS arm64 release acceptance. M1 tracks the Mac app on Intel. |
 
 The historical bead IDs above and the former open IDs `aba-nxm`, `aba-n12a`, `aba-0qnb`, `aba-1f7t` and `aba-r1rg` were
 **[unverified]** in the live Abacus rig store on 2026-12-10.
@@ -265,7 +269,7 @@ Abacus is pre-1.0: minor versions may change behavior [CHANGELOG]. 1.0 means a p
 - [ ] **Distribution.** **[code]** The v0.21.6 release run signed and notarized the macOS archives (N1), generated provenance (N2) and published the merged SPDX SBOM (N3). The updater checks the checksum and attestation (X2). **[doc]** The [Homebrew formula and cask](../README.md#-install) are documented (X1). Record clean Homebrew installs on macOS and Linux and verify each archive against its published provenance.
 - [ ] **Safety.** **[doc]** The [threat model](threat-model.md) is published (Q1). **[code]** Parser fuzz targets exist, and `govulncheck` runs in CI (Q2, Q3). Confirm fuzz coverage for every untrusted-input parser and capture the green scan for the release candidate. Windows scope is WSL2 (D6).
 - [ ] **Licensing.** The license gate is in CI and green (N4 — shipped in `0.12.0`); `THIRD_PARTY_NOTICES.md` matches the binary; D10 answered.
-- [ ] **Quality.** **[code]** The release workflow runs the signed macOS CLI archive smoke test (N8), and [contributing guidance](../CONTRIBUTING.md#flaky-tests) covers flaky tests (Q5). Enforce the [N7 allocation budget in §3.1](#31-next-go-live-slice).
+- [ ] **Quality.** **[code]** The release workflow runs the signed macOS CLI archive smoke test (N8), and [contributing guidance](../CONTRIBUTING.md#flaky-tests) covers flaky tests (Q5). CI enforces the [N7 allocation budget in §3.1](#31-next-go-live-slice).
 - [ ] **Mac app.** **[code]** A signed universal disk image and Sparkle appcast are published. **[unverified]** Record clean Intel first launch (M1), the interactive accessibility tour (M2), a real write through the review sheet (M3) and an installed-app update (M4). Otherwise label the app beta and exclude it from the 1.0 promise.
 - [ ] **Docs.** README, `docs/` and the landing page agree (W1); every command in `abacus --help` has a documented JSON shape or says it has none.
 - [ ] **Community.** Good-first-issues exist (N9); the security reporting path has been exercised once with a test report.
