@@ -84,7 +84,7 @@ func ValidFilterName(name string) string {
 	return ""
 }
 
-// readFile keeps the raw records so Startup can detect conflicting flags before filtering them.
+// readFile keeps the raw records so conflicting startup flags can be detected before filtering.
 // Corrupt files read as empty and are set aside on a successful save.
 func (f SavedFilters) readFile() (filtersFile, bool) {
 	if f.Path == "" {
@@ -114,8 +114,16 @@ func (f SavedFilters) readFile() (filtersFile, bool) {
 }
 
 func usableSavedFilters(raw []SavedFilter) (list []SavedFilter) {
+	startupCount := make(map[bool]int, 2)
+	for _, s := range raw {
+		if s.Startup {
+			startupCount[s.Board]++
+		}
+	}
 	for _, s := range raw { // never trust the file: only valid entries are shown
 		if ValidFilterName(s.Name) == "" && utf8.RuneCountInString(s.Query) <= query.MaxLen && Sanitize(s.Query) == s.Query && !slices.ContainsFunc(list, func(x SavedFilter) bool { return x.Name == s.Name && x.Board == s.Board }) {
+			// Discard ambiguous startup choices before an ordinary write can leave a single flag.
+			s.Startup = s.Startup && startupCount[s.Board] == 1 && hasStartupQuery(s.Query)
 			list = append(list, s)
 			if len(list) == MaxSavedFilters {
 				break
@@ -162,20 +170,9 @@ func (f SavedFilters) Startup() (SavedFilter, bool) {
 	if ff.SchemaVersion != 1 {
 		return SavedFilter{}, false
 	}
-	var choice SavedFilter
-	for _, s := range ff.Filters {
-		if s.Board != f.Board || !s.Startup {
-			continue
-		}
-		if choice.Startup {
-			return SavedFilter{}, false
-		}
-		choice = s
-	}
-	if choice.Startup && hasStartupQuery(choice.Query) {
-		list := usableSavedFilters(ff.Filters)
-		if i := f.index(list, choice.Name); i >= 0 && list[i] == choice {
-			return choice, true
+	for _, s := range usableSavedFilters(ff.Filters) {
+		if s.Board == f.Board && s.Startup {
+			return s, true
 		}
 	}
 	return SavedFilter{}, false

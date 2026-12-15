@@ -363,6 +363,38 @@ func TestSavedFiltersStartupFallsBackAndCanRepairDuplicateFlags(t *testing.T) {
 	assertSavedStartup(t, board, "one", "channel:a")
 }
 
+func TestSavedFiltersWritesDoNotActivateAmbiguousStartup(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		conflictingName string
+		board           bool
+	}{
+		{"duplicate Tasks name", "one", false},
+		{"invalid Board name", "-invalid", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, path := filtersAt(t)
+			f.Board = tc.board
+			other := core.SavedFilters{Path: path, Board: !tc.board}
+			write(t, path, fmt.Sprintf(`{"schema_version":1,"filters":[
+				{"name":"one","query":"label:a","board":%t,"startup":true},
+				{"name":%q,"query":"label:b","board":%t,"startup":true},
+				{"name":"other","query":"label:c","board":%t,"startup":true}
+			]}`, f.Board, tc.conflictingName, f.Board, other.Board))
+			assertSavedStartup(t, f, "", "")
+			if err := other.Save("new", "label:d"); err != nil {
+				t.Fatal(err)
+			}
+			assertSavedStartup(t, f, "", "")
+			assertSavedStartup(t, other, "other", "label:c")
+			if err := f.SetStartup("one", true); err != nil {
+				t.Fatal(err)
+			}
+			assertSavedStartup(t, f, "one", "label:a")
+		})
+	}
+}
+
 func TestSavedFiltersRefusedMutationsLeaveFileUntouched(t *testing.T) {
 	for name, raw := range map[string]string{
 		"valid":   `{"schema_version":1,"filters":[{"name":"invalid","query":"nofield:value"}]}`,
