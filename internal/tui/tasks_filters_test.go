@@ -142,6 +142,36 @@ func TestPickerDeleteNeedsConfirmation(t *testing.T) {
 	}
 }
 
+func TestPickerRefreshesWhenAnotherSessionDeletesTheSelection(t *testing.T) {
+	for _, action := range []string{"pin", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			s, store, _ := filterSection(t, 100, 32)
+			for _, name := range []string{"a", "b"} {
+				if err := store.Save(name, "label:ui"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			send(s, "v")
+			ctrl(s, tea.KeyCtrlO)
+			if action == "delete" {
+				send(s, "d")
+			}
+			if err := store.Delete("a"); err != nil {
+				t.Fatal(err)
+			}
+			if action == "delete" {
+				send(s, "y")
+			} else {
+				send(s, "p")
+			}
+			if s.fil.mode != filterPick || len(s.fil.list) != 1 || s.fil.list[s.fil.cur].Name != "b" ||
+				!strings.Contains(s.View(), "no filter named a") {
+				t.Fatalf("picker did not refresh after the failed %s:\n%s", action, s.View())
+			}
+		})
+	}
+}
+
 func TestRecentQueriesRecallWithCtrlPAndCtrlN(t *testing.T) {
 	s, _, hist := filterSection(t, 100, 32)
 	for _, q := range []string{"label:ui", "status:blocked", "priority:0"} {
@@ -210,6 +240,9 @@ func TestKeyMapWithLiveKeysHasNoCollisions(t *testing.T) {
 		"typing":   func(s *tasksSection) { send(s, "/") },
 		"drilled":  func(s *tasksSection) { rig(s); send(s, "enter") },
 		"insights": func(s *tasksSection) { send(s, "V") },
+		"kanban":   func(s *tasksSection) { send(s, "v") },
+		"card":     func(s *tasksSection) { send(s, "v", "enter") },
+		"graph":    func(s *tasksSection) { send(s, "v", "v") },
 		"picker": func(s *tasksSection) {
 			_ = s.fil.store.Save("a", "label:ui")
 			ctrl(s, tea.KeyCtrlO)
@@ -249,20 +282,27 @@ func TestKeyMapWithLiveKeysHasNoCollisions(t *testing.T) {
 	}
 }
 
-// Every key of this unit works in List and nowhere it should not.
+// Saved-filter shortcuts belong to List and normal Kanban browsing.
 func TestLiveKeysOnlyActInTheViewsTheyBelongTo(t *testing.T) {
-	s, store, _ := filterSection(t, 100, 32)
-	_ = store.Save("a", "label:ui")
-	send(s, "V") // Insights view
-	for _, k := range []string{"F", "H"} {
-		send(s, k)
-		if s.hist.on || s.fil.mode != filterNone {
-			t.Errorf("%s acted in the Insights view", k)
-		}
-	}
-	ctrl(s, tea.KeyCtrlO)
-	if s.fil.mode != filterNone {
-		t.Error("ctrl+o acted in the Insights view")
+	for name, route := range map[string][]string{
+		"graph": {"v", "v"}, "insights": {"V"}, "card detail": {"v", "enter"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, store, _ := filterSection(t, 100, 32)
+			if err := store.Save("a", "label:ui"); err != nil {
+				t.Fatal(err)
+			}
+			send(s, "/")
+			typeIn(s, "label:ui")
+			send(s, "enter")
+			send(s, route...)
+			send(s, "F", "H")
+			ctrl(s, tea.KeyCtrlS)
+			ctrl(s, tea.KeyCtrlO)
+			if s.hist.on || s.fil.mode != filterNone {
+				t.Errorf("history or saved filters opened in %s", name)
+			}
+		})
 	}
 }
 

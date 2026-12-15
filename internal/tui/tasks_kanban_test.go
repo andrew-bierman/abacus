@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode"
@@ -34,6 +36,89 @@ func selID(s *tasksSection) string {
 		return ""
 	}
 	return c.ID
+}
+
+func kanbanFilterModel(store core.SavedFilters) *Model {
+	p := tasksFake()
+	m := New([]core.Entry{{Module: p, Detection: p.Det}},
+		WithTheme(asciiTheme()), WithUI(core.UIConfig{}), WithAudit(&memAudit{}),
+		WithSavedFilters(store), WithSearchHistory(core.SearchHistory{}),
+		WithTreeState(core.NewTreeState(filepath.Join(filepath.Dir(store.Path), "tree.json"))))
+	sized(m, 120, 40)
+	m.Update(tasksMsg{report: fixtureTasks()})
+	m.Update(taskSnapshotMsg{snap: fixtureSnapshot()})
+	cmd(m, "list")
+	return m
+}
+
+func TestKanbanPinnedFilterAppliesOnlyOnFirstEntry(t *testing.T) {
+	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "saved-filters.json")}
+	m := kanbanFilterModel(store)
+	press(m, "v")
+	press(typeLine(press(m, "/"), "label:ui"), "enter")
+	press(typeLine(press(m, "ctrl+s"), "UI work"), "enter")
+	press(press(m, "ctrl+o"), "p")
+	press(press(m, "d"), "n")
+	if saved, ok := store.Get("UI work"); !ok || !saved.Pinned {
+		t.Fatalf("Kanban picker did not retain the pin after canceling deletion: %+v", saved)
+	}
+
+	for name, enter := range map[string]func(tea.Model){
+		"view key": func(m tea.Model) { press(m, "v") },
+		"prompt":   func(m tea.Model) { cmd(m, "kanban") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := kanbanFilterModel(store)
+			s := tasksSec(m)
+			if s.list.cur != viewList || s.list.text != "" || !strings.Contains(rowIDs(s), "ac-01") {
+				t.Fatalf("pin affected List on startup: view %v, query %q, rows %q", s.list.cur, s.list.text, rowIDs(s))
+			}
+			enter(m)
+			if s.list.cur != viewKanban || s.list.text != "label:ui" || selID(s) != "ac-15" {
+				t.Fatalf("pin failed on first entry: view %v, query %q, card %q", s.list.cur, s.list.text, selID(s))
+			}
+			press(m, "V")
+			if s.list.cur != viewList || rowIDs(s) != "ac-15 ac-30 ac-33" || s.selected != "ac-15" {
+				t.Fatalf("List did not share the query and selection: view %v, rows %q, selected %q", s.list.cur, rowIDs(s), s.selected)
+			}
+
+			press(m, "esc")
+			press(typeLine(press(m, "/"), "label:leases"), "enter")
+			enter(m)
+			if s.list.text != "label:leases" || selID(s) != "ac-15" {
+				t.Fatalf("reentry changed the session query or selection: query %q, card %q", s.list.text, selID(s))
+			}
+			s.resetForTracker()
+			m.Update(tasksMsg{report: fixtureTasks(), gen: s.gen})
+			m.Update(taskSnapshotMsg{snap: fixtureSnapshot(), gen: s.gen})
+			enter(m)
+			if s.list.cur != viewKanban || s.list.text != "" {
+				t.Fatalf("tracker reset restored a consumed pin: view %v, query %q", s.list.cur, s.list.text)
+			}
+			if saved, ok := store.Get("UI work"); !ok || !saved.Pinned || saved.Query != "label:ui" {
+				t.Fatalf("session changes altered the persisted pin: %+v", saved)
+			}
+		})
+	}
+	press(m, "p")
+	if saved, ok := store.Get("UI work"); !ok || saved.Pinned || saved.Query != "label:ui" {
+		t.Fatalf("unpin changed the saved query or left the pin in place: %+v", saved)
+	}
+}
+
+func TestKanbanInvalidStartupPinKeepsTheSessionQuery(t *testing.T) {
+	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "saved-filters.json")}
+	data := `{"schema_version":1,"filters":[{"name":"old","query":"missing:x","pinned":true}]}`
+	if err := os.WriteFile(store.Path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := kanbanFilterModel(store)
+	s := tasksSec(m)
+	press(typeLine(press(m, "/"), "label:ui"), "enter")
+	press(m, "v")
+	if s.list.cur != viewKanban || s.list.text != "label:ui" || s.list.qerr != nil || selID(s) != "ac-15" {
+		t.Fatalf("invalid pin displaced the query: view %v, query %q, error %v, card %q", s.list.cur, s.list.text, s.list.qerr, selID(s))
+	}
 }
 
 func TestKanbanOpensOnTheFirstCardAndHAndLChangeColumnJAndKMoveCards(t *testing.T) {

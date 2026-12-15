@@ -159,16 +159,11 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 			sf := f.list[f.cur]
 			if err := f.store.Pin(sf.Name, !sf.Pinned); err != nil {
 				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
-				return ""
+			} else {
+				f.err = ""
 			}
-			f.err = ""
-			f.reload()
-			for i, item := range f.list {
-				if item.Name == sf.Name {
-					f.cur = i
-					break
-				}
-			}
+			f.reload(sf.Name)
+			return f.err
 		case key.Matches(k, keyPickDelete):
 			f.mode = filterDelete
 		}
@@ -178,12 +173,12 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 			name := f.list[f.cur].Name
 			if err := f.store.Delete(name); err != nil {
 				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
-				f.mode = filterPick
+				f.reload(name)
 				return f.err
 			}
 			f.err = ""
 			notice = fmt.Sprintf("deleted filter %q", san(name))
-			f.reload()
+			f.reload(name)
 		case key.Matches(k, keyNo):
 			f.mode = filterPick
 		}
@@ -191,12 +186,30 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 	return notice
 }
 
-func (f *filterUI) reload() {
+func (f *filterUI) reload(name string) {
 	f.list = f.store.List()
 	f.cur = min(f.cur, len(f.list)-1)
 	f.mode = filterPick
 	if len(f.list) == 0 {
 		f.mode = filterNone
+	}
+	for i, item := range f.list {
+		if item.Name == name {
+			f.cur = i
+			break
+		}
+	}
+}
+
+func (s *tasksSection) restoreKanbanFilter() {
+	saved := s.fil.store.List() // pins sort first within the Tasks collection
+	if len(saved) == 0 || !saved[0].Pinned {
+		return
+	}
+	text := saved[0].Query
+	q, err := query.Parse(text)
+	if err == nil && !q.Empty() {
+		s.applyFilter(text, q)
 	}
 }
 

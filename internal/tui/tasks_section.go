@@ -123,6 +123,8 @@ type tasksSection struct {
 	sw    switchUI
 	extra []tea.Cmd // commands queued by code that cannot return one
 
+	kanbanEntered bool // the startup pin is consumed once per session, across tracker switches
+
 	sc scopeState // this workspace or all workspaces (tasks_scope.go)
 
 	th Theme
