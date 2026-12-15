@@ -1,15 +1,19 @@
 package core_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/query"
 )
 
 func filtersAt(t *testing.T) (core.SavedFilters, string) {
@@ -237,5 +241,267 @@ func TestSavedFiltersSeparateBoardNamesAndShareBound(t *testing.T) {
 	}
 	if err := board.Delete("mine"); err != nil || board.Pin("mine", true) == nil || len(tasks.List()) != 1 {
 		t.Fatalf("domain-specific delete failed: %v", err)
+	}
+}
+
+func writeFilterFixture(t *testing.T, path, fixture string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(fixture), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSavedFiltersVersionOneFixtures(t *testing.T) {
+	const before304 = `{"schema_version":1,"filters":[{"name":"mine","query":"who:me","pinned":true}]}`
+	const after304 = `{"schema_version":1,"filters":[{"name":"mine","query":"who:me","pinned":true},{"name":"mine","query":"channel:ui","board":true,"pinned":true}]}`
+	for _, tc := range []struct {
+		name, fixture string
+		board         bool
+	}{
+		{"pre-304", before304, false},
+		{"304", after304, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tasks, path := filtersAt(t)
+			board := core.SavedFilters{Path: path, Board: true}
+			kanban := core.SavedFilters{Path: path, Kanban: true}
+			writeFilterFixture(t, path, tc.fixture)
+			if len(kanban.List()) != 0 {
+				t.Fatal("legacy Tasks filters must stay in List")
+			}
+			for _, store := range []core.SavedFilters{tasks, kanban, board} {
+				if sf, ok := store.Default(); ok {
+					t.Fatalf("legacy favorite became a startup default: %+v", sf)
+				}
+			}
+			if err := kanban.Save("mine", "label:ui"); err != nil {
+				t.Fatal(err)
+			}
+			if err := kanban.ToggleDefault("mine"); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var old struct {
+				Version int                `json:"schema_version"`
+				Filters []core.SavedFilter `json:"filters"`
+			}
+			if err := json.Unmarshal(data, &old); err != nil {
+				t.Fatal(err)
+			}
+			want := []core.SavedFilter{{Name: "mine", Query: "who:me", Pinned: true}}
+			if tc.board {
+				want = append(want, core.SavedFilter{Name: "mine", Query: "channel:ui", Board: true, Pinned: true})
+			}
+			if old.Version != 1 || !slices.Equal(old.Filters, want) {
+				t.Fatalf("legacy reader sees version %d and %+v, want version 1 and %+v", old.Version, old.Filters, want)
+			}
+		})
+	}
+}
+
+func TestSavedFiltersScopedStartupDefaults(t *testing.T) {
+	tasks, path := filtersAt(t)
+	kanban := core.SavedFilters{Path: path, Kanban: true}
+	board := core.SavedFilters{Path: path, Board: true}
+	save := func(store core.SavedFilters, name, q string) {
+		t.Helper()
+		if err := store.Save(name, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	toggle := func(store core.SavedFilters, name string) {
+		t.Helper()
+		if err := store.ToggleDefault(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(store core.SavedFilters, name, q string) {
+		t.Helper()
+		sf, ok := store.Default()
+		if ok != (name != "") || sf.Name != name || sf.Query != q {
+			t.Fatalf("Default() = %+v, %t; want %q, %q", sf, ok, name, q)
+		}
+	}
+	save(tasks, "mine", "who:me")
+	save(kanban, "mine", "label:ui")
+	save(kanban, "another", "status:open")
+	save(board, "mine", "channel:ui")
+	if err := tasks.ToggleDefault("mine"); err == nil {
+		t.Fatal("Tasks List should reject startup defaults")
+	}
+	toggle(kanban, "mine")
+	toggle(board, "mine")
+	check(kanban, "mine", "label:ui")
+	check(board, "mine", "channel:ui")
+	toggle(kanban, "another")
+	save(kanban, "another", "status:blocked")
+	check(kanban, "another", "status:blocked")
+	toggle(kanban, "another")
+	check(kanban, "", "")
+	if _, ok := kanban.Get("another"); !ok {
+		t.Fatal("clearing the default removed its entry")
+	}
+	toggle(kanban, "mine")
+	if err := board.Delete("mine"); err != nil {
+		t.Fatal(err)
+	}
+	save(board, "mine", "channel:docs")
+	check(board, "", "")
+	check(kanban, "mine", "label:ui")
+	if sf, ok := tasks.Get("mine"); !ok || sf.Query != "who:me" {
+		t.Fatalf("List entry changed: %+v, %t", sf, ok)
+	}
+}
+
+func TestSavedFiltersIgnoreUnusableStartupDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name, pin, query string
+	}{
+		{"missing", `"missing"`, "label:ui"},
+		{"malformed", `{"name":"mine"}`, "label:ui"},
+		{"too long", fmt.Sprintf("%q", strings.Repeat("x", core.MaxSavedFilterName+1)), "label:ui"},
+		{"empty query", `"mine"`, "  "},
+		{"invalid query", `"mine"`, "nofield:value"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, path := filtersAt(t)
+			kanban := core.SavedFilters{Path: path, Kanban: true}
+			board := core.SavedFilters{Path: path, Board: true}
+			fixture := fmt.Sprintf(`{"schema_version":1,"filters":[{"name":"mine","board":true,"query":"author:me"}],"kanban_filters":[{"name":"mine","query":%q}],"pins":{"kanban":%s,"board":"mine"}}`, tc.query, tc.pin)
+			writeFilterFixture(t, path, fixture)
+			if sf, ok := kanban.Default(); ok {
+				t.Fatalf("unusable default resolved: %+v", sf)
+			}
+			if sf, ok := board.Default(); !ok || sf.Query != "author:me" {
+				t.Fatalf("invalid Kanban default affected Board: %+v, %t", sf, ok)
+			}
+			if err := kanban.ToggleDefault("absent"); err == nil {
+				t.Fatal("set a default for an absent entry")
+			}
+			if tc.name == "empty query" || tc.name == "invalid query" {
+				if err := kanban.Save("valid", "label:ui"); err != nil {
+					t.Fatal(err)
+				}
+				if err := kanban.ToggleDefault("valid"); err != nil {
+					t.Fatal(err)
+				}
+				if err := kanban.ToggleDefault("mine"); err == nil {
+					t.Fatal("set a default for an unusable entry")
+				}
+			}
+		})
+	}
+}
+
+func TestSavedFiltersSharedCapacityPreservesDefaults(t *testing.T) {
+	tasks, path := filtersAt(t)
+	kanban := core.SavedFilters{Path: path, Kanban: true}
+	board := core.SavedFilters{Path: path, Board: true}
+	stores := []core.SavedFilters{tasks, kanban, board}
+	for i := 0; i < core.MaxSavedFilters; i++ {
+		if err := stores[i%len(stores)].Save(fmt.Sprintf("filter%02d", i), strings.Repeat("<", query.MaxLen)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := kanban.ToggleDefault("filter01"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) > 1<<20 {
+		t.Fatalf("file exceeds the encoding bound: %d bytes", len(before))
+	}
+	for _, store := range stores {
+		if err := store.Save("extra", "label:ui"); err == nil {
+			t.Fatal("accepted an extra entry at capacity")
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("rejected saves changed the stored file: %v", err)
+	}
+	if err := kanban.Save("filter01", "label:ui"); err != nil {
+		t.Fatal(err)
+	}
+	if sf, ok := kanban.Default(); !ok || sf.Query != "label:ui" {
+		t.Fatalf("replacement lost the default: %+v, %t", sf, ok)
+	}
+}
+
+func TestSavedFiltersRejectedCorruptRecoveryPreservesOriginal(t *testing.T) {
+	for _, tc := range []struct {
+		name, fixture string
+	}{
+		{"malformed", "{not json"},
+		{"oversized", `{"schema_version":1,"filters":[{"name":"old","query":"label:ui"}]}` + strings.Repeat(" ", 1<<20)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, path := filtersAt(t)
+			store := core.SavedFilters{Path: path, Kanban: true}
+			writeFilterFixture(t, path, tc.fixture)
+			if err := store.ToggleDefault("old"); err == nil {
+				t.Fatal("accepted a default from an unusable file")
+			}
+			if b, err := os.ReadFile(path); err != nil || string(b) != tc.fixture {
+				t.Fatalf("rejected mutation changed the original: %v", err)
+			}
+			if _, err := os.Stat(path + ".corrupt"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("rejected mutation created a backup: %v", err)
+			}
+			if err := store.Save("new", "label:ui"); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(path + ".corrupt"); err != nil || string(b) != tc.fixture {
+				t.Fatalf("recovery lost the original: %v", err)
+			}
+			if info, err := os.Stat(path + ".corrupt"); err != nil || info.Mode().Perm() != 0o600 {
+				t.Fatalf("recovery backup is not private: %v, %v", info, err)
+			}
+		})
+	}
+}
+
+func TestSavedFiltersConcurrentTogglesUseCurrentState(t *testing.T) {
+	_, path := filtersAt(t)
+	kanban := core.SavedFilters{Path: path, Kanban: true}
+	board := core.SavedFilters{Path: path, Board: true}
+	for _, store := range []core.SavedFilters{kanban, board} {
+		if err := store.Save("mine", "who:me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mutations := []func() error{
+		func() error { return kanban.ToggleDefault("mine") },
+		func() error { return kanban.ToggleDefault("mine") },
+		func() error { return kanban.TogglePin("mine") },
+		func() error { return kanban.TogglePin("mine") },
+		func() error { return board.ToggleDefault("mine") },
+	}
+	var wg sync.WaitGroup
+	for _, mutate := range mutations {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := mutate(); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if _, ok := kanban.Default(); ok {
+		t.Error("two Kanban default toggles should leave it unset")
+	}
+	if sf, _ := kanban.Get("mine"); sf.Pinned {
+		t.Error("two Kanban favorite toggles should leave it unset")
+	}
+	if _, ok := board.Default(); !ok {
+		t.Error("Board default was lost")
 	}
 }

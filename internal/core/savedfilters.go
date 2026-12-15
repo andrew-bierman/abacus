@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,7 +16,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/query"
 )
 
-// Saved filters are named Tasks or Board queries the user keeps. They live in abacus's own config
+// Saved filters are named Tasks List, Kanban or Board queries the user keeps. They live in abacus's own config
 // directory, never in a tracker directory, and are written atomically under a lock.
 
 const (
@@ -42,13 +43,65 @@ type SavedFilter struct {
 
 // SavedFilters reads and writes the file at Path. The zero value keeps nothing (a demo session).
 type SavedFilters struct {
-	Path  string
-	Board bool // Tasks and Kanban share names; Board has its own names in the same bounded file.
+	Path   string
+	Board  bool // Selects the Board scope when Kanban is false.
+	Kanban bool // Selects the Kanban scope.
 }
 
 type filtersFile struct {
-	SchemaVersion int           `json:"schema_version"`
-	Filters       []SavedFilter `json:"filters"`
+	SchemaVersion int             `json:"schema_version"`
+	Filters       []SavedFilter   `json:"filters"`
+	KanbanFilters []SavedFilter   `json:"kanban_filters,omitempty"`
+	Defaults      *filterDefaults `json:"pins,omitempty"`
+}
+
+type filterDefaults struct {
+	Kanban string `json:"kanban,omitempty"`
+	Board  string `json:"board,omitempty"`
+}
+
+func (d *filterDefaults) UnmarshalJSON(data []byte) error {
+	var pins map[string]json.RawMessage
+	if json.Unmarshal(data, &pins) == nil {
+		// A malformed preference must not hide saved entries or the other preference.
+		_ = json.Unmarshal(pins["kanban"], &d.Kanban)
+		_ = json.Unmarshal(pins["board"], &d.Board)
+	}
+	return nil
+}
+
+func (f SavedFilters) entries(ff *filtersFile) *[]SavedFilter {
+	if f.Kanban {
+		return &ff.KanbanFilters
+	}
+	return &ff.Filters
+}
+
+func (f SavedFilters) defaultName(pins *filterDefaults) string {
+	if pins == nil {
+		return ""
+	}
+	if f.Kanban {
+		return pins.Kanban
+	}
+	if f.Board {
+		return pins.Board
+	}
+	return ""
+}
+
+func (f SavedFilters) setDefaultName(ff *filtersFile, name string) {
+	if ff.Defaults == nil {
+		ff.Defaults = &filterDefaults{}
+	}
+	if f.Kanban {
+		ff.Defaults.Kanban = name
+	} else {
+		ff.Defaults.Board = name
+	}
+	if *ff.Defaults == (filterDefaults{}) {
+		ff.Defaults = nil
+	}
 }
 
 // DefaultSavedFiltersPath is $XDG_CONFIG_HOME/abacus/saved-filters.json or ~/.config/abacus/saved-filters.json.
@@ -82,42 +135,68 @@ func ValidFilterName(name string) string {
 	return ""
 }
 
-// read is the stored list across both domains; a missing, oversized or corrupt file reads as empty and
-// corrupt says it was unusable (so a save sets the file aside instead of overwriting it).
-func (f SavedFilters) read() (list []SavedFilter, corrupt bool) {
+func (f SavedFilters) read() (filtersFile, bool, error) {
 	if f.Path == "" {
-		return nil, false
+		return filtersFile{}, false, nil
 	}
-	fi, err := os.Stat(f.Path)
+	file, err := os.Open(f.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return filtersFile{}, false, nil
+	}
 	if err != nil {
-		return nil, false
+		return filtersFile{}, false, err
 	}
-	if fi.Size() > maxFiltersFile {
-		return nil, true
-	}
-	b, err := os.ReadFile(f.Path)
+	defer file.Close()
+	b, err := io.ReadAll(io.LimitReader(file, maxFiltersFile+1))
 	if err != nil {
-		return nil, false
+		return filtersFile{}, false, err
 	}
 	var ff filtersFile
-	if json.Unmarshal(b, &ff) != nil {
-		return nil, true
+	if len(b) > maxFiltersFile || json.Unmarshal(b, &ff) != nil {
+		return filtersFile{}, true, nil
 	}
-	for _, s := range ff.Filters { // never trust the file: only valid entries are shown
-		if ValidFilterName(s.Name) == "" && utf8.RuneCountInString(s.Query) <= query.MaxLen && Sanitize(s.Query) == s.Query && !slices.ContainsFunc(list, func(x SavedFilter) bool { return x.Name == s.Name && x.Board == s.Board }) {
-			list = append(list, s)
-			if len(list) == MaxSavedFilters {
-				break
-			}
+	ff.Filters = boundedFilters(ff.Filters, MaxSavedFilters, false)
+	ff.KanbanFilters = boundedFilters(ff.KanbanFilters, MaxSavedFilters-len(ff.Filters), true)
+	if ff.Defaults != nil {
+		if ValidFilterName(ff.Defaults.Kanban) != "" {
+			ff.Defaults.Kanban = ""
+		}
+		if ValidFilterName(ff.Defaults.Board) != "" {
+			ff.Defaults.Board = ""
+		}
+		if *ff.Defaults == (filterDefaults{}) {
+			ff.Defaults = nil
 		}
 	}
-	return list, false
+	return ff, false, nil
 }
 
-// List shows this domain's pins first, then other filters, each group sorted by name.
+func boundedFilters(entries []SavedFilter, limit int, kanban bool) []SavedFilter {
+	var list []SavedFilter
+	for _, s := range entries {
+		if len(list) == limit {
+			break
+		}
+		if ValidFilterName(s.Name) != "" || !boundedFilterQuery(s.Query) {
+			continue
+		}
+		if kanban {
+			s.Board = false
+		}
+		if !slices.ContainsFunc(list, func(x SavedFilter) bool { return x.Name == s.Name && x.Board == s.Board }) {
+			list = append(list, s)
+		}
+	}
+	return list
+}
+
+// List shows picker favorites first, then other filters, each group sorted by name.
 func (f SavedFilters) List() []SavedFilter {
-	list, _ := f.read()
-	list = slices.DeleteFunc(list, func(sf SavedFilter) bool { return sf.Board != f.Board })
+	ff, _, _ := f.read()
+	list := *f.entries(&ff)
+	if !f.Kanban {
+		list = slices.DeleteFunc(list, func(sf SavedFilter) bool { return sf.Board != f.Board })
+	}
 	slices.SortFunc(list, func(a, b SavedFilter) int {
 		if a.Pinned == b.Pinned {
 			return strings.Compare(a.Name, b.Name)
@@ -141,7 +220,64 @@ func (f SavedFilters) Get(name string) (SavedFilter, bool) {
 }
 
 func (f SavedFilters) index(list []SavedFilter, name string) int {
-	return slices.IndexFunc(list, func(s SavedFilter) bool { return s.Name == name && s.Board == f.Board })
+	return slices.IndexFunc(list, func(s SavedFilter) bool {
+		return s.Name == name && (f.Kanban || s.Board == f.Board)
+	})
+}
+
+// Default returns this scope's valid startup filter, if one was explicitly selected.
+func (f SavedFilters) Default() (SavedFilter, bool) {
+	ff, _, _ := f.read()
+	list := *f.entries(&ff)
+	i := f.index(list, f.defaultName(ff.Defaults))
+	if i < 0 || validateSavedQuery(list[i].Query) != nil {
+		return SavedFilter{}, false
+	}
+	return list[i], true
+}
+
+// ToggleDefault sets a startup filter or clears it if it is already the default.
+func (f SavedFilters) ToggleDefault(name string) error {
+	if !f.Kanban && !f.Board {
+		return errors.New("saved filters: startup defaults are available for Kanban and Board")
+	}
+	return f.update(func(ff *filtersFile) error {
+		list := *f.entries(ff)
+		i := f.index(list, name)
+		if i < 0 {
+			return missingSavedFilter(name)
+		}
+		if name == f.defaultName(ff.Defaults) {
+			f.setDefaultName(ff, "")
+			return nil
+		}
+		if err := validateSavedQuery(list[i].Query); err != nil {
+			return err
+		}
+		f.setDefaultName(ff, name)
+		return nil
+	})
+}
+
+func boundedFilterQuery(q string) bool {
+	return utf8.RuneCountInString(q) <= query.MaxLen && Sanitize(q) == q
+}
+
+func validateSavedQuery(q string) error {
+	if strings.TrimSpace(q) == "" {
+		return errors.New("saved filters: there is no query to save")
+	}
+	if !boundedFilterQuery(q) {
+		return errors.New("saved filters: the query is too long or holds control characters")
+	}
+	if _, err := query.Parse(q); err != nil {
+		return fmt.Errorf("saved filters: the query does not parse: %w", err)
+	}
+	return nil
+}
+
+func missingSavedFilter(name string) error {
+	return errors.New("saved filters: no filter named " + Sanitize(name))
 }
 
 // Save stores query under name, replacing a filter of that name. The query must parse.
@@ -150,52 +286,62 @@ func (f SavedFilters) Save(name, q string) error {
 		return errors.New("saved filters: " + why)
 	}
 	q = strings.TrimSpace(q)
-	if q == "" {
-		return errors.New("saved filters: there is no query to save")
+	if err := validateSavedQuery(q); err != nil {
+		return err
 	}
-	if utf8.RuneCountInString(q) > query.MaxLen || Sanitize(q) != q {
-		return errors.New("saved filters: the query is too long or holds control characters")
-	}
-	if _, err := query.Parse(q); err != nil {
-		return fmt.Errorf("saved filters: the query does not parse: %w", err)
-	}
-	return f.update(func(list []SavedFilter) ([]SavedFilter, error) {
-		if i := f.index(list, name); i >= 0 {
-			list[i].Query = q
-			return list, nil
+	return f.update(func(ff *filtersFile) error {
+		list := f.entries(ff)
+		if i := f.index(*list, name); i >= 0 {
+			(*list)[i].Query = q
+			return nil
 		}
-		if len(list) >= MaxSavedFilters {
-			return nil, fmt.Errorf("saved filters: at most %d are kept: delete one first", MaxSavedFilters)
+		if len(ff.Filters)+len(ff.KanbanFilters) >= MaxSavedFilters {
+			return fmt.Errorf("saved filters: at most %d are kept: delete one first", MaxSavedFilters)
 		}
-		return append(list, SavedFilter{Name: name, Query: q, Board: f.Board}), nil
+		*list = append(*list, SavedFilter{Name: name, Query: q, Board: f.Board && !f.Kanban})
+		return nil
 	})
 }
 
 // Pin keeps the filter at the top of its picker across restarts.
 func (f SavedFilters) Pin(name string, pinned bool) error {
-	return f.update(func(list []SavedFilter) ([]SavedFilter, error) {
-		if i := f.index(list, name); i >= 0 {
-			list[i].Pinned = pinned
-			return list, nil
-		}
-		return nil, errors.New("saved filters: no filter named " + Sanitize(name))
-	})
+	return f.updateFavorite(name, func(bool) bool { return pinned })
 }
 
-// Delete removes the filter saved under name.
-func (f SavedFilters) Delete(name string) error {
-	return f.update(func(list []SavedFilter) ([]SavedFilter, error) {
+// TogglePin reverses the filter's picker favorite under the store lock.
+func (f SavedFilters) TogglePin(name string) error {
+	return f.updateFavorite(name, func(pinned bool) bool { return !pinned })
+}
+
+func (f SavedFilters) updateFavorite(name string, pinned func(bool) bool) error {
+	return f.update(func(ff *filtersFile) error {
+		list := *f.entries(ff)
 		i := f.index(list, name)
 		if i < 0 {
-			return nil, errors.New("saved filters: no filter named " + Sanitize(name))
+			return missingSavedFilter(name)
 		}
-		return slices.Delete(list, i, i+1), nil
+		list[i].Pinned = pinned(list[i].Pinned)
+		return nil
 	})
 }
 
-// update applies fn to the stored list under a lock and writes the result atomically (temp file,
-// fsync, rename, directory fsync, mode 0600). An unusable file is kept as <name>.corrupt first.
-func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) error {
+// Delete removes the filter and clears its scope's startup default if it referred to that filter.
+func (f SavedFilters) Delete(name string) error {
+	return f.update(func(ff *filtersFile) error {
+		list := f.entries(ff)
+		i := f.index(*list, name)
+		if i < 0 {
+			return missingSavedFilter(name)
+		}
+		*list = slices.Delete(*list, i, i+1)
+		if name == f.defaultName(ff.Defaults) {
+			f.setDefaultName(ff, "")
+		}
+		return nil
+	})
+}
+
+func (f SavedFilters) update(fn func(*filtersFile) error) error {
 	if f.Path == "" {
 		return errors.New("saved filters: not kept in this session")
 	}
@@ -220,21 +366,55 @@ func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) erro
 		return fmt.Errorf("saved filters: %w", err)
 	}
 	defer unlock()
-	list, corrupt := f.read()
-	if corrupt {
-		kept := f.Path + ".corrupt"
-		if err := os.Rename(f.Path, kept); err != nil {
-			return fmt.Errorf("saved filters: could not set the unreadable file aside: %w", err)
-		}
-		_ = os.Chmod(kept, 0o600)
-	}
-	list, err = fn(list)
+	ff, corrupt, err := f.read()
 	if err != nil {
+		return fmt.Errorf("saved filters: %w", err)
+	}
+	if err := fn(&ff); err != nil {
 		return err
 	}
+	list := *f.entries(&ff)
 	slices.SortFunc(list, func(a, b SavedFilter) int { return strings.Compare(a.Name, b.Name) })
-	if err := writeJSONAtomic(f.Path, filtersFile{SchemaVersion: 1, Filters: list}); err != nil {
+	ff.SchemaVersion = 1
+	encoded, err := json.MarshalIndent(ff, "", "  ")
+	if err != nil {
+		return fmt.Errorf("saved filters: %w", err)
+	}
+	if len(encoded)+1 > maxFiltersFile {
+		return fmt.Errorf("saved filters: file would exceed %d bytes", maxFiltersFile)
+	}
+	var backup string
+	if corrupt {
+		backup, err = keepCorruptFilters(f.Path)
+		if err != nil {
+			return fmt.Errorf("saved filters: could not keep the unreadable file: %w", err)
+		}
+	}
+	if err := writeJSONAtomic(f.Path, json.RawMessage(encoded)); err != nil {
+		if backup != "" {
+			_ = os.Remove(backup)
+		}
 		return errors.New(strings.Replace(err.Error(), "search history:", "saved filters:", 1))
 	}
+	if backup != "" {
+		if info, err := os.Lstat(backup); err == nil && info.Mode().IsRegular() {
+			_ = os.Chmod(backup, 0o600)
+		}
+	}
 	return nil
+}
+
+// Keep the original inode until the atomic replacement succeeds. An oversized unreadable file
+// can be preserved without reading its contents into memory or displacing an older backup.
+func keepCorruptFilters(path string) (string, error) {
+	backup := path + ".corrupt"
+	if err := os.Link(path, backup); !errors.Is(err, os.ErrExist) {
+		return backup, err
+	}
+	for n := 1; ; n++ {
+		candidate := fmt.Sprintf("%s.%d", backup, n)
+		if err := os.Link(path, candidate); !errors.Is(err, os.ErrExist) {
+			return candidate, err
+		}
+	}
 }
