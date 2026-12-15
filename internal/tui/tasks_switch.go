@@ -317,7 +317,7 @@ func (s *tasksSection) overlayOpen() bool {
 func (s *tasksSection) overlayBindings() ([]key.Binding, bool) {
 	switch {
 	case s.fil.mode != filterNone:
-		return s.filterBindings(), true
+		return s.fil.bindings(s.width()), true
 	case s.sw.mode != switchNone:
 		return s.switchBindings(), true
 	}
@@ -328,7 +328,7 @@ func (s *tasksSection) overlayBindings() ([]key.Binding, bool) {
 func (s *tasksSection) overlayView() (string, bool) {
 	switch {
 	case s.fil.mode != filterNone:
-		return joinLines(s.filterView()), true
+		return joinLines(s.fil.filterView(s.th, s.width(), s.h, s.list.text)), true
 	case s.sw.mode != switchNone:
 		return joinLines(s.trackerView()), true
 	}

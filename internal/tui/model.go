@@ -286,7 +286,10 @@ func domainSection(d core.DomainID, p core.Providers, handoff func([]string) tea
 	switch d {
 	case core.DomainBoard:
 		if p.Board != nil {
-			return newBoardSection(p.Board).withWriter(p.BoardWriter, cfg.audit)
+			board := newBoardSection(p.Board).withWriter(p.BoardWriter, cfg.audit)
+			board.fil.store = cfg.filters
+			board.fil.store.Board = true
+			return board
 		}
 	case core.DomainTasks:
 		if p.Tasks != nil {

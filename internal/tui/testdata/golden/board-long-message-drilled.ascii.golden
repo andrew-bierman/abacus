@@ -98,7 +98,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 │ ▸  #15  dev/web  ada  15h  line 00 of a long message that goes on a… │ │ on                                          │
 │   ↕ +5 more                                                          │ │ ↕ 3-9 of 87: pgup/pgdn                      │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll …
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                                 
 │                                                                      │ │ line 12 of a long message that goes on and  │
 │                                                                      │ │ ↕ 3-26 of 87: pgup/pgdn                     │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll
+? help · q quit · tab/→ next tab · : command · n new thread · c reply · ↑/↓ move · r refresh · pgup/pgdn scroll …
 === 60x24 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────
