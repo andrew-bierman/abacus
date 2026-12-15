@@ -105,7 +105,7 @@ func (s *boardSection) Bindings() []key.Binding {
 		return s.fil.bindings(s.width())
 	}
 	if s.filter.typing {
-		return []key.Binding{key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "keep")), key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "clear"))}
+		return []key.Binding{key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "keep")), key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel"))}
 	}
 	enter, back := s.bindings(s.width(), len(s.rows()))
 	back.SetEnabled(s.drilled || s.filter.text != "")
@@ -190,8 +190,9 @@ func (s *boardSection) rows() []boardRow {
 }
 
 // ids is one stable id per row, in cursor order.
-func (s *boardSection) ids() []string {
-	r := s.visibleReport()
+func (s *boardSection) ids() []string { return boardRowIDs(s.visibleReport()) }
+
+func boardRowIDs(r core.BoardReport) []string {
 	out := make([]string, 0, len(r.Threads)+len(r.Tasks))
 	for _, t := range r.Threads {
 		out = append(out, "t:"+t.Root.ID)
@@ -251,7 +252,7 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case boardMsg:
 		s.report, s.err, s.loaded, s.busy, s.readAt = m.report, m.err, true, false, nowFn()
 		if s.err != nil && s.filter.typing { // never capture typing behind an error screen
-			s.filter = boardFilter{}
+			s.filterKey(tea.KeyMsg{Type: tea.KeyEsc})
 		}
 		s.refilter()
 		s.absorb()
@@ -286,12 +287,10 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if s.fil.mode != filterNone {
 			s.notice = s.fil.filterOverlayKey(m, s.filter.text, s.setFilter)
-			s.markSeen()
 			return s, nil
 		}
 		if s.filter.typing {
 			s.filterKey(m)
-			s.markSeen()
 			return s, nil
 		}
 		ids := s.ids()
@@ -309,6 +308,7 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.enter(s.width(), len(ids))
 			s.detailOff = 0
 		case s.loaded && s.err == nil && key.Matches(m, keyFilter):
+			s.filter.before = s.filter.text
 			s.filter.typing, s.drilled = true, false
 		case s.loaded && s.err == nil && m.Type == tea.KeyCtrlS:
 			s.filterKey(m)
@@ -336,7 +336,6 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.detailOff = 0
 		}
 	}
-	s.markSeen()
 	return s, nil
 }
 
@@ -410,7 +409,6 @@ func (s *boardSection) absorb() {
 			delete(s.seen, id)
 		}
 	}
-	s.markSeen()
 }
 
 func (s *boardSection) isNew(id string) bool {
@@ -420,7 +418,7 @@ func (s *boardSection) isNew(id string) bool {
 
 // markSeen marks the row whose message is on screen (beside the list, or drilled into) as seen.
 func (s *boardSection) markSeen() {
-	if !s.loaded || s.err != nil || s.Capturing() || !(!isStacked(s.width()) || s.drilled) {
+	if !s.active || !s.loaded || s.err != nil || s.Capturing() || (isStacked(s.width()) && !s.drilled) {
 		return
 	}
 	if ids := s.ids(); s.cursor < len(ids) {

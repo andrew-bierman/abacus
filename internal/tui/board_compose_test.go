@@ -494,7 +494,13 @@ func TestAWriteLandingDuringAReadReadsOnceMore(t *testing.T) {
 // ---- reading state: new markers, bounded channel list, message scroll ----
 
 func TestRowsThatAppearOrChangeAfterTheFirstReadAreMarkedNewUntilSeen(t *testing.T) {
-	s, _, _ := composeRig(t, 60, 30) // stacked: the message is shown only when drilled into
+	// The shell decides whether a detail is visible after an event.
+	b := boardFake()
+	m := New([]core.Entry{{Module: b, Detection: b.Det}}, WithTheme(asciiTheme()))
+	sized(m, 60, 30)
+	press(m, "1")
+	m.Update(boardMsg{report: fixtureBoard()})
+	s := inner(m.active()).(*boardSection)
 	if strings.Contains(s.View(), "●") {
 		t.Fatalf("nothing is new on the first read:\n%s", s.View())
 	}
@@ -502,16 +508,16 @@ func TestRowsThatAppearOrChangeAfterTheFirstReadAreMarkedNewUntilSeen(t *testing
 	r.Threads[1].Replies++
 	r.Threads[1].Last = &core.BoardMessage{ID: "50", Channel: "dev", Author: "bo", At: "2026-11-23T11:00:00Z", Text: "reply"}
 	r.Threads = append(r.Threads, core.BoardThread{Root: core.BoardMessage{ID: "60", Channel: "ops", Author: "cy", At: "2026-11-23T11:30:00Z", Text: "brand new thread"}})
-	s.Update(boardMsg{report: r})
+	m.Update(boardMsg{report: r})
 	if n := strings.Count(s.View(), "●"); n != 2 {
 		t.Fatalf("the changed thread and the new one are marked: %d\n%s", n, s.View())
 	}
-	bsend(s, "down", "enter") // look at the changed thread
-	bsend(s, "esc")
+	keys(m, "down", "enter") // look at the changed thread
+	press(m, "esc")
 	if n := strings.Count(s.View(), "●"); n != 1 {
 		t.Fatalf("looking at a thread clears its marker only: %d\n%s", n, s.View())
 	}
-	s.Update(boardMsg{report: r})
+	m.Update(boardMsg{report: r})
 	if n := strings.Count(s.View(), "●"); n != 1 {
 		t.Fatalf("a refresh with nothing changed adds none: %d", n)
 	}
