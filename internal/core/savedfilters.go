@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,10 +35,11 @@ var ErrFiltersBusy = errors.New("saved filters are busy in another abacus, so no
 
 // SavedFilter is one named query.
 type SavedFilter struct {
-	Name   string `json:"name"`
-	Query  string `json:"query"`
-	Board  bool   `json:"board,omitempty"` // absent in existing Tasks filters
-	Pinned bool   `json:"pinned,omitempty"`
+	Name    string `json:"name"`
+	Query   string `json:"query"`
+	Board   bool   `json:"board,omitempty"` // absent in existing Tasks filters
+	Pinned  bool   `json:"pinned,omitempty"`
+	Startup bool   `json:"startup,omitempty"`
 }
 
 // SavedFilters reads and writes the file at Path. The zero value keeps nothing (a demo session).
@@ -82,41 +84,59 @@ func ValidFilterName(name string) string {
 	return ""
 }
 
-// read is the stored list across both domains; a missing, oversized or corrupt file reads as empty and
-// corrupt says it was unusable (so a save sets the file aside instead of overwriting it).
-func (f SavedFilters) read() (list []SavedFilter, corrupt bool) {
+// readFile keeps the raw records so conflicting startup flags can be detected before filtering.
+// Corrupt files read as empty and are set aside on a successful save.
+func (f SavedFilters) readFile() (filtersFile, bool) {
 	if f.Path == "" {
-		return nil, false
+		return filtersFile{}, false
 	}
 	fi, err := os.Stat(f.Path)
-	if err != nil {
-		return nil, false
+	if err != nil || !fi.Mode().IsRegular() {
+		return filtersFile{}, false
 	}
 	if fi.Size() > maxFiltersFile {
-		return nil, true
+		return filtersFile{}, true
 	}
-	b, err := os.ReadFile(f.Path)
+	file, err := os.Open(f.Path)
 	if err != nil {
-		return nil, false
+		return filtersFile{}, false
+	}
+	defer file.Close()
+	b, err := io.ReadAll(io.LimitReader(file, maxFiltersFile+1))
+	if err != nil {
+		return filtersFile{}, false
 	}
 	var ff filtersFile
-	if json.Unmarshal(b, &ff) != nil {
-		return nil, true
+	if len(b) > maxFiltersFile || json.Unmarshal(b, &ff) != nil {
+		return filtersFile{}, true
 	}
-	for _, s := range ff.Filters { // never trust the file: only valid entries are shown
+	return ff, false
+}
+
+func usableSavedFilters(raw []SavedFilter) (list []SavedFilter) {
+	startupCount := make(map[bool]int, 2)
+	for _, s := range raw {
+		if s.Startup {
+			startupCount[s.Board]++
+		}
+	}
+	for _, s := range raw { // never trust the file: only valid entries are shown
 		if ValidFilterName(s.Name) == "" && utf8.RuneCountInString(s.Query) <= query.MaxLen && Sanitize(s.Query) == s.Query && !slices.ContainsFunc(list, func(x SavedFilter) bool { return x.Name == s.Name && x.Board == s.Board }) {
+			// Discard ambiguous startup choices before an ordinary write can leave a single flag.
+			s.Startup = s.Startup && startupCount[s.Board] == 1 && hasStartupQuery(s.Query)
 			list = append(list, s)
 			if len(list) == MaxSavedFilters {
 				break
 			}
 		}
 	}
-	return list, false
+	return list
 }
 
 // List shows this domain's pins first, then other filters, each group sorted by name.
 func (f SavedFilters) List() []SavedFilter {
-	list, _ := f.read()
+	ff, _ := f.readFile()
+	list := usableSavedFilters(ff.Filters)
 	list = slices.DeleteFunc(list, func(sf SavedFilter) bool { return sf.Board != f.Board })
 	slices.SortFunc(list, func(a, b SavedFilter) int {
 		if a.Pinned == b.Pinned {
@@ -142,6 +162,47 @@ func (f SavedFilters) Get(name string) (SavedFilter, bool) {
 
 func (f SavedFilters) index(list []SavedFilter, name string) int {
 	return slices.IndexFunc(list, func(s SavedFilter) bool { return s.Name == name && s.Board == f.Board })
+}
+
+// Startup returns this domain's startup choice if exactly one usable entry is flagged.
+func (f SavedFilters) Startup() (SavedFilter, bool) {
+	ff, _ := f.readFile()
+	if ff.SchemaVersion != 1 {
+		return SavedFilter{}, false
+	}
+	for _, s := range usableSavedFilters(ff.Filters) {
+		if s.Board == f.Board && s.Startup {
+			return s, true
+		}
+	}
+	return SavedFilter{}, false
+}
+
+func hasStartupQuery(text string) bool {
+	q, err := query.Parse(text)
+	return err == nil && !q.Empty()
+}
+
+// SetStartup sets the named filter as the domain's only startup choice, or clears just that entry.
+func (f SavedFilters) SetStartup(name string, startup bool) error {
+	return f.update(func(list []SavedFilter) ([]SavedFilter, error) {
+		i := f.index(list, name)
+		if i < 0 {
+			return nil, errors.New("saved filters: no filter named " + Sanitize(name))
+		}
+		if startup {
+			if !hasStartupQuery(list[i].Query) {
+				return nil, errors.New("saved filters: startup requires a valid nonempty query")
+			}
+			for j := range list {
+				if list[j].Board == f.Board {
+					list[j].Startup = false
+				}
+			}
+		}
+		list[i].Startup = startup
+		return list, nil
+	})
 }
 
 // Save stores query under name, replacing a filter of that name. The query must parse.
@@ -220,17 +281,17 @@ func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) erro
 		return fmt.Errorf("saved filters: %w", err)
 	}
 	defer unlock()
-	list, corrupt := f.read()
+	ff, corrupt := f.readFile()
+	list, err := fn(usableSavedFilters(ff.Filters))
+	if err != nil {
+		return err
+	}
 	if corrupt {
 		kept := f.Path + ".corrupt"
 		if err := os.Rename(f.Path, kept); err != nil {
 			return fmt.Errorf("saved filters: could not set the unreadable file aside: %w", err)
 		}
 		_ = os.Chmod(kept, 0o600)
-	}
-	list, err = fn(list)
-	if err != nil {
-		return err
 	}
 	slices.SortFunc(list, func(a, b SavedFilter) int { return strings.Compare(a.Name, b.Name) })
 	if err := writeJSONAtomic(f.Path, filtersFile{SchemaVersion: 1, Filters: list}); err != nil {

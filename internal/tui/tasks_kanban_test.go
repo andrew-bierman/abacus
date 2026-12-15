@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -155,6 +156,81 @@ func TestKanbanUsesTheListQueryAndEscClearsIt(t *testing.T) {
 	send(s, "esc")
 	if s.list.text != "" || s.board().Shown != 12 {
 		t.Fatalf("esc clears the query: %q %d", s.list.text, s.board().Shown)
+	}
+}
+
+func kanbanCardIDs(s *tasksSection) string {
+	var ids []string
+	for _, col := range shownColumns(s.board()) {
+		for _, card := range col.Cards {
+			ids = append(ids, card.ID)
+		}
+	}
+	slices.Sort(ids)
+	return strings.Join(ids, " ")
+}
+
+func TestKanbanStartupFilterStaysLocalUntilEdited(t *testing.T) {
+	s, store, _ := filterSection(t, 100, 32)
+	if err := store.Save("ui", "label:ui"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStartup("ui", true); err != nil {
+		t.Fatal(err)
+	}
+	send(s, "v")
+	if got := kanbanCardIDs(s); got != "ac-15 ac-30 ac-33" {
+		t.Fatalf("startup cards: %s", got)
+	}
+	ctrl(s, tea.KeyCtrlS)
+	typeIn(s, "copy")
+	send(s, "enter")
+	if saved, ok := store.Get("copy"); !ok || saved.Query != "label:ui" || saved.Startup {
+		t.Fatalf("saving the restored query changed its startup choice: %+v", saved)
+	}
+	send(s, "/", "enter", "V")
+	if s.list.text != "" {
+		t.Fatalf("opening the editor copied the startup query to List: %q", s.list.text)
+	}
+	send(s, "v", "/")
+	press(s, " bogus:")
+	ctrl(s, tea.KeyCtrlS)
+	if s.fil.mode != filterNone || kanbanCardIDs(s) != "ac-15 ac-30 ac-33" {
+		t.Fatal("invalid edit changed the matches or could be saved")
+	}
+	ctrl(s, tea.KeyCtrlU)
+	typeIn(s, "id:ac-12")
+	send(s, "enter", "V", "v")
+	if got := kanbanCardIDs(s); got != "ac-12" || s.list.text != "id:ac-12" {
+		t.Fatalf("valid edit did not become the shared session query: %s %q", got, s.list.text)
+	}
+	send(s, "esc", "V", "v")
+	if s.board().Shown != 12 {
+		t.Fatal("Kanban startup query was restored twice")
+	}
+	if saved, ok := store.Startup(); !ok || saved.Name != "ui" {
+		t.Fatalf("session override changed startup choice: %+v", saved)
+	}
+}
+
+func TestKanbanExplicitQueryTakesPrecedenceOnFirstEntry(t *testing.T) {
+	s, store, _ := filterSection(t, 100, 32)
+	if err := store.Save("ui", "label:ui"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStartup("ui", true); err != nil {
+		t.Fatal(err)
+	}
+	if notice := s.setFilter("id:ac-12"); notice != "" {
+		t.Fatal(notice)
+	}
+	send(s, "v")
+	if got := kanbanCardIDs(s); got != "ac-12" {
+		t.Fatalf("startup overrode the explicit Tasks filter: %s", got)
+	}
+	send(s, "esc", "V", "v")
+	if s.board().Shown != 12 {
+		t.Fatal("clearing the explicit filter activated startup on revisit")
 	}
 }
 

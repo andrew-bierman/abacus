@@ -188,6 +188,7 @@ func (s *tasksSection) resetForTracker() {
 	s.gen++ // answers of reads started for the old tracker are dropped on arrival
 	s.insBusy = false
 	s.list = newTasksList()
+	s.kb.startupQuery = nil
 	s.list.tree.store = old.tree.store
 	s.list.sort, s.list.preset, s.list.presetSet = old.sort, old.preset, old.presetSet
 	s.listNav = listNav{}
@@ -328,7 +329,7 @@ func (s *tasksSection) overlayBindings() ([]key.Binding, bool) {
 func (s *tasksSection) overlayView() (string, bool) {
 	switch {
 	case s.fil.mode != filterNone:
-		return joinLines(s.fil.filterView(s.th, s.width(), s.h, s.list.text)), true
+		return joinLines(s.fil.filterView(s.th, s.width(), s.h, s.currentQuery().text)), true
 	case s.sw.mode != switchNone:
 		return joinLines(s.trackerView()), true
 	}

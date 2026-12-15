@@ -379,7 +379,7 @@ func (s *tasksSection) hideBindings(bs []key.Binding) []key.Binding {
 func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	switch {
 	case s.fil.mode != filterNone:
-		s.notice = s.fil.filterOverlayKey(k, s.list.text, s.applyFilter)
+		s.notice = s.fil.filterOverlayKey(k, s.currentQuery().text, s.applyFilter)
 		return nil, true
 	case s.sw.mode != switchNone:
 		return s.switchOverlayKey(k), true
@@ -402,7 +402,7 @@ func (s *tasksSection) liveKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			s.openSave()
 			return nil, true
 		case tea.KeyCtrlO:
-			s.notice = s.fil.openPicker()
+			s.notice = s.fil.openPicker(s.list.cur == viewKanban)
 			return nil, true
 		}
 	}

@@ -43,18 +43,19 @@ type boardSection struct {
 	p       core.BoardProvider
 	inspect func() *exec.Cmd // nil: the provider has no inspector
 
-	report  core.BoardReport
-	fil     filterUI
-	filter  boardFilter
-	err     error
-	loaded  bool
-	readAt  time.Time // when the last read arrived (global search marks a stale one)
-	busy    bool
-	active  bool
-	gen     int // bumped on every (de)activation: a tick from an older visit is dropped
-	fetches int // reads started (a test seam: a poll never starts one while another is in flight)
-	notice  string
-	th      Theme
+	report         core.BoardReport
+	fil            filterUI
+	filter         boardFilter
+	startupChecked bool
+	err            error
+	loaded         bool
+	readAt         time.Time // when the last read arrived (global search marks a stale one)
+	busy           bool
+	active         bool
+	gen            int // bumped on every (de)activation: a tick from an older visit is dropped
+	fetches        int // reads started (a test seam: a poll never starts one while another is in flight)
+	notice         string
+	th             Theme
 	geom
 	listNav // ids are "t:<id>" (threads) then "k:<id>" (tasks), cursor order
 
@@ -149,6 +150,14 @@ func (s *boardSection) Init() tea.Cmd { return nil }
 
 // activate loads on the first visit and then polls while the tab stays visible.
 func (s *boardSection) activate() tea.Cmd {
+	if !s.startupChecked {
+		s.startupChecked = true
+		if saved, ok := s.fil.store.Startup(); ok {
+			if q, err := query.Parse(saved.Query); err == nil {
+				s.setFilter(saved.Query, q)
+			}
+		}
+	}
 	s.active = true
 	s.gen++
 	if s.busy {
@@ -304,7 +313,7 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case s.loaded && s.err == nil && m.Type == tea.KeyCtrlS:
 			s.filterKey(m)
 		case s.loaded && s.err == nil && m.Type == tea.KeyCtrlO:
-			s.notice = s.fil.openPicker()
+			s.notice = s.fil.openPicker(true)
 		case key.Matches(m, keyBack):
 			if !s.back() && s.filter.text != "" {
 				s.setFilter("", query.Query{})
