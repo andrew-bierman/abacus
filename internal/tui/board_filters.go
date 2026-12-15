@@ -27,8 +27,15 @@ func (s *boardSection) visibleReport() core.BoardReport {
 func (s *boardSection) refilter() {
 	s.filter.visible = s.report.Filter(s.filter.q, nowFn())
 	ids := s.ids()
+	before := s.selected
 	s.reanchor(ids, true)
 	s.settle(len(ids))
+	if len(ids) == 0 {
+		s.selected = ""
+	}
+	if s.selected != before {
+		s.detailOff = 0
+	}
 }
 
 func (s *boardSection) setFilter(text string, q query.Query) {

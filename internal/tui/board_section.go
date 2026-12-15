@@ -190,8 +190,9 @@ func (s *boardSection) rows() []boardRow {
 }
 
 // ids is one stable id per row, in cursor order.
-func (s *boardSection) ids() []string {
-	r := s.visibleReport()
+func (s *boardSection) ids() []string { return boardRowIDs(s.visibleReport()) }
+
+func boardRowIDs(r core.BoardReport) []string {
 	out := make([]string, 0, len(r.Threads)+len(r.Tasks))
 	for _, t := range r.Threads {
 		out = append(out, "t:"+t.Root.ID)
@@ -286,12 +287,10 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if s.fil.mode != filterNone {
 			s.notice = s.fil.filterOverlayKey(m, s.filter.text, s.setFilter)
-			s.markSeen()
 			return s, nil
 		}
 		if s.filter.typing {
 			s.filterKey(m)
-			s.markSeen()
 			return s, nil
 		}
 		ids := s.ids()
@@ -336,7 +335,6 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.detailOff = 0
 		}
 	}
-	s.markSeen()
 	return s, nil
 }
 
@@ -410,7 +408,6 @@ func (s *boardSection) absorb() {
 			delete(s.seen, id)
 		}
 	}
-	s.markSeen()
 }
 
 func (s *boardSection) isNew(id string) bool {
@@ -420,7 +417,7 @@ func (s *boardSection) isNew(id string) bool {
 
 // markSeen marks the row whose message is on screen (beside the list, or drilled into) as seen.
 func (s *boardSection) markSeen() {
-	if !s.loaded || s.err != nil || s.Capturing() || !(!isStacked(s.width()) || s.drilled) {
+	if !s.active || !s.loaded || s.err != nil || s.Capturing() || (isStacked(s.width()) && !s.drilled) {
 		return
 	}
 	if ids := s.ids(); s.cursor < len(ids) {

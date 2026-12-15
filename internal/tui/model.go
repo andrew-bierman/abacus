@@ -518,6 +518,8 @@ func (m *Model) goTo(i int) tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// A search jump can change both tab and selection. Only the final row was visible.
+	defer m.markVisibleBoardSeen()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -641,6 +643,15 @@ func (m *Model) sectionBindings() []key.Binding {
 		}
 	}
 	return b
+}
+
+func (m *Model) markVisibleBoardSeen() {
+	if tooSmall(m.width(), m.h) || m.welcome != nil || m.search != nil || m.over != nil || m.settings != nil || m.showHelp {
+		return
+	}
+	if b, ok := inner(m.active()).(*boardSection); ok {
+		b.markSeen()
+	}
 }
 
 func (m *Model) broadcast(msg tea.Msg) tea.Cmd {

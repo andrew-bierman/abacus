@@ -124,7 +124,7 @@ func TestBoardAndKanbanStartupFiltersAreIndependentAcrossSessions(t *testing.T) 
 			t.Fatalf("Kanban startup cards: %s", got)
 		}
 	}
-	if result, _ := b.jumpTo(core.SearchResult{ID: "t:2"}); result != jumpOK {
+	if result, _ := b.jumpTo(core.SearchResult{ID: "t:2"}); result != jumpCleared {
 		t.Fatal("search hit unavailable after clearing Board startup query")
 	}
 	press(m, "1")
@@ -201,7 +201,15 @@ func TestBoardFilterKeepsRefreshSearchAndReplyTargetsConsistent(t *testing.T) {
 		t.Fatalf("reply addressed to %q", s.draft.to)
 	}
 	press(s, "esc")
-	if result, _ := s.jumpTo(core.SearchResult{ID: "t:2"}); result != jumpOK || s.selected != "t:2" || s.filter.text != "" {
+	for _, tc := range []struct {
+		id   string
+		want jumpResult
+	}{{"t:gone", jumpGone}, {"k:6", jumpOK}} {
+		if result, _ := s.jumpTo(core.SearchResult{ID: tc.id}); result != tc.want || s.filter.text != "status:ready" {
+			t.Fatalf("jump to %s changed the filter or returned %v", tc.id, result)
+		}
+	}
+	if result, _ := s.jumpTo(core.SearchResult{ID: "t:2"}); result != jumpCleared || s.selected != "t:2" || s.filter.text != "" {
 		t.Fatal("jump to hidden row should clear filter and select the search hit")
 	}
 }
@@ -221,5 +229,97 @@ func TestBoardInvalidFilterKeepsLastMatchAndCannotBeSaved(t *testing.T) {
 	press(s, "esc")
 	if s.Capturing() || len(s.ids()) != 4 {
 		t.Fatal("escape must clear filter")
+	}
+}
+
+func TestBoardFirstVisitThroughSearchClearsPinOnlyForSession(t *testing.T) {
+	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "saved-filters.json"), Board: true}
+	if err := store.Save("work", "channel:work"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStartup("work", true); err != nil {
+		t.Fatal(err)
+	}
+	board, tasks := boardFake(), tasksFake()
+	m := New([]core.Entry{{Module: board, Detection: board.Det}, {Module: tasks, Detection: tasks.Det}},
+		WithTab("tasks"), WithTheme(asciiTheme()), WithSavedFilters(core.SavedFilters{Path: store.Path}))
+	sized(m, 120, 40)
+	m.Update(boardMsg{report: fixtureBoard()})
+	r := fixtureBoard()
+	r.Tasks[0].State, r.Threads[1].Replies = "changed", r.Threads[1].Replies+1
+	m.Update(boardMsg{report: r})
+	for _, k := range ctrlK("deploys") {
+		press(m, k)
+	}
+	press(m, "enter")
+	s := secAt(m, tabBoard).(*boardSection)
+	if activeTab(m) != "Board" || s.selected != "t:2" || s.filter.text != "" || !strings.Contains(m.note, "Cleared the filter in Board") {
+		t.Fatalf("search jump: tab %q, row %q, filter %q, notice %q", activeTab(m), s.selected, s.filter.text, m.note)
+	}
+	if !s.isNew("k:16") || s.isNew("t:2") {
+		t.Fatal("only the final jump target should have been marked seen")
+	}
+	m.Update(boardMsg{report: r})
+	if s.selected != "t:2" || s.filter.text != "" {
+		t.Fatal("refresh restored the pin or changed the jump selection")
+	}
+	if pin, ok := store.Startup(); !ok || pin.Name != "work" {
+		t.Fatalf("search jump changed the stored pin: %+v", pin)
+	}
+}
+
+func TestBoardRefreshLeavesHiddenDetailUnreadAndResetsScroll(t *testing.T) {
+	b, tasks := boardFake(), tasksFake()
+	m := New([]core.Entry{{Module: b, Detection: b.Det}, {Module: tasks, Detection: tasks.Det}}, WithTheme(asciiTheme()))
+	sized(m, 120, 40)
+	press(m, "1")
+	m.Update(boardMsg{report: fixtureBoard()})
+	press(m, "2")
+	report := fixtureBoard()
+	report.Threads[0].Replies++
+	m.Update(boardMsg{report: report})
+	s := secAt(m, tabBoard).(*boardSection)
+	if !s.isNew("t:15") {
+		t.Fatal("inactive detail was marked read")
+	}
+	sized(m, 80, 40)
+	press(m, "1")
+	if !s.isNew("t:15") {
+		t.Fatal("stacked list must not mark detail read")
+	}
+	press(m, "enter")
+	if s.isNew("t:15") || !s.drilled || !strings.Contains(m.View(), "latest:") {
+		t.Fatal("opening the stacked detail must show it and mark it seen")
+	}
+	s.detailOff = 4
+	report.Threads = report.Threads[1:]
+	m.Update(boardMsg{report: report})
+	if s.selected != "t:2" || s.detailOff != 0 {
+		t.Fatalf("refresh reanchored to %q at scroll %d", s.selected, s.detailOff)
+	}
+	report.Threads, report.Tasks = nil, nil
+	m.Update(boardMsg{report: report})
+	if s.drilled || s.selected != "" {
+		t.Fatalf("empty refresh left a drilled detail or selection %q", s.selected)
+	}
+}
+
+func TestBoardRefreshLeavesDetailCoveredBySearchUnread(t *testing.T) {
+	b := boardFake()
+	m := New([]core.Entry{{Module: b, Detection: b.Det}}, WithTheme(asciiTheme()))
+	sized(m, 120, 40)
+	press(m, "1")
+	m.Update(boardMsg{report: fixtureBoard()})
+	press(m, "ctrl+k")
+	r := fixtureBoard()
+	r.Threads[0].Replies++
+	m.Update(boardMsg{report: r})
+	s := secAt(m, tabBoard).(*boardSection)
+	if !s.active || m.search == nil || !s.isNew("t:15") {
+		t.Fatal("search covers the selected Board detail")
+	}
+	press(m, "esc")
+	if s.isNew("t:15") || !strings.Contains(m.View(), "latest:") {
+		t.Fatal("dismissed search must expose and mark the side-by-side detail seen")
 	}
 }
