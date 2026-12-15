@@ -9,6 +9,7 @@ import (
 
 type boardFilter struct {
 	text    string
+	before  string // active query when editing began
 	typing  bool
 	q       query.Query
 	err     error
@@ -54,7 +55,7 @@ func (s *boardSection) filterKey(k tea.KeyMsg) {
 		}
 		return
 	case tea.KeyEsc:
-		f.typing, f.text = false, ""
+		f.typing, f.text = false, f.before
 	case tea.KeyEnter:
 		if f.err == nil {
 			f.typing = false
@@ -67,7 +68,7 @@ func (s *boardSection) filterKey(k tea.KeyMsg) {
 	case tea.KeyCtrlU:
 		f.text = ""
 	case tea.KeyRunes, tea.KeySpace:
-		f.text += string(k.Runes)
+		f.text = string(cleanQuery(append([]rune(f.text), k.Runes...)))
 	default:
 		return
 	}

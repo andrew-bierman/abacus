@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/query"
 )
 
 func startupFilterModel(path, tab string, th Theme) *Model {
@@ -321,5 +322,25 @@ func TestBoardRefreshLeavesDetailCoveredBySearchUnread(t *testing.T) {
 	press(m, "esc")
 	if s.isNew("t:15") || !strings.Contains(m.View(), "latest:") {
 		t.Fatal("dismissed search must expose and mark the side-by-side detail seen")
+	}
+}
+
+func TestBoardCancelRestoresFilterAndBoundsPastedText(t *testing.T) {
+	s, _, _ := newInspectSection()
+	s.Update(boardMsg{report: fixtureBoard()})
+	typeLine(press(s, "/"), "channel:work")
+	press(s, "enter")
+	press(press(s, "/"), "ctrl+u")
+	press(s, strings.Repeat("é", query.MaxLen+1))
+	if got := len([]rune(s.filter.text)); got != query.MaxLen {
+		t.Fatalf("pasted query has %d runes, want %d", got, query.MaxLen)
+	}
+	press(s, "esc")
+	if s.filter.text != "channel:work" || s.filter.typing || !slices.Equal(s.ids(), []string{"k:16", "k:6"}) {
+		t.Fatalf("cancel lost filter %q, rows %v", s.filter.text, s.ids())
+	}
+	press(s, "esc")
+	if len(s.ids()) != 4 {
+		t.Fatal("escape while browsing must clear the query")
 	}
 }

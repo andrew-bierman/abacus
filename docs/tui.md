@@ -476,7 +476,8 @@ across refreshes.
 
 Press `/` to narrow threads and tasks using the global search grammar. For example, try
 `channel:work`, `who:ada` or `status:ready`. Matching the latest reply keeps its thread visible.
-The channel directory stays visible. Press `enter` to keep the filter or `esc` to clear it.
+The channel directory stays visible. Press `enter` to keep the filter or `esc` to cancel the edit.
+Press `esc` in the list to clear the active filter.
 Use `ctrl+s` to save and `ctrl+o` to pick a Board filter. Global search still covers every
 loaded row. A jump clears the active filter only if it hides the result. The saved startup choice stays in place.
 
