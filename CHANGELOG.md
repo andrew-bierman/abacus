@@ -8,6 +8,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Kanban and Board each restore their own saved default filter on first entry after startup.
+  Kanban has a separate picker and shares the live Tasks query with List.
 - GitHub releases include Debian and RPM packages for Linux amd64 and arm64.
 - `abacus tasks export --format json|csv|markdown` writes a task list, including closed tasks,
   from one tracker or the built-in demo to standard output.

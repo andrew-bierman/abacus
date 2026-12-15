@@ -188,7 +188,8 @@ func TestRecentQueriesRecallWithCtrlPAndCtrlN(t *testing.T) {
 func kanbanFilterModel(store core.SavedFilters, snapshot bool) *Model {
 	p := tasksFake()
 	m := New([]core.Entry{{Module: p, Detection: p.Det}},
-		WithTheme(asciiTheme()), WithSavedFilters(store), WithAudit(&memAudit{}), WithFullView(noFullView))
+		WithTheme(asciiTheme()), WithSavedFilters(store), WithAudit(&memAudit{}), WithFullView(noFullView),
+		WithTreeState(core.NewTreeState(filepath.Join(filepath.Dir(store.Path), "tasks-tree.json"))))
 	sized(m, 120, 40)
 	if snapshot {
 		m.Update(tasksMsg{report: fixtureTasks()})
@@ -211,10 +212,13 @@ func kanbanFilterCards(s *tasksSection) string {
 
 func TestKanbanSavedFilterNamesAreIndependentAndMatchTypedQueries(t *testing.T) {
 	store := core.SavedFilters{Path: filepath.Join(t.TempDir(), "filters.json")}
+	const legacy = `{"schema_version":1,"filters":[{"name":"mine","query":"id:ac-01"}]}`
+	if err := os.WriteFile(store.Path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	m := kanbanFilterModel(store, true)
 	s := tasksSec(m)
-	press(typeLine(press(m, "/"), "id:ac-01"), "enter")
-	press(typeLine(press(m, "ctrl+s"), "mine"), "enter")
+	press(press(m, "ctrl+o"), "enter")
 	cmd(m, "kanban")
 	if got := kanbanFilterCards(s); got != "ac-01" {
 		t.Fatalf("Kanban did not share the List query: %s", got)

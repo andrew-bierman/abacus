@@ -168,6 +168,9 @@ func TestKanbanRestoresStartupDefaultBeforeOpeningPicker(t *testing.T) {
 	if err := kanban.Save("mine", "label:ui"); err != nil {
 		t.Fatal(err)
 	}
+	if err := kanban.Save("alternate", "id:ac-01"); err != nil {
+		t.Fatal(err)
+	}
 	if err := kanban.ToggleDefault("mine"); err != nil {
 		t.Fatal(err)
 	}
@@ -194,12 +197,16 @@ func TestKanbanRestoresStartupDefaultBeforeOpeningPicker(t *testing.T) {
 			if !slices.Contains([]string{"ac-15", "ac-30", "ac-33"}, s.kb.sel) {
 				t.Fatalf("selection was not resolved against the filtered cards: %q", s.kb.sel)
 			}
-			press(m, "esc")
-			press(typeLine(press(m, "/"), "id:ac-01"), "enter")
+			press(press(m, "ctrl+o"), "enter")
 			cmd(m, "list")
 			cmd(m, "kanban")
 			if got := kanbanFilterCards(s); got != "ac-01" {
 				t.Fatalf("returning to Kanban restored the default over the live query: %q", got)
+			}
+			restart := kanbanFilterModel(store, true)
+			press(restart, "v")
+			if got := kanbanFilterCards(tasksSec(restart)); got != "ac-15 ac-30 ac-33" {
+				t.Fatalf("manual apply changed the startup default: %q", got)
 			}
 			s.resetForTracker()
 			cmd(m, "kanban")

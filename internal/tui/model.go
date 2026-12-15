@@ -289,6 +289,7 @@ func domainSection(d core.DomainID, p core.Providers, handoff func([]string) tea
 			board := newBoardSection(p.Board).withWriter(p.BoardWriter, cfg.audit)
 			board.fil.store = cfg.filters
 			board.fil.store.Board = true
+			board.fil.startupDefault = true
 			return board
 		}
 	case core.DomainTasks:

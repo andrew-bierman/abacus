@@ -58,6 +58,8 @@ type boardSection struct {
 	geom
 	listNav // ids are "t:<id>" (threads) then "k:<id>" (tasks), cursor order
 
+	defaultChecked bool
+
 	// reading state: what changed since the person last looked, this session only (nothing is kept)
 	stamp     map[string]string // row id -> what its row shows now
 	seen      map[string]string // row id -> what it showed when last looked at
@@ -151,6 +153,14 @@ func (s *boardSection) Init() tea.Cmd { return nil }
 func (s *boardSection) activate() tea.Cmd {
 	s.active = true
 	s.gen++
+	if !s.defaultChecked {
+		s.defaultChecked = true
+		if sf, ok := s.fil.store.Default(); ok {
+			if q, err := query.Parse(sf.Query); err == nil {
+				s.setFilter(sf.Query, q)
+			}
+		}
+	}
 	if s.busy {
 		return s.tick()
 	}

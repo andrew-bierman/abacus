@@ -64,7 +64,7 @@ explains its numbers below the key lists.
 | `?` | full help overlay (the current view's keys first, then the global keys, then the prompt commands; `j` `k` scroll it); `?` or `esc` closes it |
 | `F`, `H`, `P` | Tasks list: `F` moves the cursor to the task that changed most recently (see "Live refresh"); `H` shows or hides the history of the selected task in its detail; `P` switches tracker (any Tasks view) |
 | `A` | Tasks (any view): switch between this workspace and all workspaces (see "All workspaces"); the footer says which one `A` goes to |
-| `ctrl+s`, `ctrl+o` | Tasks List, Kanban and Board: save the query on screen under a name or open the picker. In the picker `p` pins or unpins, `enter` applies, and `d` asks before deleting. While typing a Tasks `/` query, `ctrl+p` and `ctrl+n` walk the recent queries (from 80 columns the footer says so) |
+| `ctrl+s`, `ctrl+o` | Tasks List, Kanban and Board: save the query on screen under a name or open the picker. In the picker `p` toggles a favorite, `P` toggles a startup default in Kanban and Board, `enter` applies, and `d` asks before deleting. While typing a Tasks `/` query, `ctrl+p` and `ctrl+n` walk the recent queries (from 80 columns the footer says so) |
 | `ctrl+d` | switch between your own data and the invented demo data, and back (not while a form or filter is taking text). Offered when the program can build the other set; the help names the direction (`demo data` or `your data`). Nothing is written either way; your own session is kept while the demo shows |
 | `q`, `ctrl+c` | quit (while a form or the filter is open, only `ctrl+c`) |
 
@@ -251,14 +251,18 @@ differ by a refresh.)
   command; adding a comment is not an event in bd 1.3.4). It reads one task at a time and keeps the
   answers while the list on screen stays the same. `abacus tasks history ID [--limit N] [--json]`
   prints the same report.
-- **Saved filters and recent queries.** List and Kanban share named queries. Board has its own
-  names. Press `ctrl+s` to save a query and `ctrl+o` to open the picker. Press `p` to pin a filter
-  at the top of the picker across restarts (marked `*`), or press it again to unpin. Press
-  `enter` to apply or `d` then `y` to delete. The config file `saved-filters.json` holds up to
-  50 filters across both domains, with names up to 32 characters. Writes are atomic and private
-  (mode 0600) and never go in a tracker directory. The last 100
-  `/` queries are kept in the same search history file as global search (`search_history off` keeps
-  none).
+- **Saved filters and recent queries.** Tasks List, Kanban and Board each have their own saved
+  names. The live Tasks query follows you between List and Kanban. To use a previously saved
+  Tasks query in Kanban, apply it from List and then switch views. Press `ctrl+s` to save
+  the current query, or `ctrl+o` to open the picker. In the picker, `enter` applies the
+  selected filter, `d` then `y` deletes it, and lowercase `p` toggles a favorite (marked `*`)
+  at the top of the picker. In Kanban and Board, uppercase `P` sets the selected filter as the
+  view's startup default (marked `[default]`). It applies the first time you open that view
+  after starting Abacus. Press `P` on the same entry to clear the default, or on another entry
+  to replace it. Deleting the default clears the preference. Pressing `enter` only changes the
+  live query. The private config file `saved-filters.json` holds up to 50 filters total, with
+  names up to 32 characters. Writes are atomic and stay outside tracker directories.
+  The last 100 `/` queries are kept with global search history (`search_history off` keeps none).
 - **Tracker switcher.** `P` (or `:ctx NAME`, which opens the same confirm screen for the known tracker
   of that name) lists the trackers you opened (remembered in `recent-trackers.json` in the abacus
   state directory, 20 at most) and the saved `tracker_dir`, never a folder abacus found by looking.
@@ -474,8 +478,10 @@ across refreshes.
 Press `/` to narrow threads and tasks using the global search grammar. For example, try
 `channel:work`, `who:ada` or `status:ready`. Matching the latest reply keeps its thread visible.
 The channel directory stays visible. Press `enter` to keep the filter or `esc` to clear it.
-Use `ctrl+s` to save and `ctrl+o` to pick a Board filter. Global search still covers every
-loaded row and jumping to a result clears the filter.
+Use `ctrl+s` to save a Board filter and `ctrl+o` to open the Board picker. Press `enter` to apply,
+`d` then `y` to delete, lowercase `p` to toggle a favorite, or uppercase `P` to set or clear
+the default for the first Board visit after startup. Global search still covers every loaded row.
+Jumping to a result clears the live filter.
 
 A dot before an id marks a thread or task that appeared or changed since you last looked (this session
 only; the first read is the baseline, a thread that is merely old and enters the read is not news, your
