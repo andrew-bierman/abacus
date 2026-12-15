@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -315,48 +316,184 @@ func TestDemoSessionDoesNotWriteTheRealAuditLog(t *testing.T) {
 	}
 }
 
-// Check complete rows in their own group: a single-letter key could occur in
-// the description of another key or in the command list.
+// Help rows can be indented or framed, and the key column is padded.
+func normalizedHelpRows(lines []string) []string {
+	rows := make([]string, len(lines))
+	for i, line := range lines {
+		rows[i] = strings.Join(strings.Fields(strings.Trim(line, " │")), " ")
+	}
+	return rows
+}
+
+func bindingHelpRow(b key.Binding) string {
+	h := b.Help()
+	return strings.Join(strings.Fields(h.Key+" "+h.Desc), " ")
+}
+
+func checkHelpRow(t *testing.T, rows []string, b key.Binding, present bool) {
+	t.Helper()
+	row := bindingHelpRow(b)
+	if got := slices.Contains(rows, row); got != present {
+		t.Errorf("help row %q present = %v, want %v in %q", row, got, present, rows)
+	}
+}
+
+// Compare complete rows within each group. The same key can describe different
+// actions in different views, or appear again in the command list.
 func TestHelpOverlayListsEveryBoundKeyViewFirst(t *testing.T) {
-	check := func(m *Model, name string) {
+	check := func(t *testing.T, m *Model, name string) []string {
 		t.Helper()
-		out := strings.Join(m.overlayLines(120, 1), "\n") // unframed, without scrolling
-		own, global, ok := strings.Cut(out, "Everywhere")
-		if !ok || !strings.HasPrefix(strings.TrimSpace(own), "Keys\n\n  "+name+" keys\n") {
-			t.Fatalf("%s: expected view keys first, then global keys:\n%s", name, out)
+		// Format widely without resizing the model, so stacked bindings stay eligible.
+		rows := normalizedHelpRows(m.overlayLines(120, 1))
+		heading := []string{"Keys", "", name + " keys"}
+		everywhere := slices.Index(rows, "Everywhere")
+		if everywhere < len(heading) || !slices.Equal(rows[:len(heading)], heading) {
+			t.Fatalf("expected %s keys first, then Everywhere:\n%s", name, strings.Join(rows, "\n"))
 		}
-		global, _, _ = strings.Cut(global, "Commands (")
-		assertRows := func(group string, bindings []key.Binding) {
+		own, global := rows[len(heading):everywhere], rows[everywhere+1:]
+		if end := slices.Index(global, ""); end >= 0 {
+			global = global[:end]
+		}
+		assertRows := func(group string, got []string, groups ...[]key.Binding) {
 			t.Helper()
-			rows := map[string]bool{}
-			for _, line := range strings.Split(group, "\n") {
-				rows[strings.Join(strings.Fields(line), " ")] = true
-			}
-			for _, b := range bindings {
-				h := b.Help()
-				if b.Enabled() && !rows[h.Key+" "+h.Desc] {
-					t.Errorf("%s: missing %q (%s) in:\n%s", name, h.Key, h.Desc, group)
+			var want []string
+			for _, bindings := range groups {
+				for _, b := range bindings {
+					if b.Enabled() {
+						want = append(want, bindingHelpRow(b))
+					}
 				}
 			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s rows:\n got %q\nwant %q", group, got, want)
+			}
 		}
-		assertRows(own, m.sectionBindings())
-		assertRows(own, m.describeKeys())
-		assertRows(global, m.FullHelp()[1])
+		assertRows(name, own, m.sectionBindings(), m.describeKeys())
+		assertRows("Everywhere", global, m.FullHelp()[1])
+		return own
 	}
-	m := pm(t, 120, 40).(*Model)
+
+	m := pm(t, 120, 60).(*Model)
 	for i, tab := range m.tabs {
-		press(m, string(rune('1'+i)))
-		if s, ok := inner(m.active()).(*tasksSection); ok {
+		t.Run(tab.name, func(t *testing.T) {
+			press(m, string(rune('1'+i)))
+			s, tasks := inner(m.active()).(*tasksSection)
+			if !tasks {
+				check(t, m, tab.name)
+				return
+			}
+
+			if !s.treeOn() {
+				t.Fatal("Tasks fixture must open in Tree mode")
+			}
+			check(t, m, "Tasks Tree")
+			press(m, "T")
 			if s.treeOn() {
-				check(m, tab.name+" Tree")
+				t.Fatal("T must switch Tasks to flat List mode")
 			}
-			s.list.tree.mode = "flat"
-			for _, view := range taskViews {
-				s.showView(view.id)
-				check(m, tab.name+" "+view.name)
-			}
-			continue
+			check(t, m, "Tasks List")
+			press(m, "v")
+			check(t, m, "Tasks Kanban")
+			press(m, "v")
+			nearby := check(t, m, "Tasks Graph")
+			checkHelpRow(t, nearby, keyDepth, true)
+			checkHelpRow(t, nearby, keySibling, true)
+			checkHelpRow(t, nearby, keyLayer, false)
+			press(m, "g")
+			whole := check(t, m, "Tasks Graph")
+			checkHelpRow(t, whole, keyDepth, false)
+			checkHelpRow(t, whole, keySibling, false)
+			checkHelpRow(t, whole, keyLayer, true)
+			press(m, "v")
+			check(t, m, "Tasks Insights")
+		})
+	}
+
+	t.Run("stacked Board", func(t *testing.T) {
+		m := pm(t, 60, 40).(*Model)
+		list := check(t, m, "Board")
+		checkHelpRow(t, list, keyEnter, true)
+		checkHelpRow(t, list, keyBack, false)
+		press(m, "enter")
+		detail := check(t, m, "Board")
+		checkHelpRow(t, detail, keyEnter, false)
+		checkHelpRow(t, detail, keyBack, true)
+	})
+	t.Run("Leases workspace placement", func(t *testing.T) {
+		m, _, _ := wsLive(t, newWSRunner(t), nil, 120, 60)
+		placed := check(t, m.(*Model), "Leases")
+		checkHelpRow(t, placed, keyFocus, true)
+		checkHelpRow(t, placed, keyWork, true)
+		m = press(m, "down")
+		unplaced := check(t, m.(*Model), "Leases")
+		checkHelpRow(t, unplaced, keyFocus, false)
+		checkHelpRow(t, unplaced, keyWork, true)
+	})
+}
+
+func TestHelpOverlayReopensForTheCurrentTasksView(t *testing.T) {
+	m := keys(pm(t, 120, 60), "2", "?")
+	tree := normalizedHelpRows(lines(m))
+	if !slices.Contains(tree, "Tasks Tree keys") {
+		t.Fatalf("expected Tree help:\n%s", m.View())
+	}
+	checkHelpRow(t, tree, keyFold, true)
+	m = press(m, "esc")
+	if strings.Contains(m.View(), "Tasks Tree keys") {
+		t.Fatalf("esc must dismiss Tree help:\n%s", m.View())
+	}
+
+	m = keys(m, "g", "?")
+	graph := normalizedHelpRows(lines(m))
+	if !slices.Contains(graph, "Tasks Graph keys") || slices.Contains(graph, "Tasks Tree keys") {
+		t.Fatalf("reopened help must show the Graph heading:\n%s", m.View())
+	}
+	checkHelpRow(t, graph, keyDepth, true)
+	checkHelpRow(t, graph, keySibling, true)
+	checkHelpRow(t, graph, keyFold, false)
+}
+
+func TestHelpOverlayStartsWithViewKeysAndScrollsToCommands(t *testing.T) {
+	m := pm(t, 80, hMin)
+	closed := m.View()
+	m = press(m, "?")
+	opened := m.View()
+	rows := normalizedHelpRows(lines(m))
+	first := slices.Index(rows, "Keys")
+	want := []string{"Keys", "", "Board keys", "↑/↓ move", "enter details", "r refresh"}
+	if first < 0 || len(rows)-first < len(want) || !slices.Equal(rows[first:first+len(want)], want) {
+		t.Fatalf("expected Board shortcuts at the top of compact help:\n%s", opened)
+	}
+
+	seen := map[string]bool{}
+	for range 80 {
+		for _, row := range normalizedHelpRows(lines(m)) {
+			seen[row] = true
 		}
-		check(m, tab.name)
+		if !strings.Contains(footer(m), "?/esc close") {
+			t.Fatalf("help must show the close hint while scrolling:\n%s", m.View())
+		}
+		if seen["? or esc closes"] {
+			break
+		}
+		m = press(m, "down")
+	}
+	for _, row := range []string{"Everywhere", "q quit", "Commands (after :, tab completes)", "Tasks views list tree kanban graph insights", "? or esc closes"} {
+		if !seen[row] {
+			t.Errorf("scrolling did not reach %q", row)
+		}
+	}
+
+	m = press(m, "esc")
+	if m.View() != closed {
+		t.Fatalf("esc must restore the Board view:\n%s", m.View())
+	}
+	m = press(m, "?")
+	if m.View() != opened {
+		t.Fatalf("reopening help must show the first rows again:\n%s", m.View())
+	}
+	m = press(m, "?")
+	if m.View() != closed {
+		t.Fatalf("? must restore the Board view:\n%s", m.View())
 	}
 }
