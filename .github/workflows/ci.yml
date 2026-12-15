@@ -46,6 +46,7 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
       - name: check
         env:
+          TURBO_FORCE: "true"
           TURBO_TELEMETRY_DISABLED: "1"
         run: bun run check
       - name: fuzz-smoke
