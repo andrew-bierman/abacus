@@ -107,3 +107,7 @@ this off and `ABACUS_LOGIN_PATH=1` applies it even when `PATH` looks complete.
 
 Your repositories beyond the confirmed task changes above, shell startup files, your own `PATH`, anything
 outside these paths. abacus starts no background process and opens no network port.
+
+## The optional Rex plugin
+
+The Rex plugin (`rex/lua/abacus`, installed with Amber) writes nothing: it runs `abacus ... --json` to read and opens or focuses Rex windows. Amber keeps the plugin's checkout under its own folder, outside abacus's.
