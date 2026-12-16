@@ -48,7 +48,7 @@ amber.setup({
         abacus = "abacus",   -- command or full path
         tracker = nil,       -- --tracker DIR for the ready queue; default: all workspaces
         limit = 50,          -- most rows in the ready picker (1 to 200)
-        timeout = 15,        -- seconds before abacus is stopped (1 to 120)
+        timeout = 20,        -- seconds before abacus is stopped (1 to 25; a Rex action has 30)
     } },
   },
 })
@@ -82,4 +82,4 @@ README Rex section (Amber snippet, options, actions, minimum Rex and API revisio
 
 ## Effort
 
-Phase 2 is small: about 200 lines of Lua, a fixture, a test file, a Go wrapper, docs. Open questions for the owner: none block this. Optional later: if abacus gains a way to open the TUI on one task (`abacus tui --task ID`), `abacus_ready` can use it.
+Verified while building: a Rex action has 30 seconds, and `abacus status` took 17 seconds on a loaded machine with many workspaces, hence the 25 second ceiling. Phase 2 is small: about 200 lines of Lua, a fixture, a test file, a Go wrapper, docs. Open questions for the owner: none block this. Optional later: if abacus gains a way to open the TUI on one task (`abacus tui --task ID`), `abacus_ready` can use it.
