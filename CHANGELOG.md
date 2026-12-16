@@ -13,7 +13,6 @@ Mac app Tasks and Agents tables now fit the window instead of scrolling sideways
 ### Added
 
 - Optional Rex plugin installable with Amber (`{ "andrew-bierman/abacus" }`; module in `rex/lua/abacus`). It has the four existing actions plus `abacus_ready` (pick a ready task) and `abacus_status`, and options for the abacus path, tracker, row limit and timeout. It reads `abacus ... --json`, writes nothing and is off unless you add it to your Rex `init.lua`; the copy-a-file plugin in `integrations/rex` still works. Rex has no status-line API, so there is no status widget. Design: `docs/design/2026-12-16-rex-plugin.md`.
-
 - Mac: a menu bar item shows Doctor health, stale leases and runs needing attention, and opens the matching window; `--menu-bar-only` starts with no window. It updates on engine notifications and adds no polling timer.
 - Terminal UI: `?` lists the active view's keys before the global ones. Kanban and Board have saved filters like the Tasks list (`ctrl+s` save, `ctrl+o` pick, `p` pin, `d` delete). Board filters persist across navigation and keep unread markers on hidden messages.
 - In the Tasks Kanban and Board saved-filter pickers, `P` sets or clears an independent startup
