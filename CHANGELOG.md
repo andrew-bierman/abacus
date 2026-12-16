@@ -8,6 +8,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Optional Rex plugin installable with Amber (`{ "andrew-bierman/abacus" }`; module in `rex/lua/abacus`). It has the four existing actions plus `abacus_ready` (pick a ready task) and `abacus_status`, and options for the abacus path, tracker, row limit and timeout. It reads `abacus ... --json`, writes nothing and is off unless you add it to your Rex `init.lua`; the copy-a-file plugin in `integrations/rex` still works. Rex has no status-line API, so there is no status widget. Design: `docs/design/2026-12-16-rex-plugin.md`.
+
+### Added
+
 - In the Tasks Kanban and Board saved-filter pickers, `P` sets or clears an independent startup
   filter. The cockpit restores it when you first visit that view in a new session.
 - GitHub releases include Debian and RPM packages for Linux amd64 and arm64.
