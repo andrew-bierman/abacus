@@ -22,10 +22,10 @@ func TestAmberPluginLayout(t *testing.T) {
 			t.Errorf("the plugin must not use %s", bad)
 		}
 	}
-	readme, _ := os.ReadFile("../../README.md")
+	doc, _ := os.ReadFile("../../docs/rex.md")
 	for _, want := range []string{`"andrew-bierman/abacus"`, "amber install andrew-bierman/abacus", "abacus_ready", "abacus_status"} {
-		if !strings.Contains(string(readme), want) {
-			t.Errorf("README must show %s", want)
+		if !strings.Contains(string(doc), want) {
+			t.Errorf("docs/rex.md must show %s", want)
 		}
 	}
 }
