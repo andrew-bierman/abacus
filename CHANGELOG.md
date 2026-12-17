@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Mac app started a new engine each time SwiftUI rebuilt the app value (four `abacus serve` helpers, each reading the tracker, after a normal launch) and never ended the extra ones. It now has one engine, and one updater, however often it is rebuilt. An engine replaced while it was still starting is ended too, and cannot be started again.
+
 ## [0.22.2] - 2026-12-16
 
 Mac app Tasks and Agents tables now fit the window instead of scrolling sideways (minimum width 1240), the Mac menu bar can show Doctor and attention counts, the terminal UI saves Kanban and Board filters, and there is an optional Rex plugin, a task export command and Linux packages.
