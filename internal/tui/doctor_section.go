@@ -27,7 +27,7 @@ type healthMsg struct {
 	seq   int // which read produced it (Model.healthSeq); only the newest is applied
 }
 
-var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "diagnostics"))
+var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "doctor"))
 
 // keyAdvanced shows or hides the built-in components (the tools behind the areas, with versions and paths).
 var keyAdvanced = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "components"))

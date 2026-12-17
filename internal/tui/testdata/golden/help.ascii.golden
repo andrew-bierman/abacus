@@ -29,7 +29,7 @@ Keys
   1-5           jump to tab
   ctrl+k        search everything
   :             command
-  D             diagnostics
+  D             doctor
   ,             settings
   ?             help
   q             quit
@@ -73,7 +73,7 @@ Keys
   1-5           jump to tab
   ctrl+k        search everything
   :             command
-  D             diagnostics
+  D             doctor
   ,             settings
   ?             help
   q             quit
@@ -116,7 +116,7 @@ Keys
   1-5           jump to tab
   ctrl+k        search everything
   :             command
-  D             diagnostics
+  D             doctor
   ,             settings
   ?             help
   q             quit
