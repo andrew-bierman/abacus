@@ -151,6 +151,7 @@ public actor ServeClient: ServeCalling {
     }
 
     private func connect() async throws -> ServeInfo {
+        guard !closing else { throw AbacusError.launchFailed("The engine was stopped.") } // `shutdown` ran before this did
         set(.starting)
         let t: any ServeTransport
         let stream: AsyncStream<TransportEvent>
