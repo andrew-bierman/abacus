@@ -82,15 +82,35 @@ func (e *Engine) projectProviders(ctx context.Context, name string) (core.Provid
 }
 
 // projectSnapshot is one project's tasks with every id qualified, the text whole: what a detail and a graph of a task
-// of the All workspaces list are built from. Only that project is read.
+// of the All workspaces list are built from. Only that project is read, and not at all while the copy the list's
+// read kept on disk still matches the tracker's fingerprint.
 func (e *Engine) projectSnapshot(ctx context.Context, name string) (core.TaskSnapshot, error) {
 	proj, ps, err := e.findProject(ctx, name)
 	if err != nil {
 		return core.TaskSnapshot{}, err
 	}
-	snap, err := ps.SourceFor(proj).Snapshot(ctx)
+	snap, err := snapshotKept(ctx, e.diskStore(), proj, ps.SourceFor(proj))
 	if err != nil {
 		return snap, fromErr(core.ExplainRead(proj, err))
 	}
 	return core.MergeProjects([]core.ProjectRead{{Project: proj, Snapshot: snap}}), nil
+}
+
+// snapshotKept is src's snapshot, from store when one was kept at the tracker's current fingerprint. A tracker with
+// no fingerprint (server mode), or no store, is read every time. The fingerprint is taken before the read, so a
+// write during it makes the kept copy a miss next time.
+func snapshotKept(ctx context.Context, store core.SnapshotStore, proj core.Project, src core.TaskSource) (core.TaskSnapshot, error) {
+	fp := ""
+	if f, ok := src.(core.TaskFingerprinter); ok && store != nil {
+		fp, _ = f.Fingerprint(ctx) // on an error fp stays "", which the store never matches or keeps
+		if s, ok := store.Load(proj.Dir, fp); ok && fp != "" && !s.Slimmed {
+			s.Tracker = proj.Name
+			return s, nil
+		}
+	}
+	snap, err := src.Snapshot(ctx)
+	if err == nil && fp != "" {
+		store.Save(proj.Dir, fp, snap)
+	}
+	return snap, err
 }

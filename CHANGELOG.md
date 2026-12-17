@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Opening a task or its graph in All workspaces no longer reads that project's tracker again when it has not changed: the engine answers from the copy it already keeps on disk (measured with 100 projects of 200 tasks: 0.5 to 1.8 s before, a few milliseconds after).
+
 ## [0.22.3] - 2026-12-16
 
 The Mac app runs one engine instead of starting extra ones when Settings is opened, shows rows and progress while many projects are still being read, and health checks no longer re-read trackers that have not changed. Running `abacus` with no arguments now prints a short quick-start.
