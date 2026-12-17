@@ -151,6 +151,8 @@ public actor AdaptiveBackend: AbacusAPI {
     private let makeServe: @Sendable () -> ServeBackend
     private var chosen: (any AbacusAPI)?
     private var choosing: Task<any AbacusAPI, Never>?
+    /// Set by `shutdown`: nothing may start a helper again after it.
+    private var closed = false
     public nonisolated let events: AsyncStream<ServeEvent>
     private let out: AsyncStream<ServeEvent>.Continuation
 
@@ -164,6 +166,7 @@ public actor AdaptiveBackend: AbacusAPI {
     private func engine() async -> any AbacusAPI {
         if let c = chosen { return c }
         if let t = choosing { return await t.value }
+        if closed { return spawn } // one process per call: nothing left running
         let t = Task { [spawn, makeServe, out] () -> any AbacusAPI in
             let s = makeServe()
             if let info = await s.connect(), info.initialize.contract?.serve != false {
@@ -181,8 +184,15 @@ public actor AdaptiveBackend: AbacusAPI {
     }
 
     public var mode: EngineMode { get async { await engine().mode } }
-    public func start() async { await engine().start() }
-    public func shutdown() async { await chosen?.shutdown() }
+    public func start() async {
+        let e = await engine()
+        if !closed { await e.start() }
+    }
+    /// Also ends an engine whose handshake is still running.
+    public func shutdown() async {
+        closed = true
+        if let c = chosen { await c.shutdown() } else { await choosing?.value.shutdown() }
+    }
 
     public func version() async throws -> Report { try await engine().version() }
     public func doctor() async throws -> Report { try await engine().doctor() }

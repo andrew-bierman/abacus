@@ -5,28 +5,36 @@ import SwiftUI
 @main
 struct AbacusMacApp: App {
     private static let menuOnly = CommandLine.arguments.contains("--menu-bar-only")
+    // SwiftUI may build the App value more than once: anything that starts work is made once, in a `static let`, never in `init`.
+    private static let updater = SparkleUpdater(appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")
+    private static let store = makeStore()
     @State private var settings: AppSettings
-    @State private var store: EngineStore
-    @State private var updater: SparkleUpdater
 
     init() {
-        _updater = State(initialValue: SparkleUpdater(appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"))
+        _settings = State(initialValue: Self.store.settings)
+        _ = Self.updater
+    }
+
+    private static func makeStore() -> EngineStore {
         let d = UserDefaults.standard
         // `--demo` on the command line (or ABACUS_MAC_DEMO=1) starts on invented data, for screenshots and tests.
         let demoFlag = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["ABACUS_MAC_DEMO"] == "1"
         let s = AppSettings(binaryPath: d.string(forKey: "binaryPath") ?? "", demo: demoFlag || d.bool(forKey: "demo"))
-        _settings = State(initialValue: s)
-        let (api, run) = Self.makeEngine(s)
+        let (api, run) = makeEngine(s)
         let store = EngineStore(settings: s, api: api)
         store.runEngine = run
-        _store = State(initialValue: store)
         store.startMenuBar()
         // A regular window reads Doctor after its first screen has settled.
-        if Self.menuOnly { Task { await store.refreshHealth() } }
+        if menuOnly { Task { await store.refreshHealth() } }
+        return store
     }
+
+    /// What the launch test reads: one for the app, one more for each change of engine settings.
+    private(set) static var enginesMade = 0
 
     /// One engine for every window: the client (and its `abacus serve` helper) is made here, once per settings.
     static func makeEngine(_ s: AppSettings) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
+        enginesMade += 1
         let locator = BinaryLocator(configuredPath: s.binaryPath.isEmpty ? nil : s.binaryPath)
         // The tracker is the engine's own setting (`tracker_dir`), changed from the Settings screen, not from here.
         let spawn = AbacusClient(runner: CLIRunner(locator: locator), settings: ClientSettings(trackerDir: nil, demo: s.demo))
@@ -41,13 +49,15 @@ struct AbacusMacApp: App {
     }
 
     /// Every window moves to the new engine; the old one shuts down cleanly. Windows keep their own view state.
-    private func apply(_ new: AppSettings) {
+    /// Opening the Settings window writes the unchanged settings back (three times): that must not start new engines.
+    func apply(_ new: AppSettings) {
+        guard new != settings else { return }
         settings = new
         let d = UserDefaults.standard
         d.set(new.binaryPath, forKey: "binaryPath")
         d.set(new.demo, forKey: "demo")
         let (api, run) = Self.makeEngine(new)
-        let store = store
+        let store = Self.store
         Task { await store.replaceEngine(settings: new, api: api, runEngine: run) }
     }
 
@@ -88,21 +98,21 @@ struct AbacusMacApp: App {
         // A window with no seed is File > New Window; Open in New Window carries a `WindowSeed`. Each window has its own `AppModel`
         // over the one store.
         WindowGroup(AppBrand.name, id: "main", for: WindowSeed.self) { $seed in
-            WindowRoot(store: store, seed: seed, updates: Self.previewUpdates ?? updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
+            WindowRoot(store: Self.store, seed: seed, updates: Self.previewUpdates ?? Self.updater.model, onTryDemo: { setDemo(true) }, onLeaveDemo: { setDemo(false) })
         }
         .defaultLaunchBehavior(Self.menuOnly ? .suppressed : .automatic)
         .defaultSize(Self.launchWindowSize ?? CGSize(width: Layout.windowDefaultWidth, height: Layout.windowDefaultHeight))
-        .commands { AbacusCommands(updates: updater.model) }
+        .commands { AbacusCommands(updates: Self.updater.model) }
         MenuBarExtra {
-            HealthMenu(store: store)
+            HealthMenu(store: Self.store)
         } label: {
-            Label("\(store.staleLeaseCount.map(String.init) ?? "–") / \(store.attentionRunCount.map(String.init) ?? "–")",
-                  systemImage: store.menuHealth?.symbol ?? (store.isDemo ? "checkmark.circle.fill" : "questionmark.circle"))
+            Label("\(Self.store.staleLeaseCount.map(String.init) ?? "–") / \(Self.store.attentionRunCount.map(String.init) ?? "–")",
+                  systemImage: Self.store.menuHealth?.symbol ?? (Self.store.isDemo ? "checkmark.circle.fill" : "questionmark.circle"))
                 .labelStyle(.titleAndIcon)
-                .accessibilityLabel(HealthMenu.summary(store))
+                .accessibilityLabel(HealthMenu.summary(Self.store))
         }
         Settings {
-            SettingsView(settings: Binding(get: { settings }, set: { apply($0) }), updates: updater.model)
+            SettingsView(settings: Binding(get: { settings }, set: { apply($0) }), updates: Self.updater.model)
         }
     }
 }

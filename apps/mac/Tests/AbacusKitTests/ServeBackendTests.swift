@@ -503,3 +503,30 @@ func resultData(_ line: Data) throws -> Data {
         ])
     }
 }
+
+/// An engine that is shut down (replaced by a changed setting) must not leave a helper running, whenever that happens.
+@Suite struct AdaptiveShutdownTests {
+    @Test func shutdownDuringTheHandshakeEndsTheHelper() async throws {
+        let made = Factory([ScriptedTransport(), ScriptedTransport()]) // neither ever answers
+        var config = ServeClient.Config()
+        config.exitWait = 0.2; config.shutdownWait = 0.2; config.handshakeTimeout = 1; config.timeoutGrace = 0
+        let serve = ServeClient(config: config) { try made.next() }
+        let a = AdaptiveBackend(spawn: AbacusClient(runner: FakeRunner([]))) { ServeBackend(serve) }
+        let start = Task { await a.start() }
+        while made.count == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        await a.shutdown() // the handshake is still unanswered
+        #expect(made.made.allSatisfy { $0.inputClosed || $0.terminated })
+        await start.value
+        #expect(made.count == 1)
+    }
+
+    @Test func aLateStartAfterShutdownDoesNotBringTheHelperBack() async throws {
+        let made = Factory([fakeServer(), fakeServer()])
+        let serve = ServeClient(config: fastConfig()) { try made.next() }
+        let a = AdaptiveBackend(spawn: AbacusClient(runner: FakeRunner([]))) { ServeBackend(serve) }
+        await a.start()
+        await a.shutdown()
+        await a.start()
+        #expect(made.count == 1)
+    }
+}
