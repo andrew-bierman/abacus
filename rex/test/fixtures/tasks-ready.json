@@ -1,0 +1,67 @@
+{
+  "demo": true,
+  "domain": "tasks",
+  "matched": 3,
+  "preset": "ready",
+  "read_at": "2026-12-16T19:54:48Z",
+  "ready": 3,
+  "rows": [
+    {
+      "id": "ac-01",
+      "title": "Fleet workspace",
+      "status": "open",
+      "priority": 1,
+      "type": "epic",
+      "assignee": "mei",
+      "labels": [
+        "workspace"
+      ],
+      "created_at": "2026-11-16T19:54:48Z",
+      "updated_at": "2026-12-06T19:54:48Z",
+      "age": "30d",
+      "ready": true,
+      "child_done": 1,
+      "child_total": 5
+    },
+    {
+      "id": "ac-15",
+      "title": "lease holder column",
+      "status": "open",
+      "priority": 1,
+      "type": "feature",
+      "assignee": "mei",
+      "labels": [
+        "leases",
+        "ui"
+      ],
+      "created_at": "2026-12-10T19:54:48Z",
+      "updated_at": "2026-12-14T19:54:48Z",
+      "age": "6d",
+      "blocks": 1,
+      "ready": true,
+      "parent": "ac-01"
+    },
+    {
+      "id": "ac-30",
+      "title": "saved filters",
+      "status": "open",
+      "priority": 3,
+      "type": "feature",
+      "labels": [
+        "later",
+        "ui"
+      ],
+      "created_at": "2026-12-14T19:54:48Z",
+      "updated_at": "2026-12-16T03:54:48Z",
+      "age": "2d",
+      "ready": true
+    }
+  ],
+  "schema_version": 1,
+  "sort": "priority",
+  "source": "live",
+  "state": "connected",
+  "title": "Task list",
+  "total": 14,
+  "tracker": "fleet"
+}
