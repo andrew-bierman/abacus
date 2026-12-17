@@ -4,9 +4,11 @@
 import json
 import os
 from pathlib import Path
+import pty
 import select
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -137,6 +139,51 @@ class Journeys(unittest.TestCase):
         )
         self.assertNotIn("coordination hub", proc.stdout)
         self.assertNotIn("starter setup", proc.stdout)
+
+    def test_doctor_name_unified_in_tui_and_docs(self):
+        master, slave = pty.openpty()
+        self.addCleanup(lambda: os.close(master))
+        proc = subprocess.Popen(
+            [self.binary, "tui", "--demo", "--tab", "doctor"],
+            stdin=slave, stdout=slave, stderr=slave,
+            env=dict(self.options["env"], TERM="xterm-256color", COLUMNS="100", LINES="32"),
+            cwd=self.options["cwd"],
+        )
+        os.close(slave)
+        output = bytearray()
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], 0.2)
+            if ready:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if b"Settings - Doctor" in output:
+                    break
+        os.write(master, b"q")
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        text = output.decode("utf-8", errors="replace")
+        self.assertIn("Settings - Doctor", text)
+        self.assertNotIn("Settings - Diagnostics", text)
+
+        readme = (ROOT / "README.md").read_text()
+        mac_readme = (ROOT / "apps/mac/README.md").read_text()
+        tagline = "**See every agent, every task, every repo. One window.**"
+        self.assertIn(tagline, readme)
+        self.assertIn(tagline, mac_readme)
+
+        images_readme = (ROOT / "docs/images/README.md").read_text()
+        self.assertIn("mac-first-run-before.png", images_readme)
+        self.assertIn("mac-first-run-after.png", images_readme)
+        self.assertIn("outdated", images_readme.lower())
 
 
 if __name__ == "__main__":
