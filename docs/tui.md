@@ -1,7 +1,7 @@
 # abacus TUI
 
 The TUI renders core's typed domain reports and holds no logic of its own. It is the fleet
-cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents). Diagnostics (the health check, once called Doctor) is not a tab: it is a pane of Settings, opened from the health indicator in the header (see "Diagnostics" below). Tasks is abacus's own work
+cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents). Doctor (the health check) is not a tab: it is a pane of Settings, opened from the health indicator in the header (see "Doctor" below). Tasks is abacus's own work
 browser: every task listed, sorted and filtered, with a detail pane (see "Tasks" below); the
 tree of epics and children is the default list when a tracker has parent-child links, the kanban
 board is the Kanban view and the dependency graph is the Graph view (both below).
@@ -40,8 +40,8 @@ explains its numbers below the key lists.
 | --- | --- |
 | `tab`, `right` / `shift+tab`, `left` | next / previous domain |
 | `1`-`5` | jump to Board, Tasks, Leases, Queues, Agents |
-| `,` | open the settings checklist (not while a form or filter is taking text): tabs, Tasks views, footer hints, health indicator wording and Tasks columns, `[x]` shown and `[ ]` hidden. `tab` (or left and right) switches between this Interface pane and the Diagnostics pane. `space` stages a change and shows it, `y` applies it and `n` or `esc` cancels; `l` switches between the global file and this project's file, `R` shows everything again, `esc` closes. Applied changes take effect at once and are recorded in the audit log |
-| `D` | open Settings on its Diagnostics pane (not while a form or filter is taking text). In the pane: `esc`, `q` or `D` close it, `tab` goes to the Interface pane, `a` shows or hides the built-in components, `j` `k` and `pgup` `pgdn` scroll, `r` runs the checks again, `S` reloads the Queues background service (only when its check warns; it asks first and `y` confirms) |
+| `,` | open the settings checklist (not while a form or filter is taking text): tabs, Tasks views, footer hints, health indicator wording and Tasks columns, `[x]` shown and `[ ]` hidden. `tab` (or left and right) switches between this Interface pane and the Doctor pane. `space` stages a change and shows it, `y` applies it and `n` or `esc` cancels; `l` switches between the global file and this project's file, `R` shows everything again, `esc` closes. Applied changes take effect at once and are recorded in the audit log |
+| `D` | open Settings on its Doctor pane (not while a form or filter is taking text). In the pane: `esc`, `q` or `D` close it, `tab` goes to the Interface pane, `a` shows or hides the built-in components, `j` `k` and `pgup` `pgdn` scroll, `r` runs the checks again, `S` reloads the Queues background service (only when its check warns; it asks first and `y` confirms) |
 | `j` `k`, `down` `up` | move the cursor (scroll elsewhere); on the Board it selects the next thread or task; on a Tasks detail they scroll it |
 | `n` `e` `x` | Tasks: new task, edit, close the selected task. Each opens a form (`enter` next field and, on the last, review; `tab`/`shift+tab` move; `esc` cancels) and then a confirm screen showing the exact change and command: `y` applies, `n` or `esc` cancels |
 | `t` `u` `a` `p` `b` `B` `c` | Tasks (List view): on the selected task, add a label, remove a label, assign (blank unassigns), set the priority, add a blocker, remove a blocker, add a comment. Each opens a one-field form (`enter` reviews, `esc` cancels) and then the same confirm screen: `y` applies, `n` or `esc` cancels. From another Tasks view they say `switch to the List view (v)` |
@@ -449,7 +449,7 @@ functions; a test proves no command can reach a writer). Unknown input shows
 | Command | Does |
 | --- | --- |
 | `:tasks` `:board` `:leases` `:queues` `:agents` | go to a tab |
-| `:doctor` | open Settings > Diagnostics |
+| `:doctor` | open Settings > Doctor |
 | `:demo`, `:live` | switch to the invented demo data, or back to your own (same as `ctrl+d`); the tab you are on stays |
 | `:welcome` | open the first-run screen |
 | `:list` `:tree` `:kanban` `:graph` `:insights` | Tasks views (`:tree` and `:list` are the two modes of the List) |
@@ -578,9 +578,9 @@ A provider that was found but cannot be used (`broken`, `incompatible`) leaves i
 "not connected" with the reason; the Doctor panel says why. `abacus tui` always hands the TUI every
 detected provider.
 
-### Diagnostics
+### Doctor
 
-Diagnostics (formerly the Doctor panel) is a pane of Settings, not a tab. The right end of the tab bar carries a health indicator on every
+Doctor is a pane of Settings, not a tab. The right end of the tab bar carries a health indicator on every
 tab: a green dot and "ok", an amber "! N need attention · D" (Ready, with optional things left to set
 up) a red "× N blocked · D" (something required is missing or broken), or a neutral "… preparing · D" on the first run while a built-in tool is still starting (nothing to fix, no count). The glyph and the words
 differ by level, so the level survives NO_COLOR; the color is additive. The words shrink with the
@@ -591,8 +591,8 @@ run finishes, and every 30 seconds: one read at a time, never while a form, filt
 is open, and a read that a newer one overtook is dropped, so a fix made in another terminal shows up
 within half a minute. A demo session shows no indicator.
 
-`D` opens Settings on the Diagnostics pane, `:doctor` does the same, and so does ctrl+k
-(type `doc` or `diag`: a "Go to" row after the results). `abacus tui --tab diagnostics` opens it over the first tab; `--tab doctor` is still accepted. The pane is a full-screen focused panel: `esc`, `q` or `D` close
+`D` opens Settings on the Doctor pane, `:doctor` does the same, and so does ctrl+k
+(type `doc` or `diag`: a "Go to" row after the results). `abacus tui --tab doctor` opens it over the first tab (`--tab diagnostics` is also accepted). The pane is a full-screen focused panel: `esc`, `q` or `D` close
 it, `tab` switches to the Interface pane, `j` `k` scroll, `r` runs the checks again, `a` shows the built-in components. The tab you were on does not change.
 
 It leads with "Ready" or "Needs attention",
