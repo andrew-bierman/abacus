@@ -498,7 +498,7 @@ func TestMissingHubIsAPlainNotConnectedReason(t *testing.T) {
 	m := newMod(&fake{resp: map[string]result{"--json list": {out: body, exit: 1}}}, Options{})
 	_, err := m.Leases(context.Background())
 	var nc *core.NotConnectedError
-	if !errors.As(err, &nc) || !strings.Contains(nc.Reason, "coordination hub") || strings.Contains(nc.Reason, "fork/exec") {
+	if !errors.As(err, &nc) || !strings.Contains(nc.Reason, "central lease server") || strings.Contains(nc.Reason, "fork/exec") {
 		t.Fatalf("%v", err)
 	}
 }

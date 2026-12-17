@@ -110,6 +110,34 @@ class Journeys(unittest.TestCase):
         self.rpc("apply", **confirmation, error="already_applied")
         self.assertEqual(self.cli("config", "get", "actor"), "confirmed")
 
+    def test_turbo_mac_tasks_serialized(self):
+        config = json.loads((ROOT / "turbo.json").read_text())
+        deps = config["tasks"]["build:mac"]["dependsOn"]
+        self.assertIn("test:mac", deps)
+
+    def test_no_arg_demo_hint_and_plain_doctor(self):
+        no_arg = self.cli()
+        lines = no_arg.splitlines()
+        self.assertLessEqual(len(lines), 15)
+        self.assertIn("abacus tui --demo", no_arg)
+        self.assertIn("abacus --help", no_arg)
+        self.assertNotIn("create your workspace", no_arg)
+
+        help_out = self.cli("--help")
+        self.assertIn("exit codes:", help_out)
+        self.assertNotIn("create your workspace", help_out)
+
+        doctor_demo = self.cli("doctor", "--demo")
+        self.assertNotIn("coordination hub", doctor_demo)
+        self.assertNotIn("starter setup", doctor_demo)
+
+        proc = subprocess.run(
+            [self.binary, "doctor"],
+            timeout=15, text=True, capture_output=True, **self.options
+        )
+        self.assertNotIn("coordination hub", proc.stdout)
+        self.assertNotIn("starter setup", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

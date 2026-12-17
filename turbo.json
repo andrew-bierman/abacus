@@ -54,7 +54,7 @@
       "outputs": []
     },
     "build:mac": {
-      "dependsOn": ["@abacus/core#build"],
+      "dependsOn": ["@abacus/core#build", "test:mac"],
       "cache": false
     },
     "check": {

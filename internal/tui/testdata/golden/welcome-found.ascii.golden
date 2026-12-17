@@ -24,7 +24,7 @@ c/esc continue · q quit …
 │   `abacus setup` to use the tracker  │
 │   that is already in                 │
 │   /demo/projects/fleet               │
-│ ○ Queues needs a starter setup:      │
+│ ○ Queues needs a supervisor config:  │
 │   create your fleet workspace first  │
 │ ● Leases is set up                   │
 │                                      │
@@ -51,7 +51,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked ·
 │ What abacus found                                                            │
 │ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is     │
 │   already in /demo/projects/fleet                                            │
-│ ○ Queues needs a starter setup: create your fleet workspace first            │
+│ ○ Queues needs a supervisor config: create your fleet workspace first        │
 │   ↕ +10 more                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 c/esc continue · q quit · enter use tracker · ↑/↓ choose
@@ -65,7 +65,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked ·
 │ What abacus found                                                            │
 │ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is     │
 │   already in /demo/projects/fleet                                            │
-│ ○ Queues needs a starter setup: create your fleet workspace first            │
+│ ○ Queues needs a supervisor config: create your fleet workspace first        │
 │ ● Leases is set up                                                           │
 │                                                                              │
 │ Trackers abacus can use                                                      │
@@ -93,7 +93,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 │                                                                                                                      │
 │ What abacus found                                                                                                    │
 │ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is already in /demo/projects/fleet             │
-│ ○ Queues needs a starter setup: create your fleet workspace first                                                    │
+│ ○ Queues needs a supervisor config: create your fleet workspace first                                                │
 │ ● Leases is set up                                                                                                   │
 │                                                                                                                      │
 │   ↕ +8 more                                                                                                          │
@@ -107,7 +107,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 │                                                                                                                      │
 │ What abacus found                                                                                                    │
 │ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is already in /demo/projects/fleet             │
-│ ○ Queues needs a starter setup: create your fleet workspace first                                                    │
+│ ○ Queues needs a supervisor config: create your fleet workspace first                                                │
 │ ● Leases is set up                                                                                                   │
 │                                                                                                                      │
 │ Trackers abacus can use                                                                                              │
@@ -140,7 +140,7 @@ c/esc continue · q quit · enter use tracker · ↑/↓ choose
 │ What abacus found                                        │
 │ ○ Tasks: No tracker here — run `abacus setup` to use the │
 │   tracker that is already in /demo/projects/fleet        │
-│ ○ Queues needs a starter setup: create your fleet        │
+│ ○ Queues needs a supervisor config: create your fleet    │
 │   workspace first                                        │
 │ ● Leases is set up                                       │
 │                                                          │
@@ -164,7 +164,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents          fleet · 14 tasks · 3 
 │ What abacus found                                                                                │
 │ ○ Tasks: No tracker here — run `abacus setup` to use the tracker that is already in              │
 │   /demo/projects/fleet                                                                           │
-│ ○ Queues needs a starter setup: create your fleet workspace first                                │
+│ ○ Queues needs a supervisor config: create your fleet workspace first                            │
 │ ● Leases is set up                                                                               │
 │                                                                                                  │
 │ Trackers abacus can use                                                                          │

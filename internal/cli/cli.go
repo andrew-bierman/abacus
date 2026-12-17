@@ -63,13 +63,27 @@ type Deps struct {
 	interrupt context.CancelFunc
 }
 
+func shortUsageText() string {
+	return fmt.Sprintf(`%[1]s — terminal and Mac cockpit for coding agents and shared work
+
+start here:
+  %[1]s tui --demo      explore the cockpit with sample data (no setup needed)
+  %[1]s tui             open the live cockpit
+  %[1]s doctor          check what is connected and what to do next
+  %[1]s setup           inspect or finish first-run setup (never creates a tracker)
+
+  %[1]s --help          list all commands and flags
+`, brand.Name)
+}
+
 func usageText() string {
 	return fmt.Sprintf(`usage: %[1]s <command> [flags]       (%[1]s help COMMAND, or COMMAND --help, for one command)
 
 new here:
-  %[1]s setup --yes     create your workspace (plain %[1]s setup first shows what it will do)
-  %[1]s tui --demo      look around with invented data first
-  %[1]s doctor          explains anything still missing, and the next step
+  %[1]s tui --demo      explore the cockpit with sample data (no setup needed)
+  %[1]s tui             open the live cockpit
+  %[1]s doctor          check what is connected and what to do next
+  %[1]s setup           inspect or finish first-run setup (never creates a tracker)
 
 fleet:
   board       channels and recent threads; board post|reply send a message
@@ -142,8 +156,8 @@ func Run(args []string, d Deps) int {
 }
 
 func run(args []string, d Deps) int {
-	if len(args) == 0 { // asking what there is to run is not a mistake: usage on stdout, exit 0
-		fprintUsage(d.Out)
+	if len(args) == 0 { // asking what there is to run is not a mistake: short quick-start on stdout, exit 0
+		fmt.Fprint(d.Out, shortUsageText())
 		return core.ExitOK
 	}
 	if wantsHelp(args) && !toolOwnHelp(args) {

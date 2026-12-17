@@ -218,7 +218,7 @@ func TestSwitchCommandsAndTheirRefusals(t *testing.T) {
 func welcomeScenarios() []scenario {
 	steps := []core.StepInfo{
 		{Step: core.StepWorkspace, Domain: core.DomainTasks, State: core.StepNeeded, Message: "No tracker here — run `abacus setup` to use the tracker that is already in /demo/projects/fleet"},
-		{Step: core.StepQueues, Domain: core.DomainQueues, State: core.StepBlocked, Message: "Queues needs a starter setup: create your fleet workspace first"},
+		{Step: core.StepQueues, Domain: core.DomainQueues, State: core.StepBlocked, Message: "Queues needs a supervisor config: create your fleet workspace first"},
 		{Step: core.StepActor, Domain: core.DomainLeases, State: core.StepDone, Message: "Leases is set up"},
 	}
 	build := func(found bool) func(t *testing.T, th Theme) tea.Model {
