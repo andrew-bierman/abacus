@@ -183,7 +183,7 @@ func (s *doctorSection) view(w, h int) []string {
 	s.rows = rows
 	vis, off := scrollWindow(s.th, all, s.off, rows)
 	s.off = off
-	return panel(s.th, "Settings - Diagnostics", vis, w, h, true)
+	return panel(s.th, "Settings - Doctor", vis, w, h, true)
 }
 
 func checkKind(c core.CheckStatus) Kind {

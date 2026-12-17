@@ -255,7 +255,7 @@ func dispatch(args []string, d Deps) int {
 	}
 	var tab *string
 	if cmd == "tui" {
-		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; diagnostics (or doctor) opens Settings > Diagnostics")
+		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; doctor (or diagnostics) opens Settings > Doctor")
 	}
 	if err := fs.Parse(rest); err != nil {
 		return core.ExitUsage
