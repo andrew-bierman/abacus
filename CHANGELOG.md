@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- The engine no longer runs one `bd status` per tracker for every health check when nothing changed. The Mac app asks about every 30 seconds while agents are active; with 100 trackers each ask was 100 processes and about 13 CPU-seconds, and is now none until a tracker changes (trackers in server mode are still asked every time).
+
 ### Fixed
 
 - The Mac app could run several engines at once (four `abacus serve` helpers on one machine, each reading the tracker). Opening the Settings window wrote the unchanged settings back three times and each write started a new engine; an engine replaced while it was still starting, which is slow on a busy Mac, was never ended. Unchanged settings now do nothing, a replaced engine is ended however far it had got, and the app makes its engine and updater once.
