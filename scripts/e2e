@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Exercise the installed CLI contract and native client's stdio transport."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
 import pty
 import select
+import struct
 import subprocess
 import tempfile
+import termios
 import time
 import unittest
 
@@ -143,10 +146,11 @@ class Journeys(unittest.TestCase):
     def test_doctor_name_unified_in_tui_and_docs(self):
         master, slave = pty.openpty()
         self.addCleanup(lambda: os.close(master))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 100, 0, 0))
         proc = subprocess.Popen(
             [self.binary, "tui", "--demo", "--tab", "doctor"],
             stdin=slave, stdout=slave, stderr=slave,
-            env=dict(self.options["env"], TERM="xterm-256color", COLUMNS="100", LINES="32"),
+            env=dict(self.options["env"], TERM="xterm-256color", NO_COLOR="1"),
             cwd=self.options["cwd"],
         )
         os.close(slave)
@@ -164,7 +168,11 @@ class Journeys(unittest.TestCase):
                 output.extend(chunk)
                 if b"Settings - Doctor" in output:
                     break
-        os.write(master, b"q")
+        if proc.poll() is None:
+            try:
+                os.write(master, b"q")
+            except OSError:
+                pass
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
