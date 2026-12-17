@@ -5,6 +5,7 @@ package bd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -131,5 +132,35 @@ func TestFingerprintRefusesASymlinkedMetadataAndReportsIOFailureApart(t *testing
 	_, err := New(Options{Dir: root}).Fingerprint(context.Background())
 	if !errors.Is(err, core.ErrFingerprintFailed) || errors.Is(err, core.ErrNoFingerprint) {
 		t.Errorf("an unreadable manifest is a failed read, not 'no fingerprint': %v", err)
+	}
+}
+
+// Doctor asks for every tracker's counts again and again: an unchanged tracker must not cost a bd process.
+func TestCountsAreReadAgainOnlyWhenTheTrackerChanged(t *testing.T) {
+	root, mp := trackerWithManifest(t, "manifest-before.txt", embeddedMeta)
+	const status = "-C %s --readonly status --json --no-activity"
+	k := fmt.Sprintf(status, root)
+	f := &fakeRun{resp: map[string]string{k: statusJSON}}
+	m := mod(f, Options{Where: func() ([]string, []string) { return nil, []string{root} }})
+	read := func() int {
+		t.Helper()
+		r, err := m.allTasks(core.WithLightReads(context.Background()))
+		if err != nil || r.Counts.Total != 5 {
+			t.Fatalf("%+v %v", r, err)
+		}
+		return len(f.calls)
+	}
+	if a, b := read(), read(); a != 1 || b != 1 {
+		t.Fatalf("bd runs: %d then %d (%v), want 1 and 1", a, b, f.calls)
+	}
+	after, err := os.ReadFile(filepath.Join("testdata", "manifest-after.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mp, after, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := read(); n != 2 {
+		t.Fatalf("after a write: %d bd runs, want 2", n)
 	}
 }

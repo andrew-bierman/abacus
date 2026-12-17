@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- The engine no longer runs one `bd status` per tracker for every health check when nothing changed. The Mac app asks about every 30 seconds while agents are active; with 100 trackers each ask was 100 processes and about 13 CPU-seconds, and is now none until a tracker changes (trackers in server mode are still asked every time).
+
 ## [0.22.2] - 2026-12-16
 
 Mac app Tasks and Agents tables now fit the window instead of scrolling sideways (minimum width 1240), the Mac menu bar can show Doctor and attention counts, the terminal UI saves Kanban and Board filters, and there is an optional Rex plugin, a task export command and Linux packages.
