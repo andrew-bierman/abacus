@@ -198,7 +198,7 @@ negative value is a usage error.
 
 `cached: true` (optional, with `scope: "all"`) is a first-paint hint: the answer is built from what the server
 last read of each workspace (in memory, then the files of an earlier run), with no tracker run, so it comes back
-in milliseconds and can be out of date. A client shows it and sends the same request without `cached` for the
+in milliseconds and can be out of date. It does not wait for a task read in flight. A client shows it and sends the same request without `cached` for the
 real read. While that read is still running, a cached `tasks.list` also carries `progress: {done, total}`: how many of
 the projects found are done (read, reused or given up on), so the client can say "reading 37 of 94 projects" beside the
 rows read so far; it is absent when no read is running. Where nothing has been kept yet (a first run, demo data) the
@@ -380,10 +380,16 @@ some task; otherwise (the fingerprint moved but no task did, a read failed, or t
 and an unknown one makes it `"full"`); a notice that would list more than 256 ids is `"full"`. So a client that
 refetches only the listed ids misses nothing.
 
-Both watchers take their baseline at once, when `subscribe` starts them, so a change in the first interval is
-reported. The agents watcher skips a poll whose report carries a note or is not connected (a feed failed: its
-agents are missing, not gone) and keeps its baseline. The tasks watcher keeps at most 5000 tasks to compare by
-id; a bigger tracker is watched by a digest of it and every change is `"full"`.
+`subscribe` never waits for a tracker to be read, so a client may read at once. It answers after the cheap
+change fingerprint is taken: a change after that is reported. A baseline that can only be had by reading (a
+tracker with no cheap fingerprint, the agents) is taken after the answer; because it may already hold a change
+an earlier read of yours did not, a client that has read that topic gets one `"full"` notice (`reason:
+"baseline"`) when it is taken. With every project shown together, the tasks watcher compares only the
+projects' fingerprints, every 30 seconds, and reads nothing: its notices are `"full"`. (If one of them can only
+be checked by reading, a server-mode tracker for example, it reads and compares them as for any tracker
+without a fingerprint.) The agents watcher skips a poll whose report carries a note or is not connected (a feed
+failed: its agents are missing, not gone) and keeps its baseline. The tasks watcher keeps at most 5000 tasks to
+compare by id; a bigger tracker is watched by a digest of it and every change is `"full"`.
 
 The tasks watcher is the TUI's live refresh without the screen (`taskview.Poller`): a check every 5
 seconds, one at a time, a longer wait (up to 60 seconds) after a slow or failed one; the first look is a
