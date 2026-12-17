@@ -549,13 +549,13 @@
         }
       }
     },
-    "Abacus will write a starter setup for Queues. Nothing is started." : {
+    "Abacus will write an initial config for Queues. Nothing is started." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abacus will write a starter setup for Queues. Nothing is started."
+            "value" : "Abacus will write an initial config for Queues. Nothing is started."
           }
         }
       }

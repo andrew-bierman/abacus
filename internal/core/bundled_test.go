@@ -224,12 +224,12 @@ func TestDomainProblemNamesTheNeedNotTheTool(t *testing.T) {
 		refused  string
 		want     string
 	}{
-		{false, core.DomainLeases, "", "Leases need a coordination hub."},
+		{false, core.DomainLeases, "", "Leases need a shared lease server."},
 		{false, core.DomainTasks, "could not write", "Tasks need a tracker; this development build has none built in (make build makes one that does)."},
 		{false, core.DomainQueues, "", "Queues need a run daemon."},
 		{false, core.DomainBoard, "", "Board needs a message board."},
 		{true, core.DomainTasks, "", "Tasks need a tracker; run abacus setup."},
-		{true, core.DomainLeases, "could not write into /tools/x: permission denied", "Leases need a coordination hub. Could not be set up: could not write into /tools/x: permission denied."},
+		{true, core.DomainLeases, "could not write into /tools/x: permission denied", "Leases need a shared lease server. Could not be set up: could not write into /tools/x: permission denied."},
 		{true, core.DomainBoard, "the built-in board does not match what was built into abacus", "Board needs a message board."},
 		{true, core.DomainQueues, "the built-in lambe could not start", "Queues need a run daemon."},
 	} {
