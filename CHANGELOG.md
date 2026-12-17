@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.22.3] - 2026-12-16
+
+The Mac app runs one engine instead of starting extra ones when Settings is opened, shows rows and progress while many projects are still being read, and health checks no longer re-read trackers that have not changed.
+
 ### Changed
 
 - The engine no longer runs one `bd status` per tracker for every health check when nothing changed. The Mac app asks about every 30 seconds while agents are active; with 100 trackers each ask was 100 processes and about 13 CPU-seconds, and is now none until a tracker changes (trackers in server mode are still asked every time).
