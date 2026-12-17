@@ -76,6 +76,10 @@ What was not changed, and why:
 - `tasks.summary` (Insights) took 14 s at this size; it is not part of the list and was left alone.
 - Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
 
+A task's detail and graph in All workspaces (`tasks.show`, `tasks.graph` with a `PROJECT:id`) are answered
+from the project's disk snapshot while its fingerprint matches. On 100 projects of 200 tasks, `abacus serve`:
+0.57 to 1.8 s before (one `bd export` each), under 0.1 s after (load average 170 to 200).
+
 ### Filtering allocation budgets in Go CI
 
 The `Check 20,000-task filtering allocations` step runs both workloads with

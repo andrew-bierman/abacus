@@ -8,6 +8,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
+- Opening a task or its graph in All workspaces no longer reads that project's tracker again when it has not changed: the engine answers from the copy it already keeps on disk (measured with 100 projects of 200 tasks: 0.5 to 1.8 s before, a few milliseconds after).
 - The engine no longer runs one `bd status` per tracker for every health check when nothing changed. The Mac app asks about every 30 seconds while agents are active; with 100 trackers each ask was 100 processes and about 13 CPU-seconds, and is now none until a tracker changes (trackers in server mode are still asked every time).
 - The Mac app no longer waits for change watching to be set up before its first read. `abacus serve` answers `subscribe` without reading any tracker, reads of one tracker at the same moment share one export, and with every project shown together the watcher checks each tracker's change fingerprint and reads nothing (unless a tracker is in server mode).
 - The first launch with many projects showed nothing until every project had been read: the app's "what have you read so far" request waited behind the read it was asking about. It is now answered at once, so rows and "Reading projects: N of M" appear while the read runs.
