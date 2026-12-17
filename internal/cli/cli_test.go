@@ -123,11 +123,20 @@ func TestBadFlagAndUnknownCommandExitTwo(t *testing.T) {
 	}
 }
 
-// No arguments is a request for usage, not a mistake: usage on stdout, nothing on stderr, exit 0.
+// No arguments prints a short quick-start on stdout, nothing on stderr, exit 0.
 func TestNoArgumentsPrintsUsageAndExitsZero(t *testing.T) {
 	code, out, errOut := run(t, nil)
-	if code != 0 || errOut != "" || !strings.Contains(out, "exit codes:") {
+	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	if !strings.Contains(out, "abacus tui --demo") || !strings.Contains(out, "abacus --help") {
+		t.Fatalf("no-arg output missing demo or --help hint: %q", out)
+	}
+	if strings.Contains(out, "create your workspace") {
+		t.Fatalf("no-arg output still mentions create your workspace: %q", out)
+	}
+	if lines := strings.Split(strings.TrimSpace(out), "\n"); len(lines) > 15 {
+		t.Fatalf("no-arg output too long (%d lines): %q", len(lines), out)
 	}
 }
 
