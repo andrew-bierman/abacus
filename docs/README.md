@@ -3,6 +3,8 @@
 ## Use Abacus
 
 - [Install and try the demo](../README.md) walks through your first run.
+- [Install, update, and verify](install.md) covers updates, attestation verification, SBOMs, and Linux packages.
+- [Rex integration](rex.md) covers `abacus rex layout`, tab status headers, and the Rex/Amber plugin.
 - [Settings](config.md) lists every setting, where the files are, and how to change them (for people and scripts).
 - [Terminal interface](tui.md) explains the layout, tabs, and keyboard shortcuts.
 - [Platforms](platforms.md) says which systems are supported (macOS, Linux, Windows through WSL2).
