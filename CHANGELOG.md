@@ -8,7 +8,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
-- The Mac app started a new engine each time SwiftUI rebuilt the app value (four `abacus serve` helpers, each reading the tracker, after a normal launch) and never ended the extra ones. It now has one engine, and one updater, however often it is rebuilt. An engine replaced while it was still starting is ended too, and cannot be started again.
+- The Mac app could run several engines at once (four `abacus serve` helpers on one machine, each reading the tracker). Opening the Settings window wrote the unchanged settings back three times and each write started a new engine; an engine replaced while it was still starting, which is slow on a busy Mac, was never ended. Unchanged settings now do nothing, a replaced engine is ended however far it had got, and the app makes its engine and updater once.
 
 ## [0.22.2] - 2026-12-16
 

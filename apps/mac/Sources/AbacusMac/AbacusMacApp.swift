@@ -5,7 +5,7 @@ import SwiftUI
 @main
 struct AbacusMacApp: App {
     private static let menuOnly = CommandLine.arguments.contains("--menu-bar-only")
-    // SwiftUI builds the App value more than once: anything that starts work is made once, in a `static let`, never in `init`.
+    // SwiftUI may build the App value more than once: anything that starts work is made once, in a `static let`, never in `init`.
     private static let updater = SparkleUpdater(appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")
     private static let store = makeStore()
     @State private var settings: AppSettings
@@ -49,7 +49,9 @@ struct AbacusMacApp: App {
     }
 
     /// Every window moves to the new engine; the old one shuts down cleanly. Windows keep their own view state.
-    private func apply(_ new: AppSettings) {
+    /// Opening the Settings window writes the unchanged settings back (three times): that must not start new engines.
+    func apply(_ new: AppSettings) {
+        guard new != settings else { return }
         settings = new
         let d = UserDefaults.standard
         d.set(new.binaryPath, forKey: "binaryPath")
