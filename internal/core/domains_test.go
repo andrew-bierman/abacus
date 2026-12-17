@@ -151,7 +151,7 @@ func TestDomainHeadersNameTheNeedNotTheTool(t *testing.T) {
 	}{
 		{d.Board.Header, "Board needs a message board."},
 		{d.Tasks.Header, "Tasks need a tracker"},
-		{d.Leases.Header, "Leases need a coordination hub."},
+		{d.Leases.Header, "Leases need a shared lease server."},
 		{d.Queues.Header, "Queues need a run daemon."},
 		{d.Tasks.Insights.Header, "Graph insights need a tracker"},
 	} {
