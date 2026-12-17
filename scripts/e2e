@@ -110,6 +110,11 @@ class Journeys(unittest.TestCase):
         self.rpc("apply", **confirmation, error="already_applied")
         self.assertEqual(self.cli("config", "get", "actor"), "confirmed")
 
+    def test_turbo_mac_tasks_serialized(self):
+        config = json.loads((ROOT / "turbo.json").read_text())
+        deps = config["tasks"]["build:mac"]["dependsOn"]
+        self.assertIn("test:mac", deps)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
