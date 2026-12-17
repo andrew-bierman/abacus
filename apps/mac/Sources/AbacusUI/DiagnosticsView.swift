@@ -139,7 +139,7 @@ public enum DiagnosticsText {
 
     /// `problems`: the screens whose answer could not be read, each with what failed (no task text) and the next step.
     public static func report(_ r: Report, problems: [(screen: String, error: AbacusError)] = [], app: String? = nil) -> String {
-        var out = ["Abacus \(Sanitize.line(r.version)) diagnostics"]
+        var out = ["Abacus \(Sanitize.line(r.version)) doctor"]
         if let a = app, a != "0", a != r.version { out.append("Abacus app \(Sanitize.line(a)) with engine \(Sanitize.line(r.version))") }
         for p in problems {
             let a = p.error.advice(app: app, engine: r.version)
