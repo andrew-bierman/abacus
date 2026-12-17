@@ -456,6 +456,17 @@ func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	if m.noTracker() {
 		return m.allSnapshot(ctx)
 	}
+	// Reads of one tracker at one fingerprint hold the same data, so concurrent ones share one export. With no
+	// fingerprint a write between two reads cannot be seen, so each runs its own.
+	fp, err := m.Fingerprint(ctx)
+	if err != nil || fp == "" {
+		return m.export(ctx)
+	}
+	return exports.do(ctx, m.Bin()+"\x00"+m.TrackerDir()+"\x00"+fp, m.export)
+}
+
+// export is Snapshot's one tracker read.
+func (m *Module) export(ctx context.Context) (core.TaskSnapshot, error) {
 	out, err := m.Export(ctx) // capped, with the long export deadline
 	switch {
 	case errors.Is(err, core.ErrOutputTooLarge):

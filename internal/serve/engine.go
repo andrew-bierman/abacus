@@ -58,6 +58,10 @@ type Engine struct {
 	macVer    atomic.Value  // the version that app said it is (a string), for the doctor's app-and-engine check
 	closing   atomic.Bool   // the server is shutting down: no apply that has not started may start
 
+	// readTasks and readAgents: the client has asked for them, so a watcher baseline taken later may be newer
+	// than what it was given (see watchTasks).
+	readTasks, readAgents atomic.Bool
+
 	root context.Context
 	wmu  sync.Mutex
 	subs map[string]context.CancelFunc

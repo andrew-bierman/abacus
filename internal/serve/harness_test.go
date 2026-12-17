@@ -61,13 +61,16 @@ func (m *tasksMod) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		}
 	}
 	m.mu.Lock()
-	hook, gen, mut := m.snapHook, m.snapGen, m.snapMut
+	hook := m.snapHook
 	m.mu.Unlock()
 	if hook != nil {
 		if err := hook(ctx); err != nil {
 			return core.TaskSnapshot{}, err
 		}
 	}
+	m.mu.Lock() // after the hook: a held read returns what the tracker holds when it is let go
+	gen, mut := m.snapGen, m.snapMut
+	m.mu.Unlock()
 	s := demo.TaskSnapshot(fixedNow)
 	if gen > 0 {
 		s.Issues[0].Title += strings.Repeat("!", gen)

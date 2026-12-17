@@ -105,6 +105,31 @@ func (m *Module) fingerprint() (string, error) {
 	return hex.EncodeToString(h[:8]), nil
 }
 
+// ProjectsFingerprint is the change check of the all-projects view, with no process run: it moves when any
+// project's fingerprint moves or the list of projects does. core.ErrNoFingerprint says a tracker is selected,
+// none was found, or one with a database has no cheap fingerprint (server mode), so only a read can tell.
+func (m *Module) ProjectsFingerprint(ctx context.Context) (string, error) {
+	if !m.noTracker() {
+		return "", core.ErrNoFingerprint
+	}
+	projects := m.Found().Projects
+	if len(projects) == 0 {
+		return "", core.ErrNoFingerprint
+	}
+	h := sha256.New()
+	for _, p := range projects {
+		fp, err := m.SourceFor(p).(projectSource).Fingerprint(ctx)
+		if errors.Is(err, core.ErrNoFingerprint) && core.DiagnoseTracker(p.Dir, nil).NoDatabase() {
+			fp, err = core.FolderFingerprint(p.Dir), nil // nothing to read until the folder changes
+		}
+		if err != nil {
+			return "", err
+		}
+		h.Write([]byte(p.Dir + "\x00" + fp + "\x00"))
+	}
+	return hex.EncodeToString(h.Sum(nil)[:8]), nil
+}
+
 // readSmall reads a regular file of at most max bytes and nothing else. The type is checked before
 // the file is opened (a FIFO would block the open for ever), the file is opened without following a
 // symlink and without blocking, and the type and size are checked again on the open descriptor.
