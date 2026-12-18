@@ -15,10 +15,10 @@ func TestRexPluginDefinesItsActionsAndOnlyOpensAndFocuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	readme, _ := os.ReadFile("../../README.md")
+	doc, _ := os.ReadFile("../../docs/rex.md")
 	for _, a := range []string{"abacus_cockpit", "abacus_layout", "abacus_monitor", "abacus_jump"} {
-		if !strings.Contains(src, `name = "`+a+`"`) || !strings.Contains(string(readme), a) {
-			t.Errorf("action %s must be defined in the plugin and named in the README", a)
+		if !strings.Contains(src, `name = "`+a+`"`) || !strings.Contains(string(doc), a) {
+			t.Errorf("action %s must be defined in the plugin and named in docs/rex.md", a)
 		}
 	}
 	for _, bad := range []string{"rex.exec", "block.event", `"write"`, "rex.call", "close_window", "close_layer", "set_window_label", "set_block_label", "rex.client.queue", "os.execute", "io.popen", "rex.bind", "rex.set"} {
@@ -26,8 +26,8 @@ func TestRexPluginDefinesItsActionsAndOnlyOpensAndFocuses(t *testing.T) {
 			t.Errorf("the plugin must not use %s", bad)
 		}
 	}
-	if !strings.Contains(string(readme), "never edits your `init.lua`") {
-		t.Error("README must say the plugin is installed by hand")
+	if !strings.Contains(string(doc), "never edits your `init.lua`") {
+		t.Error("docs/rex.md must say the plugin is installed by hand")
 	}
 	// Tab names and args match what `abacus rex layout` opens.
 	for _, tab := range []string{`{ "Board", "board" }`, `{ "Tasks", "tasks" }`, `{ "Leases", "leases" }`, `{ "Queues", "queues" }`, `{ "Agents", "agents" }`} {
