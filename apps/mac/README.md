@@ -119,7 +119,7 @@ extracted directory. The workflow creates no Git tag or GitHub Release.
 
 Before distributing, open a quarantined copy from the verified disk image on a clean Mac and check
 the actual window and first-launch experience. Sparkle updates are a separate release gate and need
-an appcast and EdDSA signing configuration.
+an appcast and EdDSA signing configuration. Mac distribution is Developer ID + Notarization + Sparkle + Homebrew Cask only; Mac App Store / TestFlight is blocked by App Sandbox + Sparkle incompatibilities ([#337](https://github.com/andrew-bierman/abacus/issues/337)).
 
 ## How the engine is reached
 
