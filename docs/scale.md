@@ -76,6 +76,10 @@ What was not changed, and why:
 - `tasks.summary` (Insights) took 14 s at this size; it is not part of the list and was left alone.
 - Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
 
+A task's detail and graph in All workspaces (`tasks.show`, `tasks.graph` with a `PROJECT:id`) are answered
+from the project's disk snapshot while its fingerprint matches. On 100 projects of 200 tasks, `abacus serve`:
+0.57 to 1.8 s before (one `bd export` each), under 0.1 s after (load average 170 to 200).
+
 ### Filtering allocation budgets in Go CI
 
 The `Check 20,000-task filtering allocations` step runs both workloads with
@@ -158,6 +162,20 @@ While the first read of every project runs, the app shows the rows read so far w
 | Worst main-actor stall in any step | under 100 ms |
 
 These are targets. The benchmark and the budgets are in the tree, but the numbers were **not measured on a Mac with a window yet** (the one test Mac had no usable window session for an unattended run), so nothing above is a measurement.
+
+### Start-up of the engine
+
+The app sends no read until `abacus serve` has answered `subscribe`, and that used to wait for the watcher to read every project. Measured on 100 synthetic trackers (3,745 tasks, `gen-scale-trackers.sh`), release build, `abacus serve --stdio` driven by a script that does what the app does at launch (no window), medians of three runs each, load average 11 to 45 on 12 cores:
+
+| From engine start to | Before | After |
+| --- | --- | --- |
+| `subscribe` answered, first launch | 24.1 s | 0.1 s |
+| First rows, first launch | 24.1 s | 2.1 s (6 to 8 of 100 projects, with progress; the client asks every 2 s) |
+| Every row, first launch | 24.1 s | 23.2 s (not improved: it is 100 tracker exports) |
+| First rows, later launch | 0.54 s | 0.14 s |
+| Tracker exports on a first launch | 100 (with one tracker selected: 2) | 100 (1) |
+
+A tracker in server mode has no change fingerprint: the watcher still reads in the background and the client refetches once when that baseline is taken, so such a tracker is read more than once at launch. Not measured: the app's window itself.
 
 ## Reproduce
 

@@ -4,7 +4,7 @@
 
 # Abacus
 
-**See every agent, every task, every repo. One window.** 🧮
+**See every agent, every task, every repo. One window.**
 
 [![CI](https://github.com/andrew-bierman/abacus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/andrew-bierman/abacus/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/andrew-bierman/abacus)](https://github.com/andrew-bierman/abacus/releases/latest)
@@ -12,11 +12,11 @@
 
 </div>
 
-Abacus is a terminal and Mac cockpit for coding agents and the work they share. It shows which [Beads](https://github.com/gastownhall/beads) tasks are ready, where work is blocked, and which agents are on it, then follows leases, queues and Board conversations from the same window.
+Abacus is a terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple coding agents across one or more repositories, it shows which [Beads](https://github.com/gastownhall/beads) tasks are ready, where work is blocked, and which agents are on it, then follows leases, queues and Board conversations from the same window.
 
-[Install](#-install) · [Connect a workspace](#-connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
+[Install](#install) · [Connect a workspace](#connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
 
-## ✨ Why Abacus
+## Why Abacus
 
 - **One window, every repo.** Global mode finds the Beads trackers across your projects and brings them together. It creates nothing in your repos. Prefer one window per project? That works too.
 - **Know who is on what.** Running agents, their rate limits, and who holds which task lease, live.
@@ -25,7 +25,7 @@ Abacus is a terminal and Mac cockpit for coding agents and the work they share. 
 
 ![Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right](docs/images/abacus-tasks.png)
 
-## 👀 A quick tour
+## A quick tour
 
 Every screen below is the built-in demo (`abacus tui --demo`): invented data, nothing from a real machine.
 
@@ -39,7 +39,7 @@ Every screen below is the built-in demo (`abacus tui --demo`): invented data, no
 
 ![Output of abacus agents --demo: one line per agent, the rate limits and an orphaned port](docs/images/abacus-cli-agents.png)
 
-## 📦 Install
+## Install
 
 **Terminal app** (macOS and Linux). Homebrew:
 
@@ -47,17 +47,13 @@ Every screen below is the built-in demo (`abacus tui --demo`): invented data, no
 brew install andrew-bierman/tap/abacus
 ```
 
-Or the installer, which verifies the release checksum and puts `abacus` in `~/.local/bin` (it prints the PATH command if your shell needs it; [read it first](scripts/install.sh) if you like):
+Or the installer, which verifies the release checksum and puts `abacus` in `~/.local/bin` ([read it first](scripts/install.sh) if you like):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash
 ```
 
-If Homebrew already manages abacus, the installer stops and points you to `brew upgrade abacus`; add `-s -- --force` after `bash` to install anyway. Two copies on PATH drift apart in version, so the installer (and `abacus doctor`) warns when it sees one.
-
-Or download a platform archive from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). macOS archives are signed with a Developer ID certificate and notarized by Apple. If Gatekeeper ever flags a downloaded archive, run `xattr -dr com.apple.quarantine <folder>` once, or use Homebrew or the installer, which set no quarantine flag.
-
-**Mac app** (Apple silicon and Intel): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Native app](#-native-app).
+**Mac app** (Apple silicon and Intel): `brew install --cask andrew-bierman/tap/abacus-app`, or download the signed `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest). See [Mac app](#mac-app).
 
 Try it on sample data:
 
@@ -67,50 +63,7 @@ abacus tui --demo
 
 Press **Tab** to explore, **?** for shortcuts, and **q** to quit.
 
-**Update.** `abacus update` downloads the latest release archive for your platform. Before replacing the executable, it checks the archive's SHA-256 against `SHA256SUMS` and verifies SLSA v1 build provenance for that archive from this repository's release workflow at the selected tag. If either check fails, including when provenance is missing or unavailable, the update stops and leaves the installed executable in place. For a legacy release without an attestation, such as one before v0.14.0, explicitly opt in with `abacus update --checksum-only --version vX.Y.Z`. This still requires a matching SHA-256 checksum.
-
-`abacus update --check` only reports whether a newer release exists, and `abacus update --version vX.Y.Z` installs a specific release. Upgrade a Homebrew install with `brew upgrade abacus`. For Debian and RPM upgrades, see [Linux packages](#linux-packages). The terminal cockpit shows a one-line "Update available" hint on its footer when a newer release exists (it asks github.com for the release number at most once a day, and never in demo mode, in CI or without a terminal). Turn it off with `abacus config set update_check off` or `ABACUS_UPDATE_CHECK=0`.
-
-**Verify a download.** The release workflow attests the four final CLI archives for Linux and macOS on amd64 and arm64, including the signed macOS archives when available. It also attests the four Linux packages, `SHA256SUMS`, the SPDX SBOM, and the Mac app disk image, Sparkle deltas, and appcast when those assets are present. Set `tag` to the release you downloaded and pass the corresponding archive or package filename to the command below.
-
-```sh
-tag=vX.Y.Z
-gh attestation verify "abacus_${tag#v}_linux_amd64.tar.gz" \
-  --repo andrew-bierman/abacus \
-  --cert-identity "https://github.com/andrew-bierman/abacus/.github/workflows/release.yml@refs/tags/${tag}" \
-  --source-ref "refs/tags/${tag}" \
-  --predicate-type https://slsa.dev/provenance/v1
-```
-
-See the [GitHub CLI attestation verification manual](https://cli.github.com/manual/gh_attestation_verify).
-
-Find `abacus_<version>_sbom.spdx.json` in the Assets list for the published version on [GitHub Releases](https://github.com/andrew-bierman/abacus/releases). The SPDX software bill of materials lists the Abacus Go modules, bundled tools with their pinned versions, licenses, and SHA-256 digests, and the dependencies collected for those tools.
-
-### Linux packages
-
-Download the package for your distribution and CPU from the release's Assets list. Replace `<version>` with the release version without its leading `v`.
-
-| CPU | Debian or Ubuntu | Fedora or other RPM-based systems |
-| --- | --- | --- |
-| x86-64 (amd64) | `abacus_<version>_linux_amd64.deb` | `abacus_<version>_linux_x86_64.rpm` |
-| ARM64 | `abacus_<version>_linux_arm64.deb` | `abacus_<version>_linux_aarch64.rpm` |
-
-Download `SHA256SUMS` from the same release into the same directory. Set `package` to the exact filename you downloaded, then verify its checksum.
-
-```sh
-package=abacus_X.Y.Z_linux_amd64.deb
-awk -v file="$package" '$2 == file { line = $0; count++ }
-  END { if (count != 1) exit 1; print line }' SHA256SUMS | sha256sum --strict -c -
-```
-
-After the checksum passes, run the install command for your package format.
-
-- Debian or Ubuntu: `sudo dpkg -i "./$package"`
-- Fedora or other RPM-based systems: `sudo rpm -i "./$package"`
-
-Run `abacus version` to confirm the installed release. Both packages install `/usr/bin/abacus`. If an earlier install takes precedence on your PATH, use `command -v abacus` to find it and `/usr/bin/abacus version` to check the packaged copy.
-
-To upgrade, download and verify the newer package, then run `sudo dpkg -i "./$package"` or `sudo rpm -U "./$package"`. Use the package manager so it tracks the installed version.
+For `abacus update`, SLSA build provenance and SBOM verification, macOS archive quarantine notes, and Debian/RPM Linux packages, see [docs/install.md](docs/install.md).
 
 <details>
 <summary>Tasks preview as text</summary>
@@ -152,7 +105,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 
 </details>
 
-## 🔌 Connect a workspace
+## Connect a workspace
 
 The first time, Abacus has nothing to show until it has a workspace: a folder where your tasks live. The Mac app and the terminal lead you through the same steps, from the same setup report:
 
@@ -181,7 +134,7 @@ Diagnostics (the health check, once called Doctor) checks connections and finds 
 
 The release bundles Beads, Lambe, beads-lease, the Vercel Board CLI, and abtop. See [built-in tools](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
-### 🌍 All workspaces
+### All workspaces
 
 Beads trackers are per project, and abacus shows all of them together by default: it scans `~/Code` (and the other usual project folders) with no setup, or the folders in `roots`. Running inside a project, or passing `--tracker DIR`, narrows to that one tracker.
 
@@ -195,23 +148,9 @@ abacus status --all                   # --all is the explicit form of the defaul
 
 The scan goes at most four folders deep, skips `node_modules`, `vendor`, build folders and hidden folders, never follows a link out of a folder you named and never reads outside them. It only reads: a task is changed in one workspace at a time, with `--tracker DIR`. A workspace that cannot be read is listed with the reason and does not stop the others. Settings also have a project level: `abacus config set --project actor ada` writes `.abacus/config.json` beside the tracker; see [the contract](docs/tool-contract.md).
 
-### 🦖 Optional: Rex
+If you use Rex, see [Rex integration](docs/rex.md) for `abacus rex layout`, tab status headers, and the Rex/Amber plugin.
 
-If you use Rex, Abacus can lay out the cockpit there: `abacus rex layout` opens Board, Tasks, Leases, Queues and Agents as tabs (skipping ones already open). Inside a Rex terminal, the cockpit and `abacus monitor` also report their state to the tab header (blocked, working or idle); `ABACUS_REX_STATUS=0` turns that off. Checked against Rex 0.1.0-preview.25 and 1.0.1: a blocked tab shows the reason in place of its title with a dot, a working tab shows a three-dot mark.
-
-The plugin in [integrations/rex](integrations/rex/abacus.lua) adds four actions to Rex's command palette and `rex do`: `abacus_cockpit`, `abacus_layout`, `abacus_monitor` and `abacus_jump item=bd-7` (focus the pane or tab labelled with an item id; two matches are refused, not guessed). It only opens windows and focuses a pane; it types into nothing, and Abacus never edits your `init.lua`. To install it, copy the file and add one line to `init.lua` yourself:
-
-```sh
-cp integrations/rex/abacus.lua ~/.config/rex/abacus.lua
-```
-
-```lua
-dofile(os.getenv("HOME") .. "/.config/rex/abacus.lua")
-```
-
-Then `rex config check` and `rex config reload`. If `abacus` is not on the Rex host's PATH, set the `abacus` variable at the top of the file to its full path.
-
-## ⌨️ Use Abacus from the CLI
+## Use it from the CLI
 
 ```sh
 abacus tasks list --json
@@ -234,23 +173,17 @@ abacus tool bd --project myapp ready      # --project comes before the tool's ow
 
 `abacus tool` skips abacus's confirmation and `--dry-run` (the tool itself decides what is allowed); use `tasks`, `leases`, `queues` and `board` where they exist. To use your own copy of a tool instead of the built-in one, set `bd_path` (or `lambe_path`, ...): [docs/config.md](docs/config.md). Design: [tool bridge](docs/design/2026-12-09-tool-bridge.md).
 
-## 🍎 Native app
+## Mac app
 
-A native macOS app (SwiftUI, Apple silicon and Intel) lives in [apps/mac](apps/mac/README.md). It talks to `abacus serve --stdio`, and the release's disk image carries the matching abacus engine inside, so there is nothing else to install. On first launch, with no workspace yet, a welcome screen looks (read only) in the usual project folders such as `~/Code` and lists the projects it found with one button, "Show all of them", which remembers that folder after a plain-language review. If it finds none it asks for the folder that holds your projects. "Open just one project" and "Try demo data" are the other ways in. The app never creates a tracker.
+A native macOS app (SwiftUI, Apple silicon and Intel) lives in [apps/mac](apps/mac/README.md). The signed and notarized `.dmg` from [Releases](https://github.com/andrew-bierman/abacus/releases/latest) bundles the matching `abacus` engine inside, so there is nothing else to install. Install it with Homebrew or build from source with `make build-dev && make mac-build` (needs Xcode):
 
 ```sh
 brew install --cask andrew-bierman/tap/abacus-app
 ```
 
-Or download `Abacus-<version>-universal.dmg` from the [latest release](https://github.com/andrew-bierman/abacus/releases/latest), open it and drag Abacus to Applications. The image is signed with a Developer ID certificate, notarized and stapled. The app checks GitHub for new versions on its own (about once a day, with no window) and shows "Update available" in the sidebar; clicking it shows what is new and installs in place. Automatic installs are off unless you turn them on in Settings. Updates are small when you are at most three releases behind (a few MB, not the whole image) and fall back to the full download otherwise. Updating the app updates the abacus engine inside it. To build from source: `make build-dev && make mac-build` (needs Xcode).
+## Contribute
 
-## 🤝 Contribute
-
-Start with the [development guide](docs/development.md) and [contribution guide](CONTRIBUTING.md). Abacus is licensed under [GPL-3.0-or-later](LICENSE).
-
-Developer commands: `make check` (Go only, no Node needed) or, with [Bun](https://bun.sh) installed, `bun install && bun run check`,
-which drives the same Makefile targets through [Turborepo](https://turborepo.com) with a local cache. Narrow it with
-`npx turbo run check --filter=@abacus/mac` or `--affected`; `--force` ignores the cache. Details: [docs/development.md](docs/development.md#turborepo).
+Run `scripts/e2e` on Linux or macOS with Python 3.9+ and the Go toolchain in `go.mod`, or run `make check` for the Go test suite. Start with the [development guide](docs/development.md) and [contribution guide](CONTRIBUTING.md). Abacus is licensed under [GPL-3.0-or-later](LICENSE).
 
 ## Credits
 

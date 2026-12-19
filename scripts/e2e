@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Exercise the installed CLI contract and native client's stdio transport."""
+
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Journeys(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cache = Path.home() / ".cache" / "abacus-e2e"
+        cache.mkdir(parents=True, exist_ok=True)
+        build = tempfile.TemporaryDirectory(dir=cache)
+        cls.addClassCleanup(build.cleanup)
+        cls.binary = Path(build.name) / "abacus"
+        subprocess.run(
+            ["go", "build", "-p", "3", "-o", cls.binary, "./cmd/abacus"],
+            cwd=ROOT, env=dict(os.environ, TMPDIR=build.name), check=True,
+        )
+
+    def setUp(self):
+        sandbox = tempfile.TemporaryDirectory(dir=self.binary.parent)
+        self.addCleanup(sandbox.cleanup)
+        home = sandbox.name
+        self.options = dict(cwd=home, env={
+            "HOME": home, "TMPDIR": home, "ABACUS_HOME": home + "/state",
+            "PATH": os.defpath, "ABACUS_UPDATE_CHECK": "0",
+        })
+
+    def cli(self, *args):
+        return subprocess.check_output(
+            [self.binary, *args], timeout=15, text=True, **self.options
+        ).strip()
+
+    def connect(self, *args):
+        self.server = subprocess.Popen(
+            [self.binary, "serve", "--stdio", *args],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, **self.options
+        )
+        self.addCleanup(self.disconnect)
+        self.request_id = 0
+        self.rpc("tasks.list", error="refused")
+        hello = self.rpc("initialize", protocol_version=1)
+        self.assertEqual(hello["protocol_version"], 1)
+
+    def disconnect(self):
+        with self.server as server:
+            server.stdin.close()
+            try:
+                self.assertEqual(server.wait(timeout=5), 0)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                raise
+
+    def rpc(self, method, error=None, **params):
+        self.request_id += 1
+        request = dict(jsonrpc="2.0", id=self.request_id, method=method, params=params)
+        print(json.dumps(request), file=self.server.stdin, flush=True)
+        out = self.server.stdout
+        self.assertTrue(select.select([out], [], [], 15)[0], f"{method} timed out")
+        reply = json.loads(out.readline())
+        self.assertEqual(reply["id"], self.request_id)
+        self.assertEqual(reply["jsonrpc"], "2.0")
+        if error:
+            self.assertEqual(reply["error"]["data"]["code"], error)
+        else:
+            self.assertIn("result", reply)
+            return reply["result"]
+
+    def test_filter_page_and_inspect(self):
+        def tasks(*args):
+            return json.loads(self.cli("tasks", "list", "--demo", "--json", "--preset", "all", *args))
+
+        rows = tasks()["rows"]
+        expected = [row["id"] for row in rows if row["status"] == "open"]
+        self.assertGreater(len(expected), 1)
+        self.assertLess(len(expected), len(rows))
+        query = "status:open"
+        filtered = tasks("--query", query)
+        self.assertEqual([row["id"] for row in filtered["rows"]], expected)
+
+        self.connect("--demo")
+        page = self.rpc("tasks.list", query=query, preset="all", limit=1, offset=1)
+        self.assertTrue(page["demo"])
+        self.assertEqual(page["matched"], len(expected))
+        self.assertEqual([row["id"] for row in page["rows"]], expected[1:2])
+        detail = self.rpc("tasks.show", id=expected[1])
+        self.assertEqual(detail["row"]["id"], expected[1])
+        self.assertEqual(detail["row"]["title"], filtered["rows"][1]["title"])
+
+    def test_confirm_settings_without_overwriting_another_client(self):
+        self.cli("config", "set", "actor", "first")
+        self.connect()
+        stale = self.rpc("plan.config.set", key="actor", value="confirmed")
+        self.assertEqual(self.cli("config", "get", "actor"), "first")
+        self.cli("config", "set", "actor", "concurrent")
+        self.rpc("apply", plan_id=stale["plan_id"], error="changed")
+        plan = self.rpc("plan.config.set", key="actor", value="confirmed")
+        self.rpc("apply", plan_id=plan["plan_id"], expected_digest="0" * 64, error="changed")
+        self.assertEqual(self.cli("config", "get", "actor"), "concurrent")
+        confirmation = dict(plan_id=plan["plan_id"], expected_digest=plan["plan_digest"])
+        self.assertEqual(self.rpc("apply", **confirmation)["outcome"], "applied")
+        self.rpc("apply", **confirmation, error="already_applied")
+        self.assertEqual(self.cli("config", "get", "actor"), "confirmed")
+
+    def test_turbo_mac_tasks_serialized(self):
+        config = json.loads((ROOT / "turbo.json").read_text())
+        deps = config["tasks"]["build:mac"]["dependsOn"]
+        self.assertIn("test:mac", deps)
+
+    def test_no_arg_demo_hint_and_plain_doctor(self):
+        no_arg = self.cli()
+        lines = no_arg.splitlines()
+        self.assertLessEqual(len(lines), 15)
+        self.assertIn("abacus tui --demo", no_arg)
+        self.assertIn("abacus --help", no_arg)
+        self.assertNotIn("create your workspace", no_arg)
+
+        help_out = self.cli("--help")
+        self.assertIn("exit codes:", help_out)
+        self.assertNotIn("create your workspace", help_out)
+
+        doctor_demo = self.cli("doctor", "--demo")
+        self.assertNotIn("coordination hub", doctor_demo)
+        self.assertNotIn("starter setup", doctor_demo)
+
+        proc = subprocess.run(
+            [self.binary, "doctor"],
+            timeout=15, text=True, capture_output=True, **self.options
+        )
+        self.assertNotIn("coordination hub", proc.stdout)
+        self.assertNotIn("starter setup", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

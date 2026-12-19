@@ -150,14 +150,8 @@ public actor ServeClient: ServeCalling {
         return try await t.value
     }
 
-    /// A manual retry after `failed`.
-    public func restart() async throws -> ServeInfo {
-        if transport != nil { teardown() }
-        set(.idle)
-        return try await start()
-    }
-
     private func connect() async throws -> ServeInfo {
+        guard !closing else { throw AbacusError.launchFailed("The engine was stopped.") } // `shutdown` ran before this did
         set(.starting)
         let t: any ServeTransport
         let stream: AsyncStream<TransportEvent>

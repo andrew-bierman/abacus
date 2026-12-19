@@ -92,7 +92,7 @@ func RefusedReason(detail string) string { return refusedReason(detail) }
 // a domain; the tool is named in Doctor, the README and CLI/serve errors only.
 var domainNeeds = map[DomainID]string{
 	DomainTasks:  "Tasks need a tracker; run abacus setup.",
-	DomainLeases: "Leases need a coordination hub.",
+	DomainLeases: "Leases need a shared lease server.",
 	DomainQueues: "Queues need a run daemon.",
 	DomainBoard:  "Board needs a message board.",
 }

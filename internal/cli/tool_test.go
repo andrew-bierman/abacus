@@ -143,7 +143,7 @@ func TestToolListJSON(t *testing.T) {
 // The skill tells agents which commands to run; every `abacus WORD` in it must be a real command.
 func TestSkillCommandsExist(t *testing.T) {
 	var help bytes.Buffer
-	cli.Run(nil, cli.Deps{Out: &help})
+	cli.Run([]string{"--help"}, cli.Deps{Out: &help})
 	if !strings.HasPrefix(skills.Abacus, "---\nname: abacus\ndescription: ") {
 		t.Fatal("the skill needs frontmatter with name and description")
 	}

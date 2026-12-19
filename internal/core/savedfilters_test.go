@@ -66,18 +66,29 @@ func TestSavedFiltersValidation(t *testing.T) {
 }
 
 func TestSavedFiltersAreBounded(t *testing.T) {
-	f, _ := filtersAt(t)
+	f, path := filtersAt(t)
 	for i := 0; i < core.MaxSavedFilters; i++ {
 		if err := f.Save(fmt.Sprintf("f%02d", i), "label:ui"); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if err := f.SetStartup("f07", true); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if f.Save("one-too-many", "label:ui") == nil {
 		t.Error("a save past the bound must be refused")
 	}
-	if f.Save("f07", "label:db") != nil {
-		t.Error("replacing within the bound is fine")
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+		t.Fatalf("refused save changed the file: %v", err)
 	}
+	if err := f.Save("f07", "label:db"); err != nil {
+		t.Fatal(err)
+	}
+	assertSavedStartup(t, f, "f07", "label:db")
 	if len(f.List()) != core.MaxSavedFilters {
 		t.Errorf("%d kept", len(f.List()))
 	}
@@ -237,5 +248,178 @@ func TestSavedFiltersSeparateBoardNamesAndShareBound(t *testing.T) {
 	}
 	if err := board.Delete("mine"); err != nil || board.Pin("mine", true) == nil || len(tasks.List()) != 1 {
 		t.Fatalf("domain-specific delete failed: %v", err)
+	}
+}
+
+func assertSavedStartup(t *testing.T, store core.SavedFilters, name, query string) {
+	t.Helper()
+	got, ok := store.Startup()
+	if name == "" {
+		if ok {
+			t.Fatalf("startup = %+v, want no choice", got)
+		}
+		return
+	}
+	if !ok || got.Name != name || got.Query != query || got.Board != store.Board || !got.Startup {
+		t.Fatalf("startup = %+v, %t, want %q with %q in Board=%t", got, ok, name, query, store.Board)
+	}
+}
+
+func TestSavedFiltersStartupPreservesLegacyFavoritesAndDomainChoices(t *testing.T) {
+	tasks, path := filtersAt(t)
+	board := core.SavedFilters{Path: path, Board: true}
+	raw := `{"schema_version":1,"filters":[
+		{"name":"z favorite","query":"label:z","pinned":true},
+		{"name":"a favorite","query":"label:a","pinned":true},
+		{"name":"mine","query":"who:me"},
+		{"name":"mine","query":"channel:ui","board":true,"pinned":true}
+	]}`
+	write(t, path, raw)
+	assertSavedStartup(t, tasks, "", "")
+	assertSavedStartup(t, board, "", "")
+	if after, err := os.ReadFile(path); err != nil || string(after) != raw {
+		t.Fatalf("legacy reads changed the file: %v", err)
+	}
+
+	for _, change := range []struct {
+		store   core.SavedFilters
+		name    string
+		startup bool
+	}{
+		{tasks, "mine", true},
+		{board, "mine", true},
+		{tasks, "z favorite", true},
+		{tasks, "mine", false}, // stale selection from the same domain
+	} {
+		if err := change.store.SetStartup(change.name, change.startup); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertSavedStartup(t, tasks, "z favorite", "label:z")
+	assertSavedStartup(t, board, "mine", "channel:ui")
+	if got := tasks.List(); len(got) != 3 || got[0].Name != "a favorite" || got[1].Name != "z favorite" || !got[0].Pinned || !got[1].Pinned || got[2].Pinned {
+		t.Fatalf("startup changed picker favorites: %+v", got)
+	}
+	if err := board.Save("mine", "channel:docs"); err != nil {
+		t.Fatal(err)
+	}
+	assertSavedStartup(t, board, "mine", "channel:docs")
+	if got, _ := board.Get("mine"); !got.Pinned {
+		t.Fatal("same-name replacement dropped the favorite")
+	}
+	if raw, err := os.ReadFile(path); err != nil || !strings.Contains(string(raw), `"schema_version": 1`) {
+		t.Fatalf("startup change did not retain version 1: %s %v", raw, err)
+	}
+	if err := tasks.SetStartup("z favorite", false); err != nil {
+		t.Fatal(err)
+	}
+	assertSavedStartup(t, tasks, "", "")
+	assertSavedStartup(t, board, "mine", "channel:docs")
+	if err := board.Delete("mine"); err != nil {
+		t.Fatal(err)
+	}
+	assertSavedStartup(t, board, "", "")
+	if got, ok := tasks.Get("mine"); !ok || got.Query != "who:me" {
+		t.Fatalf("Board deletion changed a Tasks entry: %+v %t", got, ok)
+	}
+}
+
+func TestSavedFiltersStartupFallsBackAndCanRepairDuplicateFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"missing file", ""},
+		{"malformed JSON", "{not json"},
+		{"oversized file", strings.Repeat(" ", 1<<20) + `{"schema_version":1,"filters":[{"name":"one","query":"label:a","startup":true}]}`},
+		{"unknown schema", `{"schema_version":2,"filters":[{"name":"one","query":"label:a","startup":true}]}`},
+		{"invalid query", `{"schema_version":1,"filters":[{"name":"one","query":"nofield:value","startup":true}]}`},
+		{"empty query", `{"schema_version":1,"filters":[{"name":"one","query":"  ","startup":true}]}`},
+		{"invalid name", `{"schema_version":1,"filters":[{"name":"-one","query":"label:a","startup":true}]}`},
+		{"same name flagged twice", `{"schema_version":1,"filters":[{"name":"one","query":"label:a","startup":true},{"name":"one","query":"label:b","startup":true}]}`},
+		{"invalid second flag", `{"schema_version":1,"filters":[{"name":"one","query":"label:a","startup":true},{"name":"-bad","query":"label:b","startup":true}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, path := filtersAt(t)
+			if tc.raw != "" {
+				write(t, path, tc.raw)
+			}
+			assertSavedStartup(t, f, "", "")
+		})
+	}
+	tasks, path := filtersAt(t)
+	board := core.SavedFilters{Path: path, Board: true}
+	write(t, path, `{"schema_version":1,"filters":[
+		{"name":"one","query":"label:a","startup":true},
+		{"name":"two","query":"label:b","startup":true},
+		{"name":"one","query":"channel:a","board":true,"startup":true}
+	]}`)
+	assertSavedStartup(t, tasks, "", "")
+	assertSavedStartup(t, board, "one", "channel:a")
+	if err := tasks.SetStartup("one", true); err != nil {
+		t.Fatal(err)
+	}
+	assertSavedStartup(t, tasks, "one", "label:a")
+	assertSavedStartup(t, board, "one", "channel:a")
+}
+
+func TestSavedFiltersWritesDoNotActivateAmbiguousStartup(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		conflictingName string
+		board           bool
+	}{
+		{"duplicate Tasks name", "one", false},
+		{"invalid Board name", "-invalid", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, path := filtersAt(t)
+			f.Board = tc.board
+			other := core.SavedFilters{Path: path, Board: !tc.board}
+			write(t, path, fmt.Sprintf(`{"schema_version":1,"filters":[
+				{"name":"one","query":"label:a","board":%t,"startup":true},
+				{"name":%q,"query":"label:b","board":%t,"startup":true},
+				{"name":"other","query":"label:c","board":%t,"startup":true}
+			]}`, f.Board, tc.conflictingName, f.Board, other.Board))
+			assertSavedStartup(t, f, "", "")
+			if err := other.Save("new", "label:d"); err != nil {
+				t.Fatal(err)
+			}
+			assertSavedStartup(t, f, "", "")
+			assertSavedStartup(t, other, "other", "label:c")
+			if err := f.SetStartup("one", true); err != nil {
+				t.Fatal(err)
+			}
+			assertSavedStartup(t, f, "one", "label:a")
+		})
+	}
+}
+
+func TestSavedFiltersRefusedMutationsLeaveFileUntouched(t *testing.T) {
+	for name, raw := range map[string]string{
+		"valid":   `{"schema_version":1,"filters":[{"name":"invalid","query":"nofield:value"}]}`,
+		"corrupt": "{keep this",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, path := filtersAt(t)
+			write(t, path, raw)
+			for _, mutate := range []func() error{
+				func() error { return f.SetStartup("missing", true) },
+				func() error { return f.SetStartup("missing", false) },
+				func() error { return f.SetStartup("invalid", true) },
+				func() error { return f.Pin("missing", true) },
+				func() error { return f.Delete("missing") },
+			} {
+				if err := mutate(); err == nil {
+					t.Fatal("mutation should have been refused")
+				}
+				if after, err := os.ReadFile(path); err != nil || string(after) != raw {
+					t.Fatalf("refused mutation changed the file: %q %v", after, err)
+				}
+				if _, err := os.Stat(path + ".corrupt"); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("refused mutation created a recovery file: %v", err)
+				}
+			}
+		})
 	}
 }

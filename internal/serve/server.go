@@ -677,7 +677,7 @@ func (s *Server) invoke(ctx context.Context, m method, params json.RawMessage) (
 			res, err = nil, &apiError{rpc: rpcInternal, code: core.CodeFailed, msg: "internal error"}
 		}
 	}()
-	if m.domain != "" {
+	if m.domain != "" && !keptRead(m, params) {
 		lock := s.locks[m.domain]
 		select {
 		case lock <- struct{}{}:
@@ -686,7 +686,23 @@ func (s *Server) invoke(ctx context.Context, m method, params json.RawMessage) (
 			return nil, ctx.Err()
 		}
 	}
+	switch m.domain { // set before the read starts: see watchTasks
+	case "tasks":
+		s.eng.readTasks.Store(true)
+	case "agents":
+		s.eng.readAgents.Store(true)
+	}
 	return m.fn(ctx, params)
+}
+
+// keptRead reports a first-paint read of every project (cached): it runs no tracker read, only what memory and
+// disk already hold, so it does not wait for the read in flight. That is how a client shows it filling in.
+func keptRead(m method, params json.RawMessage) bool {
+	var p struct {
+		Cached bool   `json:"cached"`
+		Scope  string `json:"scope"`
+	}
+	return m.domain == "tasks" && json.Unmarshal(params, &p) == nil && p.Cached && p.Scope == "all"
 }
 
 // classify turns a method's error into the response: a cancel or a deadline is the closed code

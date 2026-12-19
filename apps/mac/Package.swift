@@ -27,6 +27,6 @@ let package = Package(
             dependencies: ["AbacusKit", "AbacusTestSupport"],
             resources: [.copy("Fixtures")]
         ),
-        .testTarget(name: "AbacusUITests", dependencies: ["AbacusUI", "AbacusKit", "AbacusTestSupport"]),
+        .testTarget(name: "AbacusUITests", dependencies: ["AbacusMac", "AbacusUI", "AbacusKit", "AbacusTestSupport"]),
     ]
 )

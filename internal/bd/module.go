@@ -67,6 +67,7 @@ type Module struct {
 	mu      sync.Mutex
 	found   core.ProjectDiscovery
 	foundAt time.Time
+	counts  map[string]countMemo // by project directory: see cachedCounts
 }
 
 // discoveryTTL is how long a scan for the guide is kept (Guide runs on every read).
@@ -364,6 +365,43 @@ func (m *Module) allRead(ctx context.Context) (core.TaskSnapshot, []core.Project
 	return snap, reads
 }
 
+// countMemo is one tracker's counts and the fingerprint they were read under.
+type countMemo struct {
+	key    string
+	counts core.TaskCounts
+	at     time.Time
+}
+
+// countsTTL bounds how long unchanged counts are trusted, so that a bd which stopped working still shows.
+const countsTTL = 10 * time.Minute
+
+// cachedCounts is tracker's statusCounts, reused while the tracker at dir has not changed: a front-end that
+// refreshes asks for them again and again, and each ask is one bd process per tracker. A tracker with no
+// fingerprint (server mode) is asked every time.
+func (m *Module) cachedCounts(ctx context.Context, dir string, tracker *Module) (core.TaskCounts, error) {
+	fp, err := tracker.Fingerprint(ctx)
+	if err != nil || fp == "" {
+		return tracker.statusCounts(ctx)
+	}
+	key := fp + "|" + core.FolderFingerprint(dir)
+	m.mu.Lock()
+	kept, ok := m.counts[dir]
+	m.mu.Unlock()
+	if ok && kept.key == key && time.Since(kept.at) < countsTTL {
+		return kept.counts, nil
+	}
+	c, err := tracker.statusCounts(ctx)
+	if err == nil {
+		m.mu.Lock()
+		if m.counts == nil {
+			m.counts = map[string]countMemo{}
+		}
+		m.counts[dir] = countMemo{key, c, time.Now()}
+		m.mu.Unlock()
+	}
+	return c, err
+}
+
 // allCounts is allTasks for a caller that only needs counts (doctor): each tracker's own `bd status`, no export,
 // no task parsed. A tracker that cannot be read is listed in Unreadable, never one failure each.
 func (m *Module) allCounts(ctx context.Context) (core.TasksReport, error) {
@@ -372,7 +410,7 @@ func (m *Module) allCounts(ctx context.Context) (core.TasksReport, error) {
 		if _, err := core.ValidateTrackerDir(p.Dir); err != nil {
 			return core.TaskCounts{}, err
 		}
-		return m.SourceFor(p).(projectSource).m.statusCounts(c)
+		return m.cachedCounts(c, p.Dir, m.SourceFor(p).(projectSource).m)
 	}, m.o.Store)
 	var r core.TasksReport
 	r.Source, r.TotalOnly = core.SourceLive, true
@@ -418,6 +456,17 @@ func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	if m.noTracker() {
 		return m.allSnapshot(ctx)
 	}
+	// Reads of one tracker at one fingerprint hold the same data, so concurrent ones share one export. With no
+	// fingerprint a write between two reads cannot be seen, so each runs its own.
+	fp, err := m.Fingerprint(ctx)
+	if err != nil || fp == "" {
+		return m.export(ctx)
+	}
+	return exports.do(ctx, m.Bin()+"\x00"+m.TrackerDir()+"\x00"+fp, m.export)
+}
+
+// export is Snapshot's one tracker read.
+func (m *Module) export(ctx context.Context) (core.TaskSnapshot, error) {
 	out, err := m.Export(ctx) // capped, with the long export deadline
 	switch {
 	case errors.Is(err, core.ErrOutputTooLarge):

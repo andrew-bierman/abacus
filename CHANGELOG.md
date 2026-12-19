@@ -6,8 +6,37 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Opening a task or its graph in All workspaces no longer reads that project's tracker again when it has not changed: the engine answers from the copy it already keeps on disk (measured with 100 projects of 200 tasks: 0.5 to 1.8 s before, a few milliseconds after).
+
+## [0.22.3] - 2026-12-16
+
+The Mac app runs one engine instead of starting extra ones when Settings is opened, shows rows and progress while many projects are still being read, and health checks no longer re-read trackers that have not changed. Running `abacus` with no arguments now prints a short quick-start.
+
+### Changed
+
+- Running `abacus` with no arguments prints a short quick-start that begins with `abacus tui --demo`; `abacus --help` still lists every command. The "new here" lines in the help no longer say `abacus setup` creates your workspace (it never creates a tracker).
+- `doctor`, setup and the Mac app say what Leases and Queues need in plainer words: a shared lease server (was "coordination hub") and a supervisor config (was "starter setup").
+- The engine no longer runs one `bd status` per tracker for every health check when nothing changed. The Mac app asks about every 30 seconds while agents are active; with 100 trackers each ask was 100 processes and about 13 CPU-seconds, and is now none until a tracker changes (trackers in server mode are still asked every time).
+- The Mac app no longer waits for change watching to be set up before its first read. `abacus serve` answers `subscribe` without reading any tracker, reads of one tracker at the same moment share one export, and with every project shown together the watcher checks each tracker's change fingerprint and reads nothing (unless a tracker is in server mode).
+- The first launch with many projects showed nothing until every project had been read: the app's "what have you read so far" request waited behind the read it was asking about. It is now answered at once, so rows and "Reading projects: N of M" appear while the read runs.
+
+### Fixed
+
+- The Mac app could run several engines at once (four `abacus serve` helpers on one machine, each reading the tracker). Opening the Settings window wrote the unchanged settings back three times and each write started a new engine; an engine replaced while it was still starting, which is slow on a busy Mac, was never ended. Unchanged settings now do nothing, a replaced engine is ended however far it had got, and the app makes its engine and updater once.
+
+## [0.22.2] - 2026-12-16
+
+Mac app Tasks and Agents tables now fit the window instead of scrolling sideways (minimum width 1240), the Mac menu bar can show Doctor and attention counts, the terminal UI saves Kanban and Board filters, and there is an optional Rex plugin, a task export command and Linux packages.
+
 ### Added
 
+- Optional Rex plugin installable with Amber (`{ "andrew-bierman/abacus" }`; module in `rex/lua/abacus`). It has the four existing actions plus `abacus_ready` (pick a ready task) and `abacus_status`, and options for the abacus path, tracker, row limit and timeout. It reads `abacus ... --json`, writes nothing and is off unless you add it to your Rex `init.lua`; the copy-a-file plugin in `integrations/rex` still works. Rex has no status-line API, so there is no status widget. Design: `docs/design/2026-12-16-rex-plugin.md`.
+- Mac: a menu bar item shows Doctor health, stale leases and runs needing attention, and opens the matching window; `--menu-bar-only` starts with no window. It updates on engine notifications and adds no polling timer.
+- Terminal UI: `?` lists the active view's keys before the global ones. Kanban and Board have saved filters like the Tasks list (`ctrl+s` save, `ctrl+o` pick, `p` pin, `d` delete). Board filters persist across navigation and keep unread markers on hidden messages.
+- In the Tasks Kanban and Board saved-filter pickers, `P` sets or clears an independent startup
+  filter. The cockpit restores it when you first visit that view in a new session.
 - GitHub releases include Debian and RPM packages for Linux amd64 and arm64.
 - `abacus tasks export --format json|csv|markdown` writes a task list, including closed tasks,
   from one tracker or the built-in demo to standard output.

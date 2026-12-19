@@ -214,7 +214,7 @@ struct WriteSheet: View {
         case .setup(let step):
             switch step {
             case "repair": return Text("Abacus will set aside an unfinished workspace and create it again. Nothing is deleted.")
-            case "queues": return Text("Abacus will write a starter setup for Queues. Nothing is started.")
+            case "queues": return Text("Abacus will write an initial config for Queues. Nothing is started.")
             default: return Text("Abacus will remember the name you claim tasks under.")
             }
         default: return nil

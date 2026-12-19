@@ -166,8 +166,8 @@ func (m *Module) Doctor(ctx context.Context) []core.Check {
 // A hub whose database server is stopped is a real fault on this machine. The tool's own message carries
 // bd's duplicate-binary warning and a circuit-breaker log line, so it is replaced by what to do.
 const (
-	hubDownDetail = "the coordination hub's database server is not running, so leases cannot be read"
-	hubDownFix    = "start it from the hub folder (`bd dolt start`), then press r; nothing else in abacus depends on Leases"
+	hubDownDetail = "the shared lease server is not running, so leases cannot be read"
+	hubDownFix    = "start it from the lease server folder (`bd dolt start`), then press r; nothing else in abacus depends on Leases"
 )
 
 func hubDown(msg string) bool {
@@ -214,8 +214,8 @@ func (m *Module) readLeases(ctx context.Context) ([]lease, error) {
 			return nil, &core.NotConnectedError{Reason: hubDownDetail, HowToConnect: hubDownFix}
 		case env.Error.Reason == "hub-failure" && strings.Contains(env.Error.Message, "no such file"):
 			return nil, &core.NotConnectedError{
-				Reason:       "Leases are shared through a coordination hub, and there is none on this machine.",
-				HowToConnect: "Point beads-lease at your hub's coord wrapper with BEADS_LEASE_COORD, or coordPath in its config file (the built-in 0.1.0 reads only the file). Nothing else in abacus depends on Leases."}
+				Reason:       "Leases are shared through a central lease server, and none is configured on this machine.",
+				HowToConnect: "Point beads-lease at your lease server's coord wrapper with BEADS_LEASE_COORD, or coordPath in its config file (the built-in 0.1.0 reads only the file). Nothing else in abacus depends on Leases."}
 		}
 		return nil, errors.New("beads-lease: " + env.Error.Message)
 	}
