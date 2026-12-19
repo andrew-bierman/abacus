@@ -190,7 +190,7 @@ also need the spoken names, roles, and states.
 | Leases — Row, resource, state and holder | blocked | blocked | blocked | blocked |
 | Queues — Runs, status or empty state | blocked | blocked | blocked | blocked |
 | Agents — Table, selection and inspector | blocked | blocked | blocked | blocked |
-| Settings — General, Diagnostics and harmless scratch setting | blocked | blocked | blocked | blocked |
+| Settings — General, Doctor and harmless scratch setting | blocked | blocked | blocked | blocked |
 | Review sheet — Summary, Details, Apply availability and dismissal focus | blocked | blocked | blocked | blocked |
 
 ### Review gates and fixture readback

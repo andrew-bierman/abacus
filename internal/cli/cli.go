@@ -271,7 +271,7 @@ func dispatch(args []string, d Deps) int {
 		return code
 	}
 	if tab != nil && *tab != "" && !core.ValidTab(*tab) {
-		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents or diagnostics\n")
+		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents or doctor (or diagnostics)\n")
 		return core.ExitUsage
 	}
 	if tab != nil && *tab != "" && !strings.EqualFold(*tab, "doctor") && !strings.EqualFold(*tab, "diagnostics") && !o.Demo {
