@@ -27,7 +27,7 @@ type healthMsg struct {
 	seq   int // which read produced it (Model.healthSeq); only the newest is applied
 }
 
-var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "diagnostics"))
+var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "doctor"))
 
 // keyAdvanced shows or hides the built-in components (the tools behind the areas, with versions and paths).
 var keyAdvanced = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "components"))
@@ -183,7 +183,7 @@ func (s *doctorSection) view(w, h int) []string {
 	s.rows = rows
 	vis, off := scrollWindow(s.th, all, s.off, rows)
 	s.off = off
-	return panel(s.th, "Settings - Diagnostics", vis, w, h, true)
+	return panel(s.th, "Settings - Doctor", vis, w, h, true)
 }
 
 func checkKind(c core.CheckStatus) Kind {

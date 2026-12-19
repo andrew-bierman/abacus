@@ -173,7 +173,7 @@ struct HealthFooter: View {
     /// The tooltip lists what needs a look; Diagnostics has the steps.
     private var helpText: String {
         let items = (preview?.items ?? overview?.attention ?? []).map(Sanitize.line)
-        return items.isEmpty ? "Open Settings > Diagnostics: check connections and find setup steps" : items.joined(separator: "\n") + "\nOpen Settings > Diagnostics for the steps."
+        return items.isEmpty ? "Open Settings > Doctor: check connections and find setup steps" : items.joined(separator: "\n") + "\nOpen Settings > Doctor for the steps."
     }
 
     var body: some View {
@@ -205,7 +205,7 @@ struct HealthFooter: View {
         }
         .buttonStyle(.plain)
         .help(helpText)
-        .accessibilityHint("Opens Diagnostics in Settings")
+        .accessibilityHint("Opens Doctor in Settings")
         .accessibilityElement(children: .combine)
     }
 }
@@ -330,7 +330,7 @@ public struct AbacusCommands: Commands {
             Button("Show or Hide Inspector") { model?.inspectorShown.toggle() }.keyboardShortcut(Shortcuts.inspector.keyboardShortcut).disabled(model == nil)
         }
         CommandGroup(after: .help) {
-            Button("Diagnostics") { model?.showDiagnostics() }.keyboardShortcut(Shortcuts.diagnostics.keyboardShortcut).disabled(model == nil)
+            Button("Doctor") { model?.showDiagnostics() }.keyboardShortcut(Shortcuts.diagnostics.keyboardShortcut).disabled(model == nil)
         }
         CommandMenu("Task") {
             Button("Refresh") { if let m = model { Task { await m.refreshByHand() } } }.keyboardShortcut(Shortcuts.refresh.keyboardShortcut).disabled(model == nil)

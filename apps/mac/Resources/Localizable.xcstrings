@@ -1418,13 +1418,13 @@
         }
       }
     },
-    "Diagnostics" : {
+    "Doctor" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diagnostics"
+            "value" : "Doctor"
           }
         }
       }
@@ -2398,13 +2398,13 @@
         }
       }
     },
-    "Open Settings > Diagnostics" : {
+    "Open Settings > Doctor" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Settings > Diagnostics"
+            "value" : "Open Settings > Doctor"
           }
         }
       }
@@ -2442,13 +2442,13 @@
         }
       }
     },
-    "Opens Diagnostics in Settings" : {
+    "Opens Doctor in Settings" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens Diagnostics in Settings"
+            "value" : "Opens Doctor in Settings"
           }
         }
       }

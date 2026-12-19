@@ -45,7 +45,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
 public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     case general, diagnostics
     public var id: String { rawValue }
-    public var title: String { rawValue.capitalized }
+    public var title: String { self == .general ? "General" : "Doctor" }
     public var symbol: String { self == .general ? "gearshape" : "stethoscope" }
 }
 

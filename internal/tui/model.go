@@ -376,7 +376,7 @@ func (m *Model) programStatus() progStatus {
 	}
 	switch {
 	case m.health.level == core.HealthBlocked:
-		return progStatus{"blocked", "question", "Diagnostics need attention"}
+		return progStatus{"blocked", "question", "Doctor needs attention"}
 	case busy:
 		return progStatus{state: "working", msg: "Refreshing"}
 	}

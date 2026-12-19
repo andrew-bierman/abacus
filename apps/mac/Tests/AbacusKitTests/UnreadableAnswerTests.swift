@@ -25,7 +25,7 @@ import Testing
 
     @Test func theMessageHasACalmExplanationAndOneStep() {
         let m = AbacusError.malformedOutput("tasks.list: missing rows").userMessage
-        #expect(m == "The engine's answer could not be read. Try again. If it keeps happening, copy the report in Settings > Diagnostics and send it.")
+        #expect(m == "The engine's answer could not be read. Try again. If it keeps happening, copy the report in Settings > Doctor and send it.")
         #expect(AbacusError.outputTooLarge(limit: 20 << 20).userMessage.contains("abacus config add exclude PATH"))
         #expect(AbacusError.malformedOutput("x").isUnreadable && AbacusError.outputTooLarge(limit: 1).isUnreadable && !AbacusError.busy(retryAfterMs: nil).isUnreadable)
     }

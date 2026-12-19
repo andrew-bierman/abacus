@@ -83,7 +83,7 @@ public extension AbacusError {
     func advice(app: String? = nil, engine: String? = nil) -> Advice {
         switch self {
         case .malformedOutput(let d):
-            var step = "Try again. If it keeps happening, copy the report in Settings > Diagnostics and send it."
+            var step = "Try again. If it keeps happening, copy the report in Settings > Doctor and send it."
             if let a = app, let e = engine, a != e, a != "0", e != "dev" {
                 step = "Abacus \(a) is open with engine \(e). Quit Abacus and open it again."
             }
