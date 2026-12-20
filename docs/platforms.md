@@ -8,6 +8,7 @@
 | Linux, arm64 | Supported | Release archive, installer (the archive is run on a native arm64 runner before every release) |
 | Windows | Through WSL2 only | Install the Linux release inside a WSL2 distribution (below) |
 | Native Windows (`abacus.exe`) | Not supported, not shipped | See "Why not native Windows" |
+| Mac App Store / TestFlight | Not supported, not shipped | See "Mac app distribution: Developer ID only" |
 
 ## Windows through WSL2
 
@@ -54,3 +55,26 @@ tools, a zip packaging path, and running the whole suite on a Windows runner. No
 the decision is recorded instead: **WSL2 is the Windows story**, and a native build would be reconsidered only with an
 owner request and those four pieces (the Windows plan in `docs/design/2026-11-22-1900-plan-windows-support.md` lists
 them). The roadmap's D6 and L1 items stay as that record.
+
+## Mac app distribution: Developer ID only
+
+The native Mac app (`apps/mac`) is formally scoped to **direct Developer ID distribution only**: a signed,
+Apple-notarized universal `.dmg`, EdDSA-signed Sparkle updates (`appcast.xml`), and the Homebrew Cask
+(`brew install --cask andrew-bierman/tap/abacus-app`). It is **not** shipped on the Mac App Store or TestFlight
+(Roadmap `D5`, `L7`; [#337](https://github.com/andrew-bierman/abacus/issues/337)).
+
+Four concrete blockers prevent Mac App Store / TestFlight distribution for the current architecture:
+
+1. **Placeholder bundle identifier.** `apps/mac/project.yml` uses `local.abacus.mac` rather than a registered
+   reverse-DNS App Store Connect identifier (`com.biermancollective.*`).
+2. **Missing export compliance and privacy manifest.** `ITSAppUsesNonExemptEncryption` is absent from
+   `apps/mac/Config/Info.plist`, and there is no `PrivacyInfo.xcprivacy`.
+3. **Unsandboxed execution and Sparkle auto-updates.** The app is intentionally unsandboxed (no `.entitlements` or
+   `com.apple.security.app-sandbox`) so it can execute the bundled `abacus` helper and pinned CLI tools against user
+   project trackers, and it embeds Sparkle (`SUFeedURL` / `SUPublicEDKey`). Both are incompatible with Mac App Store
+   and TestFlight rules.
+4. **No App Store Connect pipeline or assets.** There is no MAS/TestFlight workflow, Apple Distribution / Mac
+   Installer certificate setup, or App Store Connect listing metadata and screenshots.
+
+Any future Mac App Store or TestFlight release would require a separate sandboxed Viewer flavor without Sparkle, as
+analyzed in [docs/design/2026-12-20-thin-abacus.md](design/2026-12-20-thin-abacus.md).
