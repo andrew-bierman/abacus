@@ -8,6 +8,7 @@ cp $here/Info.plist $app/Contents/Info.plist
 nice -n 10 swiftc -O -o $app/Contents/MacOS/SandboxProbe $here/SandboxProbe.swift
 cp $abacus $app/Contents/Helpers/abacus
 cp /usr/bin/true $app/Contents/Helpers/tool2
+[ -n "${BD:-}" ] && cp $BD $app/Contents/Helpers/bd && codesign --force -s - --options runtime --entitlements $here/helper.entitlements $app/Contents/Helpers/bd
 # inside-out, ad-hoc: helper first (sandbox + inherit), then the app (sandbox + user-selected read + app-scope bookmarks)
 codesign --force -s - --options runtime --entitlements $here/helper.entitlements $app/Contents/Helpers/abacus
 codesign --force -s - --options runtime --entitlements $here/helper.entitlements $app/Contents/Helpers/tool2

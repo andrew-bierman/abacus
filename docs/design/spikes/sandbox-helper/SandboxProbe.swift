@@ -16,8 +16,9 @@ func clip(_ s: String, _ n: Int = 160) -> String {
 func report(_ name: String, _ ok: Bool, _ detail: String) { out("\(ok ? "ALLOWED" : "DENIED ") \(name): \(clip(detail))") }
 
 struct Ran { var status: Int32; var out: String; var err: String; var launchError: String? }
-func run(_ path: String, _ args: [String], env: [String: String] = [:], stdin: String? = nil, timeout: Double = 15) -> Ran {
+func run(_ path: String, _ args: [String], env: [String: String] = [:], stdin: String? = nil, timeout: Double = 15, cwd: String? = nil) -> Ran {
     let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
+    if let c = cwd { p.currentDirectoryURL = URL(fileURLWithPath: c) }
     var e = ProcessInfo.processInfo.environment; for (k, v) in env { e[k] = v }; p.environment = e
     let o = Pipe(), er = Pipe(), i = Pipe(); p.standardOutput = o; p.standardError = er; p.standardInput = i
     do { try p.run() } catch { return Ran(status: -1, out: "", err: "", launchError: "\(error)") }
@@ -110,6 +111,12 @@ func folderChecks(_ label: String, _ url: URL) {
     ran("\(label): child /bin/ls granted folder", run("/bin/ls", [p]))
     ran("\(label): helper abacus config set roots <folder>", run(helper, ["config", "set", "roots", p], env: hEnv))
     ran("\(label): helper abacus workspaces --json (scans roots)", run(helper, ["workspaces", "--json"], env: hEnv))
+    let bd = bundle.appendingPathComponent("Contents/Helpers/bd").path
+    if FileManager.default.fileExists(atPath: bd) {
+        ran("\(label): bundled bd --readonly export in granted tracker", run(bd, ["--readonly", "export"], env: ["HOME": NSHomeDirectory()], cwd: p, timeout: 30))
+        ran("\(label): bundled bd create (a write) in granted tracker", run(bd, ["create", "from sandbox", "--json"], env: ["HOME": NSHomeDirectory(), "BEADS_ACTOR": "probe"], cwd: p, timeout: 30))
+        ran("\(label): abacus helper tasks list --json --tracker (bd via ABACUS_BD_DIR, bd on PATH=Helpers)", run(helper, ["tasks", "list", "--json"], env: hEnv.merging(["ABACUS_BD_DIR": p, "PATH": bundle.appendingPathComponent("Contents/Helpers").path + ":/usr/bin:/bin"]) { $1 }, cwd: p, timeout: 30))
+    }
     ran("\(label): child /bin/ls parent of granted folder", run("/bin/ls", [url.deletingLastPathComponent().path]))
 }
 func saveBookmark(_ url: URL) {
