@@ -243,7 +243,11 @@ func renderUnreadable(w io.Writer, r core.WorkspacesReport) {
 const globalTimeout = 2 * time.Minute
 
 func renderWorkspaces(w io.Writer, r core.WorkspacesReport) {
-	fmt.Fprintf(w, "Workspaces  %d  (%d tasks, %d ready)\n", len(r.Workspaces), r.Totals.Total, r.Totals.Ready)
+	if r.Demo || isDemoWriter(w) {
+		fmt.Fprintf(w, "Workspaces  %d  (demo data; %d tasks, %d ready)\n", len(r.Workspaces), r.Totals.Total, r.Totals.Ready)
+	} else {
+		fmt.Fprintf(w, "Workspaces  %d  (%d tasks, %d ready)\n", len(r.Workspaces), r.Totals.Total, r.Totals.Ready)
+	}
 	for _, n := range r.Notes {
 		fmt.Fprintf(w, "  note: %s\n", core.Sanitize(n))
 	}
