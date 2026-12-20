@@ -1,6 +1,8 @@
 # Abacus for Mac (apps/mac)
 
-A native macOS client for abacus (the fleet cockpit for Beads-powered agent fleets). Hand-rolled SwiftUI,
+**See every agent, every task, every repo. One window.** 🧮
+
+A native macOS client for Abacus. Hand-rolled SwiftUI,
 system controls only (plus Swift Charts), no web view. It is a front end over the abacus engine: reads, live
 refresh and writes all go through core, which keeps sorting, filtering, blocked/ready and the write gate.
 
@@ -70,7 +72,7 @@ searches `PATH`, and a wrong configured path is an error, not a fallback. The tr
 ## Menu bar
 
 The Doctor symbol sits beside two counts, stale leases on the left and runs needing attention on the right.
-A dash means the report is unavailable. Open the menu to see the labels and go directly to Diagnostics,
+A dash means the report is unavailable. Open the menu to see the labels and go directly to Doctor,
 Leases or Queues. Closing the last window leaves the menu active. Pass `--menu-bar-only` to launch without
 a window. Use Quit Abacus to stop the app.
 
@@ -117,7 +119,7 @@ extracted directory. The workflow creates no Git tag or GitHub Release.
 
 Before distributing, open a quarantined copy from the verified disk image on a clean Mac and check
 the actual window and first-launch experience. Sparkle updates are a separate release gate and need
-an appcast and EdDSA signing configuration.
+an appcast and EdDSA signing configuration. Mac distribution is Developer ID + Notarization + Sparkle + Homebrew Cask only; Mac App Store / TestFlight is blocked by App Sandbox + Sparkle incompatibilities ([#337](https://github.com/andrew-bierman/abacus/issues/337)).
 
 ## How the engine is reached
 
@@ -186,7 +188,7 @@ chain, cycles and bottlenecks, with a VoiceOver list), History, Insights (counts
 (toolbar field, `in:tasks in:board ...` filters). Fleet: Board (post, reply), Agents (rate-limit gauges per
 harness, context bar, tokens-per-turn sparkline in Swift Charts, git counts, processes), Leases, Queues.
 System: Settings (first-run steps with a "Set up..." button where the engine offers one, and the
-engine's own settings; the app-only tracker folder is gone, the engine's `tracker_dir` replaces it). Health is not a sidebar row: it is a status item at the foot of the sidebar, a health dot and "N need attention" from the engine's overview (read at launch, on live changes and every 30 seconds), and it opens Settings > Diagnostics (also Help > Diagnostics, Shift-Command-D). Settings has two pages, General and Diagnostics, chosen with a segmented control above the page; Diagnostics has Run checks again, Copy report (plain text, for support), each area's checks with an icon and a word, and the built-in components (tools and versions) in a collapsed disclosure. `--section=settings --settings-page=diagnostics` opens it for screenshots; `--section=doctor` (the old name) still does, and a window saved on the old Doctor screen restores to it.
+engine's own settings; the app-only tracker folder is gone, the engine's `tracker_dir` replaces it). Health is not a sidebar row: it is a status item at the foot of the sidebar, a health dot and "N need attention" from the engine's overview (read at launch, on live changes and every 30 seconds), and it opens Settings > Doctor (also Help > Doctor, Shift-Command-D). Settings has two pages, General and Doctor, chosen with a segmented control above the page; Doctor has Run checks again, Copy report (plain text, for support), each area's checks with an icon and a word, and the built-in components (tools and versions) in a collapsed disclosure. `--section=doctor` opens it for screenshots (`--section=settings --settings-page=diagnostics` also works), and a window saved on the old Doctor screen restores to it.
 Non-connected domains show their reason and how to connect, not an error. A purple "Demo data" label shows on
 demo data, where changes can be reviewed but not applied. Menus and shortcuts (one table, `Shortcuts`, tested against the system's): Command-1 to Command-0 for sections,
 Shift-Command-0 for Settings, Command-N new

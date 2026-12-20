@@ -34,7 +34,7 @@ func TestDoctorIsAPanelOpenedByDOnEveryTab(t *testing.T) {
 				t.Fatalf("%s: D did not open Doctor", tab)
 			}
 			out := strings.Join(lines(m), "\n")
-			for _, want := range []string{"▸ Settings - Diagnostics", "Areas", "esc close"} {
+			for _, want := range []string{"▸ Settings - Doctor", "Areas", "esc close"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("%s: panel lacks %q:\n%s", tab, want, out)
 				}
@@ -57,8 +57,8 @@ func TestDoctorPanelIsOpenedByThePromptAndBySearch(t *testing.T) {
 	}
 	m = press(pm(t, 100, 32), "ctrl+k")
 	m = typeLine(m, "doc")
-	if out := strings.Join(lines(m), "\n"); !strings.Contains(out, "Go to") || !strings.Contains(out, "Diagnostics") {
-		t.Fatalf("search 'doc' offers no Diagnostics row:\n%s", out)
+	if out := strings.Join(lines(m), "\n"); !strings.Contains(out, "Go to") || !strings.Contains(out, "Doctor") {
+		t.Fatalf("search 'doc' offers no Doctor row:\n%s", out)
 	}
 	for i := 0; i < 30 && !m.(*Model).search.targets[m.(*Model).search.sel].doc; i++ {
 		m = press(m, "down")
@@ -276,7 +276,7 @@ func TestDiagnosticsIsAPaneOfSettings(t *testing.T) {
 	if !m.(*Model).diagnosticsOpen() {
 		t.Fatal("D inside Settings shows Diagnostics")
 	}
-	if out := strings.Join(lines(m), "\n"); !strings.Contains(out, "Settings - Diagnostics") {
+	if out := strings.Join(lines(m), "\n"); !strings.Contains(out, "Settings - Doctor") {
 		t.Fatalf("pane title:\n%s", out)
 	}
 	m = press(m, "a")

@@ -1,10 +1,12 @@
-.PHONY: help screenshots build build-dev release sign-macos-local check-tools test test-isolated fuzz-smoke fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures check-design-tokens mac-test mac-build
+.PHONY: help screenshots build build-dev pages check-pages release sign-macos-local check-tools test test-isolated fuzz-smoke fmt-check vet lint check-embedtools check-embedtools-isolated check cover check-mac-fixtures check-design-tokens mac-test mac-build
 
 # help: list the targets (each target's comment above it is the description).
 help:
 	@echo "abacus make targets:"
 	@echo "  build        one self-contained binary with every tool inside (needs gh, npm, bun)"
 	@echo "  build-dev    quick go build with no tools built in (for working on abacus)"
+	@echo "  pages        build the GitHub Pages landing page into _site/"
+	@echo "  check-pages  verify the GitHub Pages landing page builds cleanly"
 	@echo "  test         go test ./... (use an isolated HOME and XDG_*; see CONTRIBUTING.md)"
 	@echo "  test-isolated  go test -count=1 in a temp HOME and XDG_* (what turbo runs)"
 	@echo "  fuzz-smoke   bounded native Go fuzz smoke run across parser packages"
@@ -36,6 +38,14 @@ build:
 # abacus itself.
 build-dev:
 	go build -o bin/abacus ./cmd/abacus
+
+# pages: build the static GitHub Pages landing page into _site/.
+pages:
+	scripts/build-pages.sh --out _site
+
+# check-pages: build and verify the static GitHub Pages landing page in a temp directory.
+check-pages:
+	scripts/build-pages.sh --check
 
 # screenshots: the README images, rendered by termshot from the demo data in a throwaway HOME.
 screenshots:
@@ -93,7 +103,7 @@ check-embedtools-isolated:
 	scripts/with-isolated-env.sh scripts/check-embedtools.sh
 
 # check: what CI runs, plus the tagged build when blobs exist (it says so and skips when they do not).
-check: fmt-check vet lint check-mac-fixtures check-design-tokens test check-embedtools
+check: fmt-check vet lint check-pages check-mac-fixtures check-design-tokens test check-embedtools
 
 # check-mac-fixtures: the native app's vendored copies of core's goldens, transcripts and schemas must
 # equal core's. Fix with apps/mac/scripts/sync-fixtures.sh. Plain sh, no Xcode.

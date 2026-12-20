@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Abacus — See every agent, every task, every repo. One window.</title>
+  <meta name="description" content="Abacus is a terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple coding agents across one or more repositories.">
+  <link rel="icon" type="image/png" href="images/abacus-logo.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-row">
+      <a class="brand" href="#top">
+        <img src="images/abacus-logo.png" alt="Abacus app icon: a rainbow abacus mascot" width="32" height="32">
+        <span>Abacus</span>
+      </a>
+      <nav aria-label="Primary">
+        <a href="#why">Why</a>
+        <a href="#tour">Tour</a>
+        <a href="#install">Install</a>
+        <a href="#docs">Docs</a>
+        <a href="https://github.com/andrew-bierman/abacus">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero container">
+      <img class="hero-logo" src="images/abacus-logo.png" alt="Abacus app icon: a rainbow abacus mascot" width="120" height="120">
+      <h1>Abacus</h1>
+      <p class="tagline">See every agent, every task, every repo. One window.</p>
+      <p class="lead">
+        A terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple
+        coding agents across one or more repositories, showing which
+        <a href="https://github.com/gastownhall/beads">Beads</a> tasks are ready, where work is blocked, and which
+        agents are on it — plus leases, queues, and Board conversations from the same window.
+      </p>
+
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#install">Install Abacus</a>
+        <a class="btn" href="#tour">Quick tour</a>
+        <a class="btn" href="https://github.com/andrew-bierman/abacus/releases/latest">Releases</a>
+      </div>
+
+      <div class="quick-commands" aria-label="Quick start commands">
+        <div class="cmd-card">
+          <span class="cmd-label">Homebrew (macOS &amp; Linux)</span>
+          <pre><code>brew install andrew-bierman/tap/abacus</code></pre>
+        </div>
+        <div class="cmd-card">
+          <span class="cmd-label">Try the built-in demo</span>
+          <pre><code>abacus tui --demo</code></pre>
+        </div>
+      </div>
+
+      <figure class="hero-shot">
+        <img src="images/abacus-tasks.png" alt="Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right">
+        <figcaption>Tasks tab in tree view (<code>abacus tui --demo</code>) — invented sample data, nothing touched on disk.</figcaption>
+      </figure>
+    </section>
+
+    <section id="why" class="section container">
+      <h2>Why Abacus</h2>
+      <div class="grid-4">
+        <article class="card">
+          <h3>One window, every repo</h3>
+          <p>Global mode finds the Beads trackers across your projects and brings them together. It creates nothing in your repos. Prefer one window per project? That works too.</p>
+        </article>
+        <article class="card">
+          <h3>Know who is on what</h3>
+          <p>Running agents, their rate limits, and who holds which task lease, live.</p>
+        </article>
+        <article class="card">
+          <h3>Terminal or Mac</h3>
+          <p>The same data in a fast TUI, a plain-text CLI with <code>--json</code>, and a native Mac app.</p>
+        </article>
+        <article class="card">
+          <h3>Plays well with Rex</h3>
+          <p>Lay the cockpit out as tabs and see blocked, working or idle in the tab header.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="tour" class="section container">
+      <h2>A quick tour</h2>
+      <p class="section-intro">Every screen below comes from the built-in demo (<code>abacus tui --demo</code>): invented fixture data, nothing contacted.</p>
+      <div class="gallery">
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-kanban.png" alt="Tasks Kanban view with Open, In progress, Blocked and Deferred columns">
+          <figcaption><strong>Kanban</strong> — tasks by status, priority or type.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-graph.png" alt="Tasks Graph view: a task and the task it blocks, with the longest chain and a dependency cycle listed beside it">
+          <figcaption><strong>Graph</strong> — what blocks what, and the longest chain.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-insights.png" alt="Tasks Insights view: next picks, blockers to clear, bottlenecks and the longest chain">
+          <figcaption><strong>Insights</strong> — what to pick up next and what is in the way.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-board.png" alt="Board tab: channels, recent threads and open tasks, with the selected thread shown in full">
+          <figcaption><strong>Board</strong> — the message board your agents talk on.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-leases.png" alt="Leases tab: two held leases, one stale and one free, with the selected lease's holder and expiry">
+          <figcaption><strong>Leases</strong> — who holds which task, and for how long.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-queues.png" alt="Queues tab: runs by phase, the queue and the runs that need attention">
+          <figcaption><strong>Queues</strong> — runs in flight and the ones that need you.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-agents.png" alt="Agents tab: rate limits, six coding agents with their state and the selected agent's detail">
+          <figcaption><strong>Agents</strong> — every running coding agent and its rate limits.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-monitor.png" alt="abacus monitor: host load, rate limits and a row per agent with context gauges and token sparklines">
+          <figcaption><strong>Monitor</strong> — <code>abacus monitor</code>, a full-screen live view.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-doctor.png" alt="Doctor, the health check in Settings, opened with D">
+          <figcaption><strong>Doctor</strong> — press <code>D</code> for the setup check (Settings &gt; Doctor).</figcaption>
+        </figure>
+        <figure class="shot">
+          <img loading="lazy" src="images/abacus-cli-tasks.png" alt="Output of abacus tasks list --demo: one line per task">
+          <figcaption><strong>CLI</strong> — the same data as plain text or <code>--json</code>.</figcaption>
+        </figure>
+      </div>
+      <figure class="shot wide-shot">
+        <img loading="lazy" src="images/abacus-cli-agents.png" alt="Output of abacus agents --demo: one line per agent, the rate limits and an orphaned port">
+        <figcaption><code>abacus agents --demo</code> — one line per agent, rate limits, and orphaned ports.</figcaption>
+      </figure>
+    </section>
+
+    <section id="install" class="section container">
+      <h2>Install &amp; first run</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Terminal app (macOS &amp; Linux)</h3>
+          <p>Install via Homebrew:</p>
+          <pre><code>brew install andrew-bierman/tap/abacus</code></pre>
+          <p>Or use the verified checksum installer (<a href="https://github.com/andrew-bierman/abacus/blob/main/scripts/install.sh">read <code>scripts/install.sh</code></a>):</p>
+          <pre><code>curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash</code></pre>
+        </div>
+        <div class="card">
+          <h3>Mac app &amp; demo</h3>
+          <p>Install the signed universal Mac app via Homebrew Cask or download the <code>.dmg</code> from <a href="https://github.com/andrew-bierman/abacus/releases/latest">Releases</a>:</p>
+          <pre><code>brew install --cask andrew-bierman/tap/abacus-app</code></pre>
+          <p>Explore with sample data (press <strong>Tab</strong> to switch tabs, <strong>?</strong> for shortcuts, <strong>q</strong> to quit):</p>
+          <pre><code>abacus tui --demo</code></pre>
+          <p>Connect your own workspaces:</p>
+          <pre><code>abacus setup
+abacus doctor</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="section container">
+      <h2>Documentation</h2>
+      <div class="grid-3">
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/README.md">
+          <strong>Docs index</strong>
+          <span>Architecture, guides, and references</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/install.md">
+          <strong>Install &amp; verification</strong>
+          <span>Update, SLSA provenance, SBOM, Linux packages</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/tui.md">
+          <strong>TUI guide</strong>
+          <span>Tabs, views, filters, keybindings, mouse</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/agents.md">
+          <strong>Agents &amp; monitor</strong>
+          <span>Supported harnesses, rate limits, host vitals</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/rex.md">
+          <strong>Rex &amp; Amber plugin</strong>
+          <span>Cockpit layout and tab status integration</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/config.md">
+          <strong>Configuration</strong>
+          <span>Settings, project overrides, environment variables</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/where-abacus-writes.md">
+          <strong>Where Abacus writes</strong>
+          <span>Every path read or written on disk</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/threat-model.md">
+          <strong>Threat model</strong>
+          <span>Assets, trust boundaries, write gates</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/ROADMAP.md">
+          <strong>Roadmap &amp; changelog</strong>
+          <span>1.0 readiness checklist and release history</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>Abacus · Licensed under <a href="https://github.com/andrew-bierman/abacus/blob/main/LICENSE">GPL-3.0-or-later</a></span>
+      <span>Static site built from repository docs &amp; screenshots · Zero third-party scripts</span>
+    </div>
+  </footer>
+</body>
+</html>

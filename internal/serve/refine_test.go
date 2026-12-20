@@ -414,9 +414,60 @@ func (a togglingAgents) Agents(context.Context) ([]core.Agent, core.AgentsExtra,
 	return as, extra, err
 }
 
+// countingAgents holds every scan until it is released, so requests that overlap are really in flight together.
+type countingAgents struct {
+	demo.AgentsFeed
+	scans   *atomic.Int32
+	release chan struct{}
+}
+
+func (a countingAgents) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, error) {
+	a.scans.Add(1)
+	select {
+	case <-a.release:
+	case <-ctx.Done():
+	}
+	return demo.AgentsAt(fixedNow)
+}
+
+// Requests for the agents that arrive while a scan runs share it, and one that comes right after gets its answer:
+// a scan costs a second or more on a busy machine, and the screen asks for it from several places at once.
+func TestAgentsRequestsShareOneScan(t *testing.T) {
+	f := newFixture(t)
+	var scans atomic.Int32
+	release := make(chan struct{})
+	f.cfg.Build = func() *core.Registry {
+		return core.NewRegistry(lambe.NewDemo(), f.leases, f.tasks, f.board, countingAgents{demo.NewAgents(), &scans, release})
+	}
+	c := startClient(t, f.cfg)
+	c.init()
+	const n = 5
+	got := make(chan core.AgentsReport, n)
+	for range n {
+		go func() {
+			var r core.AgentsReport
+			c.call("agents", nil).into(t, &r)
+			got <- r
+		}()
+	}
+	time.Sleep(200 * time.Millisecond) // every request is waiting on the one scan
+	close(release)
+	for range n {
+		if r := <-got; len(r.Agents) == 0 {
+			t.Fatal("a request got no agents")
+		}
+	}
+	var again core.AgentsReport
+	c.call("agents", nil).into(t, &again) // within the TTL: no new scan
+	if got := scans.Load(); got != 1 {
+		t.Fatalf("%d scans for %d overlapping requests and one after, want 1", got, n+1)
+	}
+}
+
 func TestAgentsChangedFollowsThePoll(t *testing.T) {
 	f := newFixture(t)
 	var drop atomic.Bool
+	f.cfg.AgentsTTL = -1 // this test changes the feed between two requests
 	f.cfg.Build = func() *core.Registry {
 		return core.NewRegistry(lambe.NewDemo(), f.leases, f.tasks, f.board, togglingAgents{demo.NewAgents(), &drop})
 	}
@@ -429,6 +480,7 @@ func TestAgentsChangedFollowsThePoll(t *testing.T) {
 	var before core.AgentsReport
 	c.call("agents", nil).into(t, &before)
 	drop.Store(true)
+	n := noteParams(t, c, "agents.changed", "agents")
 	var after core.AgentsReport
 	c.call("agents", nil).into(t, &after)
 	var gone []string
@@ -440,7 +492,6 @@ func TestAgentsChangedFollowsThePoll(t *testing.T) {
 	if len(gone) != 1 {
 		t.Fatalf("the fixture dropped %v", gone)
 	}
-	n := noteParams(t, c, "agents.changed", "agents")
 	if n.Kind != "ids" || n.Reason != "poll" || n.Fingerprint == "" || !slices.Equal(n.ChangedIDs, gone) {
 		t.Errorf("%+v (dropped %v)", n, gone)
 	}

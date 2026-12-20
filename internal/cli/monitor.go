@@ -55,6 +55,9 @@ func runMonitor(rest []string, d Deps) int {
 		ctx, cancel := d.withTimeout(cliTimeout)
 		defer cancel()
 		r := core.ReadDomain(ctx, entries, core.DomainAgents).Agents
+		if o.Demo {
+			r.Source = "demo"
+		}
 		w := 100
 		if n, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && n >= 40 && n <= 400 {
 			w = n

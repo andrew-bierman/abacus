@@ -1,5 +1,6 @@
 /abacus
 /dist/
+/_site/
 *.test
 .DS_Store
 /bin/
