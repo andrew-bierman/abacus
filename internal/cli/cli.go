@@ -120,12 +120,13 @@ exit codes: 0 ok (also no arguments, which print this), 1 something failed or is
 `, brand.Name)
 }
 
-func usage(d Deps) { fmt.Fprint(d.Err, usageText()) }
-
-// unknownCommand prints the usage, then the error last, so it is the line left on screen when the usage scrolls.
+// unknownCommand prints a one-line error with a hint, without dumping the full usage text.
 func unknownCommand(d Deps, cmd string) int {
-	usage(d)
-	fmt.Fprintf(d.Err, "\nabacus: unknown command %q (abacus --help lists them)\n", core.Sanitize(cmd))
+	if strings.HasPrefix(cmd, "-") {
+		fmt.Fprintf(d.Err, "%s: unknown flag %q (run `%s --help` for usage)\n", brand.Name, core.Sanitize(cmd), brand.Name)
+		return core.ExitUsage
+	}
+	fmt.Fprintf(d.Err, "%s: unknown command %q (%s --help lists them)\n", brand.Name, core.Sanitize(cmd), brand.Name)
 	return core.ExitUsage
 }
 
@@ -159,6 +160,9 @@ func run(args []string, d Deps) int {
 	if len(args) == 0 { // asking what there is to run is not a mistake: short quick-start on stdout, exit 0
 		fmt.Fprint(d.Out, shortUsageText())
 		return core.ExitOK
+	}
+	if args[0] == "--version" || args[0] == "-V" {
+		args = append([]string{"version"}, args[1:]...)
 	}
 	if wantsHelp(args) && !toolOwnHelp(args) {
 		if code, ok := runHelp(args, d); ok {
