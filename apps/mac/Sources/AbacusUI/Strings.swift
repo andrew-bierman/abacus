@@ -34,6 +34,9 @@ enum UIStrings {
                        "Abacus was updated to %@. Relaunch to finish.",
                        "Abacus %@ is ready. It will restart as soon as the change being applied is done.",
                        "Abacus %@ is ready. It will restart once you close the change review."]
-        return Array(Set(words.map(display) + sections + menu + bulk + status + bar + notice + counts + updates)).sorted()
+        // the native tasks table (TasksTable.swift) looks its words up at run time
+        let table = ["ID", "Project", "Title", "Status", "Priority", "Assignee", "Age", "Tasks", "Marked", "Not marked", "Project %@",
+                     "Mark", "Unmark", "Show History", "Open in New Window"]
+        return Array(Set(words.map(display) + sections + menu + bulk + status + bar + notice + counts + updates + table)).sorted()
     }
 }
