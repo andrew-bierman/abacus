@@ -235,7 +235,7 @@
     {
       "name": "sqlite",
       "module": "modernc.org/sqlite",
-      "version": "v1.63.0",
+      "version": "v1.64.0",
       "license": "BSD-3-Clause (shipped verbatim; the modules it needs ship theirs in the notices)",
       "license_path": "LICENSE",
       "license_sha256": "c6fe05491a60ae13bcd223088d2705e36dede24e5587226231d2459ada5c4822",
