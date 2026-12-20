@@ -47,6 +47,27 @@ import Testing
         }
     }
 
+    /// A command that prints and exits at once must hand back everything it printed, however busy the machine is (the output
+    /// came back empty once on CI: the exit was reported while the last read of the pipe was still in flight).
+    @Test func aFastCommandNeverLosesItsOutputUnderLoad() async throws {
+        let (r, dir) = try script("echo out-line; echo err-line >&2\n")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let bad = await withTaskGroup(of: Bool.self) { group in
+            var failures = 0, running = 0
+            for _ in 0..<400 {
+                if running == 24 { if await group.next() == false { failures += 1 }; running -= 1 }
+                group.addTask {
+                    guard let out = try? await r.run(.init(arguments: [], deadline: 30)) else { return false }
+                    return String(decoding: out.stdout, as: UTF8.self) == "out-line\n" && out.stderr == "err-line\n"
+                }
+                running += 1
+            }
+            for await ok in group where !ok { failures += 1 }
+            return failures
+        }
+        #expect(bad == 0, "\(bad) of 400 runs lost output")
+    }
+
     @Test func argumentsArePassedVerbatimWithoutAShell() async throws {
         let (r, dir) = try script("for a in \"$@\"; do printf '%s\\n' \"$a\"; done\n")
         defer { try? FileManager.default.removeItem(at: dir) }
