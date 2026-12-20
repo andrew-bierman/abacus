@@ -40,6 +40,7 @@ struct TaskColumns: Equatable {
 struct TasksView: View {
     @Bindable var model: AppModel
     @State private var tableWidth: CGFloat = .infinity
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: Space.none) {
@@ -70,28 +71,13 @@ struct TasksView: View {
         DomainScreen(loader: model.tasks, waitingFor: waitingFor, notice: { notice($0) }, progress: { $0.progress }) { r in
             let cols = TaskColumns(width: tableWidth, allWorkspaces: model.allWorkspaces)
             VStack(spacing: Space.none) {
-                Table(r.rows, selection: $model.selectedTaskIDs, sortOrder: Binding(get: { model.headerSort }, set: { model.sortFromHeader($0.first) })) {
-                    TableColumn("") { t in
-                        Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : Color.secondary.opacity(Fade.quiet))
-                            .accessibilityLabel(model.marks.contains(t.id) ? "Marked" : "Not marked")
-                    }.width(IconSize.tableMark)
-                    if cols.id { TableColumn("ID") { t in Safe(cols.project ? TaskColumns.displayID(t.id, project: t.workspace) : t.id, selectable: false).monospaced().lineLimit(1).help(Sanitize.line(t.id)) }.width(Column.id) }
-                    if cols.project {
-                        TableColumn("Project") { t in Safe(t.workspace, selectable: false).lineLimit(1).truncationMode(.tail).accessibilityLabel("Project \(Sanitize.line(t.workspace ?? ""))") }.width(Column.name)
-                    }
-                    TableColumn("Title", sortUsing: ColumnSort(column: .title)) { t in Safe(t.title, selectable: false).lineLimit(1).truncationMode(.tail).help(Sanitize.line(t.title)).accessibilityLabel(A11y.task(t, marked: model.marks.contains(t.id))) }.width(Column.title)
-                    TableColumn("Status", sortUsing: ColumnSort(column: .status)) { t in StatusLabel(status: t.status) }.width(Column.state)
-                    if cols.priority { TableColumn("Priority", sortUsing: ColumnSort(column: .priority)) { t in Text("P\(t.priority)") }.width(Column.sortable) }
-                    if cols.assignee { TableColumn("Assignee") { t in Safe(t.assignee, selectable: false).lineLimit(1).truncationMode(.tail) }.width(Column.person) }
-                    if cols.age { TableColumn("Age", sortUsing: ColumnSort(column: .age)) { t in Safe(t.age, selectable: false).lineLimit(1) }.width(Column.sortable) }
-            }
-            .alternatingRowBackgrounds(.disabled)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
-            .contextMenu(forSelectionType: String.self) { ids in
-                TaskContextMenu(model: model, ids: ids)
-            }
-            .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
+                TasksTable(host: model.tasksTable, rows: r.rows, marks: Set(model.marks), selection: $model.selectedTaskIDs, sort: model.headerSort,
+                           onSort: { model.sortFromHeader($0) }, columns: cols, width: tableWidth,
+                           actions: TaskTableActions(
+                               toggleMarks: { model.toggleMarks($0) }, begin: { model.write.begin($0, taskID: $1) },
+                               showHistory: { model.showHistory(of: $0) }, openInNewWindow: { openWindow(value: WindowSeed(taskID: $0)) }))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
+                    .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
             HStack {
                 Group {
                     if model.marks.isEmpty { Text("Tasks: \(r.matched) of \(r.total), \(r.ready) ready") }
