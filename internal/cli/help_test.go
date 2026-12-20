@@ -85,16 +85,35 @@ func TestHelpTopLevelAndUnknownCommand(t *testing.T) {
 	}
 }
 
-// Asking for help on a command that does not exist is a usage error naming that command, with the
-// error as the last line (the usage above it is long and scrolls).
+// Asking for help on a command that does not exist (or passing an unknown command/flag) is a
+// concise usage error naming that command or flag, without dumping the full usage text.
 func TestHelpOnAnUnknownCommandIsAUsageError(t *testing.T) {
-	_, usage, _ := run(t, nil, "--help")
 	for _, args := range [][]string{{"help", "unknown-command"}, {"unknown-command", "--help"}, {"unknown-command"}} {
 		code, out, errOut := run(t, nil, args...)
 		lines := strings.Split(strings.TrimSpace(errOut), "\n")
-		if code != core.ExitUsage || out != "" || !strings.HasPrefix(errOut, usage) ||
-			lines[len(lines)-1] != `abacus: unknown command "unknown-command" (abacus --help lists them)` {
+		if code != core.ExitUsage || out != "" || strings.Contains(errOut, "usage:") || len(lines) >= 5 ||
+			lines[0] != `abacus: unknown command "unknown-command" (abacus --help lists them)` {
 			t.Errorf("%v: code=%d out=%q err=%q", args, code, out, errOut)
+		}
+	}
+
+	code, out, errOut := run(t, nil, "--badflag")
+	lines := strings.Split(strings.TrimSpace(errOut), "\n")
+	if code != core.ExitUsage || out != "" || strings.Contains(errOut, "usage:") || len(lines) >= 5 ||
+		!strings.Contains(lines[0], `unknown flag "--badflag"`) {
+		t.Errorf("--badflag: code=%d out=%q err=%q", code, out, errOut)
+	}
+}
+
+func TestVersionFlagsMatchVersionCommand(t *testing.T) {
+	wantCode, wantOut, wantErr := run(t, nil, "version")
+	if wantCode != core.ExitOK || wantErr != "" || !strings.HasPrefix(wantOut, "abacus test") {
+		t.Fatalf("version: code=%d out=%q err=%q", wantCode, wantOut, wantErr)
+	}
+	for _, args := range [][]string{{"--version"}, {"-V"}} {
+		code, out, errOut := run(t, nil, args...)
+		if code != core.ExitOK || errOut != "" || out != wantOut {
+			t.Errorf("%v: code=%d out=%q err=%q (want %q)", args, code, out, errOut, wantOut)
 		}
 	}
 }
