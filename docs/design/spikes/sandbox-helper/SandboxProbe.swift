@@ -113,9 +113,9 @@ func folderChecks(_ label: String, _ url: URL) {
     ran("\(label): helper abacus workspaces --json (scans roots)", run(helper, ["workspaces", "--json"], env: hEnv))
     let bd = bundle.appendingPathComponent("Contents/Helpers/bd").path
     if FileManager.default.fileExists(atPath: bd) {
-        ran("\(label): bundled bd --readonly export in granted tracker", run(bd, ["--readonly", "export"], env: ["HOME": NSHomeDirectory()], cwd: p, timeout: 30))
-        ran("\(label): bundled bd create (a write) in granted tracker", run(bd, ["create", "from sandbox", "--json"], env: ["HOME": NSHomeDirectory(), "BEADS_ACTOR": "probe"], cwd: p, timeout: 30))
-        ran("\(label): abacus helper tasks list --json --tracker (bd via ABACUS_BD_DIR, bd on PATH=Helpers)", run(helper, ["tasks", "list", "--json"], env: hEnv.merging(["ABACUS_BD_DIR": p, "PATH": bundle.appendingPathComponent("Contents/Helpers").path + ":/usr/bin:/bin"]) { $1 }, cwd: p, timeout: 30))
+        ran("\(label): bundled bd --readonly export in granted tracker", run(bd, ["--readonly", "export"], env: ["HOME": NSHomeDirectory()], timeout: 30, cwd: p))
+        ran("\(label): bundled bd create (a write) in granted tracker", run(bd, ["create", "from sandbox", "--json"], env: ["HOME": NSHomeDirectory(), "BEADS_ACTOR": "probe"], timeout: 30, cwd: p))
+        ran("\(label): abacus helper tasks list --json --tracker (bd via ABACUS_BD_DIR, bd on PATH=Helpers)", run(helper, ["tasks", "list", "--json"], env: hEnv.merging(["ABACUS_BD_DIR": p, "PATH": bundle.appendingPathComponent("Contents/Helpers").path + ":/usr/bin:/bin"]) { $1 }, timeout: 30, cwd: p))
     }
     ran("\(label): child /bin/ls parent of granted folder", run("/bin/ls", [url.deletingLastPathComponent().path]))
 }
