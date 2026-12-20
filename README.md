@@ -14,7 +14,7 @@
 
 Abacus is a terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple coding agents across one or more repositories, it shows which [Beads](https://github.com/gastownhall/beads) tasks are ready, where work is blocked, and which agents are on it, then follows leases, queues and Board conversations from the same window.
 
-[Install](#install) · [Connect a workspace](#connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
+[Website](https://andrew-bierman.github.io/abacus/) · [Install](#install) · [Connect a workspace](#connect-a-workspace) · [Read the docs](docs/README.md) · [Roadmap](docs/ROADMAP.md) · [See what changed](CHANGELOG.md)
 
 ## Why Abacus
 
