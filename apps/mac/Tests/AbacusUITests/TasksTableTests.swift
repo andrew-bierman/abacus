@@ -33,7 +33,7 @@ import Testing
                     let table = TaskColumns.tableWidth(window: window, inspectorOpen: inspector)
                     let cols = TaskTableLayout.columns(TaskColumns(width: table, allWorkspaces: all))
                     let w = TaskTableLayout.widths(cols, available: table)
-                    #expect(w.reduce(0, +) <= table + 0.001, "window \(window): \(w.reduce(0, +)) of \(table)")
+                    #expect(w.reduce(0, +) + TaskTableLayout.Col.columnGap * CGFloat(w.count) <= table + 0.001, "window \(window): \(w.reduce(0, +)) of \(table)")
                     for (c, x) in zip(cols, w) { #expect(x >= c.minWidth - 0.001, "\(c) is cut to \(x)") }
                     #expect(cols.contains(.title) && cols.contains(.status))
                 }
@@ -45,10 +45,10 @@ import Testing
         let cols = TaskTableLayout.columns(TaskColumns(width: 5000, allWorkspaces: true))
         #expect(cols == [.mark, .id, .project, .title, .status, .priority, .assignee, .age])
         let wide = TaskTableLayout.widths(cols, available: 2000)
-        #expect(abs(wide.reduce(0, +) - 2000) < 0.001)
+        #expect(abs(wide.reduce(0, +) + TaskTableLayout.Col.columnGap * CGFloat(cols.count) - 2000) < 0.001)
         let t = cols.firstIndex(of: .title)!
-        let ideal = TaskTableLayout.widths(cols, available: cols.reduce(0) { $0 + $1.idealWidth })
-        let slightlyNarrow = TaskTableLayout.widths(cols, available: ideal.reduce(0, +) - 50)
+        let ideal = TaskTableLayout.widths(cols, available: cols.reduce(0) { $0 + $1.idealWidth + TaskTableLayout.Col.columnGap })
+        let slightlyNarrow = TaskTableLayout.widths(cols, available: ideal.reduce(0, +) + TaskTableLayout.Col.columnGap * CGFloat(cols.count) - 50)
         #expect(slightlyNarrow[t] == ideal[t] - 50)
         for i in cols.indices where i != t { #expect(slightlyNarrow[i] == ideal[i]) }
     }
@@ -156,6 +156,6 @@ import Testing
         let (_, n) = make([row(1)], width: narrow)
         let ids = n.tableColumns.map(\.identifier.rawValue)
         #expect(ids.contains("title") && ids.contains("status") && ids.contains("priority"))
-        #expect(n.tableColumns.map(\.width).reduce(0, +) <= narrow + 0.001)
+        #expect(n.tableColumns.map(\.width).reduce(0, +) + TaskTableLayout.Col.columnGap * CGFloat(n.tableColumns.count) <= narrow + 0.001)
     }
 }

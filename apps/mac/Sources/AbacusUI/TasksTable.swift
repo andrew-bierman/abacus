@@ -27,9 +27,11 @@ enum TaskTableLayout {
         }
         /// What a sortable header needs besides its word: AppKit hides the sort arrow when the column has no room for it, and the
         /// two narrow sortable columns would otherwise lose it (the sum of these stays within `ColumnFit.slack`).
-        var arrowRoom: CGFloat { (self == .priority || self == .age) ? 12 : 0 }
-        var minWidth: CGFloat { bounds.min + ColumnFit.cellPadding + arrowRoom }
-        var idealWidth: CGFloat { bounds.ideal + ColumnFit.cellPadding + arrowRoom }
+        var arrowRoom: CGFloat { (self == .priority || self == .age) ? 10 : 0 }
+        /// AppKit puts this much between columns by itself (what `ColumnFit.cellPadding` counts as the table's padding).
+        static let columnGap: CGFloat = 2
+        var minWidth: CGFloat { bounds.min + ColumnFit.cellPadding - Self.columnGap + arrowRoom }
+        var idealWidth: CGFloat { bounds.ideal + ColumnFit.cellPadding - Self.columnGap + arrowRoom }
         /// The columns whose header sorts the list (the ones that are one of the engine's keys).
         var sortColumn: ColumnSort.Column? { ColumnSort.Column(rawValue: rawValue) }
         var header: String {
@@ -64,7 +66,7 @@ enum TaskTableLayout {
     static func widths(_ cols: [Col], available: CGFloat) -> [CGFloat] {
         var w = cols.map(\.idealWidth)
         let mins = cols.map(\.minWidth)
-        var excess = w.reduce(0, +) - available
+        var excess = w.reduce(0, +) - (available - Col.columnGap * CGFloat(cols.count)) // AppKit adds its own gap after each column
         guard let t = cols.firstIndex(of: .title) else { return w }
         if excess <= 0 { w[t] -= excess; return w }
         let fromTitle = min(excess, w[t] - mins[t])
@@ -138,13 +140,13 @@ final class TasksTableHost {
     init() {
         let c = coordinator
         let table = TaskNSTableView()
-        table.style = .inset
+        table.style = .fullWidth
         table.rowHeight = TaskTableCoordinator.rowHeight
         table.usesAutomaticRowHeights = false
         table.allowsMultipleSelection = true
         table.allowsColumnReordering = false
         table.allowsColumnResizing = true
-        table.columnAutoresizingStyle = .noColumnAutoresizing
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle // only Title has the autoresizing mask: it takes up what the table's own spacing leaves
         table.usesAlternatingRowBackgroundColors = false
         table.intercellSpacing = NSSize(width: 0, height: 1)
         table.gridStyleMask = .solidHorizontalGridLineMask
@@ -246,12 +248,14 @@ final class TaskTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
     }
 
     private func rebuildColumns(_ table: NSTableView) {
+        // cleared so that setting the same descriptors again, once the new columns are in, redraws their arrows
+        table.sortDescriptors = []
         for c in table.tableColumns { table.removeTableColumn(c) }
         for col in cols {
             let c = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(col.rawValue))
             c.title = col.header
             c.minWidth = col.minWidth
-            c.resizingMask = col == .mark ? [] : .userResizingMask
+            c.resizingMask = col == .mark ? [] : (col == .title ? [.autoresizingMask, .userResizingMask] : .userResizingMask)
             if let s = col.sortColumn { c.sortDescriptorPrototype = NSSortDescriptor(key: s.rawValue, ascending: true) }
             table.addTableColumn(c)
         }
