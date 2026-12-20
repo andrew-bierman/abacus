@@ -67,6 +67,11 @@ func base() {
         report("write+chmod a copy of the helper into the container", true, tmp)
         ran("exec the extracted copy (same ad-hoc signature, in container tmp)", run(tmp, ["version"], env: hEnv))
     } catch { report("copy helper into container", false, "\(error)") }
+    var pid: pid_t = 0; let rc = posix_spawn(&pid, tmp, nil, nil, [strdup(tmp), nil], environ)
+    report("posix_spawn the extracted copy (errno)", rc == 0, "rc=\(rc) \(String(cString: strerror(rc)))")
+    if rc == 0 { var st: Int32 = 0; waitpid(pid, &st, 0) }
+    let tool2 = bundle.appendingPathComponent("Contents/Helpers/tool2").path
+    ran("exec 2nd bundled tool (copy of /usr/bin/true signed inherit) from a /bin/zsh child", run("/bin/zsh", ["-c", "'" + tool2 + "'; echo rc=$?"]), expectOut: "rc=0")
     let echoCopy = NSTemporaryDirectory() + "echo-copy"
     try? FileManager.default.removeItem(atPath: echoCopy)
     if (try? FileManager.default.copyItem(atPath: "/bin/echo", toPath: echoCopy)) != nil {
