@@ -480,6 +480,7 @@ func TestAgentsChangedFollowsThePoll(t *testing.T) {
 	var before core.AgentsReport
 	c.call("agents", nil).into(t, &before)
 	drop.Store(true)
+	n := noteParams(t, c, "agents.changed", "agents")
 	var after core.AgentsReport
 	c.call("agents", nil).into(t, &after)
 	var gone []string
@@ -491,7 +492,6 @@ func TestAgentsChangedFollowsThePoll(t *testing.T) {
 	if len(gone) != 1 {
 		t.Fatalf("the fixture dropped %v", gone)
 	}
-	n := noteParams(t, c, "agents.changed", "agents")
 	if n.Kind != "ids" || n.Reason != "poll" || n.Fingerprint == "" || !slices.Equal(n.ChangedIDs, gone) {
 		t.Errorf("%+v (dropped %v)", n, gone)
 	}
