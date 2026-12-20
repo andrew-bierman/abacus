@@ -9,6 +9,11 @@ may change behavior, and patch versions are fixes and small additions.
 ### Changed
 
 - Opening a task or its graph in All workspaces no longer reads that project's tracker again when it has not changed: the engine answers from the copy it already keeps on disk (measured with 100 projects of 200 tasks: 0.5 to 1.8 s before, a few milliseconds after).
+- `--perf-bench` now times a screen change the way the window does it (`refreshCurrent`, which reads every project again for Tasks) and adds a step for opening Agents while the first read of every project is still running.
+
+### Fixed
+
+- The Agents screen no longer waits for one full scan of the machine per request. A scan (processes, session files, git) took 0.5 to 1 s on a machine with many agents, and the watcher, each window and each live refetch asked for their own, served one after another: three requests at once took 0.5, 1.1 and 1.6 s, now they share one scan (a request that arrives during a scan waits for it; one within 2 s of the last gets its answer). Measured against `abacus serve` on a machine with real agents.
 
 ## [0.22.3] - 2026-12-16
 

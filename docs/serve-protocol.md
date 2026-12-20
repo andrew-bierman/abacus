@@ -183,6 +183,10 @@ is described by.
 | `setup.state` | none | `setup` (steps and `plan_digest`; nothing is applied) | `setup --json` |
 | `config.show` | none | `config-show` | `config show --json` (the settings in force: the global file with the project file at the engine's working folder over it; `sources`, `project_path` and `notes` say how) |
 
+`agents` reads the processes, the session files and git, which takes a second or more on a machine with many agents. The
+watcher and every request share that scan: a request that arrives while one runs waits for it, and one that arrives within
+2 seconds of the last scan gets its answer (the filters are applied to it). Requests are not served one scan each.
+
 `scope` on `tasks.list`, `tasks.tree` and `tasks.board` is `"this"` (default, the one tracker) or `"all"`: every
 workspace under the roots (the `roots` setting or `ABACUS_ROOTS`), merged, with ids written `workspace:id` and a
 `workspace` field on each row or card. Any other value is a usage error. The global read only reads;
