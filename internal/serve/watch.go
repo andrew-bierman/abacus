@@ -320,11 +320,12 @@ func (e *Engine) watchAgents(ctx context.Context) {
 			case <-timer.C:
 			}
 		}
-		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		rep := core.ReadDomain(rctx, e.entries(rctx), core.DomainAgents).Agents
-		cancel()
+		rep, err := e.agentsReport(ctx)
 		if ctx.Err() != nil {
 			return
+		}
+		if err != nil {
+			continue
 		}
 		if len(rep.Notes) > 0 || rep.State != core.Connected { // a feed failed or timed out: its agents are missing, not gone
 			continue

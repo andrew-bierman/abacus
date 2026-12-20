@@ -62,6 +62,11 @@ type Engine struct {
 	// than what it was given (see watchTasks).
 	readTasks, readAgents atomic.Bool
 
+	amu     sync.Mutex // the agents scan: one in flight, the last answer kept for AgentsTTL (agentsReport)
+	aflight *agentsFlight
+	arep    core.AgentsReport
+	aat     time.Time
+
 	root context.Context
 	wmu  sync.Mutex
 	subs map[string]context.CancelFunc
@@ -301,9 +306,60 @@ func (e *Engine) agents(ctx context.Context, raw json.RawMessage) (any, error) {
 			return nil, usageErr("unknown state %q", core.Sanitize(p.State))
 		}
 	}
-	r := core.ReadDomain(ctx, e.entries(ctx), core.DomainAgents).Agents
+	r, err := e.agentsReport(ctx)
+	if err != nil {
+		return nil, err
+	}
 	r.Agents = core.FilterAgents(r.Agents, f)
 	return r, nil
+}
+
+type agentsFlight struct {
+	done chan struct{}
+	rep  core.AgentsReport
+}
+
+// agentsReport is the one scan of the agents for the watcher and every request. A scan reads the processes, the
+// session files and git, a second or more on a machine with many agents, and the requests of one screen arrive
+// together (the watcher's first look, a window, a live refetch, a second window) and are served one at a time:
+// each used to run its own scan after the one before it. Now a request that arrives during a scan waits for that
+// one, and one that arrives within AgentsTTL of the last gets its answer. The scan runs on the server's own
+// context, so a request that gives up does not cancel the others'. The caller must not change the report.
+func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
+	e.amu.Lock()
+	if ttl := e.cfg.AgentsTTL; ttl > 0 && !e.aat.IsZero() && time.Since(e.aat) < ttl {
+		r := e.arep
+		e.amu.Unlock()
+		return r, nil
+	}
+	f := e.aflight
+	if f == nil {
+		f = &agentsFlight{done: make(chan struct{})}
+		e.aflight = f
+		root := e.root
+		if root == nil {
+			root = context.Background()
+		}
+		go func() {
+			rctx, cancel := context.WithTimeout(root, 30*time.Second)
+			defer cancel()
+			rep := core.ReadDomain(rctx, e.entries(rctx), core.DomainAgents).Agents
+			e.amu.Lock()
+			f.rep, e.aflight = rep, nil
+			if rctx.Err() == nil { // a scan cut short is not remembered
+				e.arep, e.aat = rep, time.Now()
+			}
+			e.amu.Unlock()
+			close(f.done)
+		}()
+	}
+	e.amu.Unlock()
+	select {
+	case <-f.done:
+		return f.rep, nil
+	case <-ctx.Done():
+		return core.AgentsReport{}, ctx.Err()
+	}
 }
 
 func (e *Engine) search(ctx context.Context, raw json.RawMessage) (any, error) {
