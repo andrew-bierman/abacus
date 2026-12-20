@@ -6,15 +6,26 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+## [0.22.4] - 2026-12-20
+
+The Mac app's Tasks list is a native table that responds faster with many projects, the Agents screen shares one machine scan between requests, and `abacus --version` works.
+
+### Added
+
+- `abacus --version` and `-V` print the version (the same first line as `abacus version`).
+
 ### Changed
 
 - The Mac app's Tasks list is a native table with fixed-height rows and reused cells, in place of SwiftUI's `Table`, which measured every row again on each change. On a Mac mini with 100 projects and 4,330 tasks (500 shown) a preset change went from 183 to 62 ms, a reversed sort from 88 to 49 ms, a typed filter from 74 to 19 ms, and a switch to Board from 175 to 96 ms. All the columns stay (Priority included at the minimum window width), with the same sorting from the header, selection, keyboard navigation, type-to-select, row menu, accessibility labels and light and dark. Switching back to Tasks is still about 335 ms, mostly the screen's toolbar (docs/scale.md).
+- Every place that names the health check now says Doctor (the CLI, the terminal UI and its search and help), matching the Mac app and docs.
 - `--snapshot=PATH.png` (with `--appearance=light|dark`) draws the first window into a PNG after the tasks are on screen and quits, for pictures on a Mac where the window sits behind others.
 - Opening a task or its graph in All workspaces no longer reads that project's tracker again when it has not changed: the engine answers from the copy it already keeps on disk (measured with 100 projects of 200 tasks: 0.5 to 1.8 s before, a few milliseconds after).
 - `--perf-bench` now times a screen change the way the window does it (`refreshCurrent`, which reads every project again for Tasks) and adds a step for opening Agents while the first read of every project is still running.
 
 ### Fixed
 
+- An unknown command or flag now prints one short error line instead of the full usage text.
+- A command run by the Mac app's spawn-per-call runner (the fallback for engines without `serve`) could come back with its output empty or cut short when the machine was busy: the exit was reported while the last read of the pipe was still in flight. Each pipe is now read to its end, and the answer is given only when the process has exited and both pipes have ended. This was the flaky `environmentIsScrubbedToTheAllowlist` test (it lost output in 5 of 6 loaded runs of a 400-command stress test, and in none of 20 after the fix).
 - The Agents screen no longer waits for one full scan of the machine per request. A scan (processes, session files, git) took 0.5 to 1 s on a machine with many agents, and the watcher, each window and each live refetch asked for their own, served one after another: three requests at once took 0.5, 1.1 and 1.6 s, now they share one scan (a request that arrives during a scan waits for it; one within 2 s of the last gets its answer). Measured against `abacus serve` on a machine with real agents.
 
 ## [0.22.3] - 2026-12-16
