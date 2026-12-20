@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in experiment: set `ABACUS_TRACKER_READER=br` (or `bd-dolt`, `tk`) to read a tracker through the taskstore library instead of `bd --readonly export`. Unset keeps the bd read. Task comments are not read this way yet.
+
 ### Changed
 
 - Opening a task or its graph in All workspaces no longer reads that project's tracker again when it has not changed: the engine answers from the copy it already keeps on disk (measured with 100 projects of 200 tasks: 0.5 to 1.8 s before, a few milliseconds after).
