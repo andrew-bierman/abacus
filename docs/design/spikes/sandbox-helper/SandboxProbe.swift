@@ -111,6 +111,9 @@ func folderChecks(_ label: String, _ url: URL) {
     ran("\(label): child /bin/ls granted folder", run("/bin/ls", [p]))
     ran("\(label): helper abacus config set roots <folder>", run(helper, ["config", "set", "roots", p], env: hEnv))
     ran("\(label): helper abacus workspaces --json (scans roots)", run(helper, ["workspaces", "--json"], env: hEnv))
+    let wp = p + "/probe-write-test.txt"
+    report("\(label): app writes a file into granted folder", FileManager.default.createFile(atPath: wp, contents: Data("x".utf8)), wp)
+    ran("\(label): child /usr/bin/touch in granted folder", run("/usr/bin/touch", [p + "/probe-touch.txt"]))
     let bd = bundle.appendingPathComponent("Contents/Helpers/bd").path
     if FileManager.default.fileExists(atPath: bd) {
         ran("\(label): bundled bd --readonly export in granted tracker", run(bd, ["--readonly", "export"], env: ["HOME": NSHomeDirectory()], timeout: 30, cwd: p))
