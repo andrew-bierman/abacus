@@ -202,7 +202,14 @@ func RunMonitor(entries []core.Entry, interval time.Duration, theme string) erro
 		return fmt.Errorf("unknown theme %q (%s)", theme, strings.Join(MonitorThemes, ", "))
 	}
 	probeBackground()
-	m := newMonitorModel(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, interval, theme, time.Now)
+	demo := isDemo(entries)
+	m := newMonitorModel(func(ctx context.Context) core.AgentsReport {
+		r := core.ReadAgents(ctx, entries)
+		if demo {
+			r.Source = "demo"
+		}
+		return r
+	}, interval, theme, time.Now)
 	return runWithStatus(m, tea.WithAltScreen())
 }
 

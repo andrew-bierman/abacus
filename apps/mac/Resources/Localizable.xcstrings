@@ -593,6 +593,17 @@
         }
       }
     },
+    "Age" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Age"
+          }
+        }
+      }
+    },
     "Agent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1418,17 +1429,6 @@
         }
       }
     },
-    "Diagnostics" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagnostics"
-          }
-        }
-      }
-    },
     "Disconnected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1447,6 +1447,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dismiss"
+          }
+        }
+      }
+    },
+    "Doctor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doctor"
           }
         }
       }
@@ -2068,6 +2079,17 @@
         }
       }
     },
+    "Marked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked"
+          }
+        }
+      }
+    },
     "Marked tasks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2288,6 +2310,17 @@
         }
       }
     },
+    "Not marked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not marked"
+          }
+        }
+      }
+    },
     "Not set up on this Mac" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2398,13 +2431,13 @@
         }
       }
     },
-    "Open Settings > Diagnostics" : {
+    "Open Settings > Doctor" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Settings > Diagnostics"
+            "value" : "Open Settings > Doctor"
           }
         }
       }
@@ -2442,13 +2475,13 @@
         }
       }
     },
-    "Opens Diagnostics in Settings" : {
+    "Opens Doctor in Settings" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens Diagnostics in Settings"
+            "value" : "Opens Doctor in Settings"
           }
         }
       }

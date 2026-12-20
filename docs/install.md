@@ -8,6 +8,8 @@ If Homebrew already manages `abacus`, the installer script (`scripts/install.sh`
 
 macOS archives from [Releases](https://github.com/andrew-bierman/abacus/releases/latest) are signed with a Developer ID certificate and notarized by Apple. If Gatekeeper ever flags a downloaded archive, run `xattr -dr com.apple.quarantine <folder>` once, or use Homebrew or the installer, which set no quarantine flag.
 
+The native Mac app is distributed exclusively via Developer ID (`.dmg`, Homebrew Cask, and Sparkle) and is not shipped on the Mac App Store or TestFlight; see [Mac app distribution: Developer ID only](platforms.md#mac-app-distribution-developer-id-only).
+
 ## Update
 
 `abacus update` downloads the latest release archive for your platform. Before replacing the executable, it checks the archive's SHA-256 against `SHA256SUMS` and verifies SLSA v1 build provenance for that archive from this repository's release workflow at the selected tag. If either check fails, including when provenance is missing or unavailable, the update stops and leaves the installed executable in place. For a legacy release without an attestation, such as one before v0.14.0, explicitly opt in with `abacus update --checksum-only --version vX.Y.Z`. This still requires a matching SHA-256 checksum.

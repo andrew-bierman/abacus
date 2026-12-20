@@ -1,6 +1,6 @@
 === 40x12 ===
  [Board]  1/5            × 3 blocked · D
-╭─ ▸ Settings - Diagnostics ───────────╮
+╭─ ▸ Settings - Doctor ────────────────╮
 │ ╭─ Demo mode ──────────────────────╮ │
 │ │ You're exploring sample data.    │ │
 │ │                                  │ │
@@ -14,7 +14,7 @@ esc close · tab pane · a components …
 === 40x30 ===
  [Board]  1/5            × 3 blocked · D
 ────────────────────────────────────────
-╭─ ▸ Settings - Diagnostics ───────────╮
+╭─ ▸ Settings - Doctor ────────────────╮
 │ ╭─ Demo mode ──────────────────────╮ │
 │ │ You're exploring sample data.    │ │
 │ │                                  │ │
@@ -44,7 +44,7 @@ esc close · tab pane · a components …
 esc close · tab pane · a components …
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
-╭─ ▸ Settings - Diagnostics ───────────────────────────────────────────────────╮
+╭─ ▸ Settings - Doctor ────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────╮ │
 │ │ You're exploring sample data.                                            │ │
 │ │                                                                          │ │
@@ -58,7 +58,7 @@ esc close · tab pane · a components · ↑/↓ scroll
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
-╭─ ▸ Settings - Diagnostics ───────────────────────────────────────────────────╮
+╭─ ▸ Settings - Doctor ────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────╮ │
 │ │ You're exploring sample data.                                            │ │
 │ │                                                                          │ │
@@ -88,7 +88,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked ·
 esc close · tab pane · a components · ↑/↓ scroll
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
-╭─ ▸ Settings - Diagnostics ───────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ ▸ Settings - Doctor ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │ │ You're exploring sample data.                                                                                    │ │
 │ │                                                                                                                  │ │
@@ -102,7 +102,7 @@ esc close · tab pane · a components · ↑/↓ scroll
 === 120x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-╭─ ▸ Settings - Diagnostics ───────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ ▸ Settings - Doctor ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ╭─ Demo mode ──────────────────────────────────────────────────────────────────────────────────────────────────────╮ │
 │ │ You're exploring sample data.                                                                                    │ │
 │ │                                                                                                                  │ │

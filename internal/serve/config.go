@@ -34,6 +34,10 @@ type Config struct {
 	PlanTTL time.Duration
 	// EntryTTL is how long a provider detection is reused (default 30 seconds; a write drops it).
 	EntryTTL time.Duration
+	// AgentsTTL is how long one scan of the agents answers the requests that follow it (default 2 seconds;
+	// negative: none, requests that overlap still share the scan in flight). A scan costs a second or more on a
+	// busy machine, and the watcher, each window and a live refetch ask at about the same time.
+	AgentsTTL time.Duration
 	// PollBase, PollMax and PollSlow are the live-refresh rhythm, the TUI's: check every PollBase, back off
 	// to PollMax after a check slower than PollSlow (defaults 5s, 60s, 2s). A tracker with no cheap
 	// fingerprint is read in full every SlowBase (default 30s).
@@ -52,6 +56,9 @@ func (c Config) withDefaults() Config {
 		if *p <= 0 {
 			*p = v
 		}
+	}
+	if c.AgentsTTL == 0 {
+		c.AgentsTTL = 2 * time.Second
 	}
 	if c.Now == nil {
 		c.Now = time.Now

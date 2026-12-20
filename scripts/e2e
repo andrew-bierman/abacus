@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Exercise the installed CLI contract and native client's stdio transport."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
+import pty
+import re
 import select
+import struct
 import subprocess
 import tempfile
+import termios
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +44,85 @@ class Journeys(unittest.TestCase):
         return subprocess.check_output(
             [self.binary, *args], timeout=15, text=True, **self.options
         ).strip()
+
+    def run_cli(self, *args, binary=None, env=None, timeout=30):
+        opts = dict(self.options)
+        if env is not None:
+            opts["env"] = env
+        return subprocess.run(
+            [binary or self.binary, *args],
+            timeout=timeout,
+            text=True,
+            capture_output=True,
+            **opts,
+        )
+
+    def tree_snapshot(self, root):
+        root_path = Path(root)
+        return sorted(
+            str(p.relative_to(root_path))
+            for p in root_path.rglob("*")
+        )
+
+    def run_pty(self, args, wait_for, follow_up=None, rows=35, cols=120):
+        master, slave = pty.openpty()
+        self.addCleanup(lambda: os.close(master))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+        proc = subprocess.Popen(
+            [self.binary, *args],
+            stdin=slave, stdout=slave, stderr=slave,
+            env=dict(
+                self.options["env"],
+                TERM="xterm-256color",
+                NO_COLOR="1",
+                ABACUS_ASCII="1",
+            ),
+            cwd=self.options["cwd"],
+        )
+        os.close(slave)
+
+        def read_until(needle, timeout=10.0, buf=None):
+            output = buf if buf is not None else bytearray()
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                ready, _, _ = select.select([master], [], [], 0.1)
+                if ready:
+                    try:
+                        chunk = os.read(master, 4096)
+                    except OSError:
+                        break
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+                    if needle.encode() in output:
+                        return output, True
+            return output, needle.encode() in output
+
+        output, found = read_until(wait_for, timeout=10.0)
+        self.assertTrue(
+            found,
+            f"timed out waiting for {wait_for!r} in:\n{output.decode('utf-8', errors='replace')}",
+        )
+        if follow_up is not None:
+            key, next_needle = follow_up
+            os.write(master, key)
+            output, found_next = read_until(next_needle, timeout=10.0, buf=output)
+            self.assertTrue(
+                found_next,
+                f"timed out waiting for {next_needle!r} after {key!r} in:\n{output.decode('utf-8', errors='replace')}",
+            )
+        t0 = time.monotonic()
+        os.write(master, b"q")
+        try:
+            rc = proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            self.fail(f"{args!r} did not exit within 2s after 'q'")
+        elapsed = time.monotonic() - t0
+        self.assertEqual(rc, 0, f"{args!r} exited {rc} after 'q'")
+        self.assertLessEqual(elapsed, 2.0)
+        return output.decode("utf-8", errors="replace")
 
     def connect(self, *args):
         self.server = subprocess.Popen(
@@ -137,6 +222,273 @@ class Journeys(unittest.TestCase):
         )
         self.assertNotIn("coordination hub", proc.stdout)
         self.assertNotIn("starter setup", proc.stdout)
+
+    def test_doctor_name_unified_in_tui_and_docs(self):
+        master, slave = pty.openpty()
+        self.addCleanup(lambda: os.close(master))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 100, 0, 0))
+        proc = subprocess.Popen(
+            [self.binary, "tui", "--demo", "--tab", "doctor"],
+            stdin=slave, stdout=slave, stderr=slave,
+            env=dict(self.options["env"], TERM="xterm-256color", NO_COLOR="1"),
+            cwd=self.options["cwd"],
+        )
+        os.close(slave)
+        output = bytearray()
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], 0.2)
+            if ready:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if b"Settings - Doctor" in output:
+                    break
+        if proc.poll() is None:
+            try:
+                os.write(master, b"q")
+            except OSError:
+                pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        text = output.decode("utf-8", errors="replace")
+        self.assertIn("Settings - Doctor", text)
+        self.assertNotIn("Settings - Diagnostics", text)
+
+        readme = (ROOT / "README.md").read_text()
+        mac_readme = (ROOT / "apps/mac/README.md").read_text()
+        tagline = "**See every agent, every task, every repo. One window.**"
+        self.assertIn(tagline, readme)
+        self.assertIn(tagline, mac_readme)
+
+        images_readme = (ROOT / "docs/images/README.md").read_text()
+        self.assertIn("mac-first-run-before.png", images_readme)
+        self.assertIn("mac-first-run-after.png", images_readme)
+        self.assertIn("outdated", images_readme.lower())
+
+    def test_install_and_first_run(self):
+        home = self.options["env"]["HOME"]
+        env = {
+            "HOME": home,
+            "TMPDIR": self.options["env"]["TMPDIR"],
+            "XDG_CONFIG_HOME": home + "/.config",
+            "XDG_STATE_HOME": home + "/.local/state",
+            "XDG_DATA_HOME": home + "/.local/share",
+            "XDG_CACHE_HOME": home + "/.cache",
+            "PATH": "/usr/bin:/bin",
+            "ABACUS_UPDATE_CHECK": "0",
+        }
+        install = subprocess.run(
+            ["bash", str(ROOT / "scripts/install.sh"), "--force"],
+            cwd=ROOT,
+            env=env,
+            timeout=120,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(
+            install.returncode, 0,
+            f"install.sh failed:\nstdout:\n{install.stdout}\nstderr:\n{install.stderr}",
+        )
+        m = re.search(
+            r"Installed Abacus (\d+\.\d+\.\d+) at " + re.escape(home + "/.local/bin/abacus"),
+            install.stdout,
+        )
+        self.assertIsNotNone(m, f"unexpected install output:\n{install.stdout}")
+        installed_ver = m.group(1)
+        installed_bin = home + "/.local/bin/abacus"
+
+        v1 = self.run_cli("version", binary=installed_bin, env=env, timeout=60)
+        self.assertEqual(v1.returncode, 0, v1.stderr)
+        self.assertIn("Preparing built-in tools (first run only)", v1.stderr)
+        self.assertTrue(v1.stdout.startswith(f"abacus {installed_ver}\n"), v1.stdout)
+        for tool in ("lambe", "beads-lease", "bd", "board"):
+            self.assertRegex(v1.stdout, rf"(?m)^\s*{re.escape(tool)}\s+ready\b")
+
+        doc = self.run_cli("doctor", binary=installed_bin, env=env, timeout=60)
+        self.assertEqual(doc.returncode, 0, doc.stderr)
+        self.assertIn("Finish setup", doc.stdout)
+        self.assertIn("Areas", doc.stdout)
+
+        v2 = self.run_cli("version", binary=installed_bin, env=env, timeout=30)
+        self.assertEqual(v2.returncode, 0, v2.stderr)
+        self.assertNotIn("Preparing built-in tools", v2.stderr)
+
+        before_tree = self.tree_snapshot(home)
+        setup_dry = self.run_cli("setup", "--dry-run", binary=installed_bin, env=env, timeout=30)
+        self.assertEqual(setup_dry.returncode, 0, setup_dry.stderr)
+        self.assertTrue(setup_dry.stdout.strip())
+        self.assertEqual(self.tree_snapshot(home), before_tree)
+
+        upd = self.run_cli("update", "--check", binary=installed_bin, env=env, timeout=30)
+        self.assertEqual(upd.returncode, 0, upd.stderr)
+        self.assertIn("is the latest release", upd.stdout)
+
+    def test_demo_data_across_every_domain(self):
+        text_cmds = [
+            ("tasks",),
+            ("tasks", "list", "--json"),
+            ("tasks", "show", "ac-12"),
+            ("search", "auth"),
+            ("agents", "--json"),
+            ("leases",),
+            ("queues",),
+            ("board",),
+            ("workspaces",),
+            ("status", "--json"),
+            ("monitor", "--once"),
+        ]
+        for args in text_cmds:
+            res = self.run_cli(*args, "--demo")
+            self.assertEqual(res.returncode, 0, f"{args}: {res.stderr}")
+            self.assertTrue(res.stdout.strip(), f"{args}: empty stdout")
+            if args == ("queues",):
+                self.assertIn("demo", res.stdout.lower())
+
+        json_cmds = [
+            ("tasks",),
+            ("tasks", "list"),
+            ("tasks", "show", "ac-12"),
+            ("search", "auth"),
+            ("agents",),
+            ("leases",),
+            ("queues",),
+            ("board",),
+            ("workspaces",),
+            ("status",),
+        ]
+        for args in json_cmds:
+            res = self.run_cli(*args, "--demo", "--json")
+            self.assertEqual(res.returncode, 0, f"{args} --json: {res.stderr}")
+            doc = json.loads(res.stdout)
+            self.assertTrue(doc.get("demo") is True, f"{args} --json missing demo=true: {res.stdout}")
+
+        missing = self.run_cli("tasks", "show", "nope-999", "--demo")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn('no task "nope-999"', missing.stderr)
+
+    def test_writes_are_dry_run_safe(self):
+        home = self.options["env"]["HOME"]
+        before = self.tree_snapshot(home)
+        dry = self.run_cli("tasks", "create", "--title", "qa probe", "--demo", "--dry-run")
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertIn('command: bd create "--title=qa probe"', dry.stdout)
+        self.assertEqual(self.tree_snapshot(home), before)
+
+        bad = self.run_cli("tasks", "create", "qa", "--demo", "--dry-run")
+        self.assertEqual(bad.returncode, 2)
+        self.assertTrue(bad.stderr.strip())
+
+    def test_config_and_schema(self):
+        lst = self.run_cli("config", "list")
+        self.assertEqual(lst.returncode, 0, lst.stderr)
+
+        bad_key = self.run_cli("config", "get", "nope_key")
+        self.assertEqual(bad_key.returncode, 2)
+        self.assertIn("actor", bad_key.stderr)
+        self.assertIn("update_check", bad_key.stderr)
+
+        bad_val = self.run_cli("config", "set", "update_check", "maybe")
+        self.assertEqual(bad_val.returncode, 2)
+        self.assertIn("must be on or off", bad_val.stderr)
+
+        cfg_schema = self.run_cli("config", "schema")
+        self.assertEqual(cfg_schema.returncode, 0, cfg_schema.stderr)
+        cfg_doc = json.loads(cfg_schema.stdout)
+        self.assertIn("$schema", cfg_doc)
+
+        out_dir = Path(self.options["cwd"]) / "schemas"
+        sch = self.run_cli("schema", "--out", str(out_dir))
+        self.assertEqual(sch.returncode, 0, sch.stderr)
+        m = re.search(r"wrote (\d+) schemas", sch.stdout)
+        self.assertIsNotNone(m, sch.stdout)
+        expected_count = int(m.group(1))
+        self.assertGreaterEqual(expected_count, 30)
+        files = sorted(out_dir.glob("*.json"))
+        self.assertEqual(len(files), expected_count)
+        for f in files:
+            doc = json.loads(f.read_text())
+            self.assertIn("2020-12", doc.get("$schema", ""), f.name)
+
+    def test_exit_code_contract(self):
+        no_args = self.run_cli()
+        self.assertEqual(no_args.returncode, 0)
+        self.assertIn("abacus tui --demo", no_args.stdout)
+        self.assertIn("abacus --help", no_args.stdout)
+
+        ver = self.run_cli("version")
+        self.assertEqual(ver.returncode, 0, ver.stderr)
+        for flag in ("--version", "-V"):
+            res = self.run_cli(flag)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout, ver.stdout)
+
+        for bad_args in (
+            ("bogus",),
+            ("--badflag",),
+            ("help", "bogus"),
+            ("completion", "pwsh"),
+            ("tasks", "list", "--limit", "-1"),
+        ):
+            res = self.run_cli(*bad_args)
+            self.assertEqual(res.returncode, 2, f"{bad_args}: out={res.stdout!r} err={res.stderr!r}")
+            self.assertTrue(res.stderr.strip(), f"{bad_args}: empty stderr")
+
+    def test_jsonrpc_protocol_errors_and_read(self):
+        proc = subprocess.Popen(
+            [self.binary, "serve", "--stdio", "--demo"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, **self.options,
+        )
+        try:
+            def send_raw(line):
+                print(line, file=proc.stdin, flush=True)
+                self.assertTrue(select.select([proc.stdout], [], [], 10)[0], f"timed out reading reply for {line}")
+                return json.loads(proc.stdout.readline())
+
+            r1 = send_raw(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "board"}))
+            self.assertEqual(r1["error"]["code"], -32002)
+            self.assertIn("send initialize first", r1["error"]["message"])
+
+            r2 = send_raw("{not json")
+            self.assertEqual(r2["error"]["code"], -32700)
+
+            r3 = send_raw(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocol_version": 1}}))
+            self.assertIn("result", r3)
+
+            r4 = send_raw(json.dumps({"jsonrpc": "2.0", "id": 3, "method": "does.not.exist"}))
+            self.assertEqual(r4["error"]["code"], -32601)
+
+            r5 = send_raw(json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tasks.list"}))
+            self.assertTrue(r5["result"]["demo"])
+
+            proc.stdin.close()
+            self.assertEqual(proc.wait(timeout=5), 0)
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if proc.stdin is not None and not proc.stdin.closed:
+                proc.stdin.close()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+    def test_tui_and_monitor_in_real_pty(self):
+        tui_out = self.run_pty(
+            ["tui", "--demo"],
+            wait_for="[Board]",
+            follow_up=(b"\t", "[Tasks]"),
+        )
+        for token in ("Tasks", "Leases", "Queues", "Agents", "? help", "q quit"):
+            self.assertIn(token, tui_out)
+
+        self.run_pty(["monitor", "--demo"], wait_for="abacus monitor")
 
 
 if __name__ == "__main__":

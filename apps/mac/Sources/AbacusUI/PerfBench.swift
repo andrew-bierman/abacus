@@ -79,9 +79,20 @@ public enum PerfBench {
         await wait { model.tasks.value != nil }
         steps.append(Step(name: "first rows", ms: (clock.now - t0).milliseconds, worstStallMS: beat.worst))
         log(steps[0])
+        // the Agents screen opened while the first read of every project is still running: its own read must not wait for it
+        if model.tasks.isLoading {
+            beat.start()
+            let a0 = clock.now
+            model.selection = .agents
+            await model.agents.refresh(joining: true)
+            steps.append(Step(name: "agents during first read", ms: (clock.now - a0).milliseconds, worstStallMS: beat.stop()))
+            log(steps[steps.count - 1])
+            model.selection = .tasks
+            beat.start()
+        }
         await wait { model.tasks.value != nil && !model.tasks.isPartial && !model.tasks.isLoading }
         steps.append(Step(name: "whole first page", ms: (clock.now - t0).milliseconds, worstStallMS: beat.stop()))
-        log(steps[1])
+        log(steps[steps.count - 1])
 
         // a typed filter, a sort, a preset, a screen change: each as the toolbar does it (a view change, an old read accepted)
         for (i, q) in ["a", "ab", "abc", ""].enumerated() {
@@ -91,10 +102,11 @@ public enum PerfBench {
         await measure("sort reversed") { model.reverse = true; await model.viewChanged() }
         await measure("preset all") { model.preset = "all"; await model.viewChanged() }
         await measure("show more (next page)") { await model.showMoreTasks() }
-        await measure("section: board") { model.selection = .board; await model.board.refresh() }
-        await measure("section: agents") { model.selection = .agents; await model.agents.refresh() }
-        await measure("section: kanban") { model.selection = .kanban; await model.refreshKanban() }
-        await measure("section: tasks") { model.selection = .tasks; await model.refreshTasks(reuse: true) }
+        // a screen change reads what the screen shows the way the window does (`refreshCurrent`: a read of every project is
+        // not reused for Tasks), not the way a filter does
+        for (name, section) in [("board", AppSection.board), ("agents", .agents), ("kanban", .kanban), ("tasks", .tasks)] {
+            await measure("section: \(name)") { model.selection = section; await model.refreshCurrent() }
+        }
 
         let r = Report(steps: steps, tasksShown: model.tasks.value?.rows.count ?? 0, tasksMatched: model.tasks.value?.matched ?? 0)
         let enc = JSONEncoder()

@@ -561,7 +561,7 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
     @Test func theCopiedReportListsChecksWithTheirStatusWords() throws {
         let r = try Contract.decoder.decode(Report.self, from: Data(#"{"schema_version":1,"version":"1.2.3","modules":[{"id":"tasks","name":"Tasks","detection":{"state":"found"},"checks":[{"name":"Tracker","status":"fail","detail":"not found","fix":"Run setup"}]}]}"#.utf8))
         let t = DiagnosticsText.report(r)
-        #expect(t.contains("Abacus 1.2.3 diagnostics") && t.contains("[Fail] Tracker: not found") && t.contains("Fix: Run setup"))
+        #expect(t.contains("Abacus 1.2.3 doctor") && t.contains("[Fail] Tracker: not found") && t.contains("Fix: Run setup"))
     }
 
     private func report(_ modules: String) throws -> Report {
