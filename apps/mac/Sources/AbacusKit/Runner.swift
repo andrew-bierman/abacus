@@ -111,28 +111,40 @@ public struct CLIRunner: CommandRunning {
         let state = RunState(limit: maxOutputBytes, process: proc)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<CommandResult, Error>) in
-                outPipe.fileHandleForReading.readabilityHandler = { h in state.append(h.availableData, toErr: false) }
-                errPipe.fileHandleForReading.readabilityHandler = { h in state.append(h.availableData, toErr: true) }
+                // Each pipe is read to its end by one thread, and the answer is given only when the process has exited AND both
+                // reads have ended. (Reading from a readability handler and finishing on exit lost the last chunk when the exit was
+                // reported while a handler had already taken the bytes from the pipe but not yet stored them.)
+                let drained = DispatchGroup()
+                drained.enter(); drained.enter()
                 proc.terminationHandler = { p in
-                    outPipe.fileHandleForReading.readabilityHandler = nil
-                    errPipe.fileHandleForReading.readabilityHandler = nil
-                    if let rest = try? outPipe.fileHandleForReading.readToEnd() { state.append(rest, toErr: false) }
-                    if let rest = try? errPipe.fileHandleForReading.readToEnd() { state.append(rest, toErr: true) }
-                    cont.resume(with: state.finish(status: p.terminationStatus, reason: p.terminationReason, deadline: request.deadline))
+                    DispatchQueue.global().async {
+                        // A grandchild that keeps a pipe open after the process is gone must not hold the answer back.
+                        _ = drained.wait(timeout: .now() + Self.drainGrace)
+                        cont.resume(with: state.finish(status: p.terminationStatus, reason: p.terminationReason, deadline: request.deadline))
+                    }
                 }
                 do {
                     try proc.run()
-                    state.startDeadline(request.deadline)
                 } catch {
-                    outPipe.fileHandleForReading.readabilityHandler = nil
-                    errPipe.fileHandleForReading.readabilityHandler = nil
+                    drained.leave(); drained.leave()
                     cont.resume(throwing: AbacusError.launchFailed(error.localizedDescription))
+                    return
+                }
+                state.startDeadline(request.deadline)
+                for (h, toErr) in [(outPipe.fileHandleForReading, false), (errPipe.fileHandleForReading, true)] {
+                    DispatchQueue.global().async {
+                        while let d = try? h.read(upToCount: 64 * 1024), !d.isEmpty { state.append(d, toErr: toErr) }
+                        drained.leave()
+                    }
                 }
             }
         } onCancel: {
             state.cancel()
         }
     }
+
+    /// How long the pipes get to reach their end once the process has exited.
+    private static let drainGrace: TimeInterval = 2
 }
 
 /// Mutable state of one process run. Locked; the pipe handlers and termination handler run on other threads.
@@ -141,7 +153,7 @@ private final class RunState: @unchecked Sendable {
     private let limit: Int
     private let process: Process
     private var out = Data(), err = Data()
-    private var overflow = false, timedOut = false, cancelled = false
+    private var overflow = false, timedOut = false, cancelled = false, finished = false
 
     init(limit: Int, process: Process) {
         self.limit = limit
@@ -151,6 +163,7 @@ private final class RunState: @unchecked Sendable {
     func append(_ d: Data, toErr: Bool) {
         guard !d.isEmpty else { return }
         lock.lock()
+        if finished { lock.unlock(); return }
         if toErr { err.append(d) } else { out.append(d) }
         let tooBig = out.count > limit || err.count > limit
         if tooBig { overflow = true }
@@ -188,6 +201,7 @@ private final class RunState: @unchecked Sendable {
     func finish(status: Int32, reason: Process.TerminationReason, deadline: TimeInterval) -> Result<CommandResult, Error> {
         lock.lock()
         defer { lock.unlock() }
+        finished = true
         if cancelled { return .failure(CancellationError()) }
         if overflow { return .failure(AbacusError.outputTooLarge(limit: limit)) }
         if timedOut { return .failure(AbacusError.timedOut(seconds: deadline)) }
