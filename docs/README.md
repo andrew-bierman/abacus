@@ -25,6 +25,7 @@
 - [Contributing](../CONTRIBUTING.md) covers setup, isolated tests, and pull requests.
 - [Dependency policy](dependency-policy.md) covers Go modules, Actions and bundled tools.
 - [Development reference](development.md) covers packaging and updating contract fixtures.
+- [Listings](listings.md) tracks where Abacus is published and listed, with ready-to-submit directory entries.
 - [Reproducible builds](reproducible-builds.md) says how to rebuild a release archive and get the same sha256.
 - [Support](../SUPPORT.md), [good-first-issue drafts](good-first-issues.md), [Security](../SECURITY.md), [Code of Conduct](../CODE_OF_CONDUCT.md), and [Changelog](../CHANGELOG.md).
 
