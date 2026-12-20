@@ -226,7 +226,7 @@
     {
       "name": "gopsutil",
       "module": "github.com/shirou/gopsutil/v4",
-      "version": "v4.26.10",
+      "version": "v4.26.11",
       "license": "BSD-3-Clause (shipped verbatim, with the notice for one file derived from Go's encoding/binary)",
       "license_path": "LICENSE",
       "license_sha256": "ad1e64b82c04fb2ee6bfe521bff01266971ffaa70500024d4ac767c6033aafb9",
