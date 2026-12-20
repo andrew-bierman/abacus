@@ -27,10 +27,27 @@ func jsonOut(w io.Writer, v any) {
 // cliTimeout bounds a whole command, so a stuck provider cannot hang it.
 const cliTimeout = 30 * time.Second
 
+func isDemoWriter(w io.Writer) bool {
+	c, ok := w.(*counter)
+	return ok && c.demo
+}
+
 func head(w io.Writer, h core.Header) {
-	line := h.Title + "  " + strings.ReplaceAll(string(h.State), "-", " ")
-	if h.Source != "" {
-		line += "  (" + h.Source + ")"
+	state := strings.ReplaceAll(string(h.State), "-", " ")
+	source := h.Source
+	if isDemoWriter(w) {
+		if h.State == core.Connected {
+			state = "demo"
+			if source == "" || source == core.SourceLive {
+				source = "fixtures"
+			}
+		} else if source == core.SourceLive {
+			source = "fixtures"
+		}
+	}
+	line := h.Title + "  " + state
+	if source != "" {
+		line += "  (" + source + ")"
 	}
 	fmt.Fprintln(w, line)
 	if h.Summary != "" {
