@@ -8,6 +8,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
+- The Mac app's Tasks list is a native table with fixed-height rows and reused cells, in place of SwiftUI's `Table`, which measured every row again on each change. On a Mac mini with 100 projects and 4,330 tasks (500 shown) a preset change went from 183 to 62 ms, a reversed sort from 88 to 49 ms, a typed filter from 74 to 19 ms, and a switch to Board from 175 to 96 ms. All the columns stay (Priority included at the minimum window width), with the same sorting from the header, selection, keyboard navigation, type-to-select, row menu, accessibility labels and light and dark. Switching back to Tasks is still about 335 ms, mostly the screen's toolbar (docs/scale.md).
+- `--snapshot=PATH.png` (with `--appearance=light|dark`) draws the first window into a PNG after the tasks are on screen and quits, for pictures on a Mac where the window sits behind others.
 - Opening a task or its graph in All workspaces no longer reads that project's tracker again when it has not changed: the engine answers from the copy it already keeps on disk (measured with 100 projects of 200 tasks: 0.5 to 1.8 s before, a few milliseconds after).
 - `--perf-bench` now times a screen change the way the window does it (`refreshCurrent`, which reads every project again for Tasks) and adds a step for opening Agents while the first read of every project is still running.
 

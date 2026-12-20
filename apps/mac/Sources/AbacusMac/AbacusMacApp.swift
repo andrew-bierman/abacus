@@ -204,6 +204,14 @@ private struct WindowRoot: View {
         // `--task=ac-12` and `--agent=ID` start with that task or agent selected (its detail panel open), for screenshots.
         if let t = AbacusMacApp.launchValue("--task"), TaskChange.validID(t) { m.selectedTaskIDs = [t] }
         if let a = AbacusMacApp.launchValue("--agent"), !a.isEmpty { m.selectedAgentID = a }
+        // `--snapshot=PATH.png` writes the window as an image once the tasks are on screen and quits: a picture of the app at a
+        // known width (`--window-size`) and in either appearance on a Mac where nothing can click and the window may sit behind others.
+        if let path = AbacusMacApp.launchValue("--snapshot") {
+            Task { @MainActor in
+                await Snapshot.take(of: m, to: path)
+                NSApplication.shared.terminate(nil)
+            }
+        }
         // `--perf-bench=PATH` times the app opening on its own data and a fixed run of view changes, writes the report to PATH and quits
         // (docs/scale.md says what the numbers are and their budgets).
         if let path = PerfBench.requested() {
@@ -212,5 +220,27 @@ private struct WindowRoot: View {
                 NSApplication.shared.terminate(nil)
             }
         }
+    }
+}
+
+/// `--snapshot=PATH.png [--appearance=light|dark]`: the first window as a PNG (its title bar and toolbar included), drawn by the app itself, so it does not
+/// need the window to be in front or the screen to be recorded.
+@MainActor private enum Snapshot {
+    static func take(of model: AppModel, to path: String) async {
+        switch AbacusMacApp.launchValue("--appearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
+        let clock = ContinuousClock(), start = clock.now
+        while (model.tasks.value == nil || model.tasks.isLoading) && clock.now - start < .seconds(60) { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(3)) // layout and the detail pane settle
+        guard let frame = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 400 })?.contentView?.superview,
+              let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else {
+            try? "no window (\(NSApp.windows.count) known)".write(toFile: path + ".txt", atomically: true, encoding: .utf8)
+            return
+        }
+        frame.cacheDisplay(in: frame.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }

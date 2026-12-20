@@ -163,6 +163,20 @@ While the first read of every project runs, the app shows the rows read so far w
 
 These are targets. The benchmark and the budgets are in the tree, but the numbers were **not measured on a Mac with a window yet** (the one test Mac had no usable window session for an unattended run), so nothing above is a measurement.
 
+**Measured** (a Release build on an M-series Mac mini, 100 synthetic projects, 4,330 matching tasks, 500 shown, `--perf-bench` from a cold state, median of 5 runs, milliseconds; the window is behind others, which is how an unattended run has to be). The Tasks list is a native `NSTableView` with one fixed row height and reused cells (`TasksTable.swift`); SwiftUI's `Table` asked AppKit to measure every row again on each change (`noteHeightOfRowsWithIndexesChanged`).
+
+| Step | SwiftUI `Table` | Native table |
+| --- | --- | --- |
+| Filter keystroke (3rd) | 74 | 19 |
+| Sort (reversed) | 88 | 49 |
+| Preset "all" | 183 | 62 |
+| Show more (next page) | 30 | 14 |
+| Section: Board | 175 | 96 |
+| Section: Agents | 142 | 70 |
+| Section: Tasks (switching back to it) | 363 | 335 |
+
+Switching back to Tasks stays above the 100 ms goal, and the table is no longer the main reason: with the table kept alive between screens it costs about 60 ms of the 335. About 170 ms is the SwiftUI toolbar of the Tasks screen being built again (its menus, the Workspaces menu alone about 55 ms with a 100-project picker), and about 50 ms is the read itself. Taking the toolbar out of the same build brought the step to 107 ms.
+
 ### Start-up of the engine
 
 The app sends no read until `abacus serve` has answered `subscribe`, and that used to wait for the watcher to read every project. Measured on 100 synthetic trackers (3,745 tasks, `gen-scale-trackers.sh`), release build, `abacus serve --stdio` driven by a script that does what the app does at launch (no window), medians of three runs each, load average 11 to 45 on 12 cores:
