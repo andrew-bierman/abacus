@@ -15,6 +15,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- A command run by the Mac app's spawn-per-call runner (the fallback for engines without `serve`) could come back with its output empty or cut short when the machine was busy: the exit was reported while the last read of the pipe was still in flight. Each pipe is now read to its end, and the answer is given only when the process has exited and both pipes have ended. This was the flaky `environmentIsScrubbedToTheAllowlist` test (it lost output in 5 of 6 loaded runs of a 400-command stress test, and in none of 20 after the fix).
 - The Agents screen no longer waits for one full scan of the machine per request. A scan (processes, session files, git) took 0.5 to 1 s on a machine with many agents, and the watcher, each window and each live refetch asked for their own, served one after another: three requests at once took 0.5, 1.1 and 1.6 s, now they share one scan (a request that arrives during a scan waits for it; one within 2 s of the last gets its answer). Measured against `abacus serve` on a machine with real agents.
 
 ## [0.22.3] - 2026-12-16
