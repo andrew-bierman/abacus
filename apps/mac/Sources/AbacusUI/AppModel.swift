@@ -304,6 +304,8 @@ public final class AppModel {
                   limit: Self.taskPage * taskPages, maxAgeMS: reuse ? Self.viewReuseMS : 0)
     }
     public var taskQuery: TaskQuery { taskQuery() }
+    /// The Tasks table, kept while the window lives (see `TasksTableHost`).
+    @ObservationIgnored lazy var tasksTable = TasksTableHost()
     /// A different view of the tasks starts again at the first page.
     public func viewChanged() async { taskPages = 1; await refreshTasks(reuse: true) }
     public func showMoreTasks() async { taskPages += 1; await refreshTasks(reuse: true) }
