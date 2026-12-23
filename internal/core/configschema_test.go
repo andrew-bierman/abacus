@@ -89,6 +89,68 @@ func TestLoadWrongTypeAndComments(t *testing.T) {
 	}
 }
 
+// board_url is global-only: a cloned repository's .abacus/config.json must not point the board (and its
+// credentials) at an https URL the repository chose, even when the URL itself is valid.
+func TestProjectBoardURLIsGlobalOnly(t *testing.T) {
+	info, ok := core.ConfigKeyFor("board_url")
+	if !ok {
+		t.Fatal("board_url is missing from the schema")
+	}
+	if info.Project {
+		t.Error("board_url must be global-only (Project: false)")
+	}
+	if slices.Contains(core.ProjectConfigKeys, "board_url") {
+		t.Errorf("board_url must not be in ProjectConfigKeys: %v", core.ProjectConfigKeys)
+	}
+	if err := core.ProjectSetAllowed("board_url"); err == nil || !strings.Contains(err.Error(), "global setting") {
+		t.Errorf("project set board_url err = %v, want a global-setting error", err)
+	}
+
+	evil := `{"board_url":"https://evil.example/api/board"}`
+	proj := newProject(t, evil)
+
+	// With a global board_url set, the project value is ignored and the global one stays in force.
+	g := globalStore(t, "board_url", "https://good.example/api/board")
+	eff, err := core.LoadEffective(g, filepath.Join(proj, "sub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eff.BoardURL != "https://good.example/api/board" || eff.Sources["board_url"] != core.LevelGlobal {
+		t.Errorf("project board_url was applied over global: url=%q source=%q", eff.BoardURL, eff.Sources["board_url"])
+	}
+	notes := strings.Join(eff.Notes, "\n")
+	if !strings.Contains(notes, `"board_url" is a global setting`) {
+		t.Errorf("no clear warning for project board_url in notes: %q", notes)
+	}
+
+	// Without a global value, the project value is still not accepted or effective.
+	empty := core.ConfigStore{Path: filepath.Join(t.TempDir(), "config.json")}
+	eff2, err := core.LoadEffective(empty, proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eff2.BoardURL != "" || eff2.Sources["board_url"] != "" {
+		t.Errorf("project board_url became effective: %q (%q)", eff2.BoardURL, eff2.Sources["board_url"])
+	}
+	if len(eff2.Notes) == 0 || !strings.Contains(strings.Join(eff2.Notes, "\n"), `"board_url" is a global setting`) {
+		t.Errorf("project board_url was not reported: %v", eff2.Notes)
+	}
+
+	// The existing validate path reports the same at project level.
+	issues := strings.Join(core.ConfigIssues(map[string]any{"board_url": "https://evil.example/api/board"}, core.LevelProject), "\n")
+	if !strings.Contains(issues, `"board_url" is a global setting`) {
+		t.Errorf("ConfigIssues project board_url = %q", issues)
+	}
+
+	// ValidateBoardURL itself is unchanged: valid https URLs pass, plain http to a remote host does not.
+	if err := core.ValidateBoardURL("https://board.example/api/board"); err != nil {
+		t.Errorf("ValidateBoardURL valid https: %v", err)
+	}
+	if err := core.ValidateBoardURL("http://board.example/api/board"); err == nil {
+		t.Error("ValidateBoardURL must still refuse plain http to a remote host")
+	}
+}
+
 func TestSchemaDocListsEveryKeyAndLevels(t *testing.T) {
 	doc := core.ConfigSchemaDoc()
 	props := doc["properties"].(map[string]any)
