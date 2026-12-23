@@ -770,8 +770,8 @@ list of strings there. A key that is not in the table is `usage`.
 
 **Two levels.** Besides the user's file there is a project file, `.abacus/config.json` beside the tracker
 (`.beads`), read from the working directory upwards and never for the home directory. Per key the project value wins
-over the global one; a flag or an environment variable wins over both. Only `actor`, `tracker_dir`, `lambe_config` and
-`board_url` may be set in a project file; `agent_command`, `search_history` (and later the scan roots) are global only, and
+over the global one; a flag or an environment variable wins over both. Only `actor`, `tracker_dir` and `lambe_config` may
+be set in a project file; `board_url`, `agent_command`, `search_history` (and later the scan roots) are global only, and
 a project file that sets them, holds an invalid value, is a symlink, is not owned by you or is writable by others is
 ignored with a note, never applied. `config show|get` print the effective values (`show --json` adds `sources`,
 `project_path` and `notes`, all optional); `--global` and `--project` read one file only (`level` is then set); `set`
