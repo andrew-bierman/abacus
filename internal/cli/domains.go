@@ -24,8 +24,13 @@ func jsonOut(w io.Writer, v any) {
 	_, _ = w.Write(b)
 }
 
-// cliTimeout bounds a whole command, so a stuck provider cannot hang it.
-const cliTimeout = 30 * time.Second
+// cliTimeout bounds the planning part of a command, so a stuck provider cannot hang it. It is a
+// var so tests can shorten it; the confirmed apply gets its own fresh context (writeTimeout).
+var cliTimeout = 30 * time.Second
+
+// writeTimeout bounds one confirmed apply. It starts after the y/N confirm, so a slow answer never
+// eats the write's budget, and it is long enough for a re-read plus the write.
+var writeTimeout = 60 * time.Second
 
 func isDemoWriter(w io.Writer) bool {
 	c, ok := w.(*counter)
@@ -397,9 +402,9 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		return planFailed(d, "tasks "+verb, expect, err)
 	}
 	return runWrite(d, writeFlow{label: "tasks " + verb, lines: plan.Lines, argv: plan.Argv, yes: yes, dry: dry, asJSON: asJSON, digest: digestFor(d, plan.Digest()), expect: expect, prompt: "Apply this change? [y/N] ",
-		apply: func(au core.Audit) (any, string, error) {
+		apply: func(actx context.Context, au core.Audit) (any, string, error) {
 			if op == core.TaskReopen { // someone else may have reopened it, or changed it, since the plan
-				cur, err := reader.ReadTask(ctx, ch.ID)
+				cur, err := reader.ReadTask(actx, ch.ID)
 				if err != nil {
 					return core.TaskResult{}, "", fmt.Errorf("%w (%s)", core.ErrCannotVerify, core.Sanitize(err.Error()))
 				}
@@ -407,7 +412,7 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 					return core.TaskResult{}, "", core.Stale(fmt.Sprintf("%s is now %s (it was %s)", ch.ID, cur.Status, ch.Expect))
 				}
 			}
-			res, err := core.NewApplier(w, au).Apply(ctx, plan.Confirm())
+			res, err := core.NewApplier(w, au).Apply(actx, plan.Confirm())
 			return res, fmt.Sprintf("done: %s %s", res.ID, res.Title), err
 		}})
 }
@@ -425,7 +430,7 @@ type writeFlow struct {
 	digest     string // the plan digest (core.PlanDigest) of this plan
 	expect     string // --expect-digest: refuse unless the plan made now has this digest
 	prompt     string
-	apply      func(au core.Audit) (result any, done string, err error)
+	apply      func(ctx context.Context, au core.Audit) (result any, done string, err error)
 }
 
 func runWrite(d Deps, f writeFlow) int {
@@ -459,12 +464,16 @@ func runWrite(d Deps, f writeFlow) int {
 		}
 	}
 	au := auditFor(d)
+	// The plan-time context may have expired while the person was deciding: the confirmed apply gets
+	// a fresh deadline after the prompt (the same pattern as tasks bulk).
+	actx, acancel := d.withTimeout(writeTimeout)
+	defer acancel()
 	type outcome struct {
 		res  any
 		done string
 		err  error
 	}
-	got := trapped(d, func() outcome { r, dn, e := f.apply(au); return outcome{r, dn, e} })
+	got := trapped(d, func() outcome { r, dn, e := f.apply(actx, au); return outcome{r, dn, e} })
 	if got.err != nil {
 		return failf(d, core.CodeFor(got.err), "%s: %s\n", f.label, core.DescribeWriteError(got.err))
 	}
@@ -568,8 +577,8 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	dctx, dcancel := context.WithTimeout(ctx, 2*core.DefaultExecTimeout)
 	defer dcancel()
 	return runWrite(d, writeFlow{label: "board " + verb, lines: plan.Lines, ctx: w.Describe(dctx, ch), argv: plan.Argv, yes: yes, dry: dry, asJSON: asJSON, digest: digestFor(d, plan.Digest()), expect: expect, prompt: "Post this to the board? [y/N] ",
-		apply: func(au core.Audit) (any, string, error) {
-			res, err := core.NewBoardApplier(w, au).Apply(ctx, plan.Confirm())
+		apply: func(actx context.Context, au core.Audit) (any, string, error) {
+			res, err := core.NewBoardApplier(w, au).Apply(actx, plan.Confirm())
 			return res, "done: posted #" + res.ID, err
 		}})
 }
