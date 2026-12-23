@@ -20,8 +20,9 @@ import (
 // ProjectConfigDir is the folder inside a project that holds its abacus settings.
 const ProjectConfigDir = ".abacus"
 
-// ProjectConfigKeys are the keys a project file may set. The others (search_history, agent_command and the
-// scan roots) stay global: a cloned repository must not run a command for the user or widen what is read.
+// ProjectConfigKeys are the keys a project file may set. The others (board_url, search_history, agent_command
+// and the scan roots) stay global: a cloned repository must not point the user's board credentials elsewhere,
+// run a command for the user or widen what is read.
 var ProjectConfigKeys = schemaKeys(true)
 
 // Config levels, as named in `config show` and in a value's source.
