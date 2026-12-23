@@ -170,7 +170,7 @@ func UnknownOutcome(msg string) error { return unknownOutcomeError{msg} }
 // DescribeWriteError is the one wording every front-end shows for a failed write: an unknown
 // outcome is never called "not applied".
 func DescribeWriteError(err error) string {
-	if errors.Is(err, ErrOutcomeUnknown) || errors.Is(err, ErrAppliedMismatch) {
+	if errors.Is(err, ErrOutcomeUnknown) || errors.Is(err, ErrAppliedMismatch) || errors.Is(err, ErrNotStarted) {
 		return Sanitize(err.Error())
 	}
 	return "not applied: " + Sanitize(err.Error())

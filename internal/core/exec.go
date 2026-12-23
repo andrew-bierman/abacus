@@ -23,6 +23,10 @@ var (
 	ErrCanceled = errors.New("canceled")
 )
 
+// ErrNotStarted is returned by ExecRunner.RunSplit when ctx was already done before the command
+// was launched: the process never ran, so a write was definitely not applied.
+var ErrNotStarted = errors.New("not applied: the command was not started because the context was already done")
+
 // ErrOutputTooLarge is returned by a capped ExecRunner whose command printed more than MaxOut.
 var ErrOutputTooLarge = errors.New("output too large")
 
@@ -111,6 +115,9 @@ func (c *capBuf) Write(p []byte) (int, error) {
 
 // RunSplit is Run with standard output and standard error kept apart.
 func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) ([]byte, []byte, int, error) {
+	if ctx.Err() != nil { // a dead context means nothing can start: not an unknown outcome
+		return nil, nil, -1, ErrNotStarted
+	}
 	if err := CheckBuiltIn(name); err != nil { // a built-in copy replaced since it was checked is not run
 		return nil, nil, -1, err
 	}

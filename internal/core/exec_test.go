@@ -78,6 +78,48 @@ func TestExecRunnerRunsInTheConfiguredDir(t *testing.T) {
 	}
 }
 
+func TestExecRunnerRunSplitWithDoneContextIsNotStartedAndNeverRuns(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  func() (context.Context, context.CancelFunc)
+	}{
+		{"canceled", func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx, cancel
+		}},
+		{"expired", func() (context.Context, context.CancelFunc) {
+			return context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sentinel := filepath.Join(t.TempDir(), "ran")
+			script := writeScript(t, "touch '"+sentinel+"'")
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			out, stderr, exit, err := (core.ExecRunner{}).RunSplit(ctx, script)
+			if !errors.Is(err, core.ErrNotStarted) || !strings.HasPrefix(err.Error(), "not applied") {
+				t.Fatalf("err = %v, want ErrNotStarted worded not applied", err)
+			}
+			if errors.Is(err, core.ErrOutcomeUnknown) || errors.Is(err, core.ErrCanceled) || errors.Is(err, core.ErrTimedOut) {
+				t.Fatalf("%v must be distinct from unknown outcome and timeout/cancel", err)
+			}
+			if out != nil || stderr != nil || exit != -1 {
+				t.Fatalf("out=%q stderr=%q exit=%d", out, stderr, exit)
+			}
+			if _, statErr := os.Stat(sentinel); !os.IsNotExist(statErr) {
+				t.Fatalf("the command ran despite a done context (stat err=%v)", statErr)
+			}
+			if got := core.CodeFor(err); got != core.CodeRefused {
+				t.Fatalf("CodeFor = %s, want %s", got, core.CodeRefused)
+			}
+			if got := core.DescribeWriteError(err); strings.HasPrefix(got, "not applied: not applied") || !strings.HasPrefix(got, "not applied") {
+				t.Fatalf("DescribeWriteError = %q", got)
+			}
+		})
+	}
+}
+
 func TestTimeoutAndCancelAreTypedErrors(t *testing.T) {
 	p := writeScript(t, "sleep 5")
 	_, _, err := core.ExecRunner{Timeout: 100 * time.Millisecond}.Run(context.Background(), p)
