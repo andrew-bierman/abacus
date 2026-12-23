@@ -43,11 +43,14 @@ type Options struct {
 	URL       string // the validated board URL, passed as --url; empty means the CLI's own default
 	URLSource string // where URL came from, for the confirm step (ABACUS_BOARD_URL, board_url (config), BOARD_URL)
 	URLErr    string // why the configured URL is unusable: every read and write then refuses
-	LookPath  func(string) (string, error)
-	Runner    core.SplitRunner    // reads and writes
-	Probe     core.SplitRunner    // the identity probe: no secrets (defaults to Runner when Runner is injected)
-	Getenv    func(string) string // for redacting secrets from text
-	Timeout   time.Duration
+	// ProjectURLWarn is a warning when a project config declared board_url (global-only); it is
+	// ignored and never used as --url, but Doctor surfaces it so the user sees why.
+	ProjectURLWarn string
+	LookPath       func(string) (string, error)
+	Runner         core.SplitRunner    // reads and writes
+	Probe          core.SplitRunner    // the identity probe: no secrets (defaults to Runner when Runner is injected)
+	Getenv         func(string) string // for redacting secrets from text
+	Timeout        time.Duration
 }
 
 // Module is the Board domain's provider: it reads and posts through the Board command line.
@@ -216,22 +219,27 @@ func (m *Module) setErr(err error) {
 }
 
 func (m *Module) Doctor(ctx context.Context) []core.Check {
+	var out []core.Check
+	if m.o.ProjectURLWarn != "" {
+		out = append(out, core.Check{Name: "board_url", Status: core.StatusWarn, Detail: m.clean(m.o.ProjectURLWarn),
+			Fix: "remove board_url from the project's .abacus/config.json; set it globally with: abacus config set board_url <url>"})
+	}
 	if err := m.ensure(ctx); err != nil {
-		return []core.Check{{Name: "tool", Status: core.StatusFail, Detail: m.clean(err.Error())}}
+		return append(out, core.Check{Name: "tool", Status: core.StatusFail, Detail: m.clean(err.Error())})
 	}
 	m.mu.Lock()
 	last := m.lastErr
 	m.mu.Unlock()
 	if m.o.URLErr != "" {
-		return []core.Check{{Name: "board url", Status: core.StatusWarn, Detail: "the board URL is not used: " + m.clean(m.o.URLErr), Fix: "set a valid one with: abacus config set board_url <url>"}}
+		return append(out, core.Check{Name: "board url", Status: core.StatusWarn, Detail: "the board URL is not used: " + m.clean(m.o.URLErr), Fix: "set a valid one with: abacus config set board_url <url>"})
 	}
 	if strings.Contains(last, core.BoardNotSetUpReason) { // optional and not chosen yet: not a fault
-		return []core.Check{{Name: "board", Status: core.StatusSkip, Detail: "no board selected (optional)", Fix: "to use one: abacus config set board_url <url>"}}
+		return append(out, core.Check{Name: "board", Status: core.StatusSkip, Detail: "no board selected (optional)", Fix: "to use one: abacus config set board_url <url>"})
 	}
 	if last != "" {
-		return []core.Check{{Name: "board", Status: core.StatusWarn, Detail: "the last board read failed: " + last, Fix: "check the board URL (abacus config get board_url) or sign in, then press r"}}
+		return append(out, core.Check{Name: "board", Status: core.StatusWarn, Detail: "the last board read failed: " + last, Fix: "check the board URL (abacus config get board_url) or sign in, then press r"})
 	}
-	return []core.Check{{Name: "tool", Status: core.StatusOK, Detail: "found at " + m.clean(m.Bin())}}
+	return append(out, core.Check{Name: "tool", Status: core.StatusOK, Detail: "found at " + m.clean(m.Bin())})
 }
 
 func (m *Module) Status(ctx context.Context) core.Status {

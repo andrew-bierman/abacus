@@ -92,6 +92,26 @@ func saveTracker(store core.ConfigStore) func(string) error {
 	}
 }
 
+// projectBoardURLWarn says whether a project config declares board_url (a global-only setting)
+// and the warning to surface about it. The second result is true when the warning is already one
+// of eff.Notes (so the caller does not print it twice).
+func projectBoardURLWarn(eff core.EffectiveConfig) (string, bool) {
+	for _, n := range eff.Notes {
+		if strings.Contains(n, "board_url") {
+			return n, true
+		}
+	}
+	if eff.Sources["board_url"] == core.LevelProject {
+		return "project settings: board_url is a global setting and was ignored", false
+	}
+	if eff.ProjectPath != "" {
+		if raw, err := core.ReadConfigRaw(eff.ProjectPath); err == nil && raw["board_url"] != nil {
+			return "project settings: board_url is a global setting and was ignored", false
+		}
+	}
+	return "", false
+}
+
 // boardURL is the board the CLI is pointed at, with where it came from: ABACUS_BOARD_URL, else
 // the saved board_url, else the shell's BOARD_URL, else "" (the CLI's own default: a linked
 // Vercel project, or the login's team board). BOARD_URL is validated like the others and then
@@ -122,10 +142,23 @@ func Build(o cli.Options, e Env) *core.Registry {
 	}
 	eff, _ := core.LoadEffective(e.Config, e.Cwd) // an unreadable file reads as empty here; Doctor reports it
 	cfg := eff.Config
+	projectURLWarn, warnedInNotes := projectBoardURLWarn(eff)
+	// Defense in depth: a cloned repository's project settings are untrusted and board_url is
+	// global-only. Never consume a project-level board_url even if a config loader applied it;
+	// keep the user's saved global value instead.
+	if eff.Sources["board_url"] == core.LevelProject {
+		cfg.BoardURL = ""
+		if g, err := e.Config.Load(); err == nil {
+			cfg.BoardURL = g.BoardURL
+		}
+	}
 	for _, n := range eff.Notes {
 		if e.Warn != nil {
 			e.Warn(n)
 		}
+	}
+	if projectURLWarn != "" && !warnedInNotes && e.Warn != nil {
+		e.Warn(projectURLWarn)
 	}
 	// --tracker (already validated by the CLI) wins over ABACUS_BD_DIR, the working directory and the settings.
 	envDir := e.Getenv("ABACUS_BD_DIR")
@@ -184,7 +217,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		}),
 		bdMod,
 		insights(ref, bdMod.Export),
-		board.New(boardOptions(e, cfg)),
+		board.New(boardOptions(e, cfg, projectURLWarn)),
 		// Rex is optional: ABACUS_REX_BIN overrides the lookup, and an absent Rex stays out of the
 		// tool list and Doctor. In --demo the demo Leases provider supplies the workspace instead.
 		// ABACUS_REX_HOSTS lists the only other machines a read may contact with -S (@rex adds the
@@ -235,9 +268,10 @@ func toolBin(e Env, cfg core.Config, tool, env string) string {
 	return cfg.ToolPath(tool)
 }
 
-func boardOptions(e Env, cfg core.Config) board.Options {
+func boardOptions(e Env, cfg core.Config, projectURLWarn string) board.Options {
 	u, src, bad := boardURL(e, cfg)
-	return board.Options{Bin: toolBin(e, cfg, "board", "ABACUS_BOARD_BIN"), URL: u, URLSource: src, URLErr: bad, Getenv: e.Getenv}
+	return board.Options{Bin: toolBin(e, cfg, "board", "ABACUS_BOARD_BIN"), URL: u, URLSource: src, URLErr: bad,
+		ProjectURLWarn: projectURLWarn, Getenv: e.Getenv}
 }
 
 // leaseActor is the actor the bundled lease tool runs under: the configured one, else a name from the user
