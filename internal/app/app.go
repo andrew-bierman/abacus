@@ -140,7 +140,10 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if o.Demo {
 		return core.NewRegistry(lambe.NewDemo(), demo.NewLeases(), demo.NewTasks(), demo.NewBoard(), demo.NewAgents())
 	}
-	eff, _ := core.LoadEffective(e.Config, e.Cwd) // an unreadable file reads as empty here; Doctor reports it
+	eff, cfgErr := core.LoadEffective(e.Config, e.Cwd)
+	if cfgErr != nil && e.Warn != nil {
+		e.Warn(core.Sanitize(cfgErr.Error()) + " (continuing with empty settings; reads work, writes need a flag or environment target)")
+	}
 	cfg := eff.Config
 	projectURLWarn, warnedInNotes := projectBoardURLWarn(eff)
 	// Defense in depth: a cloned repository's project settings are untrusted and board_url is
@@ -204,6 +207,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if probeWarn != "" && e.Warn != nil {
 		e.Warn(probeWarn)
 	}
+	boardOpts := boardOptions(e, cfg, projectURLWarn)
 	mods := []core.Module{
 		lambe.New(lambe.Options{
 			Bin:        toolBin(e, cfg, "lambe", "ABACUS_LAMBE_BIN"),
@@ -217,7 +221,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		}),
 		bdMod,
 		insights(ref, bdMod.Export),
-		board.New(boardOptions(e, cfg, projectURLWarn)),
+		board.New(boardOpts),
 		// Rex is optional: ABACUS_REX_BIN overrides the lookup, and an absent Rex stays out of the
 		// tool list and Doctor. In --demo the demo Leases provider supplies the workspace instead.
 		// ABACUS_REX_HOSTS lists the only other machines a read may contact with -S (@rex adds the
@@ -230,7 +234,12 @@ func Build(o cli.Options, e Env) *core.Registry {
 		core.NewConfigCheck(e.Config),
 		core.NewInstallCheck(core.InstallOptions{Path: e.Getenv("PATH")}),
 	}
-	return core.NewRegistry(append(mods, agentFeeds(e, cfg, o.AllUsers)...)...)
+	meta := core.RegistryMeta{ConfigErr: cfgErr, TrackerSource: choice.Source, BoardSource: boardOpts.URLSource}
+	if meta.BoardSource == "" {
+		meta.BoardSource = "default"
+	}
+	mods = append(mods, agentFeeds(e, cfg, o.AllUsers)...)
+	return core.NewRegistryWithMeta(meta, mods...)
 }
 
 // agentFeeds are the Agents domain's modules: the native feed (processes and session files) and the
