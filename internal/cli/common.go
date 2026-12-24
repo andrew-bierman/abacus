@@ -158,7 +158,12 @@ func trapped[T any](d Deps, apply func() T) T {
 // built-in tools runs first with its own deadline and its time is added to ctx's, so a first run's
 // unpacking never eats the budget the command's detection and reads need.
 func (d Deps) detect(ctx context.Context, o Options) []core.Entry {
-	reg := d.Build(o)
+	return d.detectRegistry(ctx, d.Build(o))
+}
+
+// detectRegistry is detect for an already built registry, so a write can inspect the registry's
+// config-error and target-source metadata before detection without building a second registry.
+func (d Deps) detectRegistry(ctx context.Context, reg *core.Registry) []core.Entry {
 	base := d.base
 	if base == nil {
 		base = context.Background()

@@ -11,11 +11,72 @@ type Entry struct {
 	Detection Detection
 }
 
+// RegistryMeta is what the app learned while building the registry that is not a module: the
+// error from reading the global config (an unreadable file leaves settings empty while reads
+// continue with a warning) and where the Tasks tracker and Board target came from.
+// TrackerSource is ResolveTracker's source (flag, env, here, config, config-missing,
+// workspace or none); BoardSource is the boardURL source (ABACUS_BOARD_URL,
+// board_url (config), BOARD_URL or default).
+type RegistryMeta struct {
+	ConfigErr     error
+	TrackerSource string
+	BoardSource   string
+}
+
 // Registry holds compiled-in modules in a fixed order.
-type Registry struct{ mods []Module }
+type Registry struct {
+	mods []Module
+	meta RegistryMeta
+}
 
 // NewRegistry returns a registry iterating modules in the given order.
 func NewRegistry(mods ...Module) *Registry { return &Registry{mods: mods} }
+
+// NewRegistryWithMeta returns a registry iterating modules in the given order, carrying the
+// config error and target sources the app recorded (needed to gate writes when the global
+// config could not be read).
+func NewRegistryWithMeta(meta RegistryMeta, mods ...Module) *Registry {
+	return &Registry{mods: mods, meta: meta}
+}
+
+// Meta returns the metadata the app recorded for this registry.
+func (r *Registry) Meta() RegistryMeta { return r.meta }
+
+// ConfigError returns core.LoadEffective's error when the global config could not be read, or
+// nil when it could. Reads continue with empty settings; writes must not trust targets that did
+// not come from a flag or environment variable.
+func (r *Registry) ConfigError() error { return r.meta.ConfigErr }
+
+// ConfigUnreadable reports whether the global config could not be read.
+func (r *Registry) ConfigUnreadable() bool { return r.meta.ConfigErr != nil }
+
+// TrackerSource names where the Tasks tracker came from (see TrackerChoice.Source).
+func (r *Registry) TrackerSource() string { return r.meta.TrackerSource }
+
+// BoardSource names where the Board target came from (ABACUS_BOARD_URL, board_url (config),
+// BOARD_URL or default).
+func (r *Registry) BoardSource() string { return r.meta.BoardSource }
+
+// TrackerTargetExplicit reports whether the Tasks tracker came from --tracker (flag) or
+// ABACUS_BD_DIR (env): the targets trusted for writes when the global config was unreadable.
+func (r *Registry) TrackerTargetExplicit() bool {
+	switch r.meta.TrackerSource {
+	case "flag", "env":
+		return true
+	}
+	return false
+}
+
+// BoardTargetExplicit reports whether the Board target came from an environment variable
+// (ABACUS_BOARD_URL or BOARD_URL): the targets trusted for writes when the global config was
+// unreadable.
+func (r *Registry) BoardTargetExplicit() bool {
+	switch r.meta.BoardSource {
+	case "ABACUS_BOARD_URL", "BOARD_URL":
+		return true
+	}
+	return false
+}
 
 // DetectDeadline bounds one tool's first detection attempt, so a slow probe cannot hold up the
 // first frame; the probes run side by side. DetectRetryDeadline bounds the one retry of an

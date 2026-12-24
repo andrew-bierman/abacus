@@ -136,7 +136,11 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	entries := d.detect(ctx, o)
+	reg := d.Build(o)
+	if code, refused := refuseUnreadableConfigWrite(d, reg, "tasks "+verb, core.DomainTasks); refused {
+		return code
+	}
+	entries := d.detectRegistry(ctx, reg)
 	pr := core.ResolveProviders(entries)
 	w, r := pr.Writer, pr.Reader
 	if w == nil {

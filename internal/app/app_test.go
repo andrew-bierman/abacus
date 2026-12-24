@@ -546,3 +546,126 @@ func TestToolPathSettingOrderAndSharedBinary(t *testing.T) {
 		t.Fatalf("the bridge runs the same program the reads do: %+v %v", spec, err)
 	}
 }
+
+// An unreadable global config must not be silently treated as empty: Build keeps the
+// core.LoadEffective error in the registry, warns through Env.Warn, and reads continue.
+func TestUnreadableGlobalConfigWarnsPreservesErrorAndReadsContinue(t *testing.T) {
+	t.Setenv("PATH", "") // no real tool on PATH: detection only reports the modules
+	e := env(t, nil)
+	// A stable cwd outside any tracker: the test temp dir sits under a repo with a .beads above it.
+	e.Cwd = "/nonexistent-abacus-test-cwd"
+	if err := os.MkdirAll(filepath.Dir(e.Config.Path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.Config.Path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, wantErr := core.LoadEffective(e.Config, e.Cwd)
+	if wantErr == nil {
+		t.Fatal("fixture global config must be unreadable")
+	}
+	var warnings []string
+	e.Warn = func(s string) { warnings = append(warnings, s) }
+
+	reg := Build(cli.Options{}, e)
+	if reg.ConfigError() == nil || reg.ConfigError().Error() != wantErr.Error() {
+		t.Fatalf("LoadEffective error not preserved: got %v, want %v", reg.ConfigError(), wantErr)
+	}
+	if !reg.ConfigUnreadable() {
+		t.Fatal("registry must report an unreadable global config")
+	}
+	if got := strings.Join(warnings, "\n"); !strings.Contains(got, wantErr.Error()) {
+		t.Fatalf("unreadable config must be a visible warning containing the error: %q", warnings)
+	}
+	// Reads continue: the registry still builds and detects its modules.
+	if entries := reg.Detect(context.Background()); len(entries) == 0 {
+		t.Fatal("reads must continue after an unreadable global config")
+	}
+	// With settings empty, neither target came from an explicit flag or environment variable.
+	if reg.TrackerSource() != "none" || reg.TrackerTargetExplicit() {
+		t.Errorf("tracker source = %q explicit=%v, want none/false", reg.TrackerSource(), reg.TrackerTargetExplicit())
+	}
+	if reg.BoardSource() != "default" || reg.BoardTargetExplicit() {
+		t.Errorf("board source = %q explicit=%v, want default/false", reg.BoardSource(), reg.BoardTargetExplicit())
+	}
+}
+
+// The registry records where the Tasks and Board write targets came from, so a write can be
+// refused when the global config was unreadable unless the target came from a flag or env var.
+func TestWriteTargetSourceMetadata(t *testing.T) {
+	validURL := "http://127.0.0.1:4100/api/board"
+	writeCorrupt := func(t *testing.T, e Env) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(e.Config.Path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(e.Config.Path, []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cases := []struct {
+		name           string
+		vars           map[string]string
+		trackerFlag    string
+		wantTracker    string
+		wantTrackerExp bool
+		wantBoard      string
+		wantBoardExp   bool
+	}{
+		{name: "unreadable config defaults", wantTracker: "none", wantBoard: "default"},
+		{name: "tracker env", vars: map[string]string{"ABACUS_BD_DIR": "/from/env"}, wantTracker: "env", wantTrackerExp: true, wantBoard: "default"},
+		{name: "tracker flag", trackerFlag: "/from/flag", wantTracker: "flag", wantTrackerExp: true, wantBoard: "default"},
+		{name: "board env abacus", vars: map[string]string{"ABACUS_BOARD_URL": validURL}, wantTracker: "none", wantBoard: "ABACUS_BOARD_URL", wantBoardExp: true},
+		{name: "board env shell", vars: map[string]string{"BOARD_URL": validURL}, wantTracker: "none", wantBoard: "BOARD_URL", wantBoardExp: true},
+		{name: "both explicit", vars: map[string]string{"ABACUS_BD_DIR": "/from/env", "ABACUS_BOARD_URL": validURL}, wantTracker: "env", wantTrackerExp: true, wantBoard: "ABACUS_BOARD_URL", wantBoardExp: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := env(t, tc.vars)
+			e.Cwd = "/nonexistent-abacus-test-cwd"
+			writeCorrupt(t, e)
+			e.Warn = func(string) {}
+			reg := Build(cli.Options{Tracker: tc.trackerFlag}, e)
+			if !reg.ConfigUnreadable() {
+				t.Fatal("fixture config must read as unreadable")
+			}
+			if reg.TrackerSource() != tc.wantTracker || reg.TrackerTargetExplicit() != tc.wantTrackerExp {
+				t.Errorf("tracker source = %q explicit=%v, want %q/%v", reg.TrackerSource(), reg.TrackerTargetExplicit(), tc.wantTracker, tc.wantTrackerExp)
+			}
+			if reg.BoardSource() != tc.wantBoard || reg.BoardTargetExplicit() != tc.wantBoardExp {
+				t.Errorf("board source = %q explicit=%v, want %q/%v", reg.BoardSource(), reg.BoardTargetExplicit(), tc.wantBoard, tc.wantBoardExp)
+			}
+		})
+	}
+
+	// A readable config still records config-derived sources, which are not explicit targets.
+	t.Run("readable config sources are config", func(t *testing.T) {
+		e := env(t, nil)
+		e.Cwd = "/nonexistent-abacus-test-cwd"
+		tr := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(tr, ".beads"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tr, ".beads", "metadata.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Config.Update(func(c *core.Config) error {
+			if err := c.Set("tracker_dir", tr); err != nil {
+				return err
+			}
+			return c.Set("board_url", validURL)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		reg := Build(cli.Options{}, e)
+		if reg.ConfigUnreadable() || reg.ConfigError() != nil {
+			t.Fatalf("readable config reported unreadable: %v", reg.ConfigError())
+		}
+		if reg.TrackerSource() != "config" || reg.TrackerTargetExplicit() {
+			t.Errorf("tracker source = %q explicit=%v, want config/false", reg.TrackerSource(), reg.TrackerTargetExplicit())
+		}
+		if reg.BoardSource() != "board_url (config)" || reg.BoardTargetExplicit() {
+			t.Errorf("board source = %q explicit=%v, want config/false", reg.BoardSource(), reg.BoardTargetExplicit())
+		}
+	})
+}
