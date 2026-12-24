@@ -50,10 +50,6 @@ type sessionSetter interface{ setSession(id uint64) }
 // tagSectionSession gives a section the current session ID, looking behind a setup guard: the
 // guarded section's inner section is the one that reads and polls.
 func tagSectionSession(sec section, id uint64) {
-	if g, ok := sec.(*guidedSection); ok {
-		tagSectionSession(g.inner, id)
-		return
-	}
 	if s, ok := sec.(sessionSetter); ok {
 		s.setSession(id)
 	}
@@ -80,6 +76,16 @@ func (m *Model) staleSession(msg tea.Msg) bool {
 	case agentsMsg:
 		id = v.session
 	case agentsTickMsg:
+		id = v.session
+	case guideMsg:
+		id = v.session
+	case guideTickMsg:
+		id = v.session
+	case setupAppliedMsg:
+		id = v.session
+	case healthMsg:
+		id = v.session
+	case healthTickMsg:
 		id = v.session
 	default:
 		return false
@@ -136,7 +142,8 @@ func (m *Model) switchSession(toDemo bool) tea.Cmd {
 	default:
 		get = m.liveEntries
 	}
-	return func() tea.Msg { return sessionMsg{entries: get(), from: m.sessionID} }
+	from := m.sessionID
+	return func() tea.Msg { return sessionMsg{entries: get(), from: from} }
 }
 
 // adopt rebuilds the cockpit over entries, in place, and keeps what the person had open: the tab, the size,

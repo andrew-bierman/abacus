@@ -453,13 +453,14 @@ var healthEvery = 30 * time.Second
 type updateHintMsg string
 
 // healthTickMsg is the timer that re-reads the header health.
-type healthTickMsg struct{}
+type healthTickMsg struct{ session uint64 }
 
 func (m *Model) healthTick() tea.Cmd {
 	if m.doctor.demo {
 		return nil
 	}
-	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{} })
+	session := m.sessionID
+	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{session: session} })
 }
 
 // healthCmd reads the header indicator's summary in the background, one read at a time. A demo session
@@ -474,12 +475,12 @@ func (m *Model) healthCmd() tea.Cmd {
 	}
 	m.healthBusy = true
 	m.healthSeq++
-	seq, entries, read := m.healthSeq, m.entries, m.readHealth
+	seq, entries, read, session := m.healthSeq, m.entries, m.readHealth, m.sessionID
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
 		defer cancel()
 		lvl, n := read(ctx, entries)
-		return healthMsg{level: lvl, n: n, seq: seq}
+		return healthMsg{level: lvl, n: n, seq: seq, session: session}
 	}
 }
 
