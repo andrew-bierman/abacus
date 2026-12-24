@@ -587,7 +587,7 @@ func (s *tasksSection) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		default:
 			s.op, s.target = core.TaskClose, t
 			s.plan, s.formErr = core.WritePlan{}, ""
-			return s, s.beginConfirm(core.TaskChange{Op: core.TaskClose, ID: t.ID, Before: t})
+			return s, s.beginConfirm(core.TaskChange{Op: core.TaskClose, ID: t.ID, Before: t, Expect: t.Status})
 		}
 	}
 	return s, nil

@@ -328,7 +328,7 @@ func scenarios() []scenario {
 		{name: "tasks-confirm-stale", tab: "Tasks", extra: framedSizes, build: func(t *testing.T, th Theme) tea.Model {
 			m := press(press(load(t, th, nil), "2"), "x")
 			fresh := fixtureTasks().Recent[0]
-			fresh.Status = "blocked"
+			fresh.Title = "wire the lease heartbeat v2"
 			m, _ = m.Update(taskVerifiedMsg{id: "ac-12", task: fresh})
 			return m
 		}},

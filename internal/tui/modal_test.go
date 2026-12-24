@@ -107,7 +107,7 @@ func framedScreens(t *testing.T, w, h int) map[string]struct{ view, title string
 	add("confirm", "Confirm this change", confirm().View())
 	stale := press(shell(), "x")
 	fresh := fixtureTasks().Recent[0]
-	fresh.Status = "blocked"
+	fresh.Title = "wire the lease heartbeat v2"
 	stale, _ = stale.Update(taskVerifiedMsg{id: "ac-12", task: fresh})
 	add("confirm-stale", "Confirm this change", stale.View())
 	add("busy", "Applying this change", press(confirm(), "y").View())
@@ -326,7 +326,7 @@ func TestLongTitleAndArgvWrapOnTheConfirmScreenAndNeverClip(t *testing.T) {
 
 func TestConfirmScreenShowsPlanNoteAndCommandInOrder(t *testing.T) {
 	m, r, _ := tasksShell(t, 100, 40)
-	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat v2", Status: "blocked", Priority: 1}
+	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat v2", Status: "in_progress", Priority: 1}
 	m = pressRun(t, m, "x")
 	rows := oneFramedPanel(t, "stale", m.View(), "Confirm this change", 100)
 	text := strings.Join(rows, "\n")
