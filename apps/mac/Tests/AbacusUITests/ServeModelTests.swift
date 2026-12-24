@@ -288,7 +288,7 @@ func count(_ r: ReplayServe, _ m: String) -> Int { r.calls.filter { $0.method ==
         m.write.form.bulkOp = .priority; m.write.form.priority = 1
         await m.write.preview()
         guard case .review(let p) = m.write.phase else { Issue.record("\(m.write.phase)"); return }
-        #expect(p.items.map(\.id) == ["ac-30", "ac-33"] && p.commandLines == ["bd priority ac-30 --priority=1", "bd priority ac-33 --priority=1"])
+        #expect(p.items.map(\.id) == ["ac-30", "ac-33"] && p.commandLines == ["bd update ac-30 --json --priority=1", "bd update ac-33 --json --priority=1"])
         #expect(r.calls.last?.method == "plan.tasks.bulk" && r.calls.last?.params?["ids"] == ["ac-30", "ac-33"])
         await m.write.confirm()                               // the end of the plan was not scrolled to
         #expect(count(r, "apply") == 0)

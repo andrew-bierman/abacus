@@ -297,6 +297,18 @@ func TestRepairWordsAnUnknownInitOutcomeAsUnknownWithWhereTheFilesWent(t *testin
 	}
 }
 
+// Created but not remembered is created: the files moved aside and what is left to do are both named.
+func TestRepairThatCannotBeRememberedSaysTheWorkspaceWasCreated(t *testing.T) {
+	e := halfEnv(t)
+	e.bd.runErr = core.AppliedMismatch("the workspace was created but could not be remembered: run `abacus config set tracker_dir /ws`")
+	p, _ := e.s.Plan(core.StepRepair)
+	_, err := e.s.Apply(context.Background(), p.Confirm())
+	if !errors.Is(err, core.ErrAppliedMismatch) || !strings.Contains(err.Error(), ".beads.incomplete-") ||
+		!strings.Contains(err.Error(), "config set tracker_dir") || strings.Contains(err.Error(), "not created again") {
+		t.Fatalf("%v", err)
+	}
+}
+
 func TestInspectWorkspaceRefusesWhatItCannotLookAt(t *testing.T) {
 	if h, why := core.InspectWorkspace(""); h != core.WorkspaceClean || why != "" {
 		t.Fatalf("empty path: %s %q", h, why)

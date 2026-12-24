@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -39,7 +40,7 @@ type Module struct {
 	timeout  time.Duration
 	// hasDoctor is set by Detect when the binary reports api_version 1, which includes
 	// `doctor --json`; older binaries keep the skip check.
-	hasDoctor bool
+	hasDoctor atomic.Bool
 }
 
 // New returns a beads-lease module with defaults filled in.
@@ -107,7 +108,8 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
-	m.hasDoctor = false
+	hasDoctor := false
+	defer func() { m.hasDoctor.Store(hasDoctor) }()
 	// Only non-JSON or api_version-less output (an older binary) takes the legacy path; an
 	// explicit unsupported api_version is incompatible.
 	vout, vexit, verr := m.run.Run(ctx, bin, "version", "--json")
@@ -124,7 +126,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 			}
 			if ver != "" {
 				m.SetFound(f)
-				m.hasDoctor = true
+				hasDoctor = true
 				return core.Detection{State: core.Ready, Version: ver, APIVersion: supportedAPIVersion}
 			}
 		}
@@ -148,7 +150,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 // Doctor runs `doctor --json` when the binary supports it. A non-zero exit with no failing
 // check is itself a failure, so a red tool never reads green. Older binaries get a skip.
 func (m *Module) Doctor(ctx context.Context) []core.Check {
-	if !m.hasDoctor {
+	if !m.hasDoctor.Load() {
 		return []core.Check{{Name: "doctor", Status: core.StatusSkip, Detail: "this copy of Leases has no health report, so its own checks are skipped"}}
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.timeout)

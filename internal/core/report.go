@@ -151,10 +151,14 @@ func DoctorReport(ctx context.Context, version string, entries []Entry) Report {
 			case Incompatible:
 				m.Checks = []Check{{Name: "compatibility", Status: StatusWarn, Detail: e.Detection.Detail}}
 			default:
-				if dd, ok := e.Module.(domainDoctor); ok {
-					m.Checks = normalized(dd.DoctorWith(ctx, dom))
-				} else {
-					m.Checks = normalized(e.Module.Doctor(ctx))
+				if err := Recovered(func() {
+					if dd, ok := e.Module.(domainDoctor); ok {
+						m.Checks = normalized(dd.DoctorWith(ctx, dom))
+					} else {
+						m.Checks = normalized(e.Module.Doctor(ctx))
+					}
+				}); err != nil {
+					m.Checks = []Check{{Name: "doctor", Status: StatusFail, Detail: "its health check could not run: " + err.Error()}}
 				}
 			}
 			mods[i] = m

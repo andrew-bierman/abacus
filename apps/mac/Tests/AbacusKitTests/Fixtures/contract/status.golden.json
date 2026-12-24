@@ -81,7 +81,10 @@
         "state": "ready",
         "version": "0.54.0"
       },
-      "status": {}
+      "status": {
+        "summary": "2 channels, 1 recent thread, 1 open task",
+        "source": "live"
+      }
     },
     {
       "id": "agents",

@@ -35,13 +35,13 @@ type Engine struct {
 	// it, so a client can say "reading 37 of 94 projects" while it shows what was read so far.
 	reading atomic.Pointer[core.ReadingProgress]
 
-	emu      sync.Mutex
-	reg      *core.Registry
-	cached   []core.Entry
-	cachedAt time.Time
+	emu    sync.Mutex
+	reg    *core.Registry
+	detect *core.DetectRun          // the detection in flight, or the last one (reused for EntryTTL); nil after a write
+	owed   map[*core.DetectRun]bool // detections a request was given in part: "engine" is notified when they end
 
-	pmu   sync.Mutex // the providers of each project a qualified id was routed to (route.go)
-	projs map[string]projEntries
+	pmu   sync.Mutex // the detection of each project a qualified id was routed to, kept for EntryTTL (route.go)
+	projs map[string]*core.DetectRun
 
 	dmu    sync.Mutex // the last project scan, reused for EntryTTL: walking the folders costs about a second
 	disc   core.ProjectDiscovery
@@ -87,13 +87,10 @@ var prepGrace = 300 * time.Millisecond
 // entries detects the providers, reusing the answer for EntryTTL (a refresh the TUI would do on r).
 // Unpacking the built-in tools (a first run) happens in the background without holding emu, so other
 // requests are never queued behind it: while it runs the answer is a typed "preparing" for every
-// provider, and a notification on topic "engine" says when it is done.
-func (e *Engine) entries(ctx context.Context) []core.Entry {
+// provider, and a notification on topic "engine" says when it is done. need names the domains the request cannot
+// do without: their tools are waited for (see detected).
+func (e *Engine) entries(ctx context.Context, need ...core.DomainID) []core.Entry {
 	e.emu.Lock()
-	if e.cached != nil && time.Since(e.cachedAt) < e.cfg.EntryTTL {
-		defer e.emu.Unlock()
-		return e.cached
-	}
 	if e.reg == nil {
 		e.reg = e.cfg.Build()
 	}
@@ -103,15 +100,58 @@ func (e *Engine) entries(ctx context.Context) []core.Entry {
 		return reg.PreparingEntries("Preparing the built-in tools (first run only); this refreshes by itself.")
 	}
 	e.emu.Lock()
-	defer e.emu.Unlock()
-	if e.cached != nil && time.Since(e.cachedAt) < e.cfg.EntryTTL {
-		return e.cached
+	run := e.detect
+	if run == nil || !run.Fresh(e.cfg.EntryTTL) {
+		run = reg.StartDetect(e.lifetime())
+		e.detect = run
 	}
-	en := reg.Detect(ctx)
-	if ctx.Err() == nil { // a detection cut short is not remembered
-		e.cached, e.cachedAt = en, time.Now()
+	e.emu.Unlock()
+	return e.detected(ctx, run, need...)
+}
+
+// detectGrace is how long after a detection began its requests wait for every tool. It is past the first
+// attempt of each (core.DetectDeadline) and well inside a request's own deadline, so one hung tool, which is
+// tried again for much longer, costs its own domain and never the whole request (a var so tests can shorten it).
+var detectGrace = core.DetectDeadline + 2*time.Second
+
+// setupNeeds are the domains a setup step is planned from: with one of their tools silent, the state would be guessed.
+var setupNeeds = []core.DomainID{core.DomainTasks, core.DomainLeases, core.DomainQueues}
+
+// detected is run's answer for one request: every tool, or after detectGrace the ones that have answered, with
+// the others as "preparing"; the tools of the domains in need are waited for as long as the request lasts. A client given a partial answer is told on topic "engine" when the rest are in.
+func (e *Engine) detected(ctx context.Context, run *core.DetectRun, need ...core.DomainID) []core.Entry {
+	en, complete := run.Wait(ctx, detectGrace, need...)
+	if !complete && ctx.Err() == nil {
+		e.emu.Lock()
+		first := !e.owed[run]
+		if e.owed == nil {
+			e.owed = map[*core.DetectRun]bool{}
+		}
+		e.owed[run] = true
+		e.emu.Unlock()
+		if first {
+			go func() {
+				<-run.Done()
+				e.emu.Lock()
+				delete(e.owed, run)
+				e.emu.Unlock()
+				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
+			}()
+		}
 	}
 	return en
+}
+
+// toolsReady starts the reason of every "engine" notice that is good news: the Mac app reads again on it and
+// shows no warning (AppModel.toolsReady).
+const toolsReady = "the built-in tools are ready"
+
+// lifetime is the context of work that outlives the request that started it: the server's own.
+func (e *Engine) lifetime() context.Context {
+	if e.root == nil {
+		return context.Background()
+	}
+	return e.root
 }
 
 // prepared reports whether the built-in tools are unpacked, starting that in the background once and
@@ -121,17 +161,14 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 		return true
 	}
 	if e.prepStarted.CompareAndSwap(false, true) {
-		root := e.root
-		if root == nil {
-			root = context.Background()
-		}
+		root := e.lifetime()
 		go func() {
-			reg.Prepare(root, false)
+			_ = core.Recovered(func() { reg.Prepare(root, false) }) // detection then says what is wrong with each tool
 			e.prepDone.Store(true)
 			close(e.prepCh)
 			e.invalidate()
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
-				e.notify(core.ServeNotice{Topic: "engine", Reason: "the built-in tools are ready"})
+				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady})
 			}
 		}()
 	}
@@ -147,7 +184,7 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 
 func (e *Engine) invalidate() {
 	e.emu.Lock()
-	e.cached = nil
+	e.detect = nil
 	e.pmu.Lock()
 	e.projs = nil
 	e.pmu.Unlock()
@@ -276,7 +313,7 @@ func (e *Engine) domain(id core.DomainID) handler {
 		if err := decodeParams(raw, &struct{}{}); err != nil {
 			return nil, err
 		}
-		d := core.ReadDomain(ctx, e.entries(ctx), id)
+		d := core.ReadDomain(ctx, e.entries(ctx, id), id)
 		switch id {
 		case core.DomainBoard:
 			return d.Board, nil
@@ -317,6 +354,7 @@ func (e *Engine) agents(ctx context.Context, raw json.RawMessage) (any, error) {
 type agentsFlight struct {
 	done chan struct{}
 	rep  core.AgentsReport
+	err  error // the scan failed unexpectedly (core.ErrProviderPanic)
 }
 
 // agentsReport is the one scan of the agents for the watcher and every request. A scan reads the processes, the
@@ -336,17 +374,15 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 	if f == nil {
 		f = &agentsFlight{done: make(chan struct{})}
 		e.aflight = f
-		root := e.root
-		if root == nil {
-			root = context.Background()
-		}
+		root := e.lifetime()
 		go func() {
 			rctx, cancel := context.WithTimeout(root, 30*time.Second)
 			defer cancel()
-			rep := core.ReadDomain(rctx, e.entries(rctx), core.DomainAgents).Agents
+			var rep core.AgentsReport
+			perr := core.Recovered(func() { rep = core.ReadDomain(rctx, e.entries(rctx, core.DomainAgents), core.DomainAgents).Agents })
 			e.amu.Lock()
-			f.rep, e.aflight = rep, nil
-			if rctx.Err() == nil { // a scan cut short is not remembered
+			f.rep, f.err, e.aflight = rep, perr, nil
+			if rctx.Err() == nil && perr == nil { // a scan cut short, or one that failed, is not remembered
 				e.arep, e.aat = rep, time.Now()
 			}
 			e.amu.Unlock()
@@ -356,7 +392,7 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 	e.amu.Unlock()
 	select {
 	case <-f.done:
-		return f.rep, nil
+		return f.rep, f.err
 	case <-ctx.Done():
 		return core.AgentsReport{}, ctx.Err()
 	}
@@ -411,7 +447,7 @@ func (e *Engine) search(ctx context.Context, raw json.RawMessage) (any, error) {
 
 // snapshot reads the whole tracker, as the list reads it.
 func (e *Engine) snapshot(ctx context.Context) (core.TaskSnapshot, core.Providers, error) {
-	pr := core.ResolveProviders(e.entries(ctx))
+	pr := core.ResolveProviders(e.entries(ctx, core.DomainTasks))
 	if pr.Source == nil {
 		return core.TaskSnapshot{}, pr, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
@@ -437,7 +473,7 @@ func scopeAll(scope string) (bool, error) {
 // globalRead scans the configured roots and reads every workspace found; one that cannot be read is
 // reported in its row, not fatal. The settings file is not read in demo mode.
 func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDiscovery, []core.ProjectRead, core.TaskSnapshot, error) {
-	ps := core.ResolveProviders(e.entries(ctx)).Projects
+	ps := core.ResolveProviders(e.entries(ctx, core.DomainTasks)).Projects
 	if ps == nil {
 		return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, failErr(core.CodeNotConnected, "workspaces: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
@@ -821,7 +857,7 @@ func (e *Engine) setupState(ctx context.Context, raw json.RawMessage) (any, erro
 	if e.cfg.Demo { // demo data has no tracker to set up: the steps of a first run, as plans only
 		return core.SetupReport{Steps: core.DemoSetupSteps(), PlanDigest: core.DemoDigest(core.SetupDigest(core.DemoSetupStepPlans()))}, nil
 	}
-	s := e.newSetup(e.entries(ctx))
+	s := e.newSetup(e.entries(ctx, setupNeeds...))
 	return core.SetupReport{Steps: s.Steps(ctx), PlanDigest: core.SetupDigest(s.SetupStepPlans(ctx))}, nil
 }
 

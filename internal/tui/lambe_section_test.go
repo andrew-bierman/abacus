@@ -165,6 +165,23 @@ func TestTrackerSubsetViewIsLabelledAndShowsNoQueue(t *testing.T) {
 	}
 }
 
+// What could not be read is said, never shown as an empty queue or as the whole list.
+func TestAnUnreadQueueOrDaemonIsSaid(t *testing.T) {
+	var s tea.Model = newLambeSection(lambe.NewDemo(), nil)
+	s, _ = s.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	s, _ = s.Update(lambeViewMsg{view: lambe.View{QueueErr: "HTTP 500", Skipped: 1, SkippedErr: "refused", Daemons: 1,
+		Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "T-7", State: "running"}}}}})
+	v := s.View()
+	for _, want := range []string{"T-7", "queue unavailable: HTTP 500", "1 of 2 run daemons could not be read: refused"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("missing %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "Queue 0") {
+		t.Errorf("an unread queue is shown as empty:\n%s", v)
+	}
+}
+
 func TestLiveViewCarriesNoTrackerLabel(t *testing.T) {
 	if v := demoLoaded(t, nil).View(); strings.Contains(v, "tracker subset") {
 		t.Fatalf("live view mislabelled:\n%s", v)

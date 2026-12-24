@@ -3,13 +3,15 @@
     "bd",
     "update",
     "ac-12",
-    "--status=blocked"
+    "--json",
+    "--status=blocked",
+    "--if-status=in_progress"
   ],
   "change": [
     "update task ac-12",
     "status: \"in_progress\" -\u003e \"blocked\""
   ],
   "dry_run": true,
-  "plan_digest": "8a765ec83d32c17b012132c26c567a68ca493511b4287c396e7b8c10e46b6092",
+  "plan_digest": "944cf1dd66fe0294a1d6cd639639d2fb3f09cb87600b90a1d13e4da14e808b2a",
   "schema_version": 1
 }

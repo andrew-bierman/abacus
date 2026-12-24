@@ -45,6 +45,22 @@ func HasOwnTracker(dir string) bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
+// SavedTrackerDir is the folder to save when a person names dir as their tracker: the folder that holds the
+// tracker when dir is a folder inside one, because only a tracker's own folder is used later. Any other path
+// is saved as given.
+func SavedTrackerDir(dir string) string {
+	if !filepath.IsAbs(dir) || HasOwnTracker(dir) {
+		return dir
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return dir
+	}
+	if root := TrackerRoot(dir); root != "" {
+		return root
+	}
+	return dir
+}
+
 // TrackerChoice is which tracker Tasks reads. Dir is the directory for `bd -C` ("" means the
 // working directory); Source is flag (--tracker), env, here, config, config-missing, workspace or none. When
 // there is none, Offer is the managed workspace a confirmed setup step may create. A
@@ -63,7 +79,7 @@ func ResolveTracker(env string, cfg Config, cwd, workspace string) TrackerChoice
 		return TrackerChoice{Dir: env, Source: "env"}
 	case HasTracker(cwd):
 		return TrackerChoice{Source: "here"}
-	case cfg.TrackerDir != "" && HasTracker(cfg.TrackerDir):
+	case HasOwnTracker(cfg.TrackerDir): // its own: a tracker in a parent folder never stands in for one that is gone
 		return TrackerChoice{Dir: cfg.TrackerDir, Source: "config"}
 	case cfg.TrackerDir != "":
 		return TrackerChoice{Source: "config-missing", Missing: cfg.TrackerDir}

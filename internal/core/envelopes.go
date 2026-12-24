@@ -68,7 +68,8 @@ type SetupReport struct {
 	Steps      []StepInfo    `json:"steps"`
 	Results    []SetupResult `json:"results,omitempty"`
 	PlanDigest string        `json:"plan_digest"`
-	// Error is set when a step was refused because it was not the one reviewed (code "changed").
+	// Error is set when a step was refused because it was not the one reviewed (code "changed"), when its result
+	// is unknown, or when it was written but not wholly as asked (code "applied_mismatch").
 	Error *ErrorBody `json:"error,omitempty"`
 }
 

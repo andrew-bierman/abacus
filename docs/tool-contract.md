@@ -527,12 +527,13 @@ closed set and `source` says how it was learned.
   `.beads` itself, no control characters, owned by the user and not group or world writable); a failure is a usage
   error (code `usage`, exit 2) before any tool runs.
 - **Interrupts.** While a write is being applied (single task verbs, `tasks bulk`, `board post|reply`, `setup`, `setup
-  --repair`, `rex layout`), SIGINT and SIGTERM are caught: the running tool is stopped, the audit gate writes the
+  --repair`, `rex layout`), SIGINT, SIGTERM and SIGHUP (a closed
+  terminal; left ignored under `nohup`) are caught: the running tool is stopped, the audit gate writes the
   outcome line with phase `unknown`, and the command exits 1 with the `unknown_outcome` error document under `--json`
   ("result unknown, refresh before retrying"). `tasks bulk` and `setup` keep their own result documents and add the
   same `error` object (`{code: "unknown_outcome", ...}`) to them whenever a result is unknown; a setup interrupted
   between steps runs no further step. `rex layout` says how many steps completed. The handler is removed after the
-  first signal, so a second SIGINT or SIGTERM kills the process. Outside an apply (reads, the confirm prompt) the default behavior stays,
+  first signal, so a second one kills the process. Outside an apply (reads, the confirm prompt) the default behavior stays,
   so a prompt can still be interrupted. A write that had already finished when the signal arrived reports its real result.
 - **`version --json` `contract`** lets a client feature-detect:
   `{"schema_version": 1, "error_codes": 2, "plan_digest": true, "serve": true, "capabilities": ["bulk", "demo", "history", "reopen", "schema", "serve", "tracker"]}`.

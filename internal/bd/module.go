@@ -145,6 +145,11 @@ func (m *Module) configMissing() *core.NotConnectedError {
 	if m.o.ConfigMissing == "" || m.TrackerDir() != "" || core.HasTracker("") {
 		return nil
 	}
+	if root := core.SavedTrackerDir(m.o.ConfigMissing); root != m.o.ConfigMissing { // saved by an earlier version, which looked upwards
+		return &core.NotConnectedError{
+			Reason:       "The folder saved in your settings (" + m.o.ConfigMissing + ") is inside a tracker, not a tracker itself.",
+			HowToConnect: "To use the tracker it is in, run: " + brand.Name + " config set tracker_dir " + core.DisplayArgv([]string{root})}
+	}
 	return &core.NotConnectedError{
 		Reason:       "The tracker saved in your settings (" + m.o.ConfigMissing + ") is not there any more.",
 		HowToConnect: "Restore it, or clear the setting with: " + brand.Name + ` config set tracker_dir ""  (abacus will then offer a new workspace).`}
@@ -196,16 +201,45 @@ func (m *Module) noTracker() bool { return m.TrackerDir() == "" && !core.HasTrac
 
 // read runs one allowlisted read.
 func (m *Module) read(ctx context.Context, a []string) ([]byte, int, error) {
+	out, _, exit, err := m.readSplit(ctx, a)
+	return out, exit, err
+}
+
+// readSplit is read with bd's stderr, where it says why it failed.
+func (m *Module) readSplit(ctx context.Context, a []string) (out, errOut []byte, exit int, err error) {
 	if m.noTracker() {
-		return nil, -1, errNoTracker
+		return nil, nil, -1, errNoTracker
 	}
 	args := m.dirArgs(a...)
 	if !readAllowed(args, m.TrackerDir()) {
-		return nil, -1, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
+		return nil, nil, -1, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
 	defer cancel()
-	return m.o.Runner.Run(ctx, m.Bin(), args...)
+	if sr, ok := m.o.Runner.(core.SplitRunner); ok {
+		return sr.RunSplit(ctx, m.Bin(), args...)
+	}
+	out, exit, err = m.o.Runner.Run(ctx, m.Bin(), args...)
+	return out, nil, exit, err
+}
+
+// readFailed says why the read named what (as in "bd list") failed, in bd's own words when it gave any.
+func readFailed(what string, out, errOut []byte, exit int, err error) error {
+	switch {
+	case errors.Is(err, core.ErrTimedOut):
+		return fmt.Errorf("%s timed out", what)
+	case err != nil:
+		return fmt.Errorf("%s could not run: %s", what, core.Sanitize(err.Error()))
+	}
+	for _, b := range [][]byte{errOut, out} {
+		if _, why := decodeIssue(b); why != "" { // with --json bd may answer {"error": "..."}
+			return fmt.Errorf("%s exited %d%s", what, exit, stderrTail([]byte(why)))
+		}
+		if l := firstLine(b); l != "" {
+			return fmt.Errorf("%s exited %d: %s", what, exit, l)
+		}
+	}
+	return fmt.Errorf("%s exited %d", what, exit)
 }
 
 func (m *Module) Detect(ctx context.Context) core.Detection {
@@ -272,7 +306,11 @@ type issueJSON struct {
 }
 
 func (m *Module) Doctor(ctx context.Context) []core.Check {
-	if _, err := m.Tasks(ctx); err != nil {
+	r, err := m.Tasks(ctx)
+	if err == nil && r.Reason != "" { // the tracker is here and was read in part: there is nothing to point elsewhere
+		return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(r.Reason)}}
+	}
+	if err != nil {
 		// An install that runs but has no tracker here is not broken: a warning with a fix.
 		return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(err.Error()), Fix: "run abacus in a tracker directory or set ABACUS_BD_DIR"}}
 	}
@@ -290,7 +328,7 @@ func (m *Module) DoctorWith(_ context.Context, d core.DomainsReport) []core.Chec
 		return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(h.Setup.Message), Fix: "run " + brand.Name + " setup, or press the setup key on the Tasks tab"}}
 	}
 	fix := h.HowToConnect
-	if fix == "" {
+	if fix == "" && h.Summary == "" { // a summary means the counts were read: the tracker is here
 		fix = "run abacus in a tracker directory or set ABACUS_BD_DIR"
 	}
 	return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(h.Reason), Fix: core.Sanitize(fix)}}
@@ -321,10 +359,14 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 		return core.TasksReport{}, err
 	}
 	r := core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: counts}
-	out, exit, err := m.read(ctx, readList)
+	// The counts are already read: a list that fails costs the recent tasks and says why, not the whole answer.
+	out, errOut, exit, err := m.readSplit(ctx, readList)
 	var issues []issueJSON
-	if err != nil || exit != 0 || json.Unmarshal(out, &issues) != nil {
-		return core.TasksReport{}, errors.New("bd list: unreadable output")
+	switch {
+	case err != nil || exit != 0:
+		r.Reason = "the recent tasks could not be read: " + readFailed("bd list", out, errOut, exit, err).Error()
+	case json.Unmarshal(out, &issues) != nil:
+		r.Reason, issues = "the recent tasks could not be read: bd list: unreadable output", nil
 	}
 	for _, i := range issues {
 		r.Recent = append(r.Recent, core.Task{ID: core.Sanitize(i.ID), Title: core.Sanitize(i.Title), Status: core.Sanitize(i.Status),
@@ -335,14 +377,16 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 
 // statusCounts is the tracker's own count of its tasks (`bd status`): one cheap call, no export.
 func (m *Module) statusCounts(ctx context.Context) (core.TaskCounts, error) {
-	out, exit, err := m.read(ctx, readStatus)
+	out, errOut, exit, err := m.readSplit(ctx, readStatus)
 	switch {
 	case errors.Is(err, core.ErrTimedOut):
 		return core.TaskCounts{}, errors.New("bd timed out reading the tracker")
 	case err != nil:
 		return core.TaskCounts{}, fmt.Errorf("bd could not run: %s", core.Sanitize(err.Error()))
-	case exit != 0:
+	case exit != 0 && core.TrackerRoot(m.TrackerDir()) == "":
 		return core.TaskCounts{}, errors.New(noTrackerHint)
+	case exit != 0: // the tracker is there: bd says what is wrong with it
+		return core.TaskCounts{}, readFailed("bd status", out, errOut, exit, nil)
 	}
 	var st statusDoc
 	if json.Unmarshal(out, &st) != nil {
@@ -546,6 +590,9 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 		}
 		if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) {
 			return core.TaskResult{}, unknownOutcomeFor(argv[1:], m.TrackerDir())
+		}
+		if errors.Is(err, exec.ErrWaitDelay) { // bd exited 0, so it may have written; only its answer is lost
+			return core.TaskResult{}, core.UnknownOutcome("bd finished but its answer could not be read; check the task before retrying")
 		}
 		return core.TaskResult{}, fmt.Errorf("bd write could not run: %s", core.Sanitize(err.Error()))
 	}
@@ -853,13 +900,16 @@ func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, e
 		if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) {
 			return core.TaskResult{}, core.UnknownOutcome("bd init timed out; check " + dir + " before retrying")
 		}
+		if errors.Is(err, exec.ErrWaitDelay) { // it exited 0
+			return core.TaskResult{}, core.UnknownOutcome("bd init finished but did not close its output; check " + dir + " before retrying")
+		}
 		return core.TaskResult{}, fmt.Errorf("bd init could not run: %s", core.Sanitize(err.Error()))
 	}
 	if exit != 0 {
 		return core.TaskResult{}, fmt.Errorf("bd init exited %d: nothing was set up (see `bd init` in %s)", exit, dir)
 	}
 	if !core.HasOwnTracker(dir) {
-		return core.TaskResult{}, errors.New("bd init exited 0 but no tracker appeared in " + dir)
+		return core.TaskResult{}, core.UnknownOutcome("bd init exited 0 but no tracker appeared in " + dir + "; check it before retrying")
 	}
 	if m.o.Ref != nil {
 		m.o.Ref.Set(dir)
@@ -869,7 +919,7 @@ func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, e
 	m.o.InitDir = ""
 	if m.o.OnInit != nil {
 		if err := m.o.OnInit(dir); err != nil {
-			return core.TaskResult{}, fmt.Errorf("the workspace was created in %s but could not be remembered (%s): run `abacus config set tracker_dir %s`", dir, core.Sanitize(err.Error()), dir)
+			return core.TaskResult{}, core.AppliedMismatch(fmt.Sprintf("the workspace was created in %s but could not be remembered (%s): run `abacus config set tracker_dir %s`", dir, core.Sanitize(err.Error()), dir))
 		}
 	}
 	return core.TaskResult{ID: brand.Name, Title: "fleet workspace in " + dir, Status: "initialized"}, nil

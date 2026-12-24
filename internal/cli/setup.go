@@ -90,6 +90,7 @@ func runSetup(rest []string, d Deps) int {
 	}
 	var results []setupResult
 	failed, changedStep, unknownStep := false, false, false
+	var mismatch error // a step that was written but not wholly as asked
 	// Applying needs an explicit yes: --yes, or a y at the prompt (which needs input and text mode).
 	canAsk := !asJSON && !demoRun(d) && d.In != nil && interactive(d.In)
 	if !dry && (yes || canAsk) {
@@ -149,6 +150,9 @@ func runSetup(rest []string, d Deps) int {
 			if err != nil {
 				failed = true
 				unknownStep = unknownStep || errors.Is(err, core.ErrOutcomeUnknown)
+				if mismatch == nil && errors.Is(err, core.ErrAppliedMismatch) {
+					mismatch = err
+				}
 				results = append(results, setupResult{Step: st.Step, Error: core.DescribeWriteError(err)})
 				continue
 			}
@@ -167,6 +171,9 @@ func runSetup(rest []string, d Deps) int {
 			rep.Error = &b
 		} else if unknownStep || (failed && interrupted(d)) { // a cancelled step may or may not have run
 			b := core.NewErrorDoc(core.CodeUnknownOutcome, "a step was interrupted or timed out: its result is unknown; refresh before running setup again").Error
+			rep.Error = &b
+		} else if mismatch != nil {
+			b := core.NewErrorDoc(core.CodeAppliedMismatch, core.DescribeWriteError(mismatch)).Error
 			rep.Error = &b
 		}
 		jsonOut(d.Out, rep)

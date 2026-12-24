@@ -68,7 +68,7 @@ func ReadProjectsCached(ctx context.Context, projects []Project, source func(Pro
 			defer tick()
 			pctx, cancel := context.WithTimeout(ctx, ProjectReadTimeout)
 			defer cancel()
-			out[i].Snapshot, out[i].Err = readOne(pctx, p, source, store)
+			out[i].Snapshot, out[i].Err = recoveredRead(func() (TaskSnapshot, error) { return readOne(pctx, p, source, store) })
 			if errors.Is(out[i].Err, ErrNotRead) && ctx.Err() == nil { // this tracker's own limit, not the caller's
 				out[i].Err = fmt.Errorf("took longer than %s to read, skipped", ProjectReadTimeout)
 			}
@@ -215,7 +215,7 @@ func ReadCountsCached(ctx context.Context, projects []Project, count func(contex
 			if d := DiagnoseTracker(p.Dir, nil); d.NoDatabase() {
 				err = errors.New(d.Reason)
 			} else {
-				c, err = count(pctx, p)
+				c, err = recoveredRead(func() (TaskCounts, error) { return count(pctx, p) })
 				err = ExplainRead(p, err)
 			}
 			switch {

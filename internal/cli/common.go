@@ -131,7 +131,7 @@ func (d Deps) withTimeout(t time.Duration) (context.Context, context.CancelFunc)
 	return context.WithTimeout(base, t)
 }
 
-// trapped runs one apply with SIGINT and SIGTERM caught: the signal cancels the command's context
+// trapped runs one apply with SIGINT, SIGTERM and SIGHUP (a closed terminal; not under nohup) caught: the signal cancels the command's context
 // instead of killing the process, so the running tool is stopped, the gate writes its outcome line (a
 // cancelled write is "unknown", never "not applied") and the command prints and exits non-zero on its
 // own. Outside an apply the default behavior stays, so a prompt can still be interrupted.
@@ -140,7 +140,11 @@ func trapped[T any](d Deps, apply func() T) T {
 		return apply()
 	}
 	ch := make(chan os.Signal, 2)
-	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+	sigs := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) { // under nohup a closed terminal must stay ignored
+		sigs = append(sigs, syscall.SIGHUP)
+	}
+	signal.Notify(ch, sigs...)
 	done := make(chan struct{})
 	go func() {
 		select {

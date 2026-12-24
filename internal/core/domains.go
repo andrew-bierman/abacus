@@ -299,6 +299,8 @@ type QueuesReport struct {
 	Queue     []QueueItem   `json:"queue,omitempty"`
 	Attention []Attention   `json:"attention,omitempty"`
 	History   []HistoryItem `json:"history,omitempty"`
+	// Merged is how many run daemons were read into this report, when more than one; Summary says so.
+	Merged int `json:"-"`
 }
 
 // BoardChannel is a place on the board where threads are posted.
@@ -483,7 +485,7 @@ func readDomain[P, B any](ctx context.Context, entries []Entry, d DomainID, call
 		*hdr(&body) = notConnected(d, why)
 		return body
 	}
-	body, err := call(p, ctx)
+	body, err := recoveredRead(func() (B, error) { return call(p, ctx) })
 	if err != nil {
 		var empty B
 		*hdr(&empty) = finish(d, Header{}, err)
@@ -527,7 +529,11 @@ func (r QueuesReport) Summarize() string {
 	if r.Source == SourceTracker { // the tracker subset has no queue to count
 		return fmt.Sprintf("%d runs, %d need attention (%s, no live daemon)", len(r.Runs), len(r.Attention), SourceTracker)
 	}
-	return fmt.Sprintf("%d runs, %d queued, %d need attention", len(r.Runs), len(r.Queue), len(r.Attention))
+	s := fmt.Sprintf("%d runs, %d queued, %d need attention", len(r.Runs), len(r.Queue), len(r.Attention))
+	if r.Merged > 1 {
+		s += fmt.Sprintf(" (%d run daemons merged)", r.Merged)
+	}
+	return s
 }
 
 // Summarize is the one-line summary shown in the overview.
@@ -679,13 +685,16 @@ func (r *DomainsReport) readIndependent(ctx context.Context, entries []Entry, af
 		lead.Add(1)
 		go func() { defer wg.Done(); defer lead.Done(); f() }()
 	}
+	// The board lands in its own report until every read is in: afterCore reads r while it may still be running.
+	var late DomainsReport
 	wg.Add(1)
-	go func() { defer wg.Done(); probe(func(c context.Context) { r.readBoard(c, entries) })() }()
+	go func() { defer wg.Done(); probe(func(c context.Context) { late.readBoard(c, entries) })() }()
 	lead.Wait()
 	if afterCore != nil {
 		afterCore()
 	}
 	wg.Wait()
+	r.Board = late.Board
 }
 
 // ReadDomain reads one domain only (and its insights, for Tasks): a single-domain
@@ -741,7 +750,7 @@ func ReadInsights(ctx context.Context, p InsightsProvider, whyNot string) Insigh
 		h.State, h.Reason, h.HowToConnect = NotConnected, Sanitize(whyNot), HowToConnectInsightsUI()
 		return InsightsReport{Header: h}
 	}
-	body, err := p.Insights(ctx)
+	body, err := recoveredRead(func() (InsightsReport, error) { return p.Insights(ctx) })
 	if errors.Is(err, ErrInsightsPerProject) {
 		h.State, h.Summary = Connected, InsightsPerProjectNote
 		return InsightsReport{Header: h, Empty: true}
@@ -863,6 +872,11 @@ func statusFromDomains(m Module, d DomainsReport) (Status, bool) {
 		}
 		if d.Queues.Source == SourceTracker {
 			st.Source = SourceTracker
+		}
+	case BoardProvider:
+		h, st = d.Board.Header, Status{Summary: d.Board.Summary, Source: d.Board.Source}
+		if h.State == NotConnected { // the Board's own words for how to connect, as its Status gives them
+			return Status{Unavailable: h.Reason, HowToConnect: h.HowToConnect}, true
 		}
 	case InsightsProvider:
 		if d.Tasks.Insights == nil {

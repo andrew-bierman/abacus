@@ -1,8 +1,9 @@
 {
   "argv": [
     "bd",
-    "priority",
+    "update",
     "ac-12",
+    "--json",
     "--priority=3"
   ],
   "change": [
@@ -11,6 +12,6 @@
     "priority: \"0\" -\u003e \"3\""
   ],
   "dry_run": true,
-  "plan_digest": "a3d175bd3dcbf3a97d80382f508143adeefdac59b691d7ba5c26db9a0b4b8b5f",
+  "plan_digest": "84d622f7ec92b3b9b23da9e244a0a79bcac2e87462dfbd0c46a9c1920a0506a6",
   "schema_version": 1
 }

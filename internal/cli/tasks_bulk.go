@@ -111,7 +111,7 @@ func runTaskBulk(rest []string, d Deps) int {
 	if code, refused := refuseUnreadableConfigWrite(d, reg, "tasks bulk", core.DomainTasks); refused {
 		return code
 	}
-	pr := core.ResolveProviders(d.detectRegistry(ctx, reg))
+	pr := core.ResolveProviders(d.detectRegistry(ctx, reg.For(core.DomainTasks)))
 	w, r := pr.Writer, pr.Reader
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))

@@ -163,6 +163,12 @@ func runConfig(rest []string, d Deps) int {
 			fmt.Fprintf(d.Err, "config: %v\n", err)
 			return core.ExitUsage
 		}
+		if args[0] == "tracker_dir" { // a folder inside a tracker is saved as the tracker's own folder
+			if root := core.SavedTrackerDir(args[1]); root != args[1] {
+				fmt.Fprintf(d.Err, "config: %s is inside the tracker at %s; saving that folder\n", core.Sanitize(args[1]), core.Sanitize(root))
+				args[1] = root
+			}
+		}
 		target := st
 		if *project {
 			if err := core.ProjectSetAllowed(args[0]); err != nil {
