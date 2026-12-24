@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in experiment: set `ABACUS_TRACKER_READER=br` (or `bd-dolt`, `tk`) to read a tracker through the taskstore library instead of `bd --readonly export`. Unset keeps the bd read. Task comments are not read this way yet.
+
 ### Changed
 
 - The command shown by `--dry-run`, a confirm screen or a plan in demo mode is the one `bd` really receives (`bd update ac-12 --json --add-label=ui`, not `bd label-add ac-12 --label=ui`), with its type, reason and guards. Plan digests of demo plans change with it.

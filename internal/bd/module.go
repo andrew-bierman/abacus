@@ -517,7 +517,13 @@ func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 
 // export is Snapshot's one tracker read.
 func (m *Module) export(ctx context.Context) (core.TaskSnapshot, error) {
-	out, err := m.Export(ctx) // capped, with the long export deadline
+	var out []byte
+	var err error
+	if kind := readerFromEnv(); kind != "" && !m.noTracker() { // opt-in taskstore read; default stays `bd --readonly export`
+		out, err = storeExport(ctx, kind, m.TrackerDir(), exportTimeout)
+	} else {
+		out, err = m.Export(ctx) // capped, with the long export deadline
+	}
 	switch {
 	case errors.Is(err, core.ErrOutputTooLarge):
 		return core.TaskSnapshot{}, taskview.ErrTooLarge
