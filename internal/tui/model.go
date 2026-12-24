@@ -33,14 +33,15 @@ type tab struct {
 
 // Model is the shell.
 type Model struct {
-	tabs     []tab
-	entries  []core.Entry // what the header health read looks at
-	sel      int
-	tabSpans []span // the columns of each tab label on the header row, from the last render
-	w, h     int
-	th       Theme
-	help     help.Model
-	showHelp bool
+	sessionID uint64 // monotonic identity of this session: everything async is tagged with it
+	tabs      []tab
+	entries   []core.Entry // what the header health read looks at
+	sel       int
+	tabSpans  []span // the columns of each tab label on the header row, from the last render
+	w, h      int
+	th        Theme
+	help      help.Model
+	showHelp  bool
 
 	search     *searchOverlay // global search (ctrl+k) while it is open
 	searchHist core.SearchHistory
@@ -107,7 +108,11 @@ type config struct {
 	where       func() ([]string, []string, error)
 	demoEntries func() []core.Entry
 	liveEntries func() []core.Entry
+	sessionID   uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
+
+// withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
+func withSessionID(id uint64) Option { return func(c *config) { c.sessionID = id } }
 
 // Option customises the shell.
 type Option func(*config)
@@ -195,8 +200,12 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	if cfg.where == nil && isDemo(entries) {
 		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
+	id := cfg.sessionID
+	if id == 0 {
+		id = nextSessionID(0)
+	}
 	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd, setup: cfg.setup,
-		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries}
+		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries, sessionID: id}
 	if !isDemo(entries) {
 		m.updateFn = cfg.updateHint
 	}
@@ -243,6 +252,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		if prov.Guiders[d] != nil && d != core.DomainBoard {
 			sec = newGuidedSection(d, sec, cfg.setup)
 		}
+		tagSectionSession(sec, m.sessionID)
 		return tab{name: d.Title(), sec: sec, host: host}
 	}
 	for _, d := range core.DomainOrder {
@@ -536,6 +546,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case welcomeAppliedMsg:
 		return m.welcomeApplied(msg)
 	case sessionMsg:
+		if msg.from != 0 && msg.from != m.sessionID { // a switch asked from a session we have left
+			return m, nil
+		}
 		return m.adopt(msg.entries)
 	case doctorMsg:
 		m.doctor.Update(msg)
