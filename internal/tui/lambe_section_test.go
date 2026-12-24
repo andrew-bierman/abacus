@@ -1,12 +1,17 @@
 package tui
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
@@ -163,5 +168,79 @@ func TestTrackerSubsetViewIsLabelledAndShowsNoQueue(t *testing.T) {
 func TestLiveViewCarriesNoTrackerLabel(t *testing.T) {
 	if v := demoLoaded(t, nil).View(); strings.Contains(v, "tracker subset") {
 		t.Fatalf("live view mislabelled:\n%s", v)
+	}
+}
+
+func TestFetchCarriesTheStartHintInTheViewMessage(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "queues.yaml")
+	m := lambe.New(lambe.Options{Demo: true, ConfigPath: cfg})
+	s := newLambeSection(m, nil)
+	msg, ok := s.fetch()().(lambeViewMsg)
+	if !ok {
+		t.Fatalf("fetch returned %T, want lambeViewMsg", msg)
+	}
+	if want := m.StartHint(); msg.startHint != want || !strings.Contains(msg.startHint, cfg) {
+		t.Fatalf("startHint = %q, want %q", msg.startHint, want)
+	}
+}
+
+// blockingRunner parks inside Run until release is closed, standing in for a slow
+// `lambe status -json` subprocess while the UI keeps drawing.
+type blockingRunner struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (r *blockingRunner) Run(ctx context.Context, name string, args ...string) ([]byte, int, error) {
+	r.once.Do(func() { close(r.started) })
+	select {
+	case <-r.release:
+	case <-ctx.Done():
+		return nil, -1, ctx.Err()
+	}
+	return nil, 0, nil
+}
+
+func TestViewReturnsPromptlyFromTheViewMessageHintWhileARunnerBlocks(t *testing.T) {
+	block := &blockingRunner{started: make(chan struct{}), release: make(chan struct{})}
+	cfg := filepath.Join(t.TempDir(), "queues.yaml")
+	m := lambe.New(lambe.Options{Bin: "/fake/lambe", StateDir: t.TempDir(), Runner: block})
+	m.SetFound(core.Found{Bin: "/fake/lambe"})
+	m.SetConfigPath(cfg) // the module's own hint names cfg; the view must not ask it
+
+	const msgHint = "Start it yourself with: lambe run  (hint from lambeViewMsg)"
+	var s tea.Model = newLambeSection(m, nil)
+	s, _ = s.Update(lambeViewMsg{err: lambe.ErrNoDaemon, startHint: msgHint})
+
+	// Start a real read so the module's runner is in flight (and, before the fix, m.mu held).
+	readDone := make(chan error, 1)
+	go func() {
+		_, err := m.Read(context.Background())
+		readDone <- err
+	}()
+	select {
+	case <-block.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the fake runner never started")
+	}
+
+	done := make(chan string, 1)
+	go func() { done <- s.View() }()
+	var v string
+	select {
+	case v = <-done:
+	case <-time.After(500 * time.Millisecond):
+		close(block.release)
+		t.Fatal("View blocked while the module's runner was blocked")
+	}
+	close(block.release)
+	<-readDone
+
+	if !strings.Contains(v, msgHint) {
+		t.Fatalf("View did not render the hint carried in lambeViewMsg:\n%s", v)
+	}
+	if strings.Contains(v, cfg) {
+		t.Fatalf("View asked the module for StartHint instead of using lambeViewMsg:\n%s", v)
 	}
 }

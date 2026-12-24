@@ -24,8 +24,9 @@ func tick() tea.Cmd {
 }
 
 type lambeViewMsg struct {
-	view lambe.View
-	err  error
+	view      lambe.View
+	err       error
+	startHint string // captured with the read, so View never asks the module
 }
 type lambeTickMsg struct{}
 
@@ -36,11 +37,13 @@ type lambeSection struct {
 	handoff func(argv []string) tea.Cmd
 	th      Theme
 	geom
-	view   lambe.View
-	err    error
-	loaded bool
-	busy   bool      // a read is in flight (the program status says working)
-	readAt time.Time // when the last read arrived (global search marks a stale one)
+	view      lambe.View
+	err       error
+	startHint string
+	demo      bool // fixture mode, read once at construction so View never asks the module
+	loaded    bool
+	busy      bool      // a read is in flight (the program status says working)
+	readAt    time.Time // when the last read arrived (global search marks a stale one)
 	// listNav's selected is the identity of the chosen run (runKey), so a poll refresh that
 	// reorders or removes rows cannot move the selection (and the Rex handoff) onto a different run.
 	listNav
@@ -82,7 +85,7 @@ func (s *lambeSection) wsItems() []core.WorkspaceItem {
 }
 
 func newLambeSection(m *lambe.Module, handoff func([]string) tea.Cmd) *lambeSection {
-	return &lambeSection{m: m, handoff: handoff, th: DefaultTheme()}
+	return &lambeSection{m: m, handoff: handoff, th: DefaultTheme(), demo: m != nil && m.IsDemo()}
 }
 
 func (s *lambeSection) SetTheme(t Theme) { s.th = t }
@@ -100,14 +103,15 @@ func (s *lambeSection) fetch() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		v, err := s.m.Read(ctx)
-		return lambeViewMsg{view: v, err: err}
+		hint := s.m.StartHint()
+		return lambeViewMsg{view: v, err: err, startHint: hint}
 	}
 }
 
 func (s *lambeSection) refresh() tea.Cmd { return s.fetch() }
 
 func (s *lambeSection) Init() tea.Cmd {
-	if s.m.IsDemo() {
+	if s.demo {
 		return s.fetch()
 	}
 	return tea.Batch(s.fetch(), tick())
@@ -133,7 +137,7 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case lambeViewMsg:
 		s.busy = false
-		s.view, s.err, s.loaded, s.readAt = msg.view, msg.err, true, nowFn()
+		s.view, s.err, s.startHint, s.loaded, s.readAt = msg.view, msg.err, msg.startHint, true, nowFn()
 		s.reanchor(s.ids(), false)
 		return s, s.ws.fetch(s.wsItems())
 	case workspaceMsg:
@@ -265,7 +269,7 @@ func (s *lambeSection) listTitle() string {
 	if s.view.Source == lambe.SourceTracker {
 		title += " " + s.th.G("·") + " " + lambe.SourceTracker
 	}
-	if s.m.IsDemo() {
+	if s.demo {
 		title += " " + s.th.G("·") + " demo data"
 	}
 	return title
@@ -418,7 +422,7 @@ func (s *lambeSection) View() string {
 		body = strings.Split(strings.TrimRight(loadingView(s.th, "Queues", w, s.bodyH(s.notice)), "\n"), "\n")
 	case errors.Is(s.err, lambe.ErrNoDaemon):
 		// Not a failure: nothing is supervising. Say so plainly and how to start it.
-		body = notConnectedBox(s.th, "Queues", lambe.NoDaemonReason, s.m.StartHint(), w, s.bodyH(s.notice))
+		body = notConnectedBox(s.th, "Queues", lambe.NoDaemonReason, s.startHint, w, s.bodyH(s.notice))
 	case s.err != nil:
 		body = stateBox(s.th, "Queues", unavailableBody(s.th, s.err.Error(), innerW(w)), w, s.bodyH(s.notice))
 	default:
