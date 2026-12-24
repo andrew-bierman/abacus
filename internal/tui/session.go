@@ -87,6 +87,18 @@ func (m *Model) staleSession(msg tea.Msg) bool {
 		id = v.session
 	case healthTickMsg:
 		id = v.session
+	case tasksMsg:
+		id = v.session
+	case taskSnapshotMsg:
+		id = v.session
+	case insightsMsg:
+		id = v.session
+	case histMsg:
+		id = v.session
+	case tasksPollMsg:
+		id = v.session
+	case tasksTickMsg:
+		id = v.session
 	default:
 		return false
 	}

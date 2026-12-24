@@ -217,6 +217,47 @@ func TestSessionGuardDropsStaleGuideAndHealthMessages(t *testing.T) {
 	}
 }
 
+// The central Model.Update guard must also drop tasks reads and timers from an abandoned session
+// before broadcast, so a stale live read cannot even reach the demo tasks section.
+func TestModelDropsStaleTasksReadsAndTicks(t *testing.T) {
+	bd := &freshBd{Fake: fake("bd", core.Ready)}
+	en := []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready}}}
+	setup := core.NewSetup(en, core.SetupOptions{})
+	m := sized(New(en, WithTheme(asciiTheme()), WithSetup(setup), WithSessions(demoEntries, nil)), 120, 40).(*Model)
+	old := m.sessionID
+	cmd := m.switchSession(true)
+	tm, _ := m.Update(cmd())
+	nm := tm.(*Model)
+	if nm.sessionID <= old {
+		t.Fatalf("switch session %d is not newer than %d", nm.sessionID, old)
+	}
+	viewBefore := nm.View()
+	stale := []tea.Msg{
+		tasksMsg{report: fixtureTasks(), gen: 0, session: old},
+		taskSnapshotMsg{snap: fallbackAsSnapshot(fixtureTasks().Recent), gen: 0, session: old},
+		insightsMsg{report: fixtureInsights(), gen: 0, session: old},
+		histMsg{id: "ac-1", gen: 0, session: old},
+		tasksPollMsg{fp: "stale-fp", gen: 0, session: old},
+		tasksTickMsg{gen: 0, session: old},
+	}
+	for _, msg := range stale {
+		if !nm.staleSession(msg) {
+			t.Fatalf("%T from old session %d not recognized as stale", msg, old)
+		}
+		if next, cmd := nm.Update(msg); cmd != nil || next.(*Model) != nm {
+			t.Fatalf("stale %T was accepted: cmd=%v", msg, cmd != nil)
+		}
+	}
+	if got := nm.View(); got != viewBefore {
+		t.Fatalf("stale tasks messages mutated the view:\nbefore:\n%s\nafter:\n%s", viewBefore, got)
+	}
+	for _, tb := range nm.tabs {
+		if ts, ok := inner(tb.sec).(*tasksSection); ok && ts.loaded {
+			t.Fatal("stale tasks read reached the demo tasks section")
+		}
+	}
+}
+
 func TestGuidedSectionDropsStaleSessionGuideMessagesAndTicks(t *testing.T) {
 	bd := &freshBd{Fake: fake("bd", core.Ready)}
 	en := []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready}}}
