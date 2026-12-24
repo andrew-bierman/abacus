@@ -286,6 +286,25 @@ func (r *countRunner) Run(context.Context, string, ...string) ([]byte, int, erro
 	return nil, 0, nil
 }
 
+// With no tracker selected (and none above the working directory) a write must not start bd
+// at all: bd creates state of its own where it finds none.
+func TestWritesDoNotRunBdWithoutATracker(t *testing.T) {
+	t.Chdir(t.TempDir())
+	r := &countRunner{}
+	m := New(Options{Runner: r})
+	_, err := m.RunTask(context.Background(), []string{"bd", "close", "tt-1", "--json"})
+	if err == nil {
+		t.Fatal("write without a tracker should fail")
+	}
+	var nc *core.NotConnectedError
+	if !errors.As(err, &nc) || !strings.Contains(err.Error(), noTrackerText) {
+		t.Errorf("err = %v, want a not-connected error naming the missing tracker", err)
+	}
+	if r.n != 0 {
+		t.Errorf("bd was run %d times with no tracker selected", r.n)
+	}
+}
+
 // With no tracker selected (and none above the working directory) a read must not start bd at
 // all: bd creates state of its own in the home directory when it finds nothing.
 func TestReadsDoNotRunBdWithoutATracker(t *testing.T) {

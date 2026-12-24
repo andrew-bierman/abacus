@@ -38,6 +38,7 @@ type tasksMod struct {
 	mu       sync.Mutex
 	ran      [][]string
 	runHook  func(ctx context.Context, argv []string) error // called inside RunTask
+	planHook func(ch core.TaskChange) error                 // called inside BuildTaskArgv
 	snapHook func(ctx context.Context) error                // called inside Snapshot
 	readSlow func(ctx context.Context) error                // called at the start of ReadTask
 	readHook func(id string, t core.Task) core.Task         // changes what a re-read of a task returns
@@ -79,6 +80,18 @@ func (m *tasksMod) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		mut(&s)
 	}
 	return s, nil
+}
+
+func (m *tasksMod) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
+	m.mu.Lock()
+	hook := m.planHook
+	m.mu.Unlock()
+	if hook != nil {
+		if err := hook(ch); err != nil {
+			return nil, err
+		}
+	}
+	return m.Tasks.BuildTaskArgv(ch)
 }
 
 func (m *tasksMod) RunTask(ctx context.Context, argv []string) (core.TaskResult, error) {

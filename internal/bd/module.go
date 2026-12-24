@@ -182,7 +182,13 @@ func (m *Module) dirArgs(a ...string) []string {
 
 // errNoTracker is what a read says when no tracker is selected. bd is not run then: even a read
 // makes bd create state of its own where it finds none.
-var errNoTracker = errors.New("no project tracker found: run abacus inside a project, pass --tracker DIR, or set roots (`" + brand.Name + " config set roots ~/Code`)")
+const noTrackerText = "no project tracker found: run abacus inside a project, pass --tracker DIR, or set roots (`" + brand.Name + " config set roots ~/Code`)"
+
+var errNoTracker = errors.New(noTrackerText)
+
+// errNoTrackerWrite is the same refusal as a typed not-connected error, so a writer (the local
+// applier and the serve protocol) reports a missing tracker rather than a generic failure.
+func errNoTrackerWrite() error { return &core.NotConnectedError{Reason: noTrackerText} }
 
 // noTracker reports that nothing names a tracker: no directory was chosen and the working
 // directory is not inside one.
@@ -510,6 +516,9 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 	}
 	if err := m.writeBlocked(); err != nil {
 		return core.TaskResult{}, err
+	}
+	if argv[1] != "init" && m.noTracker() {
+		return core.TaskResult{}, errNoTrackerWrite()
 	}
 	if m.Bin() == "" {
 		if _, absent := m.Find("bd", m.o.Bin, m.o.LookPath); absent != "" {

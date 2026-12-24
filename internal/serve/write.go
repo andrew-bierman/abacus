@@ -238,6 +238,10 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 		}
 		plan, err := core.PlanTaskChange(w, ch)
 		if err != nil {
+			var nc *core.NotConnectedError
+			if errors.As(err, &nc) {
+				return nil, failErr(core.CodeNotConnected, "tasks: not connected. %s", strings.TrimSpace(readText(err)))
+			}
 			return nil, usageErr("%v", err)
 		}
 		src, now := pr.Source, e.cfg.Now

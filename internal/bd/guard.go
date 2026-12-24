@@ -249,6 +249,9 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("operation %q is not allowed", ch.Op)
 	}
+	if m.noTracker() {
+		return nil, errNoTrackerWrite()
+	}
 	if d := m.TrackerDir(); d != "" {
 		a = append([]string{"-C", d}, a...)
 	}
