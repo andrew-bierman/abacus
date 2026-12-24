@@ -166,6 +166,22 @@ func TestPlanRefusesWhatCoreWouldRefuse(t *testing.T) {
 	}
 }
 
+// A writer with no tracker refuses at plan time with the protocol's not-connected code, and the
+// hook proves the request never reached a runner.
+func TestPlanWithNoTrackerIsNotConnectedAndRunsNothing(t *testing.T) {
+	c, f := readyClient(t)
+	f.tasks.planHook = func(core.TaskChange) error {
+		return &core.NotConnectedError{Reason: "no project tracker found: run abacus inside a project, pass --tracker DIR, or set roots (`abacus config set roots ~/Code`)"}
+	}
+	e := c.call("plan.task.create", map[string]any{"title": "new thing"}).wantErr(t, core.CodeNotConnected)
+	if !strings.Contains(e.Message, "tasks: not connected.") || !strings.Contains(e.Message, "no project tracker found") {
+		t.Errorf("message = %q", e.Message)
+	}
+	if f.tasks.runs() != 0 {
+		t.Errorf("a refused plan ran %d writes", f.tasks.runs())
+	}
+}
+
 func TestApplyParamsAndStaleOrUnknownPlanIDs(t *testing.T) {
 	f := newFixture(t)
 	f.cfg.Limits.MaxPlans = 2

@@ -56,6 +56,20 @@ func TestBuildInitArgvNeedsTheConfiguredWorkspace(t *testing.T) {
 	}
 }
 
+// Init is the one write that creates a tracker, so it is not refused when none exists yet.
+func TestInitIsStillAllowedWithoutATracker(t *testing.T) {
+	t.Chdir(t.TempDir())
+	dr := &dirRunner{makeTracker: true}
+	m, _, ws := initModule(t, dr, nil)
+	argv, err := m.BuildTaskArgv(core.TaskChange{Op: core.TaskInit, Dir: ws})
+	if err != nil {
+		t.Fatalf("init without a tracker: %v", err)
+	}
+	if _, err := m.RunTask(context.Background(), argv); err != nil {
+		t.Fatalf("init run without a tracker: %v", err)
+	}
+}
+
 type dirRunner struct {
 	dir  string
 	args []string
