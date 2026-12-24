@@ -96,11 +96,11 @@ func TestTaskWritesAreRoutedToTheOwningProject(t *testing.T) {
 	if code, _, e := run("tasks", "create", "--title", "x", "--project", "beta", "--dry-run", "--json"); code != 0 {
 		t.Errorf("create in a named project: %d %q", code, e)
 	}
-	code, out, e := run("tasks", "update", "alpha:ac-9", "--title", "y", "--dry-run", "--json")
+	code, out, e := run("tasks", "update", "alpha:ac-09", "--title", "y", "--dry-run", "--json")
 	if code != 0 || strings.Contains(out, "alpha:") {
 		t.Errorf("a qualified id is routed to its project and the tracker sees the plain id: %d %q %q", code, out, e)
 	}
-	if code, _, e := run("tasks", "update", "alpha:ac-9", "--project", "beta", "--title", "y", "--dry-run", "--json"); code != 2 || !strings.Contains(e, "but --project says") {
+	if code, _, e := run("tasks", "update", "alpha:ac-09", "--project", "beta", "--title", "y", "--dry-run", "--json"); code != 2 || !strings.Contains(e, "but --project says") {
 		t.Errorf("a qualified id and a different --project must disagree loudly: %d %q", code, e)
 	}
 }

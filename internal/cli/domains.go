@@ -384,23 +384,38 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		fmt.Fprintf(d.Err, "tasks %s: status must be one of %s (use close to close)\n", verb, strings.Join(core.TaskStatuses, ", "))
 		return core.ExitUsage
 	}
-	if ch.Status != "" { // a status change names the status the task has now, read here, so a change by someone else is refused
-		r := core.ResolveProviders(entries).Reader
-		if r == nil {
-			return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current status, so --status is not available\n", verb)
+	reader := core.ResolveProviders(entries).Reader
+	if op == core.TaskUpdate { // read the task first: its status guards the change, even when only other fields move
+		if reader == nil {
+			if ch.Status != "" {
+				return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current status, so --status is not available\n", verb)
+			}
+			return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current state, so it cannot be changed safely\n", verb)
 		}
-		cur, err := r.ReadTask(ctx, ch.ID)
+		cur, err := reader.ReadTask(ctx, ch.ID)
 		if err != nil {
 			return failf(d, core.CodeFor(err), "tasks %s: could not read %s first: %s\n", verb, core.Sanitize(ch.ID), core.Sanitize(err.Error()))
 		}
-		ch.IfStatus, ch.Before = cur.Status, cur
-		// naming the status it already has is not a change: drop it (and its guard) when other fields
-		// are set; alone it stays the "already X" refusal
-		if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.Priority != nil) {
-			ch.Status, ch.IfStatus = "", ""
+		ch.Before, ch.Expect = cur, cur.Status
+		if ch.Status != "" {
+			ch.IfStatus = cur.Status
+			// naming the status it already has is not a change: drop it (and its guard) when other fields
+			// are set; alone it stays the "already X" refusal
+			if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.Priority != nil) {
+				ch.Status, ch.IfStatus = "", ""
+			}
 		}
 	}
-	reader := core.ResolveProviders(entries).Reader
+	if op == core.TaskClose { // close has no tracker-side guard: read the status it was planned against
+		if reader == nil {
+			return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current state, so it cannot be changed safely\n", verb)
+		}
+		cur, err := reader.ReadTask(ctx, ch.ID)
+		if err != nil {
+			return failf(d, core.CodeFor(err), "tasks %s: could not read %s first: %s\n", verb, core.Sanitize(ch.ID), core.Sanitize(err.Error()))
+		}
+		ch.Before, ch.Expect = cur, cur.Status
+	}
 	if op == core.TaskReopen { // like the kanban move out of closed: the task is read first, and again before the write
 		if !core.TaskIDRE.MatchString(ch.ID) {
 			fmt.Fprintf(d.Err, "invalid issue id %q\n", ch.ID)
@@ -440,6 +455,8 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 				if cur.ID != ch.ID || cur.Status != ch.Expect {
 					return core.TaskResult{}, "", core.Stale(fmt.Sprintf("%s is now %s (it was %s)", ch.ID, cur.Status, ch.Expect))
 				}
+			} else if err := core.FreshDep(actx, reader, plan.Change, nil); err != nil {
+				return core.TaskResult{}, "", err // nothing was written: the task no longer matches the plan
 			}
 			res, err := core.NewApplier(w, au).Apply(actx, plan.Confirm())
 			return res, fmt.Sprintf("done: %s %s", res.ID, res.Title), err
