@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"sync/atomic"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -22,8 +23,94 @@ func WithSessions(demo, live func() []core.Entry) Option {
 
 var keyDemo = key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("ctrl+d", "demo data"))
 
-// sessionMsg carries the providers of the session switched to.
-type sessionMsg struct{ entries []core.Entry }
+// sessionCounter hands out the cockpit's session IDs. Every Model gets a fresh one, and a
+// rebuilt model (a session switch) gets one strictly greater than the model it replaces, so
+// async results and timers from an abandoned session can be told apart from the current one.
+var sessionCounter atomic.Uint64
+
+// nextSessionID returns an ID strictly greater than after and than every ID handed out before.
+func nextSessionID(after uint64) uint64 {
+	for {
+		cur := sessionCounter.Load()
+		base := cur
+		if after > base {
+			base = after
+		}
+		next := base + 1
+		if sessionCounter.CompareAndSwap(cur, next) {
+			return next
+		}
+	}
+}
+
+// sessionSetter is implemented by sections that tag the async results and timers they create
+// with the session ID they belong to.
+type sessionSetter interface{ setSession(id uint64) }
+
+// tagSectionSession gives a section the current session ID, looking behind a setup guard: the
+// guarded section's inner section is the one that reads and polls.
+func tagSectionSession(sec section, id uint64) {
+	if s, ok := sec.(sessionSetter); ok {
+		s.setSession(id)
+	}
+}
+
+// staleSession reports whether msg was produced by a session the cockpit has since left. An
+// untagged message (session 0, as unit tests and purely internal messages carry) is accepted;
+// every async result and poll timer a live section produces carries a nonzero session ID.
+func (m *Model) staleSession(msg tea.Msg) bool {
+	var id uint64
+	switch v := msg.(type) {
+	case boardMsg:
+		id = v.session
+	case boardTickMsg:
+		id = v.session
+	case leasesMsg:
+		id = v.session
+	case leasesTickMsg:
+		id = v.session
+	case lambeViewMsg:
+		id = v.session
+	case lambeTickMsg:
+		id = v.session
+	case agentsMsg:
+		id = v.session
+	case agentsTickMsg:
+		id = v.session
+	case guideMsg:
+		id = v.session
+	case guideTickMsg:
+		id = v.session
+	case setupAppliedMsg:
+		id = v.session
+	case healthMsg:
+		id = v.session
+	case healthTickMsg:
+		id = v.session
+	case tasksMsg:
+		id = v.session
+	case taskSnapshotMsg:
+		id = v.session
+	case insightsMsg:
+		id = v.session
+	case histMsg:
+		id = v.session
+	case tasksPollMsg:
+		id = v.session
+	case tasksTickMsg:
+		id = v.session
+	default:
+		return false
+	}
+	return id != 0 && id != m.sessionID
+}
+
+// sessionMsg carries the providers of the session switched to, and the session it was asked
+// from so a switch overtaken by a newer one is dropped.
+type sessionMsg struct {
+	entries []core.Entry
+	from    uint64
+}
 
 // canSwitch is whether the switch to demo data (toDemo) or back to your own data is available now.
 func (m *Model) canSwitch(toDemo bool) bool {
@@ -67,7 +154,8 @@ func (m *Model) switchSession(toDemo bool) tea.Cmd {
 	default:
 		get = m.liveEntries
 	}
-	return func() tea.Msg { return sessionMsg{entries: get()} }
+	from := m.sessionID
+	return func() tea.Msg { return sessionMsg{entries: get(), from: from} }
 }
 
 // adopt rebuilds the cockpit over entries, in place, and keeps what the person had open: the tab, the size,
@@ -84,7 +172,7 @@ func (m *Model) adopt(entries []core.Entry) (tea.Model, tea.Cmd) {
 	} else {
 		kept = m.keptLive
 	}
-	nm := NewWithHandoff(entries, m.handoff, append(append([]Option(nil), m.opts...), WithTab(tabName))...)
+	nm := NewWithHandoff(entries, m.handoff, append(append([]Option(nil), m.opts...), WithTab(tabName), withSessionID(nextSessionID(m.sessionID)))...)
 	nm.promptHist, nm.w, nm.h, nm.welcomeSeen = m.promptHist, m.w, m.h, m.welcomeSeen
 	if isDemo(entries) {
 		nm.keptLive = kept

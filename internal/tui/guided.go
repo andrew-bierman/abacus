@@ -22,12 +22,18 @@ type guideMsg struct {
 	domain  core.DomainID
 	g       *core.Guide
 	blocked error
+	session uint64
 }
-type guideTickMsg struct{ domain core.DomainID }
+type guideTickMsg struct {
+	domain  core.DomainID
+	gen     int
+	session uint64
+}
 type setupAppliedMsg struct {
-	domain core.DomainID
-	msg    string
-	err    error
+	domain  core.DomainID
+	msg     string
+	err     error
+	session uint64
 }
 
 type guidedMode int
@@ -50,6 +56,8 @@ type guidedSection struct {
 	guide   *core.Guide
 	blocked error
 	active  bool // this tab is the visible one: only then is the (possibly slow) probe asked
+	gen     int
+	session uint64
 	mode    guidedMode
 	plan    core.SetupPlan
 	notice  string
@@ -81,6 +89,14 @@ func newGuidedSection(d core.DomainID, inner section, setup *core.Setup) *guided
 }
 
 func (s *guidedSection) SetTheme(t Theme) { s.th = t; s.inner.SetTheme(t) }
+
+// setSession tags the guard and the section behind it with the cockpit session they belong to.
+func (s *guidedSection) setSession(id uint64) {
+	s.session = id
+	if set, ok := s.inner.(sessionSetter); ok {
+		set.setSession(id)
+	}
+}
 func (s *guidedSection) Capturing() bool {
 	return s.mode != guidedList || (s.guide == nil && s.inner.Capturing())
 }
@@ -112,22 +128,24 @@ func (s *guidedSection) Bindings() []key.Binding {
 }
 
 func (s *guidedSection) probe() tea.Cmd {
-	d := s.domain
+	d, session, setup := s.domain, s.session, s.setup
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		g := s.setup.Guide(ctx, d)
+		g := setup.Guide(ctx, d)
 		var blocked error
 		if g != nil && g.Step == core.StepQueues {
-			_, blocked = s.setup.Plan(g.Step)
+			_, blocked = setup.Plan(g.Step)
 		}
-		return guideMsg{domain: d, g: g, blocked: blocked}
+		return guideMsg{domain: d, g: g, blocked: blocked, session: session}
 	}
 }
 
 func (s *guidedSection) tick() tea.Cmd {
-	d := s.domain
-	return tea.Tick(guideEvery, func(time.Time) tea.Msg { return guideTickMsg{domain: d} })
+	d, gen, session := s.domain, s.gen, s.session
+	return tea.Tick(guideEvery, func(time.Time) tea.Msg {
+		return guideTickMsg{domain: d, gen: gen, session: session}
+	})
 }
 
 // Init loads the inner section but does not probe: a hidden tab never runs a probe (the Queues
@@ -150,11 +168,17 @@ func (s *guidedSection) deactivate() { s.active = false }
 func (s *guidedSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case guideMsg:
+		if m.session != 0 && m.session != s.session {
+			return s, nil
+		}
 		if m.domain == s.domain {
 			s.guide, s.blocked = m.g, m.blocked
 		}
 		return s, nil
 	case guideTickMsg:
+		if m.gen != s.gen || (m.session != 0 && m.session != s.session) {
+			return s, nil
+		}
 		if m.domain == s.domain {
 			if !s.active {
 				return s, s.tickFn()
@@ -163,6 +187,9 @@ func (s *guidedSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, nil
 	case setupAppliedMsg:
+		if m.session != 0 && m.session != s.session {
+			return s, nil
+		}
 		if m.domain != s.domain {
 			return s, nil
 		}
@@ -226,12 +253,12 @@ func (s *guidedSection) confirmWhole() bool {
 }
 
 func (s *guidedSection) apply(p core.SetupPlan) tea.Cmd {
-	d := s.domain
+	d, session, setup := s.domain, s.session, s.setup
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), setupTimeout)
 		defer cancel()
-		msg, err := s.setup.Apply(ctx, p)
-		return setupAppliedMsg{domain: d, msg: msg, err: err}
+		msg, err := setup.Apply(ctx, p)
+		return setupAppliedMsg{domain: d, msg: msg, err: err, session: session}
 	}
 }
 

@@ -21,11 +21,12 @@ const (
 
 // histMsg is the answer to a history read.
 type histMsg struct {
-	id  string
-	key time.Time // the snapshot the cursor task belonged to when the read began
-	gen int       // the tracker generation the read was started for
-	rep core.TaskHistoryReport
-	err error
+	id      string
+	key     time.Time // the snapshot the cursor task belonged to when the read began
+	gen     int       // the tracker generation the read was started for
+	session uint64    // the cockpit session the read was started in
+	rep     core.TaskHistoryReport
+	err     error
 }
 
 type histEntry struct {
@@ -85,12 +86,12 @@ func (s *tasksSection) histEnsure() tea.Cmd {
 		return nil
 	}
 	h.busy = true
-	src, id, at, gen := h.src, t.ID, h.key, s.gen
+	src, id, at, gen, session := h.src, t.ID, h.key, s.gen, s.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		rep, err := src.History(ctx, id, core.HistoryDefaultLimit)
-		return histMsg{id: id, key: at, rep: rep, err: err, gen: gen}
+		return histMsg{id: id, key: at, rep: rep, err: err, gen: gen, session: session}
 	}
 }
 
