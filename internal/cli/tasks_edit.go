@@ -140,7 +140,7 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 	if code, refused := refuseUnreadableConfigWrite(d, reg, "tasks "+verb, core.DomainTasks); refused {
 		return code
 	}
-	entries := d.detectRegistry(ctx, reg)
+	entries := d.detectRegistry(ctx, reg.For(core.DomainTasks))
 	pr := core.ResolveProviders(entries)
 	w, r := pr.Writer, pr.Reader
 	if w == nil {

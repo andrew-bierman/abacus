@@ -2,8 +2,10 @@
   "argv": [
     "bd",
     "create",
+    "--json",
     "--title=Add a pear counter",
-    "--priority=2"
+    "--priority=2",
+    "--type=feature"
   ],
   "change": [
     "create a new task",
@@ -12,6 +14,6 @@
     "type: feature"
   ],
   "dry_run": true,
-  "plan_digest": "c8846a6d262566454d693e66ae4e94695ffeacba4ddff2694bb8e369933904f4",
+  "plan_digest": "0148817d6ff3cd4be8ea6c9821fe07214c343f096364d40fc572a8cd5ad82442",
   "schema_version": 1
 }

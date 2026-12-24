@@ -123,8 +123,8 @@ func writeAllowed(a []string, dir string) bool {
 			switch n {
 			case "--title":
 				return v != ""
-			case "--description":
-				return v != ""
+			case "--description": // empty clears it (core.TaskChange.ClearDescription)
+				return true
 			case "--priority":
 				return prioRE.MatchString(n + "=" + v)
 			case "--status":
@@ -172,12 +172,22 @@ func writeAllowed(a []string, dir string) bool {
 	return false
 }
 
-// BuildTaskArgv turns a validated change into the exact argv (argv[0] is the display name
-// "bd") and refuses anything the write allowlist does not accept.
+// BuildTaskArgv is TaskArgv for this module's tracker, refused when nothing could be written there.
 func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	if err := m.writeBlocked(); err != nil {
 		return nil, err
 	}
+	if ch.Op != core.TaskInit && m.noTracker() {
+		return nil, errNoTrackerWrite()
+	}
+	return TaskArgv(ch, m.TrackerDir(), m.o.InitDir)
+}
+
+// TaskArgv turns a validated change into the exact argv (argv[0] is the display name "bd") for the tracker at
+// dir ("" means the working directory), and refuses anything the write allowlist does not accept. It is the one
+// builder: the demo shows its answer too, so a command on a confirm screen is one bd really receives. initDir
+// is the only folder an init may name.
+func TaskArgv(ch core.TaskChange, dir, initDir string) ([]string, error) {
 	var a []string
 	switch ch.Op {
 	case core.TaskCreate:
@@ -198,6 +208,8 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 		}
 		if ch.Description != "" {
 			a = append(a, "--description="+ch.Description)
+		} else if ch.ClearDescription {
+			a = append(a, "--description=")
 		}
 		if ch.Priority != nil {
 			a = append(a, fmt.Sprintf("--priority=%d", *ch.Priority))
@@ -238,7 +250,7 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	case core.TaskAddComment:
 		a = []string{"comment", ch.ID, "--json", "--", ch.Text}
 	case core.TaskInit:
-		if m.o.InitDir == "" || ch.Dir != m.o.InitDir {
+		if initDir == "" || ch.Dir != initDir {
 			return nil, errors.New("refused: bd init is only allowed in the managed workspace")
 		}
 		a = []string{"init", "--non-interactive", "--quiet", "--skip-agents", "--skip-hooks", "--prefix=" + brand.Name}
@@ -249,13 +261,10 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("operation %q is not allowed", ch.Op)
 	}
-	if m.noTracker() {
-		return nil, errNoTrackerWrite()
+	if dir != "" {
+		a = append([]string{"-C", dir}, a...)
 	}
-	if d := m.TrackerDir(); d != "" {
-		a = append([]string{"-C", d}, a...)
-	}
-	if !writeAllowed(a, m.TrackerDir()) {
+	if !writeAllowed(a, dir) {
 		return nil, fmt.Errorf("refused: %v is outside the write allowlist", a)
 	}
 	return append([]string{"bd"}, a...), nil

@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -237,7 +238,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	dom := core.ReadDomain(ctx, d.detect(ctx, o), core.DomainID(cmd))
+	dom := core.ReadDomain(ctx, d.detectRegistry(ctx, d.Build(o).For(core.DomainID(cmd))), core.DomainID(cmd))
 	var v any
 	switch cmd {
 	case "tasks":
@@ -326,7 +327,7 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	var project string
 	fs.StringVar(&project, "project", "", "the project, as `abacus workspaces` names it, whose tracker the change is made in (an id may also be written project:id)")
 	fs.StringVar(&title, "title", "", "title")
-	fs.StringVar(&desc, "description", "", "description")
+	fs.StringVar(&desc, "description", "", "description (update: \"\" clears it)")
 	fs.StringVar(&prio, "priority", "", "priority 0-4")
 	if op == core.TaskUpdate {
 		fs.StringVar(&status, "status", "", "status: "+strings.Join(core.TaskStatuses, ", "))
@@ -361,6 +362,19 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		return core.ExitUsage
 	}
 	ch.Title, ch.Description, ch.Status, ch.Reason, ch.Type = title, desc, status, reason, typ
+	// A flag given with an empty value is not a flag left out: --description "" clears the description, and
+	// the fields that cannot be empty say so instead of being dropped.
+	var empty string
+	fs.Visit(func(f *flag.Flag) {
+		if f.Value.String() == "" && (f.Name == "priority" || op == core.TaskUpdate && (f.Name == "title" || f.Name == "status")) {
+			empty = f.Name
+		}
+		ch.ClearDescription = ch.ClearDescription || op == core.TaskUpdate && f.Name == "description" && desc == ""
+	})
+	if empty != "" {
+		fmt.Fprintf(d.Err, "tasks %s: --%s needs a value (leave the flag out to keep it as it is)\n", verb, empty)
+		return core.ExitUsage
+	}
 	if prio != "" {
 		n, err := strconv.Atoi(prio)
 		if err != nil {
@@ -375,7 +389,7 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	if code, refused := refuseUnreadableConfigWrite(d, reg, "tasks "+verb, core.DomainTasks); refused {
 		return code
 	}
-	entries := d.detectRegistry(ctx, reg)
+	entries := d.detectRegistry(ctx, reg.For(core.DomainTasks))
 	w := core.ResolveProviders(entries).Writer
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
@@ -401,7 +415,7 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 			ch.IfStatus = cur.Status
 			// naming the status it already has is not a change: drop it (and its guard) when other fields
 			// are set; alone it stays the "already X" refusal
-			if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.Priority != nil) {
+			if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.ClearDescription || ch.Priority != nil) {
 				ch.Status, ch.IfStatus = "", ""
 			}
 		}
@@ -606,7 +620,7 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	if code, refused := refuseUnreadableConfigWrite(d, reg, "board "+verb, core.DomainBoard); refused {
 		return code
 	}
-	w := core.ResolveProviders(d.detectRegistry(ctx, reg)).BoardWriter
+	w := core.ResolveProviders(d.detectRegistry(ctx, reg.For(core.DomainBoard))).BoardWriter
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "board: not connected. %s\n", core.HowToConnectFor(core.DomainBoard))
 	}

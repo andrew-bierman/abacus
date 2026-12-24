@@ -572,8 +572,8 @@ func TestReadMergesEveryLiveDaemonUnlessOneIsSelected(t *testing.T) {
 	if len(all.Snapshot.Runs) != 2*len(one.Snapshot.Runs) || len(all.Queue.Rows) != 2*len(one.Queue.Rows) {
 		t.Fatalf("runs %d vs %d, rows %d vs %d", len(all.Snapshot.Runs), len(one.Snapshot.Runs), len(all.Queue.Rows), len(one.Queue.Rows))
 	}
-	if r := queuesReport(all, false); !strings.Contains(r.Reason, "2 run daemons") {
-		t.Fatalf("reason = %q", r.Reason)
+	if r := queuesReport(all, false); r.Reason != "" || !strings.Contains(r.Summarize(), "2 run daemons") {
+		t.Fatalf("reason = %q, summary = %q", r.Reason, r.Summarize())
 	}
 }
 

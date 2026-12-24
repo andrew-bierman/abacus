@@ -6,8 +6,22 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- The command shown by `--dry-run`, a confirm screen or a plan in demo mode is the one `bd` really receives (`bd update ac-12 --json --add-label=ui`, not `bd label-add ac-12 --label=ui`), with its type, reason and guards. Plan digests of demo plans change with it.
+- `abacus tasks update ID --description ""` (and `"description": ""` in the serve protocol) clears the description. An empty `--priority`, `--title` or `--status` is a usage error. All of them were silently ignored before.
+- Two or more healthy run daemons no longer show Queues as degraded; the summary says how many were merged.
+
 ### Fixed
 
+- One hung tool no longer fails every `serve` request: requests share one detection, and after 10 seconds they get the tools that have answered, with the others as "preparing" (a request about the slow tool itself still waits for it) and an `engine.degraded` notification (topic `engine`) when they are in. Commands about one domain (`abacus tasks`, `board post`, ...) check only that domain's tools.
+- A bug (panic) in one provider is that provider's error instead of the end of the process.
+- A write whose tool finished but whose answer was lost is "result unknown", never "not applied". A workspace or Queues config that was created but could not be remembered, and a repair that got half way, say what was done.
+- A saved `tracker_dir` whose tracker is gone is reported even when a parent folder holds another tracker; it is no longer read, or written to, in its place. `config set tracker_dir` with a folder inside a tracker saves the tracker's own folder.
+- Closing the terminal during a confirmed CLI write records its outcome, as Ctrl-C and SIGTERM already did (under `nohup` it stays ignored). `setup --json` reports a step that was only partly done as `applied_mismatch`.
+- A tracker that `bd status` cannot read shows the reason `bd` gave instead of "no tracker found", and a failed `bd list` keeps the task counts.
+- Queues says when a run daemon could not be read, keeps the runs when only the queue fails, refuses a state API version it does not know, and offers its setup step again after one failed check.
+- `abacus status` reads the Board once instead of twice.
 - `board_url` is a global setting only. A project file `.abacus/config.json` that sets it (a repository you cloned could ship one) is ignored with a note, so it can no longer choose the server the Board CLI is started against with your board credentials. `abacus config set --project board_url` is refused; set it with `abacus config set board_url <url>` or `ABACUS_BOARD_URL`.
 
 ## [0.22.4] - 2026-12-20

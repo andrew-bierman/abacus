@@ -254,7 +254,7 @@ that is not one of the verb's own is refused.
 | Method | Params | Plans |
 |---|---|---|
 | `plan.task.create` | `title` (required), `description`, `priority`, `type`, `project` (All workspaces: the project, as `workspaces` names it, whose tracker gets the task; the review names it in `context`) | `tasks create` (`--project`) |
-| `plan.task.update` | `id`, `title`, `description`, `priority`, `status` | `tasks update` |
+| `plan.task.update` | `id`, `title`, `description` (`""` clears it; absent or null leaves it), `priority`, `status` | `tasks update` |
 | `plan.task.close` | `id`, `reason` | `tasks close` |
 | `plan.task.reopen` | `id`, `reason` | `tasks reopen` (refused unless the task is closed) |
 | `plan.task.label-add`, `plan.task.label-remove` | `id`, `label` | `tasks label add\|remove` |
@@ -287,7 +287,7 @@ The result is `serve-plan.json`:
 
 ```
 {"plan_id":"plan_...", "plan_digest":"<64 hex>", "kind":"task|bulk|board|setup|config", "op":"priority",
- "lines":["set the priority of task ac-12", ...], "context":[...], "argv":["bd","priority","ac-12","--priority=3"],
+ "lines":["set the priority of task ac-12", ...], "context":[...], "argv":["bd","update","ac-12","--json","--priority=3"],
  "items":[...], "skipped":[...], "expires_at":"2026-11-24T09:10:00Z", "schema_version":1}
 ```
 
@@ -372,7 +372,7 @@ never queues them without bound.
 | `tasks.changed` | `{topic, seq, reason, kind, fingerprint?, changed_ids?}` | the tracker's change fingerprint moved (`reason: "fingerprint"`), or, for a tracker with no cheap fingerprint, a full read differs from the last (`"snapshot"`) |
 | `workspace.changed` | `{topic, seq, reason, kind}` | the terminal workspace's own event feed reported a relevant change |
 | `agents.changed` | `{topic, seq, reason, kind, fingerprint, changed_ids}` | a poll (every 30 seconds) found an agent that appeared, went, or changed state, task, branch, model or session; token and activity figures are not compared |
-| `engine.degraded` | `{topic: "engine", seq, reason, kind}` | the tracker could not be checked three times in a row (once per episode), or a provider panicked in a watcher (that watcher stops: subscribe again) |
+| `engine.degraded` | `{topic: "engine", seq, reason, kind}` | the tracker could not be checked three times in a row (once per episode), or a provider panicked in a watcher (that watcher stops: subscribe again); also sent when tools an earlier answer called "preparing" have been unpacked or checked, so refetch (`reason` says which) |
 
 `kind` says how much to refetch. `"full"` (the default, and the only one for `workspace` and `engine`): refetch
 the topic, as before; a client that ignores the other fields does exactly that. `"ids"`: only the tasks (or

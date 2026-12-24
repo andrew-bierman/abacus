@@ -37,7 +37,7 @@ var taskFields = map[core.TaskOp][]string{
 type taskParams struct {
 	ID          string  `json:"id"`
 	Title       string  `json:"title"`
-	Description string  `json:"description"`
+	Description *string `json:"description"` // null or absent: unchanged; "" on an update clears it
 	Status      string  `json:"status"`
 	Reason      string  `json:"reason"`
 	Type        string  `json:"type"`
@@ -88,7 +88,7 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 		if err := decodeParams(raw, &p); err != nil {
 			return nil, err
 		}
-		pr, proj := core.ResolveProviders(e.entries(ctx)), ""
+		pr, proj := core.ResolveProviders(e.entries(ctx, core.DomainTasks)), ""
 		if op == core.TaskCreate && p.Project != "" { // All workspaces: a new task goes to the chosen project's tracker
 			var err error
 			if pr, err = e.projectProviders(ctx, p.Project); err != nil {
@@ -127,7 +127,10 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 			}
 			return cur, nil
 		}
-		ch := core.TaskChange{Op: op, ID: p.ID, Title: p.Title, Description: p.Description, Reason: p.Reason, Type: p.Type, Priority: p.Priority}
+		ch := core.TaskChange{Op: op, ID: p.ID, Title: p.Title, Reason: p.Reason, Type: p.Type, Priority: p.Priority}
+		if p.Description != nil {
+			ch.Description, ch.ClearDescription = *p.Description, op == core.TaskUpdate && *p.Description == ""
+		}
 		if op != core.TaskCreate && !core.TaskIDRE.MatchString(p.ID) {
 			return nil, usageErr("invalid issue id %q", core.Sanitize(truncate(p.ID, 80)))
 		}
@@ -147,7 +150,7 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 			ch.Before, ch.Expect = cur, cur.Status
 			if ch.Status != "" {
 				ch.IfStatus = cur.Status
-				if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.Priority != nil) {
+				if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.ClearDescription || ch.Priority != nil) {
 					ch.Status, ch.IfStatus = "", ""
 				}
 			}
@@ -339,7 +342,7 @@ func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error)
 	if err := core.CheckBulkSize(len(p.IDs)); err != nil {
 		return nil, usageErr("%v", err)
 	}
-	pr, proj := core.ResolveProviders(e.entries(ctx)), ""
+	pr, proj := core.ResolveProviders(e.entries(ctx, core.DomainTasks)), ""
 	ids := make([]string, len(p.IDs))
 	for i, id := range p.IDs {
 		name, bare, ok := core.SplitQualifiedID(id)
@@ -420,7 +423,7 @@ func (e *Engine) planBoard(op core.BoardOp) handler {
 		if (op == core.BoardPost && p.ID != "") || (op == core.BoardReply && p.Channel != "") {
 			return nil, usageErr("plan.board.%s takes %s", op, map[core.BoardOp]string{core.BoardPost: "channel and text", core.BoardReply: "id and text"}[op])
 		}
-		w := core.ResolveProviders(e.entries(ctx)).BoardWriter
+		w := core.ResolveProviders(e.entries(ctx, core.DomainBoard)).BoardWriter
 		if w == nil {
 			return nil, failErr(core.CodeNotConnected, "board: not connected. %s", core.HowToConnectFor(core.DomainBoard))
 		}
@@ -603,7 +606,11 @@ func (e *Engine) planSetup(ctx context.Context, raw json.RawMessage) (any, error
 	if e.cfg.Demo {
 		return e.planDemoSetup(step)
 	}
-	s := e.newSetup(e.entries(ctx))
+	en := e.entries(ctx, setupNeeds...)
+	if core.PreparingFor(en, setupNeeds...) { // a step planned now would guess at the tool that has not answered
+		return nil, failErr(core.CodeRefused, "setup %s: a built-in tool is still being checked; try again in a moment (nothing was changed)", step)
+	}
+	s := e.newSetup(en)
 	if !setupOffered(ctx, s, step) {
 		return nil, failErr(core.CodeRefused, "setup %s: there is nothing to do for this step now (see setup.state)", step)
 	}

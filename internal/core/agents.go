@@ -844,8 +844,11 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 		go func() {
 			fctx, cancel := context.WithTimeout(ctx, AgentFeedDeadline)
 			defer cancel()
-			l, x, err := f.Agents(fctx)
-			ch <- answer{e.Module.Name(), l, x, err}
+			a := answer{name: e.Module.Name()}
+			if perr := Recovered(func() { a.list, a.extra, a.err = f.Agents(fctx) }); perr != nil {
+				a = answer{name: a.name, err: fmt.Errorf("%s: %w", a.name, perr)}
+			}
+			ch <- a
 		}()
 	}
 	var r AgentsReport

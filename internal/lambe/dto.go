@@ -123,7 +123,12 @@ type View struct {
 	History  History // best effort: empty when the history route is unavailable
 	// HistoryErr is why the history could not be read ("" when it was); sanitized with the rest.
 	HistoryErr string
-	Source     string
+	// QueueErr is why the queue could not be read ("" when it was): the runs are still shown.
+	QueueErr string
+	Source   string
 	// Daemons is how many live daemons were merged into this view (0 or 1 for a single one).
 	Daemons int
+	// Skipped is how many more live daemons could not be read, and SkippedErr why the first could not.
+	Skipped    int
+	SkippedErr string
 }

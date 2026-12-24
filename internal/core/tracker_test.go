@@ -122,3 +122,35 @@ func TestTrackerRootIsTheDirectoryHoldingTheTracker(t *testing.T) {
 		t.Error("HasTracker agrees with TrackerRoot")
 	}
 }
+
+// A saved tracker that is gone is reported even when a parent folder holds a tracker, so tasks are never read
+// from, or written to, a different project.
+func TestASavedTrackerIsNeverReplacedByAParents(t *testing.T) {
+	parent := mkTracker(t, t.TempDir())
+	saved := filepath.Join(parent, "child")
+	if err := os.MkdirAll(saved, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := core.ResolveTracker("", core.Config{TrackerDir: saved}, t.TempDir(), ""); got.Source != "config-missing" || got.Missing != saved || got.Dir != "" {
+		t.Fatalf("%+v", got)
+	}
+	// Naming a folder inside a tracker saves the tracker's own folder; a path that does not exist is kept as given.
+	if got := core.SavedTrackerDir(saved); got != parent {
+		t.Errorf("saved %q, want %q", got, parent)
+	}
+	if gone := filepath.Join(parent, "gone"); core.SavedTrackerDir(gone) != gone {
+		t.Error("a missing folder must not turn into its parent's tracker")
+	}
+}
+
+func TestPlanConfigSetShowsTheTrackersOwnFolder(t *testing.T) {
+	parent := mkTracker(t, t.TempDir())
+	sub := filepath.Join(parent, "child")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, err := core.PlanConfigSet(core.ConfigStore{Path: filepath.Join(t.TempDir(), "config.json")}, "tracker_dir", sub)
+	if err != nil || p.Value != parent || p.Lines[0] != "set tracker_dir to "+parent {
+		t.Fatalf("%+v %v", p, err)
+	}
+}

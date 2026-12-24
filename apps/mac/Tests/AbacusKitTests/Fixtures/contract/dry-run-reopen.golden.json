@@ -2,7 +2,9 @@
   "argv": [
     "bd",
     "reopen",
-    "ac-03"
+    "ac-03",
+    "--json",
+    "--reason=regressed"
   ],
   "change": [
     "reopen task ac-03",
@@ -11,6 +13,6 @@
     "reason: \"regressed\""
   ],
   "dry_run": true,
-  "plan_digest": "43f199f1e98a20adce289223bd00f9e0eaf0c694b66b1cf67df32cffb5e4bec4",
+  "plan_digest": "bb68b194a02be55d5f0a3c983c56a6b993b54846bf894ad50e4678ee982e120c",
   "schema_version": 1
 }

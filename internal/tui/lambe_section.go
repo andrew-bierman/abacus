@@ -383,7 +383,13 @@ func (s *lambeSection) listLines(iw int) ([]string, int) {
 		}
 	}
 	out = append(out, renderRows(th, tb, iw, styled, plain, s.cursor)...)
-	if s.view.Source != lambe.SourceTracker {
+	if s.view.Skipped > 0 { // runs are missing from this list: never shown as the whole of it
+		out = append(out, "", th.Text(KindWarn, fmt.Sprintf("%d of %d run daemons could not be read: %s", s.view.Skipped, s.view.Skipped+s.view.Daemons, san(s.view.SkippedErr))))
+	}
+	if s.view.QueueErr != "" { // not an empty queue: an unread one
+		out = append(out, "", th.Text(KindWarn, "queue unavailable: "+san(s.view.QueueErr)))
+	}
+	if s.view.Source != lambe.SourceTracker && (s.view.QueueErr == "" || len(s.view.Queue.Rows) > 0) {
 		out = append(out, "", s.countLabel("Queue", len(s.view.Queue.Rows)))
 		qt := table{cols: []column{{min: 14, max: 14, prio: 0}, {min: 9, max: 9, prio: 0}, {min: 4, prio: 1}}, gap: 2}
 		var qrows [][]string

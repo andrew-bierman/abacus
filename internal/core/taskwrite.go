@@ -48,7 +48,9 @@ type TaskChange struct {
 	ID          string
 	Title       string
 	Description string
-	Status      string // update only; closing goes through TaskClose
+	// ClearDescription (update only) empties the description: an empty Description means "unchanged".
+	ClearDescription bool
+	Status           string // update only; closing goes through TaskClose
 	// IfStatus is the status the task must have right now for a Status change to apply: bd refuses
 	// (exit 13) and writes nothing when another actor changed it first. A Status change requires it.
 	IfStatus string
@@ -152,8 +154,9 @@ type unknownOutcomeError struct{ msg string }
 func (e unknownOutcomeError) Error() string        { return "result unknown: " + e.msg }
 func (e unknownOutcomeError) Is(target error) bool { return target == ErrOutcomeUnknown }
 
-// ErrAppliedMismatch means the tracker confirmed the write but the task is not in the status that was
-// asked for (someone else moved it again): it landed, so it is neither "not applied" nor an error.
+// ErrAppliedMismatch means the write landed but not all of what was asked for holds: the task is not in the
+// status that was asked for (someone else moved it again), or a later part of the change failed (a workspace
+// that was created but could not be remembered). It is never "not applied".
 var ErrAppliedMismatch = errors.New("written, but the status differs")
 
 type appliedMismatchError struct{ msg string }
@@ -215,7 +218,10 @@ func validate(ch TaskChange) error {
 				return fmt.Errorf("%s must not be blank", label)
 			}
 		}
-		if ch.Title == "" && ch.Description == "" && ch.Status == "" && ch.Priority == nil {
+		if ch.ClearDescription && ch.Description != "" {
+			return errors.New("a description cannot be both set and cleared")
+		}
+		if ch.Title == "" && ch.Description == "" && !ch.ClearDescription && ch.Status == "" && ch.Priority == nil {
 			return errors.New("nothing to change")
 		}
 		if ch.Status != "" && !slices.Contains(TaskStatuses, ch.Status) {
@@ -338,6 +344,9 @@ func describe(ch TaskChange) []string {
 		}
 		if ch.Description != "" {
 			out = append(out, field("description", "", ch.Description))
+		}
+		if ch.ClearDescription {
+			out = append(out, "description: cleared (the text there now is removed)")
 		}
 		if ch.Status != "" {
 			old := ch.Before.Status

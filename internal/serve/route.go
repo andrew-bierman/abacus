@@ -2,7 +2,6 @@ package serve
 
 import (
 	"context"
-	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -11,18 +10,12 @@ import (
 // project's own tracker is found by name in the scan, and the bare id is read or written there and nowhere else.
 // A project that cannot be found or read is refused with the reason, never answered from another tracker.
 
-// projEntries is one project's detected providers, kept for EntryTTL like the engine's own.
-type projEntries struct {
-	pr core.Providers
-	at time.Time
-}
-
 // route returns the providers an id belongs to and the id as that tracker knows it. A bare id is the engine's own
 // tracker, as before. proj is the project's name ("" for a bare id).
 func (e *Engine) route(ctx context.Context, id string) (pr core.Providers, bare, proj string, err error) {
 	name, bare, qualified := core.SplitQualifiedID(id)
 	if !qualified {
-		return core.ResolveProviders(e.entries(ctx)), id, "", nil
+		return core.ResolveProviders(e.entries(ctx, core.DomainTasks)), id, "", nil
 	}
 	pp, err := e.projectProviders(ctx, name)
 	return pp, bare, name, err
@@ -30,7 +23,7 @@ func (e *Engine) route(ctx context.Context, id string) (pr core.Providers, bare,
 
 // findProject is the project of that name in the scan, with the source that reads it.
 func (e *Engine) findProject(ctx context.Context, name string) (core.Project, core.ProjectSource, error) {
-	ps := core.ResolveProviders(e.entries(ctx)).Projects
+	ps := core.ResolveProviders(e.entries(ctx, core.DomainTasks)).Projects
 	if ps == nil {
 		return core.Project{}, nil, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
@@ -64,21 +57,16 @@ func (e *Engine) projectProviders(ctx context.Context, name string) (core.Provid
 		return core.Providers{}, err
 	}
 	e.pmu.Lock()
-	if c, ok := e.projs[proj.Dir]; ok && time.Since(c.at) < e.cfg.EntryTTL {
-		e.pmu.Unlock()
-		return c.pr, nil
+	run := e.projs[proj.Dir]
+	if run == nil || !run.Fresh(e.cfg.EntryTTL) { // only the Tasks tools: a project's tracker is all that is used
+		run = e.cfg.BuildFor(proj.Dir).For(core.DomainTasks).StartDetect(e.lifetime())
+		if e.projs == nil {
+			e.projs = map[string]*core.DetectRun{}
+		}
+		e.projs[proj.Dir] = run
 	}
 	e.pmu.Unlock()
-	pr := core.ResolveProviders(e.cfg.BuildFor(proj.Dir).Detect(ctx))
-	if ctx.Err() == nil {
-		e.pmu.Lock()
-		if e.projs == nil {
-			e.projs = map[string]projEntries{}
-		}
-		e.projs[proj.Dir] = projEntries{pr: pr, at: time.Now()}
-		e.pmu.Unlock()
-	}
-	return pr, nil
+	return core.ResolveProviders(e.detected(ctx, run, core.DomainTasks)), nil
 }
 
 // projectSnapshot is one project's tasks with every id qualified, the text whole: what a detail and a graph of a task

@@ -379,7 +379,7 @@ class Journeys(unittest.TestCase):
         before = self.tree_snapshot(home)
         dry = self.run_cli("tasks", "create", "--title", "qa probe", "--demo", "--dry-run")
         self.assertEqual(dry.returncode, 0, dry.stderr)
-        self.assertIn('command: bd create "--title=qa probe"', dry.stdout)
+        self.assertIn('command: bd create --json "--title=qa probe"', dry.stdout)
         self.assertEqual(self.tree_snapshot(home), before)
 
         bad = self.run_cli("tasks", "create", "qa", "--demo", "--dry-run")

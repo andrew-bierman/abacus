@@ -48,7 +48,11 @@ func (e *Engine) subscribe(on bool) handler {
 			if e.subs[t] != nil {
 				continue
 			}
-			pr := core.ResolveProviders(e.entries(ctx))
+			var need []core.DomainID
+			if t == "tasks" {
+				need = []core.DomainID{core.DomainTasks}
+			}
+			pr := core.ResolveProviders(e.entries(ctx, need...))
 			wctx, cancel := context.WithCancel(e.root)
 			switch {
 			case t == "tasks" && (pr.Fingerprint != nil || pr.Source != nil):

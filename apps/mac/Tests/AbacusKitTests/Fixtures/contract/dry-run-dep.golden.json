@@ -1,9 +1,11 @@
 {
   "argv": [
     "bd",
-    "dep-add",
+    "dep",
+    "add",
     "ac-15",
-    "ac-30"
+    "ac-30",
+    "--json"
   ],
   "change": [
     "make task ac-15 wait for ac-30",
@@ -11,6 +13,6 @@
     "blocker: \"ac-30 saved filters\""
   ],
   "dry_run": true,
-  "plan_digest": "85f7d0594cbb683563b59bbda33cc7b263f720e39e56e16adf76cfc3b5d38230",
+  "plan_digest": "212a7ee979b425aa0d824f3cc549386106039c2cbf6166e21f30e9c0a511799c",
   "schema_version": 1
 }

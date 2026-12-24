@@ -82,7 +82,7 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
 	}
-	pr := core.ResolveProviders(e.entries(ctx))
+	pr := core.ResolveProviders(e.entries(ctx, core.DomainTasks))
 	if pr.Source == nil {
 		return nil, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}

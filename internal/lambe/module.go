@@ -75,6 +75,7 @@ type Module struct {
 	guide           *core.Guide // cached config check, see Guide
 	guideAt         time.Time
 	guideKnown      bool // guide holds an answer (nil means: nothing to set up)
+	guideUnsure     bool // the last probe gave no report: guide is the answer before it, asked again after guideTTL
 	guideProbing    bool // a doctor probe is in flight
 	// The tracker answer (view or failure) is cached until trackerAt+trackerTTL.
 	tracker        View
@@ -291,7 +292,7 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 }
 
 // readMerged reads every daemon and concatenates their runs, queues, attention items and history. A daemon
-// that cannot be read is skipped; the read fails only when none can be read.
+// that cannot be read is counted in Skipped, with why; the read fails only when none can be read.
 // shortcut: ids are not qualified per daemon, so two daemons holding the same id show it twice; pass
 // --lambe-config to look at one.
 func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) {
@@ -307,6 +308,9 @@ func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) 
 				} else if out.HistoryErr == "" {
 					out.HistoryErr = herr.Error()
 				}
+				if out.QueueErr == "" {
+					out.QueueErr = v.QueueErr
+				}
 				if out.Daemons == 0 {
 					out.Snapshot.Daemon, out.Snapshot.SchemaVersion = v.Snapshot.Daemon, v.Snapshot.SchemaVersion
 					out.Queue.Daemon, out.Queue.SchemaVersion = v.Queue.Daemon, v.Queue.SchemaVersion
@@ -319,12 +323,16 @@ func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) 
 				continue
 			}
 		}
+		out.Skipped++
 		if firstErr == nil {
 			firstErr = err
 		}
 	}
 	if out.Daemons == 0 {
 		return View{}, firstErr
+	}
+	if firstErr != nil {
+		out.SkippedErr = firstErr.Error()
 	}
 	sanitizeView(&out)
 	return out, nil
@@ -455,9 +463,13 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	if v.HistoryErr != "" {
 		why = append(why, "history unavailable: "+core.Sanitize(v.HistoryErr))
 	}
-	if v.Daemons > 1 {
-		why = append(why, fmt.Sprintf("%d run daemons on this machine, merged", v.Daemons))
+	if v.QueueErr != "" {
+		why = append(why, "queue unavailable: "+core.Sanitize(v.QueueErr))
 	}
+	if v.Skipped > 0 { // runs are missing from this view: never shown as healthy
+		why = append(why, fmt.Sprintf("%d of %d run daemons could not be read: %s", v.Skipped, v.Skipped+v.Daemons, core.Sanitize(v.SkippedErr)))
+	}
+	r.Merged = v.Daemons // several healthy daemons are normal: the summary says so, and nothing is degraded
 	r.Reason = strings.Join(why, "; ")
 	for _, x := range v.Snapshot.Runs {
 		r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow})
@@ -480,14 +492,14 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 func (m *Module) Domain() core.DomainID { return core.DomainQueues }
 
 // guideTTL is how long a "needs setup" answer is trusted before asking again (someone may run
-// `lambe init` themselves). An answer of "nothing to set up" is kept until something changes
+// `lambe init` themselves), and how long to wait after a probe that gave no report. An answer of "nothing to set up" is kept until something changes
 // (a setup step, or InvalidateGuide), so the tab is never probed again and again.
 const guideTTL = 30 * time.Second
 
 // InvalidateGuide forgets the cached setup answer; the next Guide asks lambe again.
 func (m *Module) InvalidateGuide() {
 	m.mu.Lock()
-	m.guideKnown = false
+	m.guide, m.guideKnown = nil, false
 	m.mu.Unlock()
 }
 
@@ -499,7 +511,7 @@ func (m *Module) Guide(ctx context.Context) *core.Guide {
 		return nil
 	}
 	m.mu.Lock()
-	if m.guideProbing || (m.guideKnown && (m.guide == nil || time.Since(m.guideAt) < guideTTL)) {
+	if m.guideProbing || (m.guideKnown && (m.guide == nil && !m.guideUnsure || time.Since(m.guideAt) < guideTTL)) {
 		g := m.guide
 		m.mu.Unlock()
 		return g
@@ -508,9 +520,11 @@ func (m *Module) Guide(ctx context.Context) *core.Guide {
 	bin := m.Bin()
 	m.mu.Unlock()
 	var g *core.Guide
+	answered := false // only a report that was read says there is nothing to set up
 	if out, _, err := m.o.Runner.Run(ctx, bin, "doctor", "-json"); err == nil {
 		var checks []core.Check
-		if json.Unmarshal(out, &checks) == nil {
+		if json.Unmarshal(out, &checks) == nil && checks != nil {
+			answered = true
 			for _, c := range checks {
 				if c.Name == "config" && c.Status == core.StatusFail {
 					g = &queuesGuide
@@ -519,7 +533,10 @@ func (m *Module) Guide(ctx context.Context) *core.Guide {
 		}
 	}
 	m.mu.Lock()
-	m.guide, m.guideAt, m.guideKnown, m.guideProbing = g, time.Now(), true, false
+	if !answered {
+		g = m.guide
+	}
+	m.guide, m.guideAt, m.guideKnown, m.guideUnsure, m.guideProbing = g, time.Now(), true, !answered, false
 	m.mu.Unlock()
 	return g
 }
@@ -565,6 +582,8 @@ func (m *Module) RunInit(ctx context.Context, dir, configPath string) error {
 	switch {
 	case errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled):
 		return core.UnknownOutcome("lambe init timed out; check " + configPath + " before retrying")
+	case errors.Is(err, exec.ErrWaitDelay): // it exited 0
+		return core.UnknownOutcome("lambe init finished but did not close its output; check " + configPath + " before retrying")
 	case err != nil:
 		return fmt.Errorf("Queues setup could not run: %s", core.Sanitize(err.Error()))
 	case exit != 0:

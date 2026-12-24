@@ -247,7 +247,10 @@ func (s *Setup) applyRepair(ctx context.Context, p SetupPlan) (string, error) {
 		if errors.Is(err, ErrOutcomeUnknown) {
 			return "", UnknownOutcome("the unfinished files were moved aside to " + p.aside + "; whether the workspace was created again is unknown: check " + p.dir + " before retrying")
 		}
-		return "", fmt.Errorf("the unfinished files were moved aside to %s, but creating the workspace failed: %w", p.aside, err)
+		if errors.Is(err, ErrAppliedMismatch) { // created, but not all of it holds: its own words say what is left to do
+			return "", AppliedMismatch(fmt.Sprintf("the unfinished files were moved aside to %s; %s", p.aside, Sanitize(err.Error())))
+		}
+		return "", AppliedMismatch(fmt.Sprintf("the unfinished files were moved aside to %s, but the workspace was not created again: %s", p.aside, Sanitize(err.Error())))
 	}
 	return "repaired your fleet workspace (the unfinished files are kept in " + p.aside + ")", nil
 }

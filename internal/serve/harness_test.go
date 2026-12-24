@@ -104,7 +104,11 @@ func (m *tasksMod) RunTask(ctx context.Context, argv []string) (core.TaskResult,
 			return core.TaskResult{}, err
 		}
 	}
-	return core.TaskResult{ID: argv[2], Title: "ran"}, nil
+	id := argv[2]
+	if argv[1] == "dep" { // bd dep add|remove ID BLOCKER
+		id = argv[3]
+	}
+	return core.TaskResult{ID: id, Title: "ran"}, nil
 }
 
 func (m *tasksMod) runs() int {

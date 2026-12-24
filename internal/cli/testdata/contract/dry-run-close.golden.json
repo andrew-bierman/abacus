@@ -2,7 +2,9 @@
   "argv": [
     "bd",
     "close",
-    "ac-12"
+    "ac-12",
+    "--json",
+    "--reason=done"
   ],
   "change": [
     "close task ac-12",
@@ -11,6 +13,6 @@
     "reason: \"done\""
   ],
   "dry_run": true,
-  "plan_digest": "8965239e07f12955f1c25364d5841ec7e433887eaa8fee845069c8da465128af",
+  "plan_digest": "5f6720e791c225d760348e7a89b8a5989edf6cf2337fceb7c1ccd09f16aaf0f8",
   "schema_version": 1
 }
