@@ -67,17 +67,21 @@ type Module struct {
 	core.Locator
 	o Options
 
-	mu           sync.Mutex
-	cached       string      // cached `lambe state-dir -json` answer
-	tried        bool        // the state-dir command already ran (even if it failed) since Detect
-	ownedCfg     bool        // the config was written by abacus's setup step
-	guide        *core.Guide // cached config check, see Guide
-	guideAt      time.Time
-	guideKnown   bool // guide holds an answer (nil means: nothing to set up)
-	guideProbing bool // a doctor probe is in flight
-	// tracker is the last degraded view, reused until trackerAt+trackerTTL.
-	tracker   View
-	trackerAt time.Time
+	mu              sync.Mutex
+	cached          string      // cached `lambe state-dir -json` answer
+	tried           bool        // the state-dir command gave a definite answer since Detect
+	stateDirProbing bool        // a `lambe state-dir -json` subprocess is in flight
+	ownedCfg        bool        // the config was written by abacus's setup step
+	guide           *core.Guide // cached config check, see Guide
+	guideAt         time.Time
+	guideKnown      bool // guide holds an answer (nil means: nothing to set up)
+	guideProbing    bool // a doctor probe is in flight
+	// The tracker answer (view or failure) is cached until trackerAt+trackerTTL.
+	tracker        View
+	trackerAt      time.Time
+	trackerKnown   bool // tracker holds a settled answer (success or failure)
+	trackerOK      bool // the settled answer had a usable tracker view
+	trackerProbing bool // a `lambe status -json` subprocess is in flight
 }
 
 // allowedArgv is the whole set of lambe argvs this module may run, all read-only:
@@ -169,7 +173,8 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	}
 	m.mu.Lock()
 	m.SetFound(f)
-	m.cached, m.tried, m.trackerAt = "", false, time.Time{}
+	m.cached, m.tried = "", false
+	m.tracker, m.trackerAt, m.trackerKnown, m.trackerOK = View{}, time.Time{}, false, false
 	m.mu.Unlock()
 	return core.Detection{State: core.Ready, Version: v.Version, APIVersion: v.APIVersion}
 }
@@ -199,22 +204,44 @@ func (m *Module) stateDir(ctx context.Context) string {
 	if m.o.StateDir != "" {
 		return m.o.StateDir
 	}
+	bin := m.Bin()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.cached != "" {
-		return m.cached
+		d := m.cached
+		m.mu.Unlock()
+		return d
 	}
-	if m.Bin() != "" && !m.tried {
+	// A query already in flight, a settled answer, or no binary means no new subprocess.
+	// Never wait for the in-flight one while holding the lock.
+	if bin == "" || m.tried || m.stateDirProbing {
+		m.mu.Unlock()
+		return DefaultStateDir()
+	}
+	m.stateDirProbing = true
+	m.mu.Unlock()
+
+	var out struct {
+		StateDir string `json:"state_dir"`
+	}
+	b, exit, err := m.o.Runner.Run(ctx, bin, "state-dir", "-json")
+	// err == nil means the command actually answered (even a non-zero exit or bad body).
+	// A timeout, cancellation or exec failure is not definite, so a later call may retry.
+	definite := err == nil
+	ok := definite && exit == 0 && json.Unmarshal(b, &out) == nil &&
+		filepath.IsAbs(out.StateDir) && core.Sanitize(out.StateDir) == out.StateDir
+
+	m.mu.Lock()
+	m.stateDirProbing = false
+	if definite {
 		m.tried = true
-		var out struct {
-			StateDir string `json:"state_dir"`
-		}
-		b, exit, err := m.o.Runner.Run(ctx, m.Bin(), "state-dir", "-json")
-		if err == nil && exit == 0 && json.Unmarshal(b, &out) == nil &&
-			filepath.IsAbs(out.StateDir) && core.Sanitize(out.StateDir) == out.StateDir {
-			m.cached = out.StateDir
-			return m.cached
-		}
+	}
+	if ok {
+		m.cached = out.StateDir
+	}
+	d := m.cached
+	m.mu.Unlock()
+	if d != "" {
+		return d
 	}
 	return DefaultStateDir()
 }
@@ -307,7 +334,8 @@ func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) 
 // no phase, no queue, no daemon, pid 0). Any failure, wrong schema or trailing data means
 // no view; nothing is inferred.
 func (m *Module) readTracker(ctx context.Context) (View, bool) {
-	if m.Bin() == "" {
+	bin := m.Bin()
+	if bin == "" {
 		return View{}, false
 	}
 	now := time.Now
@@ -316,27 +344,45 @@ func (m *Module) readTracker(ctx context.Context) (View, bool) {
 	}
 	cfg, _ := m.config() // before taking mu: config locks it too
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.trackerAt.IsZero() && now().Sub(m.trackerAt) < trackerTTL {
-		return m.tracker, true
+	if m.trackerKnown && now().Sub(m.trackerAt) < trackerTTL {
+		v, ok := m.tracker, m.trackerOK
+		m.mu.Unlock()
+		return v, ok
 	}
+	if m.trackerProbing { // in flight: reuse the last settled answer without spawning or waiting
+		v, ok := m.tracker, m.trackerOK
+		m.mu.Unlock()
+		return v, ok
+	}
+	m.trackerProbing = true
+	m.mu.Unlock()
+
 	args := []string{"status", "-json"}
 	if cfg != "" {
 		args = append(args, "-config", cfg)
 	}
-	out, exit, err := m.o.Runner.Run(ctx, m.Bin(), args...)
-	if err != nil || exit != 0 {
-		return View{}, false
+	out, exit, err := m.o.Runner.Run(ctx, bin, args...)
+	var v View
+	ok := false
+	if err == nil && exit == 0 {
+		var s Snapshot
+		dec := json.NewDecoder(bytes.NewReader(out))
+		if dec.Decode(&s) == nil && s.SchemaVersion == 1 && dec.Decode(&struct{}{}) == io.EOF {
+			v = View{Snapshot: s, Source: SourceTracker}
+			sanitizeView(&v)
+			ok = true
+		}
 	}
-	var s Snapshot
-	dec := json.NewDecoder(bytes.NewReader(out))
-	if dec.Decode(&s) != nil || s.SchemaVersion != 1 || dec.Decode(&struct{}{}) != io.EOF {
-		return View{}, false
+	m.mu.Lock()
+	m.trackerProbing = false
+	m.trackerAt, m.trackerKnown, m.trackerOK = now(), true, ok
+	if ok {
+		m.tracker = v
+	} else {
+		m.tracker = View{}
 	}
-	v := View{Snapshot: s, Source: SourceTracker}
-	sanitizeView(&v)
-	m.tracker, m.trackerAt = v, now()
-	return v, true
+	m.mu.Unlock()
+	return v, ok
 }
 
 func (m *Module) Status(ctx context.Context) core.Status {

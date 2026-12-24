@@ -133,7 +133,7 @@ func framedScreens(t *testing.T, w, h int) map[string]struct{ view, title string
 	q := newLambeSection(lambe.NewDemo(), nil)
 	q.SetTheme(asciiTheme())
 	q.Update(tea.WindowSizeMsg{Width: w, Height: h})
-	q.Update(lambeViewMsg{err: lambe.ErrNoDaemon})
+	q.Update(lambeViewMsg{err: lambe.ErrNoDaemon, startHint: lambe.NewDemo().StartHint()})
 	add("queues-not-connected", "Queues", q.View())
 	q.Update(lambeViewMsg{err: errors.New("read failed")})
 	add("queues-unavailable", "Queues", q.View())
