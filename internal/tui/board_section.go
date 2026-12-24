@@ -30,10 +30,14 @@ const boardPollEvery = 30 * time.Second
 const boardReadBudget = 4 * fetchTimeout
 
 type boardMsg struct {
-	report core.BoardReport
-	err    error
+	report  core.BoardReport
+	err     error
+	session uint64
 }
-type boardTickMsg struct{ gen int }
+type boardTickMsg struct {
+	gen     int
+	session uint64
+}
 type boardInspectDoneMsg struct{ err error }
 
 // boardSection shows the Board domain: channels, recent threads and open tasks, with the
@@ -137,13 +141,13 @@ func (s *boardSection) fetch() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), boardReadBudget)
 		defer cancel()
 		r, err := s.p.Board(ctx)
-		return boardMsg{r, err}
+		return boardMsg{report: r, err: err}
 	}
 }
 
 func (s *boardSection) tick() tea.Cmd {
 	gen := s.gen
-	return tea.Tick(boardPollEvery, func(time.Time) tea.Msg { return boardTickMsg{gen} })
+	return tea.Tick(boardPollEvery, func(time.Time) tea.Msg { return boardTickMsg{gen: gen} })
 }
 
 func (s *boardSection) Init() tea.Cmd { return nil }

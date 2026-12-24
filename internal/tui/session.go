@@ -59,6 +59,34 @@ func tagSectionSession(sec section, id uint64) {
 	}
 }
 
+// staleSession reports whether msg was produced by a session the cockpit has since left. An
+// untagged message (session 0, as unit tests and purely internal messages carry) is accepted;
+// every async result and poll timer a live section produces carries a nonzero session ID.
+func (m *Model) staleSession(msg tea.Msg) bool {
+	var id uint64
+	switch v := msg.(type) {
+	case boardMsg:
+		id = v.session
+	case boardTickMsg:
+		id = v.session
+	case leasesMsg:
+		id = v.session
+	case leasesTickMsg:
+		id = v.session
+	case lambeViewMsg:
+		id = v.session
+	case lambeTickMsg:
+		id = v.session
+	case agentsMsg:
+		id = v.session
+	case agentsTickMsg:
+		id = v.session
+	default:
+		return false
+	}
+	return id != 0 && id != m.sessionID
+}
+
 // sessionMsg carries the providers of the session switched to, and the session it was asked
 // from so a switch overtaken by a newer one is dropped.
 type sessionMsg struct {

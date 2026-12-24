@@ -27,8 +27,12 @@ type lambeViewMsg struct {
 	view      lambe.View
 	err       error
 	startHint string // captured with the read, so View never asks the module
+	session   uint64
 }
-type lambeTickMsg struct{}
+type lambeTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // lambeSection renders Lambe's runs, queue and attention, read-only. All data and the
 // Rex command come from the lambe core module; this file only draws and routes keys.

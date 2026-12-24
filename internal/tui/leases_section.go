@@ -17,7 +17,10 @@ const leasesPollEvery = 30 * time.Second
 
 // leasesTickMsg is the Leases refresh timer. It has its own type because the shell broadcasts
 // every message to every section.
-type leasesTickMsg struct{}
+type leasesTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // leasesRead is one read of the Leases domain: the typed report, or why there is none.
 type leasesRead struct {
@@ -26,7 +29,10 @@ type leasesRead struct {
 	howToConnect string // set with unavailable when the fix is something the user can do
 }
 
-type leasesMsg struct{ read leasesRead }
+type leasesMsg struct {
+	read    leasesRead
+	session uint64
+}
 
 // readLeases reads the Leases domain through its provider.
 func readLeases(ctx context.Context, p core.LeaseProvider) leasesRead {

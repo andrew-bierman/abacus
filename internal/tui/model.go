@@ -528,6 +528,10 @@ func (m *Model) goTo(i int) tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// A result or timer from a session the cockpit has left must not touch the current one.
+	if m.staleSession(msg) {
+		return m, nil
+	}
 	// A search jump can change both tab and selection. Only the final row was visible.
 	defer m.markVisibleBoardSeen()
 	switch msg := msg.(type) {

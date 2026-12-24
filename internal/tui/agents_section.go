@@ -26,8 +26,14 @@ var (
 	keyAgentScroll  = key.NewBinding(key.WithKeys("J", "K"), key.WithHelp("J/K", "scroll detail"))
 )
 
-type agentsMsg struct{ report core.AgentsReport }
-type agentsTickMsg struct{ gen int }
+type agentsMsg struct {
+	report  core.AgentsReport
+	session uint64
+}
+type agentsTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // agentSorts are the sort keys, in the order `s` cycles them.
 var agentSorts = []string{"attention", "recent", "harness", "repo"}
@@ -130,13 +136,13 @@ func (s *agentsSection) fetch() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*fetchTimeout)
 		defer cancel()
-		return agentsMsg{s.read(ctx)}
+		return agentsMsg{report: s.read(ctx)}
 	}
 }
 
 func (s *agentsSection) tick() tea.Cmd {
 	gen := s.gen
-	return tea.Tick(agentsPollEvery, func(time.Time) tea.Msg { return agentsTickMsg{gen} })
+	return tea.Tick(agentsPollEvery, func(time.Time) tea.Msg { return agentsTickMsg{gen: gen} })
 }
 
 func (s *agentsSection) Init() tea.Cmd { return nil }
