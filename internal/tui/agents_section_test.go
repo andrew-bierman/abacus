@@ -94,11 +94,11 @@ func TestAgentsNeverPollsWhileHiddenOrTwiceAtOnce(t *testing.T) {
 		t.Fatal("first visit reads")
 	}
 	gen := s.gen
-	if _, c := s.Update(agentsTickMsg{gen}); c == nil || calls != 0 { // busy: only re-arms the tick
+	if _, c := s.Update(agentsTickMsg{gen: gen}); c == nil || calls != 0 { // busy: only re-arms the tick
 		t.Fatal("a tick while a read is in flight must not start a second read")
 	}
 	s.deactivate()
-	if _, c := s.Update(agentsTickMsg{gen}); c != nil {
+	if _, c := s.Update(agentsTickMsg{gen: gen}); c != nil {
 		t.Fatal("a tick from an earlier visit is dropped")
 	}
 }

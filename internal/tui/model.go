@@ -33,14 +33,15 @@ type tab struct {
 
 // Model is the shell.
 type Model struct {
-	tabs     []tab
-	entries  []core.Entry // what the header health read looks at
-	sel      int
-	tabSpans []span // the columns of each tab label on the header row, from the last render
-	w, h     int
-	th       Theme
-	help     help.Model
-	showHelp bool
+	sessionID uint64 // monotonic identity of this session: everything async is tagged with it
+	tabs      []tab
+	entries   []core.Entry // what the header health read looks at
+	sel       int
+	tabSpans  []span // the columns of each tab label on the header row, from the last render
+	w, h      int
+	th        Theme
+	help      help.Model
+	showHelp  bool
 
 	search     *searchOverlay // global search (ctrl+k) while it is open
 	searchHist core.SearchHistory
@@ -107,7 +108,11 @@ type config struct {
 	where       func() ([]string, []string, error)
 	demoEntries func() []core.Entry
 	liveEntries func() []core.Entry
+	sessionID   uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
+
+// withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
+func withSessionID(id uint64) Option { return func(c *config) { c.sessionID = id } }
 
 // Option customises the shell.
 type Option func(*config)
@@ -195,8 +200,12 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	if cfg.where == nil && isDemo(entries) {
 		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
+	id := cfg.sessionID
+	if id == 0 {
+		id = nextSessionID(0)
+	}
 	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd, setup: cfg.setup,
-		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries}
+		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries, sessionID: id}
 	if !isDemo(entries) {
 		m.updateFn = cfg.updateHint
 	}
@@ -243,6 +252,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		if prov.Guiders[d] != nil && d != core.DomainBoard {
 			sec = newGuidedSection(d, sec, cfg.setup)
 		}
+		tagSectionSession(sec, m.sessionID)
 		return tab{name: d.Title(), sec: sec, host: host}
 	}
 	for _, d := range core.DomainOrder {
@@ -443,13 +453,14 @@ var healthEvery = 30 * time.Second
 type updateHintMsg string
 
 // healthTickMsg is the timer that re-reads the header health.
-type healthTickMsg struct{}
+type healthTickMsg struct{ session uint64 }
 
 func (m *Model) healthTick() tea.Cmd {
 	if m.doctor.demo {
 		return nil
 	}
-	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{} })
+	session := m.sessionID
+	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{session: session} })
 }
 
 // healthCmd reads the header indicator's summary in the background, one read at a time. A demo session
@@ -464,12 +475,12 @@ func (m *Model) healthCmd() tea.Cmd {
 	}
 	m.healthBusy = true
 	m.healthSeq++
-	seq, entries, read := m.healthSeq, m.entries, m.readHealth
+	seq, entries, read, session := m.healthSeq, m.entries, m.readHealth, m.sessionID
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
 		defer cancel()
 		lvl, n := read(ctx, entries)
-		return healthMsg{level: lvl, n: n, seq: seq}
+		return healthMsg{level: lvl, n: n, seq: seq, session: session}
 	}
 }
 
@@ -518,6 +529,10 @@ func (m *Model) goTo(i int) tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// A result or timer from a session the cockpit has left must not touch the current one.
+	if m.staleSession(msg) {
+		return m, nil
+	}
 	// A search jump can change both tab and selection. Only the final row was visible.
 	defer m.markVisibleBoardSeen()
 	switch msg := msg.(type) {
@@ -536,6 +551,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case welcomeAppliedMsg:
 		return m.welcomeApplied(msg)
 	case sessionMsg:
+		if msg.from != 0 && msg.from != m.sessionID { // a switch asked from a session we have left
+			return m, nil
+		}
 		return m.adopt(msg.entries)
 	case doctorMsg:
 		m.doctor.Update(msg)

@@ -81,23 +81,23 @@ func TestBoardPollingNeverOverlapsAndStopsWhenHidden(t *testing.T) {
 		t.Fatalf("activation starts one read: %d busy=%v", s.fetches, s.busy)
 	}
 	gen := s.gen
-	s.Update(boardTickMsg{gen})
-	s.Update(boardTickMsg{gen})
+	s.Update(boardTickMsg{gen: gen})
+	s.Update(boardTickMsg{gen: gen})
 	if s.fetches != 1 {
 		t.Fatalf("a stuck read cannot be overlapped by the poll: %d reads started", s.fetches)
 	}
 	s.Update(boardMsg{report: fixtureBoard()})
-	s.Update(boardTickMsg{gen})
+	s.Update(boardTickMsg{gen: gen})
 	if s.fetches != 2 {
 		t.Fatalf("an idle visible tab polls: %d", s.fetches)
 	}
 	s.Update(boardMsg{report: fixtureBoard()})
 	s.deactivate()
-	if _, cmd := s.Update(boardTickMsg{gen}); cmd != nil || s.fetches != 2 {
+	if _, cmd := s.Update(boardTickMsg{gen: gen}); cmd != nil || s.fetches != 2 {
 		t.Fatalf("a hidden tab does not poll, and its old tick chain ends: %d", s.fetches)
 	}
 	s.activate()
-	if _, cmd := s.Update(boardTickMsg{gen}); cmd != nil { // the tick of the earlier visit
+	if _, cmd := s.Update(boardTickMsg{gen: gen}); cmd != nil { // the tick of the earlier visit
 		t.Fatal("a tick from an earlier visit is dropped")
 	}
 	if *reads != 0 {

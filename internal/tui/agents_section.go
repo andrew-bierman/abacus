@@ -26,21 +26,28 @@ var (
 	keyAgentScroll  = key.NewBinding(key.WithKeys("J", "K"), key.WithHelp("J/K", "scroll detail"))
 )
 
-type agentsMsg struct{ report core.AgentsReport }
-type agentsTickMsg struct{ gen int }
+type agentsMsg struct {
+	report  core.AgentsReport
+	session uint64
+}
+type agentsTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // agentSorts are the sort keys, in the order `s` cycles them.
 var agentSorts = []string{"attention", "recent", "harness", "repo"}
 
 type agentsSection struct {
-	read   func(context.Context) core.AgentsReport
-	report core.AgentsReport
-	loaded bool
-	readAt time.Time
-	busy   bool
-	active bool
-	gen    int
-	th     Theme
+	read    func(context.Context) core.AgentsReport
+	report  core.AgentsReport
+	loaded  bool
+	readAt  time.Time
+	busy    bool
+	active  bool
+	session uint64
+	gen     int
+	th      Theme
 	geom
 	listNav          // ids are agent ids
 	ws      *wsLayer // the optional workspace layer; nil without one
@@ -115,8 +122,9 @@ func (s *agentsSection) wsSelected() (core.WorkspaceItem, string, bool) {
 	return it, it.ID, ok
 }
 
-func (s *agentsSection) SetTheme(t Theme) { s.th = t }
-func (s *agentsSection) Capturing() bool  { return s.typing }
+func (s *agentsSection) SetTheme(t Theme)     { s.th = t }
+func (s *agentsSection) setSession(id uint64) { s.session = id }
+func (s *agentsSection) Capturing() bool      { return s.typing }
 
 func (s *agentsSection) Bindings() []key.Binding {
 	enter, back := s.bindings(s.width(), len(s.visible()))
@@ -127,16 +135,17 @@ func (s *agentsSection) Bindings() []key.Binding {
 
 func (s *agentsSection) fetch() tea.Cmd {
 	s.busy = true
+	session := s.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*fetchTimeout)
 		defer cancel()
-		return agentsMsg{s.read(ctx)}
+		return agentsMsg{report: s.read(ctx), session: session}
 	}
 }
 
 func (s *agentsSection) tick() tea.Cmd {
-	gen := s.gen
-	return tea.Tick(agentsPollEvery, func(time.Time) tea.Msg { return agentsTickMsg{gen} })
+	gen, session := s.gen, s.session
+	return tea.Tick(agentsPollEvery, func(time.Time) tea.Msg { return agentsTickMsg{gen: gen, session: session} })
 }
 
 func (s *agentsSection) Init() tea.Cmd { return nil }
@@ -221,6 +230,9 @@ func cycle[T comparable](opts []T, cur T) T {
 func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case agentsMsg:
+		if m.session != 0 && m.session != s.session {
+			return s, nil
+		}
 		s.report, s.loaded, s.busy, s.readAt = m.report, true, false, nowFn()
 		s.reanchor(s.ids(), false)
 		s.settle(len(s.visible()))
@@ -232,7 +244,7 @@ func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.ws.note = []string{"The workspace did not open: " + core.Sanitize(m.err.Error())}
 		}
 	case agentsTickMsg:
-		if m.gen != s.gen || !s.active {
+		if m.gen != s.gen || !s.active || (m.session != 0 && m.session != s.session) {
 			return s, nil
 		}
 		if s.busy {

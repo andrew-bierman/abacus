@@ -19,16 +19,16 @@ const (
 	fetchTimeout = 8 * time.Second
 )
 
-func tick() tea.Cmd {
-	return tea.Tick(pollEvery, func(time.Time) tea.Msg { return lambeTickMsg{} })
-}
-
 type lambeViewMsg struct {
 	view      lambe.View
 	err       error
 	startHint string // captured with the read, so View never asks the module
+	session   uint64
 }
-type lambeTickMsg struct{}
+type lambeTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // lambeSection renders Lambe's runs, queue and attention, read-only. All data and the
 // Rex command come from the lambe core module; this file only draws and routes keys.
@@ -44,6 +44,8 @@ type lambeSection struct {
 	loaded    bool
 	busy      bool      // a read is in flight (the program status says working)
 	readAt    time.Time // when the last read arrived (global search marks a stale one)
+	session   uint64    // the cockpit session this section belongs to, set by Model
+	gen       int
 	// listNav's selected is the identity of the chosen run (runKey), so a poll refresh that
 	// reorders or removes rows cannot move the selection (and the Rex handoff) onto a different run.
 	listNav
@@ -88,8 +90,14 @@ func newLambeSection(m *lambe.Module, handoff func([]string) tea.Cmd) *lambeSect
 	return &lambeSection{m: m, handoff: handoff, th: DefaultTheme(), demo: m != nil && m.IsDemo()}
 }
 
-func (s *lambeSection) SetTheme(t Theme) { s.th = t }
-func (s *lambeSection) Capturing() bool  { return s.typing }
+func (s *lambeSection) SetTheme(t Theme)     { s.th = t }
+func (s *lambeSection) setSession(id uint64) { s.session = id }
+func (s *lambeSection) Capturing() bool      { return s.typing }
+
+func (s *lambeSection) tick() tea.Cmd {
+	gen, session := s.gen, s.session
+	return tea.Tick(pollEvery, func(time.Time) tea.Msg { return lambeTickMsg{gen: gen, session: session} })
+}
 
 func (s *lambeSection) Bindings() []key.Binding {
 	enter, back := s.bindings(s.width(), len(s.runs()))
@@ -99,12 +107,13 @@ func (s *lambeSection) Bindings() []key.Binding {
 
 func (s *lambeSection) fetch() tea.Cmd {
 	s.busy = true
+	session := s.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		v, err := s.m.Read(ctx)
 		hint := s.m.StartHint()
-		return lambeViewMsg{view: v, err: err, startHint: hint}
+		return lambeViewMsg{view: v, err: err, startHint: hint, session: session}
 	}
 }
 
@@ -114,7 +123,7 @@ func (s *lambeSection) Init() tea.Cmd {
 	if s.demo {
 		return s.fetch()
 	}
-	return tea.Batch(s.fetch(), tick())
+	return tea.Batch(s.fetch(), s.tick())
 }
 
 // runs is the filtered run list the cursor indexes.
@@ -136,6 +145,9 @@ func (s *lambeSection) runs() []lambe.Run {
 func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case lambeViewMsg:
+		if msg.session != 0 && msg.session != s.session {
+			return s, nil
+		}
 		s.busy = false
 		s.view, s.err, s.startHint, s.loaded, s.readAt = msg.view, msg.err, msg.startHint, true, nowFn()
 		s.reanchor(s.ids(), false)
@@ -148,7 +160,10 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.notice = "rex: " + core.Sanitize(msg.err.Error())
 		}
 	case lambeTickMsg:
-		return s, tea.Batch(s.fetch(), tick())
+		if msg.gen != s.gen || (msg.session != 0 && msg.session != s.session) {
+			return s, nil
+		}
+		return s, tea.Batch(s.fetch(), s.tick())
 	case tea.WindowSizeMsg:
 		s.resize(msg)
 		s.fit(s.width())

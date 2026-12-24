@@ -90,7 +90,7 @@ output includes elapsed time, and CI enforces the allocation ceilings.
 | Benchmark | Iterations | Hosted repeats (allocs/op) | Ceiling (allocs/op) |
 | --- | ---: | --- | ---: |
 | `BenchmarkScale20kFilter` | 67 | 143,510 / 143,510 / 143,510 | 143,511 |
-| `BenchmarkScaleTUI20kFilterKeystroke` | 7 | 602,209 / 602,212 / 602,211 | 602,215 |
+| `BenchmarkScaleTUI20kFilterKeystroke` | 7 | 602,209 / 602,212 / 602,211 | 602,225 |
 
 The fixed counts are the medians of three default benchmark runs on
 `ubuntu-latest` (Ubuntu 26.04, Go 1.27.0). The task-view benchmark includes

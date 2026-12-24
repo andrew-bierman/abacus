@@ -26,10 +26,11 @@ var (
 
 // taskSnapshotMsg is the answer to a snapshot read of the whole tracker.
 type taskSnapshotMsg struct {
-	snap core.TaskSnapshot
-	err  error
-	fp   string // the tracker's change fingerprint just before the read ("" when it has none)
-	gen  int    // the tracker generation the read was started for
+	snap    core.TaskSnapshot
+	err     error
+	fp      string // the tracker's change fingerprint just before the read ("" when it has none)
+	gen     int    // the tracker generation the read was started for
+	session uint64 // the cockpit session the read was started in
 }
 
 // tasksList is the state of the Tasks list view: the snapshot and what is derived from it, the

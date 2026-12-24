@@ -17,7 +17,10 @@ const leasesPollEvery = 30 * time.Second
 
 // leasesTickMsg is the Leases refresh timer. It has its own type because the shell broadcasts
 // every message to every section.
-type leasesTickMsg struct{}
+type leasesTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // leasesRead is one read of the Leases domain: the typed report, or why there is none.
 type leasesRead struct {
@@ -26,7 +29,10 @@ type leasesRead struct {
 	howToConnect string // set with unavailable when the fix is something the user can do
 }
 
-type leasesMsg struct{ read leasesRead }
+type leasesMsg struct {
+	read    leasesRead
+	session uint64
+}
 
 // readLeases reads the Leases domain through its provider.
 func readLeases(ctx context.Context, p core.LeaseProvider) leasesRead {
@@ -45,12 +51,14 @@ func readLeases(ctx context.Context, p core.LeaseProvider) leasesRead {
 // lease in a detail panel beside it. The lease's own state and tone decide each badge; no line of
 // text is parsed.
 type leasesSection struct {
-	read   func(ctx context.Context) leasesRead
-	got    leasesRead
-	loaded bool
-	readAt time.Time      // when the last read arrived (global search marks a stale one)
-	tick   func() tea.Cmd // injectable so tests never sleep
-	th     Theme
+	read    func(ctx context.Context) leasesRead
+	got     leasesRead
+	loaded  bool
+	readAt  time.Time      // when the last read arrived (global search marks a stale one)
+	tick    func() tea.Cmd // injectable so tests never sleep
+	session uint64         // the cockpit session this section belongs to, set by Model
+	gen     int
+	th      Theme
 	geom
 	listNav          // ids are the lease resources
 	ws      *wsLayer // the optional workspace layer; nil without one
@@ -92,13 +100,17 @@ func (s *leasesSection) selectedItem() (core.WorkspaceItem, bool) {
 }
 
 func newLeasesSection(read func(context.Context) leasesRead) *leasesSection {
-	return &leasesSection{read: read, th: DefaultTheme(), tick: func() tea.Cmd {
-		return tea.Tick(leasesPollEvery, func(time.Time) tea.Msg { return leasesTickMsg{} })
-	}}
+	s := &leasesSection{read: read, th: DefaultTheme()}
+	s.tick = func() tea.Cmd {
+		gen, session := s.gen, s.session
+		return tea.Tick(leasesPollEvery, func(time.Time) tea.Msg { return leasesTickMsg{gen: gen, session: session} })
+	}
+	return s
 }
 
-func (s *leasesSection) SetTheme(t Theme) { s.th = t }
-func (s *leasesSection) Capturing() bool  { return false }
+func (s *leasesSection) SetTheme(t Theme)     { s.th = t }
+func (s *leasesSection) setSession(id uint64) { s.session = id }
+func (s *leasesSection) Capturing() bool      { return false }
 
 func (s *leasesSection) leases() []core.Lease { return s.got.report.Leases }
 
@@ -119,10 +131,11 @@ func (s *leasesSection) Bindings() []key.Binding {
 }
 
 func (s *leasesSection) fetch() tea.Cmd {
+	session := s.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		return leasesMsg{read: s.read(ctx)}
+		return leasesMsg{read: s.read(ctx), session: session}
 	}
 }
 
@@ -133,6 +146,9 @@ func (s *leasesSection) Init() tea.Cmd { return tea.Batch(s.fetch(), s.tick()) }
 func (s *leasesSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case leasesMsg:
+		if m.session != 0 && m.session != s.session {
+			return s, nil
+		}
 		s.got, s.loaded, s.readAt = m.read, true, nowFn()
 		s.reanchor(s.ids(), false) // pin: a lease that vanishes and comes back is selected again
 		s.settle(len(s.leases()))
@@ -144,6 +160,9 @@ func (s *leasesSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.ws.note = []string{"The workspace did not open: " + core.Sanitize(m.err.Error())}
 		}
 	case leasesTickMsg:
+		if m.gen != s.gen || (m.session != 0 && m.session != s.session) {
+			return s, nil
+		}
 		return s, tea.Batch(s.fetch(), s.tick())
 	case tea.WindowSizeMsg:
 		s.resize(m)
