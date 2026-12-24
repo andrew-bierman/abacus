@@ -221,6 +221,7 @@ func TestTasksEmptyStateIsAWordsLineInsideThePanel(t *testing.T) {
 
 func TestTasksSelectionAndWriteKeysStillWork(t *testing.T) {
 	r := newTasksRig(t)
+	(*r.prov.fresh)["ac-15"] = baseTask("ac-15")
 	m := press(sized(r.m, 120, 50), "j")
 	rowWith(t, m.View(), "▸", "ac-15") // down moves the cursor (the selection stayed on ac-12 across the tree; its next sibling is ac-15)
 	m = pressRun(t, m, "x")            // close the selected task: the confirm screen, never straight to a write

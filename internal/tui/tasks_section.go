@@ -624,7 +624,7 @@ func (s *tasksSection) submitForm() tea.Cmd {
 	if s.mk.form {
 		return s.submitBulk()
 	}
-	if core.NeedsFresh(s.op) {
+	if core.NeedsFresh(s.op) && s.op != core.TaskUpdate && s.op != core.TaskCreate {
 		return s.submitEdit()
 	}
 	v := func(i int) string { return strings.TrimSpace(s.fields[i].value) }
@@ -649,9 +649,9 @@ func (s *tasksSection) submitForm() tea.Cmd {
 		ch.Priority = &n
 	}
 	if update {
-		ch.ID, ch.Status = s.target.ID, v(3)
+		ch.ID, ch.Status, ch.Expect = s.target.ID, v(3), s.target.Status
 		if ch.Status != "" { // a status edit is guarded like a card move: it names the status it was made against
-			ch.IfStatus, ch.Expect = s.target.Status, s.target.Status
+			ch.IfStatus = s.target.Status
 		}
 	}
 	return s.beginConfirm(ch)
@@ -698,9 +698,10 @@ func (s *tasksSection) apply(p core.WritePlan) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*fetchTimeout)
 		defer cancel()
-		// close and reopen have no tracker-side guard, so the status is checked once more right before
-		// the write; an aborted plan runs nothing and writes no audit line.
-		if exp := p.Change.Expect; exp != "" {
+		// reopen has no tracker-side guard and is not a NeedsFresh edit, so its status is checked once
+		// more right before the write; FreshDep covers close, update and the rest. An aborted plan runs
+		// nothing and writes no audit line.
+		if exp := p.Change.Expect; exp != "" && !core.NeedsFresh(p.Change.Op) {
 			if s.reader == nil {
 				return taskAppliedMsg{err: errCannotVerify, op: op}
 			}
@@ -712,7 +713,7 @@ func (s *tasksSection) apply(p core.WritePlan) tea.Cmd {
 				return taskAppliedMsg{err: core.ErrChanged, op: op}
 			}
 		}
-		if err := core.FreshDep(ctx, s.reader, p.Change, recheck); err != nil { // the edits without a tracker-side guard: read once more right before the write
+		if err := core.FreshDep(ctx, s.reader, p.Change, recheck); err != nil { // read once more right before the write
 			return taskAppliedMsg{err: err, op: op, ch: p.Change}
 		}
 		res, err := s.applier.Apply(ctx, p)

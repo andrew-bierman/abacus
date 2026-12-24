@@ -402,9 +402,12 @@ func TestConfirmWithoutChangeHasNoBanner(t *testing.T) {
 func TestUnverifiableIssueIsFlaggedNotSilentlyConfirmed(t *testing.T) {
 	r := newTasksRig(t)
 	*r.prov.readErr = errors.New("bd show exited 1: issue not found?")
-	v := pressRun(t, r.m, "x").View()
-	if !strings.Contains(v, "could not re-read") || !strings.Contains(v, "Confirm this change") {
+	m := pressRun(t, r.m, "x")
+	if v := m.View(); !strings.Contains(v, "could not verify") || strings.Contains(v, "Confirm this change") {
 		t.Fatalf("%s", v)
+	}
+	if len(*r.prov.ran) != 0 {
+		t.Fatal("an unverifiable close must not run")
 	}
 }
 

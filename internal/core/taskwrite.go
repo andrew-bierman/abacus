@@ -590,11 +590,12 @@ func describeEdit(ch TaskChange, field func(name, old, nw string) string) ([]str
 }
 
 // NeedsFresh is whether a change must be checked against a re-read of its task right before it is
-// confirmed and again right before it runs: every edit beyond create, update and close. Where bd offers
-// a guard (assign) the argv carries it as well; the rest have none, so this check is their protection.
+// confirmed and again right before it runs: every change to an existing task beyond reopen. Where bd
+// offers a guard (a status change, assign) the argv carries it as well; close, a statusless update
+// and the rest have none, so this check is their protection.
 func NeedsFresh(op TaskOp) bool {
 	switch op {
-	case TaskLabelAdd, TaskLabelRemove, TaskPriority, TaskAssign, TaskDepAdd, TaskDepRemove, TaskAddComment:
+	case TaskUpdate, TaskClose, TaskLabelAdd, TaskLabelRemove, TaskPriority, TaskAssign, TaskDepAdd, TaskDepRemove, TaskAddComment:
 		return true
 	}
 	return false
@@ -615,6 +616,9 @@ func (e staleError) Is(target error) bool { return target == ErrChanged }
 // would now be a no-op (the label is already there, the edge already exists).
 func CheckFresh(ch TaskChange, cur Task) error {
 	has := func(l []string, v string) bool { return slices.Contains(l, v) }
+	if ch.Expect != "" && cur.Status != ch.Expect {
+		return staleError{fmt.Sprintf("%s is now %s (it was %s)", ch.ID, cur.Status, ch.Expect)}
+	}
 	switch ch.Op {
 	case TaskLabelAdd:
 		if has(cur.Labels, ch.Label) {
@@ -634,6 +638,10 @@ func CheckFresh(ch TaskChange, cur Task) error {
 	case TaskUpdate:
 		if ch.Status != "" && cur.Status == ch.Status {
 			return staleError{fmt.Sprintf("%s is already %s", ch.ID, ch.Status)}
+		}
+	case TaskClose:
+		if cur.Status == "closed" {
+			return staleError{fmt.Sprintf("%s is already closed", ch.ID)}
 		}
 	case TaskAssign:
 		if ch.Assignee != nil && cur.Assignee == *ch.Assignee {

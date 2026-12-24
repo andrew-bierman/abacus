@@ -134,22 +134,32 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 		switch op {
 		case core.TaskUpdate:
 			ch.Status = p.Status
+			if ch.Status != "" && !slices.Contains(core.TaskStatuses, ch.Status) {
+				return nil, usageErr("status must be one of %s (use plan.task.close to close)", strings.Join(core.TaskStatuses, ", "))
+			}
+			if err := needRead(); err != nil {
+				return nil, err
+			}
+			cur, err := read(ch.ID) // the status the task has now guards the change, even when only other fields move
+			if err != nil {
+				return nil, err
+			}
+			ch.Before, ch.Expect = cur, cur.Status
 			if ch.Status != "" {
-				if !slices.Contains(core.TaskStatuses, ch.Status) {
-					return nil, usageErr("status must be one of %s (use plan.task.close to close)", strings.Join(core.TaskStatuses, ", "))
-				}
-				if err := needRead(); err != nil {
-					return nil, err
-				}
-				cur, err := read(ch.ID) // a status change names the status the task has now, so a change by someone else is refused
-				if err != nil {
-					return nil, err
-				}
-				ch.IfStatus, ch.Before = cur.Status, cur
+				ch.IfStatus = cur.Status
 				if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.Priority != nil) {
 					ch.Status, ch.IfStatus = "", ""
 				}
 			}
+		case core.TaskClose:
+			if err := needRead(); err != nil {
+				return nil, err
+			}
+			cur, err := read(ch.ID) // close has no tracker-side guard: the status it was planned against is kept here
+			if err != nil {
+				return nil, err
+			}
+			ch.Before, ch.Expect = cur, cur.Status
 		case core.TaskReopen:
 			if err := needRead(); err != nil {
 				return nil, err

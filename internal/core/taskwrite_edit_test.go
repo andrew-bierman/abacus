@@ -122,6 +122,19 @@ func TestCheckFreshRefusesWhatNoLongerFits(t *testing.T) {
 		"dep remove present":   {core.TaskChange{Op: core.TaskDepRemove, ID: "t-1", Blocker: "t-2"}, core.Task{DependsOn: []string{"t-2"}}, false},
 		"dep remove gone":      {core.TaskChange{Op: core.TaskDepRemove, ID: "t-1", Blocker: "t-2"}, core.Task{}, true},
 		"comment":              {core.TaskChange{Op: core.TaskAddComment, ID: "t-1", Text: "x"}, core.Task{}, false},
+		// a statusless update still checks the status the plan was made against
+		"update statusless same":       {core.TaskChange{Op: core.TaskUpdate, ID: "t-1", Title: "x", Expect: "open"}, core.Task{Status: "open"}, false},
+		"update statusless moved":      {core.TaskChange{Op: core.TaskUpdate, ID: "t-1", Title: "x", Expect: "open"}, core.Task{Status: "in_progress"}, true},
+		"update statusless now closed": {core.TaskChange{Op: core.TaskUpdate, ID: "t-1", Title: "x", Expect: "open"}, core.Task{Status: "closed"}, true},
+		// a status change keeps its guard and also refuses a status that moved away from the plan
+		"update status same":       {core.TaskChange{Op: core.TaskUpdate, ID: "t-1", Status: "blocked", IfStatus: "open", Expect: "open"}, core.Task{Status: "open"}, false},
+		"update status moved":      {core.TaskChange{Op: core.TaskUpdate, ID: "t-1", Status: "blocked", IfStatus: "open", Expect: "open"}, core.Task{Status: "in_progress"}, true},
+		"update status now target": {core.TaskChange{Op: core.TaskUpdate, ID: "t-1", Status: "blocked", IfStatus: "open", Expect: "open"}, core.Task{Status: "blocked"}, true},
+		// close has no tracker-side guard: it checks the planned status and refuses an already closed task
+		"close open":                 {core.TaskChange{Op: core.TaskClose, ID: "t-1", Expect: "open"}, core.Task{Status: "open"}, false},
+		"close moved":                {core.TaskChange{Op: core.TaskClose, ID: "t-1", Expect: "open"}, core.Task{Status: "in_progress"}, true},
+		"close already closed":       {core.TaskChange{Op: core.TaskClose, ID: "t-1", Expect: "closed"}, core.Task{Status: "closed"}, true},
+		"close no plan state closed": {core.TaskChange{Op: core.TaskClose, ID: "t-1"}, core.Task{Status: "closed"}, true},
 	}
 	for name, c := range cases {
 		err := core.CheckFresh(c.ch, c.cur)
@@ -146,11 +159,16 @@ func TestFreshReadsTheTaskAndNeverApplyUnchecked(t *testing.T) {
 	if err := core.Fresh(context.Background(), &readerFake{err: errors.New("boom")}, ch); !errors.Is(err, core.ErrCannotVerify) {
 		t.Fatalf("an unreadable task must refuse: %v", err)
 	}
-	// create, update and close keep their own checks: Fresh leaves them alone and never reads
-	r = &readerFake{}
-	for _, op := range []core.TaskOp{core.TaskCreate, core.TaskUpdate, core.TaskClose, core.TaskReopen} {
+	// create and reopen keep their own checks: Fresh leaves them alone and never reads
+	for _, op := range []core.TaskOp{core.TaskCreate, core.TaskReopen} {
 		if err := core.Fresh(context.Background(), nil, core.TaskChange{Op: op, ID: "t-1"}); err != nil || core.NeedsFresh(op) {
 			t.Errorf("%s: %v", op, err)
+		}
+	}
+	// update and close need the fresh check too: without a reader they refuse rather than run unchecked
+	for _, op := range []core.TaskOp{core.TaskUpdate, core.TaskClose} {
+		if err := core.Fresh(context.Background(), nil, core.TaskChange{Op: op, ID: "t-1", Expect: "open"}); !errors.Is(err, core.ErrCannotVerify) || !core.NeedsFresh(op) {
+			t.Errorf("%s: %v (NeedsFresh=%v)", op, err, core.NeedsFresh(op))
 		}
 	}
 }
@@ -214,5 +232,14 @@ func TestFreshDepRunsTheRecheckAndRefusesWithoutOne(t *testing.T) {
 	}
 	if err := core.FreshDep(context.Background(), r, core.TaskChange{Op: core.TaskAddComment, ID: "t-1", Text: "x"}, nil); err != nil {
 		t.Fatalf("%v", err)
+	}
+	// close and a statusless update are checked through FreshDep without a dependency recheck
+	r = &readerFake{t: core.Task{Status: "open"}}
+	if err := core.FreshDep(context.Background(), r, core.TaskChange{Op: core.TaskClose, ID: "t-1", Expect: "open"}, nil); err != nil || r.n != 1 {
+		t.Fatalf("close: %v reads=%d", err, r.n)
+	}
+	r = &readerFake{t: core.Task{Status: "in_progress"}}
+	if err := core.FreshDep(context.Background(), r, core.TaskChange{Op: core.TaskUpdate, ID: "t-1", Title: "x", Expect: "open"}, nil); !errors.Is(err, core.ErrChanged) {
+		t.Fatalf("statusless update: %v", err)
 	}
 }

@@ -637,7 +637,7 @@ func TestKanbanMoveAbortsAtApplyTimeWhenTheStatusChangedAfterConfirm(t *testing.
 	(*p.fresh)["ac-01"] = core.Task{ID: "ac-01", Status: "blocked"}
 	_, cmd := s.Update(keyRunes("y"))
 	s.Update(cmd())
-	if ranMoves(p) != "" || au.n != 0 || s.mode != modeList || !strings.Contains(s.notice, "changed since you opened it") {
+	if ranMoves(p) != "" || au.n != 0 || s.mode != modeList || !strings.Contains(s.notice, "is now blocked (it was open)") {
 		t.Fatalf("ran %q audit %d mode %v notice %q", ranMoves(p), au.n, s.mode, s.notice)
 	}
 }
