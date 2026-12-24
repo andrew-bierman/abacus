@@ -274,6 +274,31 @@ func firstOf(a []string) string {
 	return a[0]
 }
 
+// refuseUnreadableConfigWrite stops a Tasks or Board write when the global settings file could not
+// be read and the target did not come from an explicit flag or environment variable. Reads still
+// continue with the warning from app.Build; a write to a target that may have come from settings it
+// could not read is refused until the target is named explicitly.
+func refuseUnreadableConfigWrite(d Deps, reg *core.Registry, label string, domain core.DomainID) (int, bool) {
+	if reg == nil || !reg.ConfigUnreadable() {
+		return 0, false
+	}
+	var what, explicit string
+	switch domain {
+	case core.DomainBoard:
+		what, explicit = "board", "ABACUS_BOARD_URL or BOARD_URL"
+		if reg.BoardTargetExplicit() {
+			return 0, false
+		}
+	default:
+		what, explicit = "tracker", "--tracker DIR or ABACUS_BD_DIR"
+		if reg.TrackerTargetExplicit() {
+			return 0, false
+		}
+	}
+	return failf(d, core.CodeRefused, "%s: the global settings file could not be read (%s), so the %s target from settings cannot be trusted; name it with %s or fix the settings file (nothing was written)\n",
+		label, core.Sanitize(reg.ConfigError().Error()), what, explicit), true
+}
+
 func runTaskWrite(verb string, rest []string, d Deps) int {
 	op := core.TaskOp(verb)
 	if op != core.TaskCreate && op != core.TaskUpdate && op != core.TaskClose && op != core.TaskReopen {
@@ -346,7 +371,11 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	entries := d.detect(ctx, o)
+	reg := d.Build(o)
+	if code, refused := refuseUnreadableConfigWrite(d, reg, "tasks "+verb, core.DomainTasks); refused {
+		return code
+	}
+	entries := d.detectRegistry(ctx, reg)
 	w := core.ResolveProviders(entries).Writer
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
@@ -556,7 +585,11 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	w := core.ResolveProviders(d.detect(ctx, o)).BoardWriter
+	reg := d.Build(o)
+	if code, refused := refuseUnreadableConfigWrite(d, reg, "board "+verb, core.DomainBoard); refused {
+		return code
+	}
+	w := core.ResolveProviders(d.detectRegistry(ctx, reg)).BoardWriter
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "board: not connected. %s\n", core.HowToConnectFor(core.DomainBoard))
 	}
