@@ -279,9 +279,10 @@ func TestRunInitTimeoutIsUnknownAndACrashIsAFailure(t *testing.T) {
 		err     error
 		unknown bool
 	}{
-		"timed out": {core.ErrTimedOut, true},
-		"canceled":  {core.ErrCanceled, true},
-		"not found": {errors.New("fork/exec /fake/bd: no such file"), false},
+		"timed out":   {core.ErrTimedOut, true},
+		"canceled":    {core.ErrCanceled, true},
+		"not found":   {errors.New("fork/exec /fake/bd: no such file"), false},
+		"not started": {core.ErrNotStarted, false}, // the context was done before bd init ran
 	} {
 		ws := filepath.Join(t.TempDir(), "workspace")
 		ref := core.NewTrackerRef("")

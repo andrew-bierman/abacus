@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- `board_url` is a global setting only. A project file `.abacus/config.json` that sets it (a repository you cloned could ship one) is ignored with a note, so it can no longer choose the server the Board CLI is started against with your board credentials. `abacus config set --project board_url` is refused; set it with `abacus config set board_url <url>` or `ABACUS_BOARD_URL`.
+
 ## [0.22.4] - 2026-12-20
 
 The Mac app's Tasks list is a native table that responds faster with many projects, the Agents screen shares one machine scan between requests, and `abacus --version` works.

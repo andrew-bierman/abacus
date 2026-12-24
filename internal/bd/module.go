@@ -541,6 +541,9 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 		out, exit, err = m.o.Runner.Run(ctx, m.Bin(), argv[1:]...)
 	}
 	if err != nil {
+		if errors.Is(err, core.ErrNotStarted) { // bd never ran: definitely not applied, and worded so
+			return core.TaskResult{}, err
+		}
 		if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) {
 			return core.TaskResult{}, unknownOutcomeFor(argv[1:], m.TrackerDir())
 		}
@@ -844,6 +847,9 @@ func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, e
 	defer cancel()
 	_, exit, err := run.Run(ctx, m.Bin(), argv...)
 	if err != nil {
+		if errors.Is(err, core.ErrNotStarted) { // bd init never ran: nothing to check in the folder
+			return core.TaskResult{}, err
+		}
 		if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) {
 			return core.TaskResult{}, core.UnknownOutcome("bd init timed out; check " + dir + " before retrying")
 		}
