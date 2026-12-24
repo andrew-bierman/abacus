@@ -146,7 +146,7 @@ func New(cfg Config) *Server {
 // Serve reads requests from in and writes responses to out until the client sends shutdown, in is
 // closed, parent ends or the client stops reading. It returns nil for the first three.
 func (s *Server) Serve(parent context.Context, in io.Reader, out io.Writer) error {
-	s.root, s.cancelRoot = context.WithCancelCause(parent)
+	s.root, s.cancelRoot = context.WithCancelCause(context.WithoutCancel(parent))
 	defer s.cancelRoot(errClosed)
 	s.eng.attach(s.root)
 	go s.writer(out)
