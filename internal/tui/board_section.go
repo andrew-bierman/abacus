@@ -56,8 +56,9 @@ type boardSection struct {
 	readAt         time.Time // when the last read arrived (global search marks a stale one)
 	busy           bool
 	active         bool
-	gen            int // bumped on every (de)activation: a tick from an older visit is dropped
-	fetches        int // reads started (a test seam: a poll never starts one while another is in flight)
+	session        uint64 // the cockpit session this section belongs to, set by Model
+	gen            int    // bumped on every (de)activation: a tick from an older visit is dropped
+	fetches        int    // reads started (a test seam: a poll never starts one while another is in flight)
 	notice         string
 	th             Theme
 	geom
@@ -93,7 +94,8 @@ func newBoardSection(p core.BoardProvider) *boardSection {
 	return s
 }
 
-func (s *boardSection) SetTheme(t Theme) { s.th = t }
+func (s *boardSection) SetTheme(t Theme)     { s.th = t }
+func (s *boardSection) setSession(id uint64) { s.session = id }
 func (s *boardSection) Capturing() bool {
 	return s.mode != bmList || s.filter.typing || s.fil.mode != filterNone
 }
@@ -137,17 +139,18 @@ func (s *boardSection) Bindings() []key.Binding {
 func (s *boardSection) fetch() tea.Cmd {
 	s.busy = true
 	s.fetches++
+	session := s.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), boardReadBudget)
 		defer cancel()
 		r, err := s.p.Board(ctx)
-		return boardMsg{report: r, err: err}
+		return boardMsg{report: r, err: err, session: session}
 	}
 }
 
 func (s *boardSection) tick() tea.Cmd {
-	gen := s.gen
-	return tea.Tick(boardPollEvery, func(time.Time) tea.Msg { return boardTickMsg{gen: gen} })
+	gen, session := s.gen, s.session
+	return tea.Tick(boardPollEvery, func(time.Time) tea.Msg { return boardTickMsg{gen: gen, session: session} })
 }
 
 func (s *boardSection) Init() tea.Cmd { return nil }
@@ -254,6 +257,9 @@ func taskBody(t core.BoardTask) []string {
 func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case boardMsg:
+		if m.session != 0 && m.session != s.session {
+			return s, nil
+		}
 		s.report, s.err, s.loaded, s.busy, s.readAt = m.report, m.err, true, false, nowFn()
 		if s.err != nil && s.filter.typing { // never capture typing behind an error screen
 			s.filterKey(tea.KeyMsg{Type: tea.KeyEsc})
@@ -269,7 +275,7 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case boardAppliedMsg:
 		return s, s.applied(m)
 	case boardTickMsg:
-		if !s.active || m.gen != s.gen { // not visible, or a tick of an earlier visit
+		if !s.active || m.gen != s.gen || (m.session != 0 && m.session != s.session) { // not visible, or a tick of an earlier visit/session
 			return s, nil
 		}
 		if s.busy {
