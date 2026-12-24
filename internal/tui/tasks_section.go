@@ -20,15 +20,20 @@ const slowRetry = 5 * time.Minute
 // The read answers carry gen, the generation of the tracker they were started for: an answer from a
 // tracker the section has since switched away from is dropped (see resetForTracker).
 type tasksMsg struct {
-	report core.TasksReport
-	err    error
-	gen    int
+	report  core.TasksReport
+	err     error
+	gen     int
+	session uint64
 }
 type insightsMsg struct {
-	report core.InsightsReport
-	gen    int
+	report  core.InsightsReport
+	gen     int
+	session uint64
 }
-type tasksTickMsg struct{}
+type tasksTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // taskVerifiedMsg is the answer to the re-read of an issue before its confirm screen opens.
 type taskVerifiedMsg struct {
@@ -106,6 +111,7 @@ type tasksSection struct {
 	pending     core.TaskChange // the change waiting for the re-read
 	changedNote string          // on the confirm screen: the issue changed, or could not be checked
 	gen         int             // bumped when the tracker is switched; answers of an older one are dropped
+	session     uint64          // the cockpit session this section belongs to, set by Model
 	tasksBusy   bool            // a refresh is in flight: r is ignored
 	insBusy     bool
 	wantIns     bool // insights are read after the next tasks read: an empty tracker skips the analysis
@@ -131,6 +137,7 @@ type tasksSection struct {
 
 func (s *tasksSection) setWorkspace(w *wsLayer) { s.ws = w }
 func (s *tasksSection) layer() *wsLayer         { return s.ws }
+func (s *tasksSection) setSession(id uint64)    { s.session = id }
 
 // wsDetailVisible: the list view's detail pane is drawn beside the list, or on its own once opened.
 func (s *tasksSection) wsDetailVisible() bool {
@@ -192,7 +199,10 @@ func newTasksSection(p core.Providers, cfg *config) *tasksSection {
 	if s.sc.where == nil {
 		s.sc.where, s.sc.rules = defaultWhere(cfg.recents), defaultRules
 	}
-	s.tick = func() tea.Cmd { return tea.Tick(tasksPollEvery, func(time.Time) tea.Msg { return tasksTickMsg{} }) }
+	s.tick = func() tea.Cmd {
+		gen, session := s.gen, s.session
+		return tea.Tick(tasksPollEvery, func(time.Time) tea.Msg { return tasksTickMsg{gen: gen, session: session} })
+	}
 	return s
 }
 
@@ -238,12 +248,12 @@ func (s *tasksSection) baseBindings() []key.Binding {
 
 func (s *tasksSection) fetchTasks() tea.Cmd {
 	s.tasksBusy = true
-	prov, gen := s.prov, s.gen // locals: the goroutine never reads the section
+	prov, gen, session := s.prov, s.gen, s.session // locals: the goroutine never reads the section
 	return tea.Batch(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		r, err := prov.Tasks(ctx)
-		return tasksMsg{report: r, err: err, gen: gen}
+		return tasksMsg{report: r, err: err, gen: gen, session: session}
 	}, s.fetchSnapshot())
 }
 
@@ -263,7 +273,7 @@ func (s *tasksSection) fetchSnapshot() tea.Cmd {
 		return nil
 	}
 	s.snapBusy = true
-	src, fps, gen := s.src, s.live.fps, s.gen // locals: the goroutine never reads the section
+	src, fps, gen, session := s.src, s.live.fps, s.gen, s.session // locals: the goroutine never reads the section
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), snapshotTimeout)
 		defer cancel()
@@ -274,7 +284,7 @@ func (s *tasksSection) fetchSnapshot() tea.Cmd {
 			fcancel()
 		}
 		snap, err := src.Snapshot(ctx)
-		return taskSnapshotMsg{snap: snap, err: err, fp: fp, gen: gen}
+		return taskSnapshotMsg{snap: snap, err: err, fp: fp, gen: gen, session: session}
 	}
 }
 
@@ -290,11 +300,11 @@ func (s *tasksSection) useFallback() {
 func (s *tasksSection) fetchInsights() tea.Cmd {
 	s.insBusy = true
 	s.graph.insStart = nowFn()
-	ins, why, gen := s.ins, s.insWhy, s.gen
+	ins, why, gen, session := s.ins, s.insWhy, s.gen, s.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*fetchTimeout)
 		defer cancel()
-		return insightsMsg{report: core.ReadInsights(ctx, ins, why), gen: gen}
+		return insightsMsg{report: core.ReadInsights(ctx, ins, why), gen: gen, session: session}
 	}
 }
 
@@ -425,6 +435,9 @@ func (s *tasksSection) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case bulkAppliedMsg:
 		return s, s.bulkApplied(m)
 	case tasksTickMsg:
+		if m.gen != s.gen || s.staleSessionMsg(m.session) {
+			return s, nil
+		}
 		return s, tea.Batch(s.livePoll(), s.tick())
 	case taskAppliedMsg:
 		s.mode = modeList
