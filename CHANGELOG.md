@@ -13,9 +13,16 @@ may change behavior, and patch versions are fixes and small additions.
 - The command shown by `--dry-run`, a confirm screen or a plan in demo mode is the one `bd` really receives (`bd update ac-12 --json --add-label=ui`, not `bd label-add ac-12 --label=ui`), with its type, reason and guards. Plan digests of demo plans change with it.
 - `abacus tasks update ID --description ""` (and `"description": ""` in the serve protocol) clears the description. An empty `--priority`, `--title` or `--status` is a usage error. All of them were silently ignored before.
 - Two or more healthy run daemons no longer show Queues as degraded; the summary says how many were merged.
+- Large trackers and many projects cost less: `tasks.since` on an unchanged tracker over 5,000 tasks answers an empty delta without a read, requests waiting together share one tracker read, a changed tracker is noticed without decoding its saved copy, insights on large blocked epics take a fraction of a second instead of many, and reading, merging and sorting tasks allocates much less.
+- `abacus serve` counts `max_age_ms` from when a read began, keeps no read longer than 60 seconds, and limits the bytes it queues for a client that stops reading.
+- Finding projects walks all roots together, shallow folders first, so one very large root no longer hides the others.
 
 ### Fixed
 
+- All workspaces: a project that failed briefly comes back by itself, a recovered server-mode tracker no longer repeats an old error, and a check that was cut short no longer looks like a change.
+- Finding projects: overlapping roots are scanned once, a folder with thousands of files no longer hides the projects beside them, and git worktrees with relative links are listed once.
+- `abacus serve` keeps the first task read of a session for `max_age_ms`, and an older read that ends last no longer replaces a newer one.
+- A tracker switched during a read no longer gives one tracker's tasks the other's name, and a cancelled insights read is not a Doctor warning.
 - `abacus serve` incremental sync (`tasks.since`, watchers, and snapshot stores): subscribing while tools are still being unpacked or checked now watches the topic as soon as tools are ready; `tasks.since` handles deferral endings, keeps rows for temporarily unreadable projects instead of reporting them as `removed`, includes derived-state changes in `changed_ids`, tracks crossings over 5000 tasks and cheap fingerprints, and avoids serving timed-out or pre-change reads to `max_age_ms` requests.
 - `abacus serve` requests and writes: typed member errors with a known request id now reply under that id, `expected_digest: null` no longer skips digest verification, audit-blocked batches report `audit_failed`, setup writes record `via`, slow detections no longer block unrelated subscribe/unsubscribe calls, stuck settings locks time out after 10 seconds, and plan expiry and write-stall checks use monotonic clocks across machine sleep.
 - `bd`, `beadslease`, and `lambe` error handling: `bd` permission warnings no longer hide the underlying failure reason, version-commit failures after saving a `bd` change and partial `lambe init` runs report an unknown outcome rather than `"not applied"`, and retry budgets respect outer detection deadlines.
