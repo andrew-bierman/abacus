@@ -305,9 +305,16 @@ func TestTUIKeyFloodInARealTerminal(t *testing.T) {
 	p.until("400 down", p.framed, selected("ac-36"), has("+- ac-36 -"))
 	p.keys("-N", "400", "Up")
 	p.until("400 up", p.framed, same(top))
-	// Letters this fast reach the program in runs, so where they land is not checked, only what follows.
+	// Letters this fast reach the program several to a message; each still counts as one press.
+	p.keys("-N", "5", "Down")
+	fifth := p.until("5 down", p.framed, selected("ac-20"))
+	p.keys("-N", "5", "Up")
+	p.until("5 up", same(top))
+	p.typed("jjjjj")
+	p.until("jjjjj is five rows down", p.framed, same(fifth))
+	p.typed("kkkkk")
+	p.until("kkkkk is five rows up", p.framed, same(top))
 	p.typed(strings.Repeat("j", 200) + strings.Repeat("jk", 100) + strings.Repeat("k", 200))
-	p.keys("-N", "20", "Up")
 	p.until("after 600 letters", p.framed, same(top))
 	p.keys("j")
 	p.until("one more j", p.framed, selected("ac-12"), has("+- ac-12 -"))
