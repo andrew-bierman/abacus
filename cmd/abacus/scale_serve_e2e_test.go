@@ -182,8 +182,6 @@ func TestScaleServePagesTileALargeTracker(t *testing.T) {
 	t.Parallel()
 	f := newFleet(t, 1, 20000)
 	e := f.serve("--tracker", f.trackers[0].dir)
-	e.list(`{"limit":1}`) // the engine starts its tools on the first request and does not keep what that one read
-	f.forget()
 	started := time.Now()
 	for i, view := range []string{`"preset":"all"`, `"preset":"all","sort":"priority"`, `"preset":"all","query":"status:open"`} {
 		age := 60000

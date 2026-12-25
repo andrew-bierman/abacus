@@ -167,9 +167,9 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 		root := e.lifetime()
 		go func() {
 			_ = core.Recovered(func() { reg.Prepare(root, false) }) // detection then says what is wrong with each tool
+			e.invalidate() // before anyone is let through: after it, a read they began would not be kept
 			e.prepDone.Store(true)
 			close(e.prepCh)
-			e.invalidate()
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
 				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady})
 			}
@@ -597,6 +597,7 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap), arrival(ctx)); ok {
 		return s, nil
 	}
+	e.entries(ctx, core.DomainTasks) // the first request prepares the tools, which clears the memo: not during its read
 	mark := e.memo.begin()
 	var snap core.TaskSnapshot
 	if all {
