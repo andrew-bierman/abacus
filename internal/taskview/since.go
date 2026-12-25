@@ -120,8 +120,14 @@ func (s RowState) Moved(prev RowState) []string {
 // NextWake is when the clock alone next changes a row (the earliest deferral still ahead), zero when nothing waits.
 func (v *View) NextWake() time.Time {
 	var at time.Time
+	parents := map[string]bool{} // a deferred parent holds its children back even when it is closed (deferredAbove)
+	for _, above := range v.above {
+		for _, p := range above {
+			parents[p] = true
+		}
+	}
 	for _, r := range v.rows {
-		if r.Status != "closed" && r.deferUntil.After(v.now) && (at.IsZero() || r.deferUntil.Before(at)) {
+		if (r.Status != "closed" || parents[r.ID]) && r.deferUntil.After(v.now) && (at.IsZero() || r.deferUntil.Before(at)) {
 			at = r.deferUntil
 		}
 	}
