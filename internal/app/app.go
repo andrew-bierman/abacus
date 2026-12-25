@@ -54,10 +54,20 @@ func DefaultEnv() Env {
 		Warn: warnOnce(func(s string) { fmt.Fprintln(os.Stderr, s) })}
 }
 
-// warnOnce passes the first warning through and drops the rest.
+// warnOnce passes each distinct warning through once and drops its repeats, so one warning (a
+// config error, say) never hides another. Safe for concurrent use.
 func warnOnce(f func(string)) func(string) {
-	var once sync.Once
-	return func(s string) { once.Do(func() { f(s) }) }
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	return func(s string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if seen[s] {
+			return
+		}
+		seen[s] = true
+		f(s)
+	}
 }
 
 // rexProbeTimeout reads ABACUS_REX_PROBE_TIMEOUT: a duration from 100ms to 30s, default 500ms.

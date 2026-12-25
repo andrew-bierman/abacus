@@ -34,6 +34,7 @@ func TestTasksListIsGlobalByDefaultAndProjectFilters(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
 	t.Setenv("ABACUS_BD_DIR", "")
 	root := t.TempDir()
 	for _, p := range []string{"alpha", "beta", "gamma"} {

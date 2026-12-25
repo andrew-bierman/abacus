@@ -121,6 +121,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		}
 		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
+		gen := e.memo.generation()
 		got, err := pr.Source.Snapshot(rctx)
 		var nc *core.NotConnectedError
 		_, needsSetup := core.AsNeedsSetup(err)
@@ -128,7 +129,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		if err != nil {
 			return nil, false
 		}
-		e.memo.put("this", got) // the client's refetch after the notice can reuse this read (max_age_ms)
+		e.memo.put("this", got, gen) // the client's refetch after the notice can reuse this read (max_age_ms)
 		return &got, len(got.Issues) > maxWatchTasks
 	}
 	var lastSnapFP string // a tracker too big to keep: the digest of it the client was told about

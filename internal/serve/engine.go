@@ -587,6 +587,7 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap)); ok {
 		return s, nil
 	}
+	gen := e.memo.generation()
 	var snap core.TaskSnapshot
 	if all {
 		_, _, snap, err = e.globalRead(ctx, false)
@@ -594,15 +595,17 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 		snap, _, err = e.snapshot(ctx)
 	}
 	if err == nil {
-		e.memo.put(key, snap)
+		e.memo.put(key, snap, gen)
 	}
 	return snap, err
 }
 
-// snapMemo is the last whole read of each scope and when it was taken.
+// snapMemo is the last whole read of each scope and when it was taken. gen counts the clears (one per write): a
+// read that began before a clear may hold what the tracker was before that write, so it is not kept.
 type snapMemo struct {
-	mu sync.Mutex
-	by map[string]memoSnap
+	mu  sync.Mutex
+	by  map[string]memoSnap
+	gen uint64
 }
 
 type memoSnap struct {
@@ -622,9 +625,20 @@ func (m *snapMemo) get(key string, maxAge time.Duration) (core.TaskSnapshot, boo
 	return core.TaskSnapshot{}, false
 }
 
-func (m *snapMemo) put(key string, s core.TaskSnapshot) {
+// generation is taken before a read begins and handed to put with what was read.
+func (m *snapMemo) generation() uint64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.gen
+}
+
+// put keeps a whole read, unless the memo was cleared since gen was taken (the read spans a write).
+func (m *snapMemo) put(key string, s core.TaskSnapshot, gen uint64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if gen != m.gen {
+		return
+	}
 	if m.by == nil {
 		m.by = map[string]memoSnap{}
 	}
@@ -634,6 +648,7 @@ func (m *snapMemo) put(key string, s core.TaskSnapshot) {
 func (m *snapMemo) clear() {
 	m.mu.Lock()
 	m.by = nil
+	m.gen++
 	m.mu.Unlock()
 }
 

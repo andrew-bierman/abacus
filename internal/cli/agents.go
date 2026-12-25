@@ -25,8 +25,20 @@ func runAgents(rest []string, d Deps) int {
 	fs.StringVar(&f.Repo, "repo", "", "only this repository")
 	o.bind(fs, false, true)
 	fs.BoolVar(&o.AllUsers, "all", false, "include agents run by other users (default: only yours)")
-	if fs.Parse(rest) != nil {
-		return core.ExitUsage
+	var words []string
+	for len(rest) > 0 { // flags and words may be mixed: the flag package stops at the first word
+		if fs.Parse(rest) != nil {
+			return core.ExitUsage
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		if n := len(rest) - fs.NArg(); n > 0 && rest[n-1] == "--" { // after "--" everything is a word
+			words = append(words, fs.Args()...)
+			break
+		}
+		words = append(words, fs.Arg(0))
+		rest = fs.Args()[1:]
 	}
 	if state != "" {
 		f.State = core.AgentState(strings.ToLower(state))
@@ -38,7 +50,7 @@ func runAgents(rest []string, d Deps) int {
 	if code, ok := o.resolve(d); !ok {
 		return code
 	}
-	f.Query = strings.Join(fs.Args(), " ")
+	f.Query = strings.Join(words, " ")
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
 	r := core.ReadDomain(ctx, d.detect(ctx, o), core.DomainAgents).Agents

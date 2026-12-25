@@ -39,7 +39,13 @@ func (s *sinceStore) get(fp string) (sinceEntry, bool) {
 func (s *sinceStore) put(fp string, e sinceEntry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.by[fp]; ok {
+	if old, ok := s.by[fp]; ok {
+		// The same rows, read again: the state is already kept. What is renewed is the tracker's own fingerprint
+		// they were read at; kept stale, it would never match again and every later call would read the tracker whole.
+		if e.cheap != "" {
+			old.cheap, old.readAt = e.cheap, e.readAt
+			s.by[fp] = old
+		}
 		return
 	}
 	if s.by == nil {

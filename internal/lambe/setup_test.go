@@ -16,10 +16,10 @@ const doctorNoConfig = `[{"name":"config","status":"fail","detail":"no config at
 const doctorWithConfig = `[{"name":"config","status":"ok","detail":"/x"}]`
 
 // guideModule is a detected module with no state dir or config of the user's own (those make
-// the module offer nothing), isolated through XDG_STATE_HOME.
+// the module offer nothing), isolated through LAMBE_STATE_DIR.
 func guideModule(t *testing.T, f *fakeRunner) *Module {
 	t.Helper()
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
 	f.resp["version --json"] = result{out: versionOK}
 	m := newModule(f, Options{})
 	if d := m.Detect(context.Background()); d.State != core.Ready {

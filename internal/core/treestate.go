@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -78,29 +79,40 @@ type treeFile struct {
 }
 
 // read is the file's content, or an empty file for anything unusable: a missing, oversized,
-// unreadable or wrong-version file is the same as no choices, and the next save replaces it.
+// unreadable or wrong-version file is the same as no choices.
 func (s *TreeState) read() treeFile {
+	f, _ := s.load()
+	return f
+}
+
+// load is read that also reports a file that is there but could not be read (permissions, an I/O
+// error), so Save does not replace choices it could not see. A missing, oversized, damaged or
+// wrong-version file is empty without an error, and the next save replaces it.
+func (s *TreeState) load() (treeFile, error) {
 	f := treeFile{SchemaVersion: treeStateVersion, Trackers: map[string]treeEntry{}}
 	if s == nil || !filepath.IsAbs(s.path) {
-		return f
+		return f, nil
 	}
 	fh, err := os.Open(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return f, nil
+	}
 	if err != nil {
-		return f
+		return f, err
 	}
 	defer fh.Close()
 	b, err := io.ReadAll(io.LimitReader(fh, maxStateFile+1))
-	if err != nil || len(b) > maxStateFile {
-		return f
+	if err != nil {
+		return f, err
 	}
 	var in treeFile
-	if json.Unmarshal(b, &in) != nil || in.SchemaVersion != treeStateVersion {
-		return f
+	if len(b) > maxStateFile || json.Unmarshal(b, &in) != nil || in.SchemaVersion != treeStateVersion {
+		return f, nil
 	}
 	if in.Trackers != nil {
 		f.Trackers = in.Trackers
 	}
-	return f
+	return f, nil
 }
 
 func cleanIDs(ids []string) []string {
@@ -150,7 +162,10 @@ func (s *TreeState) Save(tracker string, l TreeLayout) error {
 		return err
 	}
 	defer unlock()
-	f := s.read()
+	f, err := s.load()
+	if err != nil {
+		return fmt.Errorf("tree state: the file could not be read, so nothing was saved: %w", err)
+	}
 	for k := range f.Trackers { // keys by folder name alone were ambiguous between projects: dropped
 		if strings.HasPrefix(k, legacyKeyPrefix) {
 			delete(f.Trackers, k)

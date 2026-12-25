@@ -73,6 +73,7 @@ func TestTaskWritesAreRoutedToTheOwningProject(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
 	root := t.TempDir()
 	for _, p := range []string{"alpha", "beta"} {
 		if err := os.MkdirAll(filepath.Join(root, p, ".beads"), 0o700); err != nil {
@@ -99,6 +100,15 @@ func TestTaskWritesAreRoutedToTheOwningProject(t *testing.T) {
 	code, out, e := run("tasks", "update", "alpha:ac-09", "--title", "y", "--dry-run", "--json")
 	if code != 0 || strings.Contains(out, "alpha:") {
 		t.Errorf("a qualified id is routed to its project and the tracker sees the plain id: %d %q %q", code, out, e)
+	}
+	// label and dep take add|remove before the id: the id is still the word that is routed
+	for _, args := range [][]string{
+		{"tasks", "label", "add", "alpha:ac-09", "ui", "--dry-run", "--json"},
+		{"tasks", "dep", "add", "alpha:ac-09", "--blocked-by", "ac-15", "--dry-run", "--json"},
+	} {
+		if code, out, e := run(args...); code != 0 || !strings.Contains(out, "ac-09") || strings.Contains(out, "alpha:") {
+			t.Errorf("%v: a qualified id after add|remove is routed to its project: %d %q %q", args, code, out, e)
+		}
 	}
 	if code, _, e := run("tasks", "update", "alpha:ac-09", "--project", "beta", "--title", "y", "--dry-run", "--json"); code != 2 || !strings.Contains(e, "but --project says") {
 		t.Errorf("a qualified id and a different --project must disagree loudly: %d %q", code, e)

@@ -149,7 +149,7 @@ func TestTrackerFailuresAreCachedForTrackerTTL(t *testing.T) {
 }
 
 func TestStateDirProbeDoesNotHoldTheModuleLockAcrossSubprocess(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
 	wantDefault := DefaultStateDir()
 	dir := t.TempDir()
 	started, release := make(chan struct{}), make(chan struct{})
@@ -206,7 +206,7 @@ func TestStateDirProbeDoesNotHoldTheModuleLockAcrossSubprocess(t *testing.T) {
 }
 
 func TestStateDirRetriesAfterAnIndefiniteFailure(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
 	wantDefault := DefaultStateDir()
 	dir := t.TempDir()
 	f := &fakeRunner{resp: map[string]result{
@@ -234,7 +234,7 @@ func TestStateDirRetriesAfterAnIndefiniteFailure(t *testing.T) {
 }
 
 func TestStateDirDefiniteFailureIsNotRetried(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
 	wantDefault := DefaultStateDir()
 	f := &fakeRunner{resp: map[string]result{
 		"version --json":  {out: versionOK},

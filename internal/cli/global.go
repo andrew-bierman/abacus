@@ -331,7 +331,7 @@ func taskProjects(d Deps, o Options) ([]core.Project, int, bool) {
 // in reach asks which project (default: the one used most recently), or refuses when it cannot ask: a
 // change never goes to an implicit "global" tracker. It sets o.Tracker; id is the id without the qualifier.
 func routeTaskWrite(d Deps, o *Options, verb, project, id string, create, canAsk bool) (newID string, code int, ok bool) {
-	if o.Demo {
+	if o.Demo || (!o.noEnvDemo && d.getenv(envDemo) == "1") { // ABACUS_DEMO counts here too: resolve runs after routing
 		return id, 0, true
 	}
 	if !create {

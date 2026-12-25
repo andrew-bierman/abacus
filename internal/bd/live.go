@@ -28,14 +28,14 @@ func (m *Module) History(ctx context.Context, id string, limit int) (core.TaskHi
 		limit = core.HistoryDefaultLimit
 	}
 	// One more than asked for, so "there is more" is known without a second read.
-	out, exit, err := m.read(ctx, []string{"--readonly", "history", id, "--events", "--json", fmt.Sprintf("--limit=%d", limit+1)})
+	out, errOut, exit, err := m.readSplit(ctx, []string{"--readonly", "history", id, "--events", "--json", fmt.Sprintf("--limit=%d", limit+1)})
 	switch {
 	case errors.Is(err, core.ErrTimedOut):
 		return core.TaskHistoryReport{}, fmt.Errorf("bd history timed out: %w", core.ErrTimedOut)
 	case err != nil:
 		return core.TaskHistoryReport{}, fmt.Errorf("bd history could not run: %s", core.Sanitize(err.Error()))
 	case exit != 0:
-		return core.TaskHistoryReport{}, fmt.Errorf("bd history exited %d", exit)
+		return core.TaskHistoryReport{}, readFailed("bd history", out, errOut, exit, nil) // in bd's own words when it gave any
 	}
 	return taskview.ParseHistory(out, id, limit, time.Now())
 }

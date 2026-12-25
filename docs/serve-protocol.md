@@ -145,7 +145,9 @@ write is `unknown_outcome`), answers every request in flight, then answers `shut
   the answer is `unknown_outcome`. An id nobody is serving is ignored.
 - **Deadlines**: a request may carry `"deadline_ms": N` (1 to 600000, a top-level member). Without it
   a read or a plan has 30 seconds and an `apply` has the batch time (5 minutes) plus 30 seconds. A read
-  that runs out of time is `timeout`; a write that does is `unknown_outcome`.
+  that runs out of time is `timeout`; a write that does is `unknown_outcome`. A read or a plan whose
+  request ended (deadline, cancel or shutdown) before it answered is always `timeout`, never a
+  `not_connected` or a result made from tools that were still being checked.
 - **Concurrency**: requests run concurrently up to the in-flight limit, with two rules the TUI also
   follows: one read per domain at a time (a second `tasks.*` read waits for the first, under its own
   deadline), and one write at a time (applies are serialized; a second waits, and a cancel while it

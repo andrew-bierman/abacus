@@ -272,21 +272,130 @@ func (s ConfigStore) Load() (Config, error) {
 
 // load is Load that also says whether the file held // comment lines (a rewrite drops them).
 func (s ConfigStore) load() (c Config, hadComments bool, err error) {
+	c, _, hadComments, err = s.read()
+	return c, hadComments, err
+}
+
+// read is load that also returns the file's JSON (comment lines stripped), for the keys a rewrite
+// carries over.
+func (s ConfigStore) read() (c Config, raw []byte, hadComments bool, err error) {
 	if s.Path == "" {
-		return c, false, nil
+		return c, nil, false, nil
 	}
 	b, err := os.ReadFile(s.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return c, false, nil
+		return c, nil, false, nil
 	}
 	if err != nil {
-		return c, false, fmt.Errorf("config: %w", err)
+		return c, nil, false, fmt.Errorf("config: %w", err)
 	}
 	b, hadComments = stripLineComments(b)
 	if err := json.Unmarshal(b, &c); err != nil {
-		return Config{}, false, &errCorrupt{s.Path, err}
+		return Config{}, nil, false, &errCorrupt{s.Path, err}
 	}
-	return c, hadComments, nil
+	return c, b, hadComments, nil
+}
+
+// jsonFieldName is the JSON key of a struct field ("" for one that has none).
+func jsonFieldName(f reflect.StructField) string {
+	name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+	if name == "-" || !f.IsExported() {
+		return ""
+	}
+	return name
+}
+
+// carryUnknown is typed (the compact JSON object of a value of struct type t, or nil for one that
+// was left out) with the keys of old that t has no field for added after it, sorted; the same is
+// done inside each object-valued field. Those are keys another build of abacus wrote: a rewrite
+// by this build must not lose them. A key t does know is never taken from old, so a setting this
+// change removed stays removed. carried is false, and typed is returned as it was, when old holds
+// nothing to add.
+func carryUnknown(typed, old json.RawMessage, t reflect.Type) (out json.RawMessage, carried bool) {
+	var have, was map[string]json.RawMessage
+	if json.Unmarshal(old, &was) != nil || was == nil {
+		return typed, false
+	}
+	if len(typed) > 0 && json.Unmarshal(typed, &have) != nil {
+		return typed, false
+	}
+	var b bytes.Buffer
+	put := func(k string, v []byte) {
+		if b.Len() > 0 {
+			b.WriteByte(',')
+		}
+		kb, _ := json.Marshal(k)
+		b.Write(kb)
+		b.WriteByte(':')
+		b.Write(v)
+	}
+	var known []string
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name := jsonFieldName(f)
+		if name == "" {
+			continue
+		}
+		known = append(known, name)
+		v, ok := have[name]
+		if f.Type.Kind() == reflect.Struct {
+			for k, o := range was { // the decoder matches keys without regard to case
+				if strings.EqualFold(k, name) {
+					if sub, c := carryUnknown(v, o, f.Type); c {
+						v, ok, carried = sub, true, true
+					}
+				}
+			}
+		}
+		if ok {
+			put(name, v)
+		}
+	}
+	var extra []string
+	for k := range was {
+		if !slices.ContainsFunc(known, func(n string) bool { return strings.EqualFold(n, k) }) {
+			extra = append(extra, k)
+		}
+	}
+	if len(extra) == 0 && !carried {
+		return typed, false
+	}
+	slices.Sort(extra)
+	for _, k := range extra {
+		var v bytes.Buffer
+		if json.Compact(&v, was[k]) != nil {
+			continue
+		}
+		put(k, v.Bytes())
+	}
+	return json.RawMessage("{" + b.String() + "}"), true
+}
+
+// configJSON is the file content for c: its indented JSON, plus the keys of the file being
+// replaced (old) that this build does not know. If adding them would change what this build reads
+// back, they are left out.
+func configJSON(c Config, old []byte) []byte {
+	plain, _ := json.MarshalIndent(c, "", "  ")
+	compact, err := json.Marshal(c)
+	if err != nil || len(old) == 0 {
+		return plain
+	}
+	merged, carried := carryUnknown(compact, old, reflect.TypeOf(c))
+	if !carried {
+		return plain
+	}
+	var back Config
+	if json.Unmarshal(merged, &back) != nil {
+		return plain
+	}
+	if again, err := json.Marshal(back); err != nil || !bytes.Equal(again, compact) {
+		return plain
+	}
+	var out bytes.Buffer
+	if json.Indent(&out, merged, "", "  ") != nil {
+		return plain
+	}
+	return out.Bytes()
 }
 
 // Update is UpdateNote without the note.
@@ -298,7 +407,10 @@ func (s ConfigStore) Update(fn func(*Config) error) error {
 // UpdateNote loads the config under a lock, applies fn and writes it back atomically (temp file in
 // the same directory, fsynced, then renamed, then the directory is fsynced). If fn fails nothing
 // is written. A file that is not valid JSON is kept as config.json.corrupt (mode 0600) and the
-// change starts from an empty config; the note says so, for the step result.
+// change starts from an empty config; the note says so, for the step result. Keys in the file that
+// this build does not know (written by a newer abacus) are kept as they were. When the file is a
+// symlink (into a dotfiles repository, say) the file it points at is locked and replaced, so the
+// link stays; a project file is untrusted, so its link is never followed and is replaced instead.
 func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error) {
 	if !filepath.IsAbs(s.Path) {
 		return "", errors.New("config: no usable path (no home directory?)")
@@ -306,16 +418,28 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 	if !UnixSafeguardsAvailable {
 		return "", fmt.Errorf("config: %w", errConfigLockUnsupported)
 	}
-	dir := filepath.Dir(s.Path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
 		return "", fmt.Errorf("config: %w", err)
 	}
+	if filepath.Base(filepath.Dir(s.Path)) != ProjectConfigDir {
+		target, err := writeTarget(s.Path)
+		if err != nil {
+			return "", fmt.Errorf("config: %w", err)
+		}
+		if target != s.Path {
+			if underTrackerDir(target) {
+				return "", errors.New("config: abacus does not write into a tracker directory")
+			}
+			s.Path = target
+		}
+	}
+	dir := filepath.Dir(s.Path)
 	unlock, err := lockConfig(s.Path)
 	if err != nil {
 		return "", fmt.Errorf("config: %w", err)
 	}
 	defer unlock()
-	c, hadComments, err := s.load()
+	c, raw, hadComments, err := s.read()
 	var corrupt *errCorrupt
 	isCorrupt := errors.As(err, &corrupt)
 	switch {
@@ -343,8 +467,10 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 		return note, fmt.Errorf("config: %w", err)
 	}
 	defer os.Remove(tmp.Name())
-	b, _ := json.MarshalIndent(c, "", "  ")
-	if _, err := tmp.Write(append(b, '\n')); err != nil {
+	if isCorrupt {
+		raw = nil
+	}
+	if _, err := tmp.Write(append(configJSON(c, raw), '\n')); err != nil {
 		tmp.Close()
 		return note, fmt.Errorf("config: %w", err)
 	}
