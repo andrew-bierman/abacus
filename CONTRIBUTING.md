@@ -135,7 +135,13 @@ from the published build. The v0.21.6 appcast and the [offline delta check](docs
 establish what the feed offers and what Sparkle can reconstruct. Keep the installed-app update gate open until an older
 signed app completes the update and reports the expected app and engine versions after relaunch.
 
-Cut the release with a tag; the `release` workflow does the rest:
+To cut a release, merge a PR that moves the `[Unreleased]` entries into a new `## [X.Y.Z] - YYYY-MM-DD` section of
+`CHANGELOG.md`. On that push to `main`, `.github/workflows/auto-release.yml` waits for the `ci` and `E2E` workflows to
+pass, creates the annotated tag `vX.Y.Z`, and starts the `release` workflow on it.
+If CI fails or is cancelled, fix or rerun it, then rerun the failed `auto-release` job. To release the
+top `CHANGELOG.md` version by hand when it has no tag, run `gh workflow run auto-release.yml`.
+
+Pushing the tag by hand still works:
 
 ```
 git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z

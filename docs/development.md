@@ -98,8 +98,9 @@ Without blobs it says so and skips (hosted CI does this). The unit tests describ
 without the tag. `ABACUS_REAL_SIZE=1 go test ./internal/core -run RealSize -v` runs a 100 MB blob
 through the real extraction path and logs its timings.
 
-Push an annotated tag with `git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z` to build, verify, and
-publish the release (see CONTRIBUTING.md, "Releasing"). To publish manually, dispatch the workflow at the
+Merging a new `CHANGELOG.md` version section to `main` tags and publishes it (`auto-release.yml`; see CONTRIBUTING.md, "Releasing"). You can also
+push an annotated tag with `git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z` to build, verify, and
+publish the release. To publish manually, dispatch the workflow at the
 existing tag that matches the version input. The tag gives the build attestation the identity that
 `abacus update` expects.
 
