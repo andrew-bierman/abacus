@@ -167,7 +167,8 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 		root := e.lifetime()
 		go func() {
 			_ = core.Recovered(func() { reg.Prepare(root, false) }) // detection then says what is wrong with each tool
-			e.invalidate() // before anyone is let through: after it, a read they began would not be kept
+			// Before anyone is let through: after it, a read they began would not be kept.
+			e.invalidate()
 			e.prepDone.Store(true)
 			close(e.prepCh)
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
