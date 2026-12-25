@@ -114,7 +114,7 @@ TMPDIR="$HOME/.cache/abacus/bench-tmp" scripts/check-filter-allocs.sh
 
 | Where | Share | Note |
 | --- | --- | --- |
-| Buffering each tracker export (`limitBuf`) | 33% of allocations | the output is grown by doubling; the largest single item, not changed here |
+| Buffering each tracker export (`limitBuf`) | 33% of allocations | measured when the output was grown by doubling; it is now kept in pieces and joined once, about twice its size instead of five times |
 | Decoding the exports (`taskview.Parse`) | 25% of allocations, 75 MB of the 117 MB still in use afterwards | the task text itself: descriptions, design, notes and comments |
 | Scanning for project folders | 1.2 CPU-s, 8% of allocations | covered by the unreadable-projects work |
 | Agents read (process list and session files) | 0.9 CPU-s per read | one read at start-up and one per 30 s while subscribed |
