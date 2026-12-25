@@ -261,6 +261,9 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 			} else if err := core.FreshDep(ctx, r, plan.Change, taskview.RecheckDep(src, now)); err != nil {
 				return nil, false, fromErr(err) // nothing was written: the plan no longer fits
 			}
+			if err := ctx.Err(); err != nil { // the request ended as the re-read answered: the write is not started
+				return nil, false, fromErr(err)
+			}
 			res, err := core.NewApplier(w, e.audit()).Apply(ctx, plan.Confirm())
 			if err != nil {
 				var ae *core.AuditError
@@ -296,6 +299,19 @@ func projectContext(proj string) []string {
 var bulkOps = map[string]core.TaskOp{
 	"close": core.TaskClose, "status": core.TaskUpdate, "priority": core.TaskPriority,
 	"label-add": core.TaskLabelAdd, "label-remove": core.TaskLabelRemove, "assign": core.TaskAssign,
+}
+
+// attemptAudit notes whether an attempt was recorded. The gate records one before every write it sends, so with none
+// nothing was sent.
+type attemptAudit struct {
+	core.Audit
+	attempted bool
+}
+
+func (a *attemptAudit) Record(en core.AuditEntry) error {
+	err := a.Audit.Record(en)
+	a.attempted = a.attempted || err == nil
+	return err
 }
 
 func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -392,12 +408,16 @@ func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error)
 	}
 	h := &heldPlan{kind: "bulk", digest: plan.Digest()}
 	h.apply = func(ctx context.Context) (*core.ServeApplied, bool, error) {
-		rep, err := core.NewApplier(w, e.audit()).ApplyBulk(ctx, plan.Confirm(), r)
+		au := &attemptAudit{Audit: e.audit()}
+		rep, err := core.NewApplier(w, au).ApplyBulk(ctx, plan.Confirm(), r)
 		if err != nil { // an error means nothing was done at all
 			return nil, false, gateErr(err, h.id, h.digest)
 		}
 		if rep.Refused != nil && rep.Applied+rep.Failed+rep.Unknown == 0 { // stopped before anything was sent
 			return nil, false, gateErr(rep.Refused, h.id, h.digest)
+		}
+		if err := ctx.Err(); err != nil && !au.attempted { // the request ended in the re-reads: no task was sent, so none is unknown
+			return nil, false, fromErr(err)
 		}
 		rep.PlanDigest = h.digest
 		out := "applied"
@@ -630,6 +650,9 @@ func (e *Engine) planSetup(ctx context.Context, raw json.RawMessage) (any, error
 	h.apply = func(ctx context.Context) (*core.ServeApplied, bool, error) {
 		if now, err := s.Plan(step); err != nil || now.Digest() != want || !setupOffered(ctx, s, step) { // the state it was planned against moved
 			return nil, false, fromErr(core.Stale("setup " + string(step) + " no longer fits the state it was planned against"))
+		}
+		if err := ctx.Err(); err != nil { // the request ended while the step was planned again: it is not run
+			return nil, false, fromErr(err)
 		}
 		msg, err := s.Apply(ctx, plan.Confirm())
 		if err != nil {
