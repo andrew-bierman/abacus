@@ -10,7 +10,7 @@
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 40x30 ===
  Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │                                      │
 │ ○ open ◐ active ● blocked ■ closed … │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 [List] Kanban  Graph  Insights                                           3 tasks
@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · v view · s/S sort …
+? help · q quit · enter details · tab/→ next tab · : command · / filter …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                                              │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · v view · s/S sort …
+? help · q quit · enter details · tab/→ next tab · : command · / filter …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                                                 14 tasks
 [List] Kanban  Graph  Insights                                                                                   3 tasks
@@ -154,7 +154,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                          │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred            │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter …
+? help · q quit · enter details · tab/→ next tab …
 === 140x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                                                                     14 tasks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

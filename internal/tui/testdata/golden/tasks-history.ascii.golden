@@ -10,7 +10,7 @@
 │        dependency: hs-yqf blocks hs- │
 │   ↕ +10 more                         │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 40x30 ===
  Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │        status="in_progress"          │
 │   8d   created ada                   │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │   4d   updated ada  assignee="mei"                                           │
 │   ↕ +4 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ scroll · n new …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │   7d   status_changed ada  status="in_progress"                              │
 │   8d   created ada                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ scroll · n new …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
@@ -154,26 +154,26 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │   7d   status_changed ada  status="in_progress"          │
 │   8d   created ada                                       │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ scroll …
+? help · q quit · esc back · tab/→ next tab · : command …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] / to filter                                                       12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮ ╭─ ac-12 ─────────────────────────────╮
-│   id    title              done st P  dep  type  age who │ │ without a stale window.             │
-│   ac-01 ▾ Fleet workspace… ▰▱▱▱ ○  P1      epic  30d mei │ │                                     │
-│ ▸ ac-12 ├── wire the leas…      ◐  P0 →1   bug   9d  ada │ │ Comments (2)                        │
-│   ac-15 ├── lease holder …      ○  P1 →1   feat  6d  mei │ │ mei  1d                             │
-│   ac-09 ├── queue attenti…      ○  P2 ⊘1   feat  12d -   │ │   Seen twice on the laptop after    │
-│   ac-16 └── stale lease w…      ○  P2 ⊘1   task  5d  -   │ │   sleep.                            │
-│   ac-20   split graph sou…      ◐  P1 ⊘1→1 task  4d  ada │ │ ada  6h                             │
-│   ac-21   export reader         ○  P2 ⊘1→1 task  4d  -   │ │   Reproduced. The tick interval is  │
-│   ac-25   doctor: stale e…      ●  P2      bug   3d  ada │ │   the cause; fix is small.          │
-│   ac-27   board thread di…      ●  P3      feat  2d  -   │ │                                     │
-│   ac-30   saved filters         ○  P3      feat  2d  -   │ │ History                             │
-│   ac-33   help overlay pe…      ◐  P3      task  1d  mei │ │   1d   reopened ada                 │
-│   ac-36   verify tool fla…      ◇  P3      chore 40d mei │ │   2d   closed ada  shipped          │
+│   id    title                           st P  dep  type  │ │ without a stale window.             │
+│   ac-01 ▾ Fleet workspace 1/5           ○  P1      epic  │ │                                     │
+│ ▸ ac-12 ├── wire the lease heartbeat    ◐  P0 →1   bug   │ │ Comments (2)                        │
+│   ac-15 ├── lease holder column         ○  P1 →1   feat  │ │ mei  1d                             │
+│   ac-09 ├── queue attention digest      ○  P2 ⊘1   feat  │ │   Seen twice on the laptop after    │
+│   ac-16 └── stale lease warning         ○  P2 ⊘1   task  │ │   sleep.                            │
+│   ac-20   split graph source from expo… ◐  P1 ⊘1→1 task  │ │ ada  6h                             │
+│   ac-21   export reader                 ○  P2 ⊘1→1 task  │ │   Reproduced. The tick interval is  │
+│   ac-25   doctor: stale export warning  ●  P2      bug   │ │   the cause; fix is small.          │
+│   ac-27   board thread digest           ●  P3      feat  │ │                                     │
+│   ac-30   saved filters                 ○  P3      feat  │ │ History                             │
+│   ac-33   help overlay per view         ◐  P3      task  │ │   1d   reopened ada                 │
+│   ac-36   verify tool flags against he… ◇  P3      chore │ │   2d   closed ada  shipped          │
 │                                                          │ │   3d   dependency_added ada  Added  │
 │                                                          │ │        dependency: hs-yqf blocks    │
 │                                                          │ │        hs-8md                       │

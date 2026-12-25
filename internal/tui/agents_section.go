@@ -386,6 +386,21 @@ var agentCols = table{cols: []column{
 	{min: 10, max: 11, prio: 4},
 }, gap: 2}
 
+// agentTable is agentCols for a list inner cells wide. Room beyond the minimums goes to where and task in
+// equal parts, up to 26 and 24 cells, before the evidence column (the ~ on a state says it already) gets any.
+func agentTable(inner int) table {
+	cols := append([]column(nil), agentCols.cols...)
+	spare := inner - agentCols.gap*5
+	for _, c := range cols[:6] {
+		spare -= c.min
+	}
+	if spare > 0 {
+		cols[2].min = min(cols[2].min+spare/2, 26)
+		cols[3].min = min(cols[3].min+spare-spare/2, 24)
+	}
+	return table{cols: cols, gap: agentCols.gap}
+}
+
 func agentWhere(a core.Agent) string {
 	w := a.Repo
 	if a.Branch != "" {
@@ -560,7 +575,7 @@ func (s *agentsSection) listLines(g duoGeom) []string {
 	for i, a := range l {
 		plain[i][5] = plainGauge(th, a.ContextPct, 4) + " " + padTo(pctText(a.ContextPct), 3)
 	}
-	lines := renderRows(th, agentCols, g.listInner(), styled, plain, s.cursor)
+	lines := renderRows(th, agentTable(g.listInner()-2), g.listInner(), styled, plain, s.cursor)
 	return windowLines(th, lines, s.cursor, g.inner, &s.top)
 }
 

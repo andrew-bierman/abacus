@@ -10,7 +10,7 @@
 │ ▸ ac-15  ○ lease holder column     2 │
 │   ↕ +25 more                         │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter open task …
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │   ac-09  ○ queue attention di…     2 │
 │   ↕ +14 more                         │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter open task …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
  List  Kanban  Graph [Insights]                               14 tasks · 3 ready
@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │ ▸ ac-15  ○ lease holder column                                   ▰▰▱▱▱     2 │
 │   ↕ +28 more                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · v view · enter open task …
+? help · q quit · enter open task · tab/→ next tab · : command · v view …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │                                                                              │
 │   ↕ +11 more                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · v view · enter open task …
+? help · q quit · enter open task · tab/→ next tab · : command · v view …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
  List  Kanban  Graph [Insights]                                                                       14 tasks · 3 ready
@@ -154,7 +154,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │   ac-09  ○ queue attention digest            ▰▱▱▱▱  0.50 │
 │   ↕ +18 more                                             │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · v view …
+? help · q quit · enter open task · tab/→ next tab …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────

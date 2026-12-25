@@ -10,7 +10,7 @@ focus ac-12 · depth 2 · blocking links
 │                                      │
 │   ↕ +6 more                          │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter open …
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ focus ac-12 · depth 2 · blocking links
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter open …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
  List  Kanban [Graph] Insights                                14 tasks · 3 ready
@@ -54,7 +54,7 @@ focus ac-12 · depth 2 · blocking links
 │                                                                              │
 │   ↕ +6 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · g whole · enter open …
+? help · q quit · enter open · esc back · tab/→ next tab · : command · g whole …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ focus ac-12 · depth 2 · blocking links
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · g whole · enter open …
+? help · q quit · enter open · esc back · tab/→ next tab · : command · g whole …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
  List  Kanban [Graph] Insights                                                                        14 tasks · 3 ready
@@ -154,7 +154,7 @@ focus ac-12 · depth 2 · blocking links
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · g whole …
+? help · q quit · enter open · esc back · tab/→ next tab …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────

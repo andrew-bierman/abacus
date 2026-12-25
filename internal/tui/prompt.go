@@ -338,7 +338,13 @@ func (m *Model) commandHelpRows(widths []int) []string {
 		for _, c := range g.Commands {
 			names = append(names, c.Name)
 		}
-		rows = append(rows, helpKeys.rowT(m.th, widths, []string{m.th.Key(g.Title), strings.Join(names, " ")}))
+		row := helpKeys.rowT(m.th, widths, []string{m.th.Key(g.Title), strings.Join(names, " ")})
+		if lipgloss.Width(g.Title) > widths[0] { // a title wider than the key column pushes its names along when there is room
+			if long := m.th.Key(g.Title) + "  " + strings.Join(names, " "); lipgloss.Width(long) <= widths[0]+widths[1]+helpKeys.gap {
+				row = long
+			}
+		}
+		rows = append(rows, row)
 	}
 	return rows
 }

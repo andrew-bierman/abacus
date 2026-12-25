@@ -330,7 +330,8 @@ func (o *settingsOverlay) view(w, h int) []string {
 	if o.level == core.LevelProject {
 		file = "this project's file"
 	}
-	lines := []string{th.Text(KindMuted, "[x] shown, [ ] hidden. Changes go to the "+file+" (l switches).")}
+	head := th.Text(KindMuted, "[x] shown, [ ] hidden. Changes go to the "+file+" (l switches).")
+	var lines []string
 	for i, r := range o.rows {
 		mark := "[ ]"
 		if o.shown(r) {
@@ -348,13 +349,19 @@ func (o *settingsOverlay) view(w, h int) []string {
 		}
 		lines = append(lines, line)
 	}
+	// What y would apply, or what just happened, keeps its rows: the checklist scrolls around the cursor in
+	// what is left, so a short terminal never hides the question or the selected row.
+	var tail []string
 	switch {
 	case o.staged != nil:
-		lines = append(lines, "", th.Text(KindWarn, san(o.confirmLine())+": y apply, n cancel"))
+		tail = append([]string{""}, wrap(th.Text(KindWarn, san(o.confirmLine())+": y apply, n cancel"), innerW(w))...)
 	case o.note != "":
-		lines = append(lines, "", th.Text(KindWarn, san(o.note)))
+		tail = append([]string{""}, wrap(th.Text(KindWarn, san(o.note)), innerW(w))...)
 	}
-	return box(th, "Settings - Interface", lines, w, h)
+	if h > 0 {
+		lines = windowLines(th, lines, o.cur, max(h-panelChromeH-1-len(tail), 1), &o.off)
+	}
+	return box(th, "Settings - Interface", append(append([]string{head}, lines...), tail...), w, h)
 }
 
 // uiSetter is implemented by a section that follows the interface settings live.

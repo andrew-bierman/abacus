@@ -84,6 +84,33 @@ func (t table) fit(w int) []int {
 	return out
 }
 
+// favor returns the table with column i given up to want cells before any column with a prio above keep gets
+// room. The columns up to keep have the width of their widest cell; when that leaves i less than its own
+// minimum, the table is returned as it was. Without it a list beside its detail squeezes the text people read
+// to keep columns the detail repeats.
+func (t table) favor(i, keep, want, w int, rows [][]string) table {
+	cols := append([]column(nil), t.cols...)
+	room := w
+	for j := range cols {
+		if j == i || cols[j].prio > keep {
+			continue
+		}
+		widest := 1
+		for _, r := range rows {
+			if j < len(r) {
+				widest = max(widest, lipgloss.Width(r[j]))
+			}
+		}
+		cols[j].min = max(cols[j].min, min(cols[j].max, widest))
+		room -= min(cols[j].min, widest) + t.gap
+	}
+	if room < cols[i].min {
+		return t
+	}
+	cols[i].min = max(cols[i].min, min(want, room))
+	return table{cols: cols, gap: t.gap}
+}
+
 // row lays cells out in the widths fit chose. Each cell is cut to its column (cells
 // measure by display width, so styled and wide text is safe) and padded, right-aligned where the
 // column asks. Cells must already be sanitized.

@@ -392,6 +392,9 @@ var listTable = table{cols: []column{
 	{min: 4, max: 4, prio: 1}, {min: 5, max: 5, prio: 2}, {min: 3, max: 4, prio: 2}, {min: 6, max: 6, prio: 3},
 }, gap: 1}
 
+// listTitleWant is the room a title gets, when titles are that long, before the type, age, assignee and labels.
+const listTitleWant = 30
+
 var listHeader = []string{"id", "title", "st", "P", "dep", "type", "age", "who"}
 
 // labelsCol is the last column, drawn from bpUltra columns only (the detail always shows labels).
@@ -511,7 +514,8 @@ func (s *tasksSection) listLines(iw, h, top int) ([]string, int) {
 	if hide := s.ui.Columns["tasks"]; len(hide) > 0 {
 		tb, hdr, styled, plain = dropColumns(tb, hdr, styled, plain, hide)
 	}
-	widths := tb.fitRows(max(iw-2, 1), append([][]string{hdr}, styled...))
+	all := append([][]string{hdr}, styled...)
+	widths := tb.favor(1, 1, listTitleWant, max(iw-2, 1), all).fitRows(max(iw-2, 1), all)
 	lines := make([]string, 1+len(rows))
 	lines[0] = "  " + th.Text(KindMuted, tb.rowT(s.th, widths, hdr))
 	lo, hi := 0, len(lines)

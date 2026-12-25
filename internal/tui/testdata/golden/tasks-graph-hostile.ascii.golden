@@ -55,7 +55,7 @@ focus gr-67z · depth 2 · blocking links
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · g whole · enter open …
+? help · q quit · enter open · esc back · tab/→ next tab · : command · g whole …
 === 60x24 ===
  Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
@@ -80,4 +80,4 @@ focus gr-67z · depth 2 · blocking links
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · g whole …
+? help · q quit · enter open · esc back · tab/→ next tab …

@@ -10,7 +10,7 @@
 │ on and on                            │
 │ ↕ 3-9 of 87: pgup/pgdn               │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 40x30 ===
  [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │ line 12 of a long message that goes  │
 │ ↕ 3-26 of 87: pgup/pgdn              │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Thread ───────────────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │ line 07 of a long message that goes on and on                                │
 │ ↕ 3-9 of 46: pgup/pgdn                                                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply …
+? help · q quit · esc back · tab/→ next tab · : command · n new thread …
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │ line 24 of a long message that goes on and on                                │
 │ ↕ 3-26 of 46: pgup/pgdn                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply …
+? help · q quit · esc back · tab/→ next tab · : command · n new thread …
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ╭─ ▸ Board ────────────────────────────────────────────────────────────╮ ╭─ Thread ────────────────────────────────────╮
@@ -154,7 +154,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │ line 18 of a long message that goes on and on            │
 │ ↕ 3-20 of 46: pgup/pgdn                                  │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command …
+? help · q quit · esc back · tab/→ next tab · : command …
 === 100x32 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────

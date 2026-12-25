@@ -330,7 +330,7 @@ func (s *tasksSection) treeColumns(iw int, tb table, hdr []string, styled, plain
 		styled[i] = slices.Insert(styled[i], 2, bar)
 		plain[i] = slices.Insert(plain[i], 2, barPlain)
 	}
-	cols = slices.Insert(cols, 2, column{min: treeBarW, max: treeBarW, prio: 2})
+	cols = slices.Insert(cols, 2, column{min: treeBarW, max: treeBarW, prio: 4}) // the title already ends in the count
 	return table{cols: cols, gap: tb.gap}, slices.Insert(slices.Clone(hdr), 2, "done"), styled, plain
 }
 

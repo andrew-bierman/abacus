@@ -799,7 +799,26 @@ func (m *Model) ShortHelp() []key.Binding {
 		}
 		return all
 	}
-	return append(append([]key.Binding{keyHelp, keyQuit, keyNext, keyPrompt}, m.sectionBindings()...), m.describeKeys()...)
+	lead, own := []key.Binding{keyHelp, keyQuit}, m.sectionBindings()
+	if isStacked(m.width()) {
+		var drill []key.Binding
+		drill, own = drillFirst(own)
+		lead = append(lead, drill...)
+	}
+	return append(append(append(lead, keyNext, keyPrompt), own...), m.describeKeys()...)
+}
+
+// drillFirst takes the enabled enter and esc keys out of bs. With one panel at a time they are the only way
+// to the detail and back, so the narrow footer, which is cut from the right, names them before the rest.
+func drillFirst(bs []key.Binding) (drill, rest []key.Binding) {
+	for _, b := range bs {
+		if k := b.Help().Key; b.Enabled() && (k == keyEnter.Help().Key || k == keyBack.Help().Key) {
+			drill = append(drill, b)
+		} else {
+			rest = append(rest, b)
+		}
+	}
+	return drill, rest
 }
 
 // describes is whether the active section has an item to describe.
