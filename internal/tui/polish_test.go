@@ -61,7 +61,7 @@ func TestFavorKeepsTheImportantColumnsAndTheWidth(t *testing.T) {
 	long := strings.Repeat("x", 60)
 	rows := [][]string{{"tr-09k.1.2", long, "o", "P1", "!1>1", "chore", "120d", "somebody"}}
 	for w := 1; w <= 160; w++ {
-		plain, got := listTable.fitRows(w, rows), listTable.favor(1, 1, listTitleWant, w, rows).fitRows(w, rows)
+		plain, got := listTable.fitRows(w, rows), listTable.favor(1, 1, listTitleWant, w, listTable.widestCells(rows)).fitRows(w, rows)
 		if sum(got)+max(kept(got)-1, 0) > w {
 			t.Fatalf("w=%d: %v is too wide", w, got)
 		}

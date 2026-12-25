@@ -172,7 +172,7 @@ func (s *tasksSection) climbToListed() {
 // ids like tr-x.1.1.1.1 differ only in length, so neither end alone is enough. The root is cut
 // plainly ("…bcd").
 func idCell(th Theme, id string, depth, w int) string {
-	if lipgloss.Width(id) <= w {
+	if cellWidth(id) <= w {
 		return id
 	}
 	prefix := th.G1("…")
@@ -283,19 +283,19 @@ func (s *tasksSection) treeBindings() []key.Binding {
 	return nil
 }
 
-// treeColumns turns the list's cells into the tree's: the branch lines and fold mark before each
-// title, context rows dimmed, and a progress bar column after the title (dropped first when narrow;
-// the count stays in the title).
-func (s *tasksSection) treeColumns(iw int, tb table, hdr []string, styled, plain [][]string) (table, []string, [][]string, [][]string) {
-	th := s.th
-	rows := slices.Clone(s.list.tree.rep.Rows)
-	for i := range rows { // the branch lines in this theme: a one-cell ellipsis keeps the guide's width
-		rows[i].Guide = th.GS(strings.ReplaceAll(rows[i].Guide, "…", th.G1("…")))
-	}
+// treeGuide is a row's branch lines and fold mark in this theme: a one-cell ellipsis keeps the guide's width.
+func treeGuide(th Theme, r core.TaskTreeRow) string {
+	return th.GS(strings.ReplaceAll(r.Guide, "…", th.G1("…")))
+}
+
+// treeTable turns the list's columns into the tree's: room for the branch lines beside the title, an id as
+// wide as the rows need, and a progress bar column after the title (dropped first when narrow; the count
+// stays in the title).
+func (s *tasksSection) treeTable(iw int, tb table, hdr []string) (table, []string) {
 	guide, idw := 0, 0
-	for _, r := range rows {
-		guide = max(guide, lipgloss.Width(r.Guide))
-		idw = max(idw, lipgloss.Width(san(r.ID)))
+	for _, r := range s.list.tree.rep.Rows {
+		guide = max(guide, cellWidth(treeGuide(s.th, r)))
+		idw = max(idw, cellWidth(san(r.ID)))
 	}
 	cols := slices.Clone(tb.cols)
 	// Reserve room for the branch lines beside the title, and give the id what is left of a whole
@@ -307,31 +307,47 @@ func (s *tasksSection) treeColumns(iw int, tb table, hdr []string, styled, plain
 		cols[0].min, cols[0].max = idW, max(cols[0].max, idW)
 		cols[1].min = treeTitleFloor + guide
 	}
-	for i, r := range rows {
-		g := th.Text(KindMuted, r.Guide)
-		title := plain[i][1]
-		cell := title
-		if r.Context || r.Status == "closed" {
-			cell = th.Text(KindMuted, title)
-		}
-		id := idCell(th, plain[i][0], r.Depth, max(cols[0].min, 1))
-		plain[i][0], styled[i][0] = id, id
-		if r.Context {
-			styled[i][0] = th.Text(KindMuted, id)
-		}
-		bar, barPlain := "", ""
-		if r.ChildTotal > 0 {
-			n := taskview.Progress(r.ChildDone, r.ChildTotal, treeBarW)
-			barPlain = strings.Repeat(s.th.GS("▰"), n) + strings.Repeat(s.th.GS("▱"), treeBarW-n)
-			bar = th.Text(KindOK, strings.Repeat(s.th.GS("▰"), n)) + th.Text(KindMuted, strings.Repeat(s.th.GS("▱"), treeBarW-n))
-		}
-		plain[i][1] = r.Guide + title
-		styled[i][1] = g + cell
-		styled[i] = slices.Insert(styled[i], 2, bar)
-		plain[i] = slices.Insert(plain[i], 2, barPlain)
-	}
 	cols = slices.Insert(cols, 2, column{min: treeBarW, max: treeBarW, prio: 4}) // the title already ends in the count
-	return table{cols: cols, gap: tb.gap}, slices.Insert(slices.Clone(hdr), 2, "done"), styled, plain
+	return table{cols: cols, gap: tb.gap}, slices.Insert(slices.Clone(hdr), 2, "done")
+}
+
+// treePlain turns a list row's plain cells into the tree's, in the columns of treeTable: the id cut to its
+// column, the branch lines before the title and the progress bar after it.
+func (s *tasksSection) treePlain(tb table, r core.TaskTreeRow, plain []string) []string {
+	plain[0] = idCell(s.th, plain[0], r.Depth, max(tb.cols[0].min, 1))
+	plain[1] = treeGuide(s.th, r) + plain[1]
+	done, open := s.treeBar(r)
+	return slices.Insert(plain, 2, done+open)
+}
+
+// treeCells is treePlain for a drawn row: context rows are dimmed, the bar is colored.
+func (s *tasksSection) treeCells(tb table, r core.TaskTreeRow, styled, plain []string) (st, pl []string) {
+	th := s.th
+	title := plain[1]
+	plain = s.treePlain(tb, r, plain)
+	styled[0] = plain[0]
+	if r.Context {
+		styled[0] = th.Text(KindMuted, plain[0])
+	}
+	if r.Context || r.Status == "closed" {
+		title = th.Text(KindMuted, title)
+	}
+	styled[1] = th.Text(KindMuted, treeGuide(th, r)) + title
+	bar := ""
+	if r.ChildTotal > 0 {
+		done, open := s.treeBar(r)
+		bar = th.Text(KindOK, done) + th.Text(KindMuted, open)
+	}
+	return slices.Insert(styled, 2, bar), plain
+}
+
+// treeBar is the filled and the empty part of an epic row's progress bar, both empty for other rows.
+func (s *tasksSection) treeBar(r core.TaskTreeRow) (done, open string) {
+	if r.ChildTotal <= 0 {
+		return "", ""
+	}
+	n := taskview.Progress(r.ChildDone, r.ChildTotal, treeBarW)
+	return strings.Repeat(s.th.GS("▰"), n), strings.Repeat(s.th.GS("▱"), treeBarW-n)
 }
 
 // treeLegendWanted is whether the legend spends a row on the tree's own marks: always when the rows

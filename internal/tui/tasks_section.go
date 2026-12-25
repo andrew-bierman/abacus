@@ -81,8 +81,8 @@ func (f formField) multiline() bool {
 // insights (tasks_views.go) and the confirmed write path: n new, e edit, x close. `o` hands off to
 // the full view, which stays an optional extra.
 type tasksSection struct {
-	cells    cellCache     // the list rows' cells, kept while the rows and the theme are the same
-	thGen    int           // counts SetTheme calls, so a cached cell never outlives its colors
+	layout   listLayout    // the list's columns and their widths, kept while what they were measured from is the same
+	thGen    int           // counts SetTheme calls, so a layout never outlives its theme's glyphs
 	ui       core.UIConfig // what the user left out (views, columns)
 	prov     core.TaskProvider
 	src      core.TaskSource // reads the whole tracker; nil falls back to the summary's recent changes
