@@ -23,6 +23,7 @@ type guideMsg struct {
 	g       *core.Guide
 	blocked error
 	session uint64
+	seq     int // which probe answers (0: not said)
 }
 type guideTickMsg struct {
 	domain  core.DomainID
@@ -58,6 +59,8 @@ type guidedSection struct {
 	active  bool // this tab is the visible one: only then is the (possibly slow) probe asked
 	gen     int
 	session uint64
+	seq     int  // the newest probe asked for; an answer of an older one is dropped
+	probing bool // that probe has not answered: the timer starts no other
 	mode    guidedMode
 	plan    core.SetupPlan
 	notice  string
@@ -97,6 +100,15 @@ func (s *guidedSection) setSession(id uint64) {
 		set.setSession(id)
 	}
 }
+
+// setGen starts the guard's timer and the section behind it at gen.
+func (s *guidedSection) setGen(gen int) {
+	s.gen, s.seq = gen, gen
+	if g, ok := s.inner.(genSetter); ok {
+		g.setGen(gen)
+	}
+}
+
 func (s *guidedSection) Capturing() bool {
 	return s.mode != guidedList || (s.guide == nil && s.inner.Capturing())
 }
@@ -128,7 +140,9 @@ func (s *guidedSection) Bindings() []key.Binding {
 }
 
 func (s *guidedSection) probe() tea.Cmd {
-	d, session, setup := s.domain, s.session, s.setup
+	s.seq++
+	s.probing = true
+	d, session, setup, seq := s.domain, s.session, s.setup, s.seq
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
@@ -137,7 +151,7 @@ func (s *guidedSection) probe() tea.Cmd {
 		if g != nil && g.Step == core.StepQueues {
 			_, blocked = setup.Plan(g.Step)
 		}
-		return guideMsg{domain: d, g: g, blocked: blocked, session: session}
+		return guideMsg{domain: d, g: g, blocked: blocked, session: session, seq: seq}
 	}
 }
 
@@ -163,7 +177,12 @@ func (s *guidedSection) activate() tea.Cmd {
 }
 
 // deactivate runs when another tab is shown.
-func (s *guidedSection) deactivate() { s.active = false }
+func (s *guidedSection) deactivate() {
+	s.active = false
+	if d, ok := s.inner.(deactivator); ok { // it polls too, and slower while nobody sees it
+		d.deactivate()
+	}
+}
 
 func (s *guidedSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
@@ -171,8 +190,8 @@ func (s *guidedSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.session != 0 && m.session != s.session {
 			return s, nil
 		}
-		if m.domain == s.domain {
-			s.guide, s.blocked = m.g, m.blocked
+		if m.domain == s.domain && (m.seq == 0 || m.seq == s.seq) {
+			s.guide, s.blocked, s.probing = m.g, m.blocked, false
 		}
 		return s, nil
 	case guideTickMsg:
@@ -180,7 +199,7 @@ func (s *guidedSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		if m.domain == s.domain {
-			if !s.active {
+			if !s.active || s.probing {
 				return s, s.tickFn()
 			}
 			return s, tea.Batch(s.probe(), s.tickFn())

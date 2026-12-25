@@ -40,6 +40,7 @@ type taskVerifiedMsg struct {
 	id   string
 	task core.Task
 	err  error
+	seq  int // which re-read answers (0: not said)
 }
 
 var errCannotVerify = errors.New("could not verify the current status; nothing was written")
@@ -71,12 +72,17 @@ type formField struct {
 	edited bool // the user changed it, so it is sent even if it equals the old value
 }
 
+// multiline is whether the tracker stores line breaks in the field: the description and a comment.
+func (f formField) multiline() bool {
+	return strings.HasPrefix(f.label, "Description") || f.label == "Comment"
+}
+
 // tasksSection is the Tasks tab: the list and detail of every task (tasks_list.go), the graph
 // insights (tasks_views.go) and the confirmed write path: n new, e edit, x close. `o` hands off to
 // the full view, which stays an optional extra.
 type tasksSection struct {
-	cells    cellCache     // the list rows' cells, kept while the rows and the theme are the same
-	thGen    int           // counts SetTheme calls, so a cached cell never outlives its colors
+	layout   listLayout    // the list's columns and their widths, kept while what they were measured from is the same
+	thGen    int           // counts SetTheme calls, so a layout never outlives its theme's glyphs
 	ui       core.UIConfig // what the user left out (views, columns)
 	prov     core.TaskProvider
 	src      core.TaskSource // reads the whole tracker; nil falls back to the summary's recent changes
@@ -109,6 +115,7 @@ type tasksSection struct {
 	plan        core.WritePlan
 	formErr     string
 	pending     core.TaskChange // the change waiting for the re-read
+	verifySeq   int             // the newest re-read asked for
 	changedNote string          // on the confirm screen: the issue changed, or could not be checked
 	gen         int             // bumped when the tracker is switched; answers of an older one are dropped
 	session     uint64          // the cockpit session this section belongs to, set by Model
@@ -138,6 +145,7 @@ type tasksSection struct {
 func (s *tasksSection) setWorkspace(w *wsLayer) { s.ws = w }
 func (s *tasksSection) layer() *wsLayer         { return s.ws }
 func (s *tasksSection) setSession(id uint64)    { s.session = id }
+func (s *tasksSection) setGen(gen int)          { s.gen = gen }
 
 // wsDetailVisible: the list view's detail pane is drawn beside the list, or on its own once opened.
 func (s *tasksSection) wsDetailVisible() bool {
@@ -162,7 +170,7 @@ const wsMaxItems = 300
 // wsItems are the open tasks, whatever the list is filtered to, so a filter change never leaves a
 // row without its placement.
 func (s *tasksSection) wsItems() []core.WorkspaceItem {
-	if s.list.view == nil {
+	if s.list.view == nil || s.ws == nil || s.ws.prov == nil { // nobody to ask: do not list every task for it
 		return nil
 	}
 	var items []core.WorkspaceItem
@@ -215,6 +223,13 @@ func (s *tasksSection) setUI(u core.UIConfig) {
 		s.list.cur = viewList
 	}
 }
+func (s *tasksSection) typesText() bool {
+	if s.mode != modeList || s.sw.mode != switchNone {
+		return s.mode == modeForm
+	}
+	return s.fil.mode == filterName || (s.fil.mode == filterNone && s.list.typing)
+}
+
 func (s *tasksSection) Capturing() bool {
 	return s.mode != modeList || s.list.typing || s.overlayOpen()
 }
@@ -310,11 +325,13 @@ func (s *tasksSection) fetchInsights() tea.Cmd {
 
 // verify re-reads the issue a change targets, before its confirm screen opens.
 func (s *tasksSection) verify(id string) tea.Cmd {
+	s.verifySeq++
+	seq, reader := s.verifySeq, s.reader
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		t, err := s.reader.ReadTask(ctx, id)
-		return taskVerifiedMsg{id: id, task: t, err: err}
+		t, err := reader.ReadTask(ctx, id)
+		return taskVerifiedMsg{id: id, task: t, err: err, seq: seq}
 	}
 }
 
@@ -388,7 +405,7 @@ func (s *tasksSection) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case insightsMsg:
 		s.insights, s.insBusy, s.graph.insAt = &m.report, false, nowFn()
 	case taskVerifiedMsg:
-		if s.mode != modeVerify || m.id != s.pending.ID { // cancelled, or an answer for another issue
+		if s.mode != modeVerify || m.id != s.pending.ID || (m.seq != 0 && m.seq != s.verifySeq) { // cancelled, or an answer for another issue or an earlier ask
 			return s, nil
 		}
 		ch := s.pending
@@ -461,8 +478,8 @@ func (s *tasksSection) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.mk.seen, s.mk.off = -1, 0
 			s.bulkSee()
 		}
-		if s.list.view != nil {
-			s.recompute() // the tree's branch lines are drawn to fit the width
+		if s.treeOn() {
+			s.recompute() // the tree's branch lines are drawn to fit the width; a flat list has none
 		}
 		s.fit(m.Width) // a resize drops the drill when side by side...
 		if isStacked(m.Width) {
@@ -603,8 +620,8 @@ func (s *tasksSection) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyShiftTab, tea.KeyUp:
 		s.fi = (s.fi + len(s.fields) - 1) % len(s.fields)
 	case tea.KeyBackspace:
-		if r := []rune(f.value); len(r) > 0 {
-			f.value, f.edited = string(r[:len(r)-1]), true
+		if f.value != "" {
+			f.value, f.edited = dropLast(f.value), true
 		}
 	case tea.KeyEnter:
 		if s.fi < len(s.fields)-1 {
@@ -613,7 +630,11 @@ func (s *tasksSection) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return s, s.submitForm()
 	case tea.KeyRunes, tea.KeySpace:
-		f.value, f.edited = f.value+string(k.Runes), true
+		add := typedLine(k)
+		if f.multiline() {
+			add = typedText(k)
+		}
+		f.value, f.edited = f.value+add, true
 	}
 	return s, nil
 }

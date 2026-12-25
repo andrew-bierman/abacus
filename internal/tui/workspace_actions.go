@@ -47,22 +47,24 @@ type wsHost interface {
 }
 
 type wsActionMsg struct {
-	tag  string
-	item core.WorkspaceItem
-	act  core.PlacementAction
-	res  core.PlacementResult
-	err  error
+	tag     string
+	session uint64
+	item    core.WorkspaceItem
+	act     core.PlacementAction
+	res     core.PlacementResult
+	err     error
 }
 
 type wsOutputMsg struct {
-	tag  string
-	item core.WorkspaceItem
-	cap  core.WorkspaceCapture
-	err  error
+	tag     string
+	session uint64
+	item    core.WorkspaceItem
+	cap     core.WorkspaceCapture
+	err     error
 }
 
 // wsChangedMsg says the workspace's change feed reported something that matters.
-type wsChangedMsg struct{}
+type wsChangedMsg struct{ from *wsWatch }
 
 // wsOutput is the last read of an item's terminal.
 type wsOutput struct {
@@ -185,12 +187,12 @@ func (w *wsLayer) modalKey(k tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		w.mode = wsBusy
-		ap, plan, tag, it := w.applier, w.plan.Confirm(), w.tag, w.plan.Request.Item
+		ap, plan, tag, session, it := w.applier, w.plan.Confirm(), w.tag, w.session, w.plan.Request.Item
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 			defer cancel()
 			res, err := ap.Apply(ctx, plan)
-			return wsActionMsg{tag: tag, item: it, act: plan.Request.Action, res: res, err: err}
+			return wsActionMsg{tag: tag, session: session, item: it, act: plan.Request.Action, res: res, err: err}
 		}
 	case key.Matches(k, keyNo):
 		w.mode, w.note = wsIdle, []string{"cancelled: nothing was changed"}
@@ -274,12 +276,12 @@ func (w *wsLayer) captureCmd(h wsHost, force bool) tea.Cmd {
 		return nil
 	}
 	w.outBusy = true
-	capt, pl, tag := w.capt, *p, w.tag
+	capt, pl, tag, session := w.capt, *p, w.tag, w.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
 		c, err := capt.Capture(ctx, pl)
-		return wsOutputMsg{tag: tag, item: it, cap: c, err: err}
+		return wsOutputMsg{tag: tag, session: session, item: it, cap: c, err: err}
 	}
 }
 

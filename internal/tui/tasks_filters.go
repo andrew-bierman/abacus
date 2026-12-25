@@ -128,9 +128,7 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 		case tea.KeyEsc:
 			f.mode = filterNone
 		case tea.KeyBackspace:
-			if r := []rune(f.name); len(r) > 0 {
-				f.name, f.err = string(r[:len(r)-1]), ""
-			}
+			f.name, f.err = dropLast(f.name), ""
 		case tea.KeyEnter:
 			if err := f.store.Save(f.name, text); err != nil {
 				f.err = strings.TrimPrefix(core.Sanitize(err.Error()), "saved filters: ")
@@ -139,7 +137,7 @@ func (f *filterUI) filterOverlayKey(k tea.KeyMsg, text string, apply func(string
 			notice = fmt.Sprintf("saved filter %q", san(f.name))
 			f.mode = filterNone
 		case tea.KeyRunes, tea.KeySpace:
-			f.name, f.err = f.name+string(k.Runes), ""
+			f.name, f.err = typedQuery(f.name, k), ""
 		}
 	case filterPick:
 		switch {

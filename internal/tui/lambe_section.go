@@ -24,6 +24,7 @@ type lambeViewMsg struct {
 	err       error
 	startHint string // captured with the read, so View never asks the module
 	session   uint64
+	seq       int // which read answers (0: not said)
 }
 type lambeTickMsg struct {
 	gen     int
@@ -46,6 +47,7 @@ type lambeSection struct {
 	readAt    time.Time // when the last read arrived (global search marks a stale one)
 	session   uint64    // the cockpit session this section belongs to, set by Model
 	gen       int
+	seq       int // the newest read asked for; an answer of an older one is dropped
 	// listNav's selected is the identity of the chosen run (runKey), so a poll refresh that
 	// reorders or removes rows cannot move the selection (and the Rex handoff) onto a different run.
 	listNav
@@ -92,6 +94,8 @@ func newLambeSection(m *lambe.Module, handoff func([]string) tea.Cmd) *lambeSect
 
 func (s *lambeSection) SetTheme(t Theme)     { s.th = t }
 func (s *lambeSection) setSession(id uint64) { s.session = id }
+func (s *lambeSection) setGen(gen int)       { s.gen, s.seq = gen, gen } // seq too: a read the tab's last section left out is not this one's
+func (s *lambeSection) typesText() bool      { return s.typing }
 func (s *lambeSection) Capturing() bool      { return s.typing }
 
 func (s *lambeSection) tick() tea.Cmd {
@@ -107,13 +111,14 @@ func (s *lambeSection) Bindings() []key.Binding {
 
 func (s *lambeSection) fetch() tea.Cmd {
 	s.busy = true
-	session := s.session
+	s.seq++
+	session, seq := s.session, s.seq
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		v, err := s.m.Read(ctx)
 		hint := s.m.StartHint()
-		return lambeViewMsg{view: v, err: err, startHint: hint, session: session}
+		return lambeViewMsg{view: v, err: err, startHint: hint, session: session, seq: seq}
 	}
 }
 
@@ -148,9 +153,13 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.session != 0 && msg.session != s.session {
 			return s, nil
 		}
+		if msg.seq != 0 && msg.seq != s.seq { // a newer read is out: this one is older than what it will say
+			return s, nil
+		}
 		s.busy = false
 		s.view, s.err, s.startHint, s.loaded, s.readAt = msg.view, msg.err, msg.startHint, true, nowFn()
 		s.reanchor(s.ids(), false)
+		s.settle(len(s.runs()))
 		return s, s.ws.fetch(s.wsItems())
 	case workspaceMsg:
 		s.ws.receive(msg)
@@ -162,6 +171,9 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case lambeTickMsg:
 		if msg.gen != s.gen || (msg.session != 0 && msg.session != s.session) {
 			return s, nil
+		}
+		if s.busy { // a read may take longer than the wait between two: never two at once
+			return s, s.tick()
 		}
 		return s, tea.Batch(s.fetch(), s.tick())
 	case tea.WindowSizeMsg:
@@ -182,6 +194,8 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.up(s.ids())
 		case key.Matches(msg, keyDown):
 			s.down(s.ids())
+		case key.Matches(msg, keyPage): // half the body: the queue and what needs attention share the panel
+			s.step(pageStep(msg, s.h/2), len(runs), s.idAt)
 		case key.Matches(msg, keyEnter):
 			s.enter(s.width(), len(runs))
 		case key.Matches(msg, keyBack):
@@ -233,11 +247,9 @@ func (s *lambeSection) typeKey(msg tea.KeyMsg) {
 	case tea.KeyEsc:
 		s.typing, s.filter = false, ""
 	case tea.KeyBackspace:
-		if r := []rune(s.filter); len(r) > 0 {
-			s.filter = string(r[:len(r)-1])
-		}
+		s.filter = dropLast(s.filter)
 	case tea.KeyRunes, tea.KeySpace:
-		s.filter += string(msg.Runes)
+		s.filter = typedQuery(s.filter, msg)
 	}
 	s.reanchor(s.ids(), false)
 }
@@ -253,6 +265,10 @@ func (s *lambeSection) ids() []string {
 	}
 	return out
 }
+
+func (s *lambeSection) idAt(i int) string { return runKey(s.runs()[i]) }
+
+func (s *lambeSection) selectRow(d int) { s.listNav.selectRow(d, len(s.runs()), s.idAt) }
 
 // stateKind is the color role of a run state; the severity itself is decided once, in core.
 func stateKind(state core.RunState) Kind { return toneKind(state.Tone()) }

@@ -10,7 +10,7 @@
 │ rolled back to d4e5f6; watching the  │
 │ error rate                           │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 40x30 ===
  [Board]  1/5            × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
 ╭─ ▸ Thread ───────────────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked ·
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · r refresh …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ move · r refresh …
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked ·
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · r refresh …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ move · r refresh …
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Board ────────────────────────────────────────────────────────────╮ ╭─ Thread ────────────────────────────────────╮

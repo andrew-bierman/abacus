@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,10 +100,19 @@ func (s *tasksSection) recompute() {
 		l.rep = core.TaskListReport{}
 		return
 	}
+	was := s.selected
 	l.rep = l.view.List(taskview.ListOptions{Query: l.q, Preset: l.preset, Sort: l.sort})
 	s.recomputeTree()
 	s.climbToListed()
 	s.reanchor(s.ids(), true)
+	if s.kb.detail {
+		if _, ok := l.view.Row(s.kb.sel); !ok { // the open card is gone: back to the board, never on to another card
+			s.kb.detail = false
+			s.moved()
+		}
+	} else if s.selected != was { // another task's text is read from its top
+		s.moved()
+	}
 	s.settle(len(l.rep.Rows))
 	if len(l.rep.Rows) == 0 {
 		l.detailFocus = false
@@ -135,6 +145,35 @@ func (s *tasksSection) inDetail() bool {
 }
 
 func (s *tasksSection) moved() { s.list.dOff = 0 }
+
+// listChromeH is the most rows of the body that are not the list's: the view strip, the query line, the
+// frame, the heading, the legend and one row kept from the last page.
+const listChromeH = 9
+
+// stepRow moves the cursor d rows; the detail then shows another task, from its top.
+func (s *tasksSection) stepRow(d int) {
+	rows := s.rows()
+	s.step(d, len(rows), func(i int) string { return rows[i].ID })
+	s.moved()
+}
+
+// moveOrScroll is an arrow or a page key: it scrolls the detail when that has the keys, else moves the cursor.
+func (s *tasksSection) moveOrScroll(d int) {
+	if s.inDetail() {
+		s.list.dOff = max(0, s.list.dOff+d) // the draw clamps it to the text
+		return
+	}
+	s.stepRow(d)
+}
+
+// selectRow takes a click on a row of the list, which also takes the keys back from the detail beside it.
+func (s *tasksSection) selectRow(d int) {
+	rows := s.rows()
+	if s.listNav.selectRow(d, len(rows), func(i int) string { return rows[i].ID }) {
+		s.list.detailFocus = false
+		s.moved()
+	}
+}
 
 // listKey handles the keys of the task views; it reports whether the key was one of them.
 func (s *tasksSection) listKey(k tea.KeyMsg) (tea.Cmd, bool) {
@@ -231,19 +270,11 @@ func (s *tasksSection) listKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		s.moved()
 	case key.Matches(k, keyUp):
-		if s.inDetail() {
-			l.dOff = max(0, l.dOff-1)
-		} else {
-			s.up(s.ids())
-			s.moved()
-		}
+		s.moveOrScroll(-1)
 	case key.Matches(k, keyDown):
-		if s.inDetail() {
-			l.dOff++
-		} else {
-			s.down(s.ids())
-			s.moved()
-		}
+		s.moveOrScroll(1)
+	case key.Matches(k, keyPage):
+		s.moveOrScroll(pageStep(k, s.h-listChromeH))
 	default:
 		return nil, false
 	}
@@ -288,21 +319,17 @@ func (s *tasksSection) typeKey(k tea.KeyMsg) {
 		l.typing = false
 		return
 	case tea.KeyUp:
-		s.up(s.ids())
-		s.moved()
+		s.stepRow(-1)
 		return
 	case tea.KeyDown:
-		s.down(s.ids())
-		s.moved()
+		s.stepRow(1)
 		return
 	case tea.KeyBackspace:
-		if r := []rune(current.text); len(r) > 0 {
-			current.text = string(r[:len(r)-1])
-		}
+		current.text = dropLast(current.text)
 	case tea.KeyCtrlU:
 		current.text = ""
 	case tea.KeyRunes, tea.KeySpace:
-		current.text += string(k.Runes)
+		current.text = typedQuery(current.text, k)
 	default:
 		return
 	}
@@ -392,28 +419,41 @@ var listTable = table{cols: []column{
 	{min: 4, max: 4, prio: 1}, {min: 5, max: 5, prio: 2}, {min: 3, max: 4, prio: 2}, {min: 6, max: 6, prio: 3},
 }, gap: 1}
 
+// listTitleWant is the room a title gets, when titles are that long, before the type, age, assignee and labels:
+// beside the detail, which repeats those, and also alone, where the detail is one enter away.
+const listTitleWant = 30
+
 var listHeader = []string{"id", "title", "st", "P", "dep", "type", "age", "who"}
 
 // labelsCol is the last column, drawn from bpUltra columns only (the detail always shows labels).
 var labelsCol = column{min: 6, max: 24, prio: 4}
 
-// listCells are one row's cells, styled and plain (the selected row is drawn from the plain ones).
-func (s *tasksSection) listCells(r core.TaskRow) (styled, plain []string) {
-	th := s.th
+// plainCells appends a row's cells without styling to buf: the columns of listHeader, then the labels from
+// bpUltra columns.
+func (s *tasksSection) plainCells(buf []string, r core.TaskRow) []string {
 	title := san(r.Title)
 	if r.ChildTotal > 0 {
 		title += fmt.Sprintf(" %d/%d", r.ChildDone, r.ChildTotal)
 	}
-	prio := fmt.Sprintf("P%d", r.Priority)
-	var labels []string
-	for _, l := range r.Labels {
-		labels = append(labels, san(l))
+	buf = append(buf, san(r.ID), title, s.th.G1(taskGlyph(r.Status)), "P"+strconv.Itoa(r.Priority), depCell(s.th, r), s.typeLabel(orDash(r.Type)), orDash(r.Age), orDash(r.Assignee))
+	if s.width() >= bpUltra {
+		labels := make([]string, len(r.Labels))
+		for i, l := range r.Labels {
+			labels[i] = san(l)
+		}
+		buf = append(buf, strings.Join(labels, ","))
 	}
-	plain = []string{san(r.ID), title, th.G1(taskGlyph(r.Status)), prio, depCell(th, r), s.typeLabel(orDash(r.Type)), orDash(r.Age), orDash(r.Assignee), strings.Join(labels, ",")}
-	styled = append([]string(nil), plain...)
+	return buf
+}
+
+// listCells are one row's cells, styled and plain (the selected row is drawn from the plain ones).
+func (s *tasksSection) listCells(r core.TaskRow) (styled, plain []string) {
+	th := s.th
+	plain = s.plainCells(nil, r)
+	styled = slices.Clone(plain)
 	styled[2] = s.glyph(r.Status)
 	if k, ok := taskPriorityKind(r.Priority); ok {
-		styled[3] = th.Text(k, prio)
+		styled[3] = th.Text(k, plain[3])
 	}
 	if r.Blocked {
 		styled[4] = th.Text(KindFail, plain[4])
@@ -421,154 +461,189 @@ func (s *tasksSection) listCells(r core.TaskRow) (styled, plain []string) {
 		styled[4] = th.Text(KindMuted, plain[4])
 	}
 	if r.Status == "closed" {
-		styled[1] = th.Text(KindMuted, title)
+		styled[1] = th.Text(KindMuted, plain[1])
 	}
 	return styled, plain
 }
 
-// cellCache keeps the cells of the list's rows for as long as the rows (the same slice) and the theme stay as
-// they were, so a cursor move or a redraw does not make 20,000 rows of cells again. The tree edits its cells in
-// place, so it is never cached.
-type cellCache struct {
-	rows          []core.TaskRow
-	gen           int
-	styled, plain [][]string
+// listLayout is what drawing one row needs to know about all of them: the columns and the widest cell of
+// each. Measuring 20,000 rows is the costly part of a frame, so it is kept until something it was measured
+// from changes.
+type listLayout struct {
+	key    listLayoutKey
+	rows   []core.TaskRow // held so the address in key cannot be reused by other rows
+	tb     table
+	hdr    []string
+	widest []int // per column of tb, the heading included
+	where  bool  // the last column is the workspace's
 }
 
-// cellsOf is the styled and plain cells of rows. The outer slices and the inner capacity are the caller's to
-// change; the cells themselves are shared and must not be written.
-func (s *tasksSection) cellsOf(rows []core.TaskRow) (styled, plain [][]string) {
-	c := &s.cells
-	reuse := !s.treeOn() && len(rows) > 0 && len(c.rows) == len(rows) && &c.rows[0] == &rows[0] && c.gen == s.thGen
-	if !reuse {
-		styled, plain = make([][]string, len(rows)), make([][]string, len(rows))
-		for i, r := range rows {
-			styled[i], plain[i] = s.listCells(r)
-		}
-		if !s.treeOn() {
-			c.rows, c.gen, c.styled, c.plain = rows, s.thGen, styled, plain
-		} else {
-			*c = cellCache{}
-		}
-		if !s.treeOn() {
-			return s.copyCells(c.styled), s.copyCells(c.plain)
-		}
-		return styled, plain
-	}
-	return s.copyCells(c.styled), s.copyCells(c.plain)
+// listLayoutKey is everything the layout depends on. The rows are made anew by every recompute (snapshot,
+// filter, sort, fold, clock-derived ages), never edited, so the first one's address stands for them all; so
+// does the workspace report's. The theme counts for its glyphs. The hidden columns and the marks are not
+// here: they are applied when a frame is drawn.
+type listLayoutKey struct {
+	row       *core.TaskRow
+	n         int
+	tree      bool
+	theme     int
+	width, iw int
+	global    bool
+	places    *core.WorkspaceReport
 }
 
-func (s *tasksSection) copyCells(in [][]string) [][]string {
-	out := make([][]string, len(in))
-	for i, r := range in {
-		out[i] = r[:len(r):len(r)]
-	}
-	return out
-}
-
-// listLines is the list panel's content: a header row, then the rows with the cursor row drawn
-// on the selection style. It returns the lines and the line of the cursor.
-//
-// Only the rows the panel will show are drawn: h is the room the list has and top where it was scrolled to
-// (h <= 0 draws every row). The cells of every row are still made, because the column widths come from all
-// of them; drawing a row is the costly part, and with 20,000 tasks it was done for all of them on every key
-// and every refresh (docs/scale.md).
-func (s *tasksSection) listLines(iw, h, top int) ([]string, int) {
-	th := s.th
+// layoutFor is the layout of the current rows (there is at least one) in a panel iw cells wide.
+func (s *tasksSection) layoutFor(iw int) *listLayout {
 	rows := s.rows()
-	styled, plain := s.cellsOf(rows)
-	tb := listTable
-	if s.sc.global { // ids read workspace:id
-		tb.cols = append([]column(nil), tb.cols...)
+	k := listLayoutKey{row: &rows[0], n: len(rows), tree: s.treeOn(), theme: s.thGen, width: s.width(), iw: iw, global: s.sc.global}
+	if s.ws.has() {
+		k.places = s.ws.rep
+	}
+	if s.layout.key != k {
+		s.layout = s.measureRows(k, rows)
+	}
+	return &s.layout
+}
+
+func (s *tasksSection) measureRows(k listLayoutKey, rows []core.TaskRow) listLayout {
+	tb, hdr := table{cols: slices.Clone(listTable.cols), gap: listTable.gap}, slices.Clone(listHeader)
+	if k.global { // ids read workspace:id
 		tb.cols[0].max = 28
 	}
-	hdr := append([]string(nil), listHeader...)
-	if s.width() >= bpUltra {
-		tb = table{cols: append(append([]column(nil), tb.cols...), labelsCol), gap: tb.gap}
-		hdr = append(hdr, "labels")
-	} else {
-		for i := range styled { // the labels cell is only shown from bpUltra columns
-			styled[i], plain[i] = styled[i][:len(listHeader)], plain[i][:len(listHeader)]
-		}
+	if k.width >= bpUltra {
+		tb.cols, hdr = append(tb.cols, labelsCol), append(hdr, "labels")
 	}
-	if s.treeOn() {
-		tb, hdr, styled, plain = s.treeColumns(iw, tb, hdr, styled, plain)
+	if k.tree {
+		tb, hdr = s.treeTable(k.iw, tb, hdr)
 	}
-	if s.ws.has() && len(rows) > 0 {
-		cells, plainCells := make([]string, len(rows)), make([]string, len(rows))
-		for i, r := range rows {
-			it, ok := taskItem(rowTask(r))
-			cells[i], plainCells[i] = s.ws.place(th, it, ok, false), s.ws.place(th, it, ok, true)
-		}
-		if wtb, ok := s.ws.whereCol(tb, s.width(), iw, styled, cells); ok {
-			tb = wtb
-			hdr = append(hdr, "where")
-			for i := range styled {
-				styled[i], plain[i] = append(styled[i], cells[i]), append(plain[i], plainCells[i])
-			}
-		}
-	}
-	if hide := s.ui.Columns["tasks"]; len(hide) > 0 {
-		tb, hdr, styled, plain = dropColumns(tb, hdr, styled, plain, hide)
-	}
-	widths := tb.fitRows(max(iw-2, 1), append([][]string{hdr}, styled...))
-	lines := make([]string, 1+len(rows))
-	lines[0] = "  " + th.Text(KindMuted, tb.rowT(s.th, widths, hdr))
-	lo, hi := 0, len(lines)
-	if vis, newTop, _ := windowMore(lines, s.cursor+1, h, top); len(vis) < len(lines) {
-		lo, hi = newTop, newTop+len(vis)
-	}
+	widest := make([]int, len(hdr))
+	buf := make([]string, 0, len(hdr))
 	for i, r := range rows {
-		if i+1 < lo || i+1 >= hi {
+		buf = s.plainCells(buf[:0], r)
+		if k.tree {
+			buf = s.treePlain(tb, s.list.tree.rep.Rows[i], buf)
+		}
+		for c, cell := range buf {
+			widest[c] = max(widest[c], cellWidth(cell))
+		}
+	}
+	for c, h := range hdr {
+		widest[c] = max(widest[c], cellWidth(h))
+	}
+	ly := listLayout{key: k, rows: rows, tb: tb, hdr: hdr, widest: widest}
+	if k.places != nil && k.width >= bpUltra {
+		w := cellWidth("where")
+		for _, r := range rows {
+			w = max(w, cellWidth(s.placeCell(r, true)))
+		}
+		with := table{cols: append(slices.Clone(tb.cols), whereColumn), gap: tb.gap}
+		if wide := append(slices.Clone(widest), w); whereFits(listWidths(tb, k.iw, widest), listWidths(with, k.iw, wide), widest[1]) {
+			ly.tb, ly.hdr, ly.widest, ly.where = with, append(hdr, "where"), wide, true
+		}
+	}
+	return ly
+}
+
+// listWidths is the width of each column of tb in a panel iw cells wide: titles first (table.favor).
+func listWidths(tb table, iw int, widest []int) []int {
+	inner := max(iw-2, 1) // two cells for the selection marker
+	return tb.favor(1, 1, listTitleWant, inner, widest).fitWidest(inner, widest)
+}
+
+// whereFits is whether the workspace column, the last of after, may join a list drawn at the widths before:
+// every column stays, and the title keeps the room it needs, up to listTitleWant.
+func whereFits(before, after []int, widestTitle int) bool {
+	for i, n := range before {
+		if n > 0 && after[i] == 0 {
+			return false
+		}
+	}
+	return after[len(before)] > 0 && after[1] >= min(before[1], widestTitle, listTitleWant)
+}
+
+// placeCell is a row's cell in the "where" column.
+func (s *tasksSection) placeCell(r core.TaskRow, plain bool) string {
+	it, ok := taskItem(rowTask(r))
+	return s.ws.place(s.th, it, ok, plain)
+}
+
+// rowCells are the cells of row i in ly's columns, styled and plain.
+func (s *tasksSection) rowCells(ly *listLayout, i int) (styled, plain []string) {
+	r := ly.rows[i]
+	styled, plain = s.listCells(r)
+	if ly.key.tree {
+		styled, plain = s.treeCells(ly.tb, s.list.tree.rep.Rows[i], styled, plain)
+	}
+	if ly.where {
+		styled, plain = append(styled, s.placeCell(r, false)), append(plain, s.placeCell(r, true))
+	}
+	return styled, plain
+}
+
+// listLines is the list panel's content (there is at least one row): a heading, then the rows with the
+// cursor row drawn on the selection style, scrolled to the cursor, and the "+N more" marker when some are
+// left out. h is the room the list has; h <= 0 draws every row. It keeps the scroll position in s.top.
+//
+// Only the rows on screen are made and drawn. The column widths come from every row, so they are measured
+// once and kept (layoutFor): a frame or a cursor move costs the same for 20,000 tasks as for 40
+// (docs/scale.md).
+func (s *tasksSection) listLines(iw, h int) []string {
+	th := s.th
+	ly := s.layoutFor(iw)
+	keep := shownCols(ly.hdr, s.ui.Columns["tasks"])
+	tb := table{cols: pick(ly.tb.cols, keep), gap: ly.tb.gap}
+	widest := pick(ly.widest, keep)
+	widths := listWidths(tb, iw, widest)
+	n := 1 + len(ly.rows)
+	lo, hi := windowSpan(n, s.cursor+1, h, s.top)
+	s.top = lo
+	lines := make([]string, 0, hi-lo+1)
+	for at := lo; at < hi; at++ {
+		if at == 0 {
+			lines = append(lines, "  "+th.Text(KindMuted, tb.rowT(th, widths, pick(ly.hdr, keep))))
 			continue
 		}
-		marked := s.mk.set[r.ID]
+		i := at - 1
+		styled, plain := s.rowCells(ly, i)
+		marked := s.mk.set[ly.rows[i].ID]
 		if i == s.cursor {
 			lead := th.G("▸") + " "
 			if marked {
 				lead = th.G("▸") + "+"
 			}
-			lines[i+1] = th.Selected.Render(padTo(s.th.Trunc(lead+tb.rowT(s.th, widths, plain[i]), iw), iw))
+			lines = append(lines, th.Selected.Render(padTo(th.Trunc(lead+tb.rowT(th, widths, pick(plain, keep)), iw), iw)))
 			continue
 		}
 		lead := "  "
 		if marked {
 			lead = th.Text(KindAccent, "+") + " "
 		}
-		lines[i+1] = lead + tb.rowT(s.th, widths, styled[i])
+		lines = append(lines, lead+tb.rowT(th, widths, pick(styled, keep)))
 	}
-	return lines, s.cursor + 1
+	if hidden := n - (hi - lo); hidden > 0 && h >= 2 {
+		lines = append(lines, th.moreMarker(hidden))
+	}
+	return lines
 }
 
-// dropColumns removes the columns whose header is in hide (the user's ui.columns setting).
-func dropColumns(tb table, hdr []string, styled, plain [][]string, hide []string) (table, []string, [][]string, [][]string) {
-	var keep []int
+// shownCols are the indexes of the columns whose heading is not in hide (the user's ui.columns setting).
+func shownCols(hdr, hide []string) []int {
+	keep := make([]int, 0, len(hdr))
 	for i, h := range hdr {
 		if !slices.Contains(hide, h) {
 			keep = append(keep, i)
 		}
 	}
-	if len(keep) == len(hdr) || len(tb.cols) != len(hdr) {
-		return tb, hdr, styled, plain
+	return keep
+}
+
+// pick is the elements of in at the indexes at.
+func pick[T any](in []T, at []int) []T {
+	out := make([]T, len(at))
+	for i, j := range at {
+		out[i] = in[j]
 	}
-	pick := func(row []string) []string {
-		out := make([]string, 0, len(keep))
-		for _, i := range keep {
-			if i < len(row) {
-				out = append(out, row[i])
-			}
-		}
-		return out
-	}
-	cols := make([]column, 0, len(keep))
-	for _, i := range keep {
-		cols = append(cols, tb.cols[i])
-	}
-	ns, np := make([][]string, len(styled)), make([][]string, len(plain))
-	for i := range styled {
-		ns[i], np[i] = pick(styled[i]), pick(plain[i])
-	}
-	return table{cols: cols, gap: tb.gap}, pick(hdr), ns, np
+	return out
 }
 
 // queryLine is the row under the view strip: the quick filter and the query on the left, how
@@ -639,22 +714,20 @@ func (s *tasksSection) listView() string {
 	legend := s.legend(iw, rows)
 	listRoom := rows - len(legend)
 	var list []string
-	cursorLine := 0
 	switch {
 	case l.rep.Total == 0:
-		list = wrap(th.Text(KindMuted, s.emptyTasksHint()), iw)
+		list = windowLines(th, wrap(th.Text(KindMuted, s.emptyTasksHint()), iw), 0, listRoom, &s.top)
 	case len(l.rep.Rows) == 0:
 		undo := "f to change it" // esc clears the query only; the quick filter is f's
 		if l.text != "" {
 			undo = "esc to clear it"
 		}
-		list = emptyFilterHint(th, "tasks", undo, iw)
+		list = windowLines(th, emptyFilterHint(th, "tasks", undo, iw), 0, listRoom, &s.top)
 	default:
-		list, cursorLine = s.listLines(iw, listRoom, s.top)
+		list = s.listLines(iw, listRoom)
 	}
-	list = windowLines(th, list, cursorLine, rows-len(legend), &s.top)
 	if len(legend) > 0 { // the legend sits on the last rows of the panel, under the list
-		list = append(padRows(list, rows-len(legend)), legend...)
+		list = append(padRows(list, listRoom), legend...)
 	}
 
 	detailTitle, detail := "Task", []string(nil)

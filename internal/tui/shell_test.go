@@ -55,6 +55,8 @@ func press(m tea.Model, k string) tea.Model {
 		msg = tea.KeyMsg{Type: tea.KeyEsc}
 	case "backspace":
 		msg = tea.KeyMsg{Type: tea.KeyBackspace}
+	case "ctrl+d":
+		msg = tea.KeyMsg{Type: tea.KeyCtrlD}
 	case "ctrl+k":
 		msg = tea.KeyMsg{Type: tea.KeyCtrlK}
 	case "ctrl+p":

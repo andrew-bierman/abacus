@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,6 +58,7 @@ type agentsSection struct {
 	state     core.AgentState // "" = every state
 	harness   string          // "" = every harness
 	sortKey   int
+	vis       agentsCache
 	top       int
 	detailTop int
 	notice    string
@@ -75,10 +77,7 @@ func (s *agentsSection) wsDetailVisible() bool { return !isStacked(s.width()) ||
 // agentItem is the workspace item of an agent: the name a terminal tab for it would carry, its
 // worktree or else its repository. An agent with neither has no item, so nothing is guessed.
 func agentItem(a core.Agent) (core.WorkspaceItem, bool) {
-	id := a.Worktree
-	if id == "" {
-		id = a.Repo
-	}
+	id := agentName(&a)
 	if !core.ItemIDRE.MatchString(id) {
 		return core.WorkspaceItem{}, false
 	}
@@ -94,18 +93,30 @@ func (s *agentsSection) uniqueItem(a core.Agent) (core.WorkspaceItem, bool) {
 		return it, false
 	}
 	n := 0
-	for _, o := range s.report.Agents {
-		if oi, ok := agentItem(o); ok && oi == it {
+	for i := range s.report.Agents { // the item is the name and nothing else, so the names are compared
+		if agentName(&s.report.Agents[i]) == agentName(&a) {
 			n++
 		}
 	}
 	return it, n == 1
 }
 
+// agentName is what an agent's terminal would be called: its worktree, else its repository.
+func agentName(a *core.Agent) string {
+	if a.Worktree != "" {
+		return a.Worktree
+	}
+	return a.Repo
+}
+
 func (s *agentsSection) wsItems() []core.WorkspaceItem {
+	count := map[string]int{}
+	for i := range s.report.Agents {
+		count[agentName(&s.report.Agents[i])]++
+	}
 	var items []core.WorkspaceItem
-	for _, a := range s.report.Agents {
-		if it, ok := s.uniqueItem(a); ok {
+	for _, a := range s.report.Agents { // uniqueItem for each, without counting the names again each time
+		if it, ok := agentItem(a); ok && count[agentName(&a)] == 1 {
 			items = append(items, it)
 		}
 	}
@@ -124,6 +135,8 @@ func (s *agentsSection) wsSelected() (core.WorkspaceItem, string, bool) {
 
 func (s *agentsSection) SetTheme(t Theme)     { s.th = t }
 func (s *agentsSection) setSession(id uint64) { s.session = id }
+func (s *agentsSection) setGen(gen int)       { s.gen = gen }
+func (s *agentsSection) typesText() bool      { return s.typing }
 func (s *agentsSection) Capturing() bool      { return s.typing }
 
 func (s *agentsSection) Bindings() []key.Binding {
@@ -162,27 +175,45 @@ func (s *agentsSection) activate() tea.Cmd {
 
 func (s *agentsSection) deactivate() { s.active = false; s.gen++ }
 
-// visible is the filtered, sorted list the cursor indexes.
+// agentsCache is the last list visible built. Its key is everything the list depends on: the report's
+// agents (a read replaces the slice, never edits it), the filters and the sort. Neither the clock nor the
+// theme is read, so neither is part of it.
+type agentsCache struct {
+	from           []core.Agent
+	query, harness string
+	state          core.AgentState
+	sortKey        int
+	list           []core.Agent
+}
+
+// visible is the filtered, sorted list the cursor indexes. One frame asks for it several times, so it is
+// kept until something it depends on changes; callers must not change it.
 func (s *agentsSection) visible() []core.Agent {
+	c, all := &s.vis, s.report.Agents
+	if len(all) == 0 {
+		return nil
+	}
+	if len(c.from) != len(all) || &c.from[0] != &all[0] || c.query != s.query || c.harness != s.harness || c.state != s.state || c.sortKey != s.sortKey {
+		*c = agentsCache{from: all, query: s.query, harness: s.harness, state: s.state, sortKey: s.sortKey, list: s.filtered()}
+	}
+	return c.list
+}
+
+func (s *agentsSection) filtered() []core.Agent {
 	l := core.FilterAgents(s.report.Agents, core.AgentFilter{Harness: s.harness, State: s.state, Query: s.query})
 	switch agentSorts[s.sortKey] {
 	case "recent":
-		sortBy(l, func(a, b core.Agent) bool { return a.Last().After(b.Last()) })
-	case "harness":
-		sortBy(l, func(a, b core.Agent) bool { return a.Harness < b.Harness })
-	case "repo":
-		sortBy(l, func(a, b core.Agent) bool { return a.Repo < b.Repo })
-	}
-	return l
-}
-
-// sortBy is a stable sort; ties keep the core order (what needs a person first).
-func sortBy(l []core.Agent, less func(a, b core.Agent) bool) {
-	for i := 1; i < len(l); i++ {
-		for j := i; j > 0 && less(l[j], l[j-1]); j-- {
-			l[j], l[j-1] = l[j-1], l[j]
+		last := make(map[string]time.Time, len(l)) // each time is parsed once, not once per comparison
+		for i := range l {
+			last[l[i].LastActivity] = l[i].Last()
 		}
+		slices.SortStableFunc(l, func(a, b core.Agent) int { return last[b.LastActivity].Compare(last[a.LastActivity]) })
+	case "harness":
+		slices.SortStableFunc(l, func(a, b core.Agent) int { return strings.Compare(a.Harness, b.Harness) })
+	case "repo":
+		slices.SortStableFunc(l, func(a, b core.Agent) int { return strings.Compare(a.Repo, b.Repo) })
 	}
+	return l // the sorts are stable: ties keep the core order (what needs a person first)
 }
 
 func (s *agentsSection) ids() []string {
@@ -192,6 +223,14 @@ func (s *agentsSection) ids() []string {
 		out[i] = a.ID
 	}
 	return out
+}
+
+func (s *agentsSection) idAt(i int) string { return s.visible()[i].ID }
+
+func (s *agentsSection) selectRow(d int) {
+	if s.listNav.selectRow(d, len(s.visible()), s.idAt) {
+		s.detailTop = 0
+	}
 }
 
 // nextState cycles the state filter through "all" and the states that exist.
@@ -273,6 +312,9 @@ func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(m, keyDown):
 			s.down(s.ids())
 			s.detailTop = 0
+		case key.Matches(m, keyPage):
+			s.step(pageStep(m, s.h/2), len(s.visible()), s.idAt)
+			s.detailTop = 0
 		case key.Matches(m, keyEnter):
 			s.enter(s.width(), len(s.visible()))
 		case key.Matches(m, keyBack):
@@ -318,11 +360,9 @@ func (s *agentsSection) typeKey(m tea.KeyMsg) {
 	case tea.KeyEsc:
 		s.typing, s.query = false, ""
 	case tea.KeyBackspace:
-		if r := []rune(s.query); len(r) > 0 {
-			s.query = string(r[:len(r)-1])
-		}
+		s.query = dropLast(s.query)
 	case tea.KeyRunes, tea.KeySpace:
-		s.query += string(m.Runes)
+		s.query = typedQuery(s.query, m)
 	}
 	s.reanchor(s.ids(), false)
 }
@@ -385,6 +425,21 @@ var agentCols = table{cols: []column{
 	{min: 9, max: 9, prio: 3},
 	{min: 10, max: 11, prio: 4},
 }, gap: 2}
+
+// agentTable is agentCols for a list inner cells wide. Room beyond the minimums goes to where and task in
+// equal parts, up to 26 and 24 cells, before the evidence column (the ~ on a state says it already) gets any.
+func agentTable(inner int) table {
+	cols := append([]column(nil), agentCols.cols...)
+	spare := inner - agentCols.gap*5
+	for _, c := range cols[:6] {
+		spare -= c.min
+	}
+	if spare > 0 {
+		cols[2].min = min(cols[2].min+spare/2, 26)
+		cols[3].min = min(cols[3].min+spare-spare/2, 24)
+	}
+	return table{cols: cols, gap: agentCols.gap}
+}
 
 func agentWhere(a core.Agent) string {
 	w := a.Repo
@@ -540,27 +595,47 @@ func (s *agentsSection) listLines(g duoGeom) []string {
 		}
 		return centerBody(wrap(th.Text(KindMuted, msg), g.listInner()), g.listInner(), 0)
 	}
-	var styled, plain [][]string
 	now := nowFn()
-	for _, a := range l {
-		kind := toneKind(a.State.Tone())
-		glyph := th.G(agentGlyph(a.State))
-		st := string(a.State)
-		if a.Guess() { // the tilde says the state is a guess from files, not the agent's own report
-			st += "~"
-		}
-		mk := func(state, ctx, ev string) []string {
-			return []string{state, san(a.Title()), orDash(agentWhere(a)), orDash(a.Task), orDash(a.Age(now)), ctx, ev}
-		}
-		ev := evidence(a)
-		styled = append(styled, mk(th.Text(kind, glyph)+" "+th.Text(kind, st), s.gauge(a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), th.Text(KindMuted, ev)))
-		plain = append(plain, mk(glyph+" "+st, strings.Repeat(th.G("▰"), 4)+" "+pctText(a.ContextPct), ev))
-	}
-	// the selected row is drawn without per-cell color, so its gauge is plain text of the same width
-	for i, a := range l {
-		plain[i][5] = plainGauge(th, a.ContextPct, 4) + " " + padTo(pctText(a.ContextPct), 3)
-	}
-	lines := renderRows(th, agentCols, g.listInner(), styled, plain, s.cursor)
+	rows := lazyRows{tb: agentTable(g.listInner() - 2), cursor: s.cursor,
+		raw: func(i, c int) (string, int) {
+			a := &l[i]
+			guess := 0
+			if a.Guess() {
+				guess = 1 // the "~"
+			}
+			switch c {
+			case 0:
+				return string(a.State), 2 + guess // the glyph and a space
+			case 1:
+				return a.Title(), 0
+			case 2:
+				return agentWhere(*a), 0
+			case 3:
+				return a.Task, 0
+			case 4:
+				return a.Age(now), 0
+			case 5:
+				return padTo(pctText(a.ContextPct), 3), 5 // the gauge and a space
+			}
+			return string(a.Source), guess
+		},
+		cells: func(i int, selected bool) []string {
+			a := l[i]
+			kind := toneKind(a.State.Tone())
+			glyph, st := th.G(agentGlyph(a.State)), string(a.State)
+			if a.Guess() { // the tilde says the state is a guess from files, not the agent's own report
+				st += "~"
+			}
+			// the selected row is drawn without per-cell color, so its gauge is plain text of the same width
+			state, bar, ev := glyph+" "+st, plainGauge(th, a.ContextPct, 4), evidence(a)
+			if !selected {
+				state, bar, ev = th.Text(kind, glyph)+" "+th.Text(kind, st), s.gauge(a.ContextPct, 4), th.Text(KindMuted, ev)
+			}
+			return []string{state, san(a.Title()), orDash(agentWhere(a)), orDash(a.Task), orDash(a.Age(now)), bar + " " + padTo(pctText(a.ContextPct), 3), ev}
+		}}
+	lines := make([]string, len(l))
+	lo, hi := windowSpan(len(l), s.cursor, g.inner, s.top)
+	rows.draw(th, g.listInner(), lines, lo, hi)
 	return windowLines(th, lines, s.cursor, g.inner, &s.top)
 }
 

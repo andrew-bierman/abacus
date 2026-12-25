@@ -179,7 +179,7 @@ func (s *tasksSection) switched(m trackerSwitchedMsg) tea.Cmd {
 	}
 	s.notice = "switched to " + san(filepath.Base(m.dir))
 	s.resetForTracker()
-	return s.refresh()
+	return tea.Batch(s.refresh(), s.tick()) // the old tracker's timer was dropped with it
 }
 
 // resetForTracker drops everything that described the old tracker, keeping the user's view choices.

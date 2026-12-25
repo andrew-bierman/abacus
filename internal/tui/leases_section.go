@@ -32,6 +32,7 @@ type leasesRead struct {
 type leasesMsg struct {
 	read    leasesRead
 	session uint64
+	seq     int // which read answers (0: not said)
 }
 
 // readLeases reads the Leases domain through its provider.
@@ -58,6 +59,8 @@ type leasesSection struct {
 	tick    func() tea.Cmd // injectable so tests never sleep
 	session uint64         // the cockpit session this section belongs to, set by Model
 	gen     int
+	seq     int  // the newest read asked for; an answer of an older one is dropped
+	busy    bool // that read has not answered: the timer starts no other
 	th      Theme
 	geom
 	listNav          // ids are the lease resources
@@ -110,6 +113,7 @@ func newLeasesSection(read func(context.Context) leasesRead) *leasesSection {
 
 func (s *leasesSection) SetTheme(t Theme)     { s.th = t }
 func (s *leasesSection) setSession(id uint64) { s.session = id }
+func (s *leasesSection) setGen(gen int)       { s.gen, s.seq = gen, gen } // seq too: a read the tab's last section left out is not this one's
 func (s *leasesSection) Capturing() bool      { return false }
 
 func (s *leasesSection) leases() []core.Lease { return s.got.report.Leases }
@@ -124,6 +128,10 @@ func (s *leasesSection) ids() []string {
 	return out
 }
 
+func (s *leasesSection) idAt(i int) string { return s.leases()[i].Resource }
+
+func (s *leasesSection) selectRow(d int) { s.listNav.selectRow(d, len(s.leases()), s.idAt) }
+
 func (s *leasesSection) Bindings() []key.Binding {
 	enter, back := s.bindings(s.width(), len(s.leases()))
 	it, ok := s.selectedItem()
@@ -131,11 +139,13 @@ func (s *leasesSection) Bindings() []key.Binding {
 }
 
 func (s *leasesSection) fetch() tea.Cmd {
-	session := s.session
+	s.busy = true
+	s.seq++
+	session, seq := s.session, s.seq
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		return leasesMsg{read: s.read(ctx), session: session}
+		return leasesMsg{read: s.read(ctx), session: session, seq: seq}
 	}
 }
 
@@ -149,6 +159,10 @@ func (s *leasesSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.session != 0 && m.session != s.session {
 			return s, nil
 		}
+		if m.seq != 0 && m.seq != s.seq {
+			return s, nil
+		}
+		s.busy = false
 		s.got, s.loaded, s.readAt = m.read, true, nowFn()
 		s.reanchor(s.ids(), false) // pin: a lease that vanishes and comes back is selected again
 		s.settle(len(s.leases()))
@@ -162,6 +176,9 @@ func (s *leasesSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case leasesTickMsg:
 		if m.gen != s.gen || (m.session != 0 && m.session != s.session) {
 			return s, nil
+		}
+		if s.busy {
+			return s, s.tick()
 		}
 		return s, tea.Batch(s.fetch(), s.tick())
 	case tea.WindowSizeMsg:
@@ -179,6 +196,8 @@ func (s *leasesSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.up(s.ids())
 		case key.Matches(m, keyDown):
 			s.down(s.ids())
+		case key.Matches(m, keyPage):
+			s.step(pageStep(m, s.h-panelChromeH-2), len(s.leases()), s.idAt)
 		case key.Matches(m, keyEnter):
 			s.enter(s.width(), len(s.leases()))
 		case key.Matches(m, keyBack):

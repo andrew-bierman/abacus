@@ -96,6 +96,11 @@ func newBoardSection(p core.BoardProvider) *boardSection {
 
 func (s *boardSection) SetTheme(t Theme)     { s.th = t }
 func (s *boardSection) setSession(id uint64) { s.session = id }
+func (s *boardSection) setGen(gen int)       { s.gen = gen }
+func (s *boardSection) typesText() bool {
+	return s.mode == bmForm || (s.mode == bmList && (s.fil.mode == filterName || (s.fil.mode == filterNone && s.filter.typing)))
+}
+
 func (s *boardSection) Capturing() bool {
 	return s.mode != bmList || s.filter.typing || s.fil.mode != filterNone
 }
@@ -113,18 +118,19 @@ func (s *boardSection) Bindings() []key.Binding {
 	if s.filter.typing {
 		return []key.Binding{key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "keep")), key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel"))}
 	}
-	enter, back := s.bindings(s.width(), len(s.rows()))
+	n := s.rowCount()
+	enter, back := s.bindings(s.width(), n)
 	back.SetEnabled(s.drilled || s.filter.text != "")
 	var out []key.Binding
 	if s.canWrite() { // writing first: the footer cuts from the end
 		out = append(out, keyBoardNew)
-		if len(s.rows()) > 0 {
+		if n > 0 {
 			out = append(out, keyBoardReply)
 		}
 	}
 	out = append(out, moveBindings()...)
 	out = append(out, enter, back, keyReload)
-	if len(s.rows()) > 0 {
+	if n > 0 {
 		out = append(out, keyScroll)
 	}
 	if s.canInspect() {
@@ -185,19 +191,39 @@ type boardRow struct {
 }
 
 func (s *boardSection) rows() []boardRow {
-	r := s.visibleReport()
 	var out []boardRow
-	for _, t := range r.Threads {
-		out = append(out, boardRow{id: "t:" + t.Root.ID, msgID: t.Root.ID, desc: replyDesc(t.Root), body: func() []string { return threadBody(t) }})
-	}
-	for _, t := range r.Tasks {
-		out = append(out, boardRow{id: "k:" + t.ID, msgID: t.ID, desc: replyDesc(core.BoardMessage{ID: t.ID, Channel: t.Channel, Text: t.Text}), body: func() []string { return taskBody(t) }})
+	for i := range s.rowCount() {
+		out = append(out, s.rowAt(i))
 	}
 	return out
 }
 
+// rowCount is how many rows there are, without building them.
+func (s *boardSection) rowCount() int {
+	r := s.visibleReport()
+	return len(r.Threads) + len(r.Tasks)
+}
+
+// rowAt is row i in cursor order, i below rowCount.
+func (s *boardSection) rowAt(i int) boardRow {
+	r := s.visibleReport()
+	if i < len(r.Threads) {
+		t := r.Threads[i]
+		return boardRow{id: "t:" + t.Root.ID, msgID: t.Root.ID, desc: replyDesc(t.Root), body: func() []string { return threadBody(t) }}
+	}
+	t := r.Tasks[i-len(r.Threads)]
+	return boardRow{id: "k:" + t.ID, msgID: t.ID, desc: replyDesc(core.BoardMessage{ID: t.ID, Channel: t.Channel, Text: t.Text}), body: func() []string { return taskBody(t) }}
+}
+
 // ids is one stable id per row, in cursor order.
 func (s *boardSection) ids() []string { return boardRowIDs(s.visibleReport()) }
+
+func (s *boardSection) selectRow(d int) {
+	ids := s.ids()
+	if s.listNav.selectRow(d, len(ids), func(i int) string { return ids[i] }) {
+		s.detailOff = 0
+	}
+}
 
 func boardRowIDs(r core.BoardReport) []string {
 	out := make([]string, 0, len(r.Threads)+len(r.Tasks))
@@ -312,6 +338,8 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.up(ids)
 		case key.Matches(m, keyDown):
 			s.down(ids)
+		case !s.drilled && (m.Type == tea.KeyHome || m.Type == tea.KeyEnd): // the page keys scroll the message
+			s.step(pageStep(m, 0), len(ids), func(i int) string { return ids[i] })
 		case m.Type == tea.KeyPgUp || m.Type == tea.KeyPgDown:
 			s.scrollDetail(m)
 		case key.Matches(m, keyEnter):
@@ -431,9 +459,10 @@ func (s *boardSection) markSeen() {
 	if !s.active || !s.loaded || s.err != nil || s.Capturing() || (isStacked(s.width()) && !s.drilled) {
 		return
 	}
-	if ids := s.ids(); s.cursor < len(ids) {
-		if v, ok := s.stamp[ids[s.cursor]]; ok {
-			s.seen[ids[s.cursor]] = v
+	if s.cursor < s.rowCount() {
+		id := s.rowAt(s.cursor).id
+		if v, ok := s.stamp[id]; ok {
+			s.seen[id] = v
 		}
 	}
 }
@@ -542,6 +571,65 @@ func (s *boardSection) markCell(th Theme, row, id string) (styled, plain string)
 	return " " + id, " " + id
 }
 
+// threadRows and taskRows are the board's two tables. The id cell is led by a one-cell mark and the hash.
+func (s *boardSection) threadRows(ts []core.BoardThread) lazyRows {
+	th := s.th
+	return lazyRows{tb: threadCols, cursor: s.cursor,
+		raw: func(i, c int) (string, int) {
+			t := &ts[i]
+			switch c {
+			case 0:
+				return t.Root.ID, 2
+			case 1:
+				return t.Root.Channel, 0
+			case 2:
+				return t.Root.Author, 0
+			case 3:
+				return ageText(activityAt(*t)), 0
+			}
+			return firstLine(t.Root.Text), 0
+		},
+		cells: func(i int, selected bool) []string {
+			t := ts[i]
+			id, idPlain := s.markCell(th, "t:"+t.Root.ID, hash+san(t.Root.ID))
+			author, age := orDash(t.Root.Author), ageText(activityAt(t))
+			if selected {
+				id = idPlain
+			} else {
+				author, age = th.Tint(t.Root.Author, author), th.Text(KindMuted, age)
+			}
+			return []string{id, orDash(t.Root.Channel), author, age, san(firstLine(t.Root.Text))}
+		}}
+}
+
+func (s *boardSection) taskRows(ts []core.BoardTask, cursor int) lazyRows {
+	th := s.th
+	return lazyRows{tb: taskCols, cursor: cursor,
+		raw: func(i, c int) (string, int) {
+			t := &ts[i]
+			switch c {
+			case 0:
+				return t.ID, 2
+			case 1:
+				return t.State, 0
+			case 2:
+				return t.Claimant, 0
+			}
+			return firstLine(t.Text), 0
+		},
+		cells: func(i int, selected bool) []string {
+			t := ts[i]
+			id, idPlain := s.markCell(th, "k:"+t.ID, hash+san(t.ID))
+			claimant := orDash(t.Claimant)
+			if selected {
+				id = idPlain
+			} else {
+				claimant = th.Tint(t.Claimant, claimant)
+			}
+			return []string{id, orDash(t.State), claimant, san(firstLine(t.Text))}
+		}}
+}
+
 // connectedView is the board as a framed list (channels, threads, tasks) with the selected message
 // or task in a detail panel beside it from bpWide columns, or after Enter below that.
 func (s *boardSection) connectedView() string {
@@ -558,7 +646,6 @@ func (s *boardSection) connectedView() string {
 	}
 	g := duoLayout(w, h)
 	iw := g.listInner()
-	rows := s.rows()
 	canPost := s.writer != nil
 
 	title := th.titled("Board", r.Source)
@@ -585,15 +672,9 @@ func (s *boardSection) connectedView() string {
 		}
 		lines = append(lines, wrap(th.Text(KindMuted, none), iw)...)
 	}
-	var trows, tplain [][]string
-	for _, t := range r.Threads {
-		id, idPlain := s.markCell(th, "t:"+t.Root.ID, hash+san(t.Root.ID))
-		age := ageText(activityAt(t))
-		tplain = append(tplain, []string{idPlain, orDash(t.Root.Channel), orDash(t.Root.Author), age, san(firstLine(t.Root.Text))})
-		trows = append(trows, []string{id, orDash(t.Root.Channel), th.Tint(t.Root.Author, orDash(t.Root.Author)), th.Text(KindMuted, age), san(firstLine(t.Root.Text))})
-	}
-	first := len(lines)
-	lines = append(lines, renderRows(th, threadCols, iw, trows, tplain, s.cursor)...)
+	// The rows are blank until the window is known, and then only those in it are drawn.
+	firstThread := len(lines)
+	lines = append(lines, make([]string, len(r.Threads))...)
 	lines = append(lines, "", th.Section("Tasks"))
 	if len(r.Tasks) == 0 {
 		none := "no open tasks"
@@ -602,30 +683,27 @@ func (s *boardSection) connectedView() string {
 		}
 		lines = append(lines, th.Text(KindMuted, none))
 	}
-	var krows, kplain [][]string
-	for _, t := range r.Tasks {
-		id, idPlain := s.markCell(th, "k:"+t.ID, hash+san(t.ID))
-		kplain = append(kplain, []string{idPlain, orDash(t.State), orDash(t.Claimant), san(firstLine(t.Text))})
-		krows = append(krows, []string{id, orDash(t.State), th.Tint(t.Claimant, orDash(t.Claimant)), san(firstLine(t.Text))})
+	firstTask := len(lines)
+	lines = append(lines, make([]string, len(r.Tasks))...)
+	// the cursor runs over threads then tasks
+	cursorLine := firstThread + s.cursor
+	if s.cursor >= len(r.Threads) {
+		cursorLine = firstTask + (s.cursor - len(r.Threads))
 	}
-	// the cursor runs over threads then tasks: draw the task rows with the cursor shifted past the threads
-	lines = append(lines, renderRows(th, taskCols, iw, krows, kplain, s.cursor-len(r.Threads))...)
-	var cursorLine int
-	if s.cursor < len(r.Threads) {
-		cursorLine = first + s.cursor
-	} else {
-		cursorLine = len(lines) - len(krows) + (s.cursor - len(r.Threads))
-	}
+	lo, hi := windowSpan(len(lines), cursorLine, g.inner, s.top)
+	s.threadRows(r.Threads).draw(th, iw, lines[firstThread:firstThread+len(r.Threads)], lo-firstThread, hi-firstThread)
+	s.taskRows(r.Tasks, s.cursor-len(r.Threads)).draw(th, iw, lines[firstTask:], lo-firstTask, hi-firstTask)
 
 	detailTitle, detail := "Message", []string(nil)
-	if s.cursor < len(rows) {
-		if strings.HasPrefix(rows[s.cursor].id, "k:") {
+	if s.cursor < s.rowCount() {
+		row := s.rowAt(s.cursor)
+		if strings.HasPrefix(row.id, "k:") {
 			detailTitle = "Task"
 		} else {
 			detailTitle = "Thread"
 		}
 		detail = nil
-		for _, b := range rows[s.cursor].body() {
+		for _, b := range row.body() {
 			detail = append(detail, wrap(b, g.detail-panelChromeW)...)
 		}
 		if s.cursorCut() {
@@ -646,8 +724,7 @@ func (s *boardSection) connectedView() string {
 // cursorCut is whether the selected message was cut short by the read.
 func (s *boardSection) cursorCut() bool {
 	r := s.visibleReport()
-	ids := s.ids()
-	if s.cursor >= len(ids) {
+	if s.cursor >= s.rowCount() {
 		return false
 	}
 	if s.cursor < len(r.Threads) {

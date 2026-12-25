@@ -10,7 +10,7 @@ group: status · / to filter       0 of 0
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ group: status · / to filter       0 of 0
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
  List [Kanban] Graph  Insights                                 0 tasks · 0 ready
@@ -54,7 +54,7 @@ group: status · / to filter                                               0 of 
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · H/L move card · h/l column …
+? help · q quit · enter details · tab/→ next tab · : command · H/L move card …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ group: status · / to filter                                               0 of 
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · H/L move card · h/l column …
+? help · q quit · enter details · tab/→ next tab · : command · H/L move card …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                               fleet · 0 tasks · 0 ready  × 3 blocked · D
  List [Kanban] Graph  Insights                                                                         0 tasks · 0 ready
@@ -154,7 +154,7 @@ group: status · / to filter                           0 of 0
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command …
+? help · q quit · enter details · tab/→ next tab …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents           fleet · 0 tasks · 0 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────

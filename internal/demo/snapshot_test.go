@@ -82,3 +82,23 @@ func TestTaskHistoryAtIsNewestFirstTruncatesAndRefusesUnknownIDs(t *testing.T) {
 		t.Errorf("a closed task's newest event is the close: %+v", rep.Events)
 	}
 }
+
+// Nothing edits the demo tracker, so a refresh must not look like somebody did: the read time moves, the tasks stay.
+func TestDemoSnapshotDoesNotChangeBetweenReads(t *testing.T) {
+	a, err := Tasks{}.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := a
+	for end := time.Now().Add(5 * time.Second); !b.ReadAt.After(a.ReadAt) && time.Now().Before(end); {
+		if b, err = (Tasks{}).Snapshot(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !b.ReadAt.After(a.ReadAt) {
+		t.Fatal("the read time does not move, so the TUI would never call a second read newer")
+	}
+	if d := taskview.Diff(a, b); !d.Empty() {
+		t.Errorf("two reads of the demo tracker differ: %v changed", d.Touched())
+	}
+}

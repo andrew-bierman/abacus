@@ -426,8 +426,9 @@ func (s *tasksSection) graphView() string {
 		if !g.wide { // the cycles and the chain stay pinned above the layers when there is no Chain panel
 			head = clipLines(th, append(s.cycleLines(gv, iw), s.chainSummary(gv, iw)), max(rows/2, 1))
 		}
-		list, cur = s.wholeLines(gv, iw)
-		list = append(append([]string(nil), head...), windowLines(th, list, cur, max(rows-len(head), 1), &gs.top)...)
+		room := max(rows-len(head), 1)
+		list, cur = s.wholeLines(gv, iw, room)
+		list = append(append([]string(nil), head...), windowLines(th, list, cur, room, &gs.top)...)
 	case graphBoxes(w, false):
 		var y0, y1 int
 		list, y0, y1 = s.boxLines(gv, iw)
@@ -639,15 +640,17 @@ func (s *tasksSection) graphRow(n core.GraphNode, indent, iw int, deps bool) str
 	return s.th.Trunc("  "+pad+styled, iw)
 }
 
-// wholeLines is the layers of the whole graph and the line of the selected task.
-func (s *tasksSection) wholeLines(gv core.GraphView, iw int) ([]string, int) {
+// wholeLines is the layers of the whole graph and the line of the selected task. Only the tasks in the
+// room lines that will show are drawn; the lines of the others are left blank.
+func (s *tasksSection) wholeLines(gv core.GraphView, iw, room int) ([]string, int) {
 	th := s.th
 	var lines []string
-	byID := map[string]core.GraphNode{}
-	for _, n := range gv.Nodes {
-		byID[n.ID] = n
+	byID := make(map[string]*core.GraphNode, len(gv.Nodes))
+	for i := range gv.Nodes {
+		byID[gv.Nodes[i].ID] = &gv.Nodes[i]
 	}
 	cur := 0
+	var nodeAt []*core.GraphNode // the task of each line, nil for a heading
 	for _, l := range gv.Layers {
 		what := ""
 		for _, id := range l.Nodes {
@@ -666,10 +669,17 @@ func (s *tasksSection) wholeLines(gv core.GraphView, iw int) ([]string, int) {
 			if id == s.graph.sel {
 				cur = len(lines)
 			}
-			lines = append(lines, s.graphRow(byID[id], 0, iw, true))
+			nodeAt = append(nodeAt, make([]*core.GraphNode, len(lines)-len(nodeAt))...)
+			lines, nodeAt = append(lines, ""), append(nodeAt, byID[id])
 		}
 		if l.More > 0 {
 			lines = append(lines, th.Text(KindMuted, th.GS(fmt.Sprintf("    … +%d more in this layer", l.More))))
+		}
+	}
+	lo, hi := windowSpan(len(lines), cur, room, s.graph.top)
+	for i := lo; i < min(hi, len(nodeAt)); i++ {
+		if nodeAt[i] != nil {
+			lines[i] = s.graphRow(*nodeAt[i], 0, iw, true)
 		}
 	}
 	return lines, cur

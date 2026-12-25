@@ -61,6 +61,11 @@ type Model struct {
 	cwd         func() string             // the folder whose project file is the project level
 	settings    *settingsOverlay          // the `,` settings overlay while it is open (settings_overlay.go)
 	watch       *wsWatch                  // the workspace change feed; nil without one
+	left        []*wsWatch                // the feeds of sessions switched away from: told to end, waited for in Close
+	quiet       time.Time                 // when the last key came or a question appeared (answer.go)
+	asking      bool                      // a question y would answer was on screen after the last message
+	answerAfter time.Duration             // how long after quiet a y counts
+	rebuilt     int                       // how often settings rebuilt tabs; new sections take their generation from it
 
 	setup       *core.Setup    // the first-run setup the welcome screen reads and applies through
 	welcome     *welcomeScreen // the first-run screen while it is open (welcome.go)
@@ -205,7 +210,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		id = nextSessionID(0)
 	}
 	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd, setup: cfg.setup,
-		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries, sessionID: id}
+		answerAfter: answerAfter, handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries, sessionID: id}
 	if !isDemo(entries) {
 		m.updateFn = cfg.updateHint
 	}
@@ -245,6 +250,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		var host wsHost
 		if h, ok := sec.(wsHost); ok { // the optional workspace layer; never runs without a key
 			l := newWsLayer(string(d), prov.Workspace, isDemo(entries), handoff)
+			l.session = m.sessionID
 			l.attach(prov, cfg.audit, cfg.agent, cfg.cwd)
 			h.setWorkspace(l)
 			host = h
@@ -395,7 +401,13 @@ func (m *Model) programStatus() progStatus {
 
 // Close stops what the shell started in the background (the workspace change feed and the command
 // it runs). It is safe to call more than once.
-func (m *Model) Close() { m.watch.stop() }
+func (m *Model) Close() {
+	m.watch.end()
+	for _, w := range append(m.left, m.watch) {
+		w.stop()
+	}
+	m.left = nil
+}
 
 // agentCommand reads the configured agent command from the abacus config.
 func agentCommand() []string {
@@ -535,6 +547,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// A search jump can change both tab and selection. Only the final row was visible.
 	defer m.markVisibleBoardSeen()
+	defer m.noteQuestion()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -542,6 +555,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.doctor.resize(tea.WindowSizeMsg{Width: bw, Height: bh})
 		return m, m.broadcast(tea.WindowSizeMsg{Width: bw, Height: bh})
 	case tea.KeyMsg:
+		if m.tooSoon(msg) {
+			return m, nil
+		}
+		if isBurst(msg) {
+			return m.burst(msg)
+		}
 		return m.key(msg)
 	case tea.MouseMsg:
 		return m.mouse(msg)
@@ -562,6 +581,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.healthSeq++ // and outranks any header read still in flight
 		}
 		return m, nil
+	case serviceReloadedMsg: // Doctor is a pane, not a tab, so the broadcast below never reaches it
+		_, c := m.doctor.Update(msg)
+		return m, c
 	case healthMsg:
 		m.healthBusy = false
 		if msg.seq == m.healthSeq { // a read that a newer one overtook is dropped
@@ -585,6 +607,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		_, c := m.active().Update(msg)
 		return m, c
 	case wsChangedMsg: // the change feed: read again now, and wait for the next change
+		if msg.from != nil && msg.from != m.watch { // the feed of a session left behind: it has no reader any more
+			return m, nil
+		}
 		return m, tea.Batch(m.watch.wait(), m.refreshWorkspace())
 	case wsActionMsg:
 		if h := m.hostFor(msg.tag); h != nil {
@@ -594,6 +619,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case wsOutputMsg:
 		if h := m.hostFor(msg.tag); h != nil {
 			h.layer().receiveOutput(msg)
+			if h == m.activeHost() { // the selection may have moved while this was read: then the new row is next
+				return m, h.layer().captureCmd(h, false)
+			}
 		}
 		return m, nil
 	}
@@ -799,7 +827,26 @@ func (m *Model) ShortHelp() []key.Binding {
 		}
 		return all
 	}
-	return append(append([]key.Binding{keyHelp, keyQuit, keyNext, keyPrompt}, m.sectionBindings()...), m.describeKeys()...)
+	lead, own := []key.Binding{keyHelp, keyQuit}, m.sectionBindings()
+	if isStacked(m.width()) {
+		var drill []key.Binding
+		drill, own = drillFirst(own)
+		lead = append(lead, drill...)
+	}
+	return append(append(append(lead, keyNext, keyPrompt), own...), m.describeKeys()...)
+}
+
+// drillFirst takes the enabled enter and esc keys out of bs. With one panel at a time they are the only way
+// to the detail and back, so the narrow footer, which is cut from the right, names them before the rest.
+func drillFirst(bs []key.Binding) (drill, rest []key.Binding) {
+	for _, b := range bs {
+		if k := b.Help().Key; b.Enabled() && (k == keyEnter.Help().Key || k == keyBack.Help().Key) {
+			drill = append(drill, b)
+		} else {
+			rest = append(rest, b)
+		}
+	}
+	return drill, rest
 }
 
 // describes is whether the active section has an item to describe.
@@ -1069,22 +1116,33 @@ func newHelp(th Theme) help.Model {
 // dropped. (bubbles' own Width handling adds an overflowing hint when the ellipsis does not fit, and
 // the shell would then cut it mid-word.)
 func shortHelp(h help.Model, bs []key.Binding, w int) string {
-	h.Width = 0
-	var on []key.Binding
-	for _, b := range bs {
-		if b.Enabled() {
-			on = append(on, b)
-		}
-	}
 	tail := " " + h.Styles.Ellipsis.Inline(true).Render(h.Ellipsis)
-	for n := len(on); n >= 0; n-- {
-		s := h.ShortHelpView(on[:n])
-		switch {
-		case n == len(on) && lipgloss.Width(s) <= w:
-			return s
-		case n < len(on) && lipgloss.Width(s)+lipgloss.Width(tail) <= w:
-			return s + tail
+	sep := h.Styles.ShortSeparator.Inline(true).Render(h.ShortSeparator)
+	keyStyle, descStyle := h.Styles.ShortKey.Inline(true), h.Styles.ShortDesc.Inline(true)
+	tailW, sepW := lipgloss.Width(tail), lipgloss.Width(sep)
+	// Each hint is rendered once, and none after the first that does not fit: this runs on every frame.
+	var all strings.Builder
+	used, cut := 0, 0 // cut is how much of all still leaves room for the tail
+	for _, b := range bs {
+		if !b.Enabled() {
+			continue
+		}
+		hint := keyStyle.Render(b.Help().Key) + " " + descStyle.Render(b.Help().Desc)
+		if used > 0 {
+			all.WriteString(sep)
+			used += sepW
+		}
+		all.WriteString(hint)
+		used += lipgloss.Width(hint)
+		if used > w {
+			if tailW > w {
+				return ""
+			}
+			return all.String()[:cut] + tail
+		}
+		if used+tailW <= w {
+			cut = all.Len()
 		}
 	}
-	return ""
+	return all.String()
 }

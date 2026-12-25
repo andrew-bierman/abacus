@@ -286,6 +286,7 @@ func TestSessionIdentityRepeatedSwitchesDoNotMultiplyPendingTimerChains(t *testi
 	// Only the current session/generation tick arms exactly one next timer for the section.
 	rearms := 0
 	leases.tick = func() tea.Cmd { rearms++; return nil }
+	leases.busy = false // the read this session began with has answered
 	if _, cmd := leases.Update(leasesTickMsg{gen: leases.gen, session: m.sessionID}); cmd == nil || rearms != 1 {
 		t.Fatalf("current leases tick re-armed %d timer(s), want 1 (cmd=%v)", rearms, cmd != nil)
 	}

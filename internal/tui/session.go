@@ -47,6 +47,10 @@ func nextSessionID(after uint64) uint64 {
 // with the session ID they belong to.
 type sessionSetter interface{ setSession(id uint64) }
 
+// genSetter is implemented by sections whose timers carry a generation: a section built again while the
+// cockpit runs starts at one no earlier section used, so a timer still out from that one is not taken for its own.
+type genSetter interface{ setGen(gen int) }
+
 // tagSectionSession gives a section the current session ID, looking behind a setup guard: the
 // guarded section's inner section is the one that reads and polls.
 func tagSectionSession(sec section, id uint64) {
@@ -98,6 +102,12 @@ func (m *Model) staleSession(msg tea.Msg) bool {
 	case tasksPollMsg:
 		id = v.session
 	case tasksTickMsg:
+		id = v.session
+	case workspaceMsg:
+		id = v.session
+	case wsOutputMsg:
+		id = v.session
+	case wsActionMsg:
 		id = v.session
 	default:
 		return false
@@ -180,8 +190,13 @@ func (m *Model) adopt(entries []core.Entry) (tea.Model, tea.Cmd) {
 	} else {
 		nm.note = "showing your own data again"
 	}
-	m.Close()
+	left := m.left
+	if m.watch != nil { // told to end now and waited for in Close: a feed that is slow to stop must not hold the screen
+		m.watch.end()
+		left = append(left, m.watch)
+	}
 	*m = *nm
+	m.left = left
 	var size tea.Cmd
 	if m.w > 0 || m.h > 0 {
 		_, size = m.Update(tea.WindowSizeMsg{Width: m.w, Height: m.h})

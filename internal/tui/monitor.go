@@ -57,7 +57,7 @@ func monitorTheme(name string) Theme {
 }
 
 type monitorMsg struct{ rep core.AgentsReport }
-type monitorTickMsg struct{}
+type monitorTickMsg struct{ gen int } // gen: which timer (0: not said)
 
 type monitorModel struct {
 	read     func(context.Context) core.AgentsReport
@@ -70,6 +70,7 @@ type monitorModel struct {
 	rep    core.AgentsReport
 	loaded bool
 	busy   bool
+	gen    int // the newest timer: r starts a read, and so a timer, while an older one still runs
 	// notice is why the frame on screen is older than the last refresh: a refresh that came back
 	// unusable must not replace a live machine with an empty screen.
 	notice string
@@ -104,7 +105,9 @@ func (m *monitorModel) fetch() tea.Cmd {
 }
 
 func (m *monitorModel) tick() tea.Cmd {
-	return tea.Tick(m.interval, func(time.Time) tea.Msg { return monitorTickMsg{} })
+	m.gen++
+	gen := m.gen
+	return tea.Tick(m.interval, func(time.Time) tea.Msg { return monitorTickMsg{gen: gen} })
 }
 
 func (m *monitorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -114,6 +117,9 @@ func (m *monitorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.accept(msg.rep)
 		return m, m.tick() // the next read is scheduled when this one ends, so reads never overlap
 	case monitorTickMsg:
+		if msg.gen != 0 && msg.gen != m.gen {
+			return m, nil
+		}
 		if m.busy {
 			return m, m.tick()
 		}
@@ -121,6 +127,17 @@ func (m *monitorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyMsg:
+		if isBurst(msg) { // nothing here asks a question or takes text: each letter is its key
+			var cmds []tea.Cmd
+			for _, r := range msg.Runes {
+				one := runeOf(r)
+				_, c := m.Update(one)
+				if cmds = append(cmds, c); key.Matches(one, keyMonQuit) {
+					break
+				}
+			}
+			return m, tea.Batch(cmds...)
+		}
 		switch {
 		case key.Matches(msg, keyMonQuit):
 			return m, tea.Quit

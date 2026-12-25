@@ -81,7 +81,7 @@ Keys
   Commands (after :, tab completes)
   Go to a tab   tasks board leases queues agents
   Tasks views   list tree kanban graph insights
-  Demo data an… demo live welcome
+  Demo data and first run  demo live welcome
   search TEXT   search every tab, optionally for TEXT
   filter QUERY  filter the Tasks list (no query clears it)
   ↕ +6 more
@@ -124,7 +124,7 @@ Keys
   Commands (after :, tab completes)
   Go to a tab   tasks board leases queues agents
   Tasks views   list tree kanban graph insights
-  Demo data an… demo live welcome
+  Demo data and first run  demo live welcome
   search TEXT   search every tab, optionally for TEXT
   filter QUERY  filter the Tasks list (no query clears it)
   ctx NAME      show the tracker and board in use

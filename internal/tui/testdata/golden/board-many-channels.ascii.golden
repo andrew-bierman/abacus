@@ -10,7 +10,7 @@
 │ ▸  #15  dev/web  ada  15h  checkout… │
 │   ↕ +10 more                         │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 40x30 ===
  [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 80x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ╭─ ▸ Board ────────────────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │ ▸  #15  dev/web  ada  15h  checkout times out for carts over 40 items, star… │
 │   ↕ +8 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply …
+? help · q quit · enter details · tab/→ next tab · : command · n new thread …
 === 80x30 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · n new thread · c reply …
+? help · q quit · enter details · tab/→ next tab · : command · n new thread …
 === 120x12 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                                    board http://127.0.0.1:4100/api/board
 ╭─ ▸ Board ────────────────────────────────────────────────────────────╮ ╭─ Thread ────────────────────────────────────╮
@@ -154,7 +154,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command …
+? help · q quit · enter details · tab/→ next tab …
 === 100x32 ===
 abacus   [Board]  Tasks  Leases  Queues  Agents                board http://127.0.0.1:4100/api/board
 ────────────────────────────────────────────────────────────────────────────────────────────────────
