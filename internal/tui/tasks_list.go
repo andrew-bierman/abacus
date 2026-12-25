@@ -99,10 +99,19 @@ func (s *tasksSection) recompute() {
 		l.rep = core.TaskListReport{}
 		return
 	}
+	was := s.selected
 	l.rep = l.view.List(taskview.ListOptions{Query: l.q, Preset: l.preset, Sort: l.sort})
 	s.recomputeTree()
 	s.climbToListed()
 	s.reanchor(s.ids(), true)
+	if s.kb.detail {
+		if _, ok := l.view.Row(s.kb.sel); !ok { // the open card is gone: back to the board, never on to another card
+			s.kb.detail = false
+			s.moved()
+		}
+	} else if s.selected != was { // another task's text is read from its top
+		s.moved()
+	}
 	s.settle(len(l.rep.Rows))
 	if len(l.rep.Rows) == 0 {
 		l.detailFocus = false
@@ -135,6 +144,35 @@ func (s *tasksSection) inDetail() bool {
 }
 
 func (s *tasksSection) moved() { s.list.dOff = 0 }
+
+// listChromeH is the most rows of the body that are not the list's: the view strip, the query line, the
+// frame, the heading, the legend and one row kept from the last page.
+const listChromeH = 9
+
+// stepRow moves the cursor d rows; the detail then shows another task, from its top.
+func (s *tasksSection) stepRow(d int) {
+	rows := s.rows()
+	s.step(d, len(rows), func(i int) string { return rows[i].ID })
+	s.moved()
+}
+
+// moveOrScroll is an arrow or a page key: it scrolls the detail when that has the keys, else moves the cursor.
+func (s *tasksSection) moveOrScroll(d int) {
+	if s.inDetail() {
+		s.list.dOff = max(0, s.list.dOff+d) // the draw clamps it to the text
+		return
+	}
+	s.stepRow(d)
+}
+
+// selectRow takes a click on a row of the list, which also takes the keys back from the detail beside it.
+func (s *tasksSection) selectRow(d int) {
+	rows := s.rows()
+	if s.listNav.selectRow(d, len(rows), func(i int) string { return rows[i].ID }) {
+		s.list.detailFocus = false
+		s.moved()
+	}
+}
 
 // listKey handles the keys of the task views; it reports whether the key was one of them.
 func (s *tasksSection) listKey(k tea.KeyMsg) (tea.Cmd, bool) {
@@ -231,19 +269,11 @@ func (s *tasksSection) listKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		s.moved()
 	case key.Matches(k, keyUp):
-		if s.inDetail() {
-			l.dOff = max(0, l.dOff-1)
-		} else {
-			s.up(s.ids())
-			s.moved()
-		}
+		s.moveOrScroll(-1)
 	case key.Matches(k, keyDown):
-		if s.inDetail() {
-			l.dOff++
-		} else {
-			s.down(s.ids())
-			s.moved()
-		}
+		s.moveOrScroll(1)
+	case key.Matches(k, keyPage):
+		s.moveOrScroll(pageStep(k, s.h-listChromeH))
 	default:
 		return nil, false
 	}
@@ -288,21 +318,17 @@ func (s *tasksSection) typeKey(k tea.KeyMsg) {
 		l.typing = false
 		return
 	case tea.KeyUp:
-		s.up(s.ids())
-		s.moved()
+		s.stepRow(-1)
 		return
 	case tea.KeyDown:
-		s.down(s.ids())
-		s.moved()
+		s.stepRow(1)
 		return
 	case tea.KeyBackspace:
-		if r := []rune(current.text); len(r) > 0 {
-			current.text = string(r[:len(r)-1])
-		}
+		current.text = dropLast(current.text)
 	case tea.KeyCtrlU:
 		current.text = ""
 	case tea.KeyRunes, tea.KeySpace:
-		current.text += string(k.Runes)
+		current.text = typedQuery(current.text, k)
 	default:
 		return
 	}

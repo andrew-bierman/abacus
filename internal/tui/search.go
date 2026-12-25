@@ -127,17 +127,11 @@ func (m *Model) searchKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 	case k.Type == tea.KeyCtrlU:
 		o.edit(nil)
 	case k.Type == tea.KeyBackspace:
-		if n := len(o.text); n > 0 {
-			o.edit(o.text[:n-1])
+		if len(o.text) > 0 {
+			o.edit([]rune(dropLast(string(o.text))))
 		}
 	case k.Type == tea.KeyRunes || k.Type == tea.KeySpace:
-		next := append([]rune(nil), o.text...)
-		for _, r := range k.Runes {
-			if !unicode.IsControl(r) && len(next) < query.MaxLen {
-				next = append(next, r)
-			}
-		}
-		o.edit(next)
+		o.edit(cleanQuery([]rune(string(o.text) + typedLine(k))))
 	}
 	o.refresh(m)
 	return m, nil

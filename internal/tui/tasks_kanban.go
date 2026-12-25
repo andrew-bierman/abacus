@@ -144,6 +144,8 @@ func (s *tasksSection) kanbanKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			l.dOff = max(0, l.dOff-1)
 		case key.Matches(k, keyDown):
 			l.dOff++
+		case key.Matches(k, keyPage): // the draw clamps it to the text
+			l.dOff = max(0, l.dOff+pageStep(k, s.h/2))
 		default:
 			return nil, false
 		}
@@ -162,6 +164,11 @@ func (s *tasksSection) kanbanKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case key.Matches(k, keyDown):
 		if has && ri < len(cols[ci].Cards)-1 {
 			kb.sel, kb.row = cols[ci].Cards[ri+1].ID, ri+1
+		}
+	case key.Matches(k, keyPage): // a card is a few lines tall
+		if has {
+			kb.row = max(0, min(ri+pageStep(k, s.h/4), len(cols[ci].Cards)-1))
+			kb.sel = cols[ci].Cards[kb.row].ID
 		}
 	case key.Matches(k, keyGroup):
 		kb.group = taskview.NextGroup(orStatus(kb.group))

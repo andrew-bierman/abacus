@@ -250,6 +250,9 @@ func (m *Model) settingsKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 	if o.staged != nil { // a decision is on the screen: y or n, nothing else
 		switch {
 		case key.Matches(k, keyYes):
+			if bw, bh := m.bodySize(); hidden || !o.asked(bw, bh) {
+				return m, nil // the question is not on the screen: y waits for room
+			}
 			plan := o.staged.Confirm()
 			o.staged = nil
 			if _, _, err := core.ApplyConfigSet(context.Background(), o.store, m.audit, plan); err != nil {
@@ -267,6 +270,8 @@ func (m *Model) settingsKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 	o.note = ""
 	if o.pane == paneDiagnostics {
 		switch {
+		case m.doctor.Capturing() && !hidden: // a question waits: any key but y cancels it, and does nothing else
+			return m, m.doctor.key(k)
 		case key.Matches(k, keyDoctorClose):
 			m.settings = nil
 		case key.Matches(k, keySettingsPane):
@@ -349,19 +354,29 @@ func (o *settingsOverlay) view(w, h int) []string {
 		}
 		lines = append(lines, line)
 	}
-	// What y would apply, or what just happened, keeps its rows: the checklist scrolls around the cursor in
-	// what is left, so a short terminal never hides the question or the selected row.
-	var tail []string
-	switch {
-	case o.staged != nil:
-		tail = append([]string{""}, wrap(th.Text(KindWarn, san(o.confirmLine())+": y apply, n cancel"), innerW(w))...)
-	case o.note != "":
-		tail = append([]string{""}, wrap(th.Text(KindWarn, san(o.note)), innerW(w))...)
+	foot := o.footLines(innerW(w))
+	if room := h - panelChromeH - 1 - len(foot); h > 0 && room > 0 { // the list gives way, never the row under the cursor or the question
+		lines = windowLines(th, lines, o.cur, room, &o.off)
 	}
-	if h > 0 {
-		lines = windowLines(th, lines, o.cur, max(h-panelChromeH-1-len(tail), 1), &o.off)
+	return box(th, "Settings - Interface", append(append([]string{head}, lines...), foot...), w, h)
+}
+
+// footLines is what is under the checklist: the question a staged change waits on, or the last note.
+func (o *settingsOverlay) footLines(inner int) []string {
+	text := o.note
+	if o.staged != nil {
+		text = o.confirmLine() + ": y apply, n cancel"
 	}
-	return box(th, "Settings - Interface", append(append([]string{head}, lines...), tail...), w, h)
+	if text == "" {
+		return nil
+	}
+	return append([]string{""}, wrap(o.th.Text(KindWarn, san(text)), inner)...)
+}
+
+// asked is whether the whole question of the staged change is on screen in a body w wide and h tall: with
+// it the panel holds its frame, the line above the list and at least one row.
+func (o *settingsOverlay) asked(w, h int) bool {
+	return o.staged != nil && (h <= 0 || h-panelChromeH-1-len(o.footLines(innerW(w))) >= 1)
 }
 
 // uiSetter is implemented by a section that follows the interface settings live.
@@ -378,6 +393,7 @@ func (m *Model) applyUI(u core.UIConfig) tea.Cmd {
 		have[t.name] = t
 	}
 	bw, bh := m.bodySize()
+	m.rebuilt++
 	var tabs []tab
 	var cmds []tea.Cmd
 	for _, d := range core.DomainOrder {
@@ -393,6 +409,9 @@ func (m *Model) applyUI(u core.UIConfig) tea.Cmd {
 		t, ok := have[name]
 		if !ok {
 			t = m.build(d)
+			if g, ok := t.sec.(genSetter); ok {
+				g.setGen(m.rebuilt << 20) // past any count an earlier section of this tab reached
+			}
 			t.sec.SetTheme(m.th)
 			_, c := t.sec.Update(tea.WindowSizeMsg{Width: bw, Height: bh})
 			cmds = append(cmds, c, t.sec.Init())

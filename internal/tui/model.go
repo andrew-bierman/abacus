@@ -61,6 +61,8 @@ type Model struct {
 	cwd         func() string             // the folder whose project file is the project level
 	settings    *settingsOverlay          // the `,` settings overlay while it is open (settings_overlay.go)
 	watch       *wsWatch                  // the workspace change feed; nil without one
+	left        []*wsWatch                // the feeds of sessions switched away from: told to end, waited for in Close
+	rebuilt     int                       // how often settings rebuilt tabs; new sections take their generation from it
 
 	setup       *core.Setup    // the first-run setup the welcome screen reads and applies through
 	welcome     *welcomeScreen // the first-run screen while it is open (welcome.go)
@@ -245,6 +247,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		var host wsHost
 		if h, ok := sec.(wsHost); ok { // the optional workspace layer; never runs without a key
 			l := newWsLayer(string(d), prov.Workspace, isDemo(entries), handoff)
+			l.session = m.sessionID
 			l.attach(prov, cfg.audit, cfg.agent, cfg.cwd)
 			h.setWorkspace(l)
 			host = h
@@ -395,7 +398,13 @@ func (m *Model) programStatus() progStatus {
 
 // Close stops what the shell started in the background (the workspace change feed and the command
 // it runs). It is safe to call more than once.
-func (m *Model) Close() { m.watch.stop() }
+func (m *Model) Close() {
+	m.watch.end()
+	for _, w := range append(m.left, m.watch) {
+		w.stop()
+	}
+	m.left = nil
+}
 
 // agentCommand reads the configured agent command from the abacus config.
 func agentCommand() []string {
@@ -542,6 +551,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.doctor.resize(tea.WindowSizeMsg{Width: bw, Height: bh})
 		return m, m.broadcast(tea.WindowSizeMsg{Width: bw, Height: bh})
 	case tea.KeyMsg:
+		if isBurst(msg) {
+			return m.burst(msg)
+		}
 		return m.key(msg)
 	case tea.MouseMsg:
 		return m.mouse(msg)
@@ -562,6 +574,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.healthSeq++ // and outranks any header read still in flight
 		}
 		return m, nil
+	case serviceReloadedMsg: // Doctor is a pane, not a tab, so the broadcast below never reaches it
+		_, c := m.doctor.Update(msg)
+		return m, c
 	case healthMsg:
 		m.healthBusy = false
 		if msg.seq == m.healthSeq { // a read that a newer one overtook is dropped
@@ -585,6 +600,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		_, c := m.active().Update(msg)
 		return m, c
 	case wsChangedMsg: // the change feed: read again now, and wait for the next change
+		if msg.from != nil && msg.from != m.watch { // the feed of a session left behind: it has no reader any more
+			return m, nil
+		}
 		return m, tea.Batch(m.watch.wait(), m.refreshWorkspace())
 	case wsActionMsg:
 		if h := m.hostFor(msg.tag); h != nil {
@@ -594,6 +612,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case wsOutputMsg:
 		if h := m.hostFor(msg.tag); h != nil {
 			h.layer().receiveOutput(msg)
+			if h == m.activeHost() { // the selection may have moved while this was read: then the new row is next
+				return m, h.layer().captureCmd(h, false)
+			}
 		}
 		return m, nil
 	}

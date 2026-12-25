@@ -198,6 +198,10 @@ func TestAHiddenGuidedTabNeverProbesAndTheVisibleOneDoes(t *testing.T) {
 	if !sec.active || cmd == nil {
 		t.Fatal("the tab became active and must probe")
 	}
+	if _, cmd := sec.Update(guideTickMsg{domain: core.DomainTasks}); cmd != nil {
+		t.Fatal("a tick must not start a probe while the last one has not answered")
+	}
+	sec.Update(guideMsg{domain: core.DomainTasks, g: bd.Guide(context.Background())})
 	if _, cmd := sec.Update(guideTickMsg{domain: core.DomainTasks}); cmd == nil {
 		t.Fatal("a visible tab probes on its tick")
 	}

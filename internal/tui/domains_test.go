@@ -215,6 +215,9 @@ func runeOrKey(k string) tea.KeyMsg {
 	if k == "esc" {
 		return tea.KeyMsg{Type: tea.KeyEsc}
 	}
+	if k == "ctrl+d" {
+		return tea.KeyMsg{Type: tea.KeyCtrlD}
+	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 }
 

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"strings"
-	"unicode"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -86,19 +85,13 @@ func (m *Model) promptKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 	case k.Type == tea.KeyCtrlU:
 		p.edit(nil)
 	case k.Type == tea.KeyBackspace:
-		if n := len(p.text); n > 0 {
-			p.edit(append([]rune(nil), p.text[:n-1]...))
+		if len(p.text) > 0 {
+			p.edit([]rune(dropLast(string(p.text))))
 		} else {
 			m.prompt = nil // backspace on an empty line leaves, as in k9s
 		}
 	case k.Type == tea.KeyRunes || k.Type == tea.KeySpace:
-		next := append([]rune(nil), p.text...)
-		for _, r := range k.Runes {
-			if !unicode.IsControl(r) {
-				next = append(next, r)
-			}
-		}
-		p.edit(next)
+		p.edit([]rune(string(p.text) + typedLine(k)))
 	}
 	return m, nil
 }

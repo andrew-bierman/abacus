@@ -135,6 +135,8 @@ func (s *agentsSection) wsSelected() (core.WorkspaceItem, string, bool) {
 
 func (s *agentsSection) SetTheme(t Theme)     { s.th = t }
 func (s *agentsSection) setSession(id uint64) { s.session = id }
+func (s *agentsSection) setGen(gen int)       { s.gen = gen }
+func (s *agentsSection) typesText() bool      { return s.typing }
 func (s *agentsSection) Capturing() bool      { return s.typing }
 
 func (s *agentsSection) Bindings() []key.Binding {
@@ -223,6 +225,14 @@ func (s *agentsSection) ids() []string {
 	return out
 }
 
+func (s *agentsSection) idAt(i int) string { return s.visible()[i].ID }
+
+func (s *agentsSection) selectRow(d int) {
+	if s.listNav.selectRow(d, len(s.visible()), s.idAt) {
+		s.detailTop = 0
+	}
+}
+
 // nextState cycles the state filter through "all" and the states that exist.
 func (s *agentsSection) nextState() {
 	opts := []core.AgentState{""}
@@ -302,6 +312,9 @@ func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(m, keyDown):
 			s.down(s.ids())
 			s.detailTop = 0
+		case key.Matches(m, keyPage):
+			s.step(pageStep(m, s.h/2), len(s.visible()), s.idAt)
+			s.detailTop = 0
 		case key.Matches(m, keyEnter):
 			s.enter(s.width(), len(s.visible()))
 		case key.Matches(m, keyBack):
@@ -347,11 +360,9 @@ func (s *agentsSection) typeKey(m tea.KeyMsg) {
 	case tea.KeyEsc:
 		s.typing, s.query = false, ""
 	case tea.KeyBackspace:
-		if r := []rune(s.query); len(r) > 0 {
-			s.query = string(r[:len(r)-1])
-		}
+		s.query = dropLast(s.query)
 	case tea.KeyRunes, tea.KeySpace:
-		s.query += string(m.Runes)
+		s.query = typedQuery(s.query, m)
 	}
 	s.reanchor(s.ids(), false)
 }

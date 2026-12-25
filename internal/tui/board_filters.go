@@ -62,13 +62,11 @@ func (s *boardSection) filterKey(k tea.KeyMsg) {
 		}
 		return
 	case tea.KeyBackspace:
-		if r := []rune(f.text); len(r) > 0 {
-			f.text = string(r[:len(r)-1])
-		}
+		f.text = dropLast(f.text)
 	case tea.KeyCtrlU:
 		f.text = ""
 	case tea.KeyRunes, tea.KeySpace:
-		f.text = string(cleanQuery(append([]rune(f.text), k.Runes...)))
+		f.text = string(cleanQuery([]rune(f.text + typedLine(k))))
 	default:
 		return
 	}

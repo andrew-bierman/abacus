@@ -23,8 +23,9 @@ var keyWorkspace = key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "workspac
 // workspaceMsg is the answer to one workspace read; tag says which section asked, because the
 // shell broadcasts every message to every section.
 type workspaceMsg struct {
-	tag string
-	rep core.WorkspaceReport
+	tag     string
+	session uint64 // the cockpit session that asked: the tags are the same in the next one
+	rep     core.WorkspaceReport
 }
 
 // wsLayer is one section's view of the workspace. A nil *wsLayer is a section with no layer (every
@@ -32,6 +33,7 @@ type workspaceMsg struct {
 // provider behaves.
 type wsLayer struct {
 	tag     string
+	session uint64                 // the cockpit session it belongs to, set by Model
 	prov    core.WorkspaceProvider // nil: nothing to read
 	demo    bool                   // fixtures: show the command, never run it
 	bin     string                 // the located workspace tool a plan's command must start with
@@ -104,11 +106,11 @@ func (w *wsLayer) fetch(items []core.WorkspaceItem) tea.Cmd {
 		return nil
 	}
 	w.busy = true
-	prov, tag := w.prov, w.tag
+	prov, tag, session := w.prov, w.tag, w.session
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		return workspaceMsg{tag: tag, rep: core.ReadWorkspaceFrom(ctx, prov, items)}
+		return workspaceMsg{tag: tag, session: session, rep: core.ReadWorkspaceFrom(ctx, prov, items)}
 	}
 }
 

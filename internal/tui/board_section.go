@@ -96,6 +96,11 @@ func newBoardSection(p core.BoardProvider) *boardSection {
 
 func (s *boardSection) SetTheme(t Theme)     { s.th = t }
 func (s *boardSection) setSession(id uint64) { s.session = id }
+func (s *boardSection) setGen(gen int)       { s.gen = gen }
+func (s *boardSection) typesText() bool {
+	return s.mode == bmForm || (s.mode == bmList && (s.fil.mode == filterName || (s.fil.mode == filterNone && s.filter.typing)))
+}
+
 func (s *boardSection) Capturing() bool {
 	return s.mode != bmList || s.filter.typing || s.fil.mode != filterNone
 }
@@ -213,6 +218,13 @@ func (s *boardSection) rowAt(i int) boardRow {
 // ids is one stable id per row, in cursor order.
 func (s *boardSection) ids() []string { return boardRowIDs(s.visibleReport()) }
 
+func (s *boardSection) selectRow(d int) {
+	ids := s.ids()
+	if s.listNav.selectRow(d, len(ids), func(i int) string { return ids[i] }) {
+		s.detailOff = 0
+	}
+}
+
 func boardRowIDs(r core.BoardReport) []string {
 	out := make([]string, 0, len(r.Threads)+len(r.Tasks))
 	for _, t := range r.Threads {
@@ -326,6 +338,8 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.up(ids)
 		case key.Matches(m, keyDown):
 			s.down(ids)
+		case !s.drilled && (m.Type == tea.KeyHome || m.Type == tea.KeyEnd): // the page keys scroll the message
+			s.step(pageStep(m, 0), len(ids), func(i int) string { return ids[i] })
 		case m.Type == tea.KeyPgUp || m.Type == tea.KeyPgDown:
 			s.scrollDetail(m)
 		case key.Matches(m, keyEnter):

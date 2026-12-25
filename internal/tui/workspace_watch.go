@@ -55,10 +55,17 @@ func (x *wsWatch) wait() tea.Cmd {
 	return func() tea.Msg {
 		select {
 		case <-ch:
-			return wsChangedMsg{}
+			return wsChangedMsg{from: x}
 		case <-ctx.Done():
 			return nil
 		}
+	}
+}
+
+// end tells the feed to stop, without waiting for it.
+func (x *wsWatch) end() {
+	if x != nil && x.cancel != nil {
+		x.cancel()
 	}
 }
 
