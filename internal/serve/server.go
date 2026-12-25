@@ -87,8 +87,9 @@ type request struct {
 }
 
 type call struct {
-	cancel context.CancelCauseFunc
-	write  bool
+	cancel  context.CancelCauseFunc
+	write   bool
+	release func() // frees its id and its place among the accepted requests, once
 }
 
 type outMsg struct {
@@ -124,14 +125,15 @@ type Server struct {
 	finished   chan struct{}
 	stalled    chan struct{} // closed when a write has been stuck too long
 	stallOnce  sync.Once
-	writing    atomic.Int64 // unix nanoseconds when the current write began; 0 when none
+	born       time.Time    // the start of writing's clock: monotonic, so neither sleep nor a clock change reads as a stall
+	writing    atomic.Int64 // when the current write began, in nanoseconds after born (plus one); 0 when none
 	failure    atomic.Value // error: why the server stopped, if not asked to
 }
 
 // New builds a server. The engine is built from cfg; nothing is read until a request asks.
 func New(cfg Config) *Server {
 	cfg = cfg.withDefaults()
-	s := &Server{cfg: cfg, lim: cfg.Limits, inflight: map[string]*call{}, pendingN: map[string]*core.ServeNotice{}, slots: newFifoSem(cfg.Limits.MaxInFlight), seq: map[string]uint64{},
+	s := &Server{born: time.Now(), cfg: cfg, lim: cfg.Limits, inflight: map[string]*call{}, pendingN: map[string]*core.ServeNotice{}, slots: newFifoSem(cfg.Limits.MaxInFlight), seq: map[string]uint64{},
 		out: make(chan outMsg, 256), flush: make(chan struct{}), writerDone: make(chan struct{}), finished: make(chan struct{}), stalled: make(chan struct{})}
 	s.eng = newEngine(cfg, s.notify)
 	s.ms = s.eng.methods()
@@ -234,7 +236,7 @@ func (s *Server) writer(out io.Writer) {
 		if dead {
 			return
 		}
-		s.writing.Store(time.Now().UnixNano())
+		s.writing.Store(int64(time.Since(s.born)) + 1) // never 0, which means not writing
 		_, err := out.Write(append(m.b, '\n'))
 		s.writing.Store(0)
 		if err != nil { // the client is gone: keep draining so no sender blocks, and stop
@@ -269,7 +271,7 @@ func (s *Server) watchStall() {
 		case <-s.finished:
 			return
 		case <-t.C:
-			if at := s.writing.Load(); at != 0 && time.Since(time.Unix(0, at)) > s.cfg.WriteStall {
+			if at := s.writing.Load(); at != 0 && time.Since(s.born)-time.Duration(at) > s.cfg.WriteStall {
 				s.stallOnce.Do(func() { close(s.stalled) })
 				s.fail(errors.New("the client did not read for " + s.cfg.WriteStall.String()))
 				return
@@ -512,6 +514,15 @@ func (s *Server) handleLine(line []byte) {
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
+		var te *json.UnmarshalTypeError
+		if _, ok := parseID(req.ID); ok && errors.As(err, &te) { // one member has the wrong type, and the id is known: the caller is waiting under it
+			ae := &apiError{rpc: rpcInvalidRequest, code: core.CodeUsage, msg: "not a JSON-RPC 2.0 request: " + core.Sanitize(err.Error())}
+			if te.Field == "deadline_ms" {
+				ae = usageErr("deadline_ms is 1 to %d", s.lim.MaxDeadline.Milliseconds())
+			}
+			s.replyError(req.ID, ae)
+			return
+		}
 		bad(rpcInvalidRequest, "not a JSON-RPC 2.0 request: %s", core.Sanitize(err.Error()))
 		return
 	}
@@ -544,11 +555,11 @@ func (s *Server) handleLine(line []byte) {
 	case req.Method == "shutdown":
 		s.shutdown(req.ID)
 		return
-	case !ok:
-		fail(&apiError{rpc: rpcMethodNotFound, code: core.CodeUsage, msg: "unknown method " + strconv.Quote(core.Sanitize(truncate(req.Method, 64)))})
-		return
 	case !s.initialized.Load() && req.Method != "initialize":
 		fail(&apiError{rpc: rpcNotInitialized, code: core.CodeRefused, msg: "send initialize first"})
+		return
+	case !ok:
+		fail(&apiError{rpc: rpcMethodNotFound, code: core.CodeUsage, msg: "unknown method " + strconv.Quote(core.Sanitize(truncate(req.Method, 64)))})
 		return
 	}
 	deadline := s.lim.DefaultDeadline
@@ -597,14 +608,17 @@ func (s *Server) handleLine(line []byte) {
 	s.inflight[key] = c
 	s.wg.Add(1)
 	s.mu.Unlock()
+	c.release = sync.OnceFunc(func() {
+		s.mu.Lock()
+		delete(s.inflight, key)
+		if !m.inline {
+			s.active--
+		}
+		s.mu.Unlock()
+	})
 	run := func() {
 		defer func() {
-			s.mu.Lock()
-			delete(s.inflight, key)
-			if !m.inline {
-				s.active--
-			}
-			s.mu.Unlock()
+			c.release()
 			cancel(nil)
 			s.wg.Done()
 		}()
@@ -647,8 +661,15 @@ func (s *Server) cancelRequest(params json.RawMessage) {
 func (s *Server) run(ctx context.Context, c *call, tk *ticket, id json.RawMessage, m method, params json.RawMessage, deadline time.Duration) {
 	ctx, stop := context.WithTimeout(ctx, deadline)
 	defer stop()
+	// The id and its place are free before the answer is sent: a client may use either again as soon as it reads it.
+	done := func() {
+		if c.release != nil {
+			c.release()
+		}
+	}
 	if !m.inline { // past MaxInFlight a request waits here, in arrival order, under its own deadline
 		if !s.slots.wait(ctx, tk) {
+			done()
 			s.replyError(id, s.classify(ctx, ctx.Err()))
 			return
 		}
@@ -672,10 +693,12 @@ func (s *Server) run(ctx context.Context, c *call, tk *ticket, id json.RawMessag
 		if p, ok := res.(core.ServePlan); ok && p.PlanID != "" {
 			_ = s.eng.plans.cancel(p.PlanID) // its id is never delivered, so it is not left held until it expires
 		}
+		done()
 		s.replyError(id, s.classify(ctx, ctx.Err()))
 		return
 	}
 	if err != nil {
+		done()
 		s.replyError(id, s.classify(ctx, err))
 		return
 	}
@@ -688,9 +711,11 @@ func (s *Server) run(ctx context.Context, c *call, tk *ticket, id json.RawMessag
 		b, merr = core.ReportJSONCompact(res, s.cfg.Demo)
 	}
 	if merr != nil {
+		done()
 		s.replyError(id, failErr(core.CodeFailed, "the result could not be encoded"))
 		return
 	}
+	done()
 	s.reply(id, b)
 }
 

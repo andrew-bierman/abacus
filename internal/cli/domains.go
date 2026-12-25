@@ -326,9 +326,11 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	jsonVar(d, fs, &asJSON, "print JSON")
 	var project string
 	fs.StringVar(&project, "project", "", "the project, as `abacus workspaces` names it, whose tracker the change is made in (an id may also be written project:id)")
-	fs.StringVar(&title, "title", "", "title")
-	fs.StringVar(&desc, "description", "", "description (update: \"\" clears it)")
-	fs.StringVar(&prio, "priority", "", "priority 0-4")
+	if op == core.TaskCreate || op == core.TaskUpdate { // close and reopen have no use for these: refused, not ignored
+		fs.StringVar(&title, "title", "", "title")
+		fs.StringVar(&desc, "description", "", "description (update: \"\" clears it)")
+		fs.StringVar(&prio, "priority", "", "priority 0-4")
+	}
 	if op == core.TaskUpdate {
 		fs.StringVar(&status, "status", "", "status: "+strings.Join(core.TaskStatuses, ", "))
 	}
@@ -347,6 +349,9 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	}
 	if asJSON && !yes && !dry {
 		fmt.Fprintf(d.Err, "tasks %s: --json needs --yes or --dry-run (it cannot prompt)\n", verb)
+		return core.ExitUsage
+	}
+	if emptyProject(d, fs, verb) {
 		return core.ExitUsage
 	}
 	var code int

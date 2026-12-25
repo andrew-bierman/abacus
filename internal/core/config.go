@@ -435,6 +435,9 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 	}
 	dir := filepath.Dir(s.Path)
 	unlock, err := lockConfig(s.Path)
+	if errors.Is(err, errLockBusy) {
+		return "", errors.New("config: another process is holding the settings file; nothing was written, try again")
+	}
 	if err != nil {
 		return "", fmt.Errorf("config: %w", err)
 	}

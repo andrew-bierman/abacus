@@ -106,7 +106,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	if absent != "" {
 		return core.Detection{State: core.Absent, Detail: absent}
 	}
-	ctx, cancel := context.WithTimeout(ctx, m.timeout)
+	ctx, cancel := context.WithTimeout(ctx, core.ExecTimeout(ctx, m.timeout)) // the retry of a slow detection is given longer
 	defer cancel()
 	hasDoctor := false
 	defer func() { m.hasDoctor.Store(hasDoctor) }()
@@ -130,6 +130,9 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 				return core.Detection{State: core.Ready, Version: ver, APIVersion: supportedAPIVersion}
 			}
 		}
+	}
+	if ctx.Err() != nil { // out of time: the legacy form would only fail on the dead context and hide that
+		return core.Detection{State: core.Broken, Detail: "Leases took too long to report its version"}
 	}
 	out, exit, err := m.run.Run(ctx, bin, "version")
 	if err != nil {

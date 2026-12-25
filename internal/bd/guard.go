@@ -111,7 +111,7 @@ func writeAllowed(a []string, dir string) bool {
 			case "--title":
 				return v != ""
 			case "--description":
-				return true
+				return v != stdinValue
 			case "--priority":
 				return prioRE.MatchString(n + "=" + v)
 			case "--type":
@@ -129,7 +129,7 @@ func writeAllowed(a []string, dir string) bool {
 			case "--title":
 				return v != ""
 			case "--description": // empty clears it (core.TaskChange.ClearDescription)
-				return true
+				return v != stdinValue
 			case "--priority":
 				return prioRE.MatchString(n + "=" + v)
 			case "--status":
@@ -188,11 +188,17 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	return TaskArgv(ch, m.TrackerDir(), m.InitDir())
 }
 
+// stdinValue is the flag value bd takes as "read it from stdin", so it can never be sent as text.
+const stdinValue = "-"
+
 // TaskArgv turns a validated change into the exact argv (argv[0] is the display name "bd") for the tracker at
 // dir ("" means the working directory), and refuses anything the write allowlist does not accept. It is the one
 // builder: the demo shows its answer too, so a command on a confirm screen is one bd really receives. initDir
 // is the only folder an init may name.
 func TaskArgv(ch core.TaskChange, dir, initDir string) ([]string, error) {
+	if ch.Description == stdinValue && (ch.Op == core.TaskCreate || ch.Op == core.TaskUpdate) {
+		return nil, errors.New("a description of only \"-\" cannot be saved: bd reads it as \"take the text from stdin\"")
+	}
 	var a []string
 	switch ch.Op {
 	case core.TaskCreate:

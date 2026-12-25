@@ -355,12 +355,14 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 		name := r.Project.Name
 		if errors.Is(r.Err, ErrNotRead) { // counted once below, not one warning each
 			late++
+			snap.Unread = append(snap.Unread, name)
 			continue
 		}
 		if projectNotSetUp(r) {
 			continue
 		}
 		if r.Err != nil {
+			snap.Unread = append(snap.Unread, name)
 			if len(failed) <= maxFailureWarnings {
 				snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %s", name, Sanitize(r.Err.Error())))
 			}

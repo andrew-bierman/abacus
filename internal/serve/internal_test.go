@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/taskview"
 )
 
 func TestMaxDepthIgnoresBracketsInStrings(t *testing.T) {
@@ -306,16 +305,27 @@ func TestNotifyMergesWhatArrivesWhileOneIsQueued(t *testing.T) {
 }
 
 func TestChangedIDsCollectsNothingPastTheCap(t *testing.T) {
+	e := newEngine(Config{Now: time.Now}, nil)
+	snap := func(ids ...string) (s core.TaskSnapshot) {
+		for _, id := range ids {
+			s.Issues = append(s.Issues, core.TaskIssue{ID: id, Title: id, Status: "open"})
+		}
+		return s
+	}
 	many := make([]string, maxNoticeIDs+1)
 	for i := range many {
 		many[i] = fmt.Sprintf("t-%d", i)
 	}
-	if ids, ok := changedIDs(taskview.Change{Added: many}); ok || ids != nil {
+	if ids, ok := e.changedIDs(snap(), snap(many...)); ok {
 		t.Errorf("past the cap: %d ids, %v", len(ids), ok)
 	}
-	ids, ok := changedIDs(taskview.Change{Added: []string{"b"}, Changed: []string{"c"}, Removed: []string{"a"}})
-	if !ok || !slices.Equal(ids, []string{"a", "b", "c"}) {
+	was, now := snap("a", "c"), snap("b", "c")
+	now.Issues[1].Title = "edited"
+	if ids, ok := e.changedIDs(was, now); !ok || !slices.Equal(ids, []string{"a", "b", "c"}) {
 		t.Errorf("%v %v", ids, ok)
+	}
+	if _, ok := e.changedIDs(was, snap("c", "c")); ok {
+		t.Error("a snapshot with an id twice cannot be compared by id")
 	}
 }
 

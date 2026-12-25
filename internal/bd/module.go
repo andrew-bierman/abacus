@@ -260,15 +260,58 @@ func readFailed(what string, out, errOut []byte, exit int, err error) error {
 	case err != nil:
 		return fmt.Errorf("%s could not run: %s", what, core.Sanitize(err.Error()))
 	}
-	for _, b := range [][]byte{errOut, out} {
-		if _, why := decodeIssue(b); why != "" { // with --json bd may answer {"error": "..."}
-			return fmt.Errorf("%s exited %d%s", what, exit, stderrTail([]byte(why)))
-		}
-		if l := firstLine(b); l != "" {
-			return fmt.Errorf("%s exited %d: %s", what, exit, l)
-		}
+	switch why, line := bdSays(errOut, out); {
+	case why != "":
+		return fmt.Errorf("%s exited %d%s", what, exit, stderrTail([]byte(why)))
+	case line != "":
+		return fmt.Errorf("%s exited %d: %s", what, exit, line)
 	}
 	return fmt.Errorf("%s exited %d", what, exit)
+}
+
+// bdSays is why bd failed, from its output streams in the order given: the error of a JSON answer, else the first
+// plain line. bd prints its own warnings (the permissions of .beads, on every run in a cloned repository) before the
+// reason, so they are skipped, and stand in only when there is nothing else.
+func bdSays(streams ...[]byte) (jsonErr, line string) {
+	for _, b := range streams {
+		b = skipWarnings(b)
+		if _, why := decodeIssue(b); why != "" { // with --json bd may answer {"error": "..."}
+			return why, ""
+		}
+		if l := firstLine(b); l != "" {
+			return "", l
+		}
+	}
+	for _, b := range streams {
+		if l := firstLine(b); l != "" {
+			return "", l
+		}
+	}
+	return "", ""
+}
+
+// skipWarnings is b without the blank and "Warning:" lines it starts with.
+func skipWarnings(b []byte) []byte {
+	for len(b) > 0 {
+		l, rest, _ := bytes.Cut(b, []byte("\n"))
+		if t := bytes.ToLower(bytes.TrimSpace(l)); len(t) > 0 && !bytes.HasPrefix(t, []byte("warning:")) {
+			break
+		}
+		b = rest
+	}
+	return b
+}
+
+// landedDespiteError reports a failed write whose change is already in the tracker: bd commits the change first and
+// its version commit after it, and exits 1 when only the second failed.
+func landedDespiteError(streams ...[]byte) bool {
+	for _, b := range streams {
+		s := strings.ToLower(string(b))
+		if strings.Contains(s, "failed to commit:") || strings.Contains(s, "write commit result indeterminate") {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Module) Detect(ctx context.Context) core.Detection {
@@ -276,7 +319,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 		return core.Detection{State: core.Absent, Detail: absent}
 	}
 	// version needs no tracker, so it never takes -C: a bad tracker dir must not read as a broken install.
-	cctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
+	cctx, cancel := context.WithTimeout(ctx, core.ExecTimeout(ctx, m.o.Timeout)) // the retry of a slow detection is given longer
 	defer cancel()
 	out, exit, err := m.o.Runner.Run(cctx, m.Bin(), readVersion...)
 	if p := core.BuiltInExecProblem(m.Bin(), exit, err); p != "" {
@@ -638,14 +681,20 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 	}
 	issue, bdErr := decodeIssue(out)
 	if exit != 0 {
+		if landedDespiteError(out, errOut) {
+			if v, _ := stripDir(argv[1:], m.TrackerDir()); len(v) > 0 && v[0] == "comment" { // not idempotent: a retry could post it twice
+				return core.TaskResult{}, core.UnknownOutcome("bd could not finish saving; the comment may have been added: check the task's comments before retrying")
+			}
+			return core.TaskResult{}, core.UnknownOutcome("bd could not finish saving, but the change may already be there: check the task before retrying")
+		}
 		if bdErr != "" {
 			return core.TaskResult{}, errors.New("bd: " + core.Sanitize(bdErr))
 		}
-		if l := firstLine(errOut); l != "" {
-			return core.TaskResult{}, fmt.Errorf("bd exited %d: %s", exit, l)
-		}
-		if l := firstLine(out); l != "" {
-			return core.TaskResult{}, fmt.Errorf("bd exited %d: %s", exit, l)
+		switch why, line := bdSays(errOut, out); {
+		case why != "":
+			return core.TaskResult{}, errors.New("bd: " + core.Sanitize(why))
+		case line != "":
+			return core.TaskResult{}, fmt.Errorf("bd exited %d: %s", exit, line)
 		}
 		return core.TaskResult{}, fmt.Errorf("bd exited %d", exit)
 	}
@@ -880,6 +929,9 @@ func (m *Module) ReadTask(ctx context.Context, id string) (core.Task, error) {
 		return core.Task{}, fmt.Errorf("invalid issue id %q", id)
 	}
 	out, errOut, exit, err := m.readSplit(ctx, []string{"--readonly", "show", id, "--json"})
+	if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) { // typed, so the caller can say "try again"
+		return core.Task{}, fmt.Errorf("bd show could not run: %w", err)
+	}
 	if err != nil {
 		return core.Task{}, fmt.Errorf("bd show could not run: %s", core.Sanitize(err.Error()))
 	}

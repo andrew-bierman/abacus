@@ -442,6 +442,19 @@ type DiskSnapshotStore struct {
 	Version string // the build: the failure and discovery memos are not trusted across builds (snapshots are, see snapFileVersion)
 	// Now is the clock of the failure and discovery memos (nil: the wall clock); tests set it.
 	Now func() time.Time
+	// FailureTTL is how long a failed read is trusted (0: DiskFailureTTL). A process that stays up and keeps
+	// refreshing sets FailureMemoTTL, so a project that failed once is tried again soon.
+	FailureTTL time.Duration
+}
+
+// RetrySoon is store for a process that stays up: a failed read kept on disk is trusted only as long as one kept in
+// memory (FailureMemoTTL). A store that is not the disk one is returned as it is.
+func RetrySoon(store SnapshotStore) SnapshotStore {
+	if d, ok := store.(DiskSnapshotStore); ok {
+		d.FailureTTL = FailureMemoTTL
+		return d
+	}
+	return store
 }
 
 func (s DiskSnapshotStore) now() time.Time {
@@ -482,7 +495,11 @@ func (s DiskSnapshotStore) LoadFailure(dir, fp string) (error, bool) {
 	if err != nil || len(b) > 64<<10 || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir != dir || f.FP != fp {
 		return nil, false
 	}
-	if age := s.now().Sub(time.Unix(0, f.At)); age < 0 || age >= DiskFailureTTL {
+	ttl := s.FailureTTL
+	if ttl <= 0 {
+		ttl = DiskFailureTTL
+	}
+	if age := s.now().Sub(time.Unix(0, f.At)); age < 0 || age >= ttl {
 		return nil, false
 	}
 	return errors.New(f.Err), true

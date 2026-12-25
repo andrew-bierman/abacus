@@ -57,6 +57,9 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 		fmt.Fprintf(d.Err, "tasks %s: unexpected argument %q (quote values that contain spaces)\n", verb, fs.Arg(0))
 		return core.ExitUsage
 	}
+	if emptyProject(d, fs, verb) {
+		return core.ExitUsage
+	}
 	idAt := 0
 	// add|remove comes first, then the id; without that word the usage error below is the right answer
 	if (verb == "label" || verb == "dep") && len(pos) > 0 && (pos[0] == "add" || pos[0] == "remove") {

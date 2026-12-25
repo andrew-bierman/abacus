@@ -69,12 +69,14 @@ type Engine struct {
 
 	root context.Context
 	wmu  sync.Mutex
-	subs map[string]context.CancelFunc
+	subs map[string]*watch
+
+	unread unreadSet // the projects the last merged read could not read (see watchTasks)
 }
 
 func newEngine(cfg Config, notify func(core.ServeNotice) bool) *Engine {
 	return &Engine{cfg: cfg, notify: notify, plans: newPlanStore(cfg.Limits.MaxPlans, cfg.PlanTTL, cfg.Now),
-		prepCh: make(chan struct{}), writeMu: make(chan struct{}, 1), subs: map[string]context.CancelFunc{}}
+		prepCh: make(chan struct{}), writeMu: make(chan struct{}, 1), subs: map[string]*watch{}}
 }
 
 // attach gives the engine the server's lifetime: its watchers end with it.
@@ -379,10 +381,15 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 			rctx, cancel := context.WithTimeout(root, 30*time.Second)
 			defer cancel()
 			var rep core.AgentsReport
-			perr := core.Recovered(func() { rep = core.ReadDomain(rctx, e.entries(rctx, core.DomainAgents), core.DomainAgents).Agents })
+			preparing := false
+			perr := core.Recovered(func() {
+				en := e.entries(rctx, core.DomainAgents)
+				preparing = core.PreparingFor(en, core.DomainAgents)
+				rep = core.ReadDomain(rctx, en, core.DomainAgents).Agents
+			})
 			e.amu.Lock()
 			f.rep, f.err, e.aflight = rep, perr, nil
-			if rctx.Err() == nil && perr == nil { // a scan cut short, or one that failed, is not remembered
+			if rctx.Err() == nil && perr == nil && !preparing { // a scan cut short, one that failed, or one made before its tools were ready is not remembered
 				e.arep, e.aat = rep, time.Now()
 			}
 			e.amu.Unlock()
@@ -513,7 +520,7 @@ func (e *Engine) diskStore() core.SnapshotStore {
 	if e.cfg.Demo {
 		return nil
 	}
-	return core.DefaultSnapshotStore(e.cfg.Version, os.Getenv)
+	return core.RetrySoon(core.DefaultSnapshotStore(e.cfg.Version, os.Getenv))
 }
 
 // discover is the project scan, reused for EntryTTL while the roots are the same (a project added meanwhile
@@ -594,8 +601,9 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 	} else {
 		snap, _, err = e.snapshot(ctx)
 	}
-	if err == nil {
+	if err == nil && ctx.Err() == nil { // a merged read cut off part way is no error, but it is not whole
 		e.memo.put(key, snap, gen)
+		e.unread.set(snap.Unread)
 	}
 	return snap, err
 }
@@ -858,7 +866,7 @@ func (e *Engine) workspace(ctx context.Context, raw json.RawMessage) (any, error
 // newSetup is the first-run setup over the detected modules: the configured one, or the real one.
 func (e *Engine) newSetup(en []core.Entry) *core.Setup {
 	if e.cfg.Setup != nil {
-		return e.cfg.Setup(en)
+		return e.cfg.Setup(en, e.audit())
 	}
 	o := core.DefaultSetupOptions()
 	o.Audit = e.audit()
