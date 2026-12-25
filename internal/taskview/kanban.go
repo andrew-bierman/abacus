@@ -46,7 +46,7 @@ func statusTitle(s string) string {
 	return core.Sanitize(s) // a custom status is the tracker's text
 }
 
-func card(r row) core.KanbanCard {
+func card(r *row) core.KanbanCard {
 	return core.KanbanCard{ID: r.ID, Title: r.Title, Status: r.Status, Priority: r.Priority, Type: r.Type, Assignee: r.Assignee, Age: r.Age,
 		BlockedBy: r.BlockedBy, Blocks: r.Blocks, Blocked: r.Blocked, Ready: r.Ready, Workspace: r.Workspace}
 }
@@ -60,8 +60,9 @@ func (v *View) Board(o BoardOptions) core.KanbanReport {
 	if !slices.Contains(Groups, o.Group) {
 		o.Group = GroupStatus
 	}
-	var kept []row
-	for _, r := range v.rows {
+	var kept []*row
+	for i := range v.rows {
+		r := &v.rows[i]
 		if o.Query.Empty() || o.Query.Match(r, v.now) {
 			kept = append(kept, r)
 		}
@@ -74,18 +75,18 @@ func (v *View) Board(o BoardOptions) core.KanbanReport {
 	}
 	var keys []string
 	title := func(k string) string { return k }
-	key := func(r row) string { return r.Status }
+	key := func(r *row) string { return r.Status }
 	switch o.Group {
 	case GroupPriority:
-		key = func(r row) string { return fmt.Sprintf("p%d", r.Priority) }
+		key = func(r *row) string { return fmt.Sprintf("p%d", r.Priority) }
 		title = func(k string) string { return strings.ToUpper(k) }
 	case GroupType:
-		key = func(r row) string { return orNone(r.Type) }
+		key = func(r *row) string { return orNone(r.Type) }
 		title = core.Sanitize
 	default:
 		title = statusTitle
 	}
-	held := map[string][]row{}
+	held := map[string][]*row{}
 	for _, r := range kept {
 		k := key(r)
 		if o.Group != GroupStatus && r.Status == "closed" {
