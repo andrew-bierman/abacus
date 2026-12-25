@@ -3,6 +3,8 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,6 +19,7 @@ const maxSinceStates = 8
 // sinceEntry is one remembered state, with what an "unchanged" answer needs without reading the tracker.
 type sinceEntry struct {
 	st      taskview.RowState
+	bare    bool   // st was not kept (too many tasks, or an id twice): this can only say "unchanged"
 	cheap   string // the tracker's own change fingerprint when the state was read ("" when it has none or moved while reading)
 	total   int
 	tracker string
@@ -47,6 +50,8 @@ func (s *sinceStore) put(fp string, e sinceEntry) {
 			old.cheap, old.readAt, old.wake = e.cheap, e.readAt, e.wake
 			s.by[fp] = old
 		}
+		i := slices.Index(s.order, fp) // handed out again just now: it is the newest, not the next to be forgotten
+		s.order = append(slices.Delete(s.order, i, i+1), fp)
 		return
 	}
 	if s.by == nil {
@@ -60,7 +65,8 @@ func (s *sinceStore) put(fp string, e sinceEntry) {
 	}
 }
 
-// cheapFingerprint is the tracker's own change check, "" when it has none or it could not be read now.
+// cheapFingerprint is the tracker's own change check, or that of every project when they are shown together; ""
+// when there is none or it could not be read now.
 func cheapFingerprint(ctx context.Context, pr core.Providers, timeout time.Duration) string {
 	if pr.Fingerprint == nil {
 		return ""
@@ -68,6 +74,12 @@ func cheapFingerprint(ctx context.Context, pr core.Providers, timeout time.Durat
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	fp, err := pr.Fingerprint.Fingerprint(cctx)
+	if pf, ok := pr.Fingerprint.(projectsFingerprinter); ok && errors.Is(err, core.ErrNoFingerprint) {
+		fp, err = pf.ProjectsFingerprint(cctx)
+		if fp != "" {
+			fp = "projects\x00" + fp // never equal to one tracker's
+		}
+	}
 	if err != nil {
 		return ""
 	}
@@ -81,7 +93,8 @@ func cheapFingerprint(ctx context.Context, pr core.Providers, timeout time.Durat
 // the same snapshot, when the fingerprint is empty, unknown or forgotten, when it came from another tracker,
 // when the snapshot holds a task id twice (a by-id comparison would hide a change), and for a tracker with more
 // than maxWatchTasks tasks (too many to keep and compare by task, the watcher's own bound; the size is only
-// known once it is read). A full answer from an over-cap or duplicate-id snapshot is not kept.
+// known once it is read). The rows of an over-cap or duplicate-id snapshot are not kept, only its token and cheap
+// fingerprint, so it can still be "unchanged".
 func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, error) {
 	var p struct {
 		Fingerprint string `json:"fingerprint"`
@@ -102,8 +115,12 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 	if err != nil {
 		return nil, fromErr(err)
 	}
+	e.tasks.Store(int64(len(snap.Issues)))
 	if cheap != "" && cheapFingerprint(ctx, pr, e.cfg.PollSlow) != cheap {
 		cheap = "" // it moved while it was read: the state cannot be tied to that fingerprint
+	}
+	if len(snap.Unread) > 0 {
+		cheap = "" // a project that could not be read can come back with no fingerprint moving
 	}
 	rep := core.TasksSince{Kind: core.SinceFull, Total: len(snap.Issues), Tracker: snap.Tracker}
 	if !snap.ReadAt.IsZero() {
@@ -115,7 +132,7 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 		e.unread.set(snap.Unread)
 	}
 	fits := len(snap.Issues) <= maxWatchTasks && !now.Duplicates()
-	delta := fits && known && prev.st.Ident() == now.Ident()
+	delta := fits && known && !prev.bare && prev.st.Ident() == now.Ident()
 	if delta {
 		// a project that could not be read this time has not lost its tasks: the client keeps the rows it has
 		var kept int
@@ -128,7 +145,9 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 		if delta {
 			rep.Kind, base = core.SinceDelta, prev.st
 		}
-		e.since.put(rep.Fingerprint, sinceEntry{now, cheap, rep.Total, rep.Tracker, rep.ReadAt, v.NextWake()})
+		e.since.put(rep.Fingerprint, sinceEntry{now, false, cheap, rep.Total, rep.Tracker, rep.ReadAt, v.NextWake()})
+	} else if cheap != "" {
+		e.since.put(rep.Fingerprint, sinceEntry{taskview.RowState{}, true, cheap, rep.Total, rep.Tracker, rep.ReadAt, v.NextWake()})
 	}
 	rep.Rows, rep.Removed = v.Since(base, now)
 	return rep, nil

@@ -57,6 +57,7 @@ func TestAProjectThatCannotBeReadIsNotReportedAsDeleted(t *testing.T) {
 	f.tasks.mutate(func(s *core.TaskSnapshot) { // a project that is really gone is removed
 		s.Root, s.Issues = "all workspaces", []core.TaskIssue{{ID: "a:t-1", Title: "two", Status: "open"}}
 	})
+	fp.Store("3") // the list of projects is part of their fingerprint
 	if d = since(t, c, d.Fingerprint); !slices.Equal(d.Removed, []string{"b:t-1", "b:t-2"}) || d.Total != 1 {
 		t.Fatalf("b removed: %+v", d)
 	}
