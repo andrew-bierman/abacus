@@ -55,6 +55,10 @@ var errGuardedLiveRead = fmt.Errorf("%w: nonblocking, no-follow Beads live-state
 // the tracker directory abacus was pointed at: a bd redirect or an environment override could make bd
 // use a different store, which this does not see.
 func (m *Module) Fingerprint(ctx context.Context) (string, error) {
+	return m.fingerprintOf(ctx, m.TrackerDir())
+}
+
+func (m *Module) fingerprintOf(ctx context.Context, dir string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
 	}
@@ -67,7 +71,7 @@ func (m *Module) Fingerprint(ctx context.Context) (string, error) {
 	}
 	ch := make(chan result, 1)
 	go func() {
-		fp, err := m.fingerprint()
+		fp, err := fingerprintAt(dir)
 		ch <- result{fp, err}
 	}()
 	select {
@@ -78,8 +82,8 @@ func (m *Module) Fingerprint(ctx context.Context) (string, error) {
 	}
 }
 
-func (m *Module) fingerprint() (string, error) {
-	root := core.TrackerRoot(m.TrackerDir())
+func fingerprintAt(dir string) (string, error) {
+	root := core.TrackerRoot(dir)
 	if root == "" {
 		return "", core.ErrNoFingerprint
 	}

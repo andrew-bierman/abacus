@@ -94,7 +94,7 @@ func (m *Module) Found() core.ProjectDiscovery {
 }
 
 // ExportMaxOut is the most export stdout that is kept (one byte over the graph engine's 64 MiB
-// limit, so "too large" is detectable); the rest of the output is discarded, never buffered.
+// limit, so "too large" is detectable); a bd that prints more is stopped there.
 const ExportMaxOut = 64<<20 + 1
 
 // exportTimeout is longer than a normal read: the export walks every issue.
@@ -104,7 +104,7 @@ const exportTimeout = 30 * time.Second
 func New(o Options) *Module {
 	if o.ExportRunner == nil {
 		if o.Runner == nil {
-			o.ExportRunner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: ExportMaxOut, Timeout: exportTimeout}
+			o.ExportRunner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: ExportMaxOut, StopAtMax: true, Timeout: exportTimeout}
 		} else {
 			o.ExportRunner = o.Runner
 		}
@@ -205,9 +205,12 @@ func (m *Module) Guide(context.Context) *core.Guide {
 // supportedSchema is the only `bd version --json` schema_version this module reads.
 const supportedSchema = 1
 
-func (m *Module) dirArgs(a ...string) []string {
-	if d := m.TrackerDir(); d != "" {
-		return append([]string{"-C", d}, a...)
+func (m *Module) dirArgs(a ...string) []string { return argsIn(m.TrackerDir(), a...) }
+
+// argsIn is a run on the tracker at dir ("" for the working directory's).
+func argsIn(dir string, a ...string) []string {
+	if dir != "" {
+		return append([]string{"-C", dir}, a...)
 	}
 	return a
 }
@@ -579,17 +582,20 @@ func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		return m.allSnapshot(ctx)
 	}
 	// Reads of one tracker at one fingerprint hold the same data, so concurrent ones share one export. With no
-	// fingerprint a write between two reads cannot be seen, so each runs its own.
-	fp, err := m.Fingerprint(ctx)
+	// fingerprint a write between two reads cannot be seen, so each runs its own. The directory is taken once: a
+	// tracker switched during the read must not give one tracker's tasks the other's name, or its waiters.
+	dir := m.TrackerDir()
+	read := func(ctx context.Context) (core.TaskSnapshot, error) { return m.snapshotOf(ctx, dir) }
+	fp, err := m.fingerprintOf(ctx, dir)
 	if err != nil || fp == "" {
-		return m.export(ctx)
+		return read(ctx)
 	}
-	return exports.do(ctx, m.Bin()+"\x00"+m.TrackerDir()+"\x00"+fp, m.export)
+	return exports.do(ctx, m.Bin()+"\x00"+dir+"\x00"+fp, read)
 }
 
-// export is Snapshot's one tracker read.
-func (m *Module) export(ctx context.Context) (core.TaskSnapshot, error) {
-	out, err := m.Export(ctx) // capped, with the long export deadline
+// snapshotOf is Snapshot's one read of the tracker at dir.
+func (m *Module) snapshotOf(ctx context.Context, dir string) (core.TaskSnapshot, error) {
+	out, err := m.exportOf(ctx, dir) // capped, with the long export deadline
 	switch {
 	case errors.Is(err, core.ErrOutputTooLarge):
 		return core.TaskSnapshot{}, taskview.ErrTooLarge
@@ -598,12 +604,12 @@ func (m *Module) export(ctx context.Context) (core.TaskSnapshot, error) {
 	}
 	// Name the directory that holds the tracker, as bd finds it from the configured or working
 	// directory, so the header says which project the list and a write really use.
-	name, root := "", core.TrackerRoot(m.TrackerDir())
+	name, root := "", core.TrackerRoot(dir)
 	if root != "" {
 		name = filepath.Base(root)
-	} else if d := m.TrackerDir(); d != "" {
-		name = filepath.Base(d)
-		root, _ = filepath.Abs(d)
+	} else if dir != "" {
+		name = filepath.Base(dir)
+		root, _ = filepath.Abs(dir)
 	}
 	snap, err := taskview.Parse(bytes.NewReader(out), time.Now(), name)
 	snap.Root = root // the absolute project directory: what per-project state is keyed on
@@ -881,8 +887,13 @@ func (m *Module) Export(ctx context.Context) ([]byte, error) {
 		}
 		return nil, errNoTracker
 	}
-	args := m.dirArgs(readExport...)
-	if !readAllowed(args, m.TrackerDir()) {
+	return m.exportOf(ctx, m.TrackerDir())
+}
+
+// exportOf is Export of the tracker at dir.
+func (m *Module) exportOf(ctx context.Context, dir string) ([]byte, error) {
+	args := argsIn(dir, readExport...)
+	if !readAllowed(args, dir) {
 		return nil, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
 	}
 	parent := ctx
