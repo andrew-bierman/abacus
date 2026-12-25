@@ -138,7 +138,7 @@ func (e *Engine) detected(ctx context.Context, run *core.DetectRun, need ...core
 				e.emu.Lock()
 				delete(e.owed, run)
 				e.emu.Unlock()
-				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
+				e.tell(e.lifetime(), core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
 			}()
 		}
 	}
@@ -172,7 +172,7 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 			e.prepDone.Store(true)
 			close(e.prepCh)
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
-				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady})
+				e.tell(root, core.ServeNotice{Topic: "engine", Reason: toolsReady})
 			}
 		}()
 	}
@@ -369,7 +369,7 @@ type agentsFlight struct {
 // context, so a request that gives up does not cancel the others'. The caller must not change the report.
 func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 	e.amu.Lock()
-	if ttl := e.cfg.AgentsTTL; ttl > 0 && !e.aat.IsZero() && time.Since(e.aat) < ttl {
+	if ttl := e.cfg.AgentsTTL; ttl > 0 && !e.aat.IsZero() && youngerThan(e.aat, ttl) {
 		r := e.arep
 		e.amu.Unlock()
 		return r, nil
@@ -392,7 +392,7 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 			e.amu.Lock()
 			f.rep, f.err, e.aflight = rep, perr, nil
 			if rctx.Err() == nil && perr == nil && !preparing { // a scan cut short, one that failed, or one made before its tools were ready is not remembered
-				e.arep, e.aat = rep, time.Now()
+				e.arep, e.aat = rep, wallNow()
 			}
 			e.amu.Unlock()
 			close(f.done)
@@ -642,6 +642,17 @@ type memoSnap struct {
 	snap core.TaskSnapshot
 	readMark
 	drop *time.Timer
+}
+
+// wallNow is the time a kept read is stamped with: by the wall clock, since the monotonic one stops while the machine
+// sleeps and a read from before that would pass as seconds old.
+func wallNow() time.Time { return time.Now().Round(0) }
+
+// youngerThan reports whether a read stamped at is at most maxAge old. One from the future (the clock was set back)
+// has no known age, so it is not.
+func youngerThan(at time.Time, maxAge time.Duration) bool {
+	age := time.Since(at)
+	return age >= 0 && age <= maxAge
 }
 
 // readMark is taken before a read begins and handed to put with what was read.

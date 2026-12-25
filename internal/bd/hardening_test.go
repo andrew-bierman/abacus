@@ -34,7 +34,7 @@ func TestAReadCutOffByTheModulesDeadlineIsATimeout(t *testing.T) {
 	bin := sleeper(t)
 	m := New(Options{Bin: bin, Dir: trackerDir(t), Timeout: 300 * time.Millisecond})
 	m.SetFound(core.Found{Bin: bin})
-	_, _, _, err := m.readSplit(context.Background(), readStatus)
+	_, _, _, err := m.readSplit(context.Background(), m.TrackerDir(), readStatus)
 	if !errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) {
 		t.Fatalf("read: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestACallersCancelIsNotATimeout(t *testing.T) {
 	for name, ctx := range map[string]context.Context{"canceled": canceled, "caller deadline": expired} {
 		m := New(Options{Runner: &cutOff{}, LookPath: found, Dir: trackerDir(t)})
 		m.SetFound(core.Found{Bin: "/fake/bd"})
-		if _, _, _, err := m.readSplit(ctx, readStatus); !errors.Is(err, core.ErrCanceled) || errors.Is(err, core.ErrTimedOut) {
+		if _, _, _, err := m.readSplit(ctx, m.TrackerDir(), readStatus); !errors.Is(err, core.ErrCanceled) || errors.Is(err, core.ErrTimedOut) {
 			t.Errorf("%s read: %v", name, err)
 		}
 		if _, err := m.Tasks(ctx); err == nil || strings.Contains(err.Error(), "timed out") || !strings.Contains(err.Error(), "canceled") {

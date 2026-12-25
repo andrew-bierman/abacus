@@ -50,8 +50,8 @@ func (s *sinceStore) put(fp string, e sinceEntry) {
 			old.cheap, old.readAt, old.wake = e.cheap, e.readAt, e.wake
 			s.by[fp] = old
 		}
-		i := slices.Index(s.order, fp) // handed out again just now: it is the newest, not the next to be forgotten
-		s.order = append(slices.Delete(s.order, i, i+1), fp)
+		// handed out again, so it is the newest: the tracker is back at an earlier state and the client holds it
+		s.order = append(slices.DeleteFunc(s.order, func(o string) bool { return o == fp }), fp)
 		return
 	}
 	if s.by == nil {

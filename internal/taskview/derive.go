@@ -26,9 +26,10 @@ type View struct {
 	blkBy  map[string][]string // blocking dependencies, unfinished or not, in snapshot order
 	blks   map[string][]string // what each task blocks (all dependents)
 	kids   map[string][]string
-	parent map[string]string
-	open   []int             // unfinished blockers in the snapshot, by issue index
-	heldBy map[string]string // task -> the nearest ancestor held by an unfinished blocker
+	parent map[string]string   // the parent a task is shown under: the first it names
+	above  map[string][]string // every parent a task names; a hold on any of them reaches it
+	open   []int               // unfinished blockers in the snapshot, by issue index
+	heldBy map[string]string   // task -> the nearest ancestor held by an unfinished blocker
 	ready  int
 }
 
@@ -41,18 +42,22 @@ func blocking(t string) bool { return t == "blocks" || t == "conditional-blocks"
 // maxDepth bounds the walk up parent-child links, so a cycle in them cannot hang a read.
 const maxDepth = 64
 
+// notWork are bd's own bookkeeping types, which bd ready never lists (ReadyWorkExcludeTypes in bd 1.3.4).
+var notWork = map[string]bool{"gate": true, "molecule": true, "merge-request": true, "rig": true, "agent": true, "role": true, "message": true}
+
 // Build derives blocked, ready, parents and children from the snapshot (KTD4), as bd ready does:
 //
-//   - a blocker is a blocking dependency whose target is in the snapshot and not closed
-//   - a task is also held while an ancestor (through parent-child links) is held by a blocker
-//   - closed work is never held and never ready
-//   - ready: stored status open, not held, and not deferred into the future
+//   - a blocker is a blocking dependency whose target is in the snapshot and neither closed nor pinned
+//   - a task is also held while an ancestor (through any of its parent-child links) is held by a blocker
+//   - closed and pinned work is never held and never ready
+//   - ready: stored status open, not held, not one of bd's bookkeeping types, and neither the task nor a direct
+//     parent of it deferred into the future
 //   - a parent is the target of a "parent-child" dependency; progress counts direct children
 //
 // A snapshot without dependency data (DepsUnknown) claims nothing is held or ready.
 func Build(snap core.TaskSnapshot, now time.Time) *View {
 	v := &View{snap: snap, now: now, byID: make(map[string]int, len(snap.Issues)), open: make([]int, len(snap.Issues)), rows: make([]row, 0, len(snap.Issues)), blkBy: map[string][]string{}, blks: map[string][]string{},
-		kids: map[string][]string{}, parent: map[string]string{}, heldBy: map[string]string{}}
+		kids: map[string][]string{}, parent: map[string]string{}, above: map[string][]string{}, heldBy: map[string]string{}}
 	for i, it := range snap.Issues {
 		v.byID[it.ID] = i
 	}
@@ -66,6 +71,7 @@ func Build(snap core.TaskSnapshot, now time.Time) *View {
 				v.blkBy[it.ID] = append(v.blkBy[it.ID], d.DependsOn)
 				v.blks[d.DependsOn] = append(v.blks[d.DependsOn], it.ID)
 			case d.Type == "parent-child":
+				v.above[it.ID] = append(v.above[it.ID], d.DependsOn)
 				if _, ok := v.parent[it.ID]; !ok {
 					v.parent[it.ID] = d.DependsOn
 					v.kids[d.DependsOn] = append(v.kids[d.DependsOn], it.ID)
@@ -77,29 +83,19 @@ func Build(snap core.TaskSnapshot, now time.Time) *View {
 	for id, by := range v.blkBy {
 		n := 0
 		for _, b := range by {
-			if v.known(b) && !v.closed(b) {
+			if v.active(b) {
 				n++
 			}
 		}
 		v.open[v.byID[id]] = n
 	}
 	if !snap.DepsUnknown {
-		for i := range snap.Issues {
-			it := &snap.Issues[i]
-			if it.Status == "closed" {
+		for _, it := range snap.Issues {
+			if !v.active(it.ID) {
 				continue
 			}
-			p := it.ID
-			for depth := 0; depth < maxDepth; depth++ {
-				pp, ok := v.parent[p]
-				if !ok || !v.known(pp) || v.closed(pp) {
-					break
-				}
-				if v.openBlockers(pp) > 0 {
-					v.heldBy[it.ID] = pp
-					break
-				}
-				p = pp
+			if by := v.heldAbove(it.ID); by != "" {
+				v.heldBy[it.ID] = by
 			}
 		}
 	}
@@ -120,7 +116,55 @@ func (v *View) closed(id string) bool {
 
 func (v *View) known(id string) bool { _, ok := v.byID[id]; return ok }
 
-// openBlockers counts the unfinished blockers of id that are in the snapshot.
+// active is whether id is in the snapshot and takes part in holding: closed work is finished, and a pinned task is a
+// standing note that holds nothing and is never held.
+func (v *View) active(id string) bool {
+	i, ok := v.byID[id]
+	return ok && v.snap.Issues[i].Status != "closed" && v.snap.Issues[i].Status != "pinned"
+}
+
+// heldAbove is the nearest ancestor of id with an unfinished blocker of its own, "" for none.
+func (v *View) heldAbove(id string) string {
+	level := v.above[id]
+	var seen map[string]bool // only where a task has several parents: a single line of them is bounded by maxDepth
+	for depth := 0; depth < maxDepth && len(level) > 0; depth++ {
+		var next []string
+		for _, p := range level {
+			if !v.active(p) {
+				continue
+			}
+			if v.openBlockers(p) > 0 {
+				return p
+			}
+			if len(level) == 1 {
+				next = v.above[p]
+				break
+			}
+			if seen[p] {
+				continue
+			}
+			if seen == nil {
+				seen = map[string]bool{}
+			}
+			seen[p] = true
+			next = append(next, v.above[p]...)
+		}
+		level = next
+	}
+	return ""
+}
+
+// deferredAbove is whether a direct parent of id is deferred into the future: bd ready leaves its children out, and
+// only those, whatever the parent's status.
+func (v *View) deferredAbove(id string) bool {
+	for _, p := range v.above[id] {
+		if i, ok := v.byID[p]; ok && v.snap.Issues[i].DeferUntil.After(v.now) {
+			return true
+		}
+	}
+	return false
+}
+
 func (v *View) openBlockers(id string) int {
 	if i, ok := v.byID[id]; ok {
 		return v.open[i]
@@ -130,9 +174,8 @@ func (v *View) openBlockers(id string) int {
 
 func (v *View) rowOf(it *core.TaskIssue) row {
 	open, dependents, held := 0, 0, ""
-	closed := it.Status == "closed"
 	if !v.snap.DepsUnknown {
-		if !closed {
+		if v.active(it.ID) {
 			open, held = v.openBlockers(it.ID), v.heldBy[it.ID]
 		}
 		for _, d := range v.blks[it.ID] {
@@ -142,12 +185,12 @@ func (v *View) rowOf(it *core.TaskIssue) row {
 		}
 	}
 	blocked := open > 0 || held != ""
-	deferred := it.DeferUntil.After(v.now)
+	deferred := it.DeferUntil.After(v.now) || v.deferredAbove(it.ID)
 	r := core.TaskRow{
 		ID: it.ID, Title: it.Title, Status: it.Status, Priority: it.Priority, Type: it.Type, Assignee: it.Assignee,
 		Labels: it.Labels, CreatedAt: rfc(it.CreatedAt), UpdatedAt: rfc(it.UpdatedAt), DeferUntil: rfc(it.DeferUntil),
 		Age: Age(it.CreatedAt, v.now), BlockedBy: open, Blocks: dependents, Blocked: blocked, HeldBy: held,
-		Ready:  !v.snap.DepsUnknown && it.Status == "open" && !blocked && !deferred,
+		Ready:  !v.snap.DepsUnknown && it.Status == "open" && !blocked && !deferred && !notWork[it.Type],
 		Parent: v.parent[it.ID], Comments: max(len(it.Comments), it.CommentCount), Workspace: it.Workspace,
 	}
 	for _, k := range v.kids[it.ID] {

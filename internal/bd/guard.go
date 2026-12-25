@@ -60,8 +60,10 @@ func flagSet(rest []string, valid func(name, val string) bool) (map[string]bool,
 	seen := map[string]bool{}
 	for _, f := range rest {
 		name, val, hasVal := strings.Cut(f, "=")
-		if f == "--json" {
-			name, hasVal = f, false
+		if name == "--json" { // never --json=VALUE: --json=false makes bd write and answer in prose
+			if hasVal {
+				return nil, false
+			}
 		} else if !hasVal || !strings.HasPrefix(name, "--") {
 			return nil, false
 		}
