@@ -28,10 +28,12 @@ func (m *Module) History(ctx context.Context, id string, limit int) (core.TaskHi
 		limit = core.HistoryDefaultLimit
 	}
 	// One more than asked for, so "there is more" is known without a second read.
-	out, errOut, exit, err := m.readSplit(ctx, []string{"--readonly", "history", id, "--events", "--json", fmt.Sprintf("--limit=%d", limit+1)})
+	out, errOut, exit, err := m.readSplit(ctx, m.TrackerDir(), []string{"--readonly", "history", id, "--events", "--json", fmt.Sprintf("--limit=%d", limit+1)})
 	switch {
 	case errors.Is(err, core.ErrTimedOut):
 		return core.TaskHistoryReport{}, fmt.Errorf("bd history timed out: %w", core.ErrTimedOut)
+	case errors.Is(err, core.ErrCanceled): // typed, as a timeout is
+		return core.TaskHistoryReport{}, fmt.Errorf("bd history could not run: %w", err)
 	case err != nil:
 		return core.TaskHistoryReport{}, fmt.Errorf("bd history could not run: %s", core.Sanitize(err.Error()))
 	case exit != 0:
@@ -52,9 +54,13 @@ var errGuardedLiveRead = fmt.Errorf("%w: nonblocking, no-follow Beads live-state
 // An unusable manifest may be absent, oversized, or something other than a regular file. core.ErrFingerprintFailed
 // says only this read failed (I/O error, timeout). The read runs in its own goroutine and gives up when
 // ctx does, so a hung filesystem cannot hold the caller past its deadline. The files are found through
-// the tracker directory abacus was pointed at: a bd redirect or an environment override could make bd
-// use a different store, which this does not see.
+// the tracker directory abacus was pointed at. A tracker with a .beads/redirect has no fingerprint: bd reads and
+// writes the store it points to, and a manifest left here would say "unchanged" for ever.
 func (m *Module) Fingerprint(ctx context.Context) (string, error) {
+	return fingerprintOf(ctx, m.TrackerDir())
+}
+
+func fingerprintOf(ctx context.Context, dir string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
 	}
@@ -67,7 +73,7 @@ func (m *Module) Fingerprint(ctx context.Context) (string, error) {
 	}
 	ch := make(chan result, 1)
 	go func() {
-		fp, err := m.fingerprint()
+		fp, err := fingerprint(dir)
 		ch <- result{fp, err}
 	}()
 	select {
@@ -78,9 +84,12 @@ func (m *Module) Fingerprint(ctx context.Context) (string, error) {
 	}
 }
 
-func (m *Module) fingerprint() (string, error) {
-	root := core.TrackerRoot(m.TrackerDir())
+func fingerprint(dir string) (string, error) {
+	root := core.TrackerRoot(dir)
 	if root == "" {
+		return "", core.ErrNoFingerprint
+	}
+	if _, err := os.Lstat(filepath.Join(root, ".beads", "redirect")); err == nil {
 		return "", core.ErrNoFingerprint
 	}
 	b, err := readSmall(filepath.Join(root, ".beads", "metadata.json"), 64<<10)
