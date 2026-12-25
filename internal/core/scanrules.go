@@ -34,15 +34,20 @@ func ValidScanRule(p string) error {
 
 func matchRule(pat, dir string) bool {
 	if !filepath.IsAbs(pat) {
-		for _, el := range strings.Split(dir, string(filepath.Separator)) {
+		for el := range strings.SplitSeq(dir, string(filepath.Separator)) {
 			if ok, _ := filepath.Match(pat, el); ok && el != "" {
 				return true
 			}
 		}
 		return false
 	}
+	pat = filepath.Clean(pat)
+	if !strings.ContainsAny(pat, `*?[\`) { // a plain path: the folder itself or anything under it
+		rest, ok := strings.CutPrefix(dir, pat)
+		return ok && (rest == "" || rest[0] == filepath.Separator || pat[len(pat)-1] == filepath.Separator)
+	}
 	for d := dir; ; d = filepath.Dir(d) { // the folder itself or any folder above it
-		if ok, _ := filepath.Match(filepath.Clean(pat), d); ok {
+		if ok, _ := filepath.Match(pat, d); ok {
 			return true
 		}
 		if d == filepath.Dir(d) {

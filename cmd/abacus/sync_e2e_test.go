@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -21,11 +22,20 @@ import (
 // a real child process. They use the fake bd of sync_fakebd_test.go, which can fail on request; the two tests that
 // hold the fake to the real bd skip where that is not installed.
 
+// realBd is the bd on PATH. It skips without one, and when the temp folder is below a tracker: bd looks upwards and
+// would use that one.
 func realBd(t *testing.T) string {
 	t.Helper()
 	p, err := exec.LookPath("bd")
 	if err != nil {
 		t.Skip("bd is not installed")
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if above := trackerAbove(dir); above != "" {
+		t.Skipf("the temp folder is below a tracker (%s): set TMPDIR elsewhere", above)
 	}
 	return p
 }

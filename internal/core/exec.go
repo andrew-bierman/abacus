@@ -35,11 +35,20 @@ var ErrOutputTooLarge = errors.New("output too large")
 var ErrOutputTruncated = errors.New("output truncated to its end")
 
 type limitBuf struct {
-	tail  bool // keep the last max bytes instead of the first
-	b     []byte
+	tail  bool     // keep the last max bytes instead of the first
+	b     []byte   // the piece being filled (all that is kept, for a tail)
+	full  [][]byte // the pieces before it: a large output is never copied to grow
+	kept  int      // bytes in full and b
 	max   int
 	total int
+	over  func() // called once, by the write that passes max
 }
+
+// A piece is at least minPiece and, while the output keeps coming, twice the one before it up to maxPiece.
+const (
+	minPiece = 512
+	maxPiece = 1 << 20
+)
 
 func (l *limitBuf) Write(p []byte) (int, error) {
 	if l.tail {
@@ -50,11 +59,35 @@ func (l *limitBuf) Write(p []byte) (int, error) {
 		}
 		return len(p), nil
 	}
-	if room := l.max - len(l.b); room > 0 {
-		l.b = append(l.b, p[:min(room, len(p))]...)
+	for q := p[:min(max(l.max-l.kept, 0), len(p))]; len(q) > 0; {
+		if len(l.b) == cap(l.b) {
+			size := min(max(2*cap(l.b), minPiece), maxPiece)
+			if l.b != nil {
+				l.full = append(l.full, l.b)
+			}
+			l.b = make([]byte, 0, min(max(size, len(q)), l.max-l.kept))
+		}
+		n := min(cap(l.b)-len(l.b), len(q))
+		l.b, l.kept, q = append(l.b, q[:n]...), l.kept+n, q[n:]
 	}
+	was := l.total
 	l.total += len(p)
+	if l.over != nil && was <= l.max && l.total > l.max {
+		l.over()
+	}
 	return len(p), nil
+}
+
+// bytes is what was kept, in one slice. The pieces are dropped.
+func (l *limitBuf) bytes() []byte {
+	if len(l.full) > 0 {
+		all := make([]byte, 0, l.kept)
+		for _, p := range l.full {
+			all = append(all, p...)
+		}
+		l.b, l.full = append(all, l.b...), nil
+	}
+	return l.b
 }
 
 type execTimeoutKey struct{}
@@ -94,6 +127,9 @@ type ExecRunner struct {
 	// KeepTail makes MaxOut keep the end of the output instead: the start is dropped and
 	// ErrOutputTruncated returned with what was kept (a terminal's scrollback: its end is what matters).
 	KeepTail bool
+	// StopAtMax kills the command as soon as it prints more than MaxOut, instead of letting it run on with its
+	// output discarded. Only for a read: a write cut off there may or may not have been applied. Not with KeepTail.
+	StopAtMax bool
 	// Scrub filters the inherited environment before Env is added (see ScrubBeadsEnv).
 	Scrub func([]string) []string
 }
@@ -156,11 +192,17 @@ func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) (
 	var lim *limitBuf
 	if r.MaxOut > 0 {
 		lim = &limitBuf{max: r.MaxOut, tail: r.KeepTail}
+		if r.StopAtMax {
+			lim.over = cancel
+		}
 		cmd.Stdout = lim
 		err = cmd.Run()
-		out = lim.b
+		out = lim.bytes()
 	} else {
 		out, err = cmd.Output()
+	}
+	if r.StopAtMax && lim != nil && !lim.tail && lim.total > lim.max { // stopped for its size, whatever else ended by then
+		return out, stderr.b, 0, ErrOutputTooLarge
 	}
 	if ctx.Err() != nil && err != nil { // a tool that had already exited 0 when the context ended did finish: its answer stands
 		if parent.Err() != nil {

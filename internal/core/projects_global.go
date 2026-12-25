@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -35,7 +36,9 @@ type GlobalSource struct {
 	disc    ProjectDiscovery
 	foundAt time.Time
 	mem     MemorySnapshotStore
-	late    bool // the last read stopped at its time limit with workspaces still unread
+	memOnce sync.Once // gives mem the clock
+	late    bool      // the last read stopped at its time limit with workspaces still unread
+	failed  bool      // the last read left out a workspace that failed and may work at the next try
 }
 
 func (g *GlobalSource) now() time.Time {
@@ -88,18 +91,24 @@ func (g *GlobalSource) Snapshot(ctx context.Context) (TaskSnapshot, error) {
 	if err != nil {
 		return TaskSnapshot{}, err
 	}
-	reads := ReadProjectsCached(ctx, disc.Projects, g.Source.SourceFor, layeredStore{&g.mem, g.Disk}, g.Progress)
+	g.memOnce.Do(func() { g.mem.Now = g.now })
+	// This process stays up, so the long memory of a failure on disk (for command lines) is not for it.
+	reads := ReadProjectsCached(ctx, disc.Projects, g.Source.SourceFor, layeredStore{&g.mem, RetrySoon(g.Disk)}, g.Progress)
 	dirs := make([]string, len(disc.Projects))
 	for i, p := range disc.Projects {
 		dirs[i] = p.Dir
 	}
 	g.mem.Retain(dirs)
-	late := false
+	late, failed := false, false
 	for _, r := range reads {
-		late = late || errors.Is(r.Err, ErrNotRead)
+		if errors.Is(r.Err, ErrNotRead) {
+			late = true
+		} else if r.Err != nil && !failed {
+			failed = !projectNotSetUp(r)
+		}
 	}
 	g.mu.Lock()
-	g.late = late
+	g.late, g.failed = late, failed
 	g.mu.Unlock()
 	snap := MergeProjects(reads)
 	snap.Warnings = append(snap.Warnings, disc.Notes...)
@@ -111,7 +120,9 @@ func (g *GlobalSource) Snapshot(ctx context.Context) (TaskSnapshot, error) {
 
 // Fingerprint is one token for the whole: it moves when any project's fingerprint moves or the project list
 // does. A project with no fingerprint (a server-mode store) makes the token move every 30 seconds, so it is
-// still re-read, as often as a single such tracker would be.
+// still re-read, as often as a single such tracker would be. So does a project whose last read failed: a lock or
+// a busy machine passes without the tracker changing. A folder with no database has nothing to read until its
+// files change. A check that ctx cut short is ErrFingerprintFailed, never a token.
 func (g *GlobalSource) Fingerprint(ctx context.Context) (string, error) {
 	disc, err := g.discover(false)
 	if err != nil {
@@ -125,18 +136,24 @@ func (g *GlobalSource) Fingerprint(ctx context.Context) (string, error) {
 		if src != nil {
 			fp = fingerprintOf(src, ctx)
 		}
+		if fp == "" && ctx.Err() != nil {
+			return "", fmt.Errorf("%w: %v", ErrFingerprintFailed, ctx.Err())
+		}
+		if fp == "" && DiagnoseTracker(p.Dir, nil).NoDatabase() {
+			fp = FolderFingerprint(p.Dir)
+		}
 		if fp == "" {
 			slow = true
 		}
 		h.Write([]byte(p.Dir + "\x00" + fp + "\x00"))
 	}
 	g.mu.Lock()
-	late := g.late
+	late, failed := g.late, g.failed
 	g.mu.Unlock()
 	switch {
 	case late: // unread workspaces are waiting: let the next refresh carry on at once
 		h.Write([]byte(g.now().Truncate(time.Second).String()))
-	case slow:
+	case slow || failed:
 		h.Write([]byte(g.now().Truncate(30 * time.Second).String()))
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8]), nil

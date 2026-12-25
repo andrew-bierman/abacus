@@ -95,7 +95,7 @@ func (m *Module) Found() core.ProjectDiscovery {
 }
 
 // ExportMaxOut is the most export stdout that is kept (one byte over the graph engine's 64 MiB
-// limit, so "too large" is detectable); the rest of the output is discarded, never buffered.
+// limit, so "too large" is detectable); a bd that prints more is stopped there.
 const ExportMaxOut = 64<<20 + 1
 
 // exportTimeout is longer than a normal read: the export walks every issue.
@@ -105,7 +105,7 @@ const exportTimeout = 30 * time.Second
 func New(o Options) *Module {
 	if o.ExportRunner == nil {
 		if o.Runner == nil {
-			o.ExportRunner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: ExportMaxOut, Timeout: exportTimeout}
+			o.ExportRunner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: ExportMaxOut, StopAtMax: true, Timeout: exportTimeout}
 		} else {
 			o.ExportRunner = o.Runner
 		}

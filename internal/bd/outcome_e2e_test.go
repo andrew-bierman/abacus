@@ -12,12 +12,10 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// realTracker is a tracker the real bd made in a temp dir, with an isolated HOME. Skips without bd.
+// realTracker is a tracker the real bd made in a temp dir, with an isolated HOME. Skips as needRealBd does.
 func realTracker(t *testing.T, prefix string) string {
 	t.Helper()
-	if _, err := exec.LookPath("bd"); err != nil {
-		t.Skip("bd is not installed")
-	}
+	needRealBd(t)
 	home, proj := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", home+"/s")

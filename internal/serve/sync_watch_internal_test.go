@@ -241,7 +241,7 @@ func TestAWatcherReadThatSpansAWriteIsNotKept(t *testing.T) {
 	watchTasksOf(e, m.providers())
 	take(t, notes, "tasks", "baseline")
 	take(t, notes, "tasks", "snapshot")
-	if _, ok := e.memo.get("this", time.Hour); ok {
+	if _, ok := e.memo.get("this", time.Hour, time.Time{}); ok {
 		t.Fatal("the read from before the write is served to max_age_ms")
 	}
 }
@@ -261,10 +261,10 @@ func TestABaselineNoticeDropsTheKeptRead(t *testing.T) {
 			<-ctx.Done()
 			return core.TaskSnapshot{}, ctx.Err()
 		}
-		e.memo.put("this", merged(nil, "old"), e.memo.generation())
+		e.memo.put("this", merged(nil, "old"), e.memo.begin())
 		watchTasksOf(e, m.providers())
 		take(t, notes, "tasks", "baseline")
-		if s, ok := e.memo.get("this", time.Hour); ok {
+		if s, ok := e.memo.get("this", time.Hour, time.Time{}); ok {
 			t.Fatalf("kept: %+v", s.Issues)
 		}
 	})
@@ -277,11 +277,11 @@ func TestABaselineNoticeDropsTheKeptRead(t *testing.T) {
 			}
 			return merged(nil, "new"), ctx.Err()
 		}
-		began := e.memo.generation()
+		began := e.memo.begin()
 		watchTasksOf(e, m.providers())
 		take(t, notes, "tasks", "baseline")
 		e.memo.put("this", merged(nil, "old"), began) // it ends after the notice
-		if s, ok := e.memo.get("this", time.Hour); !ok || s.Issues[0].ID != "new" {
+		if s, ok := e.memo.get("this", time.Hour, time.Time{}); !ok || s.Issues[0].ID != "new" {
 			t.Fatalf("kept: %v %+v", ok, s.Issues)
 		}
 	})

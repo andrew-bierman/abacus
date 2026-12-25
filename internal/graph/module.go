@@ -126,9 +126,10 @@ func (m *Module) Status(ctx context.Context) core.Status {
 }
 
 // Insights reads the issues and analyzes them. A tracker with no issues is core.EmptyInsights()
-// and the analyzer is not called.
-func (m *Module) Insights(ctx context.Context) (core.InsightsReport, error) {
-	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
+// and the analyzer is not called. A read its caller gave up on says nothing about the tracker, so
+// what Doctor reports stays as it was.
+func (m *Module) Insights(caller context.Context) (core.InsightsReport, error) {
+	ctx, cancel := context.WithTimeout(caller, m.o.Timeout)
 	defer cancel()
 	issues, err := m.o.Source.Issues(ctx)
 	if errors.Is(err, core.ErrInsightsPerProject) {
@@ -136,7 +137,9 @@ func (m *Module) Insights(ctx context.Context) (core.InsightsReport, error) {
 		return core.InsightsReport{}, err
 	}
 	if err != nil {
-		m.setErr(err)
+		if !errors.Is(caller.Err(), context.Canceled) {
+			m.setErr(err)
+		}
 		return core.InsightsReport{}, err
 	}
 	if len(issues) == 0 {
@@ -144,7 +147,9 @@ func (m *Module) Insights(ctx context.Context) (core.InsightsReport, error) {
 		return core.EmptyInsights(), nil
 	}
 	r, err := m.o.Analyzer.Analyze(ctx, issues)
-	m.setErr(err)
+	if err == nil || !errors.Is(caller.Err(), context.Canceled) {
+		m.setErr(err)
+	}
 	if err != nil {
 		return core.InsightsReport{}, err
 	}

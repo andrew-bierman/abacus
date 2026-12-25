@@ -50,6 +50,18 @@ func TestReadOrderStartsAFailedTrackerWithAFingerprintLast(t *testing.T) {
 		if got := readOrder(ps, store); !slices.Equal(got, []int{1, 0}) {
 			t.Errorf("%s: order %v, want the failed tracker last", name, got)
 		}
+		later := func() time.Time { return time.Now().Add(time.Hour) } // too old to answer with, and as slow to read again
+		old := store
+		switch s := store.(type) {
+		case *MemorySnapshotStore:
+			s.Now = later
+		case DiskSnapshotStore:
+			s.Now = later
+			old = s
+		}
+		if got := readOrder(ps, old); !slices.Equal(got, []int{1, 0}) {
+			t.Errorf("%s: order %v an hour later, want the failed tracker last", name, got)
+		}
 		if err := os.Chtimes(filepath.Join(ps[0].Dir, ".beads"), now, now); err != nil { // touched: it may work again
 			t.Fatal(err)
 		}

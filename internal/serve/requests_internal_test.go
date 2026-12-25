@@ -60,12 +60,42 @@ func TestAStalledClientThatThenDiesDoesNotCrashTheWriteInFlight(t *testing.T) {
 	}
 }
 
+// The process exits when Serve returns, so a tool a watcher runs must be stopped by then: nobody else would.
+func TestServeReturnsOnlyWhenItsWatchersHaveStopped(t *testing.T) {
+	s := New(Config{})
+	started, stopped := make(chan struct{}), make(chan struct{})
+	s.ms["watch"] = method{fn: func(context.Context, json.RawMessage) (any, error) {
+		s.eng.background(func() {
+			close(started)
+			<-s.eng.lifetime().Done()
+			time.Sleep(100 * time.Millisecond) // the tool being killed
+			close(stopped)
+		})
+		return struct{}{}, nil
+	}}
+	s.initialized.Store(true)
+	inR, inW := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(context.Background(), inR, io.Discard) }()
+	io.WriteString(inW, `{"jsonrpc":"2.0","id":1,"method":"watch"}`+"\n")
+	<-started
+	inW.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-stopped:
+	default:
+		t.Error("the server ended with a watcher still running")
+	}
+}
+
 // The age of a kept read is measured by the wall clock: the monotonic one stops while the machine sleeps, and a read
 // from before a night's sleep would pass as seconds old.
 func TestAKeptReadAgesByTheWallClock(t *testing.T) {
 	var m snapMemo
-	m.put("this", core.TaskSnapshot{}, m.generation())
-	if at := m.by["this"].at; at != at.Round(0) {
+	m.put("this", core.TaskSnapshot{}, m.begin())
+	if at := m.by["this"].wall; at != at.Round(0) {
 		t.Errorf("max_age_ms: %v keeps a monotonic reading", at)
 	}
 	e, live, _ := liveEngine(t)
@@ -82,8 +112,8 @@ func TestAKeptReadAgesByTheWallClock(t *testing.T) {
 	}
 
 	// and a clock set back does not make a read younger than none
-	m.by["this"] = memoSnap{at: time.Now().Add(time.Hour).Round(0)}
-	if _, ok := m.get("this", time.Minute); ok {
+	m.by["this"] = memoSnap{readMark: readMark{wall: time.Now().Add(time.Hour).Round(0)}}
+	if _, ok := m.get("this", time.Minute, time.Time{}); ok {
 		t.Error("a read from the future was served")
 	}
 }

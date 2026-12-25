@@ -364,7 +364,17 @@ func timeSpecFor(field, v string, now time.Time) (time.Time, bool) {
 // instant. With a zero now only the shape is checked.
 func parseTimeSpec(v string, now time.Time) (time.Time, bool) {
 	if n := len(v); n >= 2 {
-		unit := map[byte]time.Duration{'m': time.Minute, 'h': time.Hour, 'd': 24 * time.Hour, 'w': 7 * 24 * time.Hour}[v[n-1]]
+		var unit time.Duration
+		switch v[n-1] {
+		case 'm':
+			unit = time.Minute
+		case 'h':
+			unit = time.Hour
+		case 'd':
+			unit = 24 * time.Hour
+		case 'w':
+			unit = 7 * 24 * time.Hour
+		}
 		if unit > 0 {
 			num := 0
 			for _, c := range v[:n-1] {

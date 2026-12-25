@@ -1,12 +1,14 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -80,7 +82,9 @@ func ReadProjectsCached(ctx context.Context, projects []Project, source func(Pro
 
 // readOrder is the order the projects are started in: the ones whose tracker changed most recently first (the
 // active work, which a partial answer should show before the rest), and the ones that failed their last read
-// last, so a broken tracker never holds a working one back. The result of the read stays indexed as given.
+// last, so a broken tracker never holds a working one back: that is also so once its failure is too old to answer
+// with, which is when reading it costs something. A folder that changed since may work again, so it is not held back.
+// The result of the read stays indexed as given.
 func readOrder(projects []Project, store SnapshotStore) []int {
 	type key struct {
 		failed bool
@@ -93,7 +97,7 @@ func readOrder(projects []Project, store SnapshotStore) []int {
 			keys[i].mod = fi.ModTime().UnixNano()
 		}
 		if fm != nil {
-			keys[i].failed = fm.FailedAt(p.Dir, FolderFingerprint(p.Dir))
+			keys[i].failed = fm.FailedLast(p.Dir, FolderFingerprint(p.Dir))
 		}
 	}
 	order := make([]int, len(projects))
@@ -208,9 +212,9 @@ func ReadCountsCached(ctx context.Context, projects []Project, count func(contex
 			pctx, cancel := context.WithTimeout(ctx, ProjectReadTimeout)
 			defer cancel()
 			fm, _ := store.(failureMemo)
-			key := "counts|" + FolderFingerprint(p.Dir) // never the key of a whole read: this error is the vaguer one ("no tracker found here")
+			slot, key := p.Dir+countsSlot, FolderFingerprint(p.Dir)
 			if fm != nil {
-				if err, ok := fm.LoadFailure(p.Dir, key); ok {
+				if err, ok := fm.LoadFailure(slot, key); ok {
 					out[i].Err = err
 					return
 				}
@@ -231,7 +235,7 @@ func ReadCountsCached(ctx context.Context, projects []Project, count func(contex
 					err = fmt.Errorf("%w: %v", ErrNotRead, err)
 				}
 			case err != nil && fm != nil:
-				fm.SaveFailure(p.Dir, key, err)
+				fm.SaveFailure(slot, key, err)
 			}
 			out[i].Counts, out[i].Err = c, err
 		}()
@@ -245,17 +249,23 @@ func ReadCountsCached(ctx context.Context, projects []Project, count func(contex
 // can only fail again; a changed fingerprint or this much time ends the memory.
 const FailureMemoTTL = 30 * time.Second
 
-// failureMemo is an optional part of a SnapshotStore: it remembers failed reads for FailureMemoTTL.
-type failureMemo interface {
-	LoadFailure(dir, fp string) (error, bool)
-	SaveFailure(dir, fp string, err error)
-	// FailedAt is whether dir's last read failed with its folder as it is now (FolderFingerprint), whatever the
-	// tracker's own fingerprint was: taking that one for every project only to order them would cost too much.
-	FailedAt(dir, folder string) bool
-}
-
 // failedIn is whether a failure kept under fp was of the folder state folder (the keys end with it, see readOne).
 func failedIn(fp, folder string) bool { return strings.HasSuffix(fp, "|"+folder) }
+
+// countsSlot after a workspace's folder names the memory of its failed count reads (ReadCountsCached). It is apart
+// from the one of whole reads: the error is the vaguer one ("no tracker found here"), and doctor and a task list
+// run in turn would otherwise each forget what the other learned.
+const countsSlot = "\x00counts"
+
+// failureMemo is an optional part of a SnapshotStore: it remembers failed reads for FailureMemoTTL.
+type failureMemo interface {
+	// FailedLast reports whether the last read of dir failed, however long ago, with its folder as it is now
+	// (FolderFingerprint). The tracker's own fingerprint is not asked: taking it for every project only to order them
+	// would cost too much.
+	FailedLast(dir, folder string) bool
+	LoadFailure(dir, fp string) (error, bool)
+	SaveFailure(dir, fp string, err error)
+}
 
 // renamer is an optional part of a SnapshotStore: it changes the name a kept snapshot is under. The disk store has
 // none: its files are shared by processes that may each see another set of workspaces, and so other names.
@@ -293,12 +303,12 @@ func (s *MemorySnapshotStore) LoadFailure(dir, fp string) (error, bool) {
 	return nil, false
 }
 
-// FailedAt is whether dir's last read failed, not long ago, with its folder in the state folder.
-func (s *MemorySnapshotStore) FailedAt(dir, folder string) bool {
+// FailedLast reports whether the last read of dir failed with its folder in the state folder.
+func (s *MemorySnapshotStore) FailedLast(dir, folder string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, ok := s.fails[dir]
-	return ok && failedIn(e.fp, folder) && s.now().Sub(e.at) < FailureMemoTTL
+	return ok && failedIn(e.fp, folder)
 }
 
 // SaveFailure remembers that reading dir at fp failed with err.
@@ -398,6 +408,8 @@ func (s *MemorySnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 		s.m = map[string]memEntry{}
 	}
 	s.m[dir] = memEntry{fp, snap}
+	delete(s.fails, dir) // it was read: whatever failed before is over
+	delete(s.fails, dir+countsSlot)
 }
 
 // Rename keeps dir's snapshot under another tracker name.
@@ -423,6 +435,11 @@ func (s *MemorySnapshotStore) Retain(keep []string) {
 			delete(s.m, d)
 		}
 	}
+	for d := range s.fails {
+		if !k[strings.TrimSuffix(d, countsSlot)] {
+			delete(s.fails, d)
+		}
+	}
 }
 
 // NewLayeredStore is mem first, then disk (nil for none); a hit on disk is kept in mem too.
@@ -445,6 +462,14 @@ func (l layeredStore) Load(dir, fp string) (TaskSnapshot, bool) {
 	return TaskSnapshot{}, false
 }
 
+func (l layeredStore) FailedLast(dir, folder string) bool {
+	if fm, ok := l.mem.(failureMemo); ok && fm.FailedLast(dir, folder) {
+		return true
+	}
+	fm, ok := l.disk.(failureMemo)
+	return ok && fm.FailedLast(dir, folder)
+}
+
 func (l layeredStore) LoadFailure(dir, fp string) (error, bool) {
 	if fm, ok := l.mem.(failureMemo); ok {
 		if err, ok := fm.LoadFailure(dir, fp); ok {
@@ -455,15 +480,6 @@ func (l layeredStore) LoadFailure(dir, fp string) (error, bool) {
 		return fm.LoadFailure(dir, fp)
 	}
 	return nil, false
-}
-
-func (l layeredStore) FailedAt(dir, folder string) bool {
-	for _, s := range []SnapshotStore{l.mem, l.disk} {
-		if fm, ok := s.(failureMemo); ok && fm.FailedAt(dir, folder) {
-			return true
-		}
-	}
-	return false
 }
 
 func (l layeredStore) Rename(dir, name string) {
@@ -553,22 +569,29 @@ func (s DiskSnapshotStore) failPath(dir string) string {
 	return s.path(dir)[:len(s.path(dir))-len(".json")] + ".fail"
 }
 
+// FailedLast reports whether the last read of dir failed with its folder in the state folder: Save removes the file.
+func (s DiskSnapshotStore) FailedLast(dir, folder string) bool {
+	f, ok := s.failure(dir)
+	return ok && failedIn(f.FP, folder)
+}
+
 // LoadFailure returns the error dir's last failed read gave while it is fresh and the folder is unchanged.
 func (s DiskSnapshotStore) LoadFailure(dir, fp string) (error, bool) {
 	f, ok := s.failure(dir)
 	if !ok || f.FP != fp {
 		return nil, false
 	}
+	ttl := s.FailureTTL
+	if ttl <= 0 {
+		ttl = DiskFailureTTL
+	}
+	if age := s.now().Sub(time.Unix(0, f.At)); age < 0 || age >= ttl {
+		return nil, false
+	}
 	return errors.New(f.Err), true
 }
 
-// FailedAt is whether dir's last read failed, while that is trusted, with its folder in the state folder.
-func (s DiskSnapshotStore) FailedAt(dir, folder string) bool {
-	f, ok := s.failure(dir)
-	return ok && failedIn(f.FP, folder)
-}
-
-// failure is the failed read kept for dir, while it is fresh.
+// failure is the failed read kept for dir, however old.
 func (s DiskSnapshotStore) failure(dir string) (failFile, bool) {
 	if s.Dir == "" {
 		return failFile{}, false
@@ -576,13 +599,6 @@ func (s DiskSnapshotStore) failure(dir string) (failFile, bool) {
 	b, err := os.ReadFile(s.failPath(dir))
 	var f failFile
 	if err != nil || len(b) > 64<<10 || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir != dir {
-		return failFile{}, false
-	}
-	ttl := s.FailureTTL
-	if ttl <= 0 {
-		ttl = DiskFailureTTL
-	}
-	if age := s.now().Sub(time.Unix(0, f.At)); age < 0 || age >= ttl {
 		return failFile{}, false
 	}
 	return f, true
@@ -664,11 +680,26 @@ const (
 	maxSnapFile     = 32 << 20 // a bigger snapshot is not kept: reading it back would cost about what the tracker read does
 )
 
+// snapFile is the file of one snapshot. The snapshot stays the last field: snapHeader is the bytes before it.
 type snapFile struct {
 	V        int          `json:"v"`
 	Dir      string       `json:"dir"`
 	FP       string       `json:"fp"`
 	Snapshot TaskSnapshot `json:"snapshot"`
+}
+
+// snapHeader is how the file of dir's snapshot read at fp begins, so a miss is told without decoding its tasks.
+func snapHeader(dir, fp string) []byte {
+	b, err := json.Marshal(struct {
+		V   int    `json:"v"`
+		Dir string `json:"dir"`
+		FP  string `json:"fp"`
+	}{snapFileVersion, dir, fp})
+	if err != nil {
+		return nil
+	}
+	b[len(b)-1] = ',' // the closing brace: the snapshot follows
+	return b
 }
 
 func (s DiskSnapshotStore) path(dir string) string {
@@ -685,12 +716,23 @@ func (s DiskSnapshotStore) Load(dir, fp string) (TaskSnapshot, bool) {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxSnapFile {
 		return TaskSnapshot{}, false
 	}
-	b, err := os.ReadFile(p)
+	file, err := os.Open(p)
 	if err != nil {
 		return TaskSnapshot{}, false
 	}
+	defer file.Close()
+	want := snapHeader(dir, fp)
+	head := make([]byte, len(want))
+	if _, err := io.ReadFull(file, head); err != nil || !bytes.Equal(head, want) { // the usual miss: the tracker changed since
+		return TaskSnapshot{}, false
+	}
+	rest := bytes.NewBuffer(make([]byte, 0, fi.Size()+bytes.MinRead))
+	rest.Write(head)
+	if _, err := rest.ReadFrom(file); err != nil {
+		return TaskSnapshot{}, false
+	}
 	var f snapFile
-	if json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Dir != dir || f.FP != fp {
+	if json.Unmarshal(rest.Bytes(), &f) != nil || f.V != snapFileVersion || f.Dir != dir || f.FP != fp {
 		return TaskSnapshot{}, false
 	}
 	return f.Snapshot, true
@@ -735,7 +777,13 @@ func (s DiskSnapshotStore) all(skip map[string]bool) []keptSnapshot {
 }
 
 func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
-	if s.Dir == "" || fp == "" {
+	if s.Dir == "" {
+		return
+	}
+	// It was read, so whatever failed before is over, also when the snapshot itself cannot be kept.
+	_ = os.Remove(s.failPath(dir))
+	_ = os.Remove(s.failPath(dir + countsSlot))
+	if fp == "" {
 		return
 	}
 	b, err := json.Marshal(snapFile{V: snapFileVersion, Dir: dir, FP: fp, Snapshot: snap})
@@ -743,7 +791,6 @@ func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 		return
 	}
 	_ = writeAtomic(s.path(dir), b, 0o600)
-	_ = os.Remove(s.failPath(dir))
 }
 
 // staleTempAge is how old a writeAtomic temp file (.tmp-*) is before Prune takes it for the leftover of a
@@ -760,6 +807,7 @@ func (s DiskSnapshotStore) Prune(keep []string) {
 	for _, d := range keep {
 		want[filepath.Base(s.path(d))] = true
 		want[filepath.Base(s.failPath(d))] = true
+		want[filepath.Base(s.failPath(d+countsSlot))] = true
 	}
 	ents, err := os.ReadDir(s.Dir)
 	if err != nil {

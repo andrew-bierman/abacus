@@ -16,9 +16,18 @@ may change behavior, and patch versions are fixes and small additions.
 - The command shown by `--dry-run`, a confirm screen or a plan in demo mode is the one `bd` really receives (`bd update ac-12 --json --add-label=ui`, not `bd label-add ac-12 --label=ui`), with its type, reason and guards. Plan digests of demo plans change with it.
 - `abacus tasks update ID --description ""` (and `"description": ""` in the serve protocol) clears the description. An empty `--priority`, `--title` or `--status` is a usage error. All of them were silently ignored before.
 - Two or more healthy run daemons no longer show Queues as degraded; the summary says how many were merged.
+- Large trackers and many projects cost less: `tasks.since` on an unchanged tracker over 5,000 tasks answers an empty delta without a read, requests waiting together share one tracker read, a changed tracker is noticed without decoding its saved copy, insights on large blocked epics take a fraction of a second instead of many, and reading, merging and sorting tasks allocates much less.
+- `abacus serve` counts `max_age_ms` from when a read began, keeps no read longer than 60 seconds, and limits the bytes it queues for a client that stops reading.
+- Finding projects walks all roots together, shallow folders first, so one very large root no longer hides the others.
 
 ### Fixed
 
+- All workspaces: a project that failed briefly comes back by itself, a recovered server-mode tracker no longer repeats an old error, and a check that was cut short no longer looks like a change.
+- Finding projects: overlapping roots are scanned once, a folder with thousands of files no longer hides the projects beside them, and git worktrees with relative links are listed once.
+- `abacus serve` keeps the first task read of a session for `max_age_ms`, and an older read that ends last no longer replaces a newer one.
+- `abacus serve` no longer leaves a `bd` running when it ends while a live-update check is reading.
+- An export over 64 MiB is stopped there and reported as too large, instead of running on until it timed out.
+- A cancelled insights read is not a Doctor warning.
 - `abacus serve` live updates: a project that cannot be read is not announced as deleted tasks when its tracker has no cheap fingerprint, one failed check no longer leaves the all-projects watcher reading everything for the rest of the session, one-time notices are sent later instead of lost when the output queue is full, and a read from before a change or a sleep is not served to `max_age_ms` requests. `tasks.since` reports a task freed when its closed parent's deferral ends.
 - `abacus serve` writes: a client that stalls and then dies no longer crashes the server during a write, and a request that ends before its write is sent writes nothing and answers `timeout`.
 - A task change `bd` saved before a later step failed is "result unknown", never "not applied". Switching trackers while `bd` runs no longer checks or labels its answer against the other tracker. `bd`'s multi-line warnings no longer hide why it failed, and a missing database is not called a missing task.

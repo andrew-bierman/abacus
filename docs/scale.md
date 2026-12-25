@@ -7,7 +7,7 @@ How the all-workspaces view (`abacus workspaces`, `tasks list|summary --all`, `s
 | | |
 | --- | --- |
 | Workspaces listed in one scan | 2,000 (`core.MaxProjects`); the scan says when it stopped early |
-| Directories visited in one scan | 20,000; at most 4 levels below a root; `node_modules`, `vendor`, `target`, `dist`, `build`, `Pods`, `.git`, every hidden folder, folders starting with `_` and `*.bak` / `*.backup` are skipped, symlinks are never followed |
+| Directories visited in one scan | 20,000, shared by all roots with shallow folders first; at most 4 levels below a root and 5,000 subfolders of any one folder; `node_modules`, `vendor`, `target`, `dist`, `build`, `Pods`, `.git`, every hidden folder, folders starting with `_` and `*.bak` / `*.backup` are skipped, symlinks are never followed |
 | Workspaces read at once | 8 (a tracker-tool process each, about 130 MB resident apiece) |
 | Time limit of one command | 2 minutes; what was read by then is kept and the rest is reported as "not read before the time limit" |
 | **Budget, warm, 1,000 workspaces** | under 2 seconds for any of the commands above (measured 0.3 to 0.7 s) |
@@ -73,7 +73,7 @@ What was not changed, and why:
 
 - A workspace that changed is still read whole (`bd export`); there is no per-task delta from the tracker. `tasks.since` is still full for more than 5,000 tasks (the watcher's own bound), and the Mac app does not use it.
 - The terminal still sorts all rows on every typed character (about 90 ms at 20,000). The tree view in the terminal and in the Mac app is not windowed.
-- `tasks.summary` (Insights) took 14 s at this size; it is not part of the list and was left alone.
+- `tasks.summary` took 14 s at this size; it is not part of the list and was left alone. The graph analysis is not the cause (0.1 to 0.2 s for an ordinary 20,000 issue graph). For all projects it reads every project through the disk snapshots only, so a server decodes them again on each call; how much of the 14 s that is was not measured.
 - Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
 
 A task's detail and graph in All workspaces (`tasks.show`, `tasks.graph` with a `PROJECT:id`) are answered
@@ -114,7 +114,7 @@ TMPDIR="$HOME/.cache/abacus/bench-tmp" scripts/check-filter-allocs.sh
 
 | Where | Share | Note |
 | --- | --- | --- |
-| Buffering each tracker export (`limitBuf`) | 33% of allocations | the output is grown by doubling; the largest single item, not changed here |
+| Buffering each tracker export (`limitBuf`) | 33% of allocations | measured when the output was grown by doubling; it is now kept in pieces and joined once, about twice its size instead of five times |
 | Decoding the exports (`taskview.Parse`) | 25% of allocations, 75 MB of the 117 MB still in use afterwards | the task text itself: descriptions, design, notes and comments |
 | Scanning for project folders | 1.2 CPU-s, 8% of allocations | covered by the unreadable-projects work |
 | Agents read (process list and session files) | 0.9 CPU-s per read | one read at start-up and one per 30 s while subscribed |
@@ -195,12 +195,15 @@ A tracker in server mode has no change fingerprint: the watcher still reads in t
 
 ```sh
 # in an isolated HOME (bd init writes under it); needs bd on PATH
+# DEST must not be below a folder that holds .beads (a ~/.beads too): bd would use that tracker, so the script refuses
 scripts/gen-scale-trackers.sh ~/.cache/abacus-scale/n1000 1000 1     # templates built once, then cloned (copy-on-write)
 scripts/measure-scale.sh bin/abacus ~/.cache/abacus-scale/n1000/tree -- workspaces
 MEASURE_HOME=~/.cache/abacus-scale/mh scripts/measure-scale.sh bin/abacus ~/.cache/abacus-scale/n1000/tree -- tasks summary --all   # repeat for warm
 ABACUS_SCALE_TREE=~/.cache/abacus-scale/n1000/tree go test -run TestRealGlobalSourceScale -v -timeout 30m ./internal/bd
 go test -bench Scale -run XXX ./internal/core ./internal/tui
 ```
+
+The end-to-end tests (`cmd/abacus/scale_*_e2e_test.go`) run the built binary over up to 300 generated trackers and one of 20,000 tasks, with a stand-in `bd` that logs every read: they check the rows and how many trackers were read (cold, warm, after a change, with a damaged cache, a hung tracker, an interrupted read, several processes at once, and through `abacus serve`), never the time. `go test -short` skips them.
 
 The regression tests (`internal/core/scale_test.go`, `internal/tui/tasks_scale_test.go`) run in CI at 200 to 300 workspaces: a scan finds every tracker and no decoy, reads never exceed the reader limit, a refresh with nothing changed reads nothing (in memory and from disk), a changed fingerprint, another schema or a damaged file is a re-read (another build is not), a cut-short read keeps what it read and a rerun reads only the rest.
 

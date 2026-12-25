@@ -71,7 +71,31 @@ type Engine struct {
 	wmu  sync.Mutex
 	subs map[string]*watch
 
-	unread unreadSet // the projects the last merged read could not read (see watchTasks)
+	tasks  atomic.Int64 // how many tasks the last whole read of the engine's own tracker held (see watchTasks)
+	unread unreadSet    // the projects the last merged read could not read (see watchTasks)
+
+	bg sync.WaitGroup // the watchers and scans that outlive the request that started them
+}
+
+// background runs f apart from the request that started it. settle waits for it.
+func (e *Engine) background(f func()) {
+	e.bg.Add(1)
+	go func() {
+		defer e.bg.Done()
+		f()
+	}()
+}
+
+// settle waits, once lifetime is over and no request runs, until what runs in the background has stopped, at most
+// for atMost. A process that exited before would leave the tool a watcher was running behind: it is this process that
+// kills it.
+func (e *Engine) settle(atMost time.Duration) {
+	done := make(chan struct{})
+	go func() { e.bg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(atMost):
+	}
 }
 
 func newEngine(cfg Config, notify func(core.ServeNotice) bool) *Engine {
@@ -166,9 +190,10 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 		root := e.lifetime()
 		go func() {
 			_ = core.Recovered(func() { reg.Prepare(root, false) }) // detection then says what is wrong with each tool
+			// Before anyone is let through: after it, a read they began would not be kept.
+			e.invalidate()
 			e.prepDone.Store(true)
 			close(e.prepCh)
-			e.invalidate()
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
 				e.tell(root, core.ServeNotice{Topic: "engine", Reason: toolsReady})
 			}
@@ -377,7 +402,7 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 		f = &agentsFlight{done: make(chan struct{})}
 		e.aflight = f
 		root := e.lifetime()
-		go func() {
+		e.background(func() {
 			rctx, cancel := context.WithTimeout(root, 30*time.Second)
 			defer cancel()
 			var rep core.AgentsReport
@@ -394,7 +419,7 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 			}
 			e.amu.Unlock()
 			close(f.done)
-		}()
+		})
 	}
 	e.amu.Unlock()
 	select {
@@ -571,7 +596,9 @@ const maxAgeCap = 60 * time.Second
 // taskSnapshot is the snapshot a task read works on: the one tracker, or every workspace. A request that
 // names max_age_ms accepts the last whole read of that scope when it is at most that old (a filter, a sort
 // or a section switch changes the view, not the tracker); the default is a fresh read, as always. A write
-// drops what is kept, and every whole read (the watcher's included) renews it.
+// drops what is kept, and every whole read (the watcher's included) renews it. Fresh means begun after the
+// request arrived: the requests of one screen wait for each other's read, and one read that began after they
+// all arrived answers them all.
 func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, cached bool) (core.TaskSnapshot, error) {
 	all, err := scopeAll(scope)
 	if err != nil {
@@ -591,10 +618,11 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 	if maxAgeMS < 0 {
 		return core.TaskSnapshot{}, usageErr("max_age_ms is at least 0")
 	}
-	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap)); ok {
+	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap), arrival(ctx)); ok {
 		return s, nil
 	}
-	gen := e.memo.generation()
+	e.entries(ctx, core.DomainTasks) // the first request prepares the tools, which clears the memo: not during its read
+	mark := e.memo.begin()
 	var snap core.TaskSnapshot
 	if all {
 		_, _, snap, err = e.globalRead(ctx, false)
@@ -602,14 +630,31 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 		snap, _, err = e.snapshot(ctx)
 	}
 	if err == nil && ctx.Err() == nil { // a merged read cut off part way is no error, but it is not whole
-		e.memo.put(key, snap, gen)
+		e.memo.put(key, snap, mark)
+		if !all {
+			e.tasks.Store(int64(len(snap.Issues)))
+		}
 		e.unread.set(snap.Unread)
 	}
 	return snap, err
 }
 
-// snapMemo is the last whole read of each scope and when it was taken. gen counts the clears (one per write): a
-// read that began before a clear may hold what the tracker was before that write, so it is not kept.
+type arrivalKey struct{}
+
+// withArrival notes when a request was received, before it waited for a slot or for another read.
+func withArrival(ctx context.Context, at time.Time) context.Context {
+	return context.WithValue(ctx, arrivalKey{}, at)
+}
+
+func arrival(ctx context.Context) time.Time {
+	at, _ := ctx.Value(arrivalKey{}).(time.Time)
+	return at
+}
+
+// snapMemo is the last whole read of each scope and when it began: what was written after that may be missing
+// from it, however long it took. gen counts the clears (one per write): a read that began before a clear may hold
+// what the tracker was before that write, so it is not kept. A snapshot no request could accept any more (older
+// than maxAgeCap) is let go, so an idle server does not hold a big tracker.
 type snapMemo struct {
 	mu  sync.Mutex
 	by  map[string]memoSnap
@@ -618,7 +663,8 @@ type snapMemo struct {
 
 type memoSnap struct {
 	snap core.TaskSnapshot
-	at   time.Time // wallNow
+	readMark
+	drop *time.Timer
 }
 
 // wallNow is the time a kept read is stamped with: by the wall clock, since the monotonic one stops while the machine
@@ -632,43 +678,87 @@ func youngerThan(at time.Time, maxAge time.Duration) bool {
 	return age >= 0 && age <= maxAge
 }
 
-func (m *snapMemo) get(key string, maxAge time.Duration) (core.TaskSnapshot, bool) {
-	if maxAge <= 0 {
-		return core.TaskSnapshot{}, false
-	}
+// readMark is taken before a read begins and handed to put with what was read.
+type readMark struct {
+	gen   uint64
+	began time.Time // orders reads and requests
+	wall  time.Time // began by the wall clock alone, for the age: the monotonic one stops while the machine sleeps
+}
+
+// get is the kept read of key when it is at most maxAge old, or began after the request arrived (zero: unknown).
+func (m *snapMemo) get(key string, maxAge time.Duration, arrived time.Time) (core.TaskSnapshot, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if e, ok := m.by[key]; ok && youngerThan(e.at, maxAge) {
+	e, ok := m.by[key]
+	if !ok {
+		return core.TaskSnapshot{}, false
+	}
+	if (maxAge > 0 && youngerThan(e.wall, maxAge)) || (!arrived.IsZero() && e.began.After(arrived)) {
 		return e.snap, true
 	}
 	return core.TaskSnapshot{}, false
 }
 
-// generation is taken before a read begins and handed to put with what was read.
-func (m *snapMemo) generation() uint64 {
+func (m *snapMemo) begin() readMark {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.gen
+	now := time.Now()
+	return readMark{gen: m.gen, began: now, wall: now.Round(0)}
 }
 
-// put keeps a whole read, unless the memo was cleared since gen was taken (the read spans a write).
-func (m *snapMemo) put(key string, s core.TaskSnapshot, gen uint64) {
+// put keeps a whole read, unless the memo was cleared since it began (the read spans a write) or a read that began
+// later is already kept (the watcher and a request read side by side, and the older may end last).
+func (m *snapMemo) put(key string, s core.TaskSnapshot, mark readMark) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if gen != m.gen {
+	old, had := m.by[key]
+	if mark.gen != m.gen || (had && old.began.After(mark.began)) {
 		return
+	}
+	if had {
+		old.drop.Stop()
 	}
 	if m.by == nil {
 		m.by = map[string]memoSnap{}
 	}
-	m.by[key] = memoSnap{s, wallNow()}
+	m.by[key] = memoSnap{s, mark, time.AfterFunc(maxAgeCap-time.Since(mark.began), func() { m.expire(key, mark) })}
+}
+
+// expire lets go of the read kept under key if it is still the one of mark.
+func (m *snapMemo) expire(key string, mark readMark) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, ok := m.by[key]; ok && e.readMark == mark {
+		delete(m.by, key)
+	}
 }
 
 func (m *snapMemo) clear() {
 	m.mu.Lock()
-	m.by = nil
+	defer m.mu.Unlock()
+	m.dropBefore(time.Time{}, true)
+}
+
+// changedBy drops what was read before the read of mark, which found a change. When a write cleared the memo since
+// that read began, there is nothing older left, and that read itself is out of date.
+func (m *snapMemo) changedBy(mark readMark) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if mark.gen == m.gen {
+		m.dropBefore(mark.began, false)
+	}
+}
+
+// dropBefore lets go of every kept read, or of those that began before at, and has no read now in flight kept.
+// Callers hold mu.
+func (m *snapMemo) dropBefore(at time.Time, all bool) {
+	for k, e := range m.by {
+		if all || e.began.Before(at) {
+			e.drop.Stop()
+			delete(m.by, k)
+		}
+	}
 	m.gen++
-	m.mu.Unlock()
 }
 
 type listParams struct {
