@@ -94,7 +94,7 @@ func newLambeSection(m *lambe.Module, handoff func([]string) tea.Cmd) *lambeSect
 
 func (s *lambeSection) SetTheme(t Theme)     { s.th = t }
 func (s *lambeSection) setSession(id uint64) { s.session = id }
-func (s *lambeSection) setGen(gen int)       { s.gen = gen }
+func (s *lambeSection) setGen(gen int)       { s.gen, s.seq = gen, gen } // seq too: a read the tab's last section left out is not this one's
 func (s *lambeSection) typesText() bool      { return s.typing }
 func (s *lambeSection) Capturing() bool      { return s.typing }
 

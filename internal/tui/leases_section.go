@@ -113,7 +113,7 @@ func newLeasesSection(read func(context.Context) leasesRead) *leasesSection {
 
 func (s *leasesSection) SetTheme(t Theme)     { s.th = t }
 func (s *leasesSection) setSession(id uint64) { s.session = id }
-func (s *leasesSection) setGen(gen int)       { s.gen = gen }
+func (s *leasesSection) setGen(gen int)       { s.gen, s.seq = gen, gen } // seq too: a read the tab's last section left out is not this one's
 func (s *leasesSection) Capturing() bool      { return false }
 
 func (s *leasesSection) leases() []core.Lease { return s.got.report.Leases }

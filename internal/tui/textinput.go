@@ -94,9 +94,9 @@ func (m *Model) typesText() bool {
 // any other screen, so that a y already read can never answer a question that was not on screen yet.
 func (m *Model) burst(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.blocked() {
-		if !m.typesText() && (m.showHelp || m.over != nil || m.settings != nil) && onlyMoves(k.Runes) {
+		if !m.typesText() && onlyMoves(k.Runes) {
 			var cmds []tea.Cmd
-			for _, r := range k.Runes { // these screens scroll; j and k decide nothing there
+			for _, r := range k.Runes { // these screens scroll or pick; j and k apply nothing on any of them
 				_, c := m.key(runeOf(r))
 				cmds = append(cmds, c)
 			}

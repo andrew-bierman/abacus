@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 // Each of these is a y (or a click) that reaches a decision the person cannot see, or reaches it twice.
@@ -54,13 +56,17 @@ func TestServiceReloadOutcomeReachesThePane(t *testing.T) {
 
 func TestServiceReloadQuestionIsBroughtOnScreen(t *testing.T) {
 	d := serviceDoctor()
+	mod := &d.report.Modules[0]
+	for range 20 { // a report longer than the pane
+		mod.Checks = append(mod.Checks, core.Check{Name: "filler", Status: core.StatusOK, Detail: "fine"})
+	}
 	d.Update(tea.WindowSizeMsg{Width: 60, Height: 14})
 	d.advanced = true
 	d.view(60, 14)
 	d.key(tea.KeyMsg{Type: tea.KeyEnd})
 	d.view(60, 14)
 	if d.off == 0 {
-		t.Skip("the report fits, so nothing scrolls")
+		t.Fatal("setup: the report fits, so nothing scrolls")
 	}
 	d.key(keyS("S"))
 	if v := strings.Join(d.view(60, 14), "\n"); !strings.Contains(v, "Reload the background service?") {

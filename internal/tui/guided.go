@@ -103,7 +103,7 @@ func (s *guidedSection) setSession(id uint64) {
 
 // setGen starts the guard's timer and the section behind it at gen.
 func (s *guidedSection) setGen(gen int) {
-	s.gen = gen
+	s.gen, s.seq = gen, gen
 	if g, ok := s.inner.(genSetter); ok {
 		g.setGen(gen)
 	}

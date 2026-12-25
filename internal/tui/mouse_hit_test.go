@@ -55,7 +55,7 @@ func TestClickSelectsTheRowUnderItAfterScrollAndResize(t *testing.T) {
 	}
 	for _, size := range [][2]int{{120, 36}, {120, 20}, {80, 24}, {140, 40}} {
 		m = sized(m, size[0], size[1])
-		ls := lines(m)
+		ls, clicked := lines(m), 0
 		for y, l := range ls {
 			i := strings.Index(l, "bd-")
 			if x := cellOf(l, "bd-"); x < 0 || x > 6 {
@@ -66,7 +66,10 @@ func TestClickSelectsTheRowUnderItAfterScrollAndResize(t *testing.T) {
 			if got := tasksSec(c).selected; got != want {
 				t.Fatalf("%v: a click on row %d (%s) selected %s\n%s", size, y, want, got, strings.Join(ls, "\n"))
 			}
-			break
+			clicked++
+		}
+		if clicked < 2 {
+			t.Fatalf("%v: only %d rows to click", size, clicked)
 		}
 	}
 }

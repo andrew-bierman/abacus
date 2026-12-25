@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // What only a real terminal shows: the bytes the renderer really writes, resizes, bracketed paste, key
@@ -320,6 +321,32 @@ func TestTUIKeyFloodInARealTerminal(t *testing.T) {
 	p.until("one more j", p.framed, selected("ac-12"), has("+- ac-12 -"))
 }
 
+// A y that arrives in the same read as the key that asks is not an answer; pressed at the question, it is.
+func TestTUITypedAheadYDoesNotConfirmInARealTerminal(t *testing.T) {
+	t.Parallel()
+	p := newPane(t, 120, 36, plainEnv, "")
+	p.waitFor("[Board]")
+	p.keys("2")
+	p.until("Tasks", has(tabMarks[1]...), p.framed)
+	p.keys("n")
+	p.until("the form", has("New task", "> Title"))
+	p.typed("hello")
+	p.keys("Enter")
+	p.until("the second field", has("> Description"))
+	p.keys("Enter")
+	p.until("the last field", has("> Priority"))
+	p.typed("\ry") // the return reviews the task and asks; the y was typed before anybody saw that
+	sent := time.Now()
+	p.until("the question still waits", has("Confirm this change", "y apply"), func([]string) error {
+		if time.Since(sent) < time.Second { // as long as a person needs at the least
+			return errors.New("not read yet")
+		}
+		return nil
+	})
+	p.keys("y")
+	p.until("applied", lacks("Confirm this change"), has("[Tasks]", "demo change"))
+}
+
 func TestTUIExitRestoresTheTerminal(t *testing.T) {
 	t.Parallel()
 	p := newPane(t, 100, 30, plainEnv+" PS1='$ '", "sh")
@@ -328,12 +355,17 @@ func TestTUIExitRestoresTheTerminal(t *testing.T) {
 	// The modes the program turns on, as the terminal has them: alternate screen, mouse (any and SGR),
 	// bracketed paste, visible cursor.
 	modes := func() string {
-		return strings.TrimSpace(p.tmux("display-message", "-p", "-t", "ab",
+		got := strings.TrimSpace(p.tmux("display-message", "-p", "-t", "ab",
 			"#{alternate_on} #{mouse_any_flag} #{mouse_sgr_flag} #{bracket_paste_flag} #{cursor_flag}"))
+		return strings.Replace(got, "  ", " - ", 1) // tmux before 3.7 has no bracketed paste flag to show
 	}
 	isModes := func(want string) check {
 		return func([]string) error {
-			if got := modes(); got != want {
+			got := modes()
+			if strings.Contains(got, " - ") {
+				want = regexp.MustCompile(`^(\d \d \d) \d `).ReplaceAllString(want, "$1 - ")
+			}
+			if got != want {
 				return fmt.Errorf("alternate screen, mouse, SGR mouse, paste, cursor = %s, want %s", got, want)
 			}
 			return nil

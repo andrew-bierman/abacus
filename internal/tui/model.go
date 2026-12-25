@@ -62,6 +62,9 @@ type Model struct {
 	settings    *settingsOverlay          // the `,` settings overlay while it is open (settings_overlay.go)
 	watch       *wsWatch                  // the workspace change feed; nil without one
 	left        []*wsWatch                // the feeds of sessions switched away from: told to end, waited for in Close
+	quiet       time.Time                 // when the last key came or a question appeared (answer.go)
+	asking      bool                      // a question y would answer was on screen after the last message
+	answerAfter time.Duration             // how long after quiet a y counts
 	rebuilt     int                       // how often settings rebuilt tabs; new sections take their generation from it
 
 	setup       *core.Setup    // the first-run setup the welcome screen reads and applies through
@@ -207,7 +210,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		id = nextSessionID(0)
 	}
 	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd, setup: cfg.setup,
-		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries, sessionID: id}
+		answerAfter: answerAfter, handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries, sessionID: id}
 	if !isDemo(entries) {
 		m.updateFn = cfg.updateHint
 	}
@@ -544,6 +547,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// A search jump can change both tab and selection. Only the final row was visible.
 	defer m.markVisibleBoardSeen()
+	defer m.noteQuestion()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -551,6 +555,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.doctor.resize(tea.WindowSizeMsg{Width: bw, Height: bh})
 		return m, m.broadcast(tea.WindowSizeMsg{Width: bw, Height: bh})
 	case tea.KeyMsg:
+		if m.tooSoon(msg) {
+			return m, nil
+		}
 		if isBurst(msg) {
 			return m.burst(msg)
 		}
