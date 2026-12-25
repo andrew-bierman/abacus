@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -39,6 +40,7 @@ type kanban struct {
 	showClosed bool
 	detail     bool // the selected card in full, instead of the columns
 	top        int  // scroll of the active column
+	cache      boardCache
 
 	startupChecked bool
 	startupQuery   *tasksQuery // local to Kanban until a manual edit or apply
@@ -59,8 +61,24 @@ func (s *tasksSection) restoreKanbanStartup() {
 	}
 }
 
+// boardCache is the last board built. Its key is everything View.Board reads: the snapshot's view (which
+// is never changed after it is built, and whose clock is fixed then) and the options. Nothing drawn is
+// kept, so the theme and the size are not part of it.
+type boardCache struct {
+	view *taskview.View
+	opts taskview.BoardOptions
+	rep  core.KanbanReport
+}
+
+// board is the board as it now stands. The footer, the view and every key ask for it, so it is built once
+// per snapshot and set of options; callers must not change it.
 func (s *tasksSection) board() core.KanbanReport {
-	return s.list.view.Board(taskview.BoardOptions{Query: s.currentQuery().q, Group: s.kb.group, ShowClosed: s.kb.showClosed})
+	c := &s.kb.cache
+	o := taskview.BoardOptions{Query: s.currentQuery().q, Group: s.kb.group, ShowClosed: s.kb.showClosed}
+	if c.view == nil || c.view != s.list.view || !reflect.DeepEqual(c.opts, o) {
+		*c = boardCache{view: s.list.view, opts: o, rep: s.list.view.Board(o)}
+	}
+	return c.rep
 }
 
 // shownColumns are the columns drawn: folded ones (closed, until Z) are a count in the query line.
@@ -83,10 +101,10 @@ func (s *tasksSection) place(cols []core.KanbanColumn) (ci, ri int, card core.Ka
 	}
 	if k.sel != "" {
 		for i, c := range cols {
-			for j, cd := range c.Cards {
-				if cd.ID == k.sel {
+			for j := range c.Cards {
+				if c.Cards[j].ID == k.sel {
 					k.col, k.row = i, j
-					return i, j, cd, true
+					return i, j, c.Cards[j], true
 				}
 			}
 		}
@@ -318,7 +336,7 @@ func (s *tasksSection) cardLines(k core.KanbanCard, byStatus bool) (styled1, pla
 }
 
 // columnBody is one column's content: its counts, then three rows per card (two lines and a gap),
-// windowed around the selected card when it is the active column.
+// windowed around the selected card when it is the active column. Only the cards in the window are drawn.
 func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw, rows int) []string {
 	th := s.th
 	var lines []string
@@ -333,21 +351,30 @@ func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw
 		}
 		return clipLines(th, lines, rows)
 	}
-	cursor := 0
-	for _, k := range c.Cards {
+	const cardRows = 3
+	first, cursor, top := len(lines), 0, 0
+	if active {
+		top = s.kb.top
+		for i := range c.Cards {
+			if c.Cards[i].ID == s.kb.sel {
+				cursor = first + cardRows*i + 1
+			}
+		}
+	}
+	lines = append(lines, make([]string, cardRows*len(c.Cards))...)
+	lo, hi := windowSpan(len(lines), cursor, rows, top)
+	for i := max(lo-first, 0) / cardRows; i < len(c.Cards) && first+cardRows*i < hi; i++ {
+		k, at := c.Cards[i], lines[first+cardRows*i:]
 		st, pl, title := s.cardLines(k, byStatus)
-		sel := active && k.ID == s.kb.sel
-		if sel {
-			cursor = len(lines) + 1
-			lines = append(lines, th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+pl, iw), iw)), th.Selected.Render(padTo(s.th.Trunc("  "+title, iw), iw)))
+		if active && k.ID == s.kb.sel {
+			at[0], at[1] = th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+pl, iw), iw)), th.Selected.Render(padTo(s.th.Trunc("  "+title, iw), iw))
 		} else {
 			t := "  " + title
 			if k.Status == "closed" {
 				t = th.Text(KindMuted, t)
 			}
-			lines = append(lines, "  "+st, t)
+			at[0], at[1] = "  "+st, t
 		}
-		lines = append(lines, "")
 	}
 	if active {
 		return windowLines(th, lines, cursor, rows, &s.kb.top)

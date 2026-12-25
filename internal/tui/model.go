@@ -1088,22 +1088,33 @@ func newHelp(th Theme) help.Model {
 // dropped. (bubbles' own Width handling adds an overflowing hint when the ellipsis does not fit, and
 // the shell would then cut it mid-word.)
 func shortHelp(h help.Model, bs []key.Binding, w int) string {
-	h.Width = 0
-	var on []key.Binding
-	for _, b := range bs {
-		if b.Enabled() {
-			on = append(on, b)
-		}
-	}
 	tail := " " + h.Styles.Ellipsis.Inline(true).Render(h.Ellipsis)
-	for n := len(on); n >= 0; n-- {
-		s := h.ShortHelpView(on[:n])
-		switch {
-		case n == len(on) && lipgloss.Width(s) <= w:
-			return s
-		case n < len(on) && lipgloss.Width(s)+lipgloss.Width(tail) <= w:
-			return s + tail
+	sep := h.Styles.ShortSeparator.Inline(true).Render(h.ShortSeparator)
+	keyStyle, descStyle := h.Styles.ShortKey.Inline(true), h.Styles.ShortDesc.Inline(true)
+	tailW, sepW := lipgloss.Width(tail), lipgloss.Width(sep)
+	// Each hint is rendered once, and none after the first that does not fit: this runs on every frame.
+	var all strings.Builder
+	used, cut := 0, 0 // cut is how much of all still leaves room for the tail
+	for _, b := range bs {
+		if !b.Enabled() {
+			continue
+		}
+		hint := keyStyle.Render(b.Help().Key) + " " + descStyle.Render(b.Help().Desc)
+		if used > 0 {
+			all.WriteString(sep)
+			used += sepW
+		}
+		all.WriteString(hint)
+		used += lipgloss.Width(hint)
+		if used > w {
+			if tailW > w {
+				return ""
+			}
+			return all.String()[:cut] + tail
+		}
+		if used+tailW <= w {
+			cut = all.Len()
 		}
 	}
-	return ""
+	return all.String()
 }
