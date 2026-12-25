@@ -73,6 +73,29 @@ type Engine struct {
 
 	tasks  atomic.Int64 // how many tasks the last whole read of the engine's own tracker held (see watchTasks)
 	unread unreadSet    // the projects the last merged read could not read (see watchTasks)
+
+	bg sync.WaitGroup // the watchers and scans that outlive the request that started them
+}
+
+// background runs f apart from the request that started it. settle waits for it.
+func (e *Engine) background(f func()) {
+	e.bg.Add(1)
+	go func() {
+		defer e.bg.Done()
+		f()
+	}()
+}
+
+// settle waits, once lifetime is over and no request runs, until what runs in the background has stopped, at most
+// for atMost. A process that exited before would leave the tool a watcher was running behind: it is this process that
+// kills it.
+func (e *Engine) settle(atMost time.Duration) {
+	done := make(chan struct{})
+	go func() { e.bg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(atMost):
+	}
 }
 
 func newEngine(cfg Config, notify func(core.ServeNotice) bool) *Engine {
@@ -138,7 +161,7 @@ func (e *Engine) detected(ctx context.Context, run *core.DetectRun, need ...core
 				e.emu.Lock()
 				delete(e.owed, run)
 				e.emu.Unlock()
-				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
+				e.tell(e.lifetime(), core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
 			}()
 		}
 	}
@@ -172,7 +195,7 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 			e.prepDone.Store(true)
 			close(e.prepCh)
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
-				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady})
+				e.tell(root, core.ServeNotice{Topic: "engine", Reason: toolsReady})
 			}
 		}()
 	}
@@ -369,7 +392,7 @@ type agentsFlight struct {
 // context, so a request that gives up does not cancel the others'. The caller must not change the report.
 func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 	e.amu.Lock()
-	if ttl := e.cfg.AgentsTTL; ttl > 0 && !e.aat.IsZero() && time.Since(e.aat) < ttl {
+	if ttl := e.cfg.AgentsTTL; ttl > 0 && !e.aat.IsZero() && youngerThan(e.aat, ttl) {
 		r := e.arep
 		e.amu.Unlock()
 		return r, nil
@@ -379,7 +402,7 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 		f = &agentsFlight{done: make(chan struct{})}
 		e.aflight = f
 		root := e.lifetime()
-		go func() {
+		e.background(func() {
 			rctx, cancel := context.WithTimeout(root, 30*time.Second)
 			defer cancel()
 			var rep core.AgentsReport
@@ -392,11 +415,11 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 			e.amu.Lock()
 			f.rep, f.err, e.aflight = rep, perr, nil
 			if rctx.Err() == nil && perr == nil && !preparing { // a scan cut short, one that failed, or one made before its tools were ready is not remembered
-				e.arep, e.aat = rep, time.Now()
+				e.arep, e.aat = rep, wallNow()
 			}
 			e.amu.Unlock()
 			close(f.done)
-		}()
+		})
 	}
 	e.amu.Unlock()
 	select {
@@ -644,6 +667,17 @@ type memoSnap struct {
 	drop *time.Timer
 }
 
+// wallNow is the time a kept read is stamped with: by the wall clock, since the monotonic one stops while the machine
+// sleeps and a read from before that would pass as seconds old.
+func wallNow() time.Time { return time.Now().Round(0) }
+
+// youngerThan reports whether a read stamped at is at most maxAge old. One from the future (the clock was set back)
+// has no known age, so it is not.
+func youngerThan(at time.Time, maxAge time.Duration) bool {
+	age := time.Since(at)
+	return age >= 0 && age <= maxAge
+}
+
 // readMark is taken before a read begins and handed to put with what was read.
 type readMark struct {
 	gen   uint64
@@ -659,8 +693,7 @@ func (m *snapMemo) get(key string, maxAge time.Duration, arrived time.Time) (cor
 	if !ok {
 		return core.TaskSnapshot{}, false
 	}
-	age := time.Now().Round(0).Sub(e.wall) // negative: the clock was set back, so the age is not known
-	if (maxAge > 0 && age >= 0 && age <= maxAge) || (!arrived.IsZero() && e.began.After(arrived)) {
+	if (maxAge > 0 && youngerThan(e.wall, maxAge)) || (!arrived.IsZero() && e.began.After(arrived)) {
 		return e.snap, true
 	}
 	return core.TaskSnapshot{}, false

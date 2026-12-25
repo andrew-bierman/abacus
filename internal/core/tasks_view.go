@@ -298,8 +298,8 @@ func (r TaskListReport) Window(offset, limit int) TaskListReport {
 	}
 	offset = min(offset, len(r.Rows))
 	end := len(r.Rows)
-	if limit > 0 {
-		end = min(end, offset+limit)
+	if limit > 0 && limit < end-offset { // not offset+limit: a huge limit ("all the rest") would overflow
+		end = offset + limit
 	}
 	r.Rows = r.Rows[offset:end:end]
 	r.Offset, r.Limit = offset, limit

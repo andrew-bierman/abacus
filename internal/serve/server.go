@@ -127,9 +127,9 @@ type Server struct {
 	finished   chan struct{}
 	stalled    chan struct{} // closed when a write has been stuck too long
 	stallOnce  sync.Once
-	born       time.Time    // the start of writing's clock: monotonic, so neither sleep nor a clock change reads as a stall
-	writing    atomic.Int64 // when the current write began, in nanoseconds after born (plus one); 0 when none
-	failure    atomic.Value // error: why the server stopped, if not asked to
+	born       time.Time             // the start of writing's clock: monotonic, so neither sleep nor a clock change reads as a stall
+	writing    atomic.Int64          // when the current write began, in nanoseconds after born (plus one); 0 when none
+	failure    atomic.Pointer[error] // why the server stopped, if not asked to; the first reason is kept
 }
 
 // New builds a server. The engine is built from cfg; nothing is read until a request asks.
@@ -167,20 +167,25 @@ func (s *Server) Serve(parent context.Context, in io.Reader, out io.Writer) erro
 		s.drain(nil) // the client closed its end
 	}()
 	<-s.finished
-	if err, _ := s.failure.Load().(error); err != nil {
-		return err
+	if err := s.failure.Load(); err != nil {
+		return *err
 	}
 	return nil
 }
 
 // fail stops the server for a reason that is not the client's own request.
 func (s *Server) fail(err error) {
-	s.failure.CompareAndSwap(nil, err)
+	s.failure.CompareAndSwap(nil, &err)
 	s.drain(nil)
 }
 
+// settleGrace is how long the end of the server waits for its cancelled watchers. Killing a tool takes milliseconds;
+// a provider that does not heed its context must not keep the process.
+const settleGrace = 2 * time.Second
+
 // drain stops accepting requests, cancels the reads, gives writes in flight WriteGrace to finish (a
-// cancelled write is a result unknown), runs then (the shutdown reply) and ends the server.
+// cancelled write is a result unknown), runs then (the shutdown reply), waits for the watchers to stop and ends the
+// server.
 func (s *Server) drain(then func()) bool {
 	s.mu.Lock()
 	if s.closing {
@@ -214,6 +219,7 @@ func (s *Server) drain(then func()) bool {
 		case <-s.writerDone:
 		case <-s.stalled:
 		}
+		s.eng.settle(settleGrace)
 		close(s.finished)
 	}()
 	return true
