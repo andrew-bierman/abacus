@@ -27,6 +27,7 @@ type View struct {
 	blks   map[string][]string // what each task blocks (all dependents)
 	kids   map[string][]string
 	parent map[string]string
+	open   []int             // unfinished blockers in the snapshot, by issue index
 	heldBy map[string]string // task -> the nearest ancestor held by an unfinished blocker
 	ready  int
 }
@@ -50,7 +51,7 @@ const maxDepth = 64
 //
 // A snapshot without dependency data (DepsUnknown) claims nothing is held or ready.
 func Build(snap core.TaskSnapshot, now time.Time) *View {
-	v := &View{snap: snap, now: now, byID: map[string]int{}, blkBy: map[string][]string{}, blks: map[string][]string{},
+	v := &View{snap: snap, now: now, byID: make(map[string]int, len(snap.Issues)), open: make([]int, len(snap.Issues)), rows: make([]row, 0, len(snap.Issues)), blkBy: map[string][]string{}, blks: map[string][]string{},
 		kids: map[string][]string{}, parent: map[string]string{}, heldBy: map[string]string{}}
 	for i, it := range snap.Issues {
 		v.byID[it.ID] = i
@@ -72,8 +73,19 @@ func Build(snap core.TaskSnapshot, now time.Time) *View {
 			}
 		}
 	}
+	// Counted once per task: every child of a task asks for its count, and an epic may have thousands of both.
+	for id, by := range v.blkBy {
+		n := 0
+		for _, b := range by {
+			if v.known(b) && !v.closed(b) {
+				n++
+			}
+		}
+		v.open[v.byID[id]] = n
+	}
 	if !snap.DepsUnknown {
-		for _, it := range snap.Issues {
+		for i := range snap.Issues {
+			it := &snap.Issues[i]
 			if it.Status == "closed" {
 				continue
 			}
@@ -91,8 +103,8 @@ func Build(snap core.TaskSnapshot, now time.Time) *View {
 			}
 		}
 	}
-	for _, it := range snap.Issues {
-		r := v.rowOf(it)
+	for i := range snap.Issues {
+		r := v.rowOf(&snap.Issues[i])
 		if r.Ready {
 			v.ready++
 		}
@@ -110,16 +122,13 @@ func (v *View) known(id string) bool { _, ok := v.byID[id]; return ok }
 
 // openBlockers counts the unfinished blockers of id that are in the snapshot.
 func (v *View) openBlockers(id string) int {
-	n := 0
-	for _, b := range v.blkBy[id] {
-		if v.known(b) && !v.closed(b) {
-			n++
-		}
+	if i, ok := v.byID[id]; ok {
+		return v.open[i]
 	}
-	return n
+	return 0
 }
 
-func (v *View) rowOf(it core.TaskIssue) row {
+func (v *View) rowOf(it *core.TaskIssue) row {
 	open, dependents, held := 0, 0, ""
 	closed := it.Status == "closed"
 	if !v.snap.DepsUnknown {
@@ -207,7 +216,7 @@ func (v *View) Counts() core.TaskCounts {
 }
 
 // Doc makes a row searchable by the shared query grammar.
-func (r row) Field(name string) (query.Value, bool) {
+func (r *row) Field(name string) (query.Value, bool) {
 	switch name {
 	case "id":
 		return query.Value{Strs: []string{r.ID}}, true
@@ -271,4 +280,6 @@ func one(s string) query.Value {
 func boolValue(b bool) query.Value { return query.Value{Bool: b, HasBool: true} }
 
 // Text is what free words search: the id, the title and the labels.
-func (r row) Text() []string { return append([]string{r.ID, r.Title}, r.Labels...) }
+func (r *row) Text() []string {
+	return append(append(make([]string, 0, 2+len(r.Labels)), r.ID, r.Title), r.Labels...)
+}

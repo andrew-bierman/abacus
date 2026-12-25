@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -79,7 +80,9 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 	var total int64
 	seen := map[string]int{}
 	var badTimes, dups int
-	var line []byte // reused: a record is decoded (and its strings copied) before the next is read
+	var line []byte  // reused: a record is decoded (and its strings copied) before the next is read
+	var raw rawIssue // reused: issueOf keeps none of its slices
+	var issues issueList
 	for n := 1; ; n++ {
 		var err error
 		line, err = readLine(br, line[:0])
@@ -88,7 +91,7 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 			return core.TaskSnapshot{}, ErrTooLarge
 		}
 		if t := bytes.TrimSpace(line); len(t) > 0 {
-			var raw rawIssue
+			raw = rawIssue{}
 			if jerr := json.Unmarshal(t, &raw); jerr != nil {
 				return core.TaskSnapshot{}, fmt.Errorf("%w (line %d)", ErrUnreadable, n)
 			}
@@ -100,10 +103,10 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 				badTimes += bad
 				if at, dup := seen[iss.ID]; dup { // the later record is the newer
 					dups++
-					snap.Issues[at] = iss
+					*issues.at(at) = iss
 				} else {
-					seen[iss.ID] = len(snap.Issues)
-					snap.Issues = append(snap.Issues, iss)
+					seen[iss.ID] = issues.n
+					issues.add(iss)
 				}
 			}
 		}
@@ -114,6 +117,7 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 			return core.TaskSnapshot{}, err
 		}
 	}
+	snap.Issues = issues.join()
 	if badTimes > 0 {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d time values could not be read", badTimes))
 	}
@@ -122,6 +126,37 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 	}
 	snap.Warnings = append(snap.Warnings, Consistency(snap)...)
 	return snap, nil
+}
+
+// issuePage is how many issues an issueList holds in one piece.
+const issuePage = 512
+
+// issueList collects issues in pages, so that a large export is not copied each time the list grows.
+type issueList struct {
+	pages [][]core.TaskIssue
+	n     int
+}
+
+func (l *issueList) add(it core.TaskIssue) {
+	if l.n%issuePage == 0 {
+		var page []core.TaskIssue // the first grows as it needs: most trackers are small
+		if l.n > 0 {
+			page = make([]core.TaskIssue, 0, issuePage)
+		}
+		l.pages = append(l.pages, page)
+	}
+	p := &l.pages[l.n/issuePage]
+	*p = append(*p, it)
+	l.n++
+}
+
+func (l *issueList) at(i int) *core.TaskIssue { return &l.pages[i/issuePage][i%issuePage] }
+
+func (l *issueList) join() []core.TaskIssue {
+	if len(l.pages) == 0 {
+		return nil
+	}
+	return slices.Concat(l.pages...)
 }
 
 // readLine appends the next line, with its newline, to buf. A line past maxLine is returned cut, for the caller to refuse.

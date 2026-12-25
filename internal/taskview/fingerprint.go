@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -49,28 +50,30 @@ func (c Change) Empty() bool { return len(c.Added)+len(c.Removed)+len(c.Changed)
 // Touched is the ids that exist in the new snapshot and differ from the old.
 func (c Change) Touched() []string { return append(slices.Clone(c.Added), c.Changed...) }
 
-// Diff compares two snapshots by issue id and content hash.
+// Diff compares two snapshots by issue id and content. The hash decides, but an issue read again unchanged is
+// deeply equal to itself, and on a refresh nearly all are: only the others are hashed.
 func Diff(old, cur core.TaskSnapshot) Change {
-	was := make(map[string]string, len(old.Issues))
-	for _, i := range old.Issues {
-		was[i.ID] = IssueHash(i)
+	was := make(map[string]*core.TaskIssue, len(old.Issues))
+	for i := range old.Issues {
+		was[old.Issues[i].ID] = &old.Issues[i]
 	}
 	var c Change
 	var newest core.TaskIssue
 	seen := make(map[string]bool, len(cur.Issues))
-	for _, i := range cur.Issues {
+	for n := range cur.Issues {
+		i := &cur.Issues[n]
 		seen[i.ID] = true
-		h, existed := was[i.ID]
+		prev, existed := was[i.ID]
 		switch {
 		case !existed:
 			c.Added = append(c.Added, i.ID)
-		case h != IssueHash(i):
+		case !reflect.DeepEqual(prev, i) && IssueHash(*prev) != IssueHash(*i):
 			c.Changed = append(c.Changed, i.ID)
 		default:
 			continue
 		}
 		if newest.ID == "" || i.UpdatedAt.After(newest.UpdatedAt) || (i.UpdatedAt.Equal(newest.UpdatedAt) && i.ID < newest.ID) {
-			newest = i
+			newest = *i
 		}
 	}
 	for id := range was {
