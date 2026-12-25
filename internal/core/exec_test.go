@@ -230,3 +230,39 @@ func fixtureGrandchildRunning(pid string) bool {
 	}
 	return exec.Command("kill", "-0", pid).Run() == nil
 }
+
+// A read that may stop at its cap ends a tool that prints for ever as soon as the cap is passed, and says the output
+// is too large, not that the tool timed out.
+func TestExecRunnerStopsARunawayReadAtItsCap(t *testing.T) {
+	r := core.ExecRunner{Timeout: 20 * time.Second, MaxOut: 1 << 20, StopAtMax: true}
+	start := time.Now()
+	out, _, err := r.Run(context.Background(), writeScript(t, `yes & wait`))
+	if !errors.Is(err, core.ErrOutputTooLarge) || len(out) != 1<<20 {
+		t.Fatalf("%d bytes, err %v, want %v", len(out), err, core.ErrOutputTooLarge)
+	}
+	if d := time.Since(start); d >= r.Timeout {
+		t.Fatalf("ran for %v: to its deadline, not to its cap", d)
+	}
+}
+
+// At its cap, not past it, the output is whole and the exit code is the tool's own.
+func TestExecRunnerOutputExactlyAtItsCapIsWhole(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		out, exit, err := core.ExecRunner{MaxOut: 5, StopAtMax: stop}.Run(context.Background(), writeScript(t, `printf 12345; exit 3`))
+		if string(out) != "12345" || exit != 3 || err != nil {
+			t.Errorf("stop %v: %q %d %v", stop, out, exit, err)
+		}
+	}
+}
+
+// Without StopAtMax a tool past its cap runs to its end: it may be a write that prints too much.
+func TestExecRunnerLetsACappedToolFinish(t *testing.T) {
+	done := filepath.Join(t.TempDir(), "done")
+	_, _, err := core.ExecRunner{MaxOut: 5}.Run(context.Background(), writeScript(t, `printf 1234567; sleep 0.2; touch '`+done+`'`))
+	if !errors.Is(err, core.ErrOutputTooLarge) {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(done); err != nil {
+		t.Fatalf("the tool was cut off: %v", err)
+	}
+}
