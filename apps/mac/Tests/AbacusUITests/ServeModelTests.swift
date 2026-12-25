@@ -5,7 +5,9 @@ import SwiftUI
 import Testing
 @testable import AbacusUI
 
-func eventually(_ seconds: Double = 3, _ cond: @MainActor @Sendable () async -> Bool) async -> Bool {
+/// Returns as soon as cond holds. The limit is only for a real failure: every test starts at once, and a busy runner
+/// can leave the main actor waiting for seconds.
+func eventually(_ seconds: Double = 30, _ cond: @MainActor @Sendable () async -> Bool) async -> Bool {
     let end = Date().addingTimeInterval(seconds)
     while Date() < end { if await cond() { return true }; try? await Task.sleep(for: .milliseconds(10)) }
     return await cond()

@@ -76,7 +76,7 @@ import Testing
         m.allWorkspaces = true; m.partialEvery = .milliseconds(20)
         let real = DispatchSemaphore(value: 0), hints = Counter()
         r.stub("tasks.list") { p in
-            guard p?["cached"] == .bool(true) else { _ = real.wait(timeout: .now() + 5); return .success(Data(J.taskListReply(ids: ["a-1", "a-2", "a-3"]).utf8)) }
+            guard p?["cached"] == .bool(true) else { _ = real.wait(timeout: .now() + 60); return .success(Data(J.taskListReply(ids: ["a-1", "a-2", "a-3"]).utf8)) }
             if hints.next() <= 2 { return .failure(ServeFailure(error: .tool(code: .notFound, message: "nothing has been read yet", retryable: false))) } // the priming hint, then a poll: nothing yet
             return .success(Data(J.taskListReply(ids: ["a-1"], progress: (1, 94)).utf8))                                                                    // then a project's tasks arrive, with how far the read is
         }
