@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,9 +24,9 @@ const (
 	MaxScanDirs     = 20000 // directories visited in one scan
 	MaxProjects     = 2000  // trackers listed in one scan
 	MaxRoots        = 16
-	ProjectReaders  = 8  // trackers read at once
-	MaxScanNotes    = 20 // roots and trackers reported as unreadable or refused; the rest are counted
-	scanEntryBudget = 5000
+	ProjectReaders  = 8    // trackers read at once
+	MaxScanNotes    = 20   // roots and trackers reported as unreadable or refused; the rest are counted
+	scanEntryBudget = 5000 // folders looked into below one folder
 )
 
 // ProjectReadTimeout bounds one tracker's read (change check and export): a slow or hung tracker becomes
@@ -158,54 +159,16 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 		d.Projects = append(d.Projects, Project{Dir: dir, Source: source})
 		return true
 	}
-	visited := 0
-	for _, root := range roots {
-		real, err := filepath.EvalSymlinks(root)
-		if err != nil {
-			d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(root)), Sanitize(shortErr(err))))
-			continue
+	note := func(root string, err error) {
+		d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(root)), Sanitize(shortErr(err))))
+	}
+	if walkRoots(roots, MaxScanDirs, note, func(dir string) (enter, more bool) {
+		if HasOwnTracker(dir) {
+			return false, add(dir, "root") // a tracker's own subfolders are not scanned
 		}
-		type item struct {
-			dir   string
-			depth int
-		}
-		queue := []item{{real, 0}}
-		for len(queue) > 0 {
-			it := queue[0]
-			queue = queue[1:]
-			if visited++; visited > MaxScanDirs {
-				d.Truncated = true
-				break
-			}
-			if HasOwnTracker(it.dir) {
-				if !add(it.dir, "root") {
-					break
-				}
-				continue // a tracker's own subfolders are not scanned
-			}
-			if it.depth >= MaxScanDepth {
-				continue
-			}
-			ents, err := os.ReadDir(it.dir)
-			if err != nil {
-				if it.depth == 0 {
-					d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(root)), Sanitize(shortErr(err))))
-				}
-				continue
-			}
-			if len(ents) > scanEntryBudget {
-				ents = ents[:scanEntryBudget]
-				d.Truncated = true
-			}
-			for _, e := range ents {
-				n := e.Name()
-				// DirEntry.Type does not follow links: a symlink is never a directory here.
-				if !e.IsDir() || scanSkipped(n) {
-					continue
-				}
-				queue = append(queue, item{filepath.Join(it.dir, n), it.depth + 1})
-			}
-		}
+		return true, true
+	}) {
+		d.Truncated = true
 	}
 	for _, x := range extra {
 		if x = filepath.Clean(x); filepath.IsAbs(x) && HasOwnTracker(x) {
@@ -230,6 +193,99 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 		d.Notes = append(d.Notes[:MaxScanNotes:MaxScanNotes], fmt.Sprintf("and %d more not listed", more))
 	}
 	return d
+}
+
+// walkRoots visits the folders of all roots together, breadth first, so the shallow folders of every root come
+// before the deep ones of any, at most maxDirs in all. visit says whether to look inside the folder and whether
+// to go on at all. A folder reached from two roots is visited once. note is told of a root that cannot be read.
+// The result says a limit left folders out.
+func walkRoots(roots []string, maxDirs int, note func(root string, err error), visit func(dir string) (enter, more bool)) (truncated bool) {
+	type item struct {
+		dir   string
+		depth int
+		root  string // the root as the user named it, on a root's own item
+	}
+	var queue []item // never longer than maxDirs, however wide the tree
+	var infos []os.FileInfo
+	isRoot := map[string]bool{}
+	for _, root := range roots {
+		real, err := filepath.EvalSymlinks(root)
+		var fi os.FileInfo
+		if err == nil {
+			fi, err = os.Stat(real)
+		}
+		if err != nil {
+			note(root, err)
+			continue
+		}
+		// the same folder under another name: a link, or another case on a file system that ignores it
+		if slices.ContainsFunc(infos, func(o os.FileInfo) bool { return os.SameFile(o, fi) }) {
+			continue
+		}
+		infos = append(infos, fi)
+		isRoot[real] = true
+		queue = append(queue, item{real, 0, root})
+	}
+	for i := 0; i < len(queue); i++ {
+		it := queue[i]
+		enter, more := visit(it.dir)
+		if !more {
+			return truncated
+		}
+		if !enter || it.depth >= MaxScanDepth {
+			continue
+		}
+		names, cut, err := scanFolders(it.dir, scanEntryBudget)
+		if err != nil {
+			if it.root != "" {
+				note(it.root, err)
+			}
+			continue
+		}
+		truncated = truncated || cut
+		for _, n := range names {
+			p := filepath.Join(it.dir, n)
+			if isRoot[p] {
+				continue // queued already, from the top, so it is looked into at least as deep
+			}
+			if len(queue) >= maxDirs {
+				truncated = true
+				break
+			}
+			queue = append(queue, item{dir: p, depth: it.depth + 1})
+		}
+	}
+	return truncated
+}
+
+// scanFolders is the folders in dir a scan enters, sorted, at most limit of them (cut says there were more).
+// It lists in pieces and keeps only those names, so a folder of a million files costs no memory.
+func scanFolders(dir string, limit int) (names []string, cut bool, err error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	for {
+		ents, err := f.ReadDir(1024)
+		for _, e := range ents {
+			// DirEntry.Type does not follow links: a symlink is never a directory here.
+			if n := e.Name(); e.IsDir() && !scanSkipped(n) {
+				names = append(names, n)
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	slices.Sort(names)
+	if len(names) > limit {
+		return names[:limit], true, nil
+	}
+	return names, false, nil
 }
 
 func shortErr(err error) string {
@@ -351,6 +407,15 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 	snap.Root = "all workspaces" // not a directory: the key per-tracker state (tree folds) is kept under for the whole
 	late := 0
 	failed := Unreadable(reads)
+	total := 0
+	for _, r := range reads {
+		if r.Err == nil {
+			total += len(r.Snapshot.Issues)
+		}
+	}
+	if total > 0 {
+		snap.Issues = make([]TaskIssue, 0, total)
+	}
 	for _, r := range reads {
 		name := r.Project.Name
 		if errors.Is(r.Err, ErrNotRead) { // counted once below, not one warning each
@@ -408,15 +473,16 @@ func sharedTrackerDir(dir string) string {
 		return dir
 	}
 	gitdir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
-	if !ok || !filepath.IsAbs(gitdir) {
+	if !ok {
 		return dir
 	}
+	gitdir = absFrom(dir, gitdir)
 	common := filepath.Dir(filepath.Dir(gitdir)) // <main>/.git/worktrees/<name> -> <main>/.git
 	if filepath.Base(filepath.Dir(gitdir)) != "worktrees" || filepath.Base(common) != ".git" {
 		return dir
 	}
 	back, err := os.ReadFile(filepath.Join(gitdir, "gitdir")) // git's own record of where the worktree lives
-	if err != nil || len(back) > 4096 || !samePath(strings.TrimSpace(string(back)), filepath.Join(dir, ".git")) {
+	if err != nil || len(back) > 4096 || !samePath(absFrom(gitdir, strings.TrimSpace(string(back))), filepath.Join(dir, ".git")) {
 		return dir
 	}
 	if main := filepath.Dir(common); HasOwnTracker(main) {
@@ -426,4 +492,12 @@ func sharedTrackerDir(dir string) string {
 		return main
 	}
 	return dir
+}
+
+// absFrom is p, taken from dir when it is relative (git writes either kind: worktree.useRelativePaths).
+func absFrom(dir, p string) string {
+	if p == "" || filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(dir, p)
 }
