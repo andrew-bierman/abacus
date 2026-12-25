@@ -243,6 +243,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 	}
 	// read is the tracker whole, or nil when it cannot be read; big says it holds more than maxWatchTasks
 	// tasks, too many to keep and compare by id (the watcher then compares a digest and says "full").
+	var lastRead readMark // when the last read began
 	notConnected := false // the last read failed only because no tracker is selected: nothing to degrade
 	read := func() (cur *core.TaskSnapshot, big bool) {
 		if pr.Source == nil {
@@ -250,7 +251,8 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		}
 		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		gen := e.memo.generation()
+		mark := e.memo.begin()
+		lastRead = mark
 		got, err := pr.Source.Snapshot(rctx)
 		var nc *core.NotConnectedError
 		_, needsSetup := core.AsNeedsSetup(err)
@@ -258,12 +260,16 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		if err != nil || rctx.Err() != nil { // a merged read cut off part way is no error, but it is not whole
 			return nil, false
 		}
-		e.memo.put("this", got, gen) // the client's refetch after the notice can reuse this read (max_age_ms)
+		e.memo.put("this", got, mark) // the client's refetch after the notice can reuse this read (max_age_ms)
+		e.tasks.Store(int64(len(got.Issues)))
 		return &got, len(got.Issues) > maxWatchTasks
 	}
 	var lastSnapFP string // a tracker too big to keep: the digest of it the client was told about
+	// keep is the tracker to compare the next change with. One last seen to be too big to compare is not read for it:
+	// its notice is "full" whatever the read says, and would only wait for it. The client's own reads say when it is
+	// small enough again.
 	keep := func() *core.TaskSnapshot {
-		if all {
+		if all || e.tasks.Load() > maxWatchTasks {
 			return nil
 		}
 		cur, big := read()
@@ -379,7 +385,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 				skip, wait = wait, min(2*wait, maxUnreadSkip)
 				was := e.unread.get()
 				rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				gen := e.memo.generation()
+				mark := e.memo.begin()
 				got, err := pr.Source.Snapshot(rctx)
 				whole := err == nil && rctx.Err() == nil
 				cancel()
@@ -390,7 +396,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 						skip, wait = 0, 1
 					}
 				} else if whole {
-					e.memo.put("this", got, gen)
+					e.memo.put("this", got, mark)
 				}
 			}
 		}
@@ -405,8 +411,11 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 					if late() {
 						lastSnapFP = f
 					}
-				} else if f != lastSnapFP && e.notify(core.ServeNotice{Topic: "tasks", Reason: "snapshot", Fingerprint: f}) {
-					lastSnapFP = f
+				} else if f != lastSnapFP {
+					e.memo.changedBy(lastRead)
+					if e.notify(core.ServeNotice{Topic: "tasks", Reason: "snapshot", Fingerprint: f}) {
+						lastSnapFP = f
+					}
 				}
 			case snap == nil:
 				if late() {
@@ -414,8 +423,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 				}
 			default:
 				if d := taskview.Diff(*snap, *cur); !d.Empty() {
-					e.memo.clear()
-					e.memo.put("this", *cur, e.memo.generation())
+					e.memo.changedBy(lastRead)
 					n := core.ServeNotice{Topic: "tasks", Reason: "snapshot", Fingerprint: snapshotFingerprint(*cur)}
 					if ids, fits := e.changedIDs(*snap, *cur); fits {
 						n.Kind, n.ChangedIDs = "ids", ids

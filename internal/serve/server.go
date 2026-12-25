@@ -603,7 +603,7 @@ func (s *Server) handleLine(line []byte) {
 		s.active++
 		tk = s.slots.enqueue() // the place in line is taken here, on the reading goroutine, so it is the order the lines arrived in
 	}
-	ctx, cancel := context.WithCancelCause(s.root)
+	ctx, cancel := context.WithCancelCause(withArrival(s.root, time.Now()))
 	c := &call{cancel: cancel} // a write is marked only once it holds a slot (see run)
 	s.inflight[key] = c
 	s.wg.Add(1)
