@@ -488,8 +488,29 @@ func (f *fileAudit) Record(e AuditEntry) error {
 	}
 	defer fh.Close()
 	b, _ := json.Marshal(e)
-	_, err = fh.Write(append(b, '\n'))
+	b = append(b, '\n')
+	if f.torn() {
+		b = append([]byte{'\n'}, b...)
+	}
+	_, err = fh.Write(b)
 	return err
+}
+
+// torn is whether the log ends in the middle of a line (a write that ran out of disk space). An entry appended to
+// that would be unreadable, so it starts on a line of its own.
+func (f *fileAudit) torn() bool {
+	fh, err := os.Open(f.path)
+	if err != nil {
+		return false
+	}
+	defer fh.Close()
+	fi, err := fh.Stat()
+	if err != nil || fi.Size() == 0 {
+		return false
+	}
+	last := make([]byte, 1)
+	_, err = fh.ReadAt(last, fi.Size()-1)
+	return err == nil && last[0] != '\n'
 }
 
 // Applier is the one door to a Tasks write: it enforces the confirm step, then hands the
@@ -709,5 +730,24 @@ func Fresh(ctx context.Context, r TaskReader, ch TaskChange) error {
 	if err != nil {
 		return fmt.Errorf("%w (%s)", ErrCannotVerify, Sanitize(err.Error()))
 	}
-	return CheckFresh(ch, cur)
+	if err := CheckFresh(ch, cur); err != nil {
+		return err
+	}
+	return checkOverwrite(ch, cur)
+}
+
+// checkOverwrite refuses an update whose title or priority is no longer the one the confirm screen showed as the old
+// value: bd has no guard for either, so the write would silently replace someone else's edit. It is not part of
+// CheckFresh, which a front end also runs before the confirm, where it shows the moved value instead of refusing.
+func checkOverwrite(ch TaskChange, cur Task) error {
+	if ch.Op != TaskUpdate || ch.Before.ID == "" {
+		return nil
+	}
+	if ch.Title != "" && cur.Title != ch.Before.Title {
+		return staleError{fmt.Sprintf("%s is now titled %q (it was %q)", ch.ID, cur.Title, ch.Before.Title)}
+	}
+	if ch.Priority != nil && cur.Priority != ch.Before.Priority {
+		return staleError{fmt.Sprintf("%s is now priority %d (it was %d)", ch.ID, cur.Priority, ch.Before.Priority)}
+	}
+	return nil
 }
