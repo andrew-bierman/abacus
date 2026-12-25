@@ -137,7 +137,7 @@ func (e *Engine) detected(ctx context.Context, run *core.DetectRun, need ...core
 				e.emu.Lock()
 				delete(e.owed, run)
 				e.emu.Unlock()
-				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
+				e.tell(e.lifetime(), core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
 			}()
 		}
 	}
@@ -170,7 +170,7 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 			close(e.prepCh)
 			e.invalidate()
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
-				e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady})
+				e.tell(root, core.ServeNotice{Topic: "engine", Reason: toolsReady})
 			}
 		}()
 	}
