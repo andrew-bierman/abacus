@@ -88,14 +88,17 @@ func (s RowState) KeepUnread(prev RowState, projects []string) (out RowState, ke
 	}
 	h := maps.Clone(s.hashes)
 	for id, was := range prev.hashes {
-		p, _, ok := core.SplitQualifiedID(id)
-		if _, here := h[id]; ok && !here && slices.Contains(projects, p) {
+		if _, here := h[id]; !here && slices.Contains(projects, ProjectOf(id)) {
 			h[id] = was
 			kept++
 		}
 	}
 	return RowState{h, s.ident, s.dup}, kept
 }
+
+// ProjectOf is the project a task of a merged snapshot is qualified with, "" for a bare id. Unlike
+// core.SplitQualifiedID it does not ask that the rest be an id a write accepts: a tracker may hold any.
+func ProjectOf(id string) string { return id[:max(0, strings.LastIndexByte(id, ':'))] }
 
 // Moved is the ids whose row differs between two states, or that only one of them has, sorted.
 func (s RowState) Moved(prev RowState) []string {
