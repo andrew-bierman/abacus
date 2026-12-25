@@ -93,7 +93,7 @@ func readOrder(projects []Project, store SnapshotStore) []int {
 			keys[i].mod = fi.ModTime().UnixNano()
 		}
 		if fm != nil {
-			_, keys[i].failed = fm.LoadFailure(p.Dir, "|"+FolderFingerprint(p.Dir))
+			keys[i].failed = fm.FailedAt(p.Dir, FolderFingerprint(p.Dir))
 		}
 	}
 	order := make([]int, len(projects))
@@ -126,7 +126,12 @@ func readOne(ctx context.Context, p Project, source func(Project) TaskSource, st
 		fp = fingerprintOf(src, ctx)
 		ffp = fp + "|" + FolderFingerprint(p.Dir)
 		if s, ok := store.Load(p.Dir, fp); ok && fp != "" {
-			s.Tracker = p.Name // a name can change when another workspace with the same folder name appears
+			if s.Tracker != p.Name { // a name can change when another workspace with the same folder name appears
+				s.Tracker = p.Name
+				if r, ok := store.(renamer); ok { // or the next LastGood would answer under the old name
+					r.Rename(p.Dir, p.Name)
+				}
+			}
 			return s, nil
 		}
 		if fm, ok := store.(failureMemo); ok { // a tracker that just failed is not asked again before it could have changed
@@ -244,7 +249,17 @@ const FailureMemoTTL = 30 * time.Second
 type failureMemo interface {
 	LoadFailure(dir, fp string) (error, bool)
 	SaveFailure(dir, fp string, err error)
+	// FailedAt is whether dir's last read failed with its folder as it is now (FolderFingerprint), whatever the
+	// tracker's own fingerprint was: taking that one for every project only to order them would cost too much.
+	FailedAt(dir, folder string) bool
 }
+
+// failedIn is whether a failure kept under fp was of the folder state folder (the keys end with it, see readOne).
+func failedIn(fp, folder string) bool { return strings.HasSuffix(fp, "|"+folder) }
+
+// renamer is an optional part of a SnapshotStore: it changes the name a kept snapshot is under. The disk store has
+// none: its files are shared by processes that may each see another set of workspaces, and so other names.
+type renamer interface{ Rename(dir, name string) }
 
 // MemorySnapshotStore is the in-process store of a front-end that refreshes. Safe for concurrent use.
 type MemorySnapshotStore struct {
@@ -276,6 +291,14 @@ func (s *MemorySnapshotStore) LoadFailure(dir, fp string) (error, bool) {
 		return e.err, true
 	}
 	return nil, false
+}
+
+// FailedAt is whether dir's last read failed, not long ago, with its folder in the state folder.
+func (s *MemorySnapshotStore) FailedAt(dir, folder string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.fails[dir]
+	return ok && failedIn(e.fp, folder) && s.now().Sub(e.at) < FailureMemoTTL
 }
 
 // SaveFailure remembers that reading dir at fp failed with err.
@@ -331,7 +354,27 @@ func LastGood(mem *MemorySnapshotStore, disk SnapshotStore) (TaskSnapshot, bool)
 		return TaskSnapshot{}, false
 	}
 	sort.Slice(reads, func(i, j int) bool { return reads[i].Project.Dir < reads[j].Project.Dir })
+	nameApart(reads)
 	return MergeProjects(reads), true
+}
+
+// nameApart names reads (sorted by folder) as a scan of all of them would when two were kept under one name, by runs
+// that each saw only one of the two: with the same name their task ids would be the same as well.
+func nameApart(reads []ProjectRead) {
+	seen := map[string]bool{}
+	clash := false
+	ps := make([]Project, len(reads))
+	for i, r := range reads {
+		clash = clash || seen[r.Project.Name]
+		seen[r.Project.Name] = true
+		ps[i] = r.Project
+	}
+	if !clash {
+		return
+	}
+	for i, p := range nameProjects(ps) {
+		reads[i].Project = p
+	}
 }
 
 type memEntry struct {
@@ -355,6 +398,16 @@ func (s *MemorySnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 		s.m = map[string]memEntry{}
 	}
 	s.m[dir] = memEntry{fp, snap}
+}
+
+// Rename keeps dir's snapshot under another tracker name.
+func (s *MemorySnapshotStore) Rename(dir, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, ok := s.m[dir]; ok {
+		e.snap.Tracker = name
+		s.m[dir] = e
+	}
 }
 
 // Retain drops what is kept for every directory not in keep (a workspace that went away).
@@ -402,6 +455,21 @@ func (l layeredStore) LoadFailure(dir, fp string) (error, bool) {
 		return fm.LoadFailure(dir, fp)
 	}
 	return nil, false
+}
+
+func (l layeredStore) FailedAt(dir, folder string) bool {
+	for _, s := range []SnapshotStore{l.mem, l.disk} {
+		if fm, ok := s.(failureMemo); ok && fm.FailedAt(dir, folder) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l layeredStore) Rename(dir, name string) {
+	if r, ok := l.mem.(renamer); ok {
+		r.Rename(dir, name)
+	}
 }
 
 func (l layeredStore) SaveFailure(dir, fp string, err error) {
@@ -487,22 +555,37 @@ func (s DiskSnapshotStore) failPath(dir string) string {
 
 // LoadFailure returns the error dir's last failed read gave while it is fresh and the folder is unchanged.
 func (s DiskSnapshotStore) LoadFailure(dir, fp string) (error, bool) {
-	if s.Dir == "" {
+	f, ok := s.failure(dir)
+	if !ok || f.FP != fp {
 		return nil, false
+	}
+	return errors.New(f.Err), true
+}
+
+// FailedAt is whether dir's last read failed, while that is trusted, with its folder in the state folder.
+func (s DiskSnapshotStore) FailedAt(dir, folder string) bool {
+	f, ok := s.failure(dir)
+	return ok && failedIn(f.FP, folder)
+}
+
+// failure is the failed read kept for dir, while it is fresh.
+func (s DiskSnapshotStore) failure(dir string) (failFile, bool) {
+	if s.Dir == "" {
+		return failFile{}, false
 	}
 	b, err := os.ReadFile(s.failPath(dir))
 	var f failFile
-	if err != nil || len(b) > 64<<10 || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir != dir || f.FP != fp {
-		return nil, false
+	if err != nil || len(b) > 64<<10 || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Build != s.Version || f.Dir != dir {
+		return failFile{}, false
 	}
 	ttl := s.FailureTTL
 	if ttl <= 0 {
 		ttl = DiskFailureTTL
 	}
 	if age := s.now().Sub(time.Unix(0, f.At)); age < 0 || age >= ttl {
-		return nil, false
+		return failFile{}, false
 	}
-	return errors.New(f.Err), true
+	return f, true
 }
 
 // SaveFailure remembers that reading dir at fp failed with err.
