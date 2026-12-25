@@ -189,8 +189,12 @@ func TestTheListOnScreenIsTheWholeListsWindow(t *testing.T) {
 						}
 						// The rows on screen are the whole list's, wherever it was scrolled to.
 						iw := duoLayout(s.width(), 0).listInner()
-						placed = placed || s.layoutFor(iw).where
 						all := drawAll(s, iw)
+						head := strings.Contains(all[0], " where") // what is drawn, not what was decided
+						if measured := s.layoutFor(iw).where; measured != head {
+							t.Fatalf("%s: the workspace column is measured %v but drawn %v", step, measured, head)
+						}
+						placed = placed || head
 						for _, h := range []int{0, 1, 2, 9} {
 							for _, from := range []int{0, top, len(s.rows())} {
 								wantTop := from
@@ -203,7 +207,7 @@ func TestTheListOnScreenIsTheWholeListsWindow(t *testing.T) {
 						}
 						s.top = top
 					})
-					if want := w == 140 && !tree || w == 170 && tree; placed != want {
+					if want := w >= 170; placed != want { // at 140 these rows leave it no room
 						t.Errorf("the workspace column was on screen: %v, want %v", placed, want)
 					}
 				})

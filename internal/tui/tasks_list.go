@@ -419,7 +419,8 @@ var listTable = table{cols: []column{
 	{min: 4, max: 4, prio: 1}, {min: 5, max: 5, prio: 2}, {min: 3, max: 4, prio: 2}, {min: 6, max: 6, prio: 3},
 }, gap: 1}
 
-// listTitleWant is the room a title gets, when titles are that long, before the type, age, assignee and labels.
+// listTitleWant is the room a title gets, when titles are that long, before the type, age, assignee and labels:
+// beside the detail, which repeats those, and also alone, where the detail is one enter away.
 const listTitleWant = 30
 
 var listHeader = []string{"id", "title", "st", "P", "dep", "type", "age", "who"}
@@ -526,25 +527,38 @@ func (s *tasksSection) measureRows(k listLayoutKey, rows []core.TaskRow) listLay
 			widest[c] = max(widest[c], cellWidth(cell))
 		}
 	}
+	for c, h := range hdr {
+		widest[c] = max(widest[c], cellWidth(h))
+	}
 	ly := listLayout{key: k, rows: rows, tb: tb, hdr: hdr, widest: widest}
 	if k.places != nil && k.width >= bpUltra {
-		w := 0
+		w := cellWidth("where")
 		for _, r := range rows {
 			w = max(w, cellWidth(s.placeCell(r, true)))
 		}
-		// The fit looks at the widest cell of a column only, so one row of them stands for every row.
-		row := make([]string, len(widest))
-		for c, n := range widest {
-			row[c] = strings.Repeat(" ", n)
+		with := table{cols: append(slices.Clone(tb.cols), whereColumn), gap: tb.gap}
+		if wide := append(slices.Clone(widest), w); whereFits(listWidths(tb, k.iw, widest), listWidths(with, k.iw, wide), widest[1]) {
+			ly.tb, ly.hdr, ly.widest, ly.where = with, append(hdr, "where"), wide, true
 		}
-		if wtb, ok := s.ws.whereCol(tb, k.width, k.iw, [][]string{row}, []string{strings.Repeat(" ", w)}); ok {
-			ly.tb, ly.hdr, ly.widest, ly.where = wtb, append(hdr, "where"), append(widest, w), true
-		}
-	}
-	for c, h := range ly.hdr {
-		ly.widest[c] = max(ly.widest[c], cellWidth(h))
 	}
 	return ly
+}
+
+// listWidths is the width of each column of tb in a panel iw cells wide: titles first (table.favor).
+func listWidths(tb table, iw int, widest []int) []int {
+	inner := max(iw-2, 1) // two cells for the selection marker
+	return tb.favor(1, 1, listTitleWant, inner, widest).fitWidest(inner, widest)
+}
+
+// whereFits is whether the workspace column, the last of after, may join a list drawn at the widths before:
+// every column stays, and the title keeps the room it needs, up to listTitleWant.
+func whereFits(before, after []int, widestTitle int) bool {
+	for i, n := range before {
+		if n > 0 && after[i] == 0 {
+			return false
+		}
+	}
+	return after[len(before)] > 0 && after[1] >= min(before[1], widestTitle, listTitleWant)
 }
 
 // placeCell is a row's cell in the "where" column.
@@ -579,7 +593,7 @@ func (s *tasksSection) listLines(iw, h int) []string {
 	keep := shownCols(ly.hdr, s.ui.Columns["tasks"])
 	tb := table{cols: pick(ly.tb.cols, keep), gap: ly.tb.gap}
 	widest := pick(ly.widest, keep)
-	widths := tb.favor(1, 1, listTitleWant, max(iw-2, 1), widest).fitWidest(max(iw-2, 1), widest)
+	widths := listWidths(tb, iw, widest)
 	n := 1 + len(ly.rows)
 	lo, hi := windowSpan(n, s.cursor+1, h, s.top)
 	s.top = lo

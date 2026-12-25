@@ -245,6 +245,9 @@ func (w *wsLayer) detail(th Theme, it core.WorkspaceItem, ok bool, pad int) []st
 	return out
 }
 
+// whereColumn is dropped before any other.
+var whereColumn = column{min: 8, max: 24, prio: 99}
+
 // whereCol is the aligned "where" column of a list: it is offered only on an ultra-wide terminal
 // with workspace data, and only when it fits without dropping a column or narrowing an identifying
 // one (priority 0 and 1). rows are the table's rows without the column and cells its cells; when
@@ -254,7 +257,7 @@ func (w *wsLayer) whereCol(tb table, width, iw int, rows [][]string, cells []str
 		return tb, false
 	}
 	inner := max(iw-2, 1) // two cells for the selection marker
-	with := table{cols: append(append([]column(nil), tb.cols...), column{min: 8, max: 24, prio: 99}), gap: tb.gap}
+	with := table{cols: append(append([]column(nil), tb.cols...), whereColumn), gap: tb.gap}
 	rows2 := make([][]string, len(rows))
 	for i, r := range rows {
 		rows2[i] = append(append([]string(nil), r...), cells[i])
