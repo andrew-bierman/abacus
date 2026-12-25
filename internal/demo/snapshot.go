@@ -58,15 +58,25 @@ func TaskSnapshot(now time.Time) core.TaskSnapshot {
 	return core.TaskSnapshot{Issues: iss, ReadAt: now, Tracker: "fleet"}
 }
 
-// Snapshot makes the demo Tasks provider the snapshot source too.
+// started anchors the demo tasks' times for the life of the process. Were they relative to each read, every
+// task would look edited on every refresh, and the cockpit would say "14 changed" about data that never moves.
+var started = time.Now()
+
+// Snapshot makes the demo Tasks provider the snapshot source too: only the read time moves between reads.
 func (Tasks) Snapshot(context.Context) (core.TaskSnapshot, error) {
-	return TaskSnapshot(time.Now()), nil
+	snap := TaskSnapshot(started)
+	snap.ReadAt = time.Now()
+	return snap, nil
 }
 
 // History serves the demo task's event log, newest first, made from the fixture task itself (created,
 // comments, the state it is in now), so `tasks history --demo` and the TUI's History view show something.
 func (Tasks) History(_ context.Context, id string, limit int) (core.TaskHistoryReport, error) {
-	return TaskHistoryAt(time.Now(), id, limit)
+	rep, err := TaskHistoryAt(started, id, limit)
+	if err == nil {
+		rep.ReadAt = time.Now()
+	}
+	return rep, err
 }
 
 // TaskHistoryAt is the demo history at a given moment (the contract goldens pin it).
