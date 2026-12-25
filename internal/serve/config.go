@@ -22,8 +22,9 @@ type Config struct {
 	// recorded is refused (fail closed), as everywhere.
 	Audit  core.Audit
 	Config core.ConfigStore
-	// Setup builds the first-run setup over the detected modules; nil means the real one.
-	Setup func([]core.Entry) *core.Setup
+	// Setup builds the first-run setup over the detected modules, recording its writes in the audit it is given;
+	// nil means the real one.
+	Setup func([]core.Entry, core.Audit) *core.Setup
 	Now   func() time.Time
 	// Log gets lifecycle lines only (never a request, a parameter or a result); nil logs nothing.
 	Log io.Writer

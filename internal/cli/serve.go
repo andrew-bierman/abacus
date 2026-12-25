@@ -43,13 +43,14 @@ func runServe(rest []string, d Deps) int {
 		fmt.Fprintf(d.Err, "serve: %v\n", err)
 		return core.ExitUsage
 	}
+	o.LongLived = true
 	scrubServeEnv()
 	ignoreSIGPIPE()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	s := serve.New(serve.Config{Build: func() *core.Registry { return d.Build(o) },
 		BuildFor: func(dir string) *core.Registry { po := o; po.Tracker, po.trackerSet = dir, true; return d.Build(po) }, Version: d.Version, Demo: o.Demo, Audit: d.Audit, Config: d.Config,
-		Setup: func(en []core.Entry) *core.Setup { return setupFor(d, en) }, Now: d.Now, Log: d.Err})
+		Setup: func(en []core.Entry, au core.Audit) *core.Setup { return setupWith(d, en, au) }, Now: d.Now, Log: d.Err})
 	if err := s.Serve(ctx, d.In, rawOut(d.Out)); err != nil {
 		fmt.Fprintf(d.Err, "serve: %v\n", err)
 		return core.ExitFail

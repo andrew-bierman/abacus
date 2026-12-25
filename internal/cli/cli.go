@@ -28,6 +28,8 @@ type Options struct {
 	trackerSet bool // --tracker was given, even with an empty value
 	// SingleTracker requires the task source to read one tracker, without workspace discovery.
 	SingleTracker bool
+	// LongLived says the process stays up and refreshes (serve), so a failed read is not remembered for long.
+	LongLived bool
 	// All reads every workspace under the roots instead of one tracker; Roots are the --root folders.
 	All   bool
 	Roots []string

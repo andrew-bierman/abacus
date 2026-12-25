@@ -275,8 +275,8 @@ func newFixture(t *testing.T) *fixture {
 			return core.NewRegistry(lambe.NewDemo(), f.leases, f.tasks, f.board, fixedAgents{demo.NewAgents()})
 		},
 		Version: "0.0.0-serve", Audit: f.audit, Config: cfgStore, Now: func() time.Time { return time.Unix(0, f.clock.Load()).UTC() },
-		Setup: func(en []core.Entry) *core.Setup {
-			return core.NewSetup(en, core.SetupOptions{Config: cfgStore, Workspace: filepath.Join(root, "ws"), LambeConfig: filepath.Join(root, "c", "lambe.yaml"), Audit: f.audit,
+		Setup: func(en []core.Entry, au core.Audit) *core.Setup {
+			return core.NewSetup(en, core.SetupOptions{Config: cfgStore, Workspace: filepath.Join(root, "ws"), LambeConfig: filepath.Join(root, "c", "lambe.yaml"), Audit: au,
 				Suggest: func() string { return "me-mac" }})
 		},
 		PollBase: 5 * time.Millisecond, PollMax: 20 * time.Millisecond, PollSlow: time.Second, SlowBase: 5 * time.Millisecond,

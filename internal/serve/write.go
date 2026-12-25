@@ -396,6 +396,9 @@ func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error)
 		if err != nil { // an error means nothing was done at all
 			return nil, false, gateErr(err, h.id, h.digest)
 		}
+		if rep.Refused != nil && rep.Applied+rep.Failed+rep.Unknown == 0 { // stopped before anything was sent
+			return nil, false, gateErr(rep.Refused, h.id, h.digest)
+		}
 		rep.PlanDigest = h.digest
 		out := "applied"
 		switch {
@@ -500,8 +503,8 @@ func (e *Engine) planCancel(_ context.Context, raw json.RawMessage) (any, error)
 // apply claims a plan once and runs it. Writes are serialized: the next apply waits for this one.
 func (e *Engine) apply(ctx context.Context, raw json.RawMessage) (any, error) {
 	var p struct {
-		PlanID         string  `json:"plan_id"`
-		ExpectedDigest *string `json:"expected_digest"`
+		PlanID         string          `json:"plan_id"`
+		ExpectedDigest json.RawMessage `json:"expected_digest"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
@@ -511,9 +514,13 @@ func (e *Engine) apply(ctx context.Context, raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	expect := ""
-	if p.ExpectedDigest != nil { // given, it must be a digest: an empty one is an error, never "no check"
-		var ok bool
-		if expect, ok = core.ParseDigest(*p.ExpectedDigest); !ok {
+	if len(p.ExpectedDigest) > 0 { // given, it must be a digest: an empty or null one is an error, never "no check"
+		var s string
+		ok := json.Unmarshal(p.ExpectedDigest, &s) == nil
+		if ok {
+			expect, ok = core.ParseDigest(s)
+		}
+		if !ok {
 			return nil, usageErr("expected_digest takes the 64 hex digits of a plan_digest (it was empty or malformed, so nothing was checked or written)")
 		}
 	}

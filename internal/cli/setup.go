@@ -14,12 +14,15 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-func setupFor(d Deps, entries []core.Entry) *core.Setup {
+func setupFor(d Deps, entries []core.Entry) *core.Setup { return setupWith(d, entries, d.Audit) }
+
+// setupWith is setupFor with the audit log its writes are recorded in (the server's says which front end asked).
+func setupWith(d Deps, entries []core.Entry, au core.Audit) *core.Setup {
 	if d.Setup != nil {
 		return d.Setup(entries)
 	}
 	o := core.DefaultSetupOptions()
-	o.Audit = d.Audit
+	o.Audit = au
 	if demoRun(d) {
 		o.Audit = demoAudit{}
 	}

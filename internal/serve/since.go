@@ -21,6 +21,7 @@ type sinceEntry struct {
 	total   int
 	tracker string
 	readAt  string
+	wake    time.Time // when the clock alone changes a row (a deferral ends): the state is not "unchanged" past it
 }
 
 type sinceStore struct {
@@ -43,7 +44,7 @@ func (s *sinceStore) put(fp string, e sinceEntry) {
 		// The same rows, read again: the state is already kept. What is renewed is the tracker's own fingerprint
 		// they were read at; kept stale, it would never match again and every later call would read the tracker whole.
 		if e.cheap != "" {
-			old.cheap, old.readAt = e.cheap, e.readAt
+			old.cheap, old.readAt, old.wake = e.cheap, e.readAt, e.wake
 			s.by[fp] = old
 		}
 		return
@@ -94,7 +95,7 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 	}
 	cheap := cheapFingerprint(ctx, pr, e.cfg.PollSlow)
 	prev, known := e.since.get(p.Fingerprint)
-	if known && cheap != "" && prev.cheap == cheap {
+	if known && cheap != "" && prev.cheap == cheap && (prev.wake.IsZero() || e.cfg.Now().Before(prev.wake)) {
 		return core.TasksSince{Kind: core.SinceDelta, Fingerprint: p.Fingerprint, Rows: []core.TaskRow{}, Removed: []string{}, Total: prev.total, Tracker: prev.tracker, ReadAt: prev.readAt}, nil
 	}
 	snap, err := pr.Source.Snapshot(ctx)
@@ -110,13 +111,24 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 	}
 	v := taskview.Build(snap, e.cfg.Now())
 	now := v.State()
+	if ctx.Err() == nil {
+		e.unread.set(snap.Unread)
+	}
+	fits := len(snap.Issues) <= maxWatchTasks && !now.Duplicates()
+	delta := fits && known && prev.st.Ident() == now.Ident()
+	if delta {
+		// a project that could not be read this time has not lost its tasks: the client keeps the rows it has
+		var kept int
+		now, kept = now.KeepUnread(prev.st, snap.Unread)
+		rep.Total += kept
+	}
 	rep.Fingerprint = now.Fingerprint()
 	var base taskview.RowState // empty: every row is new
-	if len(snap.Issues) <= maxWatchTasks && !now.Duplicates() {
-		if known && prev.st.Ident() == now.Ident() {
+	if fits {
+		if delta {
 			rep.Kind, base = core.SinceDelta, prev.st
 		}
-		e.since.put(rep.Fingerprint, sinceEntry{now, cheap, rep.Total, rep.Tracker, rep.ReadAt})
+		e.since.put(rep.Fingerprint, sinceEntry{now, cheap, rep.Total, rep.Tracker, rep.ReadAt, v.NextWake()})
 	}
 	rep.Rows, rep.Removed = v.Since(base, now)
 	return rep, nil

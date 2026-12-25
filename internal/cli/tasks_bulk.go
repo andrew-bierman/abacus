@@ -38,6 +38,9 @@ func runTaskBulk(rest []string, d Deps) int {
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
 	}
+	if emptyProject(d, fs, "bulk") {
+		return core.ExitUsage
+	}
 	if project != "" {
 		if _, code, routed := routeTaskWrite(d, &o, "bulk", project, "", false, false); !routed {
 			return code
