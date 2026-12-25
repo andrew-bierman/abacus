@@ -94,6 +94,7 @@ type call struct {
 
 type outMsg struct {
 	b     []byte
+	held  int    // the bytes it took from the queue's budget (0 for a small one)
 	topic string // set for a notification: its key in pendingN (noticeKey), under which it is coalesced
 }
 
@@ -120,6 +121,7 @@ type Server struct {
 	slots *fifoSem // one per request being served; the others wait here, strictly in arrival order
 
 	out        chan outMsg
+	queue      byteBudget // what the big answers in out may hold together
 	flush      chan struct{}
 	writerDone chan struct{}
 	finished   chan struct{}
@@ -233,6 +235,7 @@ func (s *Server) writer(out io.Writer) {
 			}
 			m.b = noticeBytes(*n)
 		}
+		defer s.queue.release(m.held)
 		if dead {
 			return
 		}
@@ -280,10 +283,64 @@ func (s *Server) watchStall() {
 	}
 }
 
+// smallAnswer is the size up to which an answer is queued whatever the queue holds: the message count bounds
+// those, and an error or a handshake, which the reading goroutine sends, never waits behind a big result.
+const smallAnswer = 64 << 10
+
+// byteBudget bounds the bytes of the big answers waiting to be written. Without it a client that sends requests and
+// reads no answers could have a full queue of whole task lists held for it.
+type byteBudget struct {
+	mu    sync.Mutex
+	held  int
+	freed chan struct{} // closed when bytes are let go, nil when nobody waits
+}
+
+// take adds n bytes when they fit in max or nothing else is held; else it returns what to wait for.
+func (q *byteBudget) take(n, max int) <-chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.held == 0 || q.held+n <= max {
+		q.held += n
+		return nil
+	}
+	if q.freed == nil {
+		q.freed = make(chan struct{})
+	}
+	return q.freed
+}
+
+func (q *byteBudget) release(n int) {
+	if n == 0 {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.held -= n
+	if q.freed != nil {
+		close(q.freed)
+		q.freed = nil
+	}
+}
+
 // send queues a response. It waits for room (a response is never dropped) unless the server has ended.
 func (s *Server) send(b []byte) {
+	held := 0
+	for len(b) > smallAnswer {
+		wait := s.queue.take(len(b), s.lim.MaxResponseBytes)
+		if wait == nil {
+			held = len(b)
+			break
+		}
+		select {
+		case <-wait:
+		case <-s.writerDone:
+			return
+		case <-s.stalled:
+			return
+		}
+	}
 	select {
-	case s.out <- outMsg{b: b}:
+	case s.out <- outMsg{b: b, held: held}:
 	case <-s.writerDone:
 	case <-s.stalled:
 	}
