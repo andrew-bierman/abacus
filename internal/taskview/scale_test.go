@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -75,15 +76,23 @@ func TestParseRefusesADamagedLargeExport(t *testing.T) {
 	}
 }
 
-// Reading an export costs a few times its size, not a copy of the list each time it grows.
-func TestParseDoesNotRecopyTheListAsItGrows(t *testing.T) {
-	raw := scaleExport(20000)
+// Collecting the issues costs them once in pages and once joined, not a copy of the list each time it grows (five
+// times over). The list is measured alone: under -race the decoder's own buffers are not reused reliably.
+func TestTheIssueListIsNotRecopiedAsItGrows(t *testing.T) {
+	const n = 20000
 	var was, is runtime.MemStats
 	runtime.ReadMemStats(&was)
-	s := parsed(t, raw)
+	var l issueList
+	for i := range n {
+		l.add(core.TaskIssue{Priority: i})
+	}
+	all := l.join()
 	runtime.ReadMemStats(&is)
-	if n := is.TotalAlloc - was.TotalAlloc; n > 42<<20 {
-		t.Errorf("reading %d tasks (%d bytes) allocated %d bytes", len(s.Issues), len(raw), n)
+	if len(all) != n || all[n-1].Priority != n-1 {
+		t.Fatalf("%d issues, the last %d", len(all), all[len(all)-1].Priority)
+	}
+	if got, limit := is.TotalAlloc-was.TotalAlloc, uint64(n)*uint64(unsafe.Sizeof(core.TaskIssue{}))*5/2; got > limit {
+		t.Errorf("collecting %d issues allocated %d bytes, want at most %d", n, got, limit)
 	}
 }
 

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -156,7 +155,11 @@ func (l *issueList) join() []core.TaskIssue {
 	if len(l.pages) == 0 {
 		return nil
 	}
-	return slices.Concat(l.pages...)
+	all := make([]core.TaskIssue, 0, l.n)
+	for _, p := range l.pages {
+		all = append(all, p...)
+	}
+	return all
 }
 
 // readLine appends the next line, with its newline, to buf. A line past maxLine is returned cut, for the caller to refuse.
