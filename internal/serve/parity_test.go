@@ -26,7 +26,7 @@ var update = flag.Bool("update", false, "rewrite the golden transcripts in testd
 func cliRun(t *testing.T, f *fixture, args ...string) (int, string) {
 	t.Helper()
 	var o, e bytes.Buffer
-	code := cli.Run(args, cli.Deps{Out: &o, Err: &e, Version: f.cfg.Version, Audit: f.audit, Config: f.cfg.Config, Setup: f.cfg.Setup,
+	code := cli.Run(args, cli.Deps{Out: &o, Err: &e, Version: f.cfg.Version, Audit: f.audit, Config: f.cfg.Config, Setup: func(en []core.Entry) *core.Setup { return f.cfg.Setup(en, f.audit) },
 		Now: f.cfg.Now, Build: func(cli.Options) *core.Registry { return f.cfg.Build() }})
 	return code, o.String()
 }

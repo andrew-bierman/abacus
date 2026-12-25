@@ -34,13 +34,26 @@ func (e *Engine) subscribe(on bool) handler {
 				return nil, usageErr("unknown topic %q (%s)", core.Sanitize(t), strings.Join(topics, ", "))
 			}
 		}
+		// The providers are looked up before wmu is taken, so a slow detection holds up no other subscribe or
+		// unsubscribe, and only for a moment: a topic whose tools are not ready is watched as soon as they are.
+		var pr core.Providers
+		var en []core.Entry
+		if on && slices.ContainsFunc(p.Topics, func(t string) bool { return t != "agents" }) {
+			gctx, cancel := context.WithTimeout(ctx, subscribeGrace)
+			en = e.entries(gctx)
+			cancel()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			pr = core.ResolveProviders(en)
+		}
 		out := core.ServeSubscribed{Active: []string{}}
+		var based []chan struct{}
 		e.wmu.Lock()
-		defer e.wmu.Unlock()
 		for _, t := range p.Topics {
 			if !on {
-				if cancel := e.subs[t]; cancel != nil {
-					cancel()
+				if w := e.subs[t]; w != nil {
+					w.cancel()
 					delete(e.subs, t)
 				}
 				continue
@@ -48,28 +61,18 @@ func (e *Engine) subscribe(on bool) handler {
 			if e.subs[t] != nil {
 				continue
 			}
-			var need []core.DomainID
-			if t == "tasks" {
-				need = []core.DomainID{core.DomainTasks}
-			}
-			pr := core.ResolveProviders(e.entries(ctx, need...))
 			wctx, cancel := context.WithCancel(e.root)
+			w := &watch{cancel: cancel}
 			switch {
-			case t == "tasks" && (pr.Fingerprint != nil || pr.Source != nil):
-				based := make(chan struct{})
-				ready := sync.OnceFunc(func() { close(based) })
-				go e.guard("tasks", func() { defer ready(); e.watchTasks(wctx, pr, ready) })
-				select { // only for the cheap fingerprint: subscribe never waits for a tracker read
-				case <-based:
-				case <-ctx.Done():
-				}
-			case t == "workspace" && pr.Watcher != nil:
-				w := pr.Watcher
-				go e.guard("workspace", func() {
-					w.Watch(wctx, func() { e.notify(core.ServeNotice{Topic: "workspace", Reason: "events"}) })
-				})
 			case t == "agents":
-				go e.guard("agents", func() { e.watchAgents(wctx) })
+				go e.guard(t, w, func() { e.watchAgents(wctx) })
+			case provided(t, pr):
+				ch := make(chan struct{})
+				based = append(based, ch)
+				ready := sync.OnceFunc(func() { close(ch) })
+				go e.guard(t, w, func() { defer ready(); e.watchTopic(wctx, t, pr, ready) })
+			case preparingTopic(en, t):
+				go e.guard(t, w, func() { e.watchWhenReady(wctx, t, w) })
 			default:
 				cancel()
 				if out.Unavailable == nil {
@@ -78,15 +81,139 @@ func (e *Engine) subscribe(on bool) handler {
 				out.Unavailable[t] = "no provider for this topic is connected"
 				continue
 			}
-			e.subs[t] = cancel
+			e.subs[t] = w
 		}
 		for _, t := range topics {
 			if e.subs[t] != nil {
 				out.Active = append(out.Active, t)
 			}
 		}
+		e.wmu.Unlock()
+		for _, ch := range based { // only for the cheap fingerprint: subscribe never waits for a tracker read
+			select {
+			case <-ch:
+			case <-ctx.Done():
+			}
+		}
 		return out, nil
 	}
+}
+
+// watch is one running watcher. Its address is its identity: one that ends late must not take down the watcher that
+// replaced it on the same topic.
+type watch struct{ cancel context.CancelFunc }
+
+// drop ends w and frees its topic, unless the topic is another watcher's by now.
+func (e *Engine) drop(topic string, w *watch) {
+	w.cancel()
+	e.wmu.Lock()
+	defer e.wmu.Unlock()
+	if e.subs[topic] == w {
+		delete(e.subs, topic)
+	}
+}
+
+// subscribeGrace is how long subscribe waits for the tools before it answers and leaves the rest to
+// watchWhenReady (a var so tests can shorten it).
+var subscribeGrace = 2 * time.Second
+
+func provided(topic string, pr core.Providers) bool {
+	if topic == "tasks" {
+		return pr.Fingerprint != nil || pr.Source != nil
+	}
+	return pr.Watcher != nil
+}
+
+// preparingTopic reports whether a tool that could provide topic has not answered yet.
+func preparingTopic(en []core.Entry, topic string) bool {
+	if topic == "tasks" {
+		return core.PreparingFor(en, core.DomainTasks)
+	}
+	return slices.ContainsFunc(en, func(x core.Entry) bool {
+		_, ok := x.Module.(core.WorkspaceWatcher)
+		return ok && x.Detection.State == core.Preparing
+	})
+}
+
+func (e *Engine) watchTopic(ctx context.Context, topic string, pr core.Providers, ready func()) {
+	if topic == "tasks" {
+		e.watchTasks(ctx, pr, ready)
+		return
+	}
+	ready()
+	pr.Watcher.Watch(ctx, func() { e.notify(core.ServeNotice{Topic: "workspace", Reason: "events"}) })
+}
+
+// watchWhenReady is the watcher of a topic whose tools were still being unpacked or checked when the client
+// subscribed (a first run): it waits for them, then watches as if it had been subscribed to now. What the client read
+// meanwhile may be older than the watch, so it is told to read again once. When the tools turn out to provide
+// nothing, the topic is dropped and the client is told so.
+func (e *Engine) watchWhenReady(ctx context.Context, topic string, w *watch) {
+	select {
+	case <-e.prepCh:
+	case <-ctx.Done():
+		return
+	}
+	var pr core.Providers
+	for {
+		var en []core.Entry
+		if topic == "tasks" {
+			en = e.entries(ctx, core.DomainTasks)
+		} else {
+			en = e.entries(ctx)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if pr = core.ResolveProviders(en); provided(topic, pr) {
+			break
+		}
+		if !preparingTopic(en, topic) {
+			e.drop(topic, w)
+			e.notify(core.ServeNotice{Topic: "engine", Reason: toolsReady + ": nothing provides the " + topic + " topic, so it is not watched"})
+			return
+		}
+		if !sleep(ctx, e.cfg.PollBase) {
+			return
+		}
+	}
+	e.watchTopic(ctx, topic, pr, func() {
+		for !e.notify(core.ServeNotice{Topic: topic, Reason: "baseline"}) { // the queue is full
+			if !sleep(ctx, e.cfg.PollBase) {
+				return
+			}
+		}
+	})
+}
+
+// sleep waits for d, and reports false when ctx ended first.
+func sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// unreadSet is the projects the last merged read could not read.
+type unreadSet struct {
+	mu    sync.Mutex
+	names []string
+}
+
+func (u *unreadSet) set(names []string) {
+	u.mu.Lock()
+	u.names = slices.Clone(names)
+	u.mu.Unlock()
+}
+
+func (u *unreadSet) get() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.names
 }
 
 // watchTasks is the TUI's live refresh without the screen: a cheap fingerprint check on the poller's
@@ -100,7 +227,9 @@ func (e *Engine) subscribe(on bool) handler {
 // moves the fingerprint. A baseline that can only be had by reading may already hold a change the client's
 // first read did not, so once it is taken a client that has read is told to refetch.
 //
-// The all-projects view is watched by its projects' fingerprints alone: nothing is read and a change is "full".
+// The all-projects view is watched by its projects' fingerprints alone: nothing is read and a change is "full". The
+// exception is a project the client's last read could not read: it can recover with no fingerprint moving, so the
+// projects are read again (only that one costs anything), ever more rarely, until it does.
 func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()) {
 	poll := taskview.NewPoller(e.cfg.PollBase, e.cfg.PollMax, e.cfg.PollSlow)
 	var last string             // the fingerprint the client has been told about
@@ -126,7 +255,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		var nc *core.NotConnectedError
 		_, needsSetup := core.AsNeedsSetup(err)
 		notConnected = errors.As(err, &nc) || needsSetup
-		if err != nil {
+		if err != nil || rctx.Err() != nil { // a merged read cut off part way is no error, but it is not whole
 			return nil, false
 		}
 		e.memo.put("this", got, gen) // the client's refetch after the notice can reuse this read (max_age_ms)
@@ -188,19 +317,28 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		}
 		cancel()
 	}
+	skip, wait := 0, 1 // the all-projects retry: polls to skip before the next one, and how many after that
 	for {
-		timer := time.NewTimer(poll.Wait())
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !sleep(ctx, poll.Wait()) {
 			return
-		case <-timer.C:
+		}
+		if len(e.unread.get()) == 0 {
+			skip, wait = 0, 1
 		}
 		start := time.Now()
 		if !poll.Start(start) {
 			continue
 		}
 		ok := true
+		if noFP && pr.Fingerprint != nil { // a tracker that had no cheap fingerprint may have one now (a workspace was set up)
+			cctx, cancel := context.WithTimeout(ctx, e.cfg.PollSlow)
+			fp, err := pr.Fingerprint.Fingerprint(cctx)
+			cancel()
+			if err == nil && fp != "" {
+				noFP, all, last, fingerprint = false, false, "", pr.Fingerprint.Fingerprint
+				poll.Base, poll.Max = e.cfg.PollBase, e.cfg.PollMax
+			}
+		}
 		if !noFP {
 			cctx, cancel := context.WithTimeout(ctx, e.cfg.PollSlow)
 			fp, err := fingerprint(cctx)
@@ -215,19 +353,44 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 			case last == "": // the first look is the baseline
 				if late() {
 					last, snap = fp, keep()
+					// as at subscribe time: a read the tracker moved under is no baseline
+					cctx, cancel := context.WithTimeout(ctx, e.cfg.PollSlow)
+					if now, err := fingerprint(cctx); err != nil || now != fp {
+						snap = nil
+					}
+					cancel()
 				}
 			case taskview.Changed(last, fp):
 				n := core.ServeNotice{Topic: "tasks", Reason: "fingerprint", Kind: "full", Fingerprint: fp}
+				e.memo.clear() // what was kept, and any read in flight, may be from before the change
 				cur := keep()
 				if cur != nil && snap != nil {
-					if d := taskview.Diff(*snap, *cur); !d.Empty() {
-						if ids, ok := changedIDs(d); ok {
-							n.Kind, n.ChangedIDs = "ids", ids
-						}
+					if ids, ok := e.changedIDs(*snap, *cur); ok && len(ids) > 0 {
+						n.Kind, n.ChangedIDs = "ids", ids
 					}
 				}
 				if e.notify(n) {
 					last, snap = fp, cur
+				}
+			case all && len(e.unread.get()) > 0:
+				if skip--; skip >= 0 {
+					break
+				}
+				skip, wait = wait, min(2*wait, maxUnreadSkip)
+				was := e.unread.get()
+				rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				gen := e.memo.generation()
+				got, err := pr.Source.Snapshot(rctx)
+				whole := err == nil && rctx.Err() == nil
+				cancel()
+				if whole && slices.ContainsFunc(was, func(p string) bool { return !slices.Contains(got.Unread, p) }) {
+					e.memo.clear()
+					if e.notify(core.ServeNotice{Topic: "tasks", Reason: "a project can be read again", Fingerprint: fp}) {
+						e.unread.set(got.Unread)
+						skip, wait = 0, 1
+					}
+				} else if whole {
+					e.memo.put("this", got, gen)
 				}
 			}
 		}
@@ -237,6 +400,7 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 			case cur == nil:
 				ok = notConnected // no tracker yet (first run) is not a failing tracker
 			case big:
+				snap = nil // the smaller tracker the client was told about is not what it has any more
 				if f := snapshotFingerprint(*cur); lastSnapFP == "" {
 					if late() {
 						lastSnapFP = f
@@ -246,12 +410,14 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 				}
 			case snap == nil:
 				if late() {
-					snap = cur
+					snap, lastSnapFP = cur, ""
 				}
 			default:
 				if d := taskview.Diff(*snap, *cur); !d.Empty() {
+					e.memo.clear()
+					e.memo.put("this", *cur, e.memo.generation())
 					n := core.ServeNotice{Topic: "tasks", Reason: "snapshot", Fingerprint: snapshotFingerprint(*cur)}
-					if ids, fits := changedIDs(d); fits {
+					if ids, fits := e.changedIDs(*snap, *cur); fits {
 						n.Kind, n.ChangedIDs = "ids", ids
 					}
 					if e.notify(n) {
@@ -283,15 +449,20 @@ type projectsFingerprinter interface {
 // diff): a bigger one is watched by its digest alone and every change is "full".
 const maxWatchTasks = 5000
 
-// changedIDs is every task a change touched (added, changed or removed), sorted; false when there are more
-// than a notification can list, in which case none are collected.
-func changedIDs(d taskview.Change) ([]string, bool) {
-	if len(d.Added)+len(d.Changed)+len(d.Removed) > maxNoticeIDs {
+// maxUnreadSkip bounds the polls between two tries of a project that cannot be read (about ten minutes).
+const maxUnreadSkip = 20
+
+// changedIDs is every task a change touched, sorted: added, changed or removed, and those whose derived state moved
+// with it (closing a blocker makes another task ready). Both sides are seen at the same moment, so the clock alone
+// touches nothing. It is false when there are more than a notification can list, or an id twice.
+func (e *Engine) changedIDs(old, cur core.TaskSnapshot) ([]string, bool) {
+	at := e.cfg.Now()
+	was, now := taskview.Build(old, at).State(), taskview.Build(cur, at).State()
+	if was.Duplicates() || now.Duplicates() {
 		return nil, false
 	}
-	ids := append(d.Touched(), d.Removed...)
-	slices.Sort(ids)
-	return ids, true
+	ids := now.Moved(was)
+	return ids, len(ids) <= maxNoticeIDs
 }
 
 // snapshotFingerprint is an opaque token of a whole snapshot, for a tracker with no cheap fingerprint.
@@ -371,15 +542,10 @@ func (e *Engine) watchAgents(ctx context.Context) {
 
 // guard runs a watcher so that a provider's panic ends that watcher, not the process (which may be
 // in the middle of a write): the client is told with engine.degraded and may subscribe again.
-func (e *Engine) guard(topic string, run func()) {
+func (e *Engine) guard(topic string, w *watch, run func()) {
 	defer func() {
 		if r := recover(); r != nil {
-			e.wmu.Lock()
-			if cancel := e.subs[topic]; cancel != nil {
-				cancel()
-				delete(e.subs, topic)
-			}
-			e.wmu.Unlock()
+			e.drop(topic, w)
 			e.notify(core.ServeNotice{Topic: "engine", Reason: "the " + topic + " watcher stopped after a provider failed; subscribe again"})
 		}
 	}()

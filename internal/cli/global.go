@@ -326,6 +326,16 @@ func taskProjects(d Deps, o Options) ([]core.Project, int, bool) {
 	return ps, 0, true
 }
 
+// emptyProject reports (and refuses) a --project given with no value, as from an unset shell variable: dropped, the
+// write would go to the default tracker instead of the project that was meant.
+func emptyProject(d Deps, fs *flag.FlagSet, verb string) (empty bool) {
+	fs.Visit(func(f *flag.Flag) { empty = empty || f.Name == "project" && f.Value.String() == "" })
+	if empty {
+		fmt.Fprintf(d.Err, "tasks %s: --project needs a value (leave the flag out to use the default tracker)\n", verb)
+	}
+	return empty
+}
+
 // routeTaskWrite points a Tasks write at the tracker of the project that owns the task: --project NAME, or
 // the NAME: in a qualified id (workspace:id as the all-workspaces view prints it). A create with no tracker
 // in reach asks which project (default: the one used most recently), or refuses when it cannot ask: a

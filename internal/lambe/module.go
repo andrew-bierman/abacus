@@ -662,11 +662,17 @@ func (m *Module) RunInit(ctx context.Context, dir, configPath string) error {
 		return core.UnknownOutcome("lambe init finished but did not close its output; check " + configPath + " before retrying")
 	case err != nil:
 		return fmt.Errorf("Queues setup could not run: %s", core.Sanitize(err.Error()))
-	case exit != 0:
-		return fmt.Errorf("Queues setup exited %d: nothing was set up", exit)
+	case exit < 0: // killed by a signal: it may have written some of its files first
+		return core.UnknownOutcome("lambe init was stopped before it finished; check " + configPath + " and " + dir + " before retrying")
 	}
-	if _, err := os.Stat(configPath); err != nil {
-		return errors.New("Queues setup finished but wrote no config at " + configPath)
+	_, statErr := os.Stat(configPath)
+	switch {
+	case exit != 0 && statErr == nil:
+		return core.UnknownOutcome(fmt.Sprintf("lambe init exited %d but left a config at %s; check it before retrying", exit, configPath))
+	case exit != 0:
+		return fmt.Errorf("Queues setup exited %d and wrote no config", exit)
+	case statErr != nil: // it says it worked, so its other files may be there
+		return core.UnknownOutcome("lambe init finished but there is no config at " + configPath + "; check " + dir + " before retrying")
 	}
 	m.SetConfigPath(configPath)
 	return nil

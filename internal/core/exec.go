@@ -65,6 +65,15 @@ func WithExecTimeout(ctx context.Context, d time.Duration) context.Context {
 	return context.WithValue(ctx, execTimeoutKey{}, d)
 }
 
+// ExecTimeout is d, or the longer timeout WithExecTimeout raised ctx to: what a module that bounds a detection
+// itself must use, or its own shorter bound would end the retry that was given more time.
+func ExecTimeout(ctx context.Context, d time.Duration) time.Duration {
+	if r, ok := ctx.Value(execTimeoutKey{}).(time.Duration); ok && r > d {
+		return r
+	}
+	return d
+}
+
 // DefaultExecTimeout bounds every tool subprocess so a hung tool cannot hang abacus.
 const DefaultExecTimeout = 10 * time.Second
 
@@ -125,9 +134,7 @@ func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) (
 	if timeout <= 0 {
 		timeout = DefaultExecTimeout
 	}
-	if d, ok := ctx.Value(execTimeoutKey{}).(time.Duration); ok && d > timeout {
-		timeout = d
-	}
+	timeout = ExecTimeout(ctx, timeout)
 	parent := ctx
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()

@@ -76,6 +76,9 @@ type TaskSnapshot struct {
 	// Slimmed marks a snapshot whose issues lost their free text (Slim). Lists, trees and boards read the same from
 	// it; a detail view or a text search would not, so they refuse one.
 	Slimmed bool `json:",omitempty"`
+	// Unread names the projects of a merged snapshot (MergeProjects) that could not be read this time. Their tasks
+	// are missing from Issues, not gone from their trackers. It is about one read, so it is never stored.
+	Unread []string `json:"-"`
 }
 
 // Slim is the snapshot with each issue's description, design, notes, acceptance and comments dropped, keeping
