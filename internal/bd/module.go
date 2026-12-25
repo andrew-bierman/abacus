@@ -64,6 +64,12 @@ type Module struct {
 	core.Locator
 	o Options
 
+	// dirMu guards o.Dir and o.InitDir, the two options a confirmed init rewrites while other goroutines
+	// read them. It is not mu: Found holds mu across a scan of the disk, which a read of a path must not wait for.
+	dirMu sync.RWMutex
+	// exportWait is Export's own deadline (exportTimeout; shorter only in tests).
+	exportWait time.Duration
+
 	mu      sync.Mutex
 	found   core.ProjectDiscovery
 	foundAt time.Time
@@ -112,7 +118,21 @@ func New(o Options) *Module {
 	if o.Timeout <= 0 {
 		o.Timeout = core.DefaultExecTimeout
 	}
-	return &Module{o: o}
+	return &Module{o: o, exportWait: exportTimeout}
+}
+
+// ownDeadline turns a runner's "canceled" into a timeout when what ended the command was the deadline this
+// module put on it (own), not the caller (parent): ExecRunner sees only that the context it was handed is
+// done, so the module's deadline would otherwise read as a cancel. A caller that canceled, or whose own
+// deadline passed, stays canceled.
+func ownDeadline(parent, own context.Context, d time.Duration, err error) error {
+	if err == nil || errors.Is(err, core.ErrTimedOut) || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if parent.Err() != nil || !errors.Is(own.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	return fmt.Errorf("%w after %s", core.ErrTimedOut, d)
 }
 
 func (m *Module) ID() string   { return "bd" }
@@ -123,11 +143,17 @@ func (m *Module) TrackerDir() string {
 	if m.o.Ref != nil {
 		return m.o.Ref.Dir()
 	}
+	m.dirMu.RLock()
+	defer m.dirMu.RUnlock()
 	return m.o.Dir
 }
 
 // InitDir is where a confirmed init would create the workspace ("" when none is offered).
-func (m *Module) InitDir() string { return m.o.InitDir }
+func (m *Module) InitDir() string {
+	m.dirMu.RLock()
+	defer m.dirMu.RUnlock()
+	return m.o.InitDir
+}
 
 // Domain and Guide make bd the Tasks guider: with no tracker to read it offers the workspace.
 func (m *Module) Domain() core.DomainID { return core.DomainTasks }
@@ -159,7 +185,8 @@ func (m *Module) Guide(context.Context) *core.Guide {
 	if m.TrackerDir() != "" || core.HasTracker("") || m.o.ConfigMissing != "" {
 		return nil
 	}
-	if m.o.InitDir == "" {
+	initDir := m.InitDir() // read once: a confirmed init clears it from another goroutine
+	if initDir == "" {
 		if len(m.Found().Projects) > 0 {
 			return nil // global: every tracker found is shown together; a project is only a filter
 		}
@@ -167,12 +194,12 @@ func (m *Module) Guide(context.Context) *core.Guide {
 		return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No project found yet", Action: "set the folder that holds your projects",
 			Detail: "abacus looked for trackers in your repositories and found none. It does not create one. Run it inside a project, pass --tracker DIR, or set the folder that holds your projects: " + brand.Name + " config set roots ~/Code"}
 	}
-	if h, _ := core.InspectWorkspace(m.o.InitDir); h == core.WorkspaceHalfBuilt {
+	if h, _ := core.InspectWorkspace(initDir); h == core.WorkspaceHalfBuilt {
 		return &core.Guide{Domain: core.DomainTasks, Step: core.StepRepair, Message: "Your fleet workspace was only partly created", Action: "repair it (nothing is deleted)",
-			Detail: "The unfinished files in " + m.o.InitDir + " will be moved aside, not deleted, and the workspace created again."}
+			Detail: "The unfinished files in " + initDir + " will be moved aside, not deleted, and the workspace created again."}
 	}
 	return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No workspace yet", Action: "create a workspace",
-		Detail: "Only for tasks that belong to no repository. It will be created in " + m.o.InitDir + " and abacus will use it from then on."}
+		Detail: "Only for tasks that belong to no repository. It will be created in " + initDir + " and abacus will use it from then on."}
 }
 
 // supportedSchema is the only `bd version --json` schema_version this module reads.
@@ -214,13 +241,15 @@ func (m *Module) readSplit(ctx context.Context, a []string) (out, errOut []byte,
 	if !readAllowed(args, m.TrackerDir()) {
 		return nil, nil, -1, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
 	}
-	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
+	parent := ctx
+	ctx, cancel := context.WithTimeout(parent, m.o.Timeout)
 	defer cancel()
 	if sr, ok := m.o.Runner.(core.SplitRunner); ok {
-		return sr.RunSplit(ctx, m.Bin(), args...)
+		out, errOut, exit, err = sr.RunSplit(ctx, m.Bin(), args...)
+	} else {
+		out, exit, err = m.o.Runner.Run(ctx, m.Bin(), args...)
 	}
-	out, exit, err = m.o.Runner.Run(ctx, m.Bin(), args...)
-	return out, nil, exit, err
+	return out, errOut, exit, ownDeadline(parent, ctx, m.o.Timeout, err)
 }
 
 // readFailed says why the read named what (as in "bd list") failed, in bd's own words when it gave any.
@@ -570,6 +599,9 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 		}
 	}
 	if argv[1] == "init" {
+		if m.InitDir() == "" { // no workspace is offered (or it was already created): an init argv has nowhere to run
+			return core.TaskResult{}, errors.New("refused: bd init is only allowed in the managed workspace, and none is offered")
+		}
 		return m.runInit(ctx, argv[1:])
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
@@ -804,7 +836,8 @@ func (m *Module) Export(ctx context.Context) ([]byte, error) {
 	if !readAllowed(args, m.TrackerDir()) {
 		return nil, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
 	}
-	ctx, cancel := context.WithTimeout(ctx, exportTimeout)
+	parent := ctx
+	ctx, cancel := context.WithTimeout(parent, m.exportWait)
 	defer cancel()
 	var out, errOut []byte
 	var exit int
@@ -814,6 +847,7 @@ func (m *Module) Export(ctx context.Context) ([]byte, error) {
 	} else {
 		out, exit, err = m.o.ExportRunner.Run(ctx, m.Bin(), args...)
 	}
+	err = ownDeadline(parent, ctx, m.exportWait, err)
 	switch {
 	case errors.Is(err, core.ErrOutputTooLarge) || len(out) >= ExportMaxOut:
 		return nil, fmt.Errorf("bd export: %w", core.ErrOutputTooLarge)
@@ -845,12 +879,17 @@ func (m *Module) ReadTask(ctx context.Context, id string) (core.Task, error) {
 	if !core.TaskIDRE.MatchString(id) {
 		return core.Task{}, fmt.Errorf("invalid issue id %q", id)
 	}
-	out, exit, err := m.read(ctx, []string{"--readonly", "show", id, "--json"})
+	out, errOut, exit, err := m.readSplit(ctx, []string{"--readonly", "show", id, "--json"})
 	if err != nil {
 		return core.Task{}, fmt.Errorf("bd show could not run: %s", core.Sanitize(err.Error()))
 	}
 	if exit != 0 {
-		return core.Task{}, fmt.Errorf("bd show exited %d: issue not found?", exit)
+		// bd's own words when it gave a reason other than a missing issue (a locked database is not a missing one).
+		bare := fmt.Sprintf("bd show exited %d", exit)
+		if why := readFailed("bd show", out, errOut, exit, nil); why.Error() != bare && !saysNotFound(out, errOut) {
+			return core.Task{}, why
+		}
+		return core.Task{}, fmt.Errorf("%s: issue not found?", bare)
 	}
 	i, _ := decodeIssue(out)
 	if i.ID != id {
@@ -869,6 +908,19 @@ func (m *Module) ReadTask(ctx context.Context, id string) (core.Task, error) {
 	return t, nil
 }
 
+// saysNotFound reports that bd's answer to a failed show names a missing issue.
+func saysNotFound(outs ...[]byte) bool {
+	for _, b := range outs {
+		l := strings.ToLower(string(b))
+		for _, w := range []string{"not found", "no issue", "no such issue", "no issues found"} {
+			if strings.Contains(l, w) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // initTimeout is longer than a read: bd init creates a git repository and a database.
 const initTimeout = 60 * time.Second
 
@@ -876,9 +928,12 @@ const initTimeout = 60 * time.Second
 // then a check that a tracker really appeared. Only then does Tasks switch to it and the
 // config remember it. An init that may have run but cannot be confirmed is an unknown outcome.
 func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, error) {
-	dir := m.o.InitDir
+	dir := m.InitDir()
 	if err := m.writeBlocked(); err != nil {
 		return core.TaskResult{}, err
+	}
+	if dir == "" {
+		return core.TaskResult{}, errors.New("refused: bd init is only allowed in the managed workspace, and none is offered")
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".beads")); err == nil && !core.HasOwnTracker(dir) {
 		return core.TaskResult{}, fmt.Errorf("half-created workspace at %s (a .beads folder without metadata.json): run `%s setup --repair` to set it aside when nothing else of yours is in that folder", dir, brand.Name)
@@ -905,18 +960,26 @@ func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, e
 		}
 		return core.TaskResult{}, fmt.Errorf("bd init could not run: %s", core.Sanitize(err.Error()))
 	}
+	if exit < 0 { // killed by a signal: it may have written first
+		return core.TaskResult{}, core.UnknownOutcome("bd init was killed before it finished; check " + dir + " before retrying")
+	}
 	if exit != 0 {
+		if _, err := os.Lstat(filepath.Join(dir, ".beads")); err == nil { // it failed, but not before leaving files
+			return core.TaskResult{}, core.UnknownOutcome(fmt.Sprintf("bd init exited %d and there is a .beads folder in %s: it may be partly set up; check it before retrying", exit, dir))
+		}
 		return core.TaskResult{}, fmt.Errorf("bd init exited %d: nothing was set up (see `bd init` in %s)", exit, dir)
 	}
 	if !core.HasOwnTracker(dir) {
 		return core.TaskResult{}, core.UnknownOutcome("bd init exited 0 but no tracker appeared in " + dir + "; check it before retrying")
 	}
+	m.dirMu.Lock()
 	if m.o.Ref != nil {
 		m.o.Ref.Set(dir)
 	} else {
 		m.o.Dir = dir
 	}
 	m.o.InitDir = ""
+	m.dirMu.Unlock()
 	if m.o.OnInit != nil {
 		if err := m.o.OnInit(dir); err != nil {
 			return core.TaskResult{}, core.AppliedMismatch(fmt.Sprintf("the workspace was created in %s but could not be remembered (%s): run `abacus config set tracker_dir %s`", dir, core.Sanitize(err.Error()), dir))
@@ -934,7 +997,9 @@ func (m *Module) DiscoverProjects(roots, extra []string) core.ProjectDiscovery {
 // snapshot is `bd --readonly export`). The project's directory is validated again here, so a folder swapped
 // for a link since the scan is refused.
 func (m *Module) SourceFor(p core.Project) core.TaskSource {
+	m.dirMu.RLock()
 	o := m.o
+	m.dirMu.RUnlock()
 	o.Ref, o.Dir, o.InitDir, o.ConfigMissing, o.OnInit = nil, p.Dir, "", "", nil
 	c := New(o)
 	c.SetFound(m.Located())

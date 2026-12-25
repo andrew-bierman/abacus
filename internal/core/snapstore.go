@@ -646,8 +646,12 @@ func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 	_ = os.Remove(s.failPath(dir))
 }
 
-// Prune removes the files of workspaces that are not in keep, for a scan that finished. It leaves anything
-// that is not one of its own files alone.
+// staleTempAge is how old a writeAtomic temp file (.tmp-*) is before Prune takes it for the leftover of a
+// process that died mid-save; a live save renames or removes its temp within moments.
+const staleTempAge = time.Hour
+
+// Prune removes the files of workspaces that are not in keep, for a scan that finished, and the temp files a
+// killed save left behind. It leaves anything that is not one of its own files alone.
 func (s DiskSnapshotStore) Prune(keep []string) {
 	if s.Dir == "" {
 		return
@@ -665,6 +669,11 @@ func (s DiskSnapshotStore) Prune(keep []string) {
 		n := e.Name()
 		if e.Type().IsRegular() && len(n) == 25 && (filepath.Ext(n) == ".json" || filepath.Ext(n) == ".fail") && !want[n] {
 			_ = os.Remove(filepath.Join(s.Dir, n))
+		}
+		if e.Type().IsRegular() && strings.HasPrefix(n, ".tmp-") {
+			if fi, err := e.Info(); err == nil && s.now().Sub(fi.ModTime()) > staleTempAge {
+				_ = os.Remove(filepath.Join(s.Dir, n))
+			}
 		}
 	}
 }

@@ -71,6 +71,10 @@ func runUpdate(args []string, d Deps) int {
 		fmt.Fprintf(d.Err, "update: --version takes a release like v1.2.3, not %q\n", core.Sanitize(*pin))
 		return core.ExitUsage
 	}
+	if *check && *pin != "" {
+		fmt.Fprintln(d.Err, "update: --check looks for the latest release and --version names one: use one")
+		return core.ExitUsage
+	}
 	pinTag := ""
 	if *pin != "" {
 		pinTag = "v" + strings.TrimPrefix(*pin, "v")

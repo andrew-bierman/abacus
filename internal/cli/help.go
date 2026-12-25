@@ -101,9 +101,25 @@ func wantsHelp(args []string) bool {
 	if len(args) == 0 {
 		return false
 	}
+	if args[0] == "help" {
+		return true
+	}
 	last := args[len(args)-1]
-	return last == "-h" || last == "--help" || args[0] == "help"
+	if last != "-h" && last != "--help" {
+		return false
+	}
+	// a -h right after a free-text flag is that flag's value (--text "$MSG"), not a request for help
+	if len(args) >= 2 {
+		prev := args[len(args)-2]
+		if strings.HasPrefix(prev, "-") && !strings.HasPrefix(prev, "---") && freeTextFlags[strings.TrimLeft(prev, "-")] {
+			return false
+		}
+	}
+	return true
 }
+
+// freeTextFlags take any text as their value, so a value of -h or --help is text (see wantsHelp).
+var freeTextFlags = map[string]bool{"text": true, "title": true, "description": true, "reason": true, "value": true}
 
 // runHelp answers `help [command...]`, `-h` and `--help` anywhere a command ends: usage on stdout, exit 0.
 // Known commands without custom usage use their flag parser to print help.

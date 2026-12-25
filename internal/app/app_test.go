@@ -38,7 +38,8 @@ esac`)
 
 func env(t *testing.T, vars map[string]string) Env {
 	t.Helper()
-	t.Setenv("XDG_STATE_HOME", t.TempDir()) // lambe's default state dir, kept off the real one
+	t.Setenv("XDG_STATE_HOME", t.TempDir())  // lambe's default state dir, kept off the real one
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir()) // Lambe never reads XDG; this is the variable it honours
 	t.Chdir(t.TempDir())
 	cwd, _ := os.Getwd()
 	root := t.TempDir()

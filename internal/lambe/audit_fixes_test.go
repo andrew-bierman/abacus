@@ -41,7 +41,8 @@ func liveModule(t *testing.T, srvs ...*httptest.Server) *Module {
 		d.Addr, d.BearerToken = strings.TrimPrefix(srv.URL, "http://"), secret
 		writeDescriptor(t, dir, fmt.Sprintf("stateapi-%d.json", i), d)
 	}
-	return New(Options{StateDir: dir, PidAlive: func(int) bool { return true }, Identity: func(int) (string, error) { return "id-ok", nil }})
+	// The fixtures' loop heartbeat is from 2026-11-19: read them at that time, not as a wedged daemon.
+	return New(Options{StateDir: dir, PidAlive: func(int) bool { return true }, Identity: func(int) (string, error) { return "id-ok", nil }, Now: func() time.Time { return fixtureNow }})
 }
 
 func queuesHeader(t *testing.T, m *Module) core.QueuesReport {

@@ -95,6 +95,11 @@ func writeAllowed(a []string, dir string) bool {
 	if len(a) > 0 && a[0] == "init" {
 		return initAllowed(a[1:])
 	}
+	// With a tracker directory configured, a write must name it: an argv built without -C (for the working
+	// directory, before the tracker was switched) would run bd in another tracker than the one it is checked against.
+	if dir != "" && (len(a) < 2 || a[0] != "-C") {
+		return false
+	}
 	a, ok := stripDir(a, dir)
 	if !ok || len(a) == 0 {
 		return false
@@ -180,7 +185,7 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	if ch.Op != core.TaskInit && m.noTracker() {
 		return nil, errNoTrackerWrite()
 	}
-	return TaskArgv(ch, m.TrackerDir(), m.o.InitDir)
+	return TaskArgv(ch, m.TrackerDir(), m.InitDir())
 }
 
 // TaskArgv turns a validated change into the exact argv (argv[0] is the display name "bd") for the tracker at

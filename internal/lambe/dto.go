@@ -49,6 +49,8 @@ type Snapshot struct {
 	NeedsHuman    []NeedsHuman `json:"needs_human"`
 	RunsAsOf      string       `json:"runs_as_of"`
 	TickAt        string       `json:"tick_at"`
+	// StallAfterSeconds is the daemon's single stall threshold; 0 when unknown (older daemon).
+	StallAfterSeconds int `json:"stall_after_seconds"`
 }
 
 // Blocker is one issue that blocks a queued issue.
@@ -131,4 +133,7 @@ type View struct {
 	// Skipped is how many more live daemons could not be read, and SkippedErr why the first could not.
 	Skipped    int
 	SkippedErr string
+	// Notes are health findings of a live read (a stale loop heartbeat, a queue not read yet): the
+	// view is shown, but never as healthy.
+	Notes []string
 }

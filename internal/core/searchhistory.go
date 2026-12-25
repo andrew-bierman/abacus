@@ -59,15 +59,28 @@ func DefaultSearchHistory() SearchHistory {
 type historyFile map[string][]string
 
 func (h SearchHistory) read() historyFile {
+	f, _ := h.load()
+	return f
+}
+
+// load is read that also reports a file that is there but could not be read, so Add does not
+// replace history it could not see. A missing or corrupt file is empty without an error.
+func (h SearchHistory) load() (historyFile, error) {
 	f := historyFile{}
 	if h.Path == "" {
-		return f
+		return f, nil
 	}
 	b, err := os.ReadFile(h.Path)
-	if err != nil || json.Unmarshal(b, &f) != nil || f == nil {
-		return historyFile{} // missing or corrupt: start empty
+	if errors.Is(err, os.ErrNotExist) {
+		return f, nil
 	}
-	return f
+	if err != nil {
+		return f, err
+	}
+	if json.Unmarshal(b, &f) != nil || f == nil {
+		return historyFile{}, nil // corrupt: start empty
+	}
+	return f, nil
 }
 
 // Load is one list, oldest first.
@@ -110,7 +123,10 @@ func (h SearchHistory) Add(kind, q string) error {
 		return fmt.Errorf("search history: %w", err)
 	}
 	defer unlock()
-	f := h.read()
+	f, err := h.load()
+	if err != nil {
+		return fmt.Errorf("search history: the file could not be read, so this query was not saved: %w", err)
+	}
 	list := f[kind]
 	if n := len(list); n > 0 && list[n-1] == q {
 		return nil
@@ -151,9 +167,43 @@ func resolveExisting(path string) string {
 	}
 }
 
+// writeTarget is where a write to path lands: path itself, or, when path is a symlink (say into a
+// dotfiles repository), the file the link points at, so a rename replaces that file and the link
+// survives. A link to a file that does not exist yet resolves to that missing file.
+func writeTarget(path string) (string, error) {
+	for range 40 {
+		fi, err := os.Lstat(path)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return path, nil
+		}
+		dest, err := os.Readlink(path)
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(dest) { // relative to the link's real directory, not its spelling
+			dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+			if err != nil {
+				return "", err
+			}
+			dest = filepath.Join(dir, dest)
+		}
+		path = dest
+	}
+	return "", fmt.Errorf("%s: too many levels of symbolic links", path)
+}
+
 // writeJSONAtomic replaces path with v's JSON: a temp file in the same directory, fsynced, then
-// renamed over the target and the directory fsynced, so a reader never sees a torn file.
+// renamed over the target and the directory fsynced, so a reader never sees a torn file. When
+// path is a symlink the file it points at is replaced (in that file's directory), not the link.
 func writeJSONAtomic(path string, v any) error {
+	if target, err := writeTarget(path); err != nil {
+		return fmt.Errorf("search history: %w", err)
+	} else if target != path {
+		if underTrackerDir(target) {
+			return errors.New("search history: abacus does not write into a tracker directory")
+		}
+		path = target
+	}
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp*")
 	if err != nil {

@@ -305,7 +305,7 @@ func dispatch(args []string, d Deps) int {
 		dctx, dcancel = d.withTimeout(cliTimeout + core.DetectRetryDeadline + core.PreparingWait)
 	}
 	var entries []core.Entry
-	if !*asJSON && interactive(d.Out) { // a person at a terminal waits (bounded) for tools still starting
+	if !*asJSON && interactive(rawWriter(d.Out)) { // a person at a terminal waits (bounded) for tools still starting
 		entries = reg.DetectSettled(dctx)
 	} else { // JSON and pipes report "preparing" as it is, exit 0, at once
 		entries = reg.Detect(dctx)

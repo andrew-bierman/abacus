@@ -93,7 +93,7 @@ type call struct {
 
 type outMsg struct {
 	b     []byte
-	topic string // set for a notification: it is coalesced per topic
+	topic string // set for a notification: its key in pendingN (noticeKey), under which it is coalesced
 }
 
 // Server serves one client on one pair of streams.
@@ -110,7 +110,7 @@ type Server struct {
 	closing     bool
 	inflight    map[string]*call
 	wg          sync.WaitGroup
-	pendingN    map[string]*core.ServeNotice // topics with a notification queued, still open to merging
+	pendingN    map[string]*core.ServeNotice // by noticeKey: the notifications queued, still open to merging
 	active      int                          // accepted requests that are not inline: running or waiting for a slot
 	seq         map[string]uint64
 	initialized atomic.Bool
@@ -303,7 +303,8 @@ func (s *Server) notify(n core.ServeNotice) bool {
 	if s.closing {
 		return true
 	}
-	if p := s.pendingN[n.Topic]; p != nil {
+	key := noticeKey(n)
+	if p := s.pendingN[key]; p != nil {
 		if n.Fingerprint != "" {
 			p.Fingerprint = n.Fingerprint
 		}
@@ -318,13 +319,23 @@ func (s *Server) notify(n core.ServeNotice) bool {
 	s.seq[n.Topic]++
 	n.Seq = s.seq[n.Topic]
 	select {
-	case s.out <- outMsg{topic: n.Topic}:
-		s.pendingN[n.Topic] = &n
+	case s.out <- outMsg{topic: key}:
+		s.pendingN[key] = &n
 		return true
 	default:
 		s.seq[n.Topic]--
 		return false
 	}
+}
+
+// noticeKey is what a queued notification is coalesced under: its topic, since "something changed, refetch" said
+// twice is said once. An "engine" notice is different: its reason is the message (the tools are ready, a watcher
+// stopped and must be subscribed again), so only one with the same reason is the same notice.
+func noticeKey(n core.ServeNotice) string {
+	if n.Topic == "engine" {
+		return n.Topic + "\x00" + n.Reason
+	}
+	return n.Topic
 }
 
 func mergeIDs(a, b []string) []string {
@@ -545,12 +556,12 @@ func (s *Server) handleLine(line []byte) {
 		deadline = m.deadline
 	}
 	if req.DeadlineMS != nil {
-		d := time.Duration(*req.DeadlineMS) * time.Millisecond
-		if d <= 0 || d > s.lim.MaxDeadline {
+		ms := *req.DeadlineMS // checked before it is multiplied: a huge value must not wrap into the range
+		if ms <= 0 || ms > s.lim.MaxDeadline.Milliseconds() {
 			fail(usageErr("deadline_ms is 1 to %d", s.lim.MaxDeadline.Milliseconds()))
 			return
 		}
-		deadline = d
+		deadline = time.Duration(ms) * time.Millisecond
 	}
 	var params json.RawMessage
 	if len(req.Params) > 0 && !bytes.Equal(req.Params, []byte("null")) {
@@ -651,6 +662,19 @@ func (s *Server) run(ctx context.Context, c *call, tk *ticket, id json.RawMessag
 		}
 	}
 	res, err := s.invoke(ctx, m, params)
+	// A read (or a plan) whose request ended while it ran is answered "timeout", whatever it returned. Provider
+	// detection gives up when the request does and reports the tools it did not hear from as "preparing"
+	// (Engine.detected), so what the method made of that (a not_connected error, or a report that says "not
+	// connected") is a guess, not an answer. A result that was whole just as the request ended cannot be told
+	// from such a guess here, so it is "timeout" too: the client asked to stop waiting, and reads again. A write
+	// is never answered this way: its outcome is the method's own (unknown_outcome, or what was written).
+	if !m.write && ctx.Err() != nil {
+		if p, ok := res.(core.ServePlan); ok && p.PlanID != "" {
+			_ = s.eng.plans.cancel(p.PlanID) // its id is never delivered, so it is not left held until it expires
+		}
+		s.replyError(id, s.classify(ctx, ctx.Err()))
+		return
+	}
 	if err != nil {
 		s.replyError(id, s.classify(ctx, err))
 		return
