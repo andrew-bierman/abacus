@@ -67,7 +67,7 @@ type rawIssue struct {
 	ID           string          `json:"id"`
 	Title        string          `json:"title"`
 	Status       string          `json:"status"`
-	Priority     int             `json:"priority"`
+	Priority     *int            `json:"priority"` // nil: the record carries none
 	IssueType    string          `json:"issue_type"`
 	UpdatedAt    string          `json:"updated_at"`
 	Dependencies []rawDependency `json:"dependencies"`
@@ -96,8 +96,14 @@ func (d *rawDependency) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, (*plain)(d))
 }
 
+// defaultPriority is bd's default, used for a record that carries none (the task list reads it the same way).
+const defaultPriority = 2
+
 func (r rawIssue) issue() Issue {
-	i := Issue{ID: r.ID, Title: r.Title, Status: ParseStatus(r.Status), Priority: r.Priority, Type: r.IssueType, Blocks: r.Blocks, Labels: r.Labels}
+	i := Issue{ID: r.ID, Title: r.Title, Status: ParseStatus(r.Status), Priority: defaultPriority, Type: r.IssueType, Blocks: r.Blocks, Labels: r.Labels}
+	if r.Priority != nil {
+		i.Priority = *r.Priority
+	}
 	// A missing or unparseable time is left zero: it only affects a staleness hint.
 	if t, err := time.Parse(time.RFC3339, r.UpdatedAt); err == nil {
 		i.UpdatedAt = t

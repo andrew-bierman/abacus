@@ -576,7 +576,8 @@ func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
 		if len(r.Recent) == 8 {
 			break
 		}
-		r.Recent = append(r.Recent, core.Task{ID: core.Sanitize(row.ID), Title: core.Sanitize(row.Title), Status: core.Sanitize(string(row.Status))})
+		r.Recent = append(r.Recent, core.Task{ID: core.Sanitize(row.ID), Title: core.Sanitize(row.Title), Status: core.Sanitize(string(row.Status)),
+			Priority: row.Priority, Type: core.Sanitize(row.Type), Assignee: core.Sanitize(row.Assignee), UpdatedAt: row.UpdatedAt})
 	}
 	return r, nil
 }

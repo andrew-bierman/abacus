@@ -265,7 +265,7 @@ func (f SavedFilters) Delete(name string) error {
 }
 
 // update applies fn to the stored list under a lock and writes the result atomically (temp file,
-// fsync, rename, directory fsync, mode 0600). An unusable file is kept as <name>.corrupt first.
+// fsync, rename, directory fsync, mode 0600). An unusable file is kept as <name>.corrupt (or .corrupt.N) first.
 func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) error {
 	if f.Path == "" {
 		return errors.New("saved filters: not kept in this session")
@@ -304,7 +304,7 @@ func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) erro
 		if err != nil {
 			return fmt.Errorf("saved filters: could not set the unreadable file aside: %w", err)
 		}
-		kept := real + ".corrupt"
+		kept := corruptBackup(real)
 		if err := os.Rename(real, kept); err != nil {
 			return fmt.Errorf("saved filters: could not set the unreadable file aside: %w", err)
 		}

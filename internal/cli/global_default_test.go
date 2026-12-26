@@ -37,7 +37,7 @@ func TestTasksListIsGlobalByDefaultAndProjectFilters(t *testing.T) {
 	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
 	t.Setenv("ABACUS_BD_DIR", "")
 	root := t.TempDir()
-	for _, p := range []string{"alpha", "beta", "gamma"} {
+	for _, p := range []string{"alpha", "beta", "gamma", "my project", "x,beta"} {
 		d := filepath.Join(root, p, ".beads")
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
@@ -64,5 +64,14 @@ func TestTasksListIsGlobalByDefaultAndProjectFilters(t *testing.T) {
 	code, out, e = run("tasks", "list", "--project", "beta")
 	if code != 0 || !strings.Contains(out, "beta:beta-1") || strings.Contains(out, "alpha:") || strings.Contains(out, "gamma:") {
 		t.Fatalf("only beta expected: %d %q %q", code, out, e)
+	}
+	// a name is a name, whatever the query grammar would make of its spaces and commas
+	for _, name := range []string{"my project", "x,beta"} {
+		for _, verb := range []string{"list", "board"} {
+			code, out, e = run("tasks", verb, "--project", name)
+			if code != 0 || !strings.Contains(out, "task in "+name) || strings.Contains(out, "beta:beta-1") {
+				t.Errorf("tasks %s --project %q: only that project expected: %d %q %q", verb, name, code, out, e)
+			}
+		}
 	}
 }

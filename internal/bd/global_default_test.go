@@ -176,3 +176,30 @@ func TestSingleTrackerSnapshotDoesNotDiscoverOrExportWithoutSelection(t *testing
 		t.Fatalf("unselected tracker: %d discovery calls, %d exports", scans, run.exports.Load())
 	}
 }
+
+// The recent tasks of the all-projects summary carry what the one-tracker summary's do: without the priority
+// every one of them was printed (and sent as JSON) as P0.
+func TestTheAllProjectsSummaryKeepsEachRecentTasksFields(t *testing.T) {
+	t.Chdir(t.TempDir())
+	root := trackers(t, "alpha")
+	m := New(Options{LookPath: found, Runner: &fullExport{*newFake()}, Where: func() ([]string, []string) { return []string{root}, nil }})
+	m.Detect(context.Background())
+	r, err := m.Tasks(context.Background())
+	if err != nil || len(r.Recent) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	got := r.Recent[0]
+	if got.Priority != 3 || got.Type != "bug" || got.Assignee != "bot-scheduler-01" || got.UpdatedAt == "" {
+		t.Errorf("recent task lost fields: %+v", got)
+	}
+}
+
+// fullExport answers the export with one issue that has every field the summary shows.
+type fullExport struct{ fakeRun }
+
+func (e *fullExport) Run(ctx context.Context, bin string, args ...string) ([]byte, int, error) {
+	if len(args) == 4 && args[3] == "export" {
+		return []byte(`{"id":"a-1","title":"t","status":"open","priority":3,"issue_type":"bug","assignee":"bot-scheduler-01","updated_at":"2026-01-02T03:04:05Z"}` + "\n"), 0, nil
+	}
+	return e.fakeRun.Run(ctx, bin, args...)
+}

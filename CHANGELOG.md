@@ -23,6 +23,12 @@ may change behavior, and patch versions are fixes and small additions.
 - Packaging a release no longer fails when a folder above the source holds a broken `.git`.
 - `abacus agents --harness/--state/--repo` now says how many agents it shows and how many the filter hid, instead of the count of the whole fleet above fewer (or no) rows.
 - The all-workspaces read reports progress in order, so a progress bar never ends on 199 of 200.
+- `abacus tasks list` and `board` take `--project` as one exact name, so a project folder with a space or a comma in its name shows its own tasks.
+- The all-projects Tasks summary shows each recent task's real priority instead of P0, and its JSON has the type, assignee and update time.
+- The query that lists, boards and searches report back (`query` in their JSON) keeps the quotes a value needs, such as one with a comma or a leading `<`, so running it again finds the same items.
+- Insights: a task whose tracker record has no priority counts as P2, the tracker's default, instead of P0.
+- Agents: a Claude Code turn the user interrupted is shown as finished, not as still running.
+- A second unreadable saved-filters file is set aside beside the first instead of replacing it.
 
 ### Changed
 
