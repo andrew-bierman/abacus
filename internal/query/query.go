@@ -21,6 +21,7 @@ package query
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -400,12 +401,20 @@ func parseTimeSpec(v string, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// readsBare reports that the predicate's one value means the same without quotes: it holds no space or comma that
+// would split it, and does not start with a comparison ("<5").
+func (p Pred) readsBare() bool {
+	q, err := Parse(p.Field + p.Op.String() + p.Values[0])
+	return err == nil && len(q.Words) == 0 && len(q.Preds) == 1 && q.Preds[0].Op == p.Op && slices.Equal(q.Preds[0].Values, p.Values)
+}
+
 // String is the normalized query: canonical field names, lower case, one space between terms.
 // Parse(q.String()) is q.
 func (q Query) String() string {
 	var parts []string
 	for _, w := range q.Words {
-		if w.Phrase || strings.ContainsAny(w.Text, " \t\"") {
+		// A word that is not a phrase carries the quotes that hold its spaces itself (foo"bar baz").
+		if w.Phrase || strings.ContainsAny(w.Text, " \t") && !strings.Contains(w.Text, `"`) {
 			parts = append(parts, `"`+w.Text+`"`)
 		} else {
 			parts = append(parts, w.Text)
@@ -413,11 +422,10 @@ func (q Query) String() string {
 	}
 	for _, p := range q.Preds {
 		s := p.Field + p.Op.String()
-		vals := p.Values
-		if len(vals) == 1 && strings.ContainsAny(vals[0], " \t,\"") {
-			s += `"` + vals[0] + `"`
+		if len(p.Values) == 1 && !p.readsBare() {
+			s += `"` + p.Values[0] + `"`
 		} else {
-			s += strings.Join(vals, ",")
+			s += strings.Join(p.Values, ",")
 		}
 		if p.Neg {
 			s = "!" + s

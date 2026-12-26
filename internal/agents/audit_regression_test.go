@@ -165,3 +165,28 @@ func TestTailLinesWithARecordLongerThanTheWindowHasNoLines(t *testing.T) {
 		t.Fatalf("got %d lines (first %q), want none", len(lines), lines[0])
 	}
 }
+
+// esc in Claude Code ends the turn: the agent waits for a person's next prompt, it is neither working nor asking
+// for a permission. The prompt before it stays the task.
+func TestAnInterruptedClaudeTurnIsDone(t *testing.T) {
+	const prompt = `{"type":"user","message":{"content":"tally the pears"}}`
+	const tool = `{"type":"assistant","message":{"content":[{"type":"tool_use"}]}}`
+	const stop = `{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`
+	for name, recs := range map[string][]string{
+		"while answering":        {prompt, stop},
+		"during a tool":          {prompt, tool, `{"type":"user","message":{"content":[{"type":"tool_result"}]}}`, `{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`},
+		"with the tool's result": {prompt, tool, `{"type":"user","message":{"content":[{"type":"tool_result"},{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`},
+		"plain text":             {prompt, `{"type":"user","message":{"content":"[Request interrupted by user]"}}`},
+	} {
+		var lines [][]byte
+		for _, r := range recs {
+			lines = append(lines, []byte(r))
+		}
+		if s := parseClaude(lines); s.End != endDone || s.Task != "tally the pears" {
+			t.Errorf("%s: end %d, task %q; want done (%d) and the prompt", name, s.End, s.Task, endDone)
+		}
+	}
+	if s := parseClaude([][]byte{[]byte(prompt), []byte(stop), []byte(`{"type":"user","message":{"content":"now the plums"}}`)}); s.End != endPrompt || s.Task != "now the plums" {
+		t.Errorf("a prompt after the interrupt: %+v", s)
+	}
+}

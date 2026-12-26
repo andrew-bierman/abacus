@@ -1,6 +1,9 @@
 package query
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func FuzzParse(f *testing.F) {
 	seeds := []string{
@@ -25,6 +28,8 @@ func FuzzParse(f *testing.F) {
 		`"open quote`,
 		`""`,
 		"foo:bar",
+		`title:"<5"`,
+		`foo"bar baz"`,
 		"blocked:maybe",
 		"created<2026-13-45",
 		"updated>1x",
@@ -45,6 +50,13 @@ func FuzzParse(f *testing.F) {
 		if err != nil {
 			return
 		}
-		_ = q.String()
+		text := q.String()
+		// Lower-casing can turn other scripts' letters into a field name, and an alias can grow past MaxLen.
+		if len(text) > MaxLen || strings.ContainsFunc(s, func(r rune) bool { return r < ' ' && r != '\t' || r > '~' }) {
+			return
+		}
+		if back, err := Parse(text); err != nil || !sameQuery(q, back) {
+			t.Errorf("Parse(%q) is %+v; its text %q parses to %+v, %v", s, q, text, back, err)
+		}
 	})
 }

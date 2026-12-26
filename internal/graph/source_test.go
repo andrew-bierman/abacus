@@ -480,3 +480,19 @@ func TestTheRealBdExportDecodes(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+// A record with no priority has the tracker's default (P2), as the task list shows it; it is not the most urgent.
+func TestAMissingPriorityIsTheTrackersDefault(t *testing.T) {
+	got, err := graph.ParseIssues(strings.NewReader(`{"id":"a-1"}
+{"id":"a-2","priority":null}
+{"id":"a-3","priority":0}
+{"id":"a-4","priority":3}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []int{2, 2, 0, 3} {
+		if got[i].Priority != want {
+			t.Errorf("%s: priority %d, want %d", got[i].ID, got[i].Priority, want)
+		}
+	}
+}

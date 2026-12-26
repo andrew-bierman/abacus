@@ -201,8 +201,11 @@ func blocksOf(raw json.RawMessage) []block {
 // systemish is a prompt a person did not type (a slash command echo, a caveat, a reminder).
 func systemish(s string) bool {
 	s = strings.TrimSpace(s)
-	return s == "" || strings.HasPrefix(s, "<") || strings.HasPrefix(s, "Caveat:") || strings.HasPrefix(s, "[Request interrupted")
+	return s == "" || strings.HasPrefix(s, "<") || strings.HasPrefix(s, "Caveat:") || strings.HasPrefix(s, interrupted)
 }
+
+// interrupted starts the record Claude Code writes when a person stops it ("... by user]", "... by user for tool use]").
+const interrupted = "[Request interrupted"
 
 func parseClaude(lines [][]byte) session {
 	var s session
@@ -233,16 +236,19 @@ func parseClaude(lines [][]byte) session {
 			if l.IsMeta {
 				continue
 			}
-			tool, text := false, ""
+			tool, stopped, text := false, false, ""
 			for _, b := range bs {
 				switch b.Type {
 				case "tool_result":
 					tool = true
 				case "text":
+					stopped = stopped || strings.HasPrefix(b.Text, interrupted)
 					text += b.Text + " "
 				}
 			}
 			switch {
+			case stopped: // esc ended the turn, whatever else the record answers: the next prompt is a person's
+				s.End = endDone
 			case tool:
 				s.End = endToolResult
 			case !systemish(text):
