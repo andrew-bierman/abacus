@@ -459,6 +459,12 @@ func (s ConfigStore) UpdateNote(fn func(*Config) error) (note string, err error)
 	}
 	if isCorrupt {
 		kept := s.Path + ".corrupt"
+		for n := 1; n < 1000; n++ { // an earlier backup may be the only copy of someone's settings
+			if _, err := os.Lstat(kept); err != nil {
+				break
+			}
+			kept = fmt.Sprintf("%s.corrupt.%d", s.Path, n)
+		}
 		if err := os.Rename(s.Path, kept); err != nil {
 			return "", fmt.Errorf("config: could not set the unreadable file aside: %w", err)
 		}

@@ -784,6 +784,18 @@ func FilterAgents(l []Agent, f AgentFilter) []Agent {
 	return out
 }
 
+// Filtered is the report with only the agents that pass f. Its summary counts the rows shown and says how many
+// the filter hid, so a headline never describes the whole fleet above fewer rows. A summary that is not the
+// agents' own (not connected, degraded) is left as it is.
+func (r AgentsReport) Filtered(f AgentFilter) AgentsReport {
+	total, was := len(r.Agents), r.Summarize()
+	r.Agents = FilterAgents(r.Agents, f)
+	if len(r.Agents) != total && r.Summary == was {
+		r.Summary = fmt.Sprintf("%s (of %d)", r.Summarize(), total)
+	}
+	return r
+}
+
 // Counts is the number of agents per state.
 func (r AgentsReport) Counts() map[AgentState]int {
 	m := map[AgentState]int{}

@@ -135,3 +135,33 @@ func TestHermesActualCostWithoutAnEstimateColumn(t *testing.T) {
 		t.Fatalf("%v %+v", err, rows)
 	}
 }
+
+// A submodule (or --separate-git-dir checkout) has a ".git" file too, but it is the repository, not a linked worktree.
+func TestSubmoduleIsNotReportedAsAWorktree(t *testing.T) {
+	fsys := fstest.MapFS{
+		"home/u/proj/sub/.git":              {Data: []byte("gitdir: ../.git/modules/sub\n")},
+		"home/u/proj/.git/modules/sub/HEAD": {Data: []byte("ref: refs/heads/main\n")},
+	}
+	repo, branch, wt := gitInfo(fsys, "/home/u/proj/sub")
+	if wt != "" || repo != "sub" || branch != "main" {
+		t.Fatalf("repo %q branch %q worktree %q, want sub main and no worktree", repo, branch, wt)
+	}
+}
+
+// When the newest record is longer than the tail window the cut leaves nothing: that is no complete line, not
+// one empty line that reads as a session with nothing in it.
+func TestTailLinesWithARecordLongerThanTheWindowHasNoLines(t *testing.T) {
+	big := append([]byte(`{"type":"user","message":"`), make([]byte, tailBytes+1000)...)
+	for i := 26; i < len(big); i++ {
+		big[i] = 'x'
+	}
+	big = append(big, []byte("\"}\n")...)
+	fsys := fstest.MapFS{"s.jsonl": {Data: append([]byte("{\"type\":\"user\"}\n"), big...)}}
+	lines, _, err := tailLines(fsys, "s.jsonl", &budget{left: scanBudget})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 0 {
+		t.Fatalf("got %d lines (first %q), want none", len(lines), lines[0])
+	}
+}

@@ -375,8 +375,7 @@ func (e *Engine) agents(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.Agents = core.FilterAgents(r.Agents, f)
-	return r, nil
+	return r.Filtered(f), nil
 }
 
 type agentsFlight struct {

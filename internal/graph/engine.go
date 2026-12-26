@@ -121,7 +121,7 @@ func newModel(issues []Issue) *dag {
 		}
 	}
 	var waits [][2]int
-	for _, e := range Edges(issues) {
+	for _, e := range Edges(m.is) { // the kept records only: a superseded duplicate's dependencies are gone with it
 		u, v := m.idx[e.Dependent], m.idx[e.DependsOn]
 		switch e.Type {
 		case DepBlocks, DepConditionalBlocks:
