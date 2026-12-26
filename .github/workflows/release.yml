@@ -1,7 +1,7 @@
 name: release
 
-# auto-release.yml starts this on the tag it creates when a new CHANGELOG.md version lands on main.
-# Or push a release tag with `git tag -a vX.Y.Z -m ... && git push origin vX.Y.Z`. To publish manually,
+# version.yml tags each merge to main but starts nothing: see CONTRIBUTING.md, "Releasing".
+# Push a release tag with `git tag -a vX.Y.Z -m ... && git push origin vX.Y.Z`. To publish manually,
 # dispatch on the existing `vX.Y.Z` tag with `version=X.Y.Z` and `publish=true`.
 # The workflow builds the four archives with the pinned built-in tools, runs the linux/amd64
 # one (`abacus version`, `abacus doctor`), then publishes the release with SHA256SUMS and
