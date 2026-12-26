@@ -532,8 +532,8 @@ func liveScenarios() []scenario {
 		{name: "tasks-filter-pick", lite: true, build: savedModel, keys: []string{"2", "ctrl+o"}, tab: "Tasks", extra: framedSizes},
 		{name: "tasks-kanban-startup-pick", lite: true, build: startupModel, keys: []string{"2", "v", "ctrl+o"}, tab: "Tasks", extra: framedSizes},
 		{name: "board-startup-pick", lite: true, build: startupModel, keys: []string{"1", "ctrl+o"}, tab: "Board", extra: framedSizes},
-		{name: "tasks-switch-pick", lite: true, build: switchModel, keys: []string{"2", "P"}, tab: "Tasks", extra: framedSizes},
-		{name: "tasks-switch-confirm", lite: true, build: switchModel, keys: []string{"2", "P", "enter"}, tab: "Tasks", extra: framedSizes},
+		{name: "tasks-switch-pick", lite: true, serial: true, build: switchModel, keys: []string{"2", "P"}, tab: "Tasks", extra: framedSizes},
+		{name: "tasks-switch-confirm", lite: true, serial: true, build: switchModel, keys: []string{"2", "P", "enter"}, tab: "Tasks", extra: framedSizes},
 	}
 }
 

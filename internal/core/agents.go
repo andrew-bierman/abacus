@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -834,6 +833,7 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 	}
 	var chans []chan answer
 	var names []string
+	deadline := AgentFeedDeadline // read once, here: a feed that hangs outlives this call
 	for _, e := range entries {
 		f, ok := e.Module.(AgentFeed)
 		if !ok || e.Detection.State != Ready {
@@ -842,7 +842,7 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 		ch := make(chan answer, 1)
 		chans, names = append(chans, ch), append(names, e.Module.Name())
 		go func() {
-			fctx, cancel := context.WithTimeout(ctx, AgentFeedDeadline)
+			fctx, cancel := context.WithTimeout(ctx, deadline)
 			defer cancel()
 			a := answer{name: e.Module.Name()}
 			if perr := Recovered(func() { a.list, a.extra, a.err = f.Agents(fctx) }); perr != nil {
@@ -858,12 +858,17 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 		return r
 	}
 	var lists [][]Agent
+	giveUp := time.Now().Add(deadline + 2*time.Second) // one limit for all: they run side by side
 	for i, ch := range chans {
 		var a answer
 		select {
 		case a = <-ch:
-		case <-time.After(AgentFeedDeadline + 2*time.Second): // a feed that ignores its deadline
-			a = answer{name: names[i], err: errors.New("timed out")}
+		case <-time.After(time.Until(giveUp)): // a feed that ignores its deadline
+			select {
+			case a = <-ch: // it had answered while an earlier one was waited for
+			default:
+				a = answer{name: names[i], err: fmt.Errorf("%s: timed out", names[i])}
+			}
 		}
 		if a.err != nil {
 			r.Notes = append(r.Notes, CleanAgentText(a.err.Error(), 200))

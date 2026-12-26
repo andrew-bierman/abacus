@@ -15,6 +15,12 @@ may change behavior, and patch versions are fixes and small additions.
 - A Board post that never started is no longer reported as possibly posted.
 - Saving the tree layout follows a symlinked state file instead of replacing the link.
 - `abacus serve`'s cached first paint leaves out workspaces that were since excluded or removed.
+- With Rex's change feed connected, a failed or partial session read is retried on the short interval instead of being shown for up to a minute.
+- Agents: each Claude Code session file is read once per refresh, so busy folders no longer use up the limits and hide other agents' sessions.
+- Agents: a cancelled refresh no longer leaves a folder's uncommitted-file counts unknown for the next 15 seconds.
+- Agents: several feeds that hang are waited for once, not one after another, and the note names each one.
+- A Hermes session's cost is shown when its database has only the actual cost.
+- Packaging a release no longer fails when a folder above the source holds a broken `.git`.
 
 ### Changed
 

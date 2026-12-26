@@ -62,6 +62,8 @@ type scenario struct {
 	// lite uses a smaller size grid (still one cell below, at and above each breakpoint): the scenario
 	// builds a model from disk, which costs a few hundred milliseconds a render.
 	lite bool
+	// serial: build sets a package variable, so the size tests must not run it beside another scenario
+	serial bool
 }
 
 // typed is a string as the key presses that type it.
