@@ -24,11 +24,14 @@ func TestEveryTabRendersWithinEverySize(t *testing.T) {
 			continue
 		}
 		// One subtest per scenario, run side by side: the grid is the slowest test in the package, and
-		// every render builds its own model, so nothing is shared between them.
+		// every render builds its own model, so nothing is shared between them. A serial one is done before
+		// the parallel ones resume.
 		t.Run(sc.name, func(t *testing.T) {
-			t.Parallel()
+			if !sc.serial {
+				t.Parallel()
+			}
 			ws, hs := gridWidths, gridHeights
-			if sc.lite {
+			if sc.lite || raceOn {
 				ws, hs = []int{1, 3, 39, 40, 41, 59, 60, 61, 99, 100, 101, 139, 140, 200}, []int{1, 3, 11, 12, 13, 23, 24, 40, 100}
 			}
 			for _, w := range ws {
@@ -46,7 +49,9 @@ func TestEveryTabRendersWithinEverySizeWithColor(t *testing.T) {
 	th := NewTheme(rendererFor(termenv.TrueColor, true))
 	for _, sc := range scenarios() {
 		t.Run(sc.name, func(t *testing.T) {
-			t.Parallel()
+			if !sc.serial {
+				t.Parallel()
+			}
 			for _, w := range []int{1, 39, 40, 60, 100, 140, 300} {
 				for _, h := range []int{1, 3, 11, 12, 24, 100} {
 					out := render(t, sc, th, w, h)

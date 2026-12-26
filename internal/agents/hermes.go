@@ -84,6 +84,8 @@ func readHermesDB(ctx context.Context, dbPath string, since time.Time, limit int
 		cost = "COALESCE(actual_cost_usd, estimated_cost_usd)"
 	case have["estimated_cost_usd"]:
 		cost = "estimated_cost_usd"
+	case have["actual_cost_usd"]:
+		cost = "actual_cost_usd"
 	}
 	activity := "CAST(started_at AS REAL)"
 	if have["last_activity_at"] {

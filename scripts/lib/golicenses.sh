@@ -9,7 +9,8 @@
 # module excluded.
 go_linked_modules() {
   local root="$1" os="$2" arch="$3"
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -C "$root" -deps \
+  # -buildvcs=false, as the build has: a list needs no VCS stamp, and a broken .git above ROOT would fail it.
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go list -C "$root" -buildvcs=false -deps \
     -f '{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Version}}{{"\t"}}{{.Dir}}{{end}}{{end}}' ./cmd/abacus \
     | LC_ALL=C sort -u
 }

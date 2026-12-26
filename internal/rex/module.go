@@ -462,13 +462,15 @@ type cached struct {
 // replay, so the report can be marked stale.
 func (m *Module) read(ctx context.Context, host string) (res lsResult, replay bool) {
 	ttl := m.o.CacheTTL
-	if ttl > 0 && host == "" && m.live.Load() { // the feed is the local server's: it says nothing about other hosts
-		ttl = liveCacheTTL // the change feed drops the cache when something changes
-	}
 	if ttl > 0 {
 		m.mu.Lock()
 		c, ok := m.cache[host]
 		m.mu.Unlock()
+		// The change feed drops the cache when something changes. It is the local server's, so it says nothing about
+		// other hosts, and no event says that a failed read would work now.
+		if host == "" && c.res.err == nil && m.live.Load() {
+			ttl = liveCacheTTL
+		}
 		if ok && m.o.Now().Sub(c.at) < ttl {
 			return c.res, true
 		}

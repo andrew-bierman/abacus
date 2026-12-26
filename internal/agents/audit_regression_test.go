@@ -3,9 +3,15 @@ package agents
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"path"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 // Gemini rewrites a message when its tool results arrive. Past the turn cap that used to index a trimmed slice
@@ -42,5 +48,90 @@ func TestAResumedSessionStaysWithTheProcessThatNamesIt(t *testing.T) {
 	}
 	if sessions[100] != id || sessions[200] != "" {
 		t.Fatalf("sessions by pid: %v", sessions)
+	}
+}
+
+// openCounter counts how often each file is opened.
+type openCounter struct {
+	fstest.MapFS
+	opens map[string]int
+}
+
+func (o openCounter) Open(name string) (fs.File, error) {
+	o.opens[name]++
+	return o.MapFS.Open(name)
+}
+
+// A Claude session file is read once per scan. It used to be read again as "recently finished", so busy folders
+// used up the file limit and the sessions of other running agents were never looked at.
+func TestAClaudeSessionFileIsReadOnceSoOthersAreNotStarved(t *testing.T) {
+	fsys := fstest.MapFS{}
+	var procs []Proc
+	put := func(name, id, cwd string) {
+		fsys[name] = &fstest.MapFile{ModTime: now.Add(-time.Minute),
+			Data: []byte(`{"type":"user","sessionId":"` + id + `","cwd":"` + cwd + `","message":{"content":"work"}}` + "\n")}
+	}
+	for d := range 6 { // 6 folders of 8 recent files: 48 of the 64 files one scan may read
+		cwd := fmt.Sprintf("/w/p%d", d)
+		procs = append(procs, Proc{PID: 100 + d, Name: "claude", Args: []string{"claude"}, Cwd: cwd, StartUnix: now.Unix() - 3600})
+		for i := range 8 {
+			id := fmt.Sprintf("s%d-%d", d, i)
+			put("home/u/.claude/projects/"+encodeClaudeDir(cwd)+"/"+id+".jsonl", id, cwd)
+		}
+	}
+	put("home/u/.claude/projects/-w-ended/ended.jsonl", "ended", "/w/ended")
+	fsys["home/u/.claude/projects/-w-ended/ended.jsonl"].ModTime = now.Add(-2 * time.Minute) // older than the others
+	o := openCounter{fsys, map[string]int{}}
+	l := newLocal(fsys, procs, nil, nil)
+	l.o.FS = o
+	got, _, err := l.Agents(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, a := range got {
+		found = found || a.SessionID == "ended"
+	}
+	if !found {
+		t.Error("a session that just ended was starved by files read twice")
+	}
+	first := "home/u/.claude/projects/" + encodeClaudeDir("/w/p0") + "/s0-0.jsonl"
+	if a, b := o.opens[first], o.opens["home/u/.claude/projects/-w-ended/ended.jsonl"]; a != b {
+		t.Errorf("a file both passes want was opened %d times, one only the second wants %d", a, b)
+	}
+}
+
+// A refresh that is cancelled while git runs says nothing about the folder: the next refresh asks again instead
+// of showing unknown counts until the reuse window ends.
+func TestACancelledGitCountIsNotRemembered(t *testing.T) {
+	const cwd = "/w/p"
+	fsys := fstest.MapFS{path.Join(strings.TrimPrefix(cwd, "/"), ".git/HEAD"): {Data: []byte("ref: refs/heads/main\n")}}
+	l := newLocal(fsys, []Proc{{PID: 100, Name: "claude", Args: []string{"claude"}, Cwd: cwd, StartUnix: now.Unix() - 60}}, nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls atomic.Int32
+	l.o.Dirty = func(c context.Context, _ string) (core.AgentGit, bool) {
+		if calls.Add(1) == 1 {
+			cancel() // the caller leaves while git is running
+			return core.AgentGit{}, false
+		}
+		return core.AgentGit{Modified: 2}, true
+	}
+	_, _, _ = l.Agents(ctx)
+	got, _, err := l.Agents(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := byPID(got, 100); calls.Load() != 2 || a.Git == nil || a.Git.Modified != 2 {
+		t.Fatalf("after a cancelled count: %d git reads, %+v", calls.Load(), a.Git)
+	}
+}
+
+// A table with only the actual cost still has a cost.
+func TestHermesActualCostWithoutAnEstimateColumn(t *testing.T) {
+	p := makeHermesDB(t, `CREATE TABLE sessions (id TEXT, cwd TEXT, started_at REAL, actual_cost_usd REAL)`,
+		`INSERT INTO sessions VALUES ('a','/work/x',`+secs(time.Minute)+`,0.25)`)
+	rows, err := readHermesDB(context.Background(), p, now.Add(-time.Hour), 5)
+	if err != nil || len(rows) != 1 || rows[0].Cost == nil || *rows[0].Cost != 0.25 {
+		t.Fatalf("%v %+v", err, rows)
 	}
 }

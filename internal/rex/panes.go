@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -22,6 +23,8 @@ type cachedBlocks struct {
 	at  time.Time
 	by  map[string][]block
 	win map[string][]window
+	// partial: a session's panes or tabs could not be read, so the change feed does not vouch for the answer
+	partial bool
 }
 
 // Invalidate drops what was read, so a front-end that just changed something sees it at once.
@@ -98,14 +101,14 @@ func parseWindows(out []byte) ([]window, bool) {
 // one workspace read, and their windows (tabs) beside them. It is best effort: a session whose panes cannot be read, or that did not
 // answer within blockReadTime, simply has none, and the read still stands on the session names.
 func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map[string][]block, map[string][]window) {
-	ttl := blockCacheTTL
-	if host == "" && m.live.Load() { // as in read: only the local server is watched
-		ttl = liveCacheTTL
-	}
 	if m.o.CacheTTL > 0 {
 		m.mu.Lock()
 		c, ok := m.bcache[host]
 		m.mu.Unlock()
+		ttl := blockCacheTTL
+		if host == "" && !c.partial && m.live.Load() { // as in read: only the local server is watched
+			ttl = liveCacheTTL
+		}
 		if ok && m.o.Now().Sub(c.at) < ttl {
 			return c.by, c.win
 		}
@@ -118,6 +121,7 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map
 		wg  sync.WaitGroup
 		by  = map[string][]block{}
 		win = map[string][]window{}
+		bad atomic.Bool
 		sem = make(chan struct{}, readParallel)
 	)
 	for i, s := range ss {
@@ -133,7 +137,11 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map
 			inner.Add(1)
 			go func() { // the tabs, beside the panes
 				defer inner.Done()
-				if out, exit, err := m.run.Run(ctx, m.Bin(), windowsArgv(host, s.ID)...); err == nil && exit == 0 {
+				out, exit, err := m.run.Run(ctx, m.Bin(), windowsArgv(host, s.ID)...)
+				if err != nil { // an exit code alone may be a rex without this command, which asking again does not change
+					bad.Store(true)
+				}
+				if err == nil && exit == 0 {
 					if ws, ok := parseWindows(out); ok {
 						mu.Lock()
 						win[s.ID] = ws
@@ -144,23 +152,27 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map
 			defer inner.Wait()
 			out, exit, err := m.run.Run(ctx, m.Bin(), blocksArgv(host, s.ID)...)
 			if err != nil || exit != 0 {
+				bad.Store(true)
 				return
 			}
-			if bs, ok := parseBlocks(out); ok {
-				mu.Lock()
-				by[s.ID] = bs
-				mu.Unlock()
+			bs, ok := parseBlocks(out)
+			if !ok {
+				bad.Store(true)
+				return
 			}
+			mu.Lock()
+			by[s.ID] = bs
+			mu.Unlock()
 		}()
 	}
 	wg.Wait()
-	if m.o.CacheTTL > 0 && ctx.Err() == nil { // a partial read is not kept
+	if m.o.CacheTTL > 0 && ctx.Err() == nil { // a read that was cut short is not kept
 		m.mu.Lock()
 		if m.gen.Load() == g {
 			if m.bcache == nil {
 				m.bcache = map[string]cachedBlocks{}
 			}
-			m.bcache[host] = cachedBlocks{at: m.o.Now(), by: by, win: win}
+			m.bcache[host] = cachedBlocks{at: m.o.Now(), by: by, win: win, partial: bad.Load()}
 		}
 		m.mu.Unlock()
 	}

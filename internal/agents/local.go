@@ -330,12 +330,24 @@ func (l *Local) claudeSessions(ctx context.Context, sc *scan, aps []agentProc, b
 	if _, err := fs.Stat(l.o.FS, root); err == nil {
 		sc.dirs = append(sc.dirs, "Claude Code")
 	}
+	// A file wanted twice (resumed by id, newest of its folder, recently finished) is read once: a second read
+	// would use up the limits and starve the sessions after it.
+	type parsed struct {
+		s  session
+		ok bool
+	}
+	done := map[string]parsed{}
 	read := func(f fileRef) (session, bool) {
+		if r, ok := done[f.name]; ok {
+			return r.s, r.ok
+		}
 		if sc.sessionFiles >= maxFilesParsed || ctx.Err() != nil {
 			return session{}, false
 		}
 		sc.sessionFiles++
-		return readClaude(l.o.FS, f, b)
+		s, ok := readClaude(l.o.FS, f, b)
+		done[f.name] = parsed{s, ok}
+		return s, ok
 	}
 	for _, p := range aps {
 		if p.Harness != core.HarnessClaude {
@@ -608,6 +620,9 @@ func (l *Local) fillDirty(ctx context.Context, list []core.Agent) {
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			g, ok := l.o.Dirty(ctx, d)
+			if !ok && ctx.Err() != nil { // a cancelled count says nothing about the folder
+				return
+			}
 			l.mu.Lock()
 			if l.dirty == nil {
 				l.dirty = map[string]dirtyEntry{}

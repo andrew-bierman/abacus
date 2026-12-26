@@ -271,7 +271,11 @@ func TestResizeDragOverAHugeDescriptionIsCheap(t *testing.T) {
 			_ = lines(m)
 			n++
 		}
-		if avg := time.Since(start) / time.Duration(n); avg > 30*time.Millisecond {
+		budget := 30 * time.Millisecond
+		if raceOn {
+			budget *= 10
+		}
+		if avg := time.Since(start) / time.Duration(n); avg > budget {
 			t.Errorf("%s: a resize step costs %v on average", k, avg)
 		}
 	}
