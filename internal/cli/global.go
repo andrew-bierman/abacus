@@ -70,7 +70,7 @@ func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (g
 		store = core.DefaultSnapshotStore(d.Version, d.getenv)
 	}
 	g.Reads = core.ReadProjectsCached(ctx, g.Disc.Projects, ps.SourceFor, store, progressTo(d.Err))
-	if ds, ok := store.(core.DiskSnapshotStore); ok && ctx.Err() == nil && !g.Disc.Truncated {
+	if ds, ok := store.(core.DiskSnapshotStore); ok && ctx.Err() == nil && !g.Disc.Truncated && len(o.Roots) == 0 { // an explicit --root saw only those folders: the rest are not gone
 		ds.Prune(projectDirs(g.Disc.Projects)) // a complete read: forget workspaces that are gone
 	}
 	g.Snap = core.MergeProjects(g.Reads)

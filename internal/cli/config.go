@@ -436,6 +436,9 @@ func configListEdit(d Deps, st core.ConfigStore, project bool, verb, key, val st
 		fmt.Fprintf(d.Err, "config: %s is a global setting; %s works on the global file\n", key, verb)
 		return core.ExitUsage
 	}
+	if key == "roots" && filepath.IsAbs(val) {
+		val = filepath.Clean(val) // the list holds cleaned roots: "/a/one/" must find "/a/one", and not be added twice
+	}
 	edit := func(c *core.Config) error {
 		cur, _ := c.Get(key)
 		list := filepath.SplitList(cur)

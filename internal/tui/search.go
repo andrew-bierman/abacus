@@ -508,8 +508,12 @@ func (o *searchOverlay) queryLine(iw int) string {
 	label := th.Text(KindMuted, "search ")
 	typed := string(o.text)
 	room := max(iw-7-1, 1)
-	if r := []rune(typed); len(r) > room { // keep the end, where the person is typing
-		typed = o.th.G1("…") + string(r[len(r)-room+1:])
+	if lipgloss.Width(san(typed)) > room { // keep the end, where the person is typing: drop whole runes from the front by cells
+		r := []rune(typed)
+		for len(r) > 0 && lipgloss.Width(san(string(r))) > room-1 {
+			r = r[1:]
+		}
+		typed = o.th.G1("…") + string(r)
 	}
 	left := label + san(typed) + o.th.GS("▏")
 	right := ""

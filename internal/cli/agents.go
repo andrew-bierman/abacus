@@ -54,7 +54,7 @@ func runAgents(rest []string, d Deps) int {
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
 	r := core.ReadDomain(ctx, d.detect(ctx, o), core.DomainAgents).Agents
-	r.Agents = core.FilterAgents(r.Agents, f)
+	r = r.Filtered(f)
 	if asJSON {
 		jsonOut(d.Out, r)
 		return core.ExitOK

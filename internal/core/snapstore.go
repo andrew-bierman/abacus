@@ -14,7 +14,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -47,10 +46,14 @@ func ReadProjectsCached(ctx context.Context, projects []Project, source func(Pro
 	out := make([]ProjectRead, len(projects))
 	sem := make(chan struct{}, ProjectReaders)
 	var wg sync.WaitGroup
-	var done atomic.Int64
+	var tickMu sync.Mutex // counting and telling are one step: two workers finishing together must not report 13 before 11
+	done := 0
 	tick := func() {
-		if n := int(done.Add(1)); progress != nil {
-			progress(n, len(projects))
+		tickMu.Lock()
+		defer tickMu.Unlock()
+		done++
+		if progress != nil {
+			progress(done, len(projects))
 		}
 	}
 	for _, i := range readOrder(projects, store) {

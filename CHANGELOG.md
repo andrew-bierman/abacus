@@ -21,6 +21,8 @@ may change behavior, and patch versions are fixes and small additions.
 - Agents: several feeds that hang are waited for once, not one after another, and the note names each one.
 - A Hermes session's cost is shown when its database has only the actual cost.
 - Packaging a release no longer fails when a folder above the source holds a broken `.git`.
+- `abacus agents --harness/--state/--repo` now says how many agents it shows and how many the filter hid, instead of the count of the whole fleet above fewer (or no) rows.
+- The all-workspaces read reports progress in order, so a progress bar never ends on 199 of 200.
 
 ### Changed
 

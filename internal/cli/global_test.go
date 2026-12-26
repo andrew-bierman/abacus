@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"encoding/json"
+	"github.com/andrew-bierman/abacus/internal/core"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,5 +128,38 @@ func TestWorkspacesUnreadable(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &rep); err != nil || code != 0 || len(rep.Workspaces) != 1 || rep.Workspaces[0].State != "error" {
 		t.Errorf("json %d %v %q", code, err, out)
+	}
+}
+
+// An explicit --root sees only those folders, so it must not forget the kept snapshots of every other workspace.
+func TestWorkspacesWithAnExplicitRootKeepsTheOtherCachedSnapshots(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
+	t.Setenv("ABACUS_ROOTS", "")
+	t.Setenv("ABACUS_BD_DIR", "")
+	t.Setenv("ABACUS_SNAPSHOT_CACHE", "")
+	t.Chdir(t.TempDir())
+	rootA := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(rootA, "a", ".beads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rootA, "a", ".beads", "metadata.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := core.SnapshotCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "b") // a workspace under another root
+	ds := core.DiskSnapshotStore{Dir: dir, Version: "t"}
+	ds.Save(other, "fp", core.TaskSnapshot{Tracker: "b"})
+	if _, ok := ds.Load(other, "fp"); !ok {
+		t.Fatal("setup: the snapshot was not kept")
+	}
+	contractRun(t, contractMods(), "workspaces", "--root", rootA, "--json")
+	if _, ok := ds.Load(other, "fp"); !ok {
+		t.Error("workspaces --root forgot the kept snapshot of a workspace under another root")
 	}
 }

@@ -126,6 +126,9 @@ func tailLines(fsys fs.FS, name string, b *budget) ([][]byte, time.Time, error) 
 	if size > n { // the first line is cut
 		if i := bytes.IndexByte(buf, '\n'); i >= 0 {
 			buf = buf[i+1:]
+			if len(bytes.TrimSpace(buf)) == 0 { // the last record is longer than the window: no complete line
+				return nil, mod, nil
+			}
 		} else {
 			return nil, mod, nil
 		}

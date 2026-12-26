@@ -272,3 +272,18 @@ func TestConfigAddAndRemoveListEntries(t *testing.T) {
 		}
 	}
 }
+
+// The roots list holds cleaned paths: a path typed with a trailing slash or a dot still names the same root.
+func TestConfigAddAndRemoveRootsMatchTheCleanedPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	root := t.TempDir()
+	configRun(t, path, "add", "roots", root)
+	configRun(t, path, "add", "roots", root+"/") // already there: not a second entry
+	if _, out, _ := configRun(t, path, "get", "roots"); strings.TrimSpace(out) != root {
+		t.Fatalf("roots after add: %q, want just %q", out, root)
+	}
+	configRun(t, path, "remove", "roots", root+"/./")
+	if _, out, _ := configRun(t, path, "get", "roots"); strings.TrimSpace(out) != "" {
+		t.Fatalf("roots after remove: %q, want none", out)
+	}
+}
