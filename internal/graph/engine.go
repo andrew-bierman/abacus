@@ -4,7 +4,8 @@ package graph
 // published algorithms in internal/graph/engine. Definitions (each has a test in engine_test.go):
 //
 //   - Dependencies. An edge from a dependent to what it waits for exists for the blocking types
-//     (blocks, conditional-blocks, waits-for). related, discovered-from and any type abacus does
+//     (blocks, conditional-blocks). waits-for is a fanout gate: its edges go to the target's unclosed
+//     children (none once a child is closed, with the any-children gate). related, discovered-from and any type abacus does
 //     not know never hold an issue back. A parent-child link is not an edge of the graph; it
 //     makes a child inherit its open parent's unmet dependencies (and, while it is open, its
 //     parent counts as having open work).
@@ -112,21 +113,46 @@ func newModel(issues []Issue) *dag {
 		m.closed[k] = isClosed(i.Status)
 	}
 	seen := map[[2]int]bool{}
+	block := func(u, v int) {
+		if !seen[[2]int{u, v}] {
+			seen[[2]int{u, v}] = true
+			m.deps[u] = append(m.deps[u], int32(v))
+			m.edges = append(m.edges, [2]int{u, v})
+		}
+	}
+	var waits [][2]int
 	for _, e := range Edges(issues) {
 		u, v := m.idx[e.Dependent], m.idx[e.DependsOn]
 		switch e.Type {
-		case DepBlocks, DepConditionalBlocks, DepWaitsFor:
-			if !seen[[2]int{u, v}] {
-				seen[[2]int{u, v}] = true
-				m.deps[u] = append(m.deps[u], int32(v))
-				m.edges = append(m.edges, [2]int{u, v})
-			}
+		case DepBlocks, DepConditionalBlocks:
+			block(u, v)
+		case DepWaitsFor:
+			waits = append(waits, [2]int{u, v})
 		case DepParentChild:
 			m.parents[u] = append(m.parents[u], int32(v))
 			m.children[v] = append(m.children[v], int32(u))
 		}
 	}
+	// after the loop: every child is known
+	for _, w := range waits {
+		u, spawner := w[0], w[1]
+		if m.anyChildGate(u, m.is[spawner].ID) && slices.ContainsFunc(m.children[spawner], func(c int32) bool { return m.closed[c] }) {
+			continue
+		}
+		for _, c := range m.children[spawner] {
+			if int(c) != u && !m.closed[c] {
+				block(u, int(c))
+			}
+		}
+	}
 	return m
+}
+
+// anyChildGate is whether u's waits-for on spawner opens at the first closed child.
+func (m *dag) anyChildGate(u int, spawner string) bool {
+	return slices.ContainsFunc(m.is[u].DependsOn, func(d Dependency) bool {
+		return d.ID == spawner && d.Type == DepWaitsFor && d.Gate == core.GateAnyChildren
+	})
 }
 
 // depsMet reports whether every dependency of u is met, treating x as closed (x < 0: none).

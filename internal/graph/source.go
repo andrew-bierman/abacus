@@ -80,6 +80,8 @@ type rawDependency struct {
 	ID             string `json:"id"`
 	Type           string `json:"type"`
 	DependencyType string `json:"dependency_type"`
+
+	Metadata json.RawMessage `json:"metadata"`
 }
 
 // UnmarshalJSON lets a dependency be a bare issue id (treated as a blocking one) as well as an
@@ -114,7 +116,11 @@ func (r rawIssue) issue() Issue {
 		}
 		// The owner of the record is the dependent, whatever issue_id says: a record that names
 		// another issue_id would otherwise invert or lose the edge.
-		i.DependsOn = append(i.DependsOn, Dependency{ID: target, Type: ParseDepType(t)})
+		dep := Dependency{ID: target, Type: ParseDepType(t)}
+		if dep.Type == DepWaitsFor {
+			dep.Gate = core.GateOf(d.Metadata)
+		}
+		i.DependsOn = append(i.DependsOn, dep)
 	}
 	return i
 }

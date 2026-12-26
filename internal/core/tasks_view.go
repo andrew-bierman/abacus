@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -13,10 +14,30 @@ import (
 
 // TaskDep is one dependency edge as the tracker stores it: this issue depends on DependsOn.
 // Type "blocks" holds work back and "parent-child" makes DependsOn the parent; other types are
-// carried through unchanged and never block.
+// carried through unchanged. "waits-for" is a fanout gate: it holds while DependsOn has unclosed children.
 type TaskDep struct {
 	DependsOn string
 	Type      string
+	Gate      string `json:",omitempty"` // waits-for only: GateAnyChildren, or "" (all children)
+}
+
+// GateAnyChildren is the waits-for gate that opens when the first child is closed.
+const GateAnyChildren = "any-children"
+
+// GateOf is the gate named in a waits-for dependency's metadata, which bd writes as JSON inside a string
+// (a plain object is read too): GateAnyChildren, or "" for anything else, bd's default.
+func GateOf(metadata json.RawMessage) string {
+	var inner string
+	if json.Unmarshal(metadata, &inner) == nil {
+		metadata = json.RawMessage(inner)
+	}
+	var m struct {
+		Gate string `json:"gate"`
+	}
+	if json.Unmarshal(metadata, &m) == nil && m.Gate == GateAnyChildren {
+		return GateAnyChildren
+	}
+	return ""
 }
 
 // TaskComment is one comment on a task.

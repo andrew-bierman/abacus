@@ -462,7 +462,7 @@ type cached struct {
 // replay, so the report can be marked stale.
 func (m *Module) read(ctx context.Context, host string) (res lsResult, replay bool) {
 	ttl := m.o.CacheTTL
-	if ttl > 0 && m.live.Load() {
+	if ttl > 0 && host == "" && m.live.Load() { // the feed is the local server's: it says nothing about other hosts
 		ttl = liveCacheTTL // the change feed drops the cache when something changes
 	}
 	if ttl > 0 {

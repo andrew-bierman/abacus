@@ -445,7 +445,8 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 			it.ID = QualifiedID(name, it.ID)
 			deps := make([]TaskDep, len(it.Deps))
 			for i, d := range it.Deps {
-				deps[i] = TaskDep{DependsOn: QualifiedID(name, d.DependsOn), Type: d.Type}
+				deps[i] = d
+				deps[i].DependsOn = QualifiedID(name, d.DependsOn)
 			}
 			it.Deps = deps
 			snap.Issues = append(snap.Issues, it)

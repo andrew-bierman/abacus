@@ -793,6 +793,8 @@ func (m *Module) RunBoard(ctx context.Context, argv []string, ch core.BoardChang
 		return core.BoardResult{}, err
 	case errors.As(err, new(*core.NotConnectedError)): // nothing was run: definitely not applied
 		return core.BoardResult{}, err
+	case errors.Is(err, core.ErrNotStarted): // nothing was run either
+		return core.BoardResult{}, err
 	case err != nil:
 		return core.BoardResult{}, ambiguous("the board did not answer (" + m.clean(err.Error()) + ")")
 	case exit != 0:

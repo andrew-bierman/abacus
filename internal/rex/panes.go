@@ -99,7 +99,7 @@ func parseWindows(out []byte) ([]window, bool) {
 // answer within blockReadTime, simply has none, and the read still stands on the session names.
 func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map[string][]block, map[string][]window) {
 	ttl := blockCacheTTL
-	if m.live.Load() {
+	if host == "" && m.live.Load() { // as in read: only the local server is watched
 		ttl = liveCacheTTL
 	}
 	if m.o.CacheTTL > 0 {

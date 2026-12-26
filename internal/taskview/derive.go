@@ -2,6 +2,7 @@ package taskview
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,13 +31,14 @@ type View struct {
 	above  map[string][]string // every parent a task names; a hold on any of them reaches it
 	open   []int               // unfinished blockers in the snapshot, by issue index
 	heldBy map[string]string   // task -> the nearest ancestor held by an unfinished blocker
+	gated  map[[2]string]bool  // {waiter, spawner} held by a waits-for gate alone: closing the spawner frees nothing
 	ready  int
 }
 
 // blocking is whether a dependency type holds the dependent back. Verified against bd 1.3.4 (see
-// testdata/README.md): blocks and conditional-blocks hold; waits-for, related, discovered-from and
-// every other kind do not, and a blocker outside the tracker (external:project:capability) never
-// holds.
+// testdata/README.md): blocks and conditional-blocks hold; related, discovered-from and every other
+// kind do not, and a blocker outside the tracker (external:project:capability) never holds. waits-for
+// depends on the target's children instead (see gateHolds).
 func blocking(t string) bool { return t == "blocks" || t == "conditional-blocks" }
 
 // maxDepth bounds the walk up parent-child links, so a cycle in them cannot hang a read.
@@ -48,6 +50,8 @@ var notWork = map[string]bool{"gate": true, "molecule": true, "merge-request": t
 // Build derives blocked, ready, parents and children from the snapshot (KTD4), as bd ready does:
 //
 //   - a blocker is a blocking dependency whose target is in the snapshot and neither closed nor pinned
+//   - a waits-for dependency holds while its target has an unclosed direct child, whatever the target's own
+//     status; with the any-children gate, only until the first child is closed
 //   - a task is also held while an ancestor (through any of its parent-child links) is held by a blocker
 //   - closed and pinned work is never held and never ready
 //   - ready: stored status open, not held, not one of bd's bookkeeping types, and neither the task nor a direct
@@ -61,12 +65,16 @@ func Build(snap core.TaskSnapshot, now time.Time) *View {
 	for i, it := range snap.Issues {
 		v.byID[it.ID] = i
 	}
+	type wait struct{ waiter, spawner, gate string }
+	var waits []wait
 	for i, it := range snap.Issues {
 		if v.byID[it.ID] != i { // a duplicate id: only the record that is shown contributes links
 			continue
 		}
 		for _, d := range it.Deps {
 			switch {
+			case d.Type == "waits-for":
+				waits = append(waits, wait{it.ID, d.DependsOn, d.Gate})
 			case blocking(d.Type):
 				v.blkBy[it.ID] = append(v.blkBy[it.ID], d.DependsOn)
 				v.blks[d.DependsOn] = append(v.blks[d.DependsOn], it.ID)
@@ -88,6 +96,32 @@ func Build(snap core.TaskSnapshot, now time.Time) *View {
 			}
 		}
 		v.open[v.byID[id]] = n
+	}
+	if len(waits) > 0 {
+		children := map[string][]string{} // through every parent link, not only the one a task is shown under
+		for child, parents := range v.above {
+			for _, p := range parents {
+				children[p] = append(children[p], child)
+			}
+		}
+		for _, w := range waits {
+			if !v.gateHolds(w.waiter, children[w.spawner], w.gate) {
+				continue
+			}
+			listed := slices.Contains(v.blkBy[w.waiter], w.spawner)
+			if listed && v.active(w.spawner) {
+				continue // already counted as an ordinary blocker
+			}
+			v.open[v.byID[w.waiter]]++
+			if !listed {
+				if v.gated == nil {
+					v.gated = map[[2]string]bool{}
+				}
+				v.gated[[2]string{w.waiter, w.spawner}] = true
+				v.blkBy[w.waiter] = append(v.blkBy[w.waiter], w.spawner)
+				v.blks[w.spawner] = append(v.blks[w.spawner], w.waiter)
+			}
+		}
 	}
 	if !snap.DepsUnknown {
 		for i := range snap.Issues {
@@ -122,6 +156,21 @@ func (v *View) known(id string) bool { _, ok := v.byID[id]; return ok }
 func (v *View) active(id string) bool {
 	i, ok := v.byID[id]
 	return ok && v.snap.Issues[i].Status != "closed" && v.snap.Issues[i].Status != "pinned"
+}
+
+// gateHolds is whether a waits-for gate over these children still holds waiter.
+func (v *View) gateHolds(waiter string, children []string, gate string) bool {
+	open := false
+	for _, c := range children {
+		switch {
+		case c == waiter:
+		case v.active(c):
+			open = true
+		case gate == core.GateAnyChildren && v.closed(c):
+			return false
+		}
+	}
+	return open
 }
 
 // heldAbove is the nearest ancestor of id with an unfinished blocker of its own, "" for none.

@@ -582,7 +582,7 @@ func (g *GraphIndex) neighborhood(gv *core.GraphView, focus int, o GraphOptions,
 	if r.Status != "closed" {
 		gv.OpenBlockers = r.BlockedBy
 		for _, w := range g.out[focus] {
-			if g.v.rows[g.v.byID[g.ids[w]]].Status != "closed" && g.v.openBlockers(g.ids[w]) == 1 {
+			if g.v.rows[g.v.byID[g.ids[w]]].Status != "closed" && g.v.openBlockers(g.ids[w]) == 1 && !g.v.gated[[2]string{g.ids[w], g.ids[focus]}] {
 				gv.Unblocks++
 			}
 		}

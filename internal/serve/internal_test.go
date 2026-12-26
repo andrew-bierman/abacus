@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -371,7 +373,11 @@ func TestCachedListReportsTheProgressOfTheReadInFlight(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
 	e := newEngine(Config{Now: func() time.Time { return time.Unix(0, 0).UTC() }}, func(core.ServeNotice) bool { return true })
-	e.snaps.Save("/w/a", "fp", core.TaskSnapshot{Tracker: "a", Issues: []core.TaskIssue{{ID: "t-1", Title: "one", Status: "open"}}})
+	dir := t.TempDir() // a kept read is painted only while its tracker is there
+	if err := os.Mkdir(filepath.Join(dir, ".beads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.snaps.Save(dir, "fp", core.TaskSnapshot{Tracker: "a", Issues: []core.TaskIssue{{ID: "t-1", Title: "one", Status: "open"}}})
 	ask := func() core.TaskListReport {
 		t.Helper()
 		got, err := e.tasksList(false)(context.Background(), []byte(`{"scope":"all","cached":true}`))

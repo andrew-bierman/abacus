@@ -339,8 +339,9 @@ type keptSnapshot struct {
 
 // LastGood is the merged snapshot of every workspace's last kept read, taken from mem and then from disk (for
 // the folders mem does not have), with no process run and no fingerprint checked. It is what a client paints
-// first while the real read runs, so it can be out of date. ok is false when nothing is kept.
-func LastGood(mem *MemorySnapshotStore, disk SnapshotStore) (TaskSnapshot, bool) {
+// first while the real read runs, so it can be out of date. A folder that a keep refuses is left out: it was
+// excluded or removed since it was read. ok is false when nothing is kept.
+func LastGood(mem *MemorySnapshotStore, disk SnapshotStore, keep ...func(dir string) bool) (TaskSnapshot, bool) {
 	have := map[string]bool{}
 	var reads []ProjectRead
 	add := func(k keptSnapshot) {
@@ -348,6 +349,11 @@ func LastGood(mem *MemorySnapshotStore, disk SnapshotStore) (TaskSnapshot, bool)
 			return
 		}
 		have[k.dir] = true
+		for _, f := range keep {
+			if !f(k.dir) {
+				return
+			}
+		}
 		reads = append(reads, ProjectRead{Project: Project{Name: k.snap.Tracker, Dir: k.dir}, Snapshot: k.snap})
 	}
 	if mem != nil {

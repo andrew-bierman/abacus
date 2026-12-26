@@ -69,7 +69,8 @@ func geminiText(raw json.RawMessage) string {
 
 func parseGemini(head []byte, lines [][]byte) session {
 	var s session
-	turn := map[string]int{} // message id -> index in s.Turns: a message is rewritten when its usage arrives
+	turn := map[string]int{} // message id -> index in turns: a message is rewritten when its usage arrives
+	var turns []int64        // every turn: trimmed only at the end, so the indexes above stay good
 	apply := func(raw []byte) {
 		var l geminiLine
 		if len(bytes.TrimSpace(raw)) == 0 || json.Unmarshal(raw, &l) != nil {
@@ -109,10 +110,10 @@ func parseGemini(head []byte, lines [][]byte) session {
 				s.Context = &ctx
 				pt := max(0, tok(u.Input)-tok(u.Cached)) + tok(u.Output)
 				if i, ok := turn[l.ID]; ok && l.ID != "" {
-					s.Turns[i] = pt
+					turns[i] = pt
 				} else {
-					turn[l.ID] = len(s.Turns)
-					s.push(pt)
+					turn[l.ID] = len(turns)
+					turns = append(turns, pt)
 				}
 			}
 		}
@@ -122,6 +123,9 @@ func parseGemini(head []byte, lines [][]byte) session {
 	}
 	for _, raw := range lines {
 		apply(raw)
+	}
+	for _, n := range turns {
+		s.push(n)
 	}
 	return s
 }

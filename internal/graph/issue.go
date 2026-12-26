@@ -66,6 +66,7 @@ func ParseDepType(raw string) DepType {
 type Dependency struct {
 	ID   string
 	Type DepType
+	Gate string // waits-for only: core.GateAnyChildren, or "" (all children)
 }
 
 // Issue is the part of a tracker issue the graph analysis needs. Text fields come from outside

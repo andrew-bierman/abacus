@@ -647,7 +647,8 @@ that. Above 50,000 issues the centrality scores (bottlenecks, most depended on) 
 degraded with a plain reason, and everything else is still computed. At most 100 cycles are listed.
 
 **Definitions.** "a blocks b" means b depends on a; both spellings are the same edge. Only the
-dependency types `blocks`, `conditional-blocks` and `waits-for` hold an issue back; `related`,
+dependency types `blocks` and `conditional-blocks` hold an issue back, and a `waits-for` gate holds it
+while the target has an unclosed child (with `any-children`, until the first child closes); `related`,
 `discovered-from` and any type abacus does not know never do. `parent-child` is not an edge: a child
 is not ready while its open parent has unmet dependencies, and a parent with open children is not
 offered as a next pick. `tombstone` reads as closed; any other status abacus has no name for is
