@@ -40,7 +40,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Abacus
-        MARKETING_VERSION: "0.0.0"
+        MARKETING_VERSION: "0.22.6"
         CURRENT_PROJECT_VERSION: "0"
         PRODUCT_BUNDLE_IDENTIFIER: local.abacus.mac
         GENERATE_INFOPLIST_FILE: YES

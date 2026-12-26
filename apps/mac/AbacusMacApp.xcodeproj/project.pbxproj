@@ -211,7 +211,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.0;
+				MARKETING_VERSION = 0.22.6;
 				PRODUCT_BUNDLE_IDENTIFIER = local.abacus.mac;
 				PRODUCT_NAME = Abacus;
 				SDKROOT = macosx;
@@ -236,7 +236,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.0;
+				MARKETING_VERSION = 0.22.6;
 				PRODUCT_BUNDLE_IDENTIFIER = local.abacus.mac;
 				PRODUCT_NAME = Abacus;
 				SDKROOT = macosx;
