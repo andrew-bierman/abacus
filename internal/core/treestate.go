@@ -195,25 +195,11 @@ func (s *TreeState) Save(tracker string, l TreeLayout) error {
 		}
 		delete(f.Trackers, oldest)
 	}
-	b, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+	if err := writeJSONAtomic(s.path, f); err != nil {
+		return errors.New(strings.Replace(err.Error(), "search history:", "tree layout:", 1))
 	}
-	tmp, err := os.CreateTemp(dir, ".tasks-tree-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(b, '\n')); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil { // CreateTemp makes the file 0600
-		return err
-	}
-	return os.Rename(tmp.Name(), s.path)
+	return nil
 }

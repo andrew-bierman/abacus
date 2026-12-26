@@ -55,8 +55,9 @@ type rawIssue struct {
 	DeferUntil   string   `json:"defer_until"`
 	Labels       []string `json:"labels"`
 	Dependencies []struct {
-		DependsOn string `json:"depends_on_id"`
-		Type      string `json:"type"`
+		DependsOn string          `json:"depends_on_id"`
+		Type      string          `json:"type"`
+		Metadata  json.RawMessage `json:"metadata"`
 	} `json:"dependencies"`
 	Comments []struct {
 		Author    string `json:"author"`
@@ -207,7 +208,11 @@ func issueOf(r rawIssue) (core.TaskIssue, int, error) {
 	sort.Strings(it.Labels)
 	for _, d := range r.Dependencies {
 		if to := core.Sanitize(strings.TrimSpace(d.DependsOn)); to != "" {
-			it.Deps = append(it.Deps, core.TaskDep{DependsOn: to, Type: core.Sanitize(d.Type)})
+			dep := core.TaskDep{DependsOn: to, Type: core.Sanitize(d.Type)}
+			if dep.Type == "waits-for" {
+				dep.Gate = core.GateOf(d.Metadata)
+			}
+			it.Deps = append(it.Deps, dep)
 		}
 	}
 	for _, c := range r.Comments {

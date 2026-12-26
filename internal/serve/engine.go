@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -568,11 +569,29 @@ func (e *Engine) lastGood() (core.TaskSnapshot, bool) {
 	if e.cfg.Demo {
 		return core.TaskSnapshot{}, false
 	}
-	snap, ok := core.LastGood(&e.snaps, e.diskStore())
+	snap, ok := core.LastGood(&e.snaps, e.diskStore(), e.stillWanted())
 	if ok && snap.ReadAt.IsZero() {
 		snap.ReadAt = e.cfg.Now()
 	}
 	return snap.Slim(), ok
+}
+
+// stillWanted reports whether a kept workspace is still to be shown: its tracker is there and no exclude rule
+// names it. Both are cheap, so a first paint does not wait for a scan.
+func (e *Engine) stillWanted() func(string) bool {
+	var rules core.ScanRules
+	st := e.cfg.Config
+	if st.Path == "" {
+		st.Path, _ = core.DefaultConfigPath()
+	}
+	cwd, _ := os.Getwd()
+	if eff, err := core.LoadEffective(st, cwd); err == nil {
+		rules = eff.Config.ScanRules()
+	}
+	return func(dir string) bool {
+		_, err := os.Stat(filepath.Join(dir, ".beads"))
+		return err == nil && !rules.Excluded(dir)
+	}
 }
 
 // workspaces is the table of contents of the global view: each workspace found with its counts.

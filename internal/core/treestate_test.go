@@ -217,3 +217,25 @@ func TestTreeStateSaveGivesUpWhenAnotherHoldsTheLock(t *testing.T) {
 		t.Error("the wait is bounded")
 	}
 }
+
+// A state file linked somewhere else (a dotfiles repository) is written through the link.
+func TestTreeStateSaveKeepsASymlinkedFile(t *testing.T) {
+	d := t.TempDir()
+	target, link := filepath.Join(d, "dotfiles.json"), filepath.Join(d, "tasks-tree.json")
+	if err := os.WriteFile(target, []byte(`{"schema_version":1,"trackers":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	if err := NewTreeState(link).Save("/x", TreeLayout{View: "flat"}); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Lstat(link)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the link was replaced: %v %v", fi, err)
+	}
+	if b, _ := os.ReadFile(target); !strings.Contains(string(b), `"/x"`) {
+		t.Fatalf("the target was not written: %s", b)
+	}
+}

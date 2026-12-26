@@ -180,7 +180,8 @@ differ by a refresh.)
   choice survives a refresh. Ready is open, not deferred and not held, and it matches `bd ready` and
   `bd blocked` on every case captured from bd 1.3.4 (`internal/taskview/testdata/README.md`): a
   `blocks` or `conditional-blocks` dependency on an unfinished task holds a task; so does a held
-  ancestor (the hold is inherited down parent-child links, shown as `⊘↑`); `waits-for`, `related`,
+  ancestor (the hold is inherited down parent-child links, shown as `⊘↑`); a `waits-for` gate holds
+  while its target has an unclosed child (with `any-children`, until the first child closes); `related`,
   `discovered-from` and an `external:` reference never hold; closed work is never held, ready or
   in the blocked quick filter. The blocked quick filter is held *or* stored as blocked: the stored
   status stays what a card move would write, and the derived state is the `⊘N` mark and

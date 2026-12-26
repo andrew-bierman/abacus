@@ -223,14 +223,19 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	var out []core.Agent
 	// newest process first, so the newest process gets the newest session of its directory
 	sort.SliceStable(aps, func(i, j int) bool { return aps[i].StartUnix > aps[j].StartUnix })
-	for _, p := range aps {
+	// a process that names its session gets it first, so a newer one in the same folder cannot take it
+	resumed := map[int]session{} // by index in aps
+	for i, p := range aps {
+		if id := resumeID(p.Args); id != "" && p.Harness == core.HarnessClaude {
+			if s, ok := takeSession(pools[p.Harness]["resume:"+id], used, time.Time{}); ok {
+				resumed[i] = s
+			}
+		}
+	}
+	for i, p := range aps {
 		a := core.Agent{Harness: p.Harness, PID: p.PID, Cwd: p.Cwd, State: core.AgentUnknown, Source: core.EvidenceProcess}
 		if pool := pools[p.Harness]; pool != nil {
-			var s session
-			var ok bool
-			if id := resumeID(p.Args); id != "" && p.Harness == core.HarnessClaude {
-				s, ok = takeSession(pool["resume:"+id], used, time.Time{})
-			}
+			s, ok := resumed[i]
 			if !ok {
 				s, ok = takeSession(pool[p.Cwd], used, time.Unix(p.StartUnix, 0).Add(-10*time.Second))
 			}
