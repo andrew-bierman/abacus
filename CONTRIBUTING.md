@@ -135,17 +135,30 @@ from the published build. The v0.21.6 appcast and the [offline delta check](docs
 establish what the feed offers and what Sparkle can reconstruct. Keep the installed-app update gate open until an older
 signed app completes the update and reports the expected app and engine versions after relaunch.
 
-To cut a release, merge a PR that moves the `[Unreleased]` entries into a new `## [X.Y.Z] - YYYY-MM-DD` section of
-`CHANGELOG.md`. On that push to `main`, `.github/workflows/auto-release.yml` waits for the `ci` and `E2E` workflows to
-pass, creates the annotated tag `vX.Y.Z`, and starts the `release` workflow on it.
-If CI fails or is cancelled, fix or rerun it, then rerun the failed `auto-release` job. To release the
-top `CHANGELOG.md` version by hand when it has no tag, run `gh workflow run auto-release.yml`.
+Nobody edits a version number. A merge to `main` tags the next one (`vX.Y.Z`) through
+[`version.yml`](https://github.com/andrew-bierman/.github#versionyml): the Mac app's `MARKETING_VERSION` reads `0.0.0` on
+`main`, and the tag points at a child of the merged commit where it holds the number. A tag alone releases nothing.
 
-Pushing the tag by hand still works:
+To release, start the `release` workflow on a tag. Check first that `ci` and `E2E` passed on the `main` commit the tag
+was made from (`git rev-parse vX.Y.Z^`):
+
+```sh
+gh workflow run release.yml --ref vX.Y.Z -f version=X.Y.Z -f publish=true
+```
+
+The release notes and the Mac app's update window show the `## [X.Y.Z]` section of `CHANGELOG.md` at that tag. To give a
+release its notes, first merge a PR that moves the `[Unreleased]` entries into `## [X.Y.Z] - YYYY-MM-DD` and sets
+`start` in [`.github/version.json`](.github/version.json) to `X.Y.Z`, above the newest tag. Give its commit a gitmoji
+that raises a version, such as `🚀 release: X.Y.Z`: a docs-only commit creates no tag. The merge then creates exactly
+`vX.Y.Z`.
+
+A tag pushed by hand still starts the release:
 
 ```
 git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z
 ```
+
+That tag's Mac app is built with the given number like any other.
 
 The workflow builds the four archives, runs the linux/amd64 one (`abacus version` must name the version; `abacus doctor --json` must report
 every built-in tool ready, since `doctor` itself exits 1 on a fresh HOME), signs and notarizes the two macOS archives when the signing secrets are set (see docs/development.md, "Signing and notarizing a release"), and publishes the GitHub release with `SHA256SUMS` and `EMBEDDED_TOOLS.md`. If a release for that tag
