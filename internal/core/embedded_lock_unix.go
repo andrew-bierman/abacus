@@ -103,6 +103,9 @@ func holdInUse(path string, verify func() error) error {
 	return nil
 }
 
+// killSelf re-delivers a caught signal to this process (a var so a test can observe it).
+var killSelf = func(sg syscall.Signal) { _ = syscall.Kill(os.Getpid(), sg) }
+
 // interruptContext cancels on SIGINT or SIGTERM, so an extraction can remove its partial file.
 // done stops listening and, when a signal arrived, delivers it again with the default action: the
 // process ends as it would have without the cleanup.
@@ -110,15 +113,12 @@ func interruptContext(parent context.Context) (context.Context, func()) {
 	ctx, cancel := context.WithCancel(parent)
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
-	var got os.Signal
-	var mu sync.Mutex
-	stop := make(chan struct{})
+	var got os.Signal // written by the watcher goroutine, read after it has exited
+	stop, exited := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(exited)
 		select {
-		case sg := <-ch:
-			mu.Lock()
-			got = sg
-			mu.Unlock()
+		case got = <-ch:
 			cancel()
 		case <-stop:
 		}
@@ -126,13 +126,17 @@ func interruptContext(parent context.Context) (context.Context, func()) {
 	return ctx, func() {
 		close(stop)
 		signal.Stop(ch)
+		<-exited
+		if got == nil { // a signal that arrived as done ran is still in the channel: it must not be lost
+			select {
+			case got = <-ch:
+			default:
+			}
+		}
 		cancel()
-		mu.Lock()
-		sg := got
-		mu.Unlock()
-		if sg != nil {
+		if sg, ok := got.(syscall.Signal); ok {
 			signal.Reset(syscall.SIGINT, syscall.SIGTERM)
-			_ = syscall.Kill(os.Getpid(), sg.(syscall.Signal))
+			killSelf(sg)
 		}
 	}
 }
