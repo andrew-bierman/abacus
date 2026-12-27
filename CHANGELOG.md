@@ -8,6 +8,8 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- Ctrl-C (or SIGTERM) that arrives just as unpacking a built-in tool finishes is no longer swallowed: abacus stops as it would have without the cleanup, instead of carrying on.
+- The terminal cockpit's once-a-day update check is saved by replacing the file, so another abacus starting at the same moment never reads it half written and asks GitHub again.
 - A task with a `waits-for` gate is no longer offered as ready while the task it waits on has unclosed children, matching `bd ready`.
 - A long Gemini CLI session no longer makes the whole Agents feed fail.
 - A resumed Claude Code session stays with the process that resumed it, not a newer one in the same folder.
