@@ -2,24 +2,27 @@ package cli
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-func setupFor(d Deps, entries []core.Entry) *core.Setup {
+func setupFor(d Deps, entries []core.Entry) *core.Setup { return setupWith(d, entries, d.Audit) }
+
+// setupWith is setupFor with the audit log its writes are recorded in (the server's says which front end asked).
+func setupWith(d Deps, entries []core.Entry, au core.Audit) *core.Setup {
 	if d.Setup != nil {
 		return d.Setup(entries)
 	}
 	o := core.DefaultSetupOptions()
-	o.Audit = d.Audit
+	o.Audit = au
 	if demoRun(d) {
 		o.Audit = demoAudit{}
 	}
@@ -27,6 +30,12 @@ func setupFor(d Deps, entries []core.Entry) *core.Setup {
 }
 
 type setupResult = core.SetupResult
+
+// setupStepTimeout bounds one applied setup step, starting only after the y/N confirm prompt.
+// It is longer than cliTimeout because bd init alone allows 60s (it creates a git repository and a
+// database), plus headroom for the re-check and the config write around it. Planning and the
+// initial report stay under cliTimeout.
+const setupStepTimeout = 90 * time.Second
 
 // runSetup is `abacus setup [--json] [--yes] [--dry-run]`: report the first-run steps and,
 // only when asked (--yes, or a y at the prompt), perform them through the same confirmed,
@@ -69,7 +78,7 @@ func runSetup(rest []string, d Deps) int {
 	entries := d.detect(ctx, o)
 	s := setupFor(d, entries)
 	if repair {
-		return runRepair(ctx, s, d, yes, dry, asJSON, expect)
+		return runRepair(s, d, yes, dry, asJSON, expect)
 	}
 	var steps []core.StepInfo
 	var reviewed []core.SetupStepPlan
@@ -84,6 +93,7 @@ func runSetup(rest []string, d Deps) int {
 	}
 	var results []setupResult
 	failed, changedStep, unknownStep := false, false, false
+	var mismatch error // a step that was written but not wholly as asked
 	// Applying needs an explicit yes: --yes, or a y at the prompt (which needs input and text mode).
 	canAsk := !asJSON && !demoRun(d) && d.In != nil && interactive(d.In)
 	if !dry && (yes || canAsk) {
@@ -96,8 +106,12 @@ func runSetup(rest []string, d Deps) int {
 			if st.State != core.StepNeeded && st.State != core.StepBlocked {
 				continue
 			}
-			// Re-plan now: an earlier step (the workspace) can unblock a later one (Queues).
-			if s.Guide(ctx, st.Domain) == nil {
+			// Re-plan now under its own planning budget: an earlier step (the workspace) can unblock
+			// a later one (Queues), and a slow earlier step or prompt must not starve this check.
+			pctx, pcancel := d.withTimeout(cliTimeout)
+			guide := s.Guide(pctx, st.Domain)
+			pcancel()
+			if guide == nil {
 				continue
 			}
 			p, err := s.Plan(st.Step)
@@ -130,17 +144,27 @@ func runSetup(rest []string, d Deps) int {
 					continue
 				}
 			}
-			msg, err := trapped(d, func() applyOut { m, e := s.Apply(ctx, p.Confirm()); return applyOut{m, e} }).unpack()
+			// The step gets a fresh context after the confirm prompt, so waiting at the prompt
+			// and the planning budget never cut off a long write such as bd init.
+			sctx, scancel := d.withTimeout(setupStepTimeout)
+			sctx = core.WithExecTimeout(sctx, setupStepTimeout)
+			msg, err := trapped(d, func() applyOut { m, e := s.Apply(sctx, p.Confirm()); return applyOut{m, e} }).unpack()
+			scancel()
 			if err != nil {
 				failed = true
 				unknownStep = unknownStep || errors.Is(err, core.ErrOutcomeUnknown)
+				if mismatch == nil && errors.Is(err, core.ErrAppliedMismatch) {
+					mismatch = err
+				}
 				results = append(results, setupResult{Step: st.Step, Error: core.DescribeWriteError(err)})
 				continue
 			}
 			results = append(results, setupResult{Step: st.Step, Applied: true, Message: msg})
 		}
 		if !interrupted(d) {
-			steps = s.Steps(ctx) // what is left after applying
+			rctx, rcancel := d.withTimeout(cliTimeout)
+			steps = s.Steps(rctx) // what is left after applying, under a fresh planning budget
+			rcancel()
 		}
 	}
 	if asJSON {
@@ -150,6 +174,9 @@ func runSetup(rest []string, d Deps) int {
 			rep.Error = &b
 		} else if unknownStep || (failed && interrupted(d)) { // a cancelled step may or may not have run
 			b := core.NewErrorDoc(core.CodeUnknownOutcome, "a step was interrupted or timed out: its result is unknown; refresh before running setup again").Error
+			rep.Error = &b
+		} else if mismatch != nil {
+			b := core.NewErrorDoc(core.CodeAppliedMismatch, core.DescribeWriteError(mismatch)).Error
 			rep.Error = &b
 		}
 		jsonOut(d.Out, rep)
@@ -258,7 +285,7 @@ func renderDemoSetupStep(w io.Writer, st core.StepInfo) {
 // runRepair is `abacus setup --repair`: plan the repair, show exactly what it will do, and
 // apply it only after --yes or a y at the prompt, through the same audited gate. --dry-run only
 // shows the plan. A folder that holds anything else of the user's is refused.
-func runRepair(ctx context.Context, s *core.Setup, d Deps, yes, dry, asJSON bool, expect string) int {
+func runRepair(s *core.Setup, d Deps, yes, dry, asJSON bool, expect string) int {
 	res := setupResult{Step: core.StepRepair}
 	digest := ""
 	var finishWith func(code int, ec core.ErrorCode) int
@@ -319,7 +346,11 @@ func runRepair(ctx context.Context, s *core.Setup, d Deps, yes, dry, asJSON bool
 			return finishWith(core.ExitFail, core.CodeRefused)
 		}
 	}
-	msg, err := trapped(d, func() applyOut { m, e := s.Apply(ctx, p.Confirm()); return applyOut{m, e} }).unpack()
+	// A repair re-runs bd init: give the apply its own longer deadline after the confirm prompt.
+	sctx, scancel := d.withTimeout(setupStepTimeout)
+	sctx = core.WithExecTimeout(sctx, setupStepTimeout)
+	msg, err := trapped(d, func() applyOut { m, e := s.Apply(sctx, p.Confirm()); return applyOut{m, e} }).unpack()
+	scancel()
 	if err != nil {
 		res.Error = core.DescribeWriteError(err)
 		if !asJSON {

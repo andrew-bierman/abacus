@@ -112,11 +112,7 @@ func TestReadsAlwaysRunReadonlyAndUseTheConfiguredTrackerDir(t *testing.T) {
 }
 
 func TestNoTrackerIsAnErrorWithAHintNotAFailure(t *testing.T) {
-	f := newFake()
-	f.exit = map[string]int{"--readonly status --json --no-activity": 1}
-	f.resp["--readonly status --json --no-activity"] = ""
-	m := mod(f, Options{})
-	m.Detect(context.Background())
+	m := splitMod(splitRun{"status": {exit: 1}}, t.TempDir()) // a folder with no tracker in or above it
 	if _, err := m.Tasks(context.Background()); err == nil || !strings.Contains(err.Error(), "ABACUS_BD_DIR") {
 		t.Fatalf("%v", err)
 	}
@@ -133,7 +129,7 @@ func TestStatusMirrorsTheSummary(t *testing.T) {
 	}
 }
 
-func TestTasksFailuresAreDistinguishedAndOnlyANonZeroExitIsNoTracker(t *testing.T) {
+func TestTasksFailuresAreDistinguishedAndNeverCalledNoTracker(t *testing.T) {
 	cases := map[string]struct {
 		body string
 		exit int
@@ -144,7 +140,7 @@ func TestTasksFailuresAreDistinguishedAndOnlyANonZeroExitIsNoTracker(t *testing.
 		"cannot run": {"", 0, fmt.Errorf("fork/exec: nope"), "could not run"},
 		"bad json":   {"warning: x", 0, nil, "unreadable"},
 		"schema":     {`{"schema_version":2,"summary":{}}`, 0, nil, "schema_version 2"},
-		"no tracker": {"", 1, nil, "ABACUS_BD_DIR"},
+		"silent bd":  {"", 1, nil, "bd status exited 1"}, // this repository has a tracker, so it is not missing
 	}
 	for name, c := range cases {
 		f := newFake()
@@ -160,7 +156,7 @@ func TestTasksFailuresAreDistinguishedAndOnlyANonZeroExitIsNoTracker(t *testing.
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
-		if name != "no tracker" && strings.Contains(err.Error(), "ABACUS_BD_DIR") {
+		if strings.Contains(err.Error(), "ABACUS_BD_DIR") {
 			t.Errorf("%s: must not claim there is no tracker: %v", name, err)
 		}
 	}
@@ -284,6 +280,25 @@ type countRunner struct{ n int }
 func (r *countRunner) Run(context.Context, string, ...string) ([]byte, int, error) {
 	r.n++
 	return nil, 0, nil
+}
+
+// With no tracker selected (and none above the working directory) a write must not start bd
+// at all: bd creates state of its own where it finds none.
+func TestWritesDoNotRunBdWithoutATracker(t *testing.T) {
+	t.Chdir(t.TempDir())
+	r := &countRunner{}
+	m := New(Options{Runner: r})
+	_, err := m.RunTask(context.Background(), []string{"bd", "close", "tt-1", "--json"})
+	if err == nil {
+		t.Fatal("write without a tracker should fail")
+	}
+	var nc *core.NotConnectedError
+	if !errors.As(err, &nc) || !strings.Contains(err.Error(), noTrackerText) {
+		t.Errorf("err = %v, want a not-connected error naming the missing tracker", err)
+	}
+	if r.n != 0 {
+		t.Errorf("bd was run %d times with no tracker selected", r.n)
+	}
 }
 
 // With no tracker selected (and none above the working directory) a read must not start bd at

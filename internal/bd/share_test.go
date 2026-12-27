@@ -110,3 +110,38 @@ func TestProjectsFingerprint(t *testing.T) {
 		t.Fatal("a server-mode tracker can only be checked by reading it")
 	}
 }
+
+// A tracker switched while an export runs does not relabel it: the snapshot is named and keyed as the tracker it was
+// read from, for the caller and for everyone sharing the read.
+func TestASwitchDuringAnExportKeepsTheSnapshotsOwnTracker(t *testing.T) {
+	t.Chdir(t.TempDir())
+	root := trackers(t, "alpha", "beta")
+	withManifest(t, root, "alpha", "beta")
+	alpha, beta := filepath.Join(root, "alpha"), filepath.Join(root, "beta")
+	ref := &core.TrackerRef{}
+	ref.Set(alpha)
+	run := &heldRun{countRun: countRun{exportRun: exportRun{*newFake()}}, release: make(chan struct{})}
+	m := New(Options{LookPath: found, Runner: run, Ref: ref})
+	m.Detect(context.Background())
+	type answer struct {
+		snap core.TaskSnapshot
+		err  error
+	}
+	got := make(chan answer, 1)
+	go func() {
+		s, err := m.Snapshot(context.Background())
+		got <- answer{s, err}
+	}()
+	waitFor(t, func() bool { return run.exports.Load() == 1 })
+	if err := m.SetTrackerDir(beta); err != nil {
+		t.Fatal(err)
+	}
+	close(run.release)
+	a := <-got
+	if a.err != nil || len(a.snap.Issues) != 1 || a.snap.Issues[0].ID != "alpha-1" {
+		t.Fatalf("%+v %v", a.snap, a.err)
+	}
+	if a.snap.Tracker != "alpha" || a.snap.Root != alpha {
+		t.Errorf("alpha's tasks are labelled %q at %q", a.snap.Tracker, a.snap.Root)
+	}
+}

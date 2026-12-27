@@ -36,8 +36,10 @@ func gitInfo(fsys fs.FS, cwd string) (repo, branch, worktree string) {
 			branch = headBranch(fsys, gitDir)
 			repo = path.Base(dir)
 			if linked {
-				worktree = path.Base(dir)
+				// Only a linked worktree's git dir has a commondir; a submodule or --separate-git-dir checkout
+				// also has a ".git" file but is the repository itself.
 				if b, err := readSmall(fsys, path.Join(gitDir, "commondir")); err == nil {
+					worktree = path.Base(dir)
 					common := path.Clean(path.Join(gitDir, strings.TrimSpace(string(b))))
 					if path.Base(common) == ".git" {
 						repo = path.Base(path.Dir(common))

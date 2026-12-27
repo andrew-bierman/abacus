@@ -10,7 +10,7 @@ sort: attention  ~ guessed from files
 │ agent      codex-demo-1  pid 41310   │
 │   ↕ +7 more                          │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 40x30 ===
  [Agents]  5/5           × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@ sort: attention  ~ guessed from files
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 80x12 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
 sort: attention  ~ guessed from files
@@ -54,7 +54,7 @@ sort: attention  ~ guessed from files
 │ agent      codex-demo-1  pid 41310                                           │
 │   ↕ +7 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · / filter …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ move · / filter …
 === 80x30 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ sort: attention  ~ guessed from files
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · esc back · / filter …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ move · / filter …
 === 120x12 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 sort: attention  ~ guessed from files
@@ -154,7 +154,7 @@ sort: attention  ~ guessed from files
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move …
+? help · q quit · esc back · tab/→ next tab · : command …
 === 100x32 ===
 abacus   Board  Tasks  Leases  Queues  [Agents]          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────

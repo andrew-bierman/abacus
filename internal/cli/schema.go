@@ -112,7 +112,11 @@ func isAbacusSchema(path string) bool {
 	return json.Unmarshal(bytes.TrimSpace(b), &m) == nil && m["x-abacus-schema"] != nil
 }
 
-func writeAtomic(path string, b []byte) error {
+func writeAtomic(path string, b []byte) error { return writeAtomicMode(path, b, 0o644) }
+
+// writeAtomicMode replaces path with b through a temp file in the same folder and a rename, so a reader (another
+// abacus, an editor) sees the old file or the new one, never a torn or empty one.
+func writeAtomicMode(path string, b []byte, mode os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".schema-*.tmp")
 	if err != nil {
 		return err
@@ -123,7 +127,7 @@ func writeAtomic(path string, b []byte) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Chmod(tmp, 0o644)
+		err = os.Chmod(tmp, mode)
 	}
 	if err == nil {
 		err = os.Rename(tmp, path)

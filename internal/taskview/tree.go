@@ -166,9 +166,9 @@ func (v *View) Tree(o TreeOptions) core.TaskTreeReport {
 		levels = MaxGuideLevels
 	}
 	f := v.forest()
-	order := make([]row, 0, len(f.ids))
+	order := make([]*row, 0, len(f.ids))
 	for _, id := range f.ids {
-		order = append(order, v.rows[v.byID[id]])
+		order = append(order, &v.rows[v.byID[id]])
 	}
 	sortRows(order, o.Sort)
 	match := map[string]bool{}
@@ -216,7 +216,7 @@ func (v *View) Tree(o TreeOptions) core.TaskTreeReport {
 		Query:  o.Query.String(), Preset: string(o.Preset), Sort: string(o.Sort.Key), Descending: o.Sort.Desc,
 		Matched: len(match), Total: len(v.rows), Ready: v.Ready(), FoldsPaused: paused,
 		Orphans: f.orphans, ParentCycles: f.cycles, Tracker: v.snap.Tracker, ReadAt: rfc(v.snap.ReadAt),
-		Warnings: v.snap.Warnings, Rows: []core.TaskTreeRow{},
+		Warnings: v.snap.Warnings, Rows: make([]core.TaskTreeRow, 0, len(match)),
 	}
 	var emit func(id string, depth int, anc []bool, last bool)
 	emit = func(id string, depth int, anc []bool, last bool) {

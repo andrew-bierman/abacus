@@ -37,7 +37,7 @@ var taskFields = map[core.TaskOp][]string{
 type taskParams struct {
 	ID          string  `json:"id"`
 	Title       string  `json:"title"`
-	Description string  `json:"description"`
+	Description *string `json:"description"` // null or absent: unchanged; "" on an update clears it
 	Status      string  `json:"status"`
 	Reason      string  `json:"reason"`
 	Type        string  `json:"type"`
@@ -88,7 +88,7 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 		if err := decodeParams(raw, &p); err != nil {
 			return nil, err
 		}
-		pr, proj := core.ResolveProviders(e.entries(ctx)), ""
+		pr, proj := core.ResolveProviders(e.entries(ctx, core.DomainTasks)), ""
 		if op == core.TaskCreate && p.Project != "" { // All workspaces: a new task goes to the chosen project's tracker
 			var err error
 			if pr, err = e.projectProviders(ctx, p.Project); err != nil {
@@ -127,29 +127,42 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 			}
 			return cur, nil
 		}
-		ch := core.TaskChange{Op: op, ID: p.ID, Title: p.Title, Description: p.Description, Reason: p.Reason, Type: p.Type, Priority: p.Priority}
+		ch := core.TaskChange{Op: op, ID: p.ID, Title: p.Title, Reason: p.Reason, Type: p.Type, Priority: p.Priority}
+		if p.Description != nil {
+			ch.Description, ch.ClearDescription = *p.Description, op == core.TaskUpdate && *p.Description == ""
+		}
 		if op != core.TaskCreate && !core.TaskIDRE.MatchString(p.ID) {
 			return nil, usageErr("invalid issue id %q", core.Sanitize(truncate(p.ID, 80)))
 		}
 		switch op {
 		case core.TaskUpdate:
 			ch.Status = p.Status
+			if ch.Status != "" && !slices.Contains(core.TaskStatuses, ch.Status) {
+				return nil, usageErr("status must be one of %s (use plan.task.close to close)", strings.Join(core.TaskStatuses, ", "))
+			}
+			if err := needRead(); err != nil {
+				return nil, err
+			}
+			cur, err := read(ch.ID) // the status the task has now guards the change, even when only other fields move
+			if err != nil {
+				return nil, err
+			}
+			ch.Before, ch.Expect = cur, cur.Status
 			if ch.Status != "" {
-				if !slices.Contains(core.TaskStatuses, ch.Status) {
-					return nil, usageErr("status must be one of %s (use plan.task.close to close)", strings.Join(core.TaskStatuses, ", "))
-				}
-				if err := needRead(); err != nil {
-					return nil, err
-				}
-				cur, err := read(ch.ID) // a status change names the status the task has now, so a change by someone else is refused
-				if err != nil {
-					return nil, err
-				}
-				ch.IfStatus, ch.Before = cur.Status, cur
-				if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.Priority != nil) {
+				ch.IfStatus = cur.Status
+				if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.ClearDescription || ch.Priority != nil) {
 					ch.Status, ch.IfStatus = "", ""
 				}
 			}
+		case core.TaskClose:
+			if err := needRead(); err != nil {
+				return nil, err
+			}
+			cur, err := read(ch.ID) // close has no tracker-side guard: the status it was planned against is kept here
+			if err != nil {
+				return nil, err
+			}
+			ch.Before, ch.Expect = cur, cur.Status
 		case core.TaskReopen:
 			if err := needRead(); err != nil {
 				return nil, err
@@ -228,6 +241,10 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 		}
 		plan, err := core.PlanTaskChange(w, ch)
 		if err != nil {
+			var nc *core.NotConnectedError
+			if errors.As(err, &nc) {
+				return nil, failErr(core.CodeNotConnected, "tasks: not connected. %s", strings.TrimSpace(readText(err)))
+			}
 			return nil, usageErr("%v", err)
 		}
 		src, now := pr.Source, e.cfg.Now
@@ -243,6 +260,9 @@ func (e *Engine) planTask(op core.TaskOp) handler {
 				}
 			} else if err := core.FreshDep(ctx, r, plan.Change, taskview.RecheckDep(src, now)); err != nil {
 				return nil, false, fromErr(err) // nothing was written: the plan no longer fits
+			}
+			if err := ctx.Err(); err != nil { // the request ended as the re-read answered: the write is not started
+				return nil, false, fromErr(err)
 			}
 			res, err := core.NewApplier(w, e.audit()).Apply(ctx, plan.Confirm())
 			if err != nil {
@@ -279,6 +299,19 @@ func projectContext(proj string) []string {
 var bulkOps = map[string]core.TaskOp{
 	"close": core.TaskClose, "status": core.TaskUpdate, "priority": core.TaskPriority,
 	"label-add": core.TaskLabelAdd, "label-remove": core.TaskLabelRemove, "assign": core.TaskAssign,
+}
+
+// attemptAudit notes whether an attempt was recorded. The gate records one before every write it sends, so with none
+// nothing was sent.
+type attemptAudit struct {
+	core.Audit
+	attempted bool
+}
+
+func (a *attemptAudit) Record(en core.AuditEntry) error {
+	err := a.Audit.Record(en)
+	a.attempted = a.attempted || err == nil
+	return err
 }
 
 func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -325,7 +358,7 @@ func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error)
 	if err := core.CheckBulkSize(len(p.IDs)); err != nil {
 		return nil, usageErr("%v", err)
 	}
-	pr, proj := core.ResolveProviders(e.entries(ctx)), ""
+	pr, proj := core.ResolveProviders(e.entries(ctx, core.DomainTasks)), ""
 	ids := make([]string, len(p.IDs))
 	for i, id := range p.IDs {
 		name, bare, ok := core.SplitQualifiedID(id)
@@ -375,9 +408,16 @@ func (e *Engine) planBulk(ctx context.Context, raw json.RawMessage) (any, error)
 	}
 	h := &heldPlan{kind: "bulk", digest: plan.Digest()}
 	h.apply = func(ctx context.Context) (*core.ServeApplied, bool, error) {
-		rep, err := core.NewApplier(w, e.audit()).ApplyBulk(ctx, plan.Confirm(), r)
+		au := &attemptAudit{Audit: e.audit()}
+		rep, err := core.NewApplier(w, au).ApplyBulk(ctx, plan.Confirm(), r)
 		if err != nil { // an error means nothing was done at all
 			return nil, false, gateErr(err, h.id, h.digest)
+		}
+		if rep.Refused != nil && rep.Applied+rep.Failed+rep.Unknown == 0 { // stopped before anything was sent
+			return nil, false, gateErr(rep.Refused, h.id, h.digest)
+		}
+		if err := ctx.Err(); err != nil && !au.attempted { // the request ended in the re-reads: no task was sent, so none is unknown
+			return nil, false, fromErr(err)
 		}
 		rep.PlanDigest = h.digest
 		out := "applied"
@@ -406,7 +446,7 @@ func (e *Engine) planBoard(op core.BoardOp) handler {
 		if (op == core.BoardPost && p.ID != "") || (op == core.BoardReply && p.Channel != "") {
 			return nil, usageErr("plan.board.%s takes %s", op, map[core.BoardOp]string{core.BoardPost: "channel and text", core.BoardReply: "id and text"}[op])
 		}
-		w := core.ResolveProviders(e.entries(ctx)).BoardWriter
+		w := core.ResolveProviders(e.entries(ctx, core.DomainBoard)).BoardWriter
 		if w == nil {
 			return nil, failErr(core.CodeNotConnected, "board: not connected. %s", core.HowToConnectFor(core.DomainBoard))
 		}
@@ -483,8 +523,8 @@ func (e *Engine) planCancel(_ context.Context, raw json.RawMessage) (any, error)
 // apply claims a plan once and runs it. Writes are serialized: the next apply waits for this one.
 func (e *Engine) apply(ctx context.Context, raw json.RawMessage) (any, error) {
 	var p struct {
-		PlanID         string  `json:"plan_id"`
-		ExpectedDigest *string `json:"expected_digest"`
+		PlanID         string          `json:"plan_id"`
+		ExpectedDigest json.RawMessage `json:"expected_digest"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
@@ -494,9 +534,13 @@ func (e *Engine) apply(ctx context.Context, raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 	expect := ""
-	if p.ExpectedDigest != nil { // given, it must be a digest: an empty one is an error, never "no check"
-		var ok bool
-		if expect, ok = core.ParseDigest(*p.ExpectedDigest); !ok {
+	if len(p.ExpectedDigest) > 0 { // given, it must be a digest: an empty or null one is an error, never "no check"
+		var s string
+		ok := json.Unmarshal(p.ExpectedDigest, &s) == nil
+		if ok {
+			expect, ok = core.ParseDigest(s)
+		}
+		if !ok {
 			return nil, usageErr("expected_digest takes the 64 hex digits of a plan_digest (it was empty or malformed, so nothing was checked or written)")
 		}
 	}
@@ -589,7 +633,11 @@ func (e *Engine) planSetup(ctx context.Context, raw json.RawMessage) (any, error
 	if e.cfg.Demo {
 		return e.planDemoSetup(step)
 	}
-	s := e.newSetup(e.entries(ctx))
+	en := e.entries(ctx, setupNeeds...)
+	if core.PreparingFor(en, setupNeeds...) { // a step planned now would guess at the tool that has not answered
+		return nil, failErr(core.CodeRefused, "setup %s: a built-in tool is still being checked; try again in a moment (nothing was changed)", step)
+	}
+	s := e.newSetup(en)
 	if !setupOffered(ctx, s, step) {
 		return nil, failErr(core.CodeRefused, "setup %s: there is nothing to do for this step now (see setup.state)", step)
 	}
@@ -602,6 +650,9 @@ func (e *Engine) planSetup(ctx context.Context, raw json.RawMessage) (any, error
 	h.apply = func(ctx context.Context) (*core.ServeApplied, bool, error) {
 		if now, err := s.Plan(step); err != nil || now.Digest() != want || !setupOffered(ctx, s, step) { // the state it was planned against moved
 			return nil, false, fromErr(core.Stale("setup " + string(step) + " no longer fits the state it was planned against"))
+		}
+		if err := ctx.Err(); err != nil { // the request ended while the step was planned again: it is not run
+			return nil, false, fromErr(err)
 		}
 		msg, err := s.Apply(ctx, plan.Confirm())
 		if err != nil {

@@ -305,19 +305,26 @@ func TestTreeRowsDrawBranchesBarsAndTheCursor(t *testing.T) {
 }
 
 func TestTheProgressBarIsOnlyOnParentsAndDropsBeforeTheDependencyMarks(t *testing.T) {
-	for _, w := range []int{40, 60, 100, 140} {
+	for _, w := range []int{40, 60, 80, 90, 100, 140} {
 		s := treeSection(t, realTreeSnapshot(t), nil)
 		s.Update(tea.WindowSizeMsg{Width: w, Height: 32})
 		v := s.View()
-		bars := strings.Count(v, "▰") + strings.Count(v, "▱")
-		if w >= 60 && bars == 0 {
+		bars := 0
+		for _, l := range strings.Split(v, "\n") {
+			l, _, _ = strings.Cut(l, "│ │") // the list only: the detail beside it draws a bar of its own
+			bars += strings.Count(l, "▰") + strings.Count(l, "▱")
+		}
+		if (w == 90 || w == 140) && bars == 0 {
 			t.Errorf("w=%d: epics show a bar:\n%s", w, v)
 		}
 		if !strings.Contains(v, "Tasks w") && !strings.Contains(v, "Tasks…") {
 			t.Errorf("w=%d: the title column must never be the one dropped:\n%s", w, v)
 		}
+		if (w == 60 || w == 100) && (bars != 0 || !strings.Contains(v, "⊘1") || !strings.Contains(v, "→1 ")) {
+			t.Errorf("w=%d: a list this narrow drops the bar (the title ends in the count) and keeps the marks:\n%s", w, v)
+		}
 		if w == 40 && bars != 0 {
-			t.Errorf("w=%d: narrow lists drop the bar and keep the marks:\n%s", w, v)
+			t.Errorf("w=%d: narrow lists drop the bar:\n%s", w, v)
 		}
 		for _, l := range strings.Split(v, "\n") {
 			if lipgloss.Width(l) > w {

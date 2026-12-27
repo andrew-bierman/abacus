@@ -269,6 +269,9 @@ type BulkReport struct {
 	// Error is the same error object every failing command prints, set (code unknown_outcome) when any task's
 	// result is unknown, so a client reads one place. Additive.
 	Error *ErrorBody `json:"error,omitempty"`
+	// Refused is why the gate stopped the batch before a write was sent (the audit log could not be written), nil when
+	// it did not. The items say the same in words; this is for a front end that maps it to a code.
+	Refused error `json:"-"`
 }
 
 // Summary is the one line after a batch: "3 of 5 applied", then what else happened.
@@ -384,6 +387,7 @@ func (a *Applier) applyBulk(ctx context.Context, p BulkPlan, r TaskReader) (Bulk
 		case err == nil:
 			res.Outcome = BulkApplied
 		case !ran: // refused before the write: the audit log, or a reused plan
+			rep.Refused = err
 			for _, rest := range p.Items[i:] {
 				rep.add(BulkItemResult{ID: rest.Change.ID, Outcome: BulkNotRun, Argv: rest.Argv, Detail: "not sent: " + err.Error()})
 			}

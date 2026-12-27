@@ -103,7 +103,7 @@ func CodeFor(err error) ErrorCode {
 		return CodeChanged
 	case errors.As(err, &ae):
 		return CodeAuditFailed
-	case errors.Is(err, ErrNotConfirmed), errors.Is(err, ErrCannotVerify):
+	case errors.Is(err, ErrNotConfirmed), errors.Is(err, ErrCannotVerify), errors.Is(err, ErrNotStarted):
 		return CodeRefused
 	case errors.As(err, &nc):
 		return CodeNotConnected

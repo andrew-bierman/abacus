@@ -194,3 +194,23 @@ func TestConfigSearchHistoryKey(t *testing.T) {
 		t.Error("on is the default and stores nothing")
 	}
 }
+
+func TestASecondCorruptionDoesNotOverwriteTheFirstBackup(t *testing.T) {
+	dir := t.TempDir()
+	st := core.ConfigStore{Path: filepath.Join(dir, "config.json")}
+	if err := os.WriteFile(st.Path+".corrupt", []byte("FIRST"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.Path, []byte("{second"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateNote(func(c *core.Config) error { return c.Set("actor", "x") }); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(st.Path + ".corrupt"); string(b) != "FIRST" {
+		t.Fatalf(".corrupt = %q, the earlier backup was overwritten", b)
+	}
+	if b, _ := os.ReadFile(st.Path + ".corrupt.1"); string(b) != "{second" {
+		t.Fatalf(".corrupt.1 = %q, want the new broken file", b)
+	}
+}

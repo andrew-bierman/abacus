@@ -917,3 +917,14 @@ func TestSearchNoMatchSaysHowToClose(t *testing.T) {
 		t.Errorf("no-match text should say how to close the overlay:\n%s", out)
 	}
 }
+
+func TestQueryLineKeepsTheTypedEndWithWideRunes(t *testing.T) {
+	o := &searchOverlay{th: DefaultTheme(), text: []rune(strings.Repeat("你好", 40) + "END")}
+	got := o.queryLine(40)
+	if !strings.Contains(got, "END") {
+		t.Fatalf("the end of the query is cut off: %q", got)
+	}
+	if w := lipgloss.Width(got); w > 40 {
+		t.Fatalf("width %d > 40", w)
+	}
+}

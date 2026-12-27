@@ -185,9 +185,7 @@ func (s *boardSection) formKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		d.text = s.appendText(d.text, "\n")
 	case tea.KeyBackspace:
-		if r := []rune(d.text); len(r) > 0 {
-			d.text = string(r[:len(r)-1])
-		}
+		d.text = dropLast(d.text)
 	case tea.KeyCtrlU:
 		d.text = ""
 	case tea.KeyRunes, tea.KeySpace:

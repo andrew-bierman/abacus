@@ -232,6 +232,8 @@ func (s *tasksSection) insKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		move(-1)
 	case key.Matches(k, keyDown):
 		move(1)
+	case key.Matches(k, keyPage):
+		move(pageStep(k, s.h/2))
 	case key.Matches(k, keySort):
 		if k.String() == "S" {
 			n.desc = !n.desc

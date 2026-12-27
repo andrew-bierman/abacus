@@ -37,12 +37,18 @@ blocker open. What bd 1.3.4 did:
 |---|---|---|
 | `blocks` on an open task | held | listed |
 | `conditional-blocks` on an open task | held (freed when the target closes, even with a "failed" reason) | listed |
-| `waits-for` on an open task | **ready** | not listed |
+| `waits-for` on an open task with no children | **ready** | not listed |
 | `related`, `discovered-from` | **ready** | not listed |
 | `blocks` on `external:proj:cap` | **ready** (an external reference never holds) | not listed |
 | child of a blocked parent, and its child | held (the hold is inherited down `parent-child` links) | listed |
 | child of an unblocked epic | ready | not listed |
 | closed task whose blocker is open | not listed (closed work is never ready) | **not listed** |
+
+`waits-for` is a gate on the target's direct children, not on the target: it holds while one is
+unclosed (a pinned child does not count, a deferred one does), even after the target is closed, and
+with `--waits-for-gate any-children` only until the first child closes. The export records the gate in
+the dependency's `metadata`. `TestRealBdWaitsForReadinessParity` (`internal/bd`) checks this against
+the installed `bd`.
 
 ## Dependency graph fixtures (third tracker)
 

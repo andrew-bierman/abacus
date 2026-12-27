@@ -10,7 +10,7 @@
 │ Needs attention 1                    │
 │   T-2  gate_failed  gh:pr rejected:… │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 40x30 ===
  [Queues]  4/5           × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 80x12 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents                  × 3 blocked · D
 ╭─ ▸ Runs 3 · demo data ───────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   Board  Tasks  Leases  [Queues]  Agents                  × 3 blocked ·
 │ Needs attention 1                                                            │
 │   T-2  gate_failed  gh:pr rejected: merge conflict                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
+? help · q quit · enter details · tab/→ next tab · : command · ↑/↓ move …
 === 80x30 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  Tasks  Leases  [Queues]  Agents                  × 3 blocked ·
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
+? help · q quit · enter details · tab/→ next tab · : command · ↑/↓ move …
 === 120x12 ===
 abacus   Board  Tasks  Leases  [Queues]  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Runs 3 · demo data ───────────────────────────────────────────────╮ ╭─ Run ───────────────────────────────────────╮

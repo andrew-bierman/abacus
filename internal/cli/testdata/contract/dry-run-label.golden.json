@@ -1,9 +1,10 @@
 {
   "argv": [
     "bd",
-    "label-add",
+    "update",
     "ac-12",
-    "--label=ui"
+    "--json",
+    "--add-label=ui"
   ],
   "change": [
     "add a label to task ac-12",
@@ -11,6 +12,6 @@
     "label: \"ui\""
   ],
   "dry_run": true,
-  "plan_digest": "c7d6bee4ed2b5c6bdfacbaf47114c5938fb88098d5c18392bad8433f4da53662",
+  "plan_digest": "063fe4b8f28912af534a9b551b543a8afa9de61e06e461ee809c42c2ecc5781d",
   "schema_version": 1
 }

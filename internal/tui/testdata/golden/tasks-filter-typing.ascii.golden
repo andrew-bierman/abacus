@@ -136,9 +136,9 @@ enter keep · esc clear · ctrl+p/n recent · ctrl+c quit
 [List] Kanban  Graph  Insights            14 tasks · 3 ready
 [open] /pri▏                      2 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮
-│   id    title                done st P  dep type age who │
-│ ▸ ac-25   doctor: stale exp…      ●  P2     bug  3d  ada │
-│   ac-33   help overlay per …      ◐  P3     task 1d  mei │
+│   id    title                             st P  dep type │
+│ ▸ ac-25   doctor: stale export warning    ●  P2     bug  │
+│   ac-33   help overlay per view           ◐  P3     task │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -161,9 +161,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] /pri▏                                                              2 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮ ╭─ ac-25 ─────────────────────────────╮
-│   id    title                done st P  dep type age who │ │ ac-25  bug                          │
-│ ▸ ac-25   doctor: stale exp…      ●  P2     bug  3d  ada │ │ doctor: stale export warning        │
-│   ac-33   help overlay per …      ◐  P3     task 1d  mei │ │ ● blocked  P2  ada                  │
+│   id    title                             st P  dep type │ │ ac-25  bug                          │
+│ ▸ ac-25   doctor: stale export warning    ●  P2     bug  │ │ doctor: stale export warning        │
+│   ac-33   help overlay per view           ◐  P3     task │ │ ● blocked  P2  ada                  │
 │                                                          │ │ created 3d ago · updated 1d ago     │
 │                                                          │ │ labels  doctor                      │
 │                                                          │ │                                     │

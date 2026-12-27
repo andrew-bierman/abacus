@@ -10,7 +10,7 @@
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │ ⊘N held by N · →N holds N · ⊘↑ held… │
 │ ○ open ◐ active ● blocked ■ closed … │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
+? help · q quit · enter details · tab/→ next tab · : command · / filter …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
+? help · q quit · enter details · tab/→ next tab · : command · / filter …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
@@ -136,9 +136,9 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 [List] Kanban  Graph  Insights            14 tasks · 3 ready
 [ready] / to filter               3 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮
-│   id    title                done st P  dep type age who │
-│ ▸ ac-01 ▾ Fleet workspace 1… ▰▱▱▱ ○  P1     epic 30d mei │
-│   ac-15 └── lease holder co…      ○  P1 →1  feat 6d  mei │
+│   id    title                     st P  dep type age who │
+│ ▸ ac-01 ▾ Fleet workspace 1/5     ○  P1     epic 30d mei │
+│   ac-15 └── lease holder column   ○  P1 →1  feat 6d  mei │
 │   ac-30   saved filters           ○  P3     feat 2d  -   │
 │                                                          │
 │                                                          │
@@ -154,16 +154,16 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred            │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter …
+? help · q quit · enter details · tab/→ next tab …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [ready] / to filter                                                       3 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮ ╭─ ac-01 ─────────────────────────────╮
-│   id    title                done st P  dep type age who │ │ ac-01  epic                         │
-│ ▸ ac-01 ▾ Fleet workspace 1… ▰▱▱▱ ○  P1     epic 30d mei │ │ Fleet workspace                     │
-│   ac-15 └── lease holder co…      ○  P1 →1  feat 6d  mei │ │ ○ open  P1  mei                     │
+│   id    title                     st P  dep type age who │ │ ac-01  epic                         │
+│ ▸ ac-01 ▾ Fleet workspace 1/5     ○  P1     epic 30d mei │ │ Fleet workspace                     │
+│   ac-15 └── lease holder column   ○  P1 →1  feat 6d  mei │ │ ○ open  P1  mei                     │
 │   ac-30   saved filters           ○  P3     feat 2d  -   │ │ ready                               │
 │                                                          │ │ created 30d ago · updated 10d ago   │
 │                                                          │ │ labels  workspace                   │

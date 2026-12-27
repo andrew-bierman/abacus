@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
+? help · q quit · enter details · tab/→ next tab · : command · / filter …
 ```
 
 </details>

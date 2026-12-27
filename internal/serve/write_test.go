@@ -39,6 +39,50 @@ func apply(t *testing.T, c *client, id string, extra ...string) core.ServeApplie
 	return a
 }
 
+// close and a statusless update keep the status they were planned against: when the task moved
+// since the plan, apply refuses as changed, runs nothing, audits nothing, and the plan is spent.
+func TestStaleCloseAndStatuslessUpdateAreRefused(t *testing.T) {
+	c, f := readyClient(t)
+	for _, tc := range []struct {
+		name    string
+		method  string
+		params  map[string]any
+		moved   func(core.Task) core.Task
+		message string
+	}{
+		{"close moved", "plan.task.close", map[string]any{"id": "ac-16"}, func(tk core.Task) core.Task { tk.Status = "in_progress"; return tk }, "is now in_progress (it was open)"},
+		{"close moved to closed", "plan.task.close", map[string]any{"id": "ac-16"}, func(tk core.Task) core.Task { tk.Status = "closed"; return tk }, "is now closed (it was open)"},
+		{"close already closed", "plan.task.close", map[string]any{"id": "ac-03"}, func(tk core.Task) core.Task { return tk }, "already closed"},
+		{"statusless update moved", "plan.task.update", map[string]any{"id": "ac-16", "title": "renamed"}, func(tk core.Task) core.Task { tk.Status = "closed"; return tk }, "is now closed (it was open)"},
+		{"status update moved", "plan.task.update", map[string]any{"id": "ac-16", "status": "blocked"}, func(tk core.Task) core.Task { tk.Status = "in_progress"; return tk }, "is now in_progress (it was open)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.tasks.mu.Lock()
+			f.tasks.readHook = nil
+			f.tasks.mu.Unlock()
+			p := plan(t, c, tc.method, tc.params)
+			f.tasks.mu.Lock()
+			f.tasks.readHook = func(_ string, tk core.Task) core.Task { return tc.moved(tk) }
+			f.tasks.mu.Unlock()
+			e := c.call("apply", map[string]any{"plan_id": p.PlanID}).wantErr(t, core.CodeChanged)
+			if e.Data.Outcome != "changed" || !strings.Contains(e.Message, "nothing was written") || !strings.Contains(e.Message, tc.message) {
+				t.Errorf("%+v", e)
+			}
+			if f.tasks.runs() != 0 || f.audit.phases() != "" {
+				t.Errorf("a stale plan wrote or audited: runs=%d audit=%q", f.tasks.runs(), f.audit.phases())
+			}
+			// the plan is spent: a second apply is still refused as changed
+			f.tasks.mu.Lock()
+			f.tasks.readHook = nil
+			f.tasks.mu.Unlock()
+			c.call("apply", map[string]any{"plan_id": p.PlanID}).wantErr(t, core.CodeChanged)
+			if f.tasks.runs() != 0 {
+				t.Errorf("a spent plan wrote: runs=%d", f.tasks.runs())
+			}
+		})
+	}
+}
+
 // ---- the plan gate over the protocol ----
 
 func TestEveryTaskVerbPlansThenAppliesOnce(t *testing.T) {
@@ -60,6 +104,7 @@ func TestEveryTaskVerbPlansThenAppliesOnce(t *testing.T) {
 		{"plan.task.dep-add", map[string]any{"id": "ac-30", "blocked_by": "ac-33"}, "wait"},
 		{"plan.task.dep-remove", map[string]any{"id": "ac-16", "blocked_by": "ac-15"}, "waiting"},
 		{"plan.task.comment", map[string]any{"id": "ac-12", "text": "hello\nworld"}, "comment"},
+		{"plan.task.update", map[string]any{"id": "ac-16", "title": "renamed only"}, "ac-16"},
 	} {
 		before := f.tasks.runs()
 		p := plan(t, c, tc.method, tc.params)
@@ -86,7 +131,7 @@ func TestEveryTaskVerbPlansThenAppliesOnce(t *testing.T) {
 		}
 	}
 	// every write was recorded before and after it ran
-	if got, want := f.audit.phases(), strings.Repeat("attempt,ok,", 12); got+"," != want {
+	if got, want := f.audit.phases(), strings.Repeat("attempt,ok,", 13); got+"," != want {
 		t.Errorf("audit phases %q", got)
 	}
 }
@@ -118,6 +163,22 @@ func TestPlanRefusesWhatCoreWouldRefuse(t *testing.T) {
 	}
 	if f.tasks.runs() != 0 || f.board.runs() != 0 {
 		t.Error("a refused plan ran something")
+	}
+}
+
+// A writer with no tracker refuses at plan time with the protocol's not-connected code, and the
+// hook proves the request never reached a runner.
+func TestPlanWithNoTrackerIsNotConnectedAndRunsNothing(t *testing.T) {
+	c, f := readyClient(t)
+	f.tasks.planHook = func(core.TaskChange) error {
+		return &core.NotConnectedError{Reason: "no project tracker found: run abacus inside a project, pass --tracker DIR, or set roots (`abacus config set roots ~/Code`)"}
+	}
+	e := c.call("plan.task.create", map[string]any{"title": "new thing"}).wantErr(t, core.CodeNotConnected)
+	if !strings.Contains(e.Message, "tasks: not connected.") || !strings.Contains(e.Message, "no project tracker found") {
+		t.Errorf("message = %q", e.Message)
+	}
+	if f.tasks.runs() != 0 {
+		t.Errorf("a refused plan ran %d writes", f.tasks.runs())
 	}
 }
 

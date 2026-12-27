@@ -60,8 +60,10 @@ func flagSet(rest []string, valid func(name, val string) bool) (map[string]bool,
 	seen := map[string]bool{}
 	for _, f := range rest {
 		name, val, hasVal := strings.Cut(f, "=")
-		if f == "--json" {
-			name, hasVal = f, false
+		if name == "--json" { // never --json=VALUE: --json=false makes bd write and answer in prose
+			if hasVal {
+				return nil, false
+			}
 		} else if !hasVal || !strings.HasPrefix(name, "--") {
 			return nil, false
 		}
@@ -95,6 +97,11 @@ func writeAllowed(a []string, dir string) bool {
 	if len(a) > 0 && a[0] == "init" {
 		return initAllowed(a[1:])
 	}
+	// With a tracker directory configured, a write must name it: an argv built without -C (for the working
+	// directory, before the tracker was switched) would run bd in another tracker than the one it is checked against.
+	if dir != "" && (len(a) < 2 || a[0] != "-C") {
+		return false
+	}
 	a, ok := stripDir(a, dir)
 	if !ok || len(a) == 0 {
 		return false
@@ -106,7 +113,7 @@ func writeAllowed(a []string, dir string) bool {
 			case "--title":
 				return v != ""
 			case "--description":
-				return true
+				return v != stdinValue
 			case "--priority":
 				return prioRE.MatchString(n + "=" + v)
 			case "--type":
@@ -123,8 +130,8 @@ func writeAllowed(a []string, dir string) bool {
 			switch n {
 			case "--title":
 				return v != ""
-			case "--description":
-				return v != ""
+			case "--description": // empty clears it (core.TaskChange.ClearDescription)
+				return v != stdinValue
 			case "--priority":
 				return prioRE.MatchString(n + "=" + v)
 			case "--status":
@@ -172,11 +179,27 @@ func writeAllowed(a []string, dir string) bool {
 	return false
 }
 
-// BuildTaskArgv turns a validated change into the exact argv (argv[0] is the display name
-// "bd") and refuses anything the write allowlist does not accept.
+// BuildTaskArgv is TaskArgv for this module's tracker, refused when nothing could be written there.
 func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	if err := m.writeBlocked(); err != nil {
 		return nil, err
+	}
+	if ch.Op != core.TaskInit && m.noTracker() {
+		return nil, errNoTrackerWrite()
+	}
+	return TaskArgv(ch, m.TrackerDir(), m.InitDir())
+}
+
+// stdinValue is the flag value bd takes as "read it from stdin", so it can never be sent as text.
+const stdinValue = "-"
+
+// TaskArgv turns a validated change into the exact argv (argv[0] is the display name "bd") for the tracker at
+// dir ("" means the working directory), and refuses anything the write allowlist does not accept. It is the one
+// builder: the demo shows its answer too, so a command on a confirm screen is one bd really receives. initDir
+// is the only folder an init may name.
+func TaskArgv(ch core.TaskChange, dir, initDir string) ([]string, error) {
+	if ch.Description == stdinValue && (ch.Op == core.TaskCreate || ch.Op == core.TaskUpdate) {
+		return nil, errors.New("a description of only \"-\" cannot be saved: bd reads it as \"take the text from stdin\"")
 	}
 	var a []string
 	switch ch.Op {
@@ -198,6 +221,8 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 		}
 		if ch.Description != "" {
 			a = append(a, "--description="+ch.Description)
+		} else if ch.ClearDescription {
+			a = append(a, "--description=")
 		}
 		if ch.Priority != nil {
 			a = append(a, fmt.Sprintf("--priority=%d", *ch.Priority))
@@ -238,7 +263,7 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	case core.TaskAddComment:
 		a = []string{"comment", ch.ID, "--json", "--", ch.Text}
 	case core.TaskInit:
-		if m.o.InitDir == "" || ch.Dir != m.o.InitDir {
+		if initDir == "" || ch.Dir != initDir {
 			return nil, errors.New("refused: bd init is only allowed in the managed workspace")
 		}
 		a = []string{"init", "--non-interactive", "--quiet", "--skip-agents", "--skip-hooks", "--prefix=" + brand.Name}
@@ -249,10 +274,10 @@ func (m *Module) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
 	default:
 		return nil, fmt.Errorf("operation %q is not allowed", ch.Op)
 	}
-	if d := m.TrackerDir(); d != "" {
-		a = append([]string{"-C", d}, a...)
+	if dir != "" {
+		a = append([]string{"-C", dir}, a...)
 	}
-	if !writeAllowed(a, m.TrackerDir()) {
+	if !writeAllowed(a, dir) {
 		return nil, fmt.Errorf("refused: %v is outside the write allowlist", a)
 	}
 	return append([]string{"bd"}, a...), nil

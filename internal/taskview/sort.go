@@ -1,7 +1,7 @@
 package taskview
 
 import (
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -73,9 +73,16 @@ func statusRank(s string) int {
 	return 5
 }
 
+// sortItem is a row being ordered: the text its key compares, lowered once, and its place before the sort.
+type sortItem struct {
+	*row
+	text  string
+	place int
+}
+
 // cmp compares two rows on the key alone: -1, 0 or +1 in ascending order, and whether the
 // value is missing on either side (a missing value sorts last in both directions).
-func cmpKey(k SortKey, a, b row) (c int, missing bool) {
+func cmpKey(k SortKey, a, b *sortItem) (c int, missing bool) {
 	switch k {
 	case SortPriority:
 		return cmpInt(a.Priority, b.Priority), false
@@ -86,14 +93,14 @@ func cmpKey(k SortKey, a, b row) (c int, missing bool) {
 	case SortDeferred:
 		return cmpTime(a.deferUntil, b.deferUntil)
 	case SortTitle:
-		return cmpText(a.Title, b.Title)
+		return cmpText(a.Title, b.Title, a.text, b.text)
 	case SortStatus:
 		if c := cmpInt(statusRank(a.Status), statusRank(b.Status)); c != 0 {
 			return c, false
 		}
 		return strings.Compare(a.Status, b.Status), false
 	case SortType:
-		return cmpText(a.Type, b.Type)
+		return cmpText(a.Type, b.Type, a.text, b.text)
 	case SortDeps:
 		if c := cmpInt(a.BlockedBy, b.BlockedBy); c != 0 {
 			return c, false
@@ -129,24 +136,27 @@ func cmpTime(a, b time.Time) (int, bool) {
 	return 0, false
 }
 
-// less is the whole comparator: the key in the chosen direction, a missing value last, then id.
-func less(s Sort, a, b row) bool {
+// compare is the whole comparator: the key in the chosen direction, a missing value last, then id.
+func compare(s Sort, a, b *sortItem) int {
 	c, missing := cmpKey(s.Key, a, b)
 	if c != 0 {
 		if s.Desc && !missing {
 			c = -c
 		}
-		return c < 0
+		return c
 	}
 	if c := natural(a.ID, b.ID); c != 0 {
-		return c < 0
+		return c
 	}
-	return a.ID < b.ID
+	if c := strings.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	return cmpInt(a.place, b.place) // an id twice: as they came
 }
 
 // cmpText compares text without regard to case, with runs of digits as numbers ("task 2" before "task 10"); an
-// empty value is missing and sorts last in both directions.
-func cmpText(a, b string) (int, bool) {
+// empty value is missing and sorts last in both directions. lowA and lowB are a and b in lower case.
+func cmpText(a, b, lowA, lowB string) (int, bool) {
 	switch {
 	case a == "" && b == "":
 		return 0, true
@@ -155,7 +165,7 @@ func cmpText(a, b string) (int, bool) {
 	case b == "":
 		return -1, true
 	}
-	if c := natural(strings.ToLower(a), strings.ToLower(b)); c != 0 {
+	if c := natural(lowA, lowB); c != 0 {
 		return c, false
 	}
 	return strings.Compare(a, b), false
@@ -194,6 +204,19 @@ func digitRun(s string) int {
 	return i
 }
 
-func sortRows(rows []row, s Sort) {
-	sort.SliceStable(rows, func(i, j int) bool { return less(s, rows[i], rows[j]) })
+func sortRows(rows []*row, s Sort) {
+	items := make([]sortItem, len(rows))
+	for i, r := range rows {
+		items[i] = sortItem{row: r, place: i}
+		switch s.Key {
+		case SortTitle:
+			items[i].text = strings.ToLower(r.Title)
+		case SortType:
+			items[i].text = strings.ToLower(r.Type)
+		}
+	}
+	slices.SortFunc(items, func(a, b sortItem) int { return compare(s, &a, &b) })
+	for i := range items {
+		rows[i] = items[i].row
+	}
 }

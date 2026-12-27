@@ -137,7 +137,7 @@ func TestTrackerViewIsSanitized(t *testing.T) {
 // --- state dir from `lambe state-dir -json` ---
 
 func TestStateDirComesFromLambeWhenUnsetAndIsCached(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir()) // the re-derived default must not be what is used
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir()) // the re-derived default must not be what is used
 	dir := t.TempDir()
 	f := &fakeRunner{resp: map[string]result{
 		"version --json":  {out: versionOK},
@@ -175,7 +175,7 @@ func TestExplicitStateDirWinsAndRunsNothing(t *testing.T) {
 
 func TestStateDirFallsBackToTheDerivedDefault(t *testing.T) {
 	x := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", x)
+	t.Setenv("LAMBE_STATE_DIR", x)
 	want := DefaultStateDir()
 	bad := map[string]result{
 		"command failed":           {exit: 2},

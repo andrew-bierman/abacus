@@ -70,8 +70,13 @@ func runTaskView(verb string, rest []string, d Deps) int {
 		fmt.Fprintln(d.Err, "tasks list: --limit and --offset do not apply to --tree (a tree keeps the parents above each match)")
 		return core.ExitUsage
 	}
-	if project != "" {
-		q = strings.TrimSpace(q + " workspace:" + project)
+	// inProject adds --project to the parsed query: pasted into its text, a name with a space or a comma would
+	// be read as several words or several projects.
+	inProject := func(pq query.Query) query.Query {
+		if project != "" {
+			pq.Preds = append(pq.Preds, query.Pred{Field: "workspace", Op: query.OpEq, Values: []string{strings.ToLower(project)}})
+		}
+		return pq
 	}
 	opts := taskview.ListOptions{}
 	bo := taskview.BoardOptions{ShowClosed: closed, Group: strings.ToLower(group)}
@@ -85,7 +90,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 			fmt.Fprintf(d.Err, "tasks board: bad query: %v\n", err)
 			return core.ExitUsage
 		}
-		bo.Query = pq
+		bo.Query = inProject(pq)
 	}
 	if verb == "list" {
 		pq, err := query.Parse(q)
@@ -93,7 +98,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 			fmt.Fprintf(d.Err, "tasks list: bad query: %v\n", err)
 			return core.ExitUsage
 		}
-		opts.Query = pq
+		opts.Query = inProject(pq)
 		if sortKey != "" {
 			k := taskview.SortKey(strings.ToLower(sortKey))
 			if !k.Valid() {

@@ -250,7 +250,7 @@ func TestEditNeedsToReadTheTaskAndFailsClosed(t *testing.T) {
 	if code != 1 || len(m.ran) != 0 || au.n != 0 || !strings.Contains(errOut, "could not read t-1 first") {
 		t.Fatalf("code=%d %q", code, errOut)
 	}
-	// a provider that writes but cannot read refuses these edits (create, update and close keep working)
+	// a provider that writes but cannot read refuses these edits (only create keeps working without a read)
 	w := writeOnlyMod{m: newTaskMod()}
 	code, _, errOut, _ = runIn(t, "", []core.Module{w}, "tasks", "label", "add", "t-1", "bug", "--yes")
 	if code != 1 || !strings.Contains(errOut, "cannot read the task's current state") {
@@ -283,6 +283,56 @@ func TestEditAuditFailureBlocksTheWrite(t *testing.T) {
 	code, _, errOut, _ := runAudit(t, "", []core.Module{m}, au, "tasks", "label", "add", "t-1", "bug", "--yes")
 	if code != 1 || len(m.ran) != 0 || !strings.Contains(errOut, "disk full") {
 		t.Fatalf("code=%d ran=%v err=%q", code, m.ran, errOut)
+	}
+}
+
+// close and an update (with or without a status) read the task first and, at apply, refuse a task
+// that moved since the plan was made: nothing runs, nothing is audited.
+func TestCloseAndUpdateRefusedWhenTheTaskChangedAfterTheConfirm(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args  []string
+		again core.Task
+	}{
+		"close":             {[]string{"close", "t-1"}, core.Task{ID: "t-1", Title: "one", Status: "in_progress"}},
+		"statusless update": {[]string{"update", "t-1", "--title", "X"}, core.Task{ID: "t-1", Title: "one", Status: "blocked"}},
+		"status update":     {[]string{"update", "t-1", "--status", "blocked"}, core.Task{ID: "t-1", Title: "one", Status: "in_progress"}},
+	} {
+		m := newEditMod()
+		m.changeAfter = 1
+		m.again = tc.again
+		code, out, errOut, au := runIn(t, "", []core.Module{m}, append(append([]string{"tasks"}, tc.args...), "--yes", "--json")...)
+		if code != 1 || len(m.ran) != 0 || au.n != 0 || errorCode(out) != "changed" || !strings.Contains(errOut, "nothing was written") {
+			t.Errorf("%s: code=%d ran=%v audit=%d out=%s err=%s", name, code, m.ran, au.n, out, errOut)
+		}
+	}
+}
+
+// close and a statusless update read the task first, refuse without a reader or when the read fails,
+// and run once when nothing moved.
+func TestCloseAndStatuslessUpdateReadTheTaskFirstAndFailClosed(t *testing.T) {
+	base := newTaskMod()
+	for name, args := range map[string][]string{
+		"close":             {"tasks", "close", "t-1", "--yes", "--json"},
+		"statusless update": {"tasks", "update", "t-1", "--title", "X", "--yes", "--json"},
+	} {
+		code, out, errOut, au := runIn(t, "", []core.Module{writeOnlyMod{m: base}}, args...)
+		if code != 1 || len(base.ran) != 0 || au.n != 0 || errorCode(out) != "unsupported" || !strings.Contains(errOut, "cannot read the task's current state") {
+			t.Errorf("%s no reader: code=%d ran=%v audit=%d out=%s err=%s", name, code, base.ran, au.n, out, errOut)
+		}
+		code, _, errOut, au = runIn(t, "", []core.Module{readFailMod{taskMod: base, err: errors.New("bd show timed out")}}, args...)
+		if code != 1 || len(base.ran) != 0 || au.n != 0 || !strings.Contains(errOut, "could not read t-1 first: bd show timed out") {
+			t.Errorf("%s read error: code=%d ran=%v audit=%d err=%s", name, code, base.ran, au.n, errOut)
+		}
+	}
+	for name, args := range map[string][]string{
+		"close":             {"tasks", "close", "t-1", "--yes"},
+		"statusless update": {"tasks", "update", "t-1", "--title", "X", "--yes"},
+	} {
+		m := newEditMod()
+		code, _, errOut, au := runIn(t, "", []core.Module{m}, args...)
+		if code != 0 || len(m.ran) != 1 || au.n != 2 {
+			t.Errorf("%s unchanged: code=%d ran=%v audit=%d err=%s", name, code, m.ran, au.n, errOut)
+		}
 	}
 }
 

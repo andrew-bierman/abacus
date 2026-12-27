@@ -4,6 +4,7 @@ import (
 	"hash/fnv"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/lipgloss"
@@ -215,7 +216,58 @@ func (t Theme) Trunc(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
+	if surelyFits(s, w) {
+		return s
+	}
 	return ansi.Truncate(s, w, t.G1("…"))
+}
+
+// surelyFits is a quick yes for a line that is w cells or less; false means it has to be measured. Every
+// line of a frame passes through Trunc at least once more after it was laid out, and measuring grapheme
+// by grapheme was the largest cost of the shell. It counts high, never low: a color sequence is no cells,
+// ASCII and the frame and state glyphs are one, and anything else counts as two.
+func surelyFits(s string, w int) bool {
+	if len(s) <= w { // at most a cell per byte
+		return true
+	}
+	n := 0
+	for i := 0; i < len(s) && n <= w; {
+		c := s[i]
+		switch {
+		case c == '\x1b':
+			if i+1 >= len(s) || s[i+1] != '[' {
+				return false
+			}
+			for i += 2; i < len(s) && (s[i] == ';' || s[i] >= '0' && s[i] <= '9'); i++ {
+			}
+			if i >= len(s) || s[i] != 'm' {
+				return false
+			}
+			i++
+		case c < utf8.RuneSelf:
+			n++
+			i++
+		default:
+			r, size := utf8.DecodeRuneInString(s[i:])
+			n++
+			if !oneCell(r) {
+				n++
+			}
+			i += size
+		}
+	}
+	return n <= w
+}
+
+// oneCell is the box, block and circle glyphs the panels and lists are drawn with.
+func oneCell(r rune) bool { return r >= '─' && r <= '▟' || r >= '○' && r <= '◓' }
+
+// fitTo is Trunc and then padTo, measuring a line that already fits once instead of twice.
+func (t Theme) fitTo(s string, w int) string {
+	if n := lipgloss.Width(s); n <= w {
+		return s + strings.Repeat(" ", w-n)
+	}
+	return padTo(t.Trunc(s, w), w)
 }
 
 // GS is G over every glyph in s, for a line built from several glyphs and words.

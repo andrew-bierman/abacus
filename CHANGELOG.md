@@ -6,6 +6,81 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Fixed
+
+- Ctrl-C (or SIGTERM) that arrives just as unpacking a built-in tool finishes is no longer swallowed: abacus stops as it would have without the cleanup, instead of carrying on.
+- The terminal cockpit's once-a-day update check is saved by replacing the file, so another abacus starting at the same moment never reads it half written and asks GitHub again.
+- A task with a `waits-for` gate is no longer offered as ready while the task it waits on has unclosed children, matching `bd ready`.
+- A long Gemini CLI session no longer makes the whole Agents feed fail.
+- A resumed Claude Code session stays with the process that resumed it, not a newer one in the same folder.
+- With Rex's change feed connected, other hosts are still re-read on the short interval; the feed only covers the local server.
+- A Board post that never started is no longer reported as possibly posted.
+- Saving the tree layout follows a symlinked state file instead of replacing the link.
+- `abacus serve`'s cached first paint leaves out workspaces that were since excluded or removed.
+- With Rex's change feed connected, a failed or partial session read is retried on the short interval instead of being shown for up to a minute.
+- Agents: each Claude Code session file is read once per refresh, so busy folders no longer use up the limits and hide other agents' sessions.
+- Agents: a cancelled refresh no longer leaves a folder's uncommitted-file counts unknown for the next 15 seconds.
+- Agents: several feeds that hang are waited for once, not one after another, and the note names each one.
+- A Hermes session's cost is shown when its database has only the actual cost.
+- Packaging a release no longer fails when a folder above the source holds a broken `.git`.
+- `abacus agents --harness/--state/--repo` now says how many agents it shows and how many the filter hid, instead of the count of the whole fleet above fewer (or no) rows.
+- The all-workspaces read reports progress in order, so a progress bar never ends on 199 of 200.
+- `abacus tasks list` and `board` take `--project` as one exact name, so a project folder with a space or a comma in its name shows its own tasks.
+- The all-projects Tasks summary shows each recent task's real priority instead of P0, and its JSON has the type, assignee and update time.
+- The query that lists, boards and searches report back (`query` in their JSON) keeps the quotes a value needs, such as one with a comma or a leading `<`, so running it again finds the same items.
+- Insights: a task whose tracker record has no priority counts as P2, the tracker's default, instead of P0.
+- Agents: a Claude Code turn the user interrupted is shown as finished, not as still running.
+- A second unreadable saved-filters file is set aside beside the first instead of replacing it.
+- Tasks: `is:stale` filters the list, as it already did in search, instead of matching nothing.
+- Tasks: when the read after a change fails, the list is read again at once instead of showing the old state until the next check.
+- Tasks: in the dependency outline, the cursor walks past a task listed on both sides of a cycle instead of jumping back to it.
+- `:ctx NAME` says so when two trackers have that name, instead of offering the first one found.
+- The `:` prompt's first shift+tab picks the last suggestion, not the one before it.
+- Insights: a pinned task no longer holds others or counts as blocked, matching `bd ready` and the task list.
+- Insights: a stale export no longer hides the analyzer's own note about what it left out.
+- Insights: an issue list with anything after its closing bracket is refused as unreadable instead of being read in part.
+- Agents: uncommitted files are counted in repositories that use Git LFS or another required filter.
+- The audit log no longer cuts a long setting value in the middle of a character.
+
+### Changed
+
+- Ready and blocked follow `bd ready` more closely: a direct child of a deferred parent is not ready, a pinned task neither blocks nor is blocked, a hold is inherited from every parent, and `bd`'s bookkeeping types (gates, molecules and the like) are never ready.
+- `abacus tasks update` (and the serve and TUI equivalents) is refused as changed when the title or priority it would replace is no longer the one the plan was made against, instead of overwriting someone else's edit.
+- A tracker with a `.beads/redirect` is read whole to see whether it changed. Its own files never showed a change made in the tracker it points to.
+- `abacus tasks close` and `abacus tasks reopen` refuse `--title`, `--description`, and `--priority` instead of silently ignoring them. `--project ""` is refused instead of falling back to the default tracker, and a description of only `-` is refused.
+- In `abacus serve`, an unknown method sent before `initialize` returns `"not initialized"` instead of `"unknown method"`.
+- The command shown by `--dry-run`, a confirm screen or a plan in demo mode is the one `bd` really receives (`bd update ac-12 --json --add-label=ui`, not `bd label-add ac-12 --label=ui`), with its type, reason and guards. Plan digests of demo plans change with it.
+- `abacus tasks update ID --description ""` (and `"description": ""` in the serve protocol) clears the description. An empty `--priority`, `--title` or `--status` is a usage error. All of them were silently ignored before.
+- Two or more healthy run daemons no longer show Queues as degraded; the summary says how many were merged.
+- Large trackers and many projects cost less: `tasks.since` on an unchanged tracker over 5,000 tasks answers an empty delta without a read, requests waiting together share one tracker read, a changed tracker is noticed without decoding its saved copy, insights on large blocked epics take a fraction of a second instead of many, and reading, merging and sorting tasks allocates much less.
+- `abacus serve` counts `max_age_ms` from when a read began, keeps no read longer than 60 seconds, and limits the bytes it queues for a client that stops reading.
+- Finding projects walks all roots together, shallow folders first, so one very large root no longer hides the others.
+
+### Fixed
+
+- All workspaces: a project that failed briefly comes back by itself, a recovered server-mode tracker no longer repeats an old error, and a check that was cut short no longer looks like a change.
+- Finding projects: overlapping roots are scanned once, a folder with thousands of files no longer hides the projects beside them, and git worktrees with relative links are listed once.
+- `abacus serve` keeps the first task read of a session for `max_age_ms`, and an older read that ends last no longer replaces a newer one.
+- `abacus serve` no longer leaves a `bd` running when it ends while a live-update check is reading.
+- An export over 64 MiB is stopped there and reported as too large, instead of running on until it timed out.
+- A cancelled insights read is not a Doctor warning.
+- `abacus serve` live updates: a project that cannot be read is not announced as deleted tasks when its tracker has no cheap fingerprint, one failed check no longer leaves the all-projects watcher reading everything for the rest of the session, one-time notices are sent later instead of lost when the output queue is full, and a read from before a change or a sleep is not served to `max_age_ms` requests. `tasks.since` reports a task freed when its closed parent's deferral ends.
+- `abacus serve` writes: a client that stalls and then dies no longer crashes the server during a write, and a request that ends before its write is sent writes nothing and answers `timeout`.
+- A task change `bd` saved before a later step failed is "result unknown", never "not applied". Switching trackers while `bd` runs no longer checks or labels its answer against the other tracker. `bd`'s multi-line warnings no longer hide why it failed, and a missing database is not called a missing task.
+- Two workspaces with the same folder name are no longer mixed up in the saved snapshot shown first, a half-written audit line no longer spoils the entry after it, and a huge `limit` in `tasks.list` no longer fails.
+- `abacus serve` incremental sync (`tasks.since`, watchers, and snapshot stores): subscribing while tools are still being unpacked or checked now watches the topic as soon as tools are ready; `tasks.since` handles deferral endings, keeps rows for temporarily unreadable projects instead of reporting them as `removed`, includes derived-state changes in `changed_ids`, tracks crossings over 5000 tasks and cheap fingerprints, and avoids serving timed-out or pre-change reads to `max_age_ms` requests.
+- `abacus serve` requests and writes: typed member errors with a known request id now reply under that id, `expected_digest: null` no longer skips digest verification, audit-blocked batches report `audit_failed`, setup writes record `via`, slow detections no longer block unrelated subscribe/unsubscribe calls, stuck settings locks time out after 10 seconds, and plan expiry and write-stall checks use monotonic clocks across machine sleep.
+- `bd`, `beadslease`, and `lambe` error handling: `bd` permission warnings no longer hide the underlying failure reason, version-commit failures after saving a `bd` change and partial `lambe init` runs report an unknown outcome rather than `"not applied"`, and retry budgets respect outer detection deadlines.
+- One hung tool no longer fails every `serve` request: requests share one detection, and after 10 seconds they get the tools that have answered, with the others as "preparing" (a request about the slow tool itself still waits for it) and an `engine.degraded` notification (topic `engine`) when they are in. Commands about one domain (`abacus tasks`, `board post`, ...) check only that domain's tools.
+- A bug (panic) in one provider is that provider's error instead of the end of the process.
+- A write whose tool finished but whose answer was lost is "result unknown", never "not applied". A workspace or Queues config that was created but could not be remembered, and a repair that got half way, say what was done.
+- A saved `tracker_dir` whose tracker is gone is reported even when a parent folder holds another tracker; it is no longer read, or written to, in its place. `config set tracker_dir` with a folder inside a tracker saves the tracker's own folder.
+- Closing the terminal during a confirmed CLI write records its outcome, as Ctrl-C and SIGTERM already did (under `nohup` it stays ignored). `setup --json` reports a step that was only partly done as `applied_mismatch`.
+- A tracker that `bd status` cannot read shows the reason `bd` gave instead of "no tracker found", and a failed `bd list` keeps the task counts.
+- Queues says when a run daemon could not be read, keeps the runs when only the queue fails, refuses a state API version it does not know, and offers its setup step again after one failed check.
+- `abacus status` reads the Board once instead of twice.
+- `board_url` is a global setting only. A project file `.abacus/config.json` that sets it (a repository you cloned could ship one) is ignored with a note, so it can no longer choose the server the Board CLI is started against with your board credentials. `abacus config set --project board_url` is refused; set it with `abacus config set board_url <url>` or `ABACUS_BOARD_URL`.
+
 ## [0.22.4] - 2026-12-20
 
 The Mac app's Tasks list is a native table that responds faster with many projects, the Agents screen shares one machine scan between requests, and `abacus --version` works.

@@ -22,7 +22,10 @@ func ReadSearchFeeds(ctx context.Context, entries []core.Entry, now time.Time, o
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			f := readSearchFeed(ctx, entries, now, id)
+			var f core.SearchFeed
+			if err := core.Recovered(func() { f = readSearchFeed(ctx, entries, now, id) }); err != nil {
+				f = core.SearchFeed{Domain: id, ReadAt: now, State: core.SearchDegraded, Reason: err.Error()}
+			}
 			mu.Lock()
 			feeds = append(feeds, f)
 			mu.Unlock()

@@ -118,7 +118,7 @@ func (p *planStore) add(h *heldPlan) (expires time.Time) {
 	for len(p.live) >= p.max {
 		p.end(p.order[0], endedEvicted)
 	}
-	h.expires = now.Add(p.ttl)
+	h.expires = now.Add(p.ttl).Round(0) // by the wall clock, as the client was told: the monotonic one stops while the machine sleeps
 	p.live[h.id] = h
 	p.order = append(p.order, h.id)
 	return h.expires

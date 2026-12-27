@@ -85,32 +85,42 @@ func ValidFilterName(name string) string {
 }
 
 // readFile keeps the raw records so conflicting startup flags can be detected before filtering.
-// Corrupt files read as empty and are set aside on a successful save.
-func (f SavedFilters) readFile() (filtersFile, bool) {
+// Corrupt files read as empty and are set aside on a successful save. A file that is there but
+// cannot be read (permissions, an I/O error) is an error: a reader shows nothing, and a writer
+// must not replace what it could not see.
+func (f SavedFilters) readFile() (ff filtersFile, corrupt bool, err error) {
 	if f.Path == "" {
-		return filtersFile{}, false
+		return filtersFile{}, false, nil
 	}
 	fi, err := os.Stat(f.Path)
-	if err != nil || !fi.Mode().IsRegular() {
-		return filtersFile{}, false
+	if errors.Is(err, os.ErrNotExist) {
+		return filtersFile{}, false, nil
+	}
+	if err != nil {
+		return filtersFile{}, false, err
+	}
+	if !fi.Mode().IsRegular() {
+		return filtersFile{}, false, nil
 	}
 	if fi.Size() > maxFiltersFile {
-		return filtersFile{}, true
+		return filtersFile{}, true, nil
 	}
 	file, err := os.Open(f.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return filtersFile{}, false, nil
+	}
 	if err != nil {
-		return filtersFile{}, false
+		return filtersFile{}, false, err
 	}
 	defer file.Close()
 	b, err := io.ReadAll(io.LimitReader(file, maxFiltersFile+1))
 	if err != nil {
-		return filtersFile{}, false
+		return filtersFile{}, false, err
 	}
-	var ff filtersFile
 	if len(b) > maxFiltersFile || json.Unmarshal(b, &ff) != nil {
-		return filtersFile{}, true
+		return filtersFile{}, true, nil
 	}
-	return ff, false
+	return ff, false, nil
 }
 
 func usableSavedFilters(raw []SavedFilter) (list []SavedFilter) {
@@ -135,7 +145,7 @@ func usableSavedFilters(raw []SavedFilter) (list []SavedFilter) {
 
 // List shows this domain's pins first, then other filters, each group sorted by name.
 func (f SavedFilters) List() []SavedFilter {
-	ff, _ := f.readFile()
+	ff, _, _ := f.readFile()
 	list := usableSavedFilters(ff.Filters)
 	list = slices.DeleteFunc(list, func(sf SavedFilter) bool { return sf.Board != f.Board })
 	slices.SortFunc(list, func(a, b SavedFilter) int {
@@ -166,7 +176,7 @@ func (f SavedFilters) index(list []SavedFilter, name string) int {
 
 // Startup returns this domain's startup choice if exactly one usable entry is flagged.
 func (f SavedFilters) Startup() (SavedFilter, bool) {
-	ff, _ := f.readFile()
+	ff, _, _ := f.readFile()
 	if ff.SchemaVersion != 1 {
 		return SavedFilter{}, false
 	}
@@ -255,7 +265,7 @@ func (f SavedFilters) Delete(name string) error {
 }
 
 // update applies fn to the stored list under a lock and writes the result atomically (temp file,
-// fsync, rename, directory fsync, mode 0600). An unusable file is kept as <name>.corrupt first.
+// fsync, rename, directory fsync, mode 0600). An unusable file is kept as <name>.corrupt (or .corrupt.N) first.
 func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) error {
 	if f.Path == "" {
 		return errors.New("saved filters: not kept in this session")
@@ -281,14 +291,21 @@ func (f SavedFilters) update(fn func([]SavedFilter) ([]SavedFilter, error)) erro
 		return fmt.Errorf("saved filters: %w", err)
 	}
 	defer unlock()
-	ff, corrupt := f.readFile()
+	ff, corrupt, err := f.readFile()
+	if err != nil {
+		return fmt.Errorf("saved filters: the file could not be read, so nothing was changed: %w", err)
+	}
 	list, err := fn(usableSavedFilters(ff.Filters))
 	if err != nil {
 		return err
 	}
 	if corrupt {
-		kept := f.Path + ".corrupt"
-		if err := os.Rename(f.Path, kept); err != nil {
+		real, err := writeTarget(f.Path) // through a symlink, so the link survives and its target is set aside
+		if err != nil {
+			return fmt.Errorf("saved filters: could not set the unreadable file aside: %w", err)
+		}
+		kept := corruptBackup(real)
+		if err := os.Rename(real, kept); err != nil {
 			return fmt.Errorf("saved filters: could not set the unreadable file aside: %w", err)
 		}
 		_ = os.Chmod(kept, 0o600)

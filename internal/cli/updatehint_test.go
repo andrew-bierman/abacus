@@ -118,3 +118,41 @@ func TestUpdateHintAsksGitHubOnceADayAndFailsSilently(t *testing.T) {
 		t.Errorf("unreachable: %q", got)
 	}
 }
+
+// The cache is replaced, never rewritten in place: every abacus start reads it, so a start that overlaps another's
+// write must see the old answer or the new one, not an empty or half-written file (which reads as "no answer yet"
+// and costs a network request).
+func TestUpdateHintCacheIsReplacedNotRewrittenInPlace(t *testing.T) {
+	r := newHintRig(t, "0.18.0", "0.17.0", "/usr/local/bin/abacus")
+	p, err := core.DefaultUpdateCheckPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"checked_at":"2000-01-01T00:00:00Z","tag":"v0.0.1"}`
+	if err := os.WriteFile(p, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	held := p + ".held" // a second name for the old file: an in-place write would change what it holds
+	if err := os.Link(p, held); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	if r.hint() == "" {
+		t.Fatal("no hint from the release server")
+	}
+	if b, err := os.ReadFile(held); err != nil || string(b) != old {
+		t.Errorf("the old cache file was rewritten in place: %q %v", b, err)
+	}
+	if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), "v0.18.0") {
+		t.Errorf("the new cache is not in place: %q %v", b, err)
+	}
+	if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("cache file mode: %v %v", st, err)
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".schema-*.tmp"))
+	if len(left) != 0 {
+		t.Errorf("temp files left behind: %v", left)
+	}
+}

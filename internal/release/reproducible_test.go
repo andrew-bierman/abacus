@@ -73,3 +73,22 @@ func TestPackagedArchiveDoesNotDependOnTheClock(t *testing.T) {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
+
+// Listing the linked modules does not depend on the folders above the source: a stray or broken .git there (an
+// empty one is enough) failed the whole package build with "error obtaining VCS status".
+func TestLinkedModulesIgnoreABrokenGitAboveTheSource(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	top := t.TempDir()
+	root := filepath.Join(top, "src")
+	must(t, os.Mkdir(filepath.Join(top, ".git"), 0o755))
+	must(t, os.MkdirAll(filepath.Join(root, "cmd", "abacus"), 0o755))
+	must(t, os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.test/m\n\ngo 1.21\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(root, "cmd", "abacus", "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644))
+	cmd := exec.Command("bash", "-c", `set -euo pipefail; . "$1"; go_linked_modules "$2" linux amd64`, "bash",
+		filepath.Join(scriptsDir(t), "lib", "golicenses.sh"), root)
+	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

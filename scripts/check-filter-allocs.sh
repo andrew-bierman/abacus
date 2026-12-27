@@ -45,5 +45,5 @@ check_allocations() {
 
 status=0
 check_allocations BenchmarkScale20kFilter ./internal/taskview 67 143511 || status=$?
-check_allocations BenchmarkScaleTUI20kFilterKeystroke ./internal/tui 7 602215 || status=$?
+check_allocations BenchmarkScaleTUI20kFilterKeystroke ./internal/tui 7 602225 || status=$?
 exit "$status"

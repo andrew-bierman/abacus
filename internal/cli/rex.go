@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -54,8 +55,8 @@ func runRex(args []string, d Deps) int {
 		return core.ExitUsage
 	}
 	return runWrite(d, writeFlow{label: "rex layout", lines: plan.Lines, argv: plan.Steps[0], more: plan.Steps[1:], yes: yes, dry: dry, asJSON: asJSON, prompt: "Open these tabs? [y/N] ",
-		apply: func(au core.Audit) (any, string, error) {
-			res, err := core.NewPlacementApplier(w, au).Apply(ctx, plan.Confirm())
+		apply: func(actx context.Context, au core.Audit) (any, string, error) {
+			res, err := core.NewPlacementApplier(w, au).Apply(actx, plan.Confirm())
 			if err != nil && res.Steps > 0 { // an interrupted or failed layout says how far it got (%w keeps an unknown result unknown)
 				err = fmt.Errorf("%w (%d of %d steps completed)", err, res.Steps, len(plan.Steps))
 			}

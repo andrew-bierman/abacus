@@ -44,6 +44,7 @@ func TestSIGTERMDuringApplyIsRecordedAsUnknown(t *testing.T) {
 	script := `#!/bin/sh
 for a in "$@"; do
   if [ "$a" = version ]; then echo '{"version":"9.9.9","schema_version":1}'; exit 0; fi
+  if [ "$a" = show ]; then echo '[{"id":"ac-12","title":"wire the lease heartbeat","status":"in_progress","priority":2,"issue_type":"task"}]'; exit 0; fi
 done
 /bin/sleep 60 &
 echo $! > ` + childPID + `

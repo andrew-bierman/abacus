@@ -1,0 +1,16 @@
+# A merge to main tags the next version. It releases nothing: see CONTRIBUTING.md, "Releasing".
+# No wait_for: ci.yml cancels older runs on main, and the release workflow checks what it builds.
+name: version
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version:
+    permissions:
+      contents: write # push the tag
+      actions: write # the shared workflow asks for it
+    uses: andrew-bierman/.github/.github/workflows/version.yml@main

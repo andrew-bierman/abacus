@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -35,13 +36,13 @@ type Engine struct {
 	// it, so a client can say "reading 37 of 94 projects" while it shows what was read so far.
 	reading atomic.Pointer[core.ReadingProgress]
 
-	emu      sync.Mutex
-	reg      *core.Registry
-	cached   []core.Entry
-	cachedAt time.Time
+	emu    sync.Mutex
+	reg    *core.Registry
+	detect *core.DetectRun          // the detection in flight, or the last one (reused for EntryTTL); nil after a write
+	owed   map[*core.DetectRun]bool // detections a request was given in part: "engine" is notified when they end
 
-	pmu   sync.Mutex // the providers of each project a qualified id was routed to (route.go)
-	projs map[string]projEntries
+	pmu   sync.Mutex // the detection of each project a qualified id was routed to, kept for EntryTTL (route.go)
+	projs map[string]*core.DetectRun
 
 	dmu    sync.Mutex // the last project scan, reused for EntryTTL: walking the folders costs about a second
 	disc   core.ProjectDiscovery
@@ -69,12 +70,38 @@ type Engine struct {
 
 	root context.Context
 	wmu  sync.Mutex
-	subs map[string]context.CancelFunc
+	subs map[string]*watch
+
+	tasks  atomic.Int64 // how many tasks the last whole read of the engine's own tracker held (see watchTasks)
+	unread unreadSet    // the projects the last merged read could not read (see watchTasks)
+
+	bg sync.WaitGroup // the watchers and scans that outlive the request that started them
+}
+
+// background runs f apart from the request that started it. settle waits for it.
+func (e *Engine) background(f func()) {
+	e.bg.Add(1)
+	go func() {
+		defer e.bg.Done()
+		f()
+	}()
+}
+
+// settle waits, once lifetime is over and no request runs, until what runs in the background has stopped, at most
+// for atMost. A process that exited before would leave the tool a watcher was running behind: it is this process that
+// kills it.
+func (e *Engine) settle(atMost time.Duration) {
+	done := make(chan struct{})
+	go func() { e.bg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(atMost):
+	}
 }
 
 func newEngine(cfg Config, notify func(core.ServeNotice) bool) *Engine {
 	return &Engine{cfg: cfg, notify: notify, plans: newPlanStore(cfg.Limits.MaxPlans, cfg.PlanTTL, cfg.Now),
-		prepCh: make(chan struct{}), writeMu: make(chan struct{}, 1), subs: map[string]context.CancelFunc{}}
+		prepCh: make(chan struct{}), writeMu: make(chan struct{}, 1), subs: map[string]*watch{}}
 }
 
 // attach gives the engine the server's lifetime: its watchers end with it.
@@ -87,13 +114,10 @@ var prepGrace = 300 * time.Millisecond
 // entries detects the providers, reusing the answer for EntryTTL (a refresh the TUI would do on r).
 // Unpacking the built-in tools (a first run) happens in the background without holding emu, so other
 // requests are never queued behind it: while it runs the answer is a typed "preparing" for every
-// provider, and a notification on topic "engine" says when it is done.
-func (e *Engine) entries(ctx context.Context) []core.Entry {
+// provider, and a notification on topic "engine" says when it is done. need names the domains the request cannot
+// do without: their tools are waited for (see detected).
+func (e *Engine) entries(ctx context.Context, need ...core.DomainID) []core.Entry {
 	e.emu.Lock()
-	if e.cached != nil && time.Since(e.cachedAt) < e.cfg.EntryTTL {
-		defer e.emu.Unlock()
-		return e.cached
-	}
 	if e.reg == nil {
 		e.reg = e.cfg.Build()
 	}
@@ -103,15 +127,58 @@ func (e *Engine) entries(ctx context.Context) []core.Entry {
 		return reg.PreparingEntries("Preparing the built-in tools (first run only); this refreshes by itself.")
 	}
 	e.emu.Lock()
-	defer e.emu.Unlock()
-	if e.cached != nil && time.Since(e.cachedAt) < e.cfg.EntryTTL {
-		return e.cached
+	run := e.detect
+	if run == nil || !run.Fresh(e.cfg.EntryTTL) {
+		run = reg.StartDetect(e.lifetime())
+		e.detect = run
 	}
-	en := reg.Detect(ctx)
-	if ctx.Err() == nil { // a detection cut short is not remembered
-		e.cached, e.cachedAt = en, time.Now()
+	e.emu.Unlock()
+	return e.detected(ctx, run, need...)
+}
+
+// detectGrace is how long after a detection began its requests wait for every tool. It is past the first
+// attempt of each (core.DetectDeadline) and well inside a request's own deadline, so one hung tool, which is
+// tried again for much longer, costs its own domain and never the whole request (a var so tests can shorten it).
+var detectGrace = core.DetectDeadline + 2*time.Second
+
+// setupNeeds are the domains a setup step is planned from: with one of their tools silent, the state would be guessed.
+var setupNeeds = []core.DomainID{core.DomainTasks, core.DomainLeases, core.DomainQueues}
+
+// detected is run's answer for one request: every tool, or after detectGrace the ones that have answered, with
+// the others as "preparing"; the tools of the domains in need are waited for as long as the request lasts. A client given a partial answer is told on topic "engine" when the rest are in.
+func (e *Engine) detected(ctx context.Context, run *core.DetectRun, need ...core.DomainID) []core.Entry {
+	en, complete := run.Wait(ctx, detectGrace, need...)
+	if !complete && ctx.Err() == nil {
+		e.emu.Lock()
+		first := !e.owed[run]
+		if e.owed == nil {
+			e.owed = map[*core.DetectRun]bool{}
+		}
+		e.owed[run] = true
+		e.emu.Unlock()
+		if first {
+			go func() {
+				<-run.Done()
+				e.emu.Lock()
+				delete(e.owed, run)
+				e.emu.Unlock()
+				e.tell(e.lifetime(), core.ServeNotice{Topic: "engine", Reason: toolsReady + ": every tool has been checked"})
+			}()
+		}
 	}
 	return en
+}
+
+// toolsReady starts the reason of every "engine" notice that is good news: the Mac app reads again on it and
+// shows no warning (AppModel.toolsReady).
+const toolsReady = "the built-in tools are ready"
+
+// lifetime is the context of work that outlives the request that started it: the server's own.
+func (e *Engine) lifetime() context.Context {
+	if e.root == nil {
+		return context.Background()
+	}
+	return e.root
 }
 
 // prepared reports whether the built-in tools are unpacked, starting that in the background once and
@@ -121,17 +188,15 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 		return true
 	}
 	if e.prepStarted.CompareAndSwap(false, true) {
-		root := e.root
-		if root == nil {
-			root = context.Background()
-		}
+		root := e.lifetime()
 		go func() {
-			reg.Prepare(root, false)
+			_ = core.Recovered(func() { reg.Prepare(root, false) }) // detection then says what is wrong with each tool
+			// Before anyone is let through: after it, a read they began would not be kept.
+			e.invalidate()
 			e.prepDone.Store(true)
 			close(e.prepCh)
-			e.invalidate()
 			if e.told.Load() { // only a request that was told "preparing" needs to hear it is over
-				e.notify(core.ServeNotice{Topic: "engine", Reason: "the built-in tools are ready"})
+				e.tell(root, core.ServeNotice{Topic: "engine", Reason: toolsReady})
 			}
 		}()
 	}
@@ -147,7 +212,7 @@ func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 
 func (e *Engine) invalidate() {
 	e.emu.Lock()
-	e.cached = nil
+	e.detect = nil
 	e.pmu.Lock()
 	e.projs = nil
 	e.pmu.Unlock()
@@ -276,7 +341,7 @@ func (e *Engine) domain(id core.DomainID) handler {
 		if err := decodeParams(raw, &struct{}{}); err != nil {
 			return nil, err
 		}
-		d := core.ReadDomain(ctx, e.entries(ctx), id)
+		d := core.ReadDomain(ctx, e.entries(ctx, id), id)
 		switch id {
 		case core.DomainBoard:
 			return d.Board, nil
@@ -310,13 +375,13 @@ func (e *Engine) agents(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.Agents = core.FilterAgents(r.Agents, f)
-	return r, nil
+	return r.Filtered(f), nil
 }
 
 type agentsFlight struct {
 	done chan struct{}
 	rep  core.AgentsReport
+	err  error // the scan failed unexpectedly (core.ErrProviderPanic)
 }
 
 // agentsReport is the one scan of the agents for the watcher and every request. A scan reads the processes, the
@@ -327,7 +392,7 @@ type agentsFlight struct {
 // context, so a request that gives up does not cancel the others'. The caller must not change the report.
 func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 	e.amu.Lock()
-	if ttl := e.cfg.AgentsTTL; ttl > 0 && !e.aat.IsZero() && time.Since(e.aat) < ttl {
+	if ttl := e.cfg.AgentsTTL; ttl > 0 && !e.aat.IsZero() && youngerThan(e.aat, ttl) {
 		r := e.arep
 		e.amu.Unlock()
 		return r, nil
@@ -336,27 +401,30 @@ func (e *Engine) agentsReport(ctx context.Context) (core.AgentsReport, error) {
 	if f == nil {
 		f = &agentsFlight{done: make(chan struct{})}
 		e.aflight = f
-		root := e.root
-		if root == nil {
-			root = context.Background()
-		}
-		go func() {
+		root := e.lifetime()
+		e.background(func() {
 			rctx, cancel := context.WithTimeout(root, 30*time.Second)
 			defer cancel()
-			rep := core.ReadDomain(rctx, e.entries(rctx), core.DomainAgents).Agents
+			var rep core.AgentsReport
+			preparing := false
+			perr := core.Recovered(func() {
+				en := e.entries(rctx, core.DomainAgents)
+				preparing = core.PreparingFor(en, core.DomainAgents)
+				rep = core.ReadDomain(rctx, en, core.DomainAgents).Agents
+			})
 			e.amu.Lock()
-			f.rep, e.aflight = rep, nil
-			if rctx.Err() == nil { // a scan cut short is not remembered
-				e.arep, e.aat = rep, time.Now()
+			f.rep, f.err, e.aflight = rep, perr, nil
+			if rctx.Err() == nil && perr == nil && !preparing { // a scan cut short, one that failed, or one made before its tools were ready is not remembered
+				e.arep, e.aat = rep, wallNow()
 			}
 			e.amu.Unlock()
 			close(f.done)
-		}()
+		})
 	}
 	e.amu.Unlock()
 	select {
 	case <-f.done:
-		return f.rep, nil
+		return f.rep, f.err
 	case <-ctx.Done():
 		return core.AgentsReport{}, ctx.Err()
 	}
@@ -411,7 +479,7 @@ func (e *Engine) search(ctx context.Context, raw json.RawMessage) (any, error) {
 
 // snapshot reads the whole tracker, as the list reads it.
 func (e *Engine) snapshot(ctx context.Context) (core.TaskSnapshot, core.Providers, error) {
-	pr := core.ResolveProviders(e.entries(ctx))
+	pr := core.ResolveProviders(e.entries(ctx, core.DomainTasks))
 	if pr.Source == nil {
 		return core.TaskSnapshot{}, pr, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
@@ -437,7 +505,7 @@ func scopeAll(scope string) (bool, error) {
 // globalRead scans the configured roots and reads every workspace found; one that cannot be read is
 // reported in its row, not fatal. The settings file is not read in demo mode.
 func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDiscovery, []core.ProjectRead, core.TaskSnapshot, error) {
-	ps := core.ResolveProviders(e.entries(ctx)).Projects
+	ps := core.ResolveProviders(e.entries(ctx, core.DomainTasks)).Projects
 	if ps == nil {
 		return core.ProjectDiscovery{}, nil, core.TaskSnapshot{}, failErr(core.CodeNotConnected, "workspaces: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
@@ -477,7 +545,7 @@ func (e *Engine) diskStore() core.SnapshotStore {
 	if e.cfg.Demo {
 		return nil
 	}
-	return core.DefaultSnapshotStore(e.cfg.Version, os.Getenv)
+	return core.RetrySoon(core.DefaultSnapshotStore(e.cfg.Version, os.Getenv))
 }
 
 // discover is the project scan, reused for EntryTTL while the roots are the same (a project added meanwhile
@@ -500,11 +568,29 @@ func (e *Engine) lastGood() (core.TaskSnapshot, bool) {
 	if e.cfg.Demo {
 		return core.TaskSnapshot{}, false
 	}
-	snap, ok := core.LastGood(&e.snaps, e.diskStore())
+	snap, ok := core.LastGood(&e.snaps, e.diskStore(), e.stillWanted())
 	if ok && snap.ReadAt.IsZero() {
 		snap.ReadAt = e.cfg.Now()
 	}
 	return snap.Slim(), ok
+}
+
+// stillWanted reports whether a kept workspace is still to be shown: its tracker is there and no exclude rule
+// names it. Both are cheap, so a first paint does not wait for a scan.
+func (e *Engine) stillWanted() func(string) bool {
+	var rules core.ScanRules
+	st := e.cfg.Config
+	if st.Path == "" {
+		st.Path, _ = core.DefaultConfigPath()
+	}
+	cwd, _ := os.Getwd()
+	if eff, err := core.LoadEffective(st, cwd); err == nil {
+		rules = eff.Config.ScanRules()
+	}
+	return func(dir string) bool {
+		_, err := os.Stat(filepath.Join(dir, ".beads"))
+		return err == nil && !rules.Excluded(dir)
+	}
 }
 
 // workspaces is the table of contents of the global view: each workspace found with its counts.
@@ -528,7 +614,9 @@ const maxAgeCap = 60 * time.Second
 // taskSnapshot is the snapshot a task read works on: the one tracker, or every workspace. A request that
 // names max_age_ms accepts the last whole read of that scope when it is at most that old (a filter, a sort
 // or a section switch changes the view, not the tracker); the default is a fresh read, as always. A write
-// drops what is kept, and every whole read (the watcher's included) renews it.
+// drops what is kept, and every whole read (the watcher's included) renews it. Fresh means begun after the
+// request arrived: the requests of one screen wait for each other's read, and one read that began after they
+// all arrived answers them all.
 func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, cached bool) (core.TaskSnapshot, error) {
 	all, err := scopeAll(scope)
 	if err != nil {
@@ -548,57 +636,147 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 	if maxAgeMS < 0 {
 		return core.TaskSnapshot{}, usageErr("max_age_ms is at least 0")
 	}
-	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap)); ok {
+	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap), arrival(ctx)); ok {
 		return s, nil
 	}
+	e.entries(ctx, core.DomainTasks) // the first request prepares the tools, which clears the memo: not during its read
+	mark := e.memo.begin()
 	var snap core.TaskSnapshot
 	if all {
 		_, _, snap, err = e.globalRead(ctx, false)
 	} else {
 		snap, _, err = e.snapshot(ctx)
 	}
-	if err == nil {
-		e.memo.put(key, snap)
+	if err == nil && ctx.Err() == nil { // a merged read cut off part way is no error, but it is not whole
+		e.memo.put(key, snap, mark)
+		if !all {
+			e.tasks.Store(int64(len(snap.Issues)))
+		}
+		e.unread.set(snap.Unread)
 	}
 	return snap, err
 }
 
-// snapMemo is the last whole read of each scope and when it was taken.
+type arrivalKey struct{}
+
+// withArrival notes when a request was received, before it waited for a slot or for another read.
+func withArrival(ctx context.Context, at time.Time) context.Context {
+	return context.WithValue(ctx, arrivalKey{}, at)
+}
+
+func arrival(ctx context.Context) time.Time {
+	at, _ := ctx.Value(arrivalKey{}).(time.Time)
+	return at
+}
+
+// snapMemo is the last whole read of each scope and when it began: what was written after that may be missing
+// from it, however long it took. gen counts the clears (one per write): a read that began before a clear may hold
+// what the tracker was before that write, so it is not kept. A snapshot no request could accept any more (older
+// than maxAgeCap) is let go, so an idle server does not hold a big tracker.
 type snapMemo struct {
-	mu sync.Mutex
-	by map[string]memoSnap
+	mu  sync.Mutex
+	by  map[string]memoSnap
+	gen uint64
 }
 
 type memoSnap struct {
 	snap core.TaskSnapshot
-	at   time.Time
+	readMark
+	drop *time.Timer
 }
 
-func (m *snapMemo) get(key string, maxAge time.Duration) (core.TaskSnapshot, bool) {
-	if maxAge <= 0 {
-		return core.TaskSnapshot{}, false
-	}
+// wallNow is the time a kept read is stamped with: by the wall clock, since the monotonic one stops while the machine
+// sleeps and a read from before that would pass as seconds old.
+func wallNow() time.Time { return time.Now().Round(0) }
+
+// youngerThan reports whether a read stamped at is at most maxAge old. One from the future (the clock was set back)
+// has no known age, so it is not.
+func youngerThan(at time.Time, maxAge time.Duration) bool {
+	age := time.Since(at)
+	return age >= 0 && age <= maxAge
+}
+
+// readMark is taken before a read begins and handed to put with what was read.
+type readMark struct {
+	gen   uint64
+	began time.Time // orders reads and requests
+	wall  time.Time // began by the wall clock alone, for the age: the monotonic one stops while the machine sleeps
+}
+
+// get is the kept read of key when it is at most maxAge old, or began after the request arrived (zero: unknown).
+func (m *snapMemo) get(key string, maxAge time.Duration, arrived time.Time) (core.TaskSnapshot, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if e, ok := m.by[key]; ok && time.Since(e.at) <= maxAge {
+	e, ok := m.by[key]
+	if !ok {
+		return core.TaskSnapshot{}, false
+	}
+	if (maxAge > 0 && youngerThan(e.wall, maxAge)) || (!arrived.IsZero() && e.began.After(arrived)) {
 		return e.snap, true
 	}
 	return core.TaskSnapshot{}, false
 }
 
-func (m *snapMemo) put(key string, s core.TaskSnapshot) {
+func (m *snapMemo) begin() readMark {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	now := time.Now()
+	return readMark{gen: m.gen, began: now, wall: now.Round(0)}
+}
+
+// put keeps a whole read, unless the memo was cleared since it began (the read spans a write) or a read that began
+// later is already kept (the watcher and a request read side by side, and the older may end last).
+func (m *snapMemo) put(key string, s core.TaskSnapshot, mark readMark) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old, had := m.by[key]
+	if mark.gen != m.gen || (had && old.began.After(mark.began)) {
+		return
+	}
+	if had {
+		old.drop.Stop()
+	}
 	if m.by == nil {
 		m.by = map[string]memoSnap{}
 	}
-	m.by[key] = memoSnap{s, time.Now()}
+	m.by[key] = memoSnap{s, mark, time.AfterFunc(maxAgeCap-time.Since(mark.began), func() { m.expire(key, mark) })}
+}
+
+// expire lets go of the read kept under key if it is still the one of mark.
+func (m *snapMemo) expire(key string, mark readMark) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, ok := m.by[key]; ok && e.readMark == mark {
+		delete(m.by, key)
+	}
 }
 
 func (m *snapMemo) clear() {
 	m.mu.Lock()
-	m.by = nil
-	m.mu.Unlock()
+	defer m.mu.Unlock()
+	m.dropBefore(time.Time{}, true)
+}
+
+// changedBy drops what was read before the read of mark, which found a change. When a write cleared the memo since
+// that read began, there is nothing older left, and that read itself is out of date.
+func (m *snapMemo) changedBy(mark readMark) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if mark.gen == m.gen {
+		m.dropBefore(mark.began, false)
+	}
+}
+
+// dropBefore lets go of every kept read, or of those that began before at, and has no read now in flight kept.
+// Callers hold mu.
+func (m *snapMemo) dropBefore(at time.Time, all bool) {
+	for k, e := range m.by {
+		if all || e.began.Before(at) {
+			e.drop.Stop()
+			delete(m.by, k)
+		}
+	}
+	m.gen++
 }
 
 type listParams struct {
@@ -807,7 +985,7 @@ func (e *Engine) workspace(ctx context.Context, raw json.RawMessage) (any, error
 // newSetup is the first-run setup over the detected modules: the configured one, or the real one.
 func (e *Engine) newSetup(en []core.Entry) *core.Setup {
 	if e.cfg.Setup != nil {
-		return e.cfg.Setup(en)
+		return e.cfg.Setup(en, e.audit())
 	}
 	o := core.DefaultSetupOptions()
 	o.Audit = e.audit()
@@ -821,7 +999,7 @@ func (e *Engine) setupState(ctx context.Context, raw json.RawMessage) (any, erro
 	if e.cfg.Demo { // demo data has no tracker to set up: the steps of a first run, as plans only
 		return core.SetupReport{Steps: core.DemoSetupSteps(), PlanDigest: core.DemoDigest(core.SetupDigest(core.DemoSetupStepPlans()))}, nil
 	}
-	s := e.newSetup(e.entries(ctx))
+	s := e.newSetup(e.entries(ctx, setupNeeds...))
 	return core.SetupReport{Steps: s.Steps(ctx), PlanDigest: core.SetupDigest(s.SetupStepPlans(ctx))}, nil
 }
 

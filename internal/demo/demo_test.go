@@ -43,7 +43,7 @@ func TestEveryDemoProviderIsReadyAndSaysItIsDemoData(t *testing.T) {
 func TestDemoWritesApplyToNothing(t *testing.T) {
 	w := NewTasks()
 	argv, err := w.BuildTaskArgv(core.TaskChange{Op: core.TaskCreate, Title: "ship it"})
-	if err != nil || strings.Join(argv, " ") != "bd create --title=ship it" {
+	if err != nil || strings.Join(argv, " ") != "bd create --json --title=ship it" {
 		t.Fatalf("argv = %v, %v", argv, err)
 	}
 	res, err := w.RunTask(context.Background(), argv)

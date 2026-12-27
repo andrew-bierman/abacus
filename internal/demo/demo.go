@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/andrew-bierman/abacus/internal/bd"
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
@@ -123,35 +124,8 @@ func NewTasks() Tasks { return Tasks{module{"bd", "Tasks (demo)", "demo"}} }
 func (Tasks) Tasks(context.Context) (core.TasksReport, error)       { return TasksReport(), nil }
 func (Tasks) Insights(context.Context) (core.InsightsReport, error) { return InsightsReport(), nil }
 
-// BuildTaskArgv shows the command a real change would run, so the confirm screen reads true.
-func (Tasks) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
-	a := []string{"bd", string(ch.Op)}
-	if ch.ID != "" {
-		a = append(a, ch.ID)
-	}
-	if ch.Title != "" {
-		a = append(a, "--title="+ch.Title)
-	}
-	if ch.Priority != nil {
-		a = append(a, fmt.Sprintf("--priority=%d", *ch.Priority))
-	}
-	if ch.Status != "" {
-		a = append(a, "--status="+ch.Status)
-	}
-	if ch.Label != "" {
-		a = append(a, "--label="+ch.Label)
-	}
-	if ch.Assignee != nil {
-		a = append(a, "--assignee="+*ch.Assignee)
-	}
-	if ch.Blocker != "" {
-		a = append(a, ch.Blocker)
-	}
-	if ch.Text != "" {
-		a = append(a, "--", ch.Text)
-	}
-	return a, nil
-}
+// BuildTaskArgv is the command a real change would run, from the builder the real provider uses.
+func (Tasks) BuildTaskArgv(ch core.TaskChange) ([]string, error) { return bd.TaskArgv(ch, "", "") }
 
 // RunTask applies the change to nothing and reports a made-up id.
 func (Tasks) RunTask(context.Context, []string) (core.TaskResult, error) {

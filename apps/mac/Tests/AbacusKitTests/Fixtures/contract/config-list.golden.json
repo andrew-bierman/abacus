@@ -48,11 +48,10 @@
       "default": "",
       "type": "string",
       "levels": [
-        "global",
-        "project"
+        "global"
       ],
       "env": "ABACUS_BOARD_URL",
-      "description": "The team board to read and post to. A URL with credentials in it is refused."
+      "description": "The team board to read and post to. A URL with credentials in it is refused. Global only, so a cloned repository cannot point the board (and its credentials) at a URL it chooses."
     },
     {
       "key": "bd_path",

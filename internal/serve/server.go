@@ -87,13 +87,15 @@ type request struct {
 }
 
 type call struct {
-	cancel context.CancelCauseFunc
-	write  bool
+	cancel  context.CancelCauseFunc
+	write   bool
+	release func() // frees its id and its place among the accepted requests, once
 }
 
 type outMsg struct {
 	b     []byte
-	topic string // set for a notification: it is coalesced per topic
+	held  int    // the bytes it took from the queue's budget (0 for a small one)
+	topic string // set for a notification: its key in pendingN (noticeKey), under which it is coalesced
 }
 
 // Server serves one client on one pair of streams.
@@ -110,7 +112,7 @@ type Server struct {
 	closing     bool
 	inflight    map[string]*call
 	wg          sync.WaitGroup
-	pendingN    map[string]*core.ServeNotice // topics with a notification queued, still open to merging
+	pendingN    map[string]*core.ServeNotice // by noticeKey: the notifications queued, still open to merging
 	active      int                          // accepted requests that are not inline: running or waiting for a slot
 	seq         map[string]uint64
 	initialized atomic.Bool
@@ -119,19 +121,21 @@ type Server struct {
 	slots *fifoSem // one per request being served; the others wait here, strictly in arrival order
 
 	out        chan outMsg
+	queue      byteBudget // what the big answers in out may hold together
 	flush      chan struct{}
 	writerDone chan struct{}
 	finished   chan struct{}
 	stalled    chan struct{} // closed when a write has been stuck too long
 	stallOnce  sync.Once
-	writing    atomic.Int64 // unix nanoseconds when the current write began; 0 when none
-	failure    atomic.Value // error: why the server stopped, if not asked to
+	born       time.Time             // the start of writing's clock: monotonic, so neither sleep nor a clock change reads as a stall
+	writing    atomic.Int64          // when the current write began, in nanoseconds after born (plus one); 0 when none
+	failure    atomic.Pointer[error] // why the server stopped, if not asked to; the first reason is kept
 }
 
 // New builds a server. The engine is built from cfg; nothing is read until a request asks.
 func New(cfg Config) *Server {
 	cfg = cfg.withDefaults()
-	s := &Server{cfg: cfg, lim: cfg.Limits, inflight: map[string]*call{}, pendingN: map[string]*core.ServeNotice{}, slots: newFifoSem(cfg.Limits.MaxInFlight), seq: map[string]uint64{},
+	s := &Server{born: time.Now(), cfg: cfg, lim: cfg.Limits, inflight: map[string]*call{}, pendingN: map[string]*core.ServeNotice{}, slots: newFifoSem(cfg.Limits.MaxInFlight), seq: map[string]uint64{},
 		out: make(chan outMsg, 256), flush: make(chan struct{}), writerDone: make(chan struct{}), finished: make(chan struct{}), stalled: make(chan struct{})}
 	s.eng = newEngine(cfg, s.notify)
 	s.ms = s.eng.methods()
@@ -146,7 +150,7 @@ func New(cfg Config) *Server {
 // Serve reads requests from in and writes responses to out until the client sends shutdown, in is
 // closed, parent ends or the client stops reading. It returns nil for the first three.
 func (s *Server) Serve(parent context.Context, in io.Reader, out io.Writer) error {
-	s.root, s.cancelRoot = context.WithCancelCause(parent)
+	s.root, s.cancelRoot = context.WithCancelCause(context.WithoutCancel(parent))
 	defer s.cancelRoot(errClosed)
 	s.eng.attach(s.root)
 	go s.writer(out)
@@ -163,20 +167,25 @@ func (s *Server) Serve(parent context.Context, in io.Reader, out io.Writer) erro
 		s.drain(nil) // the client closed its end
 	}()
 	<-s.finished
-	if err, _ := s.failure.Load().(error); err != nil {
-		return err
+	if err := s.failure.Load(); err != nil {
+		return *err
 	}
 	return nil
 }
 
 // fail stops the server for a reason that is not the client's own request.
 func (s *Server) fail(err error) {
-	s.failure.CompareAndSwap(nil, err)
+	s.failure.CompareAndSwap(nil, &err)
 	s.drain(nil)
 }
 
+// settleGrace is how long the end of the server waits for its cancelled watchers. Killing a tool takes milliseconds;
+// a provider that does not heed its context must not keep the process.
+const settleGrace = 2 * time.Second
+
 // drain stops accepting requests, cancels the reads, gives writes in flight WriteGrace to finish (a
-// cancelled write is a result unknown), runs then (the shutdown reply) and ends the server.
+// cancelled write is a result unknown), runs then (the shutdown reply), waits for the watchers to stop and ends the
+// server.
 func (s *Server) drain(then func()) bool {
 	s.mu.Lock()
 	if s.closing {
@@ -210,6 +219,7 @@ func (s *Server) drain(then func()) bool {
 		case <-s.writerDone:
 		case <-s.stalled:
 		}
+		s.eng.settle(settleGrace)
 		close(s.finished)
 	}()
 	return true
@@ -231,10 +241,11 @@ func (s *Server) writer(out io.Writer) {
 			}
 			m.b = noticeBytes(*n)
 		}
+		defer s.queue.release(m.held)
 		if dead {
 			return
 		}
-		s.writing.Store(time.Now().UnixNano())
+		s.writing.Store(int64(time.Since(s.born)) + 1) // never 0, which means not writing
 		_, err := out.Write(append(m.b, '\n'))
 		s.writing.Store(0)
 		if err != nil { // the client is gone: keep draining so no sender blocks, and stop
@@ -269,7 +280,7 @@ func (s *Server) watchStall() {
 		case <-s.finished:
 			return
 		case <-t.C:
-			if at := s.writing.Load(); at != 0 && time.Since(time.Unix(0, at)) > s.cfg.WriteStall {
+			if at := s.writing.Load(); at != 0 && time.Since(s.born)-time.Duration(at) > s.cfg.WriteStall {
 				s.stallOnce.Do(func() { close(s.stalled) })
 				s.fail(errors.New("the client did not read for " + s.cfg.WriteStall.String()))
 				return
@@ -278,10 +289,64 @@ func (s *Server) watchStall() {
 	}
 }
 
+// smallAnswer is the size up to which an answer is queued whatever the queue holds: the message count bounds
+// those, and an error or a handshake, which the reading goroutine sends, never waits behind a big result.
+const smallAnswer = 64 << 10
+
+// byteBudget bounds the bytes of the big answers waiting to be written. Without it a client that sends requests and
+// reads no answers could have a full queue of whole task lists held for it.
+type byteBudget struct {
+	mu    sync.Mutex
+	held  int
+	freed chan struct{} // closed when bytes are let go, nil when nobody waits
+}
+
+// take adds n bytes when they fit in max or nothing else is held; else it returns what to wait for.
+func (q *byteBudget) take(n, max int) <-chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.held == 0 || q.held+n <= max {
+		q.held += n
+		return nil
+	}
+	if q.freed == nil {
+		q.freed = make(chan struct{})
+	}
+	return q.freed
+}
+
+func (q *byteBudget) release(n int) {
+	if n == 0 {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.held -= n
+	if q.freed != nil {
+		close(q.freed)
+		q.freed = nil
+	}
+}
+
 // send queues a response. It waits for room (a response is never dropped) unless the server has ended.
 func (s *Server) send(b []byte) {
+	held := 0
+	for len(b) > smallAnswer {
+		wait := s.queue.take(len(b), s.lim.MaxResponseBytes)
+		if wait == nil {
+			held = len(b)
+			break
+		}
+		select {
+		case <-wait:
+		case <-s.writerDone:
+			return
+		case <-s.stalled:
+			return
+		}
+	}
 	select {
-	case s.out <- outMsg{b: b}:
+	case s.out <- outMsg{b: b, held: held}:
 	case <-s.writerDone:
 	case <-s.stalled:
 	}
@@ -303,7 +368,8 @@ func (s *Server) notify(n core.ServeNotice) bool {
 	if s.closing {
 		return true
 	}
-	if p := s.pendingN[n.Topic]; p != nil {
+	key := noticeKey(n)
+	if p := s.pendingN[key]; p != nil {
 		if n.Fingerprint != "" {
 			p.Fingerprint = n.Fingerprint
 		}
@@ -318,13 +384,23 @@ func (s *Server) notify(n core.ServeNotice) bool {
 	s.seq[n.Topic]++
 	n.Seq = s.seq[n.Topic]
 	select {
-	case s.out <- outMsg{topic: n.Topic}:
-		s.pendingN[n.Topic] = &n
+	case s.out <- outMsg{topic: key}:
+		s.pendingN[key] = &n
 		return true
 	default:
 		s.seq[n.Topic]--
 		return false
 	}
+}
+
+// noticeKey is what a queued notification is coalesced under: its topic, since "something changed, refetch" said
+// twice is said once. An "engine" notice is different: its reason is the message (the tools are ready, a watcher
+// stopped and must be subscribed again), so only one with the same reason is the same notice.
+func noticeKey(n core.ServeNotice) string {
+	if n.Topic == "engine" {
+		return n.Topic + "\x00" + n.Reason
+	}
+	return n.Topic
 }
 
 func mergeIDs(a, b []string) []string {
@@ -501,6 +577,15 @@ func (s *Server) handleLine(line []byte) {
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
+		var te *json.UnmarshalTypeError
+		if _, ok := parseID(req.ID); ok && errors.As(err, &te) { // one member has the wrong type, and the id is known: the caller is waiting under it
+			ae := &apiError{rpc: rpcInvalidRequest, code: core.CodeUsage, msg: "not a JSON-RPC 2.0 request: " + core.Sanitize(err.Error())}
+			if te.Field == "deadline_ms" {
+				ae = usageErr("deadline_ms is 1 to %d", s.lim.MaxDeadline.Milliseconds())
+			}
+			s.replyError(req.ID, ae)
+			return
+		}
 		bad(rpcInvalidRequest, "not a JSON-RPC 2.0 request: %s", core.Sanitize(err.Error()))
 		return
 	}
@@ -533,11 +618,11 @@ func (s *Server) handleLine(line []byte) {
 	case req.Method == "shutdown":
 		s.shutdown(req.ID)
 		return
-	case !ok:
-		fail(&apiError{rpc: rpcMethodNotFound, code: core.CodeUsage, msg: "unknown method " + strconv.Quote(core.Sanitize(truncate(req.Method, 64)))})
-		return
 	case !s.initialized.Load() && req.Method != "initialize":
 		fail(&apiError{rpc: rpcNotInitialized, code: core.CodeRefused, msg: "send initialize first"})
+		return
+	case !ok:
+		fail(&apiError{rpc: rpcMethodNotFound, code: core.CodeUsage, msg: "unknown method " + strconv.Quote(core.Sanitize(truncate(req.Method, 64)))})
 		return
 	}
 	deadline := s.lim.DefaultDeadline
@@ -545,12 +630,12 @@ func (s *Server) handleLine(line []byte) {
 		deadline = m.deadline
 	}
 	if req.DeadlineMS != nil {
-		d := time.Duration(*req.DeadlineMS) * time.Millisecond
-		if d <= 0 || d > s.lim.MaxDeadline {
+		ms := *req.DeadlineMS // checked before it is multiplied: a huge value must not wrap into the range
+		if ms <= 0 || ms > s.lim.MaxDeadline.Milliseconds() {
 			fail(usageErr("deadline_ms is 1 to %d", s.lim.MaxDeadline.Milliseconds()))
 			return
 		}
-		deadline = d
+		deadline = time.Duration(ms) * time.Millisecond
 	}
 	var params json.RawMessage
 	if len(req.Params) > 0 && !bytes.Equal(req.Params, []byte("null")) {
@@ -581,19 +666,22 @@ func (s *Server) handleLine(line []byte) {
 		s.active++
 		tk = s.slots.enqueue() // the place in line is taken here, on the reading goroutine, so it is the order the lines arrived in
 	}
-	ctx, cancel := context.WithCancelCause(s.root)
+	ctx, cancel := context.WithCancelCause(withArrival(s.root, time.Now()))
 	c := &call{cancel: cancel} // a write is marked only once it holds a slot (see run)
 	s.inflight[key] = c
 	s.wg.Add(1)
 	s.mu.Unlock()
+	c.release = sync.OnceFunc(func() {
+		s.mu.Lock()
+		delete(s.inflight, key)
+		if !m.inline {
+			s.active--
+		}
+		s.mu.Unlock()
+	})
 	run := func() {
 		defer func() {
-			s.mu.Lock()
-			delete(s.inflight, key)
-			if !m.inline {
-				s.active--
-			}
-			s.mu.Unlock()
+			c.release()
 			cancel(nil)
 			s.wg.Done()
 		}()
@@ -636,8 +724,15 @@ func (s *Server) cancelRequest(params json.RawMessage) {
 func (s *Server) run(ctx context.Context, c *call, tk *ticket, id json.RawMessage, m method, params json.RawMessage, deadline time.Duration) {
 	ctx, stop := context.WithTimeout(ctx, deadline)
 	defer stop()
+	// The id and its place are free before the answer is sent: a client may use either again as soon as it reads it.
+	done := func() {
+		if c.release != nil {
+			c.release()
+		}
+	}
 	if !m.inline { // past MaxInFlight a request waits here, in arrival order, under its own deadline
 		if !s.slots.wait(ctx, tk) {
+			done()
 			s.replyError(id, s.classify(ctx, ctx.Err()))
 			return
 		}
@@ -651,7 +746,22 @@ func (s *Server) run(ctx context.Context, c *call, tk *ticket, id json.RawMessag
 		}
 	}
 	res, err := s.invoke(ctx, m, params)
+	// A read (or a plan) whose request ended while it ran is answered "timeout", whatever it returned. Provider
+	// detection gives up when the request does and reports the tools it did not hear from as "preparing"
+	// (Engine.detected), so what the method made of that (a not_connected error, or a report that says "not
+	// connected") is a guess, not an answer. A result that was whole just as the request ended cannot be told
+	// from such a guess here, so it is "timeout" too: the client asked to stop waiting, and reads again. A write
+	// is never answered this way: its outcome is the method's own (unknown_outcome, or what was written).
+	if !m.write && ctx.Err() != nil {
+		if p, ok := res.(core.ServePlan); ok && p.PlanID != "" {
+			_ = s.eng.plans.cancel(p.PlanID) // its id is never delivered, so it is not left held until it expires
+		}
+		done()
+		s.replyError(id, s.classify(ctx, ctx.Err()))
+		return
+	}
 	if err != nil {
+		done()
 		s.replyError(id, s.classify(ctx, err))
 		return
 	}
@@ -664,9 +774,11 @@ func (s *Server) run(ctx context.Context, c *call, tk *ticket, id json.RawMessag
 		b, merr = core.ReportJSONCompact(res, s.cfg.Demo)
 	}
 	if merr != nil {
+		done()
 		s.replyError(id, failErr(core.CodeFailed, "the result could not be encoded"))
 		return
 	}
+	done()
 	s.reply(id, b)
 }
 

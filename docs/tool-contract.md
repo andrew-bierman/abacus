@@ -527,12 +527,13 @@ closed set and `source` says how it was learned.
   `.beads` itself, no control characters, owned by the user and not group or world writable); a failure is a usage
   error (code `usage`, exit 2) before any tool runs.
 - **Interrupts.** While a write is being applied (single task verbs, `tasks bulk`, `board post|reply`, `setup`, `setup
-  --repair`, `rex layout`), SIGINT and SIGTERM are caught: the running tool is stopped, the audit gate writes the
+  --repair`, `rex layout`), SIGINT, SIGTERM and SIGHUP (a closed
+  terminal; left ignored under `nohup`) are caught: the running tool is stopped, the audit gate writes the
   outcome line with phase `unknown`, and the command exits 1 with the `unknown_outcome` error document under `--json`
   ("result unknown, refresh before retrying"). `tasks bulk` and `setup` keep their own result documents and add the
   same `error` object (`{code: "unknown_outcome", ...}`) to them whenever a result is unknown; a setup interrupted
   between steps runs no further step. `rex layout` says how many steps completed. The handler is removed after the
-  first signal, so a second SIGINT or SIGTERM kills the process. Outside an apply (reads, the confirm prompt) the default behavior stays,
+  first signal, so a second one kills the process. Outside an apply (reads, the confirm prompt) the default behavior stays,
   so a prompt can still be interrupted. A write that had already finished when the signal arrived reports its real result.
 - **`version --json` `contract`** lets a client feature-detect:
   `{"schema_version": 1, "error_codes": 2, "plan_digest": true, "serve": true, "capabilities": ["bulk", "demo", "history", "reopen", "schema", "serve", "tracker"]}`.
@@ -646,7 +647,8 @@ that. Above 50,000 issues the centrality scores (bottlenecks, most depended on) 
 degraded with a plain reason, and everything else is still computed. At most 100 cycles are listed.
 
 **Definitions.** "a blocks b" means b depends on a; both spellings are the same edge. Only the
-dependency types `blocks`, `conditional-blocks` and `waits-for` hold an issue back; `related`,
+dependency types `blocks` and `conditional-blocks` hold an issue back, and a `waits-for` gate holds it
+while the target has an unclosed child (with `any-children`, until the first child closes); `related`,
 `discovered-from` and any type abacus does not know never do. `parent-child` is not an edge: a child
 is not ready while its open parent has unmet dependencies, and a parent with open children is not
 offered as a next pick. `tombstone` reads as closed; any other status abacus has no name for is
@@ -770,8 +772,8 @@ list of strings there. A key that is not in the table is `usage`.
 
 **Two levels.** Besides the user's file there is a project file, `.abacus/config.json` beside the tracker
 (`.beads`), read from the working directory upwards and never for the home directory. Per key the project value wins
-over the global one; a flag or an environment variable wins over both. Only `actor`, `tracker_dir`, `lambe_config` and
-`board_url` may be set in a project file; `agent_command`, `search_history` (and later the scan roots) are global only, and
+over the global one; a flag or an environment variable wins over both. Only `actor`, `tracker_dir` and `lambe_config` may
+be set in a project file; `board_url`, `agent_command`, `search_history` (and later the scan roots) are global only, and
 a project file that sets them, holds an invalid value, is a symlink, is not owned by you or is writable by others is
 ignored with a note, never applied. `config show|get` print the effective values (`show --json` adds `sources`,
 `project_path` and `notes`, all optional); `--global` and `--project` read one file only (`level` is then set); `set`

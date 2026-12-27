@@ -374,7 +374,7 @@ func (s *Setup) run(ctx context.Context, p SetupPlan) (string, error) {
 	}
 	note, err := s.o.Config.UpdateNote(func(c *Config) error { return c.Set("lambe_config", s.o.LambeConfig) })
 	if err != nil {
-		return "", fmt.Errorf("the config is at %s but could not be remembered (%s): run `%s config set lambe_config %s`", s.o.LambeConfig, Sanitize(err.Error()), brand.Name, s.o.LambeConfig)
+		return "", AppliedMismatch(fmt.Sprintf("the config is at %s but could not be remembered (%s): run `%s config set lambe_config %s`", s.o.LambeConfig, Sanitize(err.Error()), brand.Name, s.o.LambeConfig))
 	}
 	return joinNote(msg, note), nil
 }

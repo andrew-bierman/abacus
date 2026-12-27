@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,17 +68,22 @@ type Module struct {
 	core.Locator
 	o Options
 
-	mu           sync.Mutex
-	cached       string      // cached `lambe state-dir -json` answer
-	tried        bool        // the state-dir command already ran (even if it failed) since Detect
-	ownedCfg     bool        // the config was written by abacus's setup step
-	guide        *core.Guide // cached config check, see Guide
-	guideAt      time.Time
-	guideKnown   bool // guide holds an answer (nil means: nothing to set up)
-	guideProbing bool // a doctor probe is in flight
-	// tracker is the last degraded view, reused until trackerAt+trackerTTL.
-	tracker   View
-	trackerAt time.Time
+	mu              sync.Mutex
+	cached          string      // cached `lambe state-dir -json` answer
+	tried           bool        // the state-dir command gave a definite answer since Detect
+	stateDirProbing bool        // a `lambe state-dir -json` subprocess is in flight
+	ownedCfg        bool        // the config was written by abacus's setup step
+	guide           *core.Guide // cached config check, see Guide
+	guideAt         time.Time
+	guideKnown      bool // guide holds an answer (nil means: nothing to set up)
+	guideUnsure     bool // the last probe gave no report: guide is the answer before it, asked again after guideTTL
+	guideProbing    bool // a doctor probe is in flight
+	// The tracker answer (view or failure) is cached until trackerAt+trackerTTL.
+	tracker        View
+	trackerAt      time.Time
+	trackerKnown   bool // tracker holds a settled answer (success or failure)
+	trackerOK      bool // the settled answer had a usable tracker view
+	trackerProbing bool // a `lambe status -json` subprocess is in flight
 }
 
 // allowedArgv is the whole set of lambe argvs this module may run, all read-only:
@@ -110,15 +116,21 @@ func (r readOnly) Run(ctx context.Context, name string, args ...string) ([]byte,
 	return r.inner.Run(ctx, name, args...)
 }
 
-// DefaultStateDir is Lambe's documented default, used only when `lambe state-dir -json`
-// is unavailable: $XDG_STATE_HOME/lambe or ~/.local/state/lambe.
+// DefaultStateDir is Lambe's own default (its ResolveStateDir), used only when `lambe state-dir -json`
+// is unavailable: $LAMBE_STATE_DIR, else ~/.local/state/lambe. Lambe never reads XDG_STATE_HOME.
 func DefaultStateDir() string {
-	if x := os.Getenv("XDG_STATE_HOME"); x != "" {
-		return filepath.Join(x, "lambe")
+	if d := os.Getenv("LAMBE_STATE_DIR"); d != "" {
+		return d
 	}
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "lambe-state"
+	}
 	return filepath.Join(home, ".local", "state", "lambe")
 }
+
+// maxToolOut caps what one lambe command may print, the same bound as a state API body.
+const maxToolOut = 4 << 20
 
 // New returns a Lambe module with defaults filled in.
 func New(o Options) *Module {
@@ -126,7 +138,7 @@ func New(o Options) *Module {
 		o.LookPath = exec.LookPath
 	}
 	if o.Runner == nil {
-		o.Runner = core.ExecRunner{Scrub: core.ScrubBeadsEnv}
+		o.Runner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: maxToolOut}
 	}
 	o.Runner = readOnly{inner: o.Runner}
 	return &Module{o: o}
@@ -169,7 +181,8 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	}
 	m.mu.Lock()
 	m.SetFound(f)
-	m.cached, m.tried, m.trackerAt = "", false, time.Time{}
+	m.cached, m.tried = "", false
+	m.tracker, m.trackerAt, m.trackerKnown, m.trackerOK = View{}, time.Time{}, false, false
 	m.mu.Unlock()
 	return core.Detection{State: core.Ready, Version: v.Version, APIVersion: v.APIVersion}
 }
@@ -199,22 +212,44 @@ func (m *Module) stateDir(ctx context.Context) string {
 	if m.o.StateDir != "" {
 		return m.o.StateDir
 	}
+	bin := m.Bin()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.cached != "" {
-		return m.cached
+		d := m.cached
+		m.mu.Unlock()
+		return d
 	}
-	if m.Bin() != "" && !m.tried {
+	// A query already in flight, a settled answer, or no binary means no new subprocess.
+	// Never wait for the in-flight one while holding the lock.
+	if bin == "" || m.tried || m.stateDirProbing {
+		m.mu.Unlock()
+		return DefaultStateDir()
+	}
+	m.stateDirProbing = true
+	m.mu.Unlock()
+
+	var out struct {
+		StateDir string `json:"state_dir"`
+	}
+	b, exit, err := m.o.Runner.Run(ctx, bin, "state-dir", "-json")
+	// err == nil means the command actually answered (even a non-zero exit or bad body).
+	// A timeout, cancellation or exec failure is not definite, so a later call may retry.
+	definite := err == nil
+	ok := definite && exit == 0 && json.Unmarshal(b, &out) == nil &&
+		filepath.IsAbs(out.StateDir) && core.Sanitize(out.StateDir) == out.StateDir
+
+	m.mu.Lock()
+	m.stateDirProbing = false
+	if definite {
 		m.tried = true
-		var out struct {
-			StateDir string `json:"state_dir"`
-		}
-		b, exit, err := m.o.Runner.Run(ctx, m.Bin(), "state-dir", "-json")
-		if err == nil && exit == 0 && json.Unmarshal(b, &out) == nil &&
-			filepath.IsAbs(out.StateDir) && core.Sanitize(out.StateDir) == out.StateDir {
-			m.cached = out.StateDir
-			return m.cached
-		}
+	}
+	if ok {
+		m.cached = out.StateDir
+	}
+	d := m.cached
+	m.mu.Unlock()
+	if d != "" {
+		return d
 	}
 	return DefaultStateDir()
 }
@@ -236,7 +271,10 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 	d, err := Discover(opts)
 	if errors.Is(err, ErrAmbiguous) {
 		// Several daemons (one per project) with nothing chosen: the machine-wide view is all of them.
-		return m.readMerged(ctx, DiscoverAll(opts))
+		if ds := DiscoverAll(opts); len(ds) > 0 {
+			return m.readMerged(ctx, ds)
+		}
+		err = ErrNoDaemon // they all went away between the two looks: the same as none, tracker fallback included
 	}
 	if errors.Is(err, ErrNoDaemon) {
 		if v, ok := m.readTracker(ctx); ok {
@@ -259,17 +297,52 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 	if v.History, herr = c.History(ctx); herr != nil {
 		v.HistoryErr = herr.Error()
 	}
+	v.Notes = healthNotes(v, m.now())
 	sanitizeView(&v)
 	return v, nil
 }
 
+func (m *Module) now() time.Time {
+	if m.o.Now != nil {
+		return m.o.Now()
+	}
+	return time.Now()
+}
+
+// staleTickFloor is the least loop-heartbeat age reported as stale. Lambe's own doctor fails the loop at
+// about silence_timeout plus three ticks (10m30s by default), but the state API publishes neither value,
+// only stall_after (5m by default): the bound here is six times that and never under 30 minutes, so a
+// healthy daemon in a slow cycle is not flagged.
+const staleTickFloor = 30 * time.Minute
+
+// healthNotes are what a live daemon's own timestamps say is wrong with a read that otherwise worked:
+// a loop heartbeat that stopped (a wedged loop behind a live PID) and a queue the daemon has not read
+// yet. A missing or unreadable tick_at (an older daemon) says nothing.
+func healthNotes(v View, now time.Time) []string {
+	var notes []string
+	if at, err := time.Parse(time.RFC3339, v.Snapshot.TickAt); err == nil {
+		limit := max(staleTickFloor, 6*time.Duration(v.Snapshot.StallAfterSeconds)*time.Second)
+		if age := now.Sub(at); age > limit {
+			notes = append(notes, fmt.Sprintf("the supervisor loop last ticked %s ago: it may be wedged, so this view may be stale", age.Round(time.Second)))
+		}
+	}
+	if v.QueueErr == "" && v.Queue.AsOf == "" && len(v.Queue.Rows) == 0 {
+		notes = append(notes, "queue not read yet: the supervisor has not read its queue, so an empty queue is not known to be empty")
+	}
+	return notes
+}
+
 // readMerged reads every daemon and concatenates their runs, queues, attention items and history. A daemon
-// that cannot be read is skipped; the read fails only when none can be read.
+// that cannot be read is counted in Skipped, with why; the read fails only when none can be read.
 // shortcut: ids are not qualified per daemon, so two daemons holding the same id show it twice; pass
 // --lambe-config to look at one.
 func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) {
+	if len(ds) == 0 { // the daemons exited between the two discoveries: not an empty healthy read
+		return View{}, ErrNoDaemon
+	}
 	var out View
 	var firstErr error
+	now := m.now()
 	for _, d := range ds {
 		c, err := NewClient(d, m.o.Timeout)
 		if err == nil {
@@ -280,11 +353,19 @@ func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) 
 				} else if out.HistoryErr == "" {
 					out.HistoryErr = herr.Error()
 				}
+				if out.QueueErr == "" {
+					out.QueueErr = v.QueueErr
+				}
 				if out.Daemons == 0 {
 					out.Snapshot.Daemon, out.Snapshot.SchemaVersion = v.Snapshot.Daemon, v.Snapshot.SchemaVersion
 					out.Queue.Daemon, out.Queue.SchemaVersion = v.Queue.Daemon, v.Queue.SchemaVersion
 				}
 				out.Daemons++
+				for _, n := range healthNotes(v, now) {
+					if !slices.Contains(out.Notes, n) {
+						out.Notes = append(out.Notes, n)
+					}
+				}
 				out.Snapshot.Runs = append(out.Snapshot.Runs, v.Snapshot.Runs...)
 				out.Snapshot.NeedsHuman = append(out.Snapshot.NeedsHuman, v.Snapshot.NeedsHuman...)
 				out.Queue.Rows = append(out.Queue.Rows, v.Queue.Rows...)
@@ -292,12 +373,16 @@ func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) 
 				continue
 			}
 		}
+		out.Skipped++
 		if firstErr == nil {
 			firstErr = err
 		}
 	}
 	if out.Daemons == 0 {
 		return View{}, firstErr
+	}
+	if firstErr != nil {
+		out.SkippedErr = firstErr.Error()
 	}
 	sanitizeView(&out)
 	return out, nil
@@ -307,36 +392,73 @@ func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) 
 // no phase, no queue, no daemon, pid 0). Any failure, wrong schema or trailing data means
 // no view; nothing is inferred.
 func (m *Module) readTracker(ctx context.Context) (View, bool) {
-	if m.Bin() == "" {
+	bin := m.Bin()
+	if bin == "" {
 		return View{}, false
 	}
-	now := time.Now
-	if m.o.Now != nil {
-		now = m.o.Now
-	}
+	now := m.now
 	cfg, _ := m.config() // before taking mu: config locks it too
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if !m.trackerAt.IsZero() && now().Sub(m.trackerAt) < trackerTTL {
-		return m.tracker, true
+	if m.trackerKnown && now().Sub(m.trackerAt) < trackerTTL {
+		v, ok := m.tracker, m.trackerOK
+		m.mu.Unlock()
+		return v, ok
 	}
+	if m.trackerProbing { // in flight: reuse the last settled answer without spawning or waiting
+		v, ok := m.tracker, m.trackerOK
+		m.mu.Unlock()
+		return v, ok
+	}
+	m.trackerProbing = true
+	m.mu.Unlock()
+
 	args := []string{"status", "-json"}
 	if cfg != "" {
 		args = append(args, "-config", cfg)
 	}
-	out, exit, err := m.o.Runner.Run(ctx, m.Bin(), args...)
-	if err != nil || exit != 0 {
-		return View{}, false
+	out, exit, err := m.o.Runner.Run(ctx, bin, args...)
+	var v View
+	ok := false
+	if err == nil && exit == 0 {
+		var s Snapshot
+		dec := json.NewDecoder(bytes.NewReader(out))
+		if dec.Decode(&s) == nil && s.SchemaVersion == 1 && dec.Decode(&struct{}{}) == io.EOF {
+			v = View{Snapshot: s, Source: SourceTracker}
+			sanitizeView(&v)
+			ok = true
+		}
 	}
-	var s Snapshot
-	dec := json.NewDecoder(bytes.NewReader(out))
-	if dec.Decode(&s) != nil || s.SchemaVersion != 1 || dec.Decode(&struct{}{}) != io.EOF {
-		return View{}, false
+	m.mu.Lock()
+	m.trackerProbing = false
+	if unsettled(ctx, err) {
+		// The probe was cut off, not answered: keep the last settled answer. A caller that gave up says
+		// nothing about the command, so the next read asks again at once; a command that ran out its own
+		// time (or could not start) with the caller still waiting is backed off for the TTL, or every
+		// poll would block on the same hung command back to back.
+		if ctx.Err() == nil {
+			m.trackerAt, m.trackerKnown = now(), true
+		}
+		v, ok = m.tracker, m.trackerOK
+		m.mu.Unlock()
+		return v, ok
 	}
-	v := View{Snapshot: s, Source: SourceTracker}
-	sanitizeView(&v)
-	m.tracker, m.trackerAt = v, now()
-	return v, true
+	m.trackerAt, m.trackerKnown, m.trackerOK = now(), true, ok
+	if ok {
+		m.tracker = v
+	} else {
+		m.tracker = View{}
+	}
+	m.mu.Unlock()
+	return v, ok
+}
+
+// unsettled reports a command that was cancelled, timed out or never started: no answer about the tracker.
+func unsettled(ctx context.Context, err error) bool {
+	if err == nil {
+		return false
+	}
+	return ctx.Err() != nil || errors.Is(err, core.ErrCanceled) || errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrNotStarted) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (m *Module) Status(ctx context.Context) core.Status {
@@ -409,9 +531,16 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	if v.HistoryErr != "" {
 		why = append(why, "history unavailable: "+core.Sanitize(v.HistoryErr))
 	}
-	if v.Daemons > 1 {
-		why = append(why, fmt.Sprintf("%d run daemons on this machine, merged", v.Daemons))
+	if v.QueueErr != "" {
+		why = append(why, "queue unavailable: "+core.Sanitize(v.QueueErr))
 	}
+	if v.Skipped > 0 { // runs are missing from this view: never shown as healthy
+		why = append(why, fmt.Sprintf("%d of %d run daemons could not be read: %s", v.Skipped, v.Skipped+v.Daemons, core.Sanitize(v.SkippedErr)))
+	}
+	for _, n := range v.Notes {
+		why = append(why, core.Sanitize(n))
+	}
+	r.Merged = v.Daemons // several healthy daemons are normal: the summary says so, and nothing is degraded
 	r.Reason = strings.Join(why, "; ")
 	for _, x := range v.Snapshot.Runs {
 		r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow})
@@ -423,7 +552,12 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 		r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail})
 	}
 	for _, x := range v.History.Runs {
-		r.History = append(r.History, core.HistoryItem{Issue: x.Issue, Title: x.Title, Outcome: x.Outcome, UpdatedAt: x.UpdatedAt})
+		// A row from Lambe's projection (stopped, interrupted) carries its result as the phase, with no outcome.
+		outcome := x.Outcome
+		if outcome == "" {
+			outcome = x.Phase
+		}
+		r.History = append(r.History, core.HistoryItem{Issue: x.Issue, Title: x.Title, Outcome: outcome, UpdatedAt: x.UpdatedAt})
 	}
 	return r
 }
@@ -434,14 +568,14 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 func (m *Module) Domain() core.DomainID { return core.DomainQueues }
 
 // guideTTL is how long a "needs setup" answer is trusted before asking again (someone may run
-// `lambe init` themselves). An answer of "nothing to set up" is kept until something changes
+// `lambe init` themselves), and how long to wait after a probe that gave no report. An answer of "nothing to set up" is kept until something changes
 // (a setup step, or InvalidateGuide), so the tab is never probed again and again.
 const guideTTL = 30 * time.Second
 
 // InvalidateGuide forgets the cached setup answer; the next Guide asks lambe again.
 func (m *Module) InvalidateGuide() {
 	m.mu.Lock()
-	m.guideKnown = false
+	m.guide, m.guideKnown = nil, false
 	m.mu.Unlock()
 }
 
@@ -453,7 +587,7 @@ func (m *Module) Guide(ctx context.Context) *core.Guide {
 		return nil
 	}
 	m.mu.Lock()
-	if m.guideProbing || (m.guideKnown && (m.guide == nil || time.Since(m.guideAt) < guideTTL)) {
+	if m.guideProbing || (m.guideKnown && (m.guide == nil && !m.guideUnsure || time.Since(m.guideAt) < guideTTL)) {
 		g := m.guide
 		m.mu.Unlock()
 		return g
@@ -462,9 +596,11 @@ func (m *Module) Guide(ctx context.Context) *core.Guide {
 	bin := m.Bin()
 	m.mu.Unlock()
 	var g *core.Guide
+	answered := false // only a report that was read says there is nothing to set up
 	if out, _, err := m.o.Runner.Run(ctx, bin, "doctor", "-json"); err == nil {
 		var checks []core.Check
-		if json.Unmarshal(out, &checks) == nil {
+		if json.Unmarshal(out, &checks) == nil && checks != nil {
+			answered = true
 			for _, c := range checks {
 				if c.Name == "config" && c.Status == core.StatusFail {
 					g = &queuesGuide
@@ -473,7 +609,10 @@ func (m *Module) Guide(ctx context.Context) *core.Guide {
 		}
 	}
 	m.mu.Lock()
-	m.guide, m.guideAt, m.guideKnown, m.guideProbing = g, time.Now(), true, false
+	if !answered {
+		g = m.guide
+	}
+	m.guide, m.guideAt, m.guideKnown, m.guideUnsure, m.guideProbing = g, time.Now(), true, !answered, false
 	m.mu.Unlock()
 	return g
 }
@@ -519,13 +658,21 @@ func (m *Module) RunInit(ctx context.Context, dir, configPath string) error {
 	switch {
 	case errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled):
 		return core.UnknownOutcome("lambe init timed out; check " + configPath + " before retrying")
+	case errors.Is(err, exec.ErrWaitDelay): // it exited 0
+		return core.UnknownOutcome("lambe init finished but did not close its output; check " + configPath + " before retrying")
 	case err != nil:
 		return fmt.Errorf("Queues setup could not run: %s", core.Sanitize(err.Error()))
-	case exit != 0:
-		return fmt.Errorf("Queues setup exited %d: nothing was set up", exit)
+	case exit < 0: // killed by a signal: it may have written some of its files first
+		return core.UnknownOutcome("lambe init was stopped before it finished; check " + configPath + " and " + dir + " before retrying")
 	}
-	if _, err := os.Stat(configPath); err != nil {
-		return errors.New("Queues setup finished but wrote no config at " + configPath)
+	_, statErr := os.Stat(configPath)
+	switch {
+	case exit != 0 && statErr == nil:
+		return core.UnknownOutcome(fmt.Sprintf("lambe init exited %d but left a config at %s; check it before retrying", exit, configPath))
+	case exit != 0:
+		return fmt.Errorf("Queues setup exited %d and wrote no config", exit)
+	case statErr != nil: // it says it worked, so its other files may be there
+		return core.UnknownOutcome("lambe init finished but there is no config at " + configPath + "; check " + dir + " before retrying")
 	}
 	m.SetConfigPath(configPath)
 	return nil
@@ -563,13 +710,24 @@ func (m *Module) GlobalQueues(ctx context.Context) ([]core.GlobalQueue, error) {
 		ConfigPath string            `json:"config_path"`
 		ProjectDir string            `json:"project_dir"`
 		Rows       []json.RawMessage `json:"rows"`
+		Error      string            `json:"error"`
 	}
 	if err := json.Unmarshal(out, &raw); err != nil {
 		return nil, fmt.Errorf("lambe global --json: %w", err)
 	}
 	qs := make([]core.GlobalQueue, 0, len(raw))
+	failed := ""
 	for _, r := range raw {
+		if r.Error != "" { // lambe could not read this queue: its empty rows are not "0 queued"
+			if failed == "" {
+				failed = r.Error
+			}
+			continue
+		}
 		qs = append(qs, core.GlobalQueue{Instance: r.Instance, Machine: r.Machine, ConfigPath: r.ConfigPath, ProjectDir: r.ProjectDir, Queued: len(r.Rows)})
+	}
+	if failed != "" && len(qs) == 0 {
+		return nil, fmt.Errorf("lambe global --json: %s", core.Sanitize(failed))
 	}
 	return qs, nil
 }

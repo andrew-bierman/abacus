@@ -119,7 +119,7 @@ func (s *tasksSection) toggleScope() tea.Cmd {
 		sc.global, sc.gsrc = false, nil
 		s.notice = "this workspace"
 		s.resetForTracker()
-		return s.refresh()
+		return tea.Batch(s.refresh(), s.tick())
 	}
 	if sc.projects == nil {
 		s.notice = "all workspaces is not available here"
@@ -140,5 +140,5 @@ func (s *tasksSection) toggleScope() tea.Cmd {
 	s.insWhy = "Insights are for one workspace: press A to go back to it."
 	s.notice = "all workspaces (read only)"
 	s.resetForTracker()
-	return s.refresh()
+	return tea.Batch(s.refresh(), s.tick())
 }

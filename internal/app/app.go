@@ -54,10 +54,20 @@ func DefaultEnv() Env {
 		Warn: warnOnce(func(s string) { fmt.Fprintln(os.Stderr, s) })}
 }
 
-// warnOnce passes the first warning through and drops the rest.
+// warnOnce passes each distinct warning through once and drops its repeats, so one warning (a
+// config error, say) never hides another. Safe for concurrent use.
 func warnOnce(f func(string)) func(string) {
-	var once sync.Once
-	return func(s string) { once.Do(func() { f(s) }) }
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	return func(s string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if seen[s] {
+			return
+		}
+		seen[s] = true
+		f(s)
+	}
 }
 
 // rexProbeTimeout reads ABACUS_REX_PROBE_TIMEOUT: a duration from 100ms to 30s, default 500ms.
@@ -92,6 +102,26 @@ func saveTracker(store core.ConfigStore) func(string) error {
 	}
 }
 
+// projectBoardURLWarn says whether a project config declares board_url (a global-only setting)
+// and the warning to surface about it. The second result is true when the warning is already one
+// of eff.Notes (so the caller does not print it twice).
+func projectBoardURLWarn(eff core.EffectiveConfig) (string, bool) {
+	for _, n := range eff.Notes {
+		if strings.Contains(n, "board_url") {
+			return n, true
+		}
+	}
+	if eff.Sources["board_url"] == core.LevelProject {
+		return "project settings: board_url is a global setting and was ignored", false
+	}
+	if eff.ProjectPath != "" {
+		if raw, err := core.ReadConfigRaw(eff.ProjectPath); err == nil && raw["board_url"] != nil {
+			return "project settings: board_url is a global setting and was ignored", false
+		}
+	}
+	return "", false
+}
+
 // boardURL is the board the CLI is pointed at, with where it came from: ABACUS_BOARD_URL, else
 // the saved board_url, else the shell's BOARD_URL, else "" (the CLI's own default: a linked
 // Vercel project, or the login's team board). BOARD_URL is validated like the others and then
@@ -120,12 +150,28 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if o.Demo {
 		return core.NewRegistry(lambe.NewDemo(), demo.NewLeases(), demo.NewTasks(), demo.NewBoard(), demo.NewAgents())
 	}
-	eff, _ := core.LoadEffective(e.Config, e.Cwd) // an unreadable file reads as empty here; Doctor reports it
+	eff, cfgErr := core.LoadEffective(e.Config, e.Cwd)
+	if cfgErr != nil && e.Warn != nil {
+		e.Warn(core.Sanitize(cfgErr.Error()) + " (continuing with empty settings; reads work, writes need a flag or environment target)")
+	}
 	cfg := eff.Config
+	projectURLWarn, warnedInNotes := projectBoardURLWarn(eff)
+	// Defense in depth: a cloned repository's project settings are untrusted and board_url is
+	// global-only. Never consume a project-level board_url even if a config loader applied it;
+	// keep the user's saved global value instead.
+	if eff.Sources["board_url"] == core.LevelProject {
+		cfg.BoardURL = ""
+		if g, err := e.Config.Load(); err == nil {
+			cfg.BoardURL = g.BoardURL
+		}
+	}
 	for _, n := range eff.Notes {
 		if e.Warn != nil {
 			e.Warn(n)
 		}
+	}
+	if projectURLWarn != "" && !warnedInNotes && e.Warn != nil {
+		e.Warn(projectURLWarn)
 	}
 	// --tracker (already validated by the CLI) wins over ABACUS_BD_DIR, the working directory and the settings.
 	envDir := e.Getenv("ABACUS_BD_DIR")
@@ -154,10 +200,14 @@ func Build(o cli.Options, e Env) *core.Registry {
 			offer = ""
 		}
 	}
+	store := e.Store
+	if o.LongLived {
+		store = core.RetrySoon(store)
+	}
 	bdMod := bd.New(bd.Options{
 		Bin: toolBin(e, cfg, "bd", "ABACUS_BD_BIN"), Ref: ref, InitDir: offer, ConfigMissing: choice.Missing,
 		SingleTracker: o.SingleTracker,
-		OnInit:        saveTracker(e.Config), Store: e.Store, Rules: cfg.ScanRules(),
+		OnInit:        saveTracker(e.Config), Store: store, Rules: cfg.ScanRules(),
 		Where: func() (roots, extra []string) {
 			roots, _ = core.ResolveRoots(nil, e.Getenv("ABACUS_ROOTS"), cfg)
 			for _, t := range core.DefaultRecentTrackers().List() {
@@ -171,6 +221,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if probeWarn != "" && e.Warn != nil {
 		e.Warn(probeWarn)
 	}
+	boardOpts := boardOptions(e, cfg, projectURLWarn)
 	mods := []core.Module{
 		lambe.New(lambe.Options{
 			Bin:        toolBin(e, cfg, "lambe", "ABACUS_LAMBE_BIN"),
@@ -184,7 +235,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		}),
 		bdMod,
 		insights(ref, bdMod.Export),
-		board.New(boardOptions(e, cfg)),
+		board.New(boardOpts),
 		// Rex is optional: ABACUS_REX_BIN overrides the lookup, and an absent Rex stays out of the
 		// tool list and Doctor. In --demo the demo Leases provider supplies the workspace instead.
 		// ABACUS_REX_HOSTS lists the only other machines a read may contact with -S (@rex adds the
@@ -197,7 +248,12 @@ func Build(o cli.Options, e Env) *core.Registry {
 		core.NewConfigCheck(e.Config),
 		core.NewInstallCheck(core.InstallOptions{Path: e.Getenv("PATH")}),
 	}
-	return core.NewRegistry(append(mods, agentFeeds(e, cfg, o.AllUsers)...)...)
+	meta := core.RegistryMeta{ConfigErr: cfgErr, TrackerSource: choice.Source, BoardSource: boardOpts.URLSource}
+	if meta.BoardSource == "" {
+		meta.BoardSource = "default"
+	}
+	mods = append(mods, agentFeeds(e, cfg, o.AllUsers)...)
+	return core.NewRegistryWithMeta(meta, mods...)
 }
 
 // agentFeeds are the Agents domain's modules: the native feed (processes and session files) and the
@@ -235,9 +291,10 @@ func toolBin(e Env, cfg core.Config, tool, env string) string {
 	return cfg.ToolPath(tool)
 }
 
-func boardOptions(e Env, cfg core.Config) board.Options {
+func boardOptions(e Env, cfg core.Config, projectURLWarn string) board.Options {
 	u, src, bad := boardURL(e, cfg)
-	return board.Options{Bin: toolBin(e, cfg, "board", "ABACUS_BOARD_BIN"), URL: u, URLSource: src, URLErr: bad, Getenv: e.Getenv}
+	return board.Options{Bin: toolBin(e, cfg, "board", "ABACUS_BOARD_BIN"), URL: u, URLSource: src, URLErr: bad,
+		ProjectURLWarn: projectURLWarn, Getenv: e.Getenv}
 }
 
 // leaseActor is the actor the bundled lease tool runs under: the configured one, else a name from the user

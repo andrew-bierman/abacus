@@ -67,7 +67,7 @@ type rawIssue struct {
 	ID           string          `json:"id"`
 	Title        string          `json:"title"`
 	Status       string          `json:"status"`
-	Priority     int             `json:"priority"`
+	Priority     *int            `json:"priority"` // nil: the record carries none
 	IssueType    string          `json:"issue_type"`
 	UpdatedAt    string          `json:"updated_at"`
 	Dependencies []rawDependency `json:"dependencies"`
@@ -80,6 +80,8 @@ type rawDependency struct {
 	ID             string `json:"id"`
 	Type           string `json:"type"`
 	DependencyType string `json:"dependency_type"`
+
+	Metadata json.RawMessage `json:"metadata"`
 }
 
 // UnmarshalJSON lets a dependency be a bare issue id (treated as a blocking one) as well as an
@@ -94,8 +96,14 @@ func (d *rawDependency) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, (*plain)(d))
 }
 
+// defaultPriority is bd's default, used for a record that carries none (the task list reads it the same way).
+const defaultPriority = 2
+
 func (r rawIssue) issue() Issue {
-	i := Issue{ID: r.ID, Title: r.Title, Status: ParseStatus(r.Status), Priority: r.Priority, Type: r.IssueType, Blocks: r.Blocks, Labels: r.Labels}
+	i := Issue{ID: r.ID, Title: r.Title, Status: ParseStatus(r.Status), Priority: defaultPriority, Type: r.IssueType, Blocks: r.Blocks, Labels: r.Labels}
+	if r.Priority != nil {
+		i.Priority = *r.Priority
+	}
 	// A missing or unparseable time is left zero: it only affects a staleness hint.
 	if t, err := time.Parse(time.RFC3339, r.UpdatedAt); err == nil {
 		i.UpdatedAt = t
@@ -114,7 +122,11 @@ func (r rawIssue) issue() Issue {
 		}
 		// The owner of the record is the dependent, whatever issue_id says: a record that names
 		// another issue_id would otherwise invert or lose the edge.
-		i.DependsOn = append(i.DependsOn, Dependency{ID: target, Type: ParseDepType(t)})
+		dep := Dependency{ID: target, Type: ParseDepType(t)}
+		if dep.Type == DepWaitsFor {
+			dep.Gate = core.GateOf(d.Metadata)
+		}
+		i.DependsOn = append(i.DependsOn, dep)
 	}
 	return i
 }
@@ -134,10 +146,19 @@ func ParseIssues(r io.Reader) ([]Issue, error) {
 	case err != nil:
 		return nil, err
 	case first == '[':
-		if err := json.NewDecoder(br).Decode(&raws); err != nil {
-			if tooLarge(err) {
-				return nil, errTooLarge
+		dec := json.NewDecoder(br)
+		err := dec.Decode(&raws)
+		if err == nil {
+			if _, end := dec.Token(); tooLarge(end) {
+				err = end
+			} else if end != io.EOF {
+				err = errors.New("unexpected data after the list")
 			}
+		}
+		if tooLarge(err) {
+			return nil, errTooLarge
+		}
+		if err != nil {
 			return nil, fmt.Errorf("unreadable issue list: %w", err)
 		}
 	default:

@@ -10,7 +10,7 @@
 │ ▸ 4…1.1 …   └─▾ Title at leve… ○  P1 │
 │   ↕ +5 more                          │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 40x30 ===
  [Tasks]  2/5            × 3 blocked · D
 ────────────────────────────────────────
@@ -41,36 +41,36 @@
 │ ⊘N held by N · →N holds N · ⊘↑ held… │
 │ ○ open ◐ active ● blocked ■ closed … │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 [List] Kanban  Graph  Insights                                 9 tasks · 9 ready
 [open] / to filter                                     9 of 9 · sort: priority ↑
 ╭─ ▸ Tasks · dots ─────────────────────────────────────────────────────────────╮
-│   tr-abcd            ▾ Title at level 0 0/1          ▱▱▱▱ ○  P1     -    -   │
-│   tr-abcd.1          └─▾ Title at level 1 0/1        ▱▱▱▱ ○  P1     -    -   │
-│   tr-abcd.1.1          └─▾ Title at level 2 0/1      ▱▱▱▱ ○  P1     -    -   │
-│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1    ▱▱▱▱ ○  P1     -    -   │
-│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1  ▱▱▱▱ ○  P1     -    -   │
+│   tr-abcd            ▾ Title at level 0 0/1           ○  P1     -    -   -   │
+│   tr-abcd.1          └─▾ Title at level 1 0/1         ○  P1     -    -   -   │
+│   tr-abcd.1.1          └─▾ Title at level 2 0/1       ○  P1     -    -   -   │
+│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1     ○  P1     -    -   -   │
+│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1   ○  P1     -    -   -   │
 │   ↕ +5 more                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
+? help · q quit · enter details · tab/→ next tab · : command · / filter …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                 9 tasks · 9 ready
 [open] / to filter                                     9 of 9 · sort: priority ↑
 ╭─ ▸ Tasks · dots ─────────────────────────────────────────────────────────────╮
-│   id                 title                           done st P  dep type age │
-│   tr-abcd            ▾ Title at level 0 0/1          ▱▱▱▱ ○  P1     -    -   │
-│   tr-abcd.1          └─▾ Title at level 1 0/1        ▱▱▱▱ ○  P1     -    -   │
-│   tr-abcd.1.1          └─▾ Title at level 2 0/1      ▱▱▱▱ ○  P1     -    -   │
-│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1    ▱▱▱▱ ○  P1     -    -   │
-│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1  ▱▱▱▱ ○  P1     -    -   │
-│   tr-abcd.1.1.1.1.1          └─▾ Title at level 5 0… ▱▱▱▱ ○  P1     -    -   │
-│   6…abcd.1.1.1.1.1.1           └─▾ Title at level 6… ▱▱▱▱ ○  P1     -    -   │
-│   7…cd.1.1.1.1.1.1.1 …           └─▾ Title at level… ▱▱▱▱ ○  P1     -    -   │
-│   8….1.1.1.1.1.1.1.1 …           └── Title at level…      ○  P1     -    -   │
+│   id                 title                            st P  dep type age who │
+│   tr-abcd            ▾ Title at level 0 0/1           ○  P1     -    -   -   │
+│   tr-abcd.1          └─▾ Title at level 1 0/1         ○  P1     -    -   -   │
+│   tr-abcd.1.1          └─▾ Title at level 2 0/1       ○  P1     -    -   -   │
+│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1     ○  P1     -    -   -   │
+│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1   ○  P1     -    -   -   │
+│   tr-abcd.1.1.1.1.1          └─▾ Title at level 5 0/1 ○  P1     -    -   -   │
+│   6…abcd.1.1.1.1.1.1           └─▾ Title at level 6 … ○  P1     -    -   -   │
+│   7…cd.1.1.1.1.1.1.1 …           └─▾ Title at level … ○  P1     -    -   -   │
+│   8….1.1.1.1.1.1.1.1 …           └── Title at level 8 ○  P1     -    -   -   │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -85,17 +85,17 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent                                │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view …
+? help · q quit · enter details · tab/→ next tab · : command · / filter …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                dots · 9 tasks · 9 ready  × 3 blocked · D
 [List] Kanban  Graph  Insights                                                                         9 tasks · 9 ready
 [open] / to filter                                                                             9 of 9 · sort: priority ↑
 ╭─ ▸ Tasks · dots ─────────────────────────────────────────────────────╮ ╭─ tr-abcd.1.1.1.1 ───────────────────────────╮
-│   tr-abcd            ▾ Title at level 0 0/1           ▱▱▱▱ ○  P1     │ │ tr-abcd.1.1.1.1                             │
-│   tr-abcd.1          └─▾ Title at level 1 0/1         ▱▱▱▱ ○  P1     │ │ Title at level 4                            │
-│   tr-abcd.1.1          └─▾ Title at level 2 0/1       ▱▱▱▱ ○  P1     │ │ ○ open  P1                                  │
-│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1     ▱▱▱▱ ○  P1     │ │ ready                                       │
-│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1   ▱▱▱▱ ○  P1     │ │ parent  ○ tr-abcd.1.1.1 Title at level 3    │
+│   tr-abcd            ▾ Title at level 0 0/1           ○  P1     -    │ │ tr-abcd.1.1.1.1                             │
+│   tr-abcd.1          └─▾ Title at level 1 0/1         ○  P1     -    │ │ Title at level 4                            │
+│   tr-abcd.1.1          └─▾ Title at level 2 0/1       ○  P1     -    │ │ ○ open  P1                                  │
+│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1     ○  P1     -    │ │ ready                                       │
+│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1   ○  P1     -    │ │ parent  ○ tr-abcd.1.1.1 Title at level 3    │
 │   ↕ +5 more                                                          │ │   ↕ +12 more                                │
 ╰──────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
 ? help · q quit · tab/→ next tab · : command · / filter · h/l fold · v view · s/S sort · enter details · T tree/flat …
@@ -105,16 +105,16 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                d
 [List] Kanban  Graph  Insights                                                                         9 tasks · 9 ready
 [open] / to filter                                                                             9 of 9 · sort: priority ↑
 ╭─ ▸ Tasks · dots ─────────────────────────────────────────────────────╮ ╭─ tr-abcd.1.1.1.1 ───────────────────────────╮
-│   id                 title                            done st P  dep │ │ tr-abcd.1.1.1.1                             │
-│   tr-abcd            ▾ Title at level 0 0/1           ▱▱▱▱ ○  P1     │ │ Title at level 4                            │
-│   tr-abcd.1          └─▾ Title at level 1 0/1         ▱▱▱▱ ○  P1     │ │ ○ open  P1                                  │
-│   tr-abcd.1.1          └─▾ Title at level 2 0/1       ▱▱▱▱ ○  P1     │ │ ready                                       │
-│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1     ▱▱▱▱ ○  P1     │ │ parent  ○ tr-abcd.1.1.1 Title at level 3    │
-│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1   ▱▱▱▱ ○  P1     │ │                                             │
-│   tr-abcd.1.1.1.1.1          └─▾ Title at level 5 0/1 ▱▱▱▱ ○  P1     │ │ Blocked by (0)                              │
-│   6…abcd.1.1.1.1.1.1           └─▾ Title at level 6 … ▱▱▱▱ ○  P1     │ │   none                                      │
-│   7…cd.1.1.1.1.1.1.1 …           └─▾ Title at level … ▱▱▱▱ ○  P1     │ │                                             │
-│   8….1.1.1.1.1.1.1.1 …           └── Title at level 8      ○  P1     │ │ Blocks (0)                                  │
+│   id                 title                            st P  dep type │ │ tr-abcd.1.1.1.1                             │
+│   tr-abcd            ▾ Title at level 0 0/1           ○  P1     -    │ │ Title at level 4                            │
+│   tr-abcd.1          └─▾ Title at level 1 0/1         ○  P1     -    │ │ ○ open  P1                                  │
+│   tr-abcd.1.1          └─▾ Title at level 2 0/1       ○  P1     -    │ │ ready                                       │
+│   tr-abcd.1.1.1          └─▾ Title at level 3 0/1     ○  P1     -    │ │ parent  ○ tr-abcd.1.1.1 Title at level 3    │
+│ ▸ tr-abcd.1.1.1.1          └─▾ Title at level 4 0/1   ○  P1     -    │ │                                             │
+│   tr-abcd.1.1.1.1.1          └─▾ Title at level 5 0/1 ○  P1     -    │ │ Blocked by (0)                              │
+│   6…abcd.1.1.1.1.1.1           └─▾ Title at level 6 … ○  P1     -    │ │   none                                      │
+│   7…cd.1.1.1.1.1.1.1 …           └─▾ Title at level … ○  P1     -    │ │                                             │
+│   8….1.1.1.1.1.1.1.1 …           └── Title at level 8 ○  P1     -    │ │ Blocks (0)                                  │
 │                                                                      │ │   none                                      │
 │                                                                      │ │                                             │
 │                                                                      │ │ Children                                    │
@@ -154,7 +154,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                d
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent  │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred  │
 ╰────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command …
+? help · q quit · enter details · tab/→ next tab …
 === 60x24 ===
  Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
@@ -179,7 +179,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                d
 │ ⊘N held by N · →N holds N · ⊘↑ held by parent            │
 │ ○ open ◐ active ● blocked ■ closed ◇ deferred            │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · / filter …
+? help · q quit · enter details · tab/→ next tab …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents            dots · 9 tasks · 9 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────

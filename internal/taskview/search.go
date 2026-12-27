@@ -36,7 +36,6 @@ func (v *View) SearchDocs() []core.SearchDoc {
 				has = append(has, h.name)
 			}
 		}
-		stale := r.Status != "closed" && !r.updated.IsZero() && v.now.Sub(r.updated) > core.TaskStaleAfter
 		meta := []string{strings.ReplaceAll(r.Status, "_", " "), "P" + string(rune('0'+min(max(r.Priority, 0), 9)))}
 		if r.Assignee != "" {
 			meta = append(meta, r.Assignee)
@@ -45,7 +44,7 @@ func (v *View) SearchDocs() []core.SearchDoc {
 			Domain: core.DomainTasks, Kind: core.KindTask, ID: r.ID, Ref: r.ID, Title: r.Title, Body: body.String(),
 			Meta: strings.Join(meta, " · "), Status: r.Status, Who: r.Assignee, Type: r.Type, Parent: r.Parent, Labels: r.Labels,
 			Priority: r.Priority, HasPriority: true, Blocked: r.Blocked, Ready: r.Ready, HasDerived: !v.snap.DepsUnknown,
-			Stale: stale, Has: has, Updated: r.updated, Created: r.created,
+			Stale: r.stale, Has: has, Updated: r.updated, Created: r.created,
 		})
 	}
 	return out

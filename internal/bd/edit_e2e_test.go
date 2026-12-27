@@ -14,9 +14,7 @@ import (
 
 // The edits through the real bd, in an isolated temp tracker with an isolated HOME. Skips without bd.
 func TestRealBdEditsAgainstAnIsolatedTemporaryTracker(t *testing.T) {
-	if _, err := exec.LookPath("bd"); err != nil {
-		t.Skip("bd is not installed")
-	}
+	needRealBd(t)
 	home, proj := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", home+"/s")

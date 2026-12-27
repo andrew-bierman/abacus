@@ -24,6 +24,11 @@ func TestServeWritesATaskEndToEnd(t *testing.T) {
 		t.Skip("git is not installed")
 	}
 	home, proj := t.TempDir(), t.TempDir()
+	if real, err := filepath.EvalSymlinks(proj); err != nil {
+		t.Fatal(err)
+	} else if p := trackerAbove(real); p != "" { // before any bd command: bd looks upwards and would use that one
+		t.Skipf("the temp folder is below a tracker (%s): set TMPDIR elsewhere", p)
+	}
 	env := []string{"ABACUS_TEST_AS_MAIN=1", "HOME=" + home, "USER=abacus-test", "BEADS_ACTOR=abacus-test",
 		"XDG_STATE_HOME=" + home + "/s", "XDG_CONFIG_HOME=" + home + "/c", "XDG_DATA_HOME=" + home + "/d",
 		"PATH=" + filepath.Dir(bd) + ":" + filepath.Dir(git) + ":/usr/bin:/bin"}

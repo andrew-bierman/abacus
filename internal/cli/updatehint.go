@@ -86,7 +86,7 @@ func (d Deps) latestForHint(ctx context.Context) string {
 	if perr == nil && versionRE.MatchString(tag) {
 		if b, err := json.Marshal(updateHintCache{CheckedAt: now, Tag: tag}); err == nil {
 			_ = os.MkdirAll(filepath.Dir(path), 0o700)
-			_ = os.WriteFile(path, b, 0o600)
+			_ = writeAtomicMode(path, b, 0o600) // not in place: another abacus reading it must never see it half written
 		}
 	}
 	return tag

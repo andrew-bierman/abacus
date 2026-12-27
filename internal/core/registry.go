@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"time"
 )
 
@@ -11,11 +13,72 @@ type Entry struct {
 	Detection Detection
 }
 
+// RegistryMeta is what the app learned while building the registry that is not a module: the
+// error from reading the global config (an unreadable file leaves settings empty while reads
+// continue with a warning) and where the Tasks tracker and Board target came from.
+// TrackerSource is ResolveTracker's source (flag, env, here, config, config-missing,
+// workspace or none); BoardSource is the boardURL source (ABACUS_BOARD_URL,
+// board_url (config), BOARD_URL or default).
+type RegistryMeta struct {
+	ConfigErr     error
+	TrackerSource string
+	BoardSource   string
+}
+
 // Registry holds compiled-in modules in a fixed order.
-type Registry struct{ mods []Module }
+type Registry struct {
+	mods []Module
+	meta RegistryMeta
+}
 
 // NewRegistry returns a registry iterating modules in the given order.
 func NewRegistry(mods ...Module) *Registry { return &Registry{mods: mods} }
+
+// NewRegistryWithMeta returns a registry iterating modules in the given order, carrying the
+// config error and target sources the app recorded (needed to gate writes when the global
+// config could not be read).
+func NewRegistryWithMeta(meta RegistryMeta, mods ...Module) *Registry {
+	return &Registry{mods: mods, meta: meta}
+}
+
+// Meta returns the metadata the app recorded for this registry.
+func (r *Registry) Meta() RegistryMeta { return r.meta }
+
+// ConfigError returns core.LoadEffective's error when the global config could not be read, or
+// nil when it could. Reads continue with empty settings; writes must not trust targets that did
+// not come from a flag or environment variable.
+func (r *Registry) ConfigError() error { return r.meta.ConfigErr }
+
+// ConfigUnreadable reports whether the global config could not be read.
+func (r *Registry) ConfigUnreadable() bool { return r.meta.ConfigErr != nil }
+
+// TrackerSource names where the Tasks tracker came from (see TrackerChoice.Source).
+func (r *Registry) TrackerSource() string { return r.meta.TrackerSource }
+
+// BoardSource names where the Board target came from (ABACUS_BOARD_URL, board_url (config),
+// BOARD_URL or default).
+func (r *Registry) BoardSource() string { return r.meta.BoardSource }
+
+// TrackerTargetExplicit reports whether the Tasks tracker came from --tracker (flag) or
+// ABACUS_BD_DIR (env): the targets trusted for writes when the global config was unreadable.
+func (r *Registry) TrackerTargetExplicit() bool {
+	switch r.meta.TrackerSource {
+	case "flag", "env":
+		return true
+	}
+	return false
+}
+
+// BoardTargetExplicit reports whether the Board target came from an environment variable
+// (ABACUS_BOARD_URL or BOARD_URL): the targets trusted for writes when the global config was
+// unreadable.
+func (r *Registry) BoardTargetExplicit() bool {
+	switch r.meta.BoardSource {
+	case "ABACUS_BOARD_URL", "BOARD_URL":
+		return true
+	}
+	return false
+}
 
 // DetectDeadline bounds one tool's first detection attempt, so a slow probe cannot hold up the
 // first frame; the probes run side by side. DetectRetryDeadline bounds the one retry of an
@@ -35,25 +98,147 @@ var (
 // is tried once more with DetectRetryDeadline; if it is still silent it is "preparing" when its
 // built-in copy was unpacked moments ago, else broken ("detection timed out").
 func (r *Registry) Detect(ctx context.Context) []Entry {
-	ClearEmbeddedFailures() // a refresh tries a failed built-in tool again
-	r.Prepare(ctx, false)
-	chans := make([]chan Detection, len(r.mods))
-	for i, m := range r.mods {
-		chans[i] = make(chan Detection, 1)
-		go func() { chans[i] <- detectOne(ctx, m) }()
+	run := r.StartDetect(ctx)
+	<-run.done
+	return run.entries()
+}
+
+// stillChecking is the detail of a tool whose detection has not ended in a partial answer.
+const stillChecking = "Still checking this tool; it has not answered yet."
+
+// DetectRun is one detection of every module, in progress or ended. A long-lived server shares one between
+// its requests, and can take what has answered so far instead of waiting for the slowest tool.
+type DetectRun struct {
+	started  time.Time
+	done     chan struct{}
+	answered []chan struct{} // one per module, closed when its answer is in out
+	mu       sync.Mutex
+	out      []Entry
+	ended    time.Time
+}
+
+// StartDetect begins Detect under ctx, which is the run's lifetime and not one caller's, and returns at once.
+func (r *Registry) StartDetect(ctx context.Context) *DetectRun {
+	run := &DetectRun{started: time.Now(), done: make(chan struct{}), out: r.PreparingEntries(stillChecking), answered: make([]chan struct{}, len(r.mods))}
+	for i := range run.answered {
+		run.answered[i] = make(chan struct{})
 	}
-	out := make([]Entry, 0, len(r.mods))
-	for i, m := range r.mods {
-		d := <-chans[i]
-		// Version and Detail come from the tool; no front-end should ever see control characters.
-		d.Version, d.Detail = Sanitize(d.Version), Sanitize(d.Detail)
-		if l, ok := m.(Located); ok && d.State != Absent {
-			f := l.Located()
-			d.Path, d.Source, d.Ignored = Sanitize(f.Bin), f.Src, Sanitize(f.Ignored)
+	go func() {
+		defer close(run.done)
+		ClearEmbeddedFailures()                         // a refresh tries a failed built-in tool again
+		_ = Recovered(func() { r.Prepare(ctx, false) }) // detection then says what is wrong with each tool
+		var wg sync.WaitGroup
+		for i, m := range r.mods {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer close(run.answered[i])
+				d := detectOne(ctx, m)
+				// Version and Detail come from the tool; no front-end should ever see control characters.
+				d.Version, d.Detail = Sanitize(d.Version), Sanitize(d.Detail)
+				if l, ok := m.(Located); ok && d.State != Absent {
+					f := l.Located()
+					d.Path, d.Source, d.Ignored = Sanitize(f.Bin), f.Src, Sanitize(f.Ignored)
+				}
+				run.mu.Lock()
+				run.out[i].Detection = d
+				run.mu.Unlock()
+			}()
 		}
-		out = append(out, Entry{Module: m, Detection: d})
+		wg.Wait()
+		run.mu.Lock()
+		run.ended = time.Now()
+		run.mu.Unlock()
+	}()
+	return run
+}
+
+// Wait returns every module's entry once the run ends. When ctx ends first, or the run is older than limit, it
+// returns what has answered so far, with the rest as preparing, and complete is false. A module that provides a
+// domain in need is waited for past the limit (detection itself is bounded, and so is ctx): a caller that cannot do
+// without a tool must not take its silence for its absence.
+func (d *DetectRun) Wait(ctx context.Context, limit time.Duration, need ...DomainID) (entries []Entry, complete bool) {
+	t := time.NewTimer(max(0, time.Until(d.started.Add(limit))))
+	defer t.Stop()
+	select {
+	case <-d.done:
+	case <-ctx.Done():
+	case <-t.C:
+	}
+	for i, e := range d.entries() {
+		if slices.ContainsFunc(need, func(id DomainID) bool { return provides(e.Module, id) }) {
+			select {
+			case <-d.answered[i]:
+			case <-ctx.Done():
+			}
+		}
+	}
+	return d.entries(), d.Ended()
+}
+
+// Done is closed when every module has answered.
+func (d *DetectRun) Done() <-chan struct{} { return d.done }
+
+// Ended reports whether every module has answered.
+func (d *DetectRun) Ended() bool {
+	select {
+	case <-d.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// Fresh reports whether the run is still going, or ended less than ttl ago.
+func (d *DetectRun) Fresh(ttl time.Duration) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.ended.IsZero() || time.Since(d.ended) < ttl
+}
+
+func (d *DetectRun) entries() []Entry {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.out)
+}
+
+// For is the registry with only the modules that provide d, so a one-domain command neither waits for nor
+// unpacks a tool it will not use.
+func (r *Registry) For(d DomainID) *Registry {
+	out := &Registry{meta: r.meta}
+	for _, m := range r.mods {
+		if provides(m, d) {
+			out.mods = append(out.mods, m)
+		}
 	}
 	return out
+}
+
+// provides reports whether m has any capability of the domain (the interfaces ReadDomain and
+// ResolveProviders look for).
+func provides(m Module, d DomainID) bool {
+	switch d {
+	case DomainTasks:
+		switch m.(type) {
+		case TaskProvider, TaskSource, ProjectSource, TaskHistorySource, TaskFingerprinter, TrackerSwitcher, TaskWriter, TaskReader, InsightsProvider:
+			return true
+		}
+	case DomainBoard:
+		switch m.(type) {
+		case BoardProvider, BoardWriter:
+			return true
+		}
+	case DomainLeases:
+		_, ok := m.(LeaseProvider)
+		return ok
+	case DomainQueues:
+		_, ok := m.(QueueProvider)
+		return ok
+	case DomainAgents:
+		_, ok := m.(AgentFeed)
+		return ok
+	}
+	return false
 }
 
 // deferredTools are built-in tools whose detection unpacks nothing: they are unpacked on first
@@ -100,7 +285,13 @@ func attempt(parent context.Context, m Module, d time.Duration, raiseExec bool) 
 		ctx = WithExecTimeout(ctx, d)
 	}
 	ch := make(chan Detection, 1)
-	go func() { ch <- m.Detect(ctx) }()
+	go func() {
+		var det Detection
+		if err := Recovered(func() { det = m.Detect(ctx) }); err != nil {
+			det = Detection{State: Broken, Detail: err.Error()}
+		}
+		ch <- det
+	}()
 	expired := func(det Detection) bool {
 		return (det.State == Broken || det.State == Incompatible) && ctx.Err() != nil && parent.Err() == nil
 	}
@@ -154,6 +345,13 @@ func (r *Registry) PreparingEntries(detail string) []Entry {
 		out[i] = Entry{Module: m, Detection: Detection{State: Preparing, Detail: detail}}
 	}
 	return out
+}
+
+// PreparingFor reports whether a tool that provides one of the domains is still preparing.
+func PreparingFor(entries []Entry, need ...DomainID) bool {
+	return slices.ContainsFunc(entries, func(e Entry) bool {
+		return e.Detection.State == Preparing && slices.ContainsFunc(need, func(id DomainID) bool { return provides(e.Module, id) })
+	})
 }
 
 // HasPreparing reports whether any tool is still preparing.

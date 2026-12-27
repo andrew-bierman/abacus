@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/core/modtest"
 )
 
 func i64(v int64) *int64 { return &v }
@@ -441,5 +442,41 @@ func TestReadAgentsCleansTheHostSample(t *testing.T) {
 	r := core.ReadAgents(context.Background(), []core.Entry{{Module: f, Detection: core.Detection{State: core.Ready}}})
 	if r.Host == nil || *r.Host.CPUPercent != 100 || r.Host.Load != nil {
 		t.Fatalf("host = %+v", r.Host)
+	}
+}
+
+// hungFeed ignores its deadline, as a feed blocked on a dead file system does.
+type hungFeed struct {
+	*modtest.Fake
+	release chan struct{}
+}
+
+func (h hungFeed) Agents(context.Context) ([]core.Agent, core.AgentsExtra, error) {
+	<-h.release
+	return nil, core.AgentsExtra{}, nil
+}
+
+// Feeds run side by side, so two that hang cost one deadline, not one each, the note names each, and what the
+// healthy feed said is still there.
+func TestReadAgentsWaitsOnceForFeedsThatHang(t *testing.T) {
+	old := core.AgentFeedDeadline
+	core.AgentFeedDeadline = 10 * time.Millisecond
+	t.Cleanup(func() { core.AgentFeedDeadline = old })
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	ready := core.Detection{State: core.Ready}
+	var entries []core.Entry
+	for _, name := range []string{"one", "two", "three"} {
+		entries = append(entries, core.Entry{Module: hungFeed{&modtest.Fake{IDStr: name}, release}, Detection: ready})
+	}
+	good := &feed{name: "good", state: core.Ready, list: []core.Agent{{Harness: core.HarnessCodex, PID: 5, State: core.AgentIdle, Source: core.EvidenceProcess}}}
+	entries = append(entries, core.Entry{Module: good, Detection: ready})
+	start := time.Now()
+	r := core.ReadAgents(context.Background(), entries)
+	if d := time.Since(start); d > 4*time.Second {
+		t.Errorf("three hung feeds were waited for one after another: %v", d)
+	}
+	if len(r.Agents) != 1 || len(r.Notes) != 3 || !strings.Contains(r.Notes[1], "two") {
+		t.Errorf("agents %v, notes %q", r.Agents, r.Notes)
 	}
 }

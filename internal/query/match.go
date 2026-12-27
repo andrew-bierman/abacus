@@ -31,25 +31,22 @@ type Doc interface {
 
 // Match reports whether d satisfies q. now anchors durations such as 7d.
 func (q Query) Match(d Doc, now time.Time) bool {
-	for _, w := range q.Words {
-		if !wordMatches(w, d.Text()) {
-			return false
+	if len(q.Words) > 0 {
+		texts := d.Text()
+		for _, w := range q.Words {
+			if !wordMatches(w, texts) {
+				return false
+			}
 		}
 	}
-	byField := map[string][]Pred{}
-	var order []string
-	for _, p := range q.Preds {
-		if _, seen := byField[p.Field]; !seen {
-			order = append(order, p.Field)
+	// This runs once per document of every list and search, so it groups the predicates by field in
+	// place: the first one of a field answers for all of them.
+	for i, p := range q.Preds {
+		if slices.ContainsFunc(q.Preds[:i], func(e Pred) bool { return e.Field == p.Field }) {
+			continue
 		}
-		byField[p.Field] = append(byField[p.Field], p)
-	}
-	for _, f := range order {
-		v, ok := d.Field(f)
-		if !ok {
-			return false
-		}
-		if !fieldMatches(f, byField[f], v, now) {
+		v, ok := d.Field(p.Field)
+		if !ok || !fieldMatches(p.Field, q.Preds[i:], v, now) {
 			return false
 		}
 	}
@@ -81,33 +78,21 @@ func subsequence(needle, hay string) bool {
 	return i == len(n)
 }
 
-// fieldMatches applies every predicate on one field: the positive equality values are alternatives
-// (OR), each comparison and each exclusion must also hold (AND).
+// fieldMatches applies every predicate of preds that is on field: the positive equality values are
+// alternatives (OR), each comparison and each exclusion must also hold (AND).
 func fieldMatches(field string, preds []Pred, v Value, now time.Time) bool {
-	var alts []Pred
+	alts, held := false, false
 	for _, p := range preds {
 		switch {
-		case p.Neg:
-			if predHolds(field, p, v, now) {
-				return false
-			}
-		case p.Op == OpEq:
-			alts = append(alts, p)
-		default:
-			if !predHolds(field, p, v, now) {
-				return false
-			}
+		case p.Field != field:
+		case !p.Neg && p.Op == OpEq:
+			alts = true
+			held = held || predHolds(field, p, v, now)
+		case predHolds(field, p, v, now) == p.Neg:
+			return false
 		}
 	}
-	if len(alts) == 0 {
-		return true
-	}
-	for _, p := range alts {
-		if predHolds(field, p, v, now) {
-			return true
-		}
-	}
-	return false
+	return held || !alts
 }
 
 // predHolds is whether the (non-negated) predicate is true of v: any of its values for equality.

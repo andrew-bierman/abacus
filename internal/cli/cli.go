@@ -28,6 +28,8 @@ type Options struct {
 	trackerSet bool // --tracker was given, even with an empty value
 	// SingleTracker requires the task source to read one tracker, without workspace discovery.
 	SingleTracker bool
+	// LongLived says the process stays up and refreshes (serve), so a failed read is not remembered for long.
+	LongLived bool
 	// All reads every workspace under the roots instead of one tracker; Roots are the --root folders.
 	All   bool
 	Roots []string
@@ -305,7 +307,7 @@ func dispatch(args []string, d Deps) int {
 		dctx, dcancel = d.withTimeout(cliTimeout + core.DetectRetryDeadline + core.PreparingWait)
 	}
 	var entries []core.Entry
-	if !*asJSON && interactive(d.Out) { // a person at a terminal waits (bounded) for tools still starting
+	if !*asJSON && interactive(rawWriter(d.Out)) { // a person at a terminal waits (bounded) for tools still starting
 		entries = reg.DetectSettled(dctx)
 	} else { // JSON and pipes report "preparing" as it is, exit 0, at once
 		entries = reg.Detect(dctx)

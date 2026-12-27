@@ -2,13 +2,17 @@
   "argv": [
     "bd",
     "close",
-    "ac-12"
+    "ac-12",
+    "--json",
+    "--reason=done"
   ],
   "change": [
     "close task ac-12",
+    "title: \"wire the lease heartbeat\"",
+    "status: \"in_progress\" -\u003e \"closed\"",
     "reason: \"done\""
   ],
   "dry_run": true,
-  "plan_digest": "ac0b15ab34ede8313b66670963eb0963f7fc46d88cf62b0cd52b7dbf5e135192",
+  "plan_digest": "5f6720e791c225d760348e7a89b8a5989edf6cf2337fceb7c1ccd09f16aaf0f8",
   "schema_version": 1
 }

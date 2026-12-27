@@ -10,7 +10,7 @@
 
 
 
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 40x30 ===
  Board  Tasks  [Leases]  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 
 
 
-? help · q quit · tab/→ next tab …
+? help · q quit · enter details …
 === 80x12 ===
 abacus   Board  Tasks  [Leases]  Queues  Agents
 ╭─ ▸ Workspace ────────────────────────────────────────────────────────────────╮
@@ -54,7 +54,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents
 
 
 
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
+? help · q quit · enter details · tab/→ next tab · : command · ↑/↓ move …
 === 80x30 ===
 abacus   Board  Tasks  [Leases]  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents
 
 
 
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · enter details …
+? help · q quit · enter details · tab/→ next tab · : command · ↑/↓ move …
 === 120x12 ===
 abacus   Board  Tasks  [Leases]  Queues  Agents                                                                 14 tasks
 ╭─ ▸ Workspace ────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -154,7 +154,7 @@ abacus   Board  Tasks  [Leases]  Queues  Agents
 
 
 
-? help · q quit · tab/→ next tab · : command · ↑/↓ move …
+? help · q quit · enter details · tab/→ next tab …
 === 140x32 ===
 abacus   Board  Tasks  [Leases]  Queues  Agents                                                                                     14 tasks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

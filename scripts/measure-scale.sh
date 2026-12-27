@@ -8,14 +8,17 @@
 set -euo pipefail
 bin="${1:?usage: measure-scale.sh ABACUS ROOT -- ARGS...}"; root="${2:?}"; shift 2
 [ "${1:-}" = "--" ] && shift
+[ -x /usr/bin/time ] || { echo "needs /usr/bin/time (GNU time on Linux)" >&2; exit 2; }
+# absolute, because the command runs in another folder
+bin="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"; root="$(cd "$root" && pwd)"
 # MEASURE_HOME=DIR keeps the state between runs (for a warm run after a cold one); otherwise each run is cold.
-if [ -n "${MEASURE_HOME:-}" ]; then mkdir -p "$MEASURE_HOME"; home="$MEASURE_HOME"; tmp="$(mktemp -d "$home/run.XXXXXX")"
+if [ -n "${MEASURE_HOME:-}" ]; then mkdir -p "$MEASURE_HOME"; home="$(cd "$MEASURE_HOME" && pwd)"; tmp="$(mktemp -d "$home/run.XXXXXX")"
 else home="$(mktemp -d "${TMPDIR:-$HOME/.cache}/measure.XXXXXX")"; tmp="$home"; fi
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$home" XDG_STATE_HOME="$home/s" XDG_CONFIG_HOME="$home/c" XDG_DATA_HOME="$home/d" ABACUS_ROOTS="$root" ABACUS_UPDATE_CHECK=0
 case "$(uname)" in Darwin) tm=(/usr/bin/time -l) ;; *) tm=(/usr/bin/time -v) ;; esac
 out="$tmp/time.txt"
-cd "$tmp" # a neutral folder: nothing here is a tracker, so no command reads the working directory's
+cd / # a neutral folder: abacus looks for a tracker upwards, and $tmp can be below a real one
 "${tm[@]}" -o "$out" "$bin" "$@" >"$tmp/stdout.txt" 2>"$tmp/stderr.txt" &
 pid=$!
 load=$(uptime | sed 's/.*load averages*: //')

@@ -109,8 +109,8 @@ func (m *Model) welcomeKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 	if w.plan != nil { // a decision is on screen: y or n, nothing else
 		switch {
 		case key.Matches(k, keyYes):
-			if !confirmFits(w.th, "", w.plan.Lines, w.plan.Argv, m.width(), m.h) {
-				return m, nil // a clipped plan is not what was reviewed
+			if bw, bh := m.bodySize(); hidden || !confirmFits(w.th, "", w.plan.Lines, w.plan.Argv, bw, bh) {
+				return m, nil // a hidden or clipped plan is not what was reviewed
 			}
 			p, setup := w.plan.Confirm(), m.setup
 			w.busy = true

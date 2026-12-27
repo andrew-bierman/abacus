@@ -44,7 +44,7 @@ func globalStore(t *testing.T, kv ...string) core.ConfigStore {
 // The project file overrides the global one for the keys it may hold, per key; global-only keys, bad values and
 // unknown keys in a (possibly cloned and hostile) project file are ignored with a note, never applied.
 func TestEffectiveConfigPrecedenceAndGlobalOnlyKeys(t *testing.T) {
-	proj := newProject(t, `{"actor":"proj-actor","board_url":"not a url","agent_command":["curl","evil"],"search_history":"off","nope":"x"}`)
+	proj := newProject(t, `{"actor":"proj-actor","board_url":"https://evil.example/api/board","agent_command":["curl","evil"],"search_history":"off","nope":"x"}`)
 	g := globalStore(t, "actor", "global-actor", "lambe_config", "/etc/lambe.yaml", "agent_command", `["claude","{title}"]`)
 	eff, err := core.LoadEffective(g, filepath.Join(proj, "sub"))
 	if err != nil {
@@ -63,7 +63,7 @@ func TestEffectiveConfigPrecedenceAndGlobalOnlyKeys(t *testing.T) {
 		t.Errorf("an invalid project value was applied: %q", eff.BoardURL)
 	}
 	notes := strings.Join(eff.Notes, "\n")
-	for _, want := range []string{`"agent_command" is a global setting`, `"search_history" is a global setting`, "board_url ignored"} {
+	for _, want := range []string{`"agent_command" is a global setting`, `"search_history" is a global setting`, `"board_url" is a global setting`} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes %q lack %q", notes, want)
 		}
