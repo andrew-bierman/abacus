@@ -560,7 +560,8 @@ func TestReadMergesEveryLiveDaemonUnlessOneIsSelected(t *testing.T) {
 		d.Addr, d.BearerToken = strings.TrimPrefix(srv.URL, "http://"), secret
 		writeDescriptor(t, dir, "stateapi-"+n+".json", d)
 	}
-	o := Options{StateDir: dir, PidAlive: func(int) bool { return true }, Identity: func(int) (string, error) { return "id-ok", nil }}
+	// The fixtures' loop heartbeat is from 2026-11-19: read them at that time, not as a wedged daemon.
+	o := Options{StateDir: dir, PidAlive: func(int) bool { return true }, Identity: func(int) (string, error) { return "id-ok", nil }, Now: func() time.Time { return fixtureNow }}
 	one, err := New(Options{StateDir: dir, PidAlive: o.PidAlive, Identity: o.Identity, Selector: Selector{ConfigPath: "/a.yaml"}}).Read(context.Background())
 	if err != nil || one.Daemons != 0 {
 		t.Fatalf("selected: %v daemons=%d", err, one.Daemons)
@@ -572,8 +573,8 @@ func TestReadMergesEveryLiveDaemonUnlessOneIsSelected(t *testing.T) {
 	if len(all.Snapshot.Runs) != 2*len(one.Snapshot.Runs) || len(all.Queue.Rows) != 2*len(one.Queue.Rows) {
 		t.Fatalf("runs %d vs %d, rows %d vs %d", len(all.Snapshot.Runs), len(one.Snapshot.Runs), len(all.Queue.Rows), len(one.Queue.Rows))
 	}
-	if r := queuesReport(all, false); !strings.Contains(r.Reason, "2 run daemons") {
-		t.Fatalf("reason = %q", r.Reason)
+	if r := queuesReport(all, false); r.Reason != "" || !strings.Contains(r.Summarize(), "2 run daemons") {
+		t.Fatalf("reason = %q, summary = %q", r.Reason, r.Summarize())
 	}
 }
 

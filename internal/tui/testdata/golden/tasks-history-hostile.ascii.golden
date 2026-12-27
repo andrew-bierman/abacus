@@ -10,7 +10,7 @@
 │   7h   upda[2Jted evil               │
 │        title="]0;pwned"              │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 40x30 ===
  Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────
@@ -41,7 +41,7 @@
 │                                      │
 │                                      │
 ╰──────────────────────────────────────╯
-? help · q quit · tab/→ next tab …
+? help · q quit · esc back …
 === 80x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
@@ -54,7 +54,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │ History                                                                      │
 │   7h   upda[2Jted evil  title="]0;pwned"                                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ scroll · n new …
 === 80x30 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents
 ────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ scroll · esc back · n new …
+? help · q quit · esc back · tab/→ next tab · : command · ↑/↓ scroll · n new …
 === 120x12 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
 [List] Kanban  Graph  Insights                                                                        14 tasks · 3 ready
@@ -154,26 +154,26 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 │ History                                                  │
 │   7h   upda[2Jted evil  title="]0;pwned"                 │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ scroll …
+? help · q quit · esc back · tab/→ next tab · : command …
 === 100x32 ===
 abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                                    14 tasks · 3 ready
 [open] / to filter                                                       12 of 14 · sort: priority ↑
 ╭─ ▸ Tasks · fleet ────────────────────────────────────────╮ ╭─ ac-09 ─────────────────────────────╮
-│   id    title              done st P  dep  type  age who │ │ ac-09  feature                      │
-│   ac-01 ▾ Fleet workspace… ▰▱▱▱ ○  P1      epic  30d mei │ │ queue attention digest              │
-│   ac-12 ├── wire the leas…      ◐  P0 →1   bug   9d  ada │ │ ○ open  P2                          │
-│   ac-15 ├── lease holder …      ○  P1 →1   feat  6d  mei │ │ held by 1 unfinished  (blocked)     │
-│ ▸ ac-09 ├── queue attenti…      ○  P2 ⊘1   feat  12d -   │ │ created 12d ago · updated 4d ago    │
-│   ac-16 └── stale lease w…      ○  P2 ⊘1   task  5d  -   │ │ labels  queues                      │
-│   ac-20   split graph sou…      ◐  P1 ⊘1→1 task  4d  ada │ │ parent  ○ ac-01 Fleet workspace     │
-│   ac-21   export reader         ○  P2 ⊘1→1 task  4d  -   │ │                                     │
-│   ac-25   doctor: stale e…      ●  P2      bug   3d  ada │ │ Blocked by (1)                      │
-│   ac-27   board thread di…      ●  P3      feat  2d  -   │ │   ◐ ac-12 wire the lease heartbeat  │
-│   ac-30   saved filters         ○  P3      feat  2d  -   │ │                                     │
-│   ac-33   help overlay pe…      ◐  P3      task  1d  mei │ │ Blocks (0)                          │
-│   ac-36   verify tool fla…      ◇  P3      chore 40d mei │ │   none                              │
+│   id    title                           st P  dep  type  │ │ ac-09  feature                      │
+│   ac-01 ▾ Fleet workspace 1/5           ○  P1      epic  │ │ queue attention digest              │
+│   ac-12 ├── wire the lease heartbeat    ◐  P0 →1   bug   │ │ ○ open  P2                          │
+│   ac-15 ├── lease holder column         ○  P1 →1   feat  │ │ held by 1 unfinished  (blocked)     │
+│ ▸ ac-09 ├── queue attention digest      ○  P2 ⊘1   feat  │ │ created 12d ago · updated 4d ago    │
+│   ac-16 └── stale lease warning         ○  P2 ⊘1   task  │ │ labels  queues                      │
+│   ac-20   split graph source from expo… ◐  P1 ⊘1→1 task  │ │ parent  ○ ac-01 Fleet workspace     │
+│   ac-21   export reader                 ○  P2 ⊘1→1 task  │ │                                     │
+│   ac-25   doctor: stale export warning  ●  P2      bug   │ │ Blocked by (1)                      │
+│   ac-27   board thread digest           ●  P3      feat  │ │   ◐ ac-12 wire the lease heartbeat  │
+│   ac-30   saved filters                 ○  P3      feat  │ │                                     │
+│   ac-33   help overlay per view         ◐  P3      task  │ │ Blocks (0)                          │
+│   ac-36   verify tool flags against he… ◇  P3      chore │ │   none                              │
 │                                                          │ │                                     │
 │                                                          │ │ Summarize what needs attention      │
 │                                                          │ │ across queues in one row.           │

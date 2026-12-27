@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -785,6 +784,18 @@ func FilterAgents(l []Agent, f AgentFilter) []Agent {
 	return out
 }
 
+// Filtered is the report with only the agents that pass f. Its summary counts the rows shown and says how many
+// the filter hid, so a headline never describes the whole fleet above fewer rows. A summary that is not the
+// agents' own (not connected, degraded) is left as it is.
+func (r AgentsReport) Filtered(f AgentFilter) AgentsReport {
+	total, was := len(r.Agents), r.Summarize()
+	r.Agents = FilterAgents(r.Agents, f)
+	if len(r.Agents) != total && r.Summary == was {
+		r.Summary = fmt.Sprintf("%s (of %d)", r.Summarize(), total)
+	}
+	return r
+}
+
 // Counts is the number of agents per state.
 func (r AgentsReport) Counts() map[AgentState]int {
 	m := map[AgentState]int{}
@@ -834,6 +845,7 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 	}
 	var chans []chan answer
 	var names []string
+	deadline := AgentFeedDeadline // read once, here: a feed that hangs outlives this call
 	for _, e := range entries {
 		f, ok := e.Module.(AgentFeed)
 		if !ok || e.Detection.State != Ready {
@@ -842,10 +854,13 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 		ch := make(chan answer, 1)
 		chans, names = append(chans, ch), append(names, e.Module.Name())
 		go func() {
-			fctx, cancel := context.WithTimeout(ctx, AgentFeedDeadline)
+			fctx, cancel := context.WithTimeout(ctx, deadline)
 			defer cancel()
-			l, x, err := f.Agents(fctx)
-			ch <- answer{e.Module.Name(), l, x, err}
+			a := answer{name: e.Module.Name()}
+			if perr := Recovered(func() { a.list, a.extra, a.err = f.Agents(fctx) }); perr != nil {
+				a = answer{name: a.name, err: fmt.Errorf("%s: %w", a.name, perr)}
+			}
+			ch <- a
 		}()
 	}
 	var r AgentsReport
@@ -855,12 +870,17 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 		return r
 	}
 	var lists [][]Agent
+	giveUp := time.Now().Add(deadline + 2*time.Second) // one limit for all: they run side by side
 	for i, ch := range chans {
 		var a answer
 		select {
 		case a = <-ch:
-		case <-time.After(AgentFeedDeadline + 2*time.Second): // a feed that ignores its deadline
-			a = answer{name: names[i], err: errors.New("timed out")}
+		case <-time.After(time.Until(giveUp)): // a feed that ignores its deadline
+			select {
+			case a = <-ch: // it had answered while an earlier one was waited for
+			default:
+				a = answer{name: names[i], err: fmt.Errorf("%s: timed out", names[i])}
+			}
 		}
 		if a.err != nil {
 			r.Notes = append(r.Notes, CleanAgentText(a.err.Error(), 200))

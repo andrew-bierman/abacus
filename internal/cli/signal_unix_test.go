@@ -52,11 +52,11 @@ func (m hangMod) RunTask(ctx context.Context, _ []string) (core.TaskResult, erro
 	return core.TaskResult{}, core.UnknownOutcome("the write was cancelled")
 }
 
-// A real SIGTERM (and SIGINT) to the process while a write is applying: the command is not killed, the
+// A real SIGTERM (and SIGINT, and the SIGHUP of a closed terminal) to the process while a write is applying: the command is not killed, the
 // tool is told to stop, the gate writes the outcome line as unknown, the JSON document says so, and the
 // exit code is non-zero.
 func TestSignalDuringApplyFinishesTheAuditRecordAsUnknown(t *testing.T) {
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
 		au := &recAudit{}
 		m := hangMod{&taskMod{Fake: &modtest.Fake{IDStr: "bd", Det: core.Detection{State: core.Ready, Version: "1"}}}, make(chan struct{})}
 		var o, e bytes.Buffer

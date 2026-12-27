@@ -63,7 +63,7 @@ func panel(th Theme, title string, body []string, w, h int, focused bool) []stri
 	out = append(out, border.Render(th.G("╭"))+top+border.Render(th.G("╮")))
 	side := border.Render(th.G("│"))
 	for _, l := range body {
-		out = append(out, side+" "+padTo(th.Trunc(l, inner), inner)+" "+side)
+		out = append(out, side+" "+th.fitTo(l, inner)+" "+side)
 	}
 	return append(out, border.Render(th.G("╰")+strings.Repeat(th.G("─"), span)+th.G("╯")))
 }

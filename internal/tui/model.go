@@ -33,14 +33,15 @@ type tab struct {
 
 // Model is the shell.
 type Model struct {
-	tabs     []tab
-	entries  []core.Entry // what the header health read looks at
-	sel      int
-	tabSpans []span // the columns of each tab label on the header row, from the last render
-	w, h     int
-	th       Theme
-	help     help.Model
-	showHelp bool
+	sessionID uint64 // monotonic identity of this session: everything async is tagged with it
+	tabs      []tab
+	entries   []core.Entry // what the header health read looks at
+	sel       int
+	tabSpans  []span // the columns of each tab label on the header row, from the last render
+	w, h      int
+	th        Theme
+	help      help.Model
+	showHelp  bool
 
 	search     *searchOverlay // global search (ctrl+k) while it is open
 	searchHist core.SearchHistory
@@ -60,6 +61,11 @@ type Model struct {
 	cwd         func() string             // the folder whose project file is the project level
 	settings    *settingsOverlay          // the `,` settings overlay while it is open (settings_overlay.go)
 	watch       *wsWatch                  // the workspace change feed; nil without one
+	left        []*wsWatch                // the feeds of sessions switched away from: told to end, waited for in Close
+	quiet       time.Time                 // when the last key came or a question appeared (answer.go)
+	asking      bool                      // a question y would answer was on screen after the last message
+	answerAfter time.Duration             // how long after quiet a y counts
+	rebuilt     int                       // how often settings rebuilt tabs; new sections take their generation from it
 
 	setup       *core.Setup    // the first-run setup the welcome screen reads and applies through
 	welcome     *welcomeScreen // the first-run screen while it is open (welcome.go)
@@ -107,7 +113,11 @@ type config struct {
 	where       func() ([]string, []string, error)
 	demoEntries func() []core.Entry
 	liveEntries func() []core.Entry
+	sessionID   uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
+
+// withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
+func withSessionID(id uint64) Option { return func(c *config) { c.sessionID = id } }
 
 // Option customises the shell.
 type Option func(*config)
@@ -195,8 +205,12 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	if cfg.where == nil && isDemo(entries) {
 		cfg.where = func() ([]string, []string, error) { return []string{"/demo/projects"}, nil, nil }
 	}
+	id := cfg.sessionID
+	if id == 0 {
+		id = nextSessionID(0)
+	}
 	m := &Model{th: cfg.th, searchHist: cfg.history, ui: cfg.ui, cfgStore: cfg.store, cwd: cfg.cwd, setup: cfg.setup,
-		handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries}
+		answerAfter: answerAfter, handoff: handoff, opts: opts, demoEntries: cfg.demoEntries, liveEntries: cfg.liveEntries, sessionID: id}
 	if !isDemo(entries) {
 		m.updateFn = cfg.updateHint
 	}
@@ -236,6 +250,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		var host wsHost
 		if h, ok := sec.(wsHost); ok { // the optional workspace layer; never runs without a key
 			l := newWsLayer(string(d), prov.Workspace, isDemo(entries), handoff)
+			l.session = m.sessionID
 			l.attach(prov, cfg.audit, cfg.agent, cfg.cwd)
 			h.setWorkspace(l)
 			host = h
@@ -243,6 +258,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		if prov.Guiders[d] != nil && d != core.DomainBoard {
 			sec = newGuidedSection(d, sec, cfg.setup)
 		}
+		tagSectionSession(sec, m.sessionID)
 		return tab{name: d.Title(), sec: sec, host: host}
 	}
 	for _, d := range core.DomainOrder {
@@ -385,7 +401,13 @@ func (m *Model) programStatus() progStatus {
 
 // Close stops what the shell started in the background (the workspace change feed and the command
 // it runs). It is safe to call more than once.
-func (m *Model) Close() { m.watch.stop() }
+func (m *Model) Close() {
+	m.watch.end()
+	for _, w := range append(m.left, m.watch) {
+		w.stop()
+	}
+	m.left = nil
+}
 
 // agentCommand reads the configured agent command from the abacus config.
 func agentCommand() []string {
@@ -443,13 +465,14 @@ var healthEvery = 30 * time.Second
 type updateHintMsg string
 
 // healthTickMsg is the timer that re-reads the header health.
-type healthTickMsg struct{}
+type healthTickMsg struct{ session uint64 }
 
 func (m *Model) healthTick() tea.Cmd {
 	if m.doctor.demo {
 		return nil
 	}
-	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{} })
+	session := m.sessionID
+	return tea.Tick(healthEvery, func(time.Time) tea.Msg { return healthTickMsg{session: session} })
 }
 
 // healthCmd reads the header indicator's summary in the background, one read at a time. A demo session
@@ -464,12 +487,12 @@ func (m *Model) healthCmd() tea.Cmd {
 	}
 	m.healthBusy = true
 	m.healthSeq++
-	seq, entries, read := m.healthSeq, m.entries, m.readHealth
+	seq, entries, read, session := m.healthSeq, m.entries, m.readHealth, m.sessionID
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
 		defer cancel()
 		lvl, n := read(ctx, entries)
-		return healthMsg{level: lvl, n: n, seq: seq}
+		return healthMsg{level: lvl, n: n, seq: seq, session: session}
 	}
 }
 
@@ -518,8 +541,13 @@ func (m *Model) goTo(i int) tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// A result or timer from a session the cockpit has left must not touch the current one.
+	if m.staleSession(msg) {
+		return m, nil
+	}
 	// A search jump can change both tab and selection. Only the final row was visible.
 	defer m.markVisibleBoardSeen()
+	defer m.noteQuestion()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -527,6 +555,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.doctor.resize(tea.WindowSizeMsg{Width: bw, Height: bh})
 		return m, m.broadcast(tea.WindowSizeMsg{Width: bw, Height: bh})
 	case tea.KeyMsg:
+		if m.tooSoon(msg) {
+			return m, nil
+		}
+		if isBurst(msg) {
+			return m.burst(msg)
+		}
 		return m.key(msg)
 	case tea.MouseMsg:
 		return m.mouse(msg)
@@ -536,6 +570,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case welcomeAppliedMsg:
 		return m.welcomeApplied(msg)
 	case sessionMsg:
+		if msg.from != 0 && msg.from != m.sessionID { // a switch asked from a session we have left
+			return m, nil
+		}
 		return m.adopt(msg.entries)
 	case doctorMsg:
 		m.doctor.Update(msg)
@@ -544,6 +581,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.healthSeq++ // and outranks any header read still in flight
 		}
 		return m, nil
+	case serviceReloadedMsg: // Doctor is a pane, not a tab, so the broadcast below never reaches it
+		_, c := m.doctor.Update(msg)
+		return m, c
 	case healthMsg:
 		m.healthBusy = false
 		if msg.seq == m.healthSeq { // a read that a newer one overtook is dropped
@@ -567,6 +607,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		_, c := m.active().Update(msg)
 		return m, c
 	case wsChangedMsg: // the change feed: read again now, and wait for the next change
+		if msg.from != nil && msg.from != m.watch { // the feed of a session left behind: it has no reader any more
+			return m, nil
+		}
 		return m, tea.Batch(m.watch.wait(), m.refreshWorkspace())
 	case wsActionMsg:
 		if h := m.hostFor(msg.tag); h != nil {
@@ -576,6 +619,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case wsOutputMsg:
 		if h := m.hostFor(msg.tag); h != nil {
 			h.layer().receiveOutput(msg)
+			if h == m.activeHost() { // the selection may have moved while this was read: then the new row is next
+				return m, h.layer().captureCmd(h, false)
+			}
 		}
 		return m, nil
 	}
@@ -781,7 +827,26 @@ func (m *Model) ShortHelp() []key.Binding {
 		}
 		return all
 	}
-	return append(append([]key.Binding{keyHelp, keyQuit, keyNext, keyPrompt}, m.sectionBindings()...), m.describeKeys()...)
+	lead, own := []key.Binding{keyHelp, keyQuit}, m.sectionBindings()
+	if isStacked(m.width()) {
+		var drill []key.Binding
+		drill, own = drillFirst(own)
+		lead = append(lead, drill...)
+	}
+	return append(append(append(lead, keyNext, keyPrompt), own...), m.describeKeys()...)
+}
+
+// drillFirst takes the enabled enter and esc keys out of bs. With one panel at a time they are the only way
+// to the detail and back, so the narrow footer, which is cut from the right, names them before the rest.
+func drillFirst(bs []key.Binding) (drill, rest []key.Binding) {
+	for _, b := range bs {
+		if k := b.Help().Key; b.Enabled() && (k == keyEnter.Help().Key || k == keyBack.Help().Key) {
+			drill = append(drill, b)
+		} else {
+			rest = append(rest, b)
+		}
+	}
+	return drill, rest
 }
 
 // describes is whether the active section has an item to describe.
@@ -1051,22 +1116,33 @@ func newHelp(th Theme) help.Model {
 // dropped. (bubbles' own Width handling adds an overflowing hint when the ellipsis does not fit, and
 // the shell would then cut it mid-word.)
 func shortHelp(h help.Model, bs []key.Binding, w int) string {
-	h.Width = 0
-	var on []key.Binding
-	for _, b := range bs {
-		if b.Enabled() {
-			on = append(on, b)
-		}
-	}
 	tail := " " + h.Styles.Ellipsis.Inline(true).Render(h.Ellipsis)
-	for n := len(on); n >= 0; n-- {
-		s := h.ShortHelpView(on[:n])
-		switch {
-		case n == len(on) && lipgloss.Width(s) <= w:
-			return s
-		case n < len(on) && lipgloss.Width(s)+lipgloss.Width(tail) <= w:
-			return s + tail
+	sep := h.Styles.ShortSeparator.Inline(true).Render(h.ShortSeparator)
+	keyStyle, descStyle := h.Styles.ShortKey.Inline(true), h.Styles.ShortDesc.Inline(true)
+	tailW, sepW := lipgloss.Width(tail), lipgloss.Width(sep)
+	// Each hint is rendered once, and none after the first that does not fit: this runs on every frame.
+	var all strings.Builder
+	used, cut := 0, 0 // cut is how much of all still leaves room for the tail
+	for _, b := range bs {
+		if !b.Enabled() {
+			continue
+		}
+		hint := keyStyle.Render(b.Help().Key) + " " + descStyle.Render(b.Help().Desc)
+		if used > 0 {
+			all.WriteString(sep)
+			used += sepW
+		}
+		all.WriteString(hint)
+		used += lipgloss.Width(hint)
+		if used > w {
+			if tailW > w {
+				return ""
+			}
+			return all.String()[:cut] + tail
+		}
+		if used+tailW <= w {
+			cut = all.Len()
 		}
 	}
-	return ""
+	return all.String()
 }

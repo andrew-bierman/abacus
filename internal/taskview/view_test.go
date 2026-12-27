@@ -505,3 +505,31 @@ func TestAllWorkspacesSortsAcrossProjectsBeforePaging(t *testing.T) {
 		t.Errorf("the first rows of a priority sort should come from all three projects: %v", got[:6])
 	}
 }
+
+// is:stale is in the grammar and offered as a completion of `:filter is:`, and global search answers it, so the list
+// must too: unfinished work untouched for longer than core.TaskStaleAfter.
+func TestIsStaleMatchesInTheListAsInSearch(t *testing.T) {
+	old, oldClosed, undated := iss("old", "open", 1), iss("oldclosed", "closed", 1), iss("undated", "open", 1)
+	old.UpdatedAt = fixedNow.Add(-core.TaskStaleAfter - time.Hour)
+	oldClosed.UpdatedAt = old.UpdatedAt
+	undated.UpdatedAt = time.Time{}
+	edge := iss("edge", "open", 1)
+	edge.UpdatedAt = fixedNow.Add(-core.TaskStaleAfter)
+	v := view(old, oldClosed, undated, edge, iss("fresh", "open", 1))
+	for q, want := range map[string]string{"is:stale": "old", "!is:stale": "edge fresh oldclosed undated"} {
+		pq, err := query.Parse(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ids(v.List(ListOptions{Preset: PresetAll, Query: pq}).Rows)
+		slices.Sort(got)
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s = %v, want %s", q, got, want)
+		}
+	}
+	for _, d := range v.SearchDocs() {
+		if d.Stale != (d.ID == "old") {
+			t.Errorf("search says %s stale=%v", d.ID, d.Stale)
+		}
+	}
+}

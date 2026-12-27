@@ -1,6 +1,9 @@
 package tui
 
-import "github.com/charmbracelet/bubbles/key"
+import (
+	"github.com/charmbracelet/bubbles/key"
+	tea "github.com/charmbracelet/bubbletea"
+)
 
 // listNav is the cursor, scroll and drill state shared by the sections that browse a list of rows
 // (Leases, Queues, Board, Tasks). A section supplies ids, one stable id per selectable row in cursor
@@ -24,6 +27,34 @@ func (n *listNav) up(ids []string) {
 func (n *listNav) down(ids []string) {
 	n.cursor = min(max(0, len(ids)-1), n.cursor+1)
 	n.remember(ids)
+}
+
+// step moves the cursor d rows, staying within the count there are, and remembers the row it lands on. Only
+// that row's id is asked for, so a key costs the same with 20,000 rows as with 20.
+func (n *listNav) step(d, count int, id func(i int) string) {
+	n.cursor = max(0, min(n.cursor+d, count-1))
+	if n.cursor < count {
+		n.selected = id(n.cursor)
+	}
+}
+
+// selectRow is step for a click: a row that is not there is no move at all, and nothing moves while only the
+// detail is drawn.
+func (n *listNav) selectRow(d, count int, id func(i int) string) bool {
+	if at := n.cursor + d; n.drilled || at < 0 || at >= count {
+		return false
+	}
+	n.step(d, count, id)
+	return true
+}
+
+// keyPage are the keys that cross a long list in one press.
+var keyPage = key.NewBinding(key.WithKeys("pgup", "pgdown", "home", "end"), key.WithHelp("pgup/pgdn", "page"))
+
+// pageStep is how far a keyPage key moves in a list that shows rows rows: a page, or past either end.
+func pageStep(k tea.KeyMsg, rows int) int {
+	const all = 1 << 30
+	return map[tea.KeyType]int{tea.KeyPgUp: -max(rows, 1), tea.KeyPgDown: max(rows, 1), tea.KeyHome: -all, tea.KeyEnd: all}[k.Type]
 }
 
 // remember records the row under the cursor as the selection.

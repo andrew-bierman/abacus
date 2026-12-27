@@ -2,7 +2,6 @@ package tui
 
 import (
 	"strings"
-	"unicode"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -86,19 +85,13 @@ func (m *Model) promptKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 	case k.Type == tea.KeyCtrlU:
 		p.edit(nil)
 	case k.Type == tea.KeyBackspace:
-		if n := len(p.text); n > 0 {
-			p.edit(append([]rune(nil), p.text[:n-1]...))
+		if len(p.text) > 0 {
+			p.edit([]rune(dropLast(string(p.text))))
 		} else {
 			m.prompt = nil // backspace on an empty line leaves, as in k9s
 		}
 	case k.Type == tea.KeyRunes || k.Type == tea.KeySpace:
-		next := append([]rune(nil), p.text...)
-		for _, r := range k.Runes {
-			if !unicode.IsControl(r) {
-				next = append(next, r)
-			}
-		}
-		p.edit(next)
+		p.edit([]rune(string(p.text) + typedLine(k)))
 	}
 	return m, nil
 }
@@ -146,6 +139,9 @@ func (p *prompt) complete(d int) {
 		}
 	}
 	n := len(p.cands)
+	if p.cycle < 0 && d < 0 { // the first step back is to the last candidate
+		p.cycle = 0
+	}
 	p.cycle = ((p.cycle+d)%n + n) % n
 	p.text, p.err = []rune(p.cands[p.cycle]), ""
 }
@@ -338,7 +334,13 @@ func (m *Model) commandHelpRows(widths []int) []string {
 		for _, c := range g.Commands {
 			names = append(names, c.Name)
 		}
-		rows = append(rows, helpKeys.rowT(m.th, widths, []string{m.th.Key(g.Title), strings.Join(names, " ")}))
+		row := helpKeys.rowT(m.th, widths, []string{m.th.Key(g.Title), strings.Join(names, " ")})
+		if lipgloss.Width(g.Title) > widths[0] { // a title wider than the key column pushes its names along when there is room
+			if long := m.th.Key(g.Title) + "  " + strings.Join(names, " "); lipgloss.Width(long) <= widths[0]+widths[1]+helpKeys.gap {
+				row = long
+			}
+		}
+		rows = append(rows, row)
 	}
 	return rows
 }

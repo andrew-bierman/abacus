@@ -1,6 +1,12 @@
 package bd
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/andrew-bierman/abacus/internal/core"
+)
 
 func TestReadAllowlistIsExact(t *testing.T) {
 	ok := [][]string{
@@ -126,5 +132,42 @@ func TestWriteAllowlistIsPerVerbAndExact(t *testing.T) {
 func TestReadAndWriteAllowlistsAreDisjoint(t *testing.T) {
 	if writeAllowed([]string{"--readonly", "list", "--json"}, "") || readAllowed([]string{"close", "tt-1", "--json"}, "") {
 		t.Fatal("a read argv must not pass the write list and vice versa")
+	}
+}
+
+// No tracker selected means no write can name where it goes: bd would create state of its own
+// in the working directory or the home directory. Every non-init op is refused before an argv exists.
+func TestBuildTaskArgvRefusesWritesWithoutATracker(t *testing.T) {
+	t.Chdir(t.TempDir())
+	p2, who := 2, "mei"
+	changes := []core.TaskChange{
+		{Op: core.TaskCreate, Title: "x"},
+		{Op: core.TaskUpdate, ID: "tt-1", Title: "x", Status: "blocked", IfStatus: "open"},
+		{Op: core.TaskClose, ID: "tt-1", Reason: "done"},
+		{Op: core.TaskReopen, ID: "tt-1"},
+		{Op: core.TaskLabelAdd, ID: "tt-1", Label: "ui"},
+		{Op: core.TaskLabelRemove, ID: "tt-1", Label: "ui"},
+		{Op: core.TaskPriority, ID: "tt-1", Priority: &p2},
+		{Op: core.TaskAssign, ID: "tt-1", Assignee: &who},
+		{Op: core.TaskDepAdd, ID: "tt-1", Blocker: "tt-2"},
+		{Op: core.TaskDepRemove, ID: "tt-1", Blocker: "tt-2"},
+		{Op: core.TaskAddComment, ID: "tt-1", Text: "hi"},
+	}
+	m := New(Options{})
+	for _, ch := range changes {
+		argv, err := m.BuildTaskArgv(ch)
+		if err == nil {
+			t.Errorf("%s built %v without a tracker", ch.Op, argv)
+			continue
+		}
+		var nc *core.NotConnectedError
+		if !errors.As(err, &nc) || !strings.Contains(err.Error(), noTrackerText) {
+			t.Errorf("%s: err = %v, want a not-connected error naming the missing tracker", ch.Op, err)
+		}
+	}
+	// A configured tracker directory still builds the same write with -C.
+	got, err := New(Options{Dir: "/trk"}).BuildTaskArgv(core.TaskChange{Op: core.TaskCreate, Title: "x"})
+	if err != nil || strings.Join(got, "|") != "bd|-C|/trk|create|--json|--title=x" {
+		t.Fatalf("%v %v", got, err)
 	}
 }

@@ -22,9 +22,10 @@ type doctorMsg struct {
 // healthMsg is the header indicator's own cheap read (core.BuildOverview), run at startup and after
 // a setup step and on a timer, so the dot is right on every tab without opening Doctor.
 type healthMsg struct {
-	level core.HealthLevel
-	n     int
-	seq   int // which read produced it (Model.healthSeq); only the newest is applied
+	level   core.HealthLevel
+	n       int
+	seq     int    // which read produced it (Model.healthSeq); only the newest is applied
+	session uint64 // the cockpit session that started the read
 }
 
 var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "doctor"))
@@ -54,7 +55,9 @@ type doctorSection struct {
 	advanced bool // the built-in components (tools, versions, paths) are shown
 	pending  bool // a fetch is in flight: r is ignored until its report arrives
 	// confirmSvc is the "reload the background service?" question, answered with y; svcNote is the last outcome.
+	// svcBusy is a reload that has not answered: neither a second y nor a new question may start another.
 	confirmSvc bool
+	svcBusy    bool
 	svcNote    string
 	seq        int
 	th         Theme
@@ -110,7 +113,10 @@ func (s *doctorSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.report, s.loaded, s.pending = m.report, true, false
 		}
 	case serviceReloadedMsg:
-		s.confirmSvc = false
+		if s.demo { // the reload was started before the switch to demo data, which runs nothing
+			return s, nil
+		}
+		s.confirmSvc, s.svcBusy = false, false
 		if m.err != nil {
 			s.svcNote = "Could not reload the background service: " + san(m.err.Error())
 		} else {
@@ -130,6 +136,7 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 	if s.confirmSvc { // only y confirms; anything else cancels
 		if k.String() == "y" {
 			entries := s.entries
+			s.confirmSvc, s.svcBusy = false, true
 			s.svcNote = "Reloading the background service…"
 			return func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -142,9 +149,8 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	switch {
-	case key.Matches(k, keyReloadService) && !s.demo && core.ServiceReloadOffered(s.report.Modules):
-		s.confirmSvc = true
-
+	case key.Matches(k, keyReloadService) && !s.demo && !s.svcBusy && core.ServiceReloadOffered(s.report.Modules):
+		s.confirmSvc, s.off = true, 0 // the question is the first line: y must not answer it scrolled away
 	case k.Type == tea.KeyUp || k.String() == "k":
 		s.off = max(s.off-1, 0)
 	case k.Type == tea.KeyDown || k.String() == "j":

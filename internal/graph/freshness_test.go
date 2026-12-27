@@ -108,3 +108,19 @@ func TestExportAgeText(t *testing.T) {
 		}
 	}
 }
+
+// degradedAnalyzer answers with a reason of its own, as the engine does past maxIssues.
+type degradedAnalyzer struct{}
+
+func (degradedAnalyzer) Analyze(context.Context, []graph.Issue) (core.InsightsReport, error) {
+	return core.InsightsReport{Header: core.Header{State: core.Degraded, Reason: "too many issues to rank"}, GraphNodes: 1}, nil
+}
+
+func TestAStaleExportKeepsTheReasonTheAnalyzerGave(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	m := graph.NewModule(graph.Options{Source: graph.FileSource{Ref: fakeTracker(t, now, 10*time.Minute, 0)}, Analyzer: degradedAnalyzer{}, Now: func() time.Time { return now }})
+	r, err := m.Insights(context.Background())
+	if err != nil || !strings.Contains(r.Header.Reason, "too many issues to rank") || !strings.Contains(r.Header.Reason, "older than the tracker data") {
+		t.Fatalf("both reasons are shown: %q %v", r.Header.Reason, err)
+	}
+}

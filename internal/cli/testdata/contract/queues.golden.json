@@ -11,11 +11,13 @@
     {
       "issue": "H-2",
       "title": "gate red task",
+      "outcome": "stopped: gate red",
       "updated_at": "2026-11-19T12:00:00Z"
     },
     {
       "issue": "H-1",
       "title": "restart interrupted task",
+      "outcome": "interrupted",
       "updated_at": "2026-11-19T11:00:00Z"
     },
     {

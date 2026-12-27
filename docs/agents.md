@@ -154,7 +154,7 @@ but it must match on a path boundary: `@github/copilot-language-server`, `@githu
   the command line (which beats the repository's own configuration): `core.fsmonitor` and
   `core.untrackedCache`; submodules are not inspected (`--ignore-submodules=all`; the fsmonitor override
   is also what stops a submodule's own fsmonitor, as it travels to the status git starts there); and every content filter the configuration defines
-  (`filter.NAME.clean`, `.smudge` and `.process` set empty), since a `.gitattributes` line can make git run
+  (`filter.NAME.clean`, `.smudge` and `.process` set empty, `.required` set false), since a `.gitattributes` line can make git run
   a filter to compare a file with the index. A filter name that is not plain text makes the count
   unknown. Also: `GIT_ATTR_NOSYSTEM`, `core.attributesFile=/dev/null`, no optional lock, an environment cut
   to what git needs, a 3 second deadline and a 2 MiB output cap. Not switched off: git itself, the user's

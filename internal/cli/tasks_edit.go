@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -56,10 +57,18 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 		fmt.Fprintf(d.Err, "tasks %s: unexpected argument %q (quote values that contain spaces)\n", verb, fs.Arg(0))
 		return core.ExitUsage
 	}
-	if len(pos) > 0 {
+	if emptyProject(d, fs, verb) {
+		return core.ExitUsage
+	}
+	idAt := 0
+	// add|remove comes first, then the id; without that word the usage error below is the right answer
+	if (verb == "label" || verb == "dep") && len(pos) > 0 && (pos[0] == "add" || pos[0] == "remove") {
+		idAt = 1
+	}
+	if len(pos) > idAt {
 		var code int
 		var routed bool
-		if pos[0], code, routed = routeTaskWrite(d, &o, verb, project, pos[0], false, false); !routed {
+		if pos[idAt], code, routed = routeTaskWrite(d, &o, verb, project, pos[idAt], false, false); !routed {
 			return code
 		}
 	}
@@ -135,7 +144,11 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	entries := d.detect(ctx, o)
+	reg := d.Build(o)
+	if code, refused := refuseUnreadableConfigWrite(d, reg, "tasks "+verb, core.DomainTasks); refused {
+		return code
+	}
+	entries := d.detectRegistry(ctx, reg.For(core.DomainTasks))
 	pr := core.ResolveProviders(entries)
 	w, r := pr.Writer, pr.Reader
 	if w == nil {
@@ -187,10 +200,10 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 		return planFailed(d, "tasks "+verb, expect, err)
 	}
 	return runWrite(d, writeFlow{label: "tasks " + verb, lines: plan.Lines, argv: plan.Argv, yes: yes, dry: dry, asJSON: asJSON, digest: digestFor(d, plan.Digest()), expect: expect, prompt: "Apply this change? [y/N] ",
-		apply: func(au core.Audit) (any, string, error) {
+		apply: func(actx context.Context, au core.Audit) (any, string, error) {
 			// the task is read again after the confirm: a change by someone else in between is refused, and
 			// nothing is written or audited (an aborted plan never reaches the gate)
-			if err := core.FreshDep(ctx, r, plan.Change, taskview.RecheckDep(pr.Source, func() time.Time {
+			if err := core.FreshDep(actx, r, plan.Change, taskview.RecheckDep(pr.Source, func() time.Time {
 				if d.Now != nil {
 					return d.Now()
 				}
@@ -198,7 +211,7 @@ func runTaskEdit(verb string, rest []string, d Deps) int {
 			})); err != nil {
 				return core.TaskResult{}, "", err
 			}
-			res, err := core.NewApplier(w, au).Apply(ctx, plan.Confirm())
+			res, err := core.NewApplier(w, au).Apply(actx, plan.Confirm())
 			return res, doneLine(plan.Change, res), err
 		}})
 }

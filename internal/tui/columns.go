@@ -84,6 +84,28 @@ func (t table) fit(w int) []int {
 	return out
 }
 
+// favor returns the table with column i given up to want cells before any column with a prio above keep gets
+// room. The columns up to keep have the width of their widest cell; when that leaves i less than its own
+// minimum, the table is returned as it was. Without it a list beside its detail squeezes the text people read
+// to keep columns the detail repeats. widest is the width of each column's widest cell (widestCells).
+func (t table) favor(i, keep, want, w int, widest []int) table {
+	cols := append([]column(nil), t.cols...)
+	room := w
+	for j := range cols {
+		if j == i || cols[j].prio > keep {
+			continue
+		}
+		most := max(widest[j], 1)
+		cols[j].min = max(cols[j].min, min(cols[j].max, most))
+		room -= min(cols[j].min, most) + t.gap
+	}
+	if room < cols[i].min {
+		return t
+	}
+	cols[i].min = max(cols[i].min, min(want, room))
+	return table{cols: cols, gap: t.gap}
+}
+
 // row lays cells out in the widths fit chose. Each cell is cut to its column (cells
 // measure by display width, so styled and wide text is safe) and padded, right-aligned where the
 // column asks. Cells must already be sanitized.
@@ -112,21 +134,41 @@ func (t table) rowT(th Theme, widths []int, cells []string) string {
 	return strings.Join(parts, strings.Repeat(" ", max(gap, 0)))
 }
 
+// cellWidth is lipgloss.Width of one cell. Text of plain ASCII, which is most of what a list measures, is
+// counted without parsing it.
+func cellWidth(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] < ' ' || s[i] > '~' {
+			return lipgloss.Width(s)
+		}
+	}
+	return len(s)
+}
+
 // fitRows is fit for a table whose rows are known: a column never gets more room than its widest
 // cell, and its minimum shrinks to that, so short content neither wastes width nor forces a column
 // to be dropped. Unbounded columns still take the slack.
-func (t table) fitRows(w int, rows [][]string) []int {
+func (t table) fitRows(w int, rows [][]string) []int { return t.fitWidest(w, t.widestCells(rows)) }
+
+// widestCells is the width of the widest cell of each column.
+func (t table) widestCells(rows [][]string) []int {
+	widest := make([]int, len(t.cols))
+	for _, r := range rows {
+		for i := 0; i < len(r) && i < len(widest); i++ {
+			widest[i] = max(widest[i], cellWidth(r[i]))
+		}
+	}
+	return widest
+}
+
+// fitWidest is fitRows for rows already measured: widest is the width of each column's widest cell.
+func (t table) fitWidest(w int, widest []int) []int {
 	cols := append([]column(nil), t.cols...)
 	for i := range cols {
-		widest := 1
-		for _, r := range rows {
-			if i < len(r) {
-				widest = max(widest, lipgloss.Width(r[i]))
-			}
-		}
-		cols[i].min = min(max(cols[i].min, 1), widest)
+		most := max(widest[i], 1)
+		cols[i].min = min(max(cols[i].min, 1), most)
 		if cols[i].max > 0 {
-			cols[i].max = max(min(cols[i].max, widest), cols[i].min)
+			cols[i].max = max(min(cols[i].max, most), cols[i].min)
 		}
 	}
 	return table{cols: cols, gap: t.gap}.fit(w)

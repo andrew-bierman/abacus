@@ -145,7 +145,9 @@ write is `unknown_outcome`), answers every request in flight, then answers `shut
   the answer is `unknown_outcome`. An id nobody is serving is ignored.
 - **Deadlines**: a request may carry `"deadline_ms": N` (1 to 600000, a top-level member). Without it
   a read or a plan has 30 seconds and an `apply` has the batch time (5 minutes) plus 30 seconds. A read
-  that runs out of time is `timeout`; a write that does is `unknown_outcome`.
+  that runs out of time is `timeout`; a write that does is `unknown_outcome`. A read or a plan whose
+  request ended (deadline, cancel or shutdown) before it answered is always `timeout`, never a
+  `not_connected` or a result made from tools that were still being checked.
 - **Concurrency**: requests run concurrently up to the in-flight limit, with two rules the TUI also
   follows: one read per domain at a time (a second `tasks.*` read waits for the first, under its own
   deadline), and one write at a time (applies are serialized; a second waits, and a cancel while it
@@ -192,10 +194,11 @@ workspace under the roots (the `roots` setting or `ABACUS_ROOTS`), merged, with 
 `workspace` field on each row or card. Any other value is a usage error. The global read only reads;
 `tasks.since` and the writes stay on the one tracker.
 
-`max_age_ms` (0 to 60000, default 0) on those three says how old a read of the tracker the answer may rest on. The
-engine keeps the last whole read of each scope; a request that accepts its age is answered from it, so a change
-of view (a filter, a sort, a tab) does not read every workspace again. 0 reads fresh, a write drops what is kept,
-and the tasks watcher renews it. `limit` and `offset` on `tasks.list` window the rows (`limit` 0 is every row from
+`max_age_ms` (0 to 60000, default 0) on those three says how old a read of the tracker the answer may rest on,
+counted from when that read began. The engine keeps the last whole read of each scope; a request that accepts its age is answered from it, so a change
+of view (a filter, a sort, a tab) does not read every workspace again. 0 reads fresh: the answer rests on a read
+that began after the request arrived, which requests waiting together share. A write drops what is kept, the tasks
+watcher renews it, and nothing is kept longer than 60 seconds. `limit` and `offset` on `tasks.list` window the rows (`limit` 0 is every row from
 `offset`): the report then carries `offset` and `limit`, and `matched` and `total` still count the whole list. The
 order is the engine's and does not vary between calls, so consecutive windows tile the list. Both are additive; a
 negative value is a usage error.
@@ -232,8 +235,8 @@ this server handed out, instead of the whole list. The answer is `{kind, fingerp
   `fingerprint` of a `tasks.changed` notice (that one is the tracker's own cheap check); a notice says "refetch",
   and `tasks.since` with the last token is the refetch.
 - The server keeps the last 8 states (one per token it handed out, oldest forgotten first), a digest per task,
-  not the tasks, so a client that falls further behind is told `full`. A tracker over 5000 tasks keeps none, so
-  every answer is `full`. It is one read on the `tasks` domain. A second client using the same server shares the tokens.
+  not the tasks, so a client that falls further behind is told `full`. Over 5000 tasks the digests are not kept,
+  so a change is `full`; while the tracker's own change check has not moved, the answer is still an empty `delta`. It is one read on the `tasks` domain. A second client using the same server shares the tokens.
 - There is no `tasks list --since` in the command line: a command is one process with no earlier state to compare
   with, so it could only answer "unchanged" or "full".
 
@@ -254,7 +257,7 @@ that is not one of the verb's own is refused.
 | Method | Params | Plans |
 |---|---|---|
 | `plan.task.create` | `title` (required), `description`, `priority`, `type`, `project` (All workspaces: the project, as `workspaces` names it, whose tracker gets the task; the review names it in `context`) | `tasks create` (`--project`) |
-| `plan.task.update` | `id`, `title`, `description`, `priority`, `status` | `tasks update` |
+| `plan.task.update` | `id`, `title`, `description` (`""` clears it; absent or null leaves it), `priority`, `status` | `tasks update` |
 | `plan.task.close` | `id`, `reason` | `tasks close` |
 | `plan.task.reopen` | `id`, `reason` | `tasks reopen` (refused unless the task is closed) |
 | `plan.task.label-add`, `plan.task.label-remove` | `id`, `label` | `tasks label add\|remove` |
@@ -287,7 +290,7 @@ The result is `serve-plan.json`:
 
 ```
 {"plan_id":"plan_...", "plan_digest":"<64 hex>", "kind":"task|bulk|board|setup|config", "op":"priority",
- "lines":["set the priority of task ac-12", ...], "context":[...], "argv":["bd","priority","ac-12","--priority=3"],
+ "lines":["set the priority of task ac-12", ...], "context":[...], "argv":["bd","update","ac-12","--json","--priority=3"],
  "items":[...], "skipped":[...], "expires_at":"2026-11-24T09:10:00Z", "schema_version":1}
 ```
 
@@ -372,7 +375,7 @@ never queues them without bound.
 | `tasks.changed` | `{topic, seq, reason, kind, fingerprint?, changed_ids?}` | the tracker's change fingerprint moved (`reason: "fingerprint"`), or, for a tracker with no cheap fingerprint, a full read differs from the last (`"snapshot"`) |
 | `workspace.changed` | `{topic, seq, reason, kind}` | the terminal workspace's own event feed reported a relevant change |
 | `agents.changed` | `{topic, seq, reason, kind, fingerprint, changed_ids}` | a poll (every 30 seconds) found an agent that appeared, went, or changed state, task, branch, model or session; token and activity figures are not compared |
-| `engine.degraded` | `{topic: "engine", seq, reason, kind}` | the tracker could not be checked three times in a row (once per episode), or a provider panicked in a watcher (that watcher stops: subscribe again) |
+| `engine.degraded` | `{topic: "engine", seq, reason, kind}` | the tracker could not be checked three times in a row (once per episode), or a provider panicked in a watcher (that watcher stops: subscribe again); also sent when tools an earlier answer called "preparing" have been unpacked or checked, so refetch (`reason` says which) |
 
 `kind` says how much to refetch. `"full"` (the default, and the only one for `workspace` and `engine`): refetch
 the topic, as before; a client that ignores the other fields does exactly that. `"ids"`: only the tasks (or
@@ -406,6 +409,7 @@ server does.
 
 Output goes through one bounded queue (256 messages) and one writer. A response is never dropped: the
 request that made it waits for room, and its read or write has already finished. A notification never waits.
+Responses over 64 KB also share a limit of one maximum result (16 MB) of queued bytes; smaller ones never wait for it.
 If a single write to stdout stays blocked for 30 seconds (a client that does not read) the server stops
 with an error (exit 1) instead of holding every request, and a write error ends it too. Input is read
 line by line within the size limit, so a slow or hostile writer cannot make the server buffer more than one

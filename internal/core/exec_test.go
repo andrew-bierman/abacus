@@ -78,6 +78,48 @@ func TestExecRunnerRunsInTheConfiguredDir(t *testing.T) {
 	}
 }
 
+func TestExecRunnerRunSplitWithDoneContextIsNotStartedAndNeverRuns(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  func() (context.Context, context.CancelFunc)
+	}{
+		{"canceled", func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx, cancel
+		}},
+		{"expired", func() (context.Context, context.CancelFunc) {
+			return context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sentinel := filepath.Join(t.TempDir(), "ran")
+			script := writeScript(t, "touch '"+sentinel+"'")
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			out, stderr, exit, err := (core.ExecRunner{}).RunSplit(ctx, script)
+			if !errors.Is(err, core.ErrNotStarted) || !strings.HasPrefix(err.Error(), "not applied") {
+				t.Fatalf("err = %v, want ErrNotStarted worded not applied", err)
+			}
+			if errors.Is(err, core.ErrOutcomeUnknown) || errors.Is(err, core.ErrCanceled) || errors.Is(err, core.ErrTimedOut) {
+				t.Fatalf("%v must be distinct from unknown outcome and timeout/cancel", err)
+			}
+			if out != nil || stderr != nil || exit != -1 {
+				t.Fatalf("out=%q stderr=%q exit=%d", out, stderr, exit)
+			}
+			if _, statErr := os.Stat(sentinel); !os.IsNotExist(statErr) {
+				t.Fatalf("the command ran despite a done context (stat err=%v)", statErr)
+			}
+			if got := core.CodeFor(err); got != core.CodeRefused {
+				t.Fatalf("CodeFor = %s, want %s", got, core.CodeRefused)
+			}
+			if got := core.DescribeWriteError(err); strings.HasPrefix(got, "not applied: not applied") || !strings.HasPrefix(got, "not applied") {
+				t.Fatalf("DescribeWriteError = %q", got)
+			}
+		})
+	}
+}
+
 func TestTimeoutAndCancelAreTypedErrors(t *testing.T) {
 	p := writeScript(t, "sleep 5")
 	_, _, err := core.ExecRunner{Timeout: 100 * time.Millisecond}.Run(context.Background(), p)
@@ -187,4 +229,40 @@ func fixtureGrandchildRunning(pid string) bool {
 		}
 	}
 	return exec.Command("kill", "-0", pid).Run() == nil
+}
+
+// A read that may stop at its cap ends a tool that prints for ever as soon as the cap is passed, and says the output
+// is too large, not that the tool timed out.
+func TestExecRunnerStopsARunawayReadAtItsCap(t *testing.T) {
+	r := core.ExecRunner{Timeout: 20 * time.Second, MaxOut: 1 << 20, StopAtMax: true}
+	start := time.Now()
+	out, _, err := r.Run(context.Background(), writeScript(t, `yes & wait`))
+	if !errors.Is(err, core.ErrOutputTooLarge) || len(out) != 1<<20 {
+		t.Fatalf("%d bytes, err %v, want %v", len(out), err, core.ErrOutputTooLarge)
+	}
+	if d := time.Since(start); d >= r.Timeout {
+		t.Fatalf("ran for %v: to its deadline, not to its cap", d)
+	}
+}
+
+// At its cap, not past it, the output is whole and the exit code is the tool's own.
+func TestExecRunnerOutputExactlyAtItsCapIsWhole(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		out, exit, err := core.ExecRunner{MaxOut: 5, StopAtMax: stop}.Run(context.Background(), writeScript(t, `printf 12345; exit 3`))
+		if string(out) != "12345" || exit != 3 || err != nil {
+			t.Errorf("stop %v: %q %d %v", stop, out, exit, err)
+		}
+	}
+}
+
+// Without StopAtMax a tool past its cap runs to its end: it may be a write that prints too much.
+func TestExecRunnerLetsACappedToolFinish(t *testing.T) {
+	done := filepath.Join(t.TempDir(), "done")
+	_, _, err := core.ExecRunner{MaxOut: 5}.Run(context.Background(), writeScript(t, `printf 1234567; sleep 0.2; touch '`+done+`'`))
+	if !errors.Is(err, core.ErrOutputTooLarge) {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(done); err != nil {
+		t.Fatalf("the tool was cut off: %v", err)
+	}
 }

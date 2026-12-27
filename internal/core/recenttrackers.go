@@ -86,17 +86,36 @@ func ValidateTrackerDir(dir string) (string, error) {
 }
 
 func (r RecentTrackers) read() []RecentTracker {
+	list, _ := r.load()
+	return list
+}
+
+// load is read that also reports a file that is there but could not be read, so Touch does not
+// replace a list it could not see. A missing, oversized or corrupt file is empty without an error.
+func (r RecentTrackers) load() ([]RecentTracker, error) {
 	if r.Path == "" {
-		return nil
+		return nil, nil
 	}
 	fi, err := os.Stat(r.Path)
-	if err != nil || fi.Size() > maxTrackersFile {
-		return nil
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if fi.Size() > maxTrackersFile {
+		return nil, nil
 	}
 	b, err := os.ReadFile(r.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	var f trackersFile
-	if err != nil || json.Unmarshal(b, &f) != nil {
-		return nil
+	if json.Unmarshal(b, &f) != nil {
+		return nil, nil
 	}
 	var out []RecentTracker
 	for _, t := range f.Trackers { // an entry that is not a clean absolute path is never offered
@@ -105,7 +124,7 @@ func (r RecentTrackers) read() []RecentTracker {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b RecentTracker) int { return b.UsedAt.Compare(a.UsedAt) })
-	return out[:min(len(out), MaxRecentTrackers)]
+	return out[:min(len(out), MaxRecentTrackers)], nil
 }
 
 // List is the remembered trackers that still hold a tracker, most recently used first. A folder
@@ -141,7 +160,11 @@ func (r RecentTrackers) Touch(dir string, now time.Time) error {
 		return fmt.Errorf("recent trackers: %w", err)
 	}
 	defer unlock()
-	list := slices.DeleteFunc(r.read(), func(t RecentTracker) bool { return t.Dir == dir })
+	list, err := r.load()
+	if err != nil {
+		return fmt.Errorf("recent trackers: the file could not be read, so nothing was changed: %w", err)
+	}
+	list = slices.DeleteFunc(list, func(t RecentTracker) bool { return t.Dir == dir })
 	list = append([]RecentTracker{{Dir: dir, UsedAt: now.UTC()}}, list...)
 	if len(list) > MaxRecentTrackers {
 		list = list[:MaxRecentTrackers]

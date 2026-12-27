@@ -127,17 +127,11 @@ func (m *Model) searchKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 	case k.Type == tea.KeyCtrlU:
 		o.edit(nil)
 	case k.Type == tea.KeyBackspace:
-		if n := len(o.text); n > 0 {
-			o.edit(o.text[:n-1])
+		if len(o.text) > 0 {
+			o.edit([]rune(dropLast(string(o.text))))
 		}
 	case k.Type == tea.KeyRunes || k.Type == tea.KeySpace:
-		next := append([]rune(nil), o.text...)
-		for _, r := range k.Runes {
-			if !unicode.IsControl(r) && len(next) < query.MaxLen {
-				next = append(next, r)
-			}
-		}
-		o.edit(next)
+		o.edit(cleanQuery([]rune(string(o.text) + typedLine(k))))
 	}
 	o.refresh(m)
 	return m, nil
@@ -514,8 +508,12 @@ func (o *searchOverlay) queryLine(iw int) string {
 	label := th.Text(KindMuted, "search ")
 	typed := string(o.text)
 	room := max(iw-7-1, 1)
-	if r := []rune(typed); len(r) > room { // keep the end, where the person is typing
-		typed = o.th.G1("…") + string(r[len(r)-room+1:])
+	if lipgloss.Width(san(typed)) > room { // keep the end, where the person is typing: drop whole runes from the front by cells
+		r := []rune(typed)
+		for len(r) > 0 && lipgloss.Width(san(string(r))) > room-1 {
+			r = r[1:]
+		}
+		typed = o.th.G1("…") + string(r)
 	}
 	left := label + san(typed) + o.th.GS("▏")
 	right := ""

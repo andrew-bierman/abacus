@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -76,4 +78,58 @@ func (v *View) Since(prev, now RowState) (changed []core.TaskRow, removed []stri
 	slices.SortFunc(changed, func(a, b core.TaskRow) int { return strings.Compare(a.ID, b.ID) })
 	slices.Sort(removed)
 	return changed, removed
+}
+
+// KeepUnread is s with the tasks prev knew in projects (named as in a qualified id) that are missing from s: those
+// projects could not be read this time, so their tasks are unknown, not gone. kept is how many were carried over.
+func (s RowState) KeepUnread(prev RowState, projects []string) (out RowState, kept int) {
+	if len(projects) == 0 {
+		return s, 0
+	}
+	h := maps.Clone(s.hashes)
+	for id, was := range prev.hashes {
+		if _, here := h[id]; !here && slices.Contains(projects, ProjectOf(id)) {
+			h[id] = was
+			kept++
+		}
+	}
+	return RowState{h, s.ident, s.dup}, kept
+}
+
+// ProjectOf is the project a task of a merged snapshot is qualified with, "" for a bare id. Unlike
+// core.SplitQualifiedID it does not ask that the rest be an id a write accepts: a tracker may hold any.
+func ProjectOf(id string) string { return id[:max(0, strings.LastIndexByte(id, ':'))] }
+
+// Moved is the ids whose row differs between two states, or that only one of them has, sorted.
+func (s RowState) Moved(prev RowState) []string {
+	var ids []string
+	for id, h := range s.hashes {
+		if was, had := prev.hashes[id]; !had || was != h {
+			ids = append(ids, id)
+		}
+	}
+	for id := range prev.hashes {
+		if _, still := s.hashes[id]; !still {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// NextWake is when the clock alone next changes a row (the earliest deferral still ahead), zero when nothing waits.
+func (v *View) NextWake() time.Time {
+	var at time.Time
+	parents := map[string]bool{} // a deferred parent holds its children back even when it is closed (deferredAbove)
+	for _, above := range v.above {
+		for _, p := range above {
+			parents[p] = true
+		}
+	}
+	for _, r := range v.rows {
+		if (r.Status != "closed" || parents[r.ID]) && r.deferUntil.After(v.now) && (at.IsZero() || r.deferUntil.Before(at)) {
+			at = r.deferUntil
+		}
+	}
+	return at
 }

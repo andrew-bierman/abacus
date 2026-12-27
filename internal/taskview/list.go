@@ -47,7 +47,7 @@ func DefaultPreset(s core.TaskSnapshot) Preset {
 // Valid reports a known preset.
 func (p Preset) Valid() bool { return slices.Contains(Presets, p) }
 
-func (p Preset) keeps(r row) bool {
+func (p Preset) keeps(r *row) bool {
 	switch p {
 	case PresetOpen:
 		return r.Status != "closed"
@@ -76,8 +76,9 @@ func (v *View) List(o ListOptions) core.TaskListReport {
 	if o.Sort.Key == "" {
 		o.Sort = DefaultSort()
 	}
-	rows := make([]row, 0, len(v.rows))
-	for _, r := range v.rows {
+	rows := make([]*row, 0, len(v.rows))
+	for i := range v.rows {
+		r := &v.rows[i]
 		if o.Preset.keeps(r) && (o.Query.Empty() || o.Query.Match(r, v.now)) {
 			rows = append(rows, r)
 		}

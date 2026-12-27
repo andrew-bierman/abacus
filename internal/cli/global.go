@@ -70,7 +70,7 @@ func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (g
 		store = core.DefaultSnapshotStore(d.Version, d.getenv)
 	}
 	g.Reads = core.ReadProjectsCached(ctx, g.Disc.Projects, ps.SourceFor, store, progressTo(d.Err))
-	if ds, ok := store.(core.DiskSnapshotStore); ok && ctx.Err() == nil && !g.Disc.Truncated {
+	if ds, ok := store.(core.DiskSnapshotStore); ok && ctx.Err() == nil && !g.Disc.Truncated && len(o.Roots) == 0 { // an explicit --root saw only those folders: the rest are not gone
 		ds.Prune(projectDirs(g.Disc.Projects)) // a complete read: forget workspaces that are gone
 	}
 	g.Snap = core.MergeProjects(g.Reads)
@@ -326,12 +326,22 @@ func taskProjects(d Deps, o Options) ([]core.Project, int, bool) {
 	return ps, 0, true
 }
 
+// emptyProject reports (and refuses) a --project given with no value, as from an unset shell variable: dropped, the
+// write would go to the default tracker instead of the project that was meant.
+func emptyProject(d Deps, fs *flag.FlagSet, verb string) (empty bool) {
+	fs.Visit(func(f *flag.Flag) { empty = empty || f.Name == "project" && f.Value.String() == "" })
+	if empty {
+		fmt.Fprintf(d.Err, "tasks %s: --project needs a value (leave the flag out to use the default tracker)\n", verb)
+	}
+	return empty
+}
+
 // routeTaskWrite points a Tasks write at the tracker of the project that owns the task: --project NAME, or
 // the NAME: in a qualified id (workspace:id as the all-workspaces view prints it). A create with no tracker
 // in reach asks which project (default: the one used most recently), or refuses when it cannot ask: a
 // change never goes to an implicit "global" tracker. It sets o.Tracker; id is the id without the qualifier.
 func routeTaskWrite(d Deps, o *Options, verb, project, id string, create, canAsk bool) (newID string, code int, ok bool) {
-	if o.Demo {
+	if o.Demo || (!o.noEnvDemo && d.getenv(envDemo) == "1") { // ABACUS_DEMO counts here too: resolve runs after routing
 		return id, 0, true
 	}
 	if !create {

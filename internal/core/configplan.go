@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 )
 
 // ConfigSetPlan is a validated `config set KEY VALUE`, planned so a front end can show it and apply it once
@@ -27,6 +28,9 @@ func PlanConfigSet(st ConfigStore, key, value string) (ConfigSetPlan, error) {
 	}
 	if key == "agent_command" { // a list and the same words as text (any spacing) are one value: one digest, one stored form
 		value = agentCommandJSON(scratch.AgentCommand)
+	}
+	if key == "tracker_dir" { // a folder inside a tracker is saved as the tracker's own folder, and shown so
+		value = SavedTrackerDir(value)
 	}
 	cur, err := st.Load()
 	var corrupt *errCorrupt
@@ -82,7 +86,11 @@ func ApplyConfigSet(ctx context.Context, st ConfigStore, au Audit, p ConfigSetPl
 	case "tracker_dir", "board_url", "actor":
 		v := Sanitize(p.Value)
 		if len(v) > 120 {
-			v = v[:120] + "..."
+			n := 120
+			for n > 0 && !utf8.RuneStart(v[n]) { // never inside a character
+				n--
+			}
+			v = v[:n] + "..."
 		}
 		argv = append(argv, v)
 	}

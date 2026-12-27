@@ -144,17 +144,61 @@ func BenchmarkScaleTUI20kFilterKeystroke(b *testing.B) {
 	}
 }
 
-// A frame of 20,000 tasks draws the rows on screen, not every row: before the window it was 667,000
-// allocations (about 180 ms), now about 180,000. The bound is an allocation count, not a clock, so a busy CI
-// machine cannot fail it, and it sits well under the old figure.
-func TestScaleTUI20kFrameDrawsOnlyTheWindow(t *testing.T) {
-	s := scaleCockpit(t)
-	_ = s.View()
-	allocs := testing.AllocsPerRun(3, func() { _ = s.View() })
-	if allocs > 350000 {
-		t.Fatalf("a frame of 20,000 tasks took %.0f allocations (budget 350,000): the whole list is being drawn again", allocs)
+// treeCockpit is 20,000 tasks in one tracker drawn as a tree: 800 epics of 24 children each.
+func treeCockpit(tb testing.TB) *tasksSection {
+	snap := core.TaskSnapshot{ReadAt: time.Now(), Tracker: "big"}
+	for e := 0; e < 800; e++ {
+		epic := fmt.Sprintf("e%04d", e)
+		snap.Issues = append(snap.Issues, core.TaskIssue{ID: epic, Title: "epic " + epic, Status: "open", Type: "epic"})
+		for c := 1; c < 25; c++ {
+			snap.Issues = append(snap.Issues, core.TaskIssue{ID: fmt.Sprintf("%s.%d", epic, c), Title: fmt.Sprintf("task %d of %s", c, epic), Status: "open", Priority: c % 5,
+				Deps: []core.TaskDep{{DependsOn: epic, Type: "parent-child"}}})
+		}
 	}
-	if v := s.View(); !strings.Contains(v, "w0000") {
-		t.Fatalf("the first rows are not on screen:\n%s", v)
+	s := treeSection(tb, snap, nil)
+	s.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	if !s.treeOn() || len(s.rows()) != 20000 {
+		tb.Fatalf("tree %v with %d rows", s.treeOn(), len(s.rows()))
+	}
+	return s
+}
+
+func BenchmarkScaleTUI20kTreeView(b *testing.B) {
+	s := treeCockpit(b)
+	_ = s.View()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = s.View()
+	}
+}
+
+func BenchmarkScaleTUI20kTreeCursorDown(b *testing.B) {
+	s := treeCockpit(b)
+	_ = s.View()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+		_ = s.View()
+	}
+}
+
+// A frame of 20,000 tasks, and a cursor move, cost the rows on screen: about 1,400 allocations in the list
+// and 1,900 in the tree. Any step that allocates once per loaded row costs 20,000 or more. The bound is an
+// allocation count, not a clock, so a busy CI machine cannot fail it.
+func TestScaleTUI20kFrameDrawsOnlyTheWindow(t *testing.T) {
+	const budget = 8000
+	for name, s := range map[string]*tasksSection{"list": scaleCockpit(t), "tree": treeCockpit(t)} {
+		first := s.View()
+		if !strings.Contains(first, "w0000") && !strings.Contains(first, "e0000") {
+			t.Fatalf("%s: the first rows are not on screen:\n%s", name, first)
+		}
+		if n := testing.AllocsPerRun(3, func() { _ = s.View() }); n > budget {
+			t.Errorf("%s: a frame of 20,000 tasks took %.0f allocations (budget %d): it does work for every row", name, n, budget)
+		}
+		if n := testing.AllocsPerRun(3, func() { send(s, "j"); _ = s.View() }); n > budget {
+			t.Errorf("%s: a cursor move over 20,000 tasks took %.0f allocations (budget %d): it does work for every row", name, n, budget)
+		}
 	}
 }

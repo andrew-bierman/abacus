@@ -3,6 +3,7 @@
     "bd",
     "comment",
     "ac-12",
+    "--json",
     "--",
     "Reproduced on the laptop."
   ],
@@ -12,6 +13,6 @@
     "comment: \"Reproduced on the laptop.\""
   ],
   "dry_run": true,
-  "plan_digest": "8d6155cea32c771822522979305d22cbd4b2446ee5c1a96c838b95a46276695a",
+  "plan_digest": "2f8afcbd84a2e9db84cf3f26c22dcf51e27445a145ebec6b15567313159fc0ca",
   "schema_version": 1
 }

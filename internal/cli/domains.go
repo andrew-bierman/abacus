@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -24,8 +25,13 @@ func jsonOut(w io.Writer, v any) {
 	_, _ = w.Write(b)
 }
 
-// cliTimeout bounds a whole command, so a stuck provider cannot hang it.
-const cliTimeout = 30 * time.Second
+// cliTimeout bounds the planning part of a command, so a stuck provider cannot hang it. It is a
+// var so tests can shorten it; the confirmed apply gets its own fresh context (writeTimeout).
+var cliTimeout = 30 * time.Second
+
+// writeTimeout bounds one confirmed apply. It starts after the y/N confirm, so a slow answer never
+// eats the write's budget, and it is long enough for a re-read plus the write.
+var writeTimeout = 60 * time.Second
 
 func isDemoWriter(w io.Writer) bool {
 	c, ok := w.(*counter)
@@ -232,7 +238,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	dom := core.ReadDomain(ctx, d.detect(ctx, o), core.DomainID(cmd))
+	dom := core.ReadDomain(ctx, d.detectRegistry(ctx, d.Build(o).For(core.DomainID(cmd))), core.DomainID(cmd))
 	var v any
 	switch cmd {
 	case "tasks":
@@ -269,6 +275,31 @@ func firstOf(a []string) string {
 	return a[0]
 }
 
+// refuseUnreadableConfigWrite stops a Tasks or Board write when the global settings file could not
+// be read and the target did not come from an explicit flag or environment variable. Reads still
+// continue with the warning from app.Build; a write to a target that may have come from settings it
+// could not read is refused until the target is named explicitly.
+func refuseUnreadableConfigWrite(d Deps, reg *core.Registry, label string, domain core.DomainID) (int, bool) {
+	if reg == nil || !reg.ConfigUnreadable() {
+		return 0, false
+	}
+	var what, explicit string
+	switch domain {
+	case core.DomainBoard:
+		what, explicit = "board", "ABACUS_BOARD_URL or BOARD_URL"
+		if reg.BoardTargetExplicit() {
+			return 0, false
+		}
+	default:
+		what, explicit = "tracker", "--tracker DIR or ABACUS_BD_DIR"
+		if reg.TrackerTargetExplicit() {
+			return 0, false
+		}
+	}
+	return failf(d, core.CodeRefused, "%s: the global settings file could not be read (%s), so the %s target from settings cannot be trusted; name it with %s or fix the settings file (nothing was written)\n",
+		label, core.Sanitize(reg.ConfigError().Error()), what, explicit), true
+}
+
 func runTaskWrite(verb string, rest []string, d Deps) int {
 	op := core.TaskOp(verb)
 	if op != core.TaskCreate && op != core.TaskUpdate && op != core.TaskClose && op != core.TaskReopen {
@@ -295,9 +326,11 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	jsonVar(d, fs, &asJSON, "print JSON")
 	var project string
 	fs.StringVar(&project, "project", "", "the project, as `abacus workspaces` names it, whose tracker the change is made in (an id may also be written project:id)")
-	fs.StringVar(&title, "title", "", "title")
-	fs.StringVar(&desc, "description", "", "description")
-	fs.StringVar(&prio, "priority", "", "priority 0-4")
+	if op == core.TaskCreate || op == core.TaskUpdate { // close and reopen have no use for these: refused, not ignored
+		fs.StringVar(&title, "title", "", "title")
+		fs.StringVar(&desc, "description", "", "description (update: \"\" clears it)")
+		fs.StringVar(&prio, "priority", "", "priority 0-4")
+	}
 	if op == core.TaskUpdate {
 		fs.StringVar(&status, "status", "", "status: "+strings.Join(core.TaskStatuses, ", "))
 	}
@@ -318,6 +351,9 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		fmt.Fprintf(d.Err, "tasks %s: --json needs --yes or --dry-run (it cannot prompt)\n", verb)
 		return core.ExitUsage
 	}
+	if emptyProject(d, fs, verb) {
+		return core.ExitUsage
+	}
 	var code int
 	var routed bool
 	if ch.ID, code, routed = routeTaskWrite(d, &o, verb, project, ch.ID, op == core.TaskCreate, !asJSON && !yes && !dry && d.In != nil && interactive(d.In)); !routed {
@@ -331,6 +367,19 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		return core.ExitUsage
 	}
 	ch.Title, ch.Description, ch.Status, ch.Reason, ch.Type = title, desc, status, reason, typ
+	// A flag given with an empty value is not a flag left out: --description "" clears the description, and
+	// the fields that cannot be empty say so instead of being dropped.
+	var empty string
+	fs.Visit(func(f *flag.Flag) {
+		if f.Value.String() == "" && (f.Name == "priority" || op == core.TaskUpdate && (f.Name == "title" || f.Name == "status")) {
+			empty = f.Name
+		}
+		ch.ClearDescription = ch.ClearDescription || op == core.TaskUpdate && f.Name == "description" && desc == ""
+	})
+	if empty != "" {
+		fmt.Fprintf(d.Err, "tasks %s: --%s needs a value (leave the flag out to keep it as it is)\n", verb, empty)
+		return core.ExitUsage
+	}
 	if prio != "" {
 		n, err := strconv.Atoi(prio)
 		if err != nil {
@@ -341,7 +390,11 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	entries := d.detect(ctx, o)
+	reg := d.Build(o)
+	if code, refused := refuseUnreadableConfigWrite(d, reg, "tasks "+verb, core.DomainTasks); refused {
+		return code
+	}
+	entries := d.detectRegistry(ctx, reg.For(core.DomainTasks))
 	w := core.ResolveProviders(entries).Writer
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
@@ -350,23 +403,38 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		fmt.Fprintf(d.Err, "tasks %s: status must be one of %s (use close to close)\n", verb, strings.Join(core.TaskStatuses, ", "))
 		return core.ExitUsage
 	}
-	if ch.Status != "" { // a status change names the status the task has now, read here, so a change by someone else is refused
-		r := core.ResolveProviders(entries).Reader
-		if r == nil {
-			return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current status, so --status is not available\n", verb)
+	reader := core.ResolveProviders(entries).Reader
+	if op == core.TaskUpdate { // read the task first: its status guards the change, even when only other fields move
+		if reader == nil {
+			if ch.Status != "" {
+				return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current status, so --status is not available\n", verb)
+			}
+			return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current state, so it cannot be changed safely\n", verb)
 		}
-		cur, err := r.ReadTask(ctx, ch.ID)
+		cur, err := reader.ReadTask(ctx, ch.ID)
 		if err != nil {
 			return failf(d, core.CodeFor(err), "tasks %s: could not read %s first: %s\n", verb, core.Sanitize(ch.ID), core.Sanitize(err.Error()))
 		}
-		ch.IfStatus, ch.Before = cur.Status, cur
-		// naming the status it already has is not a change: drop it (and its guard) when other fields
-		// are set; alone it stays the "already X" refusal
-		if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.Priority != nil) {
-			ch.Status, ch.IfStatus = "", ""
+		ch.Before, ch.Expect = cur, cur.Status
+		if ch.Status != "" {
+			ch.IfStatus = cur.Status
+			// naming the status it already has is not a change: drop it (and its guard) when other fields
+			// are set; alone it stays the "already X" refusal
+			if ch.Status == cur.Status && (ch.Title != "" || ch.Description != "" || ch.ClearDescription || ch.Priority != nil) {
+				ch.Status, ch.IfStatus = "", ""
+			}
 		}
 	}
-	reader := core.ResolveProviders(entries).Reader
+	if op == core.TaskClose { // close has no tracker-side guard: read the status it was planned against
+		if reader == nil {
+			return failf(d, core.CodeUnsupported, "tasks %s: cannot read the task's current state, so it cannot be changed safely\n", verb)
+		}
+		cur, err := reader.ReadTask(ctx, ch.ID)
+		if err != nil {
+			return failf(d, core.CodeFor(err), "tasks %s: could not read %s first: %s\n", verb, core.Sanitize(ch.ID), core.Sanitize(err.Error()))
+		}
+		ch.Before, ch.Expect = cur, cur.Status
+	}
 	if op == core.TaskReopen { // like the kanban move out of closed: the task is read first, and again before the write
 		if !core.TaskIDRE.MatchString(ch.ID) {
 			fmt.Fprintf(d.Err, "invalid issue id %q\n", ch.ID)
@@ -397,17 +465,19 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 		return planFailed(d, "tasks "+verb, expect, err)
 	}
 	return runWrite(d, writeFlow{label: "tasks " + verb, lines: plan.Lines, argv: plan.Argv, yes: yes, dry: dry, asJSON: asJSON, digest: digestFor(d, plan.Digest()), expect: expect, prompt: "Apply this change? [y/N] ",
-		apply: func(au core.Audit) (any, string, error) {
+		apply: func(actx context.Context, au core.Audit) (any, string, error) {
 			if op == core.TaskReopen { // someone else may have reopened it, or changed it, since the plan
-				cur, err := reader.ReadTask(ctx, ch.ID)
+				cur, err := reader.ReadTask(actx, ch.ID)
 				if err != nil {
 					return core.TaskResult{}, "", fmt.Errorf("%w (%s)", core.ErrCannotVerify, core.Sanitize(err.Error()))
 				}
 				if cur.ID != ch.ID || cur.Status != ch.Expect {
 					return core.TaskResult{}, "", core.Stale(fmt.Sprintf("%s is now %s (it was %s)", ch.ID, cur.Status, ch.Expect))
 				}
+			} else if err := core.FreshDep(actx, reader, plan.Change, nil); err != nil {
+				return core.TaskResult{}, "", err // nothing was written: the task no longer matches the plan
 			}
-			res, err := core.NewApplier(w, au).Apply(ctx, plan.Confirm())
+			res, err := core.NewApplier(w, au).Apply(actx, plan.Confirm())
 			return res, fmt.Sprintf("done: %s %s", res.ID, res.Title), err
 		}})
 }
@@ -425,7 +495,7 @@ type writeFlow struct {
 	digest     string // the plan digest (core.PlanDigest) of this plan
 	expect     string // --expect-digest: refuse unless the plan made now has this digest
 	prompt     string
-	apply      func(au core.Audit) (result any, done string, err error)
+	apply      func(ctx context.Context, au core.Audit) (result any, done string, err error)
 }
 
 func runWrite(d Deps, f writeFlow) int {
@@ -459,12 +529,16 @@ func runWrite(d Deps, f writeFlow) int {
 		}
 	}
 	au := auditFor(d)
+	// The plan-time context may have expired while the person was deciding: the confirmed apply gets
+	// a fresh deadline after the prompt (the same pattern as tasks bulk).
+	actx, acancel := d.withTimeout(writeTimeout)
+	defer acancel()
 	type outcome struct {
 		res  any
 		done string
 		err  error
 	}
-	got := trapped(d, func() outcome { r, dn, e := f.apply(au); return outcome{r, dn, e} })
+	got := trapped(d, func() outcome { r, dn, e := f.apply(actx, au); return outcome{r, dn, e} })
 	if got.err != nil {
 		return failf(d, core.CodeFor(got.err), "%s: %s\n", f.label, core.DescribeWriteError(got.err))
 	}
@@ -547,7 +621,11 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	w := core.ResolveProviders(d.detect(ctx, o)).BoardWriter
+	reg := d.Build(o)
+	if code, refused := refuseUnreadableConfigWrite(d, reg, "board "+verb, core.DomainBoard); refused {
+		return code
+	}
+	w := core.ResolveProviders(d.detectRegistry(ctx, reg.For(core.DomainBoard))).BoardWriter
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "board: not connected. %s\n", core.HowToConnectFor(core.DomainBoard))
 	}
@@ -568,8 +646,8 @@ func runBoardWrite(verb string, rest []string, d Deps) int {
 	dctx, dcancel := context.WithTimeout(ctx, 2*core.DefaultExecTimeout)
 	defer dcancel()
 	return runWrite(d, writeFlow{label: "board " + verb, lines: plan.Lines, ctx: w.Describe(dctx, ch), argv: plan.Argv, yes: yes, dry: dry, asJSON: asJSON, digest: digestFor(d, plan.Digest()), expect: expect, prompt: "Post this to the board? [y/N] ",
-		apply: func(au core.Audit) (any, string, error) {
-			res, err := core.NewBoardApplier(w, au).Apply(ctx, plan.Confirm())
+		apply: func(actx context.Context, au core.Audit) (any, string, error) {
+			res, err := core.NewBoardApplier(w, au).Apply(actx, plan.Confirm())
 			return res, "done: posted #" + res.ID, err
 		}})
 }

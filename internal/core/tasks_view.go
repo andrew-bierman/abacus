@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -13,10 +14,30 @@ import (
 
 // TaskDep is one dependency edge as the tracker stores it: this issue depends on DependsOn.
 // Type "blocks" holds work back and "parent-child" makes DependsOn the parent; other types are
-// carried through unchanged and never block.
+// carried through unchanged. "waits-for" is a fanout gate: it holds while DependsOn has unclosed children.
 type TaskDep struct {
 	DependsOn string
 	Type      string
+	Gate      string `json:",omitempty"` // waits-for only: GateAnyChildren, or "" (all children)
+}
+
+// GateAnyChildren is the waits-for gate that opens when the first child is closed.
+const GateAnyChildren = "any-children"
+
+// GateOf is the gate named in a waits-for dependency's metadata, which bd writes as JSON inside a string
+// (a plain object is read too): GateAnyChildren, or "" for anything else, bd's default.
+func GateOf(metadata json.RawMessage) string {
+	var inner string
+	if json.Unmarshal(metadata, &inner) == nil {
+		metadata = json.RawMessage(inner)
+	}
+	var m struct {
+		Gate string `json:"gate"`
+	}
+	if json.Unmarshal(metadata, &m) == nil && m.Gate == GateAnyChildren {
+		return GateAnyChildren
+	}
+	return ""
 }
 
 // TaskComment is one comment on a task.
@@ -76,6 +97,9 @@ type TaskSnapshot struct {
 	// Slimmed marks a snapshot whose issues lost their free text (Slim). Lists, trees and boards read the same from
 	// it; a detail view or a text search would not, so they refuse one.
 	Slimmed bool `json:",omitempty"`
+	// Unread names the projects of a merged snapshot (MergeProjects) that could not be read this time. Their tasks
+	// are missing from Issues, not gone from their trackers. It is about one read, so it is never stored.
+	Unread []string `json:"-"`
 }
 
 // Slim is the snapshot with each issue's description, design, notes, acceptance and comments dropped, keeping
@@ -295,8 +319,8 @@ func (r TaskListReport) Window(offset, limit int) TaskListReport {
 	}
 	offset = min(offset, len(r.Rows))
 	end := len(r.Rows)
-	if limit > 0 {
-		end = min(end, offset+limit)
+	if limit > 0 && limit < end-offset { // not offset+limit: a huge limit ("all the rest") would overflow
+		end = offset + limit
 	}
 	r.Rows = r.Rows[offset:end:end]
 	r.Offset, r.Limit = offset, limit

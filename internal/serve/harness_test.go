@@ -38,6 +38,7 @@ type tasksMod struct {
 	mu       sync.Mutex
 	ran      [][]string
 	runHook  func(ctx context.Context, argv []string) error // called inside RunTask
+	planHook func(ch core.TaskChange) error                 // called inside BuildTaskArgv
 	snapHook func(ctx context.Context) error                // called inside Snapshot
 	readSlow func(ctx context.Context) error                // called at the start of ReadTask
 	readHook func(id string, t core.Task) core.Task         // changes what a re-read of a task returns
@@ -81,6 +82,18 @@ func (m *tasksMod) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	return s, nil
 }
 
+func (m *tasksMod) BuildTaskArgv(ch core.TaskChange) ([]string, error) {
+	m.mu.Lock()
+	hook := m.planHook
+	m.mu.Unlock()
+	if hook != nil {
+		if err := hook(ch); err != nil {
+			return nil, err
+		}
+	}
+	return m.Tasks.BuildTaskArgv(ch)
+}
+
 func (m *tasksMod) RunTask(ctx context.Context, argv []string) (core.TaskResult, error) {
 	m.mu.Lock()
 	m.ran = append(m.ran, argv)
@@ -91,7 +104,11 @@ func (m *tasksMod) RunTask(ctx context.Context, argv []string) (core.TaskResult,
 			return core.TaskResult{}, err
 		}
 	}
-	return core.TaskResult{ID: argv[2], Title: "ran"}, nil
+	id := argv[2]
+	if argv[1] == "dep" { // bd dep add|remove ID BLOCKER
+		id = argv[3]
+	}
+	return core.TaskResult{ID: id, Title: "ran"}, nil
 }
 
 func (m *tasksMod) runs() int {
@@ -258,8 +275,8 @@ func newFixture(t *testing.T) *fixture {
 			return core.NewRegistry(lambe.NewDemo(), f.leases, f.tasks, f.board, fixedAgents{demo.NewAgents()})
 		},
 		Version: "0.0.0-serve", Audit: f.audit, Config: cfgStore, Now: func() time.Time { return time.Unix(0, f.clock.Load()).UTC() },
-		Setup: func(en []core.Entry) *core.Setup {
-			return core.NewSetup(en, core.SetupOptions{Config: cfgStore, Workspace: filepath.Join(root, "ws"), LambeConfig: filepath.Join(root, "c", "lambe.yaml"), Audit: f.audit,
+		Setup: func(en []core.Entry, au core.Audit) *core.Setup {
+			return core.NewSetup(en, core.SetupOptions{Config: cfgStore, Workspace: filepath.Join(root, "ws"), LambeConfig: filepath.Join(root, "c", "lambe.yaml"), Audit: au,
 				Suggest: func() string { return "me-mac" }})
 		},
 		PollBase: 5 * time.Millisecond, PollMax: 20 * time.Millisecond, PollSlow: time.Second, SlowBase: 5 * time.Millisecond,

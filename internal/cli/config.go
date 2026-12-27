@@ -163,6 +163,12 @@ func runConfig(rest []string, d Deps) int {
 			fmt.Fprintf(d.Err, "config: %v\n", err)
 			return core.ExitUsage
 		}
+		if args[0] == "tracker_dir" { // a folder inside a tracker is saved as the tracker's own folder
+			if root := core.SavedTrackerDir(args[1]); root != args[1] {
+				fmt.Fprintf(d.Err, "config: %s is inside the tracker at %s; saving that folder\n", core.Sanitize(args[1]), core.Sanitize(root))
+				args[1] = root
+			}
+		}
 		target := st
 		if *project {
 			if err := core.ProjectSetAllowed(args[0]); err != nil {
@@ -174,7 +180,7 @@ func runConfig(rest []string, d Deps) int {
 		// The agent command is what "work on this" later runs, so changing it is recorded like any
 		// other write, before it happens (a failed record stops it), and shown back as the argv.
 		var audited bool
-		note, code, err := writeConfig(d, "set", args[0], scratch.AgentCommand, func() (string, error) {
+		_, code, err := writeConfig(d, "set", args[0], scratch.AgentCommand, func() (string, error) {
 			return target.UpdateNote(func(c *core.Config) error { return c.Set(args[0], args[1]) })
 		})
 		if err != nil || code != 0 {
@@ -188,9 +194,6 @@ func runConfig(rest []string, d Deps) int {
 		}
 		if audited {
 			fmt.Fprintf(d.Out, "work on this will run: %s\n", core.DisplayArgv(scratch.AgentCommand))
-		}
-		if note != "" {
-			fmt.Fprintln(d.Err, "config: "+note)
 		}
 	default:
 		fmt.Fprint(d.Err, configUsage)
@@ -433,6 +436,9 @@ func configListEdit(d Deps, st core.ConfigStore, project bool, verb, key, val st
 		fmt.Fprintf(d.Err, "config: %s is a global setting; %s works on the global file\n", key, verb)
 		return core.ExitUsage
 	}
+	if key == "roots" && filepath.IsAbs(val) {
+		val = filepath.Clean(val) // the list holds cleaned roots: "/a/one/" must find "/a/one", and not be added twice
+	}
 	edit := func(c *core.Config) error {
 		cur, _ := c.Get(key)
 		list := filepath.SplitList(cur)
@@ -460,7 +466,7 @@ func configListEdit(d Deps, st core.ConfigStore, project bool, verb, key, val st
 // shortcut: the file is edited in place, not on a copy under the file's lock; a concurrent `config set`
 // during the edit is lost if the editor saves over it.
 func configEdit(d Deps, global, projPath string, project bool) int {
-	if d.In == nil || !interactive(d.In) || !interactive(d.Out) {
+	if d.In == nil || !interactive(d.In) || !interactive(rawWriter(d.Out)) {
 		fmt.Fprintln(d.Err, "config: edit needs a terminal; from a script use `config set KEY VALUE`, or edit "+global+" directly")
 		return core.ExitUsage
 	}
@@ -486,7 +492,7 @@ func configEdit(d Deps, global, projPath string, project bool) int {
 		}
 	}
 	cmd := exec.Command(editor[0], append(editor[1:], path)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.In, d.Out, d.Err
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.In, rawWriter(d.Out), rawWriter(d.Err) // the editor needs the terminal itself
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintf(d.Err, "config: the editor %q did not finish cleanly: %v\n", editor[0], err)
 		return core.ExitFail

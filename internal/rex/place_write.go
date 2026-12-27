@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -300,7 +301,7 @@ func (m *Module) RunPlacement(ctx context.Context, argv []string) (core.StepResu
 		return core.UnknownOutcome("the workspace did not confirm; the terminal may or may not have opened. Look at it before trying again")
 	}
 	switch {
-	case errors.Is(err, core.ErrTimedOut), errors.Is(err, core.ErrCanceled):
+	case errors.Is(err, core.ErrTimedOut), errors.Is(err, core.ErrCanceled), errors.Is(err, exec.ErrWaitDelay): // ErrWaitDelay: it exited 0
 		return core.StepResult{}, unknown()
 	case err != nil:
 		return core.StepResult{}, errors.New("could not run: " + safe(err.Error(), 120))

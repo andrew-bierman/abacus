@@ -12,7 +12,22 @@ import (
 // The background service is a launchd or systemd unit that may run a config of its own (a hand-written unit can run a hub
 // config). Abacus checks and manages that config, not a guess, and falls back to its own when there is no unit.
 
-var unitConfigRe = regexp.MustCompile(`(?s)-{1,2}config(?:</string>\s*<string>|\s+)"?([^"<\n]+)`)
+// unitConfigRe captures the value of -config: the next <string> of a plist, or a systemd word after a
+// space or `=` (quoted, or unquoted up to the next whitespace so a following flag is not swallowed).
+var unitConfigRe = regexp.MustCompile(`-{1,2}config(?:</string>\s*<string>([^<]+)|(?:=|\s+)(?:"([^"\n]+)"|([^\s"<]+)))`)
+
+// uncommented drops the comment lines of a unit (systemd's `#` and `;`), so a disabled ExecStart never wins.
+func uncommented(body string) string {
+	lines := strings.Split(body, "\n")
+	kept := lines[:0]
+	for _, l := range lines {
+		if t := strings.TrimSpace(l); strings.HasPrefix(t, "#") || strings.HasPrefix(t, ";") {
+			continue
+		}
+		kept = append(kept, l)
+	}
+	return strings.Join(kept, "\n")
+}
 
 // unitFiles are where lambe's service install writes the unit, per OS.
 func unitFiles(home, goos string) []string {
@@ -29,11 +44,11 @@ func unitConfig(files []string) string {
 		if err != nil || len(b) > 1<<16 {
 			continue
 		}
-		m := unitConfigRe.FindStringSubmatch(string(b))
-		if len(m) < 2 {
+		m := unitConfigRe.FindStringSubmatch(uncommented(string(b)))
+		if m == nil {
 			continue
 		}
-		c := strings.NewReplacer("%%", "%", "$$", "$").Replace(html.UnescapeString(strings.TrimSpace(m[1])))
+		c := strings.NewReplacer("%%", "%", "$$", "$").Replace(html.UnescapeString(strings.TrimSpace(m[1] + m[2] + m[3])))
 		if fi, err := os.Stat(c); filepath.IsAbs(c) && err == nil && fi.Mode().IsRegular() {
 			return filepath.Clean(c)
 		}

@@ -85,11 +85,11 @@ import Testing
         let fake = FakeRunner([try .golden("contract/dry-run-close.golden.json")])
         let (_, p) = try await plan(fake)
         #expect(await fake.requests[0].arguments == ["tasks", "close", "ac-12", "--reason=done", "--dry-run", "--json"])
-        #expect(p.digest == "ac0b15ab34ede8313b66670963eb0963f7fc46d88cf62b0cd52b7dbf5e135192")
-        #expect(p.lines == ["close task ac-12", "reason: \"done\""])
+        #expect(p.digest == "5f6720e791c225d760348e7a89b8a5989edf6cf2337fceb7c1ccd09f16aaf0f8")
+        #expect(p.lines == ["close task ac-12", "title: \"wire the lease heartbeat\"", "status: \"in_progress\" -> \"closed\"", "reason: \"done\""])
         #expect(p.applyArguments == ["tasks", "close", "ac-12", "--reason=done", "--yes", "--expect-digest", p.digest, "--json"])
         #expect(p.displayCommand == "abacus tasks close ac-12 '--reason=done' --yes --expect-digest \(p.digest) --json" || p.displayCommand.hasPrefix("abacus tasks close ac-12 --reason=done --yes"))
-        #expect(p.coreCommand == "bd close ac-12")
+        #expect(p.coreCommand == "bd close ac-12 --json --reason=done")
     }
 
     @Test func applySendsExactlyTheConfirmedCommandAndReportsApplied() async throws {

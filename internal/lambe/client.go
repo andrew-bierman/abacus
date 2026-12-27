@@ -71,22 +71,55 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 	return nil
 }
 
-func (c *Client) Snapshot(ctx context.Context) (s Snapshot, err error) {
-	err = c.get(ctx, "/api/v1/state", &s)
-	return
+// supportedSchema is the only schema_version of the state API this client reads.
+const supportedSchema = 1
+
+// checkSchema refuses a document of another version: its fields may mean something else.
+func checkSchema(path string, v int) error {
+	if v != supportedSchema {
+		return fmt.Errorf("state API GET %s: unsupported schema_version %d (supported: %d)", path, v, supportedSchema)
+	}
+	return nil
 }
 
-func (c *Client) Queue(ctx context.Context) (q Queue, err error) {
-	err = c.get(ctx, "/api/v1/queue", &q)
-	return
+func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
+	const path = "/api/v1/state"
+	var s Snapshot
+	if err := c.get(ctx, path, &s); err != nil {
+		return Snapshot{}, err
+	}
+	if err := checkSchema(path, s.SchemaVersion); err != nil {
+		return Snapshot{}, err
+	}
+	return s, nil
 }
 
-func (c *Client) History(ctx context.Context) (h History, err error) {
-	err = c.get(ctx, "/api/v1/history", &h)
-	return
+func (c *Client) Queue(ctx context.Context) (Queue, error) {
+	const path = "/api/v1/queue"
+	var q Queue
+	if err := c.get(ctx, path, &q); err != nil {
+		return Queue{}, err
+	}
+	if err := checkSchema(path, q.SchemaVersion); err != nil {
+		return Queue{}, err
+	}
+	return q, nil
 }
 
-// View reads the snapshot and queue the status and TUI surfaces show.
+func (c *Client) History(ctx context.Context) (History, error) {
+	const path = "/api/v1/history"
+	var h History
+	if err := c.get(ctx, path, &h); err != nil {
+		return History{}, err
+	}
+	if err := checkSchema(path, h.SchemaVersion); err != nil {
+		return History{}, err
+	}
+	return h, nil
+}
+
+// View reads the snapshot and queue the status and TUI surfaces show. A queue that cannot be read is
+// QueueErr: the runs already read are still good.
 func (c *Client) View(ctx context.Context) (View, error) {
 	s, err := c.Snapshot(ctx)
 	if err != nil {
@@ -94,7 +127,7 @@ func (c *Client) View(ctx context.Context) (View, error) {
 	}
 	q, err := c.Queue(ctx)
 	if err != nil {
-		return View{}, err
+		return View{Snapshot: s, QueueErr: err.Error()}, nil
 	}
 	return View{Snapshot: s, Queue: q}, nil
 }

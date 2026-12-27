@@ -79,7 +79,7 @@ func resultData(_ line: Data) throws -> Data {
         struct E: Decodable { var error: ServeErrorObject }
         let f = ServeClient.failure(try Contract.decoder.decode(E.self, from: e.response).error)
         #expect(f.outcome == "changed" && f.planID == "plan_00000000000000000000000000000001")
-        #expect(f.error == .tool(code: .changed, message: "the plan you reviewed (000000000000) is not the plan held under this id (a3d175bd3dcb): nothing was written", retryable: true))
+        #expect(f.error == .tool(code: .changed, message: "the plan you reviewed (000000000000) is not the plan held under this id (84d622f7ec92): nothing was written", retryable: true))
     }
 
     @Test func notificationParamsDecode() throws {
@@ -282,8 +282,8 @@ func resultData(_ line: Data) throws -> Data {
     @Test func planThenApplyWithExpectedDigestAndSingleUse() async throws {
         let (b, r) = try backend(["plan-apply"])
         let p1 = try await b.plan(.setPriority(id: "ac-12", priority: 3))
-        #expect(p1.planID == "plan_00000000000000000000000000000001" && p1.digest.hasPrefix("a3d175bd"))
-        #expect(p1.lines.first == "set the priority of task ac-12" && p1.commandLines == ["bd priority ac-12 --priority=3"])
+        #expect(p1.planID == "plan_00000000000000000000000000000001" && p1.digest.hasPrefix("84d622f7"))
+        #expect(p1.lines.first == "set the priority of task ac-12" && p1.commandLines == ["bd update ac-12 --json --priority=3"])
         #expect(p1.requestLine == "apply plan_00000000000000000000000000000001 expected_digest \(p1.digest)")
         // the recorded server first answers `changed` (a different digest was reviewed)
         let first = await b.apply(p1)

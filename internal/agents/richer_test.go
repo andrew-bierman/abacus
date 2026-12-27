@@ -857,3 +857,46 @@ type sizeInfo struct {
 }
 
 func (s sizeInfo) Size() int64 { return s.n }
+
+// Git LFS sets filter.lfs.required. With its program switched off git would refuse to compare a touched file ("clean
+// filter failed") and the whole count would be unknown, so the requirement is switched off with it.
+func TestGitDirtyCountsARepositoryWithARequiredFilter(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	dir := filepath.Join(home, "repo")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q")
+	write(".gitattributes", "*.bin filter=lfs\n")
+	write("a.bin", "one")
+	git("add", "-A")
+	git("commit", "-qm", "first")
+	git("config", "filter.lfs.clean", "cat")
+	git("config", "filter.lfs.required", "true")
+	write("a.bin", "two") // the same size, so git has to compare the content
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "a.bin"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	if g, ok := gitDirty(context.Background(), dir); !ok || g != (core.AgentGit{Modified: 1}) {
+		t.Fatalf("one modified file: %+v known=%v", g, ok)
+	}
+}

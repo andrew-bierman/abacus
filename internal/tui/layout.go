@@ -65,9 +65,14 @@ func window(lines []string, cursor, h, top int) ([]string, int) {
 	if h <= 0 || len(lines) <= h {
 		return lines, 0
 	}
-	top = min(max(top, cursor-h+1), len(lines)-h)
-	top = max(0, min(top, cursor))
+	top = scrollTop(len(lines), cursor, h, top)
 	return lines[top : top+h], top
+}
+
+// scrollTop is the first of n lines shown when h of them fit (h < n).
+func scrollTop(n, cursor, h, top int) int {
+	top = min(max(top, cursor-h+1), n-h)
+	return max(0, min(top, cursor))
 }
 
 func isStacked(w int) bool { return w < bpWide }
@@ -75,11 +80,19 @@ func isStacked(w int) bool { return w < bpWide }
 // windowMore is window plus room for a "+N more" marker: when lines do not fit it shows h-1
 // lines around the cursor and reports how many lines are hidden (the caller draws the marker).
 func windowMore(lines []string, cursor, h, top int) (vis []string, newTop, hidden int) {
-	if h <= 0 || len(lines) <= h {
-		return lines, 0, 0
+	lo, hi := windowSpan(len(lines), cursor, h, top)
+	return lines[lo:hi], lo, len(lines) - (hi - lo)
+}
+
+// windowSpan is which of n lines windowMore shows, as [lo, hi): a view with many rows asks it first and
+// draws only those. With cursor and top 0 it is also what clipLines keeps.
+func windowSpan(n, cursor, h, top int) (lo, hi int) {
+	if h <= 0 || n <= h {
+		return 0, n
 	}
-	vis, newTop = window(lines, cursor, max(h-1, 1), top)
-	return vis, newTop, len(lines) - len(vis)
+	h = max(h-1, 1)
+	lo = scrollTop(n, cursor, h, top)
+	return lo, lo + h
 }
 
 // scroller is a scroll offset for sections without a cursor.

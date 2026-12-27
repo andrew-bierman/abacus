@@ -1,7 +1,8 @@
 # Good-first-issue drafts
 
 Issue text ready to paste. Each names the files and an acceptance check; label them `good first issue`.
-Not opened yet. Verify the file names still exist before opening one.
+Not opened yet. Verify the file names still exist before opening one. Entry 4 is already
+implemented and must not be opened.
 
 ## 1. A test fails when a key is missing from its view's help (roadmap T4)
 
@@ -28,13 +29,12 @@ guarantee or returns an error with a plain message (never silently succeeds).
 **Done when:** `GOOS=windows go vet ./internal/core/...` passes and a test names the refusal text.
 One file per pull request is fine.
 
-## 4. Smoke-test the macOS archive before publishing (roadmap N8)
+## 4. Smoke-test the macOS archive before publishing (roadmap N8) — already implemented
 
-**Where:** `.github/workflows/release.yml` (job `mac-app` or `sign-macos`), `internal/release/workflow_test.go`.
-**What:** After signing, extract the darwin-arm64 archive on the macOS runner and run `abacus version` and
-`abacus status --demo --json`; the job fails if either fails.
-**Done when:** a manual dry run (`gh workflow run release.yml -f version=0.0.0-ci`) passes, and a workflow
-test checks the step is present. Mind the Actions budget: run it only on the existing release jobs.
+**Done in #291.** The `sign-macos` job runs `scripts/release-acceptance-macos.sh --signed`, which extracts
+the signed darwin-arm64 archive and runs `abacus version` and `abacus status --demo --json`; a failure
+fails the job and blocks publish. Covered by `internal/release/workflow_test.go` and
+`internal/release/release_acceptance_macos_test.go`; see `docs/release-acceptance.md`.
 
 ## 5. One write verified end to end against a throwaway tracker (roadmap M3)
 

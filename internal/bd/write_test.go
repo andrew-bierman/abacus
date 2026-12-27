@@ -91,7 +91,15 @@ func TestRunTaskTimeoutAndCancelAreAnUnknownOutcome(t *testing.T) {
 	if err == nil || errors.Is(err, core.ErrOutcomeUnknown) {
 		t.Fatalf("%v", err)
 	}
-	// Killed by a signal (exit -1) may have written first.
+	// A context that was already done before bd started: definitely not applied, and it keeps its
+	// identity so every front-end words it "not applied" once and codes it as refused.
+	_, err, _ = runClose(t, "", -1, core.ErrNotStarted)
+	if !errors.Is(err, core.ErrNotStarted) || errors.Is(err, core.ErrOutcomeUnknown) || core.CodeFor(err) != core.CodeRefused {
+		t.Fatalf("not started -> %v", err)
+	}
+	if got := core.DescribeWriteError(err); !strings.HasPrefix(got, "not applied") || strings.Count(got, "not applied") != 1 {
+		t.Fatalf("DescribeWriteError = %q", got)
+	}
 	_, err, _ = runClose(t, "", -1, nil)
 	if !errors.Is(err, core.ErrOutcomeUnknown) {
 		t.Fatalf("%v", err)

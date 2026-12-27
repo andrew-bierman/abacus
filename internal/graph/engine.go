@@ -4,12 +4,14 @@ package graph
 // published algorithms in internal/graph/engine. Definitions (each has a test in engine_test.go):
 //
 //   - Dependencies. An edge from a dependent to what it waits for exists for the blocking types
-//     (blocks, conditional-blocks, waits-for). related, discovered-from and any type abacus does
+//     (blocks, conditional-blocks). waits-for is a fanout gate: its edges go to the target's unclosed
+//     children (none once a child is closed, with the any-children gate). related, discovered-from and any type abacus does
 //     not know never hold an issue back. A parent-child link is not an edge of the graph; it
 //     makes a child inherit its open parent's unmet dependencies (and, while it is open, its
 //     parent counts as having open work).
 //   - Ready: status open or in_progress and every dependency met. A dependency is met when the
-//     issue it names is closed (status closed or tombstone). Blocked: not closed, not ready, and
+//     issue it names is closed (status closed or tombstone) or pinned: a pinned issue is a standing
+//     note, which holds nothing and is never held or ready, as in bd ready. Blocked: not closed, not ready, and
 //     either status blocked or status open/in_progress with an unmet dependency. Deferred and
 //     custom statuses are in neither count.
 //   - Unblocks of X: the ready-able tasks (open or in progress, not ready now) that become ready
@@ -82,7 +84,7 @@ func (Engine) Analyze(ctx context.Context, issues []Issue) (r core.InsightsRepor
 type dag struct {
 	is       []Issue
 	idx      map[string]int
-	closed   []bool
+	closed   []bool    // finished, or pinned: takes no part in holding (see settled)
 	deps     [][]int32 // blocking dependencies of each issue
 	parents  [][]int32 // parent-child: the issues this one is a child of
 	children [][]int32
@@ -90,6 +92,10 @@ type dag struct {
 }
 
 func isClosed(s Status) bool { return s == StatusClosed || s == "tombstone" }
+
+// settled reports whether an issue neither holds others nor is held: a closed one, or a pinned one, which is a standing
+// note and not work (internal/taskview and bd ready read it the same way).
+func settled(s Status) bool { return isClosed(s) || s == "pinned" }
 
 // workable reports whether a status can become ready work.
 func workable(s Status) bool { return s == StatusOpen || s == StatusInProgress }
@@ -109,24 +115,49 @@ func newModel(issues []Issue) *dag {
 	m.deps, m.parents, m.children = make([][]int32, n), make([][]int32, n), make([][]int32, n)
 	for k, i := range m.is {
 		m.idx[i.ID] = k
-		m.closed[k] = isClosed(i.Status)
+		m.closed[k] = settled(i.Status)
 	}
 	seen := map[[2]int]bool{}
-	for _, e := range Edges(issues) {
+	block := func(u, v int) {
+		if !seen[[2]int{u, v}] {
+			seen[[2]int{u, v}] = true
+			m.deps[u] = append(m.deps[u], int32(v))
+			m.edges = append(m.edges, [2]int{u, v})
+		}
+	}
+	var waits [][2]int
+	for _, e := range Edges(m.is) { // the kept records only: a superseded duplicate's dependencies are gone with it
 		u, v := m.idx[e.Dependent], m.idx[e.DependsOn]
 		switch e.Type {
-		case DepBlocks, DepConditionalBlocks, DepWaitsFor:
-			if !seen[[2]int{u, v}] {
-				seen[[2]int{u, v}] = true
-				m.deps[u] = append(m.deps[u], int32(v))
-				m.edges = append(m.edges, [2]int{u, v})
-			}
+		case DepBlocks, DepConditionalBlocks:
+			block(u, v)
+		case DepWaitsFor:
+			waits = append(waits, [2]int{u, v})
 		case DepParentChild:
 			m.parents[u] = append(m.parents[u], int32(v))
 			m.children[v] = append(m.children[v], int32(u))
 		}
 	}
+	// after the loop: every child is known
+	for _, w := range waits {
+		u, spawner := w[0], w[1]
+		if m.anyChildGate(u, m.is[spawner].ID) && slices.ContainsFunc(m.children[spawner], func(c int32) bool { return isClosed(m.is[c].Status) }) {
+			continue
+		}
+		for _, c := range m.children[spawner] {
+			if int(c) != u && !m.closed[c] {
+				block(u, int(c))
+			}
+		}
+	}
 	return m
+}
+
+// anyChildGate is whether u's waits-for on spawner opens at the first closed child.
+func (m *dag) anyChildGate(u int, spawner string) bool {
+	return slices.ContainsFunc(m.is[u].DependsOn, func(d Dependency) bool {
+		return d.ID == spawner && d.Type == DepWaitsFor && d.Gate == core.GateAnyChildren
+	})
 }
 
 // depsMet reports whether every dependency of u is met, treating x as closed (x < 0: none).
@@ -170,37 +201,95 @@ func (m *dag) hasOpenChildren(u int) bool {
 	return false
 }
 
-// culprits are the open issues whose closing could make u ready: the unmet dependencies of u and
-// of its open ancestors, and those ancestors.
-func (m *dag) culprits(u int) []int {
-	set := map[int]bool{}
-	seen := map[int]bool{}
-	var walk func(int)
-	walk = func(u int) {
-		if seen[u] {
-			return
+// freers appends to out the issues that make c, which is not ready, ready when one of them alone is
+// closed: every open dependency c waits for is that issue, or is inherited only through it. at holds
+// one mark per issue (n of them, any value but c+1), so a call costs the open ancestors it looks at
+// and not the size of the graph.
+func (m *dag) freers(ctx context.Context, c int, at []int32, out []int) ([]int, error) {
+	first := len(out)
+	mark, dep := int32(c+1), -1
+	for u := c; ; {
+		at[u] = mark
+		if u != c && (dep < 0 || dep == u) {
+			out = append(out, u) // closing u cuts off everything above it
 		}
+		for _, v := range m.deps[u] {
+			if m.closed[v] || int(v) == dep {
+				continue
+			}
+			if dep >= 0 {
+				return out, nil // two things to wait for: nothing further up frees c alone
+			}
+			dep = int(v)
+		}
+		up := -1
+		for _, p := range m.parents[u] {
+			if m.closed[p] {
+				continue
+			}
+			if up >= 0 {
+				return m.freersAmongParents(ctx, c, out[:first])
+			}
+			up = int(p)
+		}
+		if up < 0 {
+			break
+		}
+		if at[up] == mark {
+			return out, nil // a loop of parents is never met, whatever it waits for
+		}
+		u = up
+	}
+	if dep >= 0 && at[dep] != mark { // one on the way up was added there
+		out = append(out, dep)
+	}
+	return out, nil
+}
+
+// freersAmongParents is freers for an issue with an ancestor that has several open parents. Only an
+// issue on the way to the first unmet dependency can free c, so those are the ones tried.
+func (m *dag) freersAmongParents(ctx context.Context, c int, out []int) ([]int, error) {
+	seen := map[int]bool{}
+	var way []int
+	var unmet func(u int) bool // leaves the way to what is unmet in way
+	unmet = func(u int) bool {
 		seen[u] = true
+		way = append(way, u)
 		for _, v := range m.deps[u] {
 			if !m.closed[v] {
-				set[int(v)] = true
+				way = append(way, int(v))
+				return true
 			}
 		}
 		for _, p := range m.parents[u] {
-			if !m.closed[p] {
-				set[int(p)] = true
-				walk(int(p))
+			if m.closed[p] {
+				continue
+			}
+			// Seen and still being looked at is a loop. Seen and done is met, or the search had ended.
+			if seen[int(p)] {
+				if slices.Contains(way, int(p)) {
+					return true
+				}
+				continue
+			}
+			if unmet(int(p)) {
+				return true
 			}
 		}
+		way = way[:len(way)-1]
+		return false
 	}
-	walk(u)
-	delete(set, u)
-	out := make([]int, 0, len(set))
-	for x := range set {
-		out = append(out, x)
+	unmet(c)
+	slices.Sort(way)
+	for _, x := range slices.Compact(way) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if x != c && m.depsMet(c, x, map[int]int8{}) {
+			out = append(out, x)
+		}
 	}
-	slices.Sort(out)
-	return out
+	return out, nil
 }
 
 type scored struct {
@@ -231,20 +320,21 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 
 	// unblocks
 	unblocks := make([]int, n)
+	marks := make([]int32, n)
+	var free []int
 	for c := range m.is {
 		if m.closed[c] || ready[c] || !workable(m.is[c].Status) {
 			continue
 		}
-		if len(m.parents[c]) == 0 {
-			if open := m.openDeps(c); len(open) == 1 && open[0] != c {
-				unblocks[open[0]]++
-			}
-			continue
+		err := ctx.Err()
+		if err == nil {
+			free, err = m.freers(ctx, c, marks, free[:0])
 		}
-		for _, x := range m.culprits(c) {
-			if m.depsMet(c, x, map[int]int8{}) {
-				unblocks[x]++
-			}
+		if err != nil {
+			return core.InsightsReport{}, err
+		}
+		for _, x := range free {
+			unblocks[x]++
 		}
 	}
 
@@ -304,17 +394,6 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 
 	r.TopPicks = m.picks(ready, unblocks, pr, heights)
 	return r, nil
-}
-
-// openDeps are the unmet dependencies of u.
-func (m *dag) openDeps(u int) []int {
-	var out []int
-	for _, v := range m.deps[u] {
-		if !m.closed[v] {
-			out = append(out, int(v))
-		}
-	}
-	return out
 }
 
 // top ranks the issues where keep is set by value (descending, then id), at most maxRanked. With

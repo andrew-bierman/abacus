@@ -1,6 +1,8 @@
 package serve_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -542,6 +544,98 @@ func TestShutdownWaitsForAWriteThatFinishesInTheGrace(t *testing.T) {
 	}
 	if m := c.await(sd); m.Error != nil {
 		t.Fatal(m.Error)
+	}
+}
+
+// startClientOnContext is startClient with a caller-owned parent context, for the tests that end the
+// server by cancelling the parent instead of sending a shutdown request.
+func startClientOnContext(t *testing.T, cfg serve.Config, parent context.Context) *client {
+	t.Helper()
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	c := &client{t: t, w: inW, wait: map[string]chan rpcMsg{}, early: map[string]rpcMsg{}, notes: make(chan rpcMsg, 256), anon: make(chan rpcMsg, 16), done: make(chan error, 1)}
+	s := serve.New(cfg)
+	go func() {
+		err := s.Serve(parent, inR, outW)
+		outW.Close()
+		c.done <- err
+	}()
+	go func() {
+		br := bufio.NewReaderSize(outR, 1<<20)
+		for {
+			line, err := br.ReadBytes('\n')
+			if len(line) > 0 {
+				var m rpcMsg
+				if json.Unmarshal(bytes.TrimSpace(line), &m) != nil {
+					t.Errorf("the server wrote a line that is not JSON: %q", line)
+					continue
+				}
+				m.Raw = strings.TrimSpace(string(line))
+				c.deliver(m)
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		inW.Close()
+		select {
+		case <-c.done:
+		case <-time.After(5 * time.Second):
+			t.Error("the server did not stop when its input closed")
+		}
+	})
+	return c
+}
+
+// Cancelling the parent ends the server the same way shutdown does: reads stop at once but an in-flight
+// write still gets WriteGrace to finish, instead of being cancelled with the parent context.
+func TestParentCancellationLetsAnInFlightWriteFinishInTheGrace(t *testing.T) {
+	f := newFixture(t)
+	f.cfg.WriteGrace = 3 * time.Second
+	parent, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := startClientOnContext(t, f.cfg, parent)
+	c.init()
+	var plan core.ServePlan
+	c.call("plan.task.close", map[string]any{"id": "ac-12"}).into(t, &plan)
+	release := make(chan struct{})
+	started := make(chan struct{}, 1)
+	f.tasks.mu.Lock()
+	f.tasks.runHook = func(ctx context.Context, _ []string) error {
+		started <- struct{}{}
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	f.tasks.mu.Unlock()
+	id := c.send("apply", map[string]any{"plan_id": plan.PlanID})
+	<-started
+	begin := time.Now()
+	cancel()
+	// The write keeps running for a measurable time after the parent is cancelled, but still inside the grace.
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+	var ap core.ServeApplied
+	c.await(id).into(t, &ap)
+	if ap.Outcome != "applied" {
+		t.Errorf("in-flight write after parent cancel: %+v", ap)
+	}
+	if d := time.Since(begin); d < 80*time.Millisecond || d >= f.cfg.WriteGrace {
+		t.Errorf("write finished %v after parent cancel; want a measurable time under WriteGrace %v", d, f.cfg.WriteGrace)
+	}
+	select {
+	case err := <-c.done:
+		if err != nil {
+			t.Fatalf("Serve after parent cancellation: %v", err)
+		}
+		c.done <- err
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return after parent cancellation drained the in-flight write")
 	}
 }
 

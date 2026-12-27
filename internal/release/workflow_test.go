@@ -253,6 +253,48 @@ func TestReleaseWorkflowRunsMacAcceptanceBeforePublish(t *testing.T) {
 	}
 }
 
+// The sign-macos smoke test checksums and unpacks the signed darwin/arm64 archive and runs its own
+// binary; a `version` or `status --demo --json` failure fails the job and blocks publish (roadmap
+// N8). TestMacOSReleaseAcceptance exercises the inner commands' non-zero exits.
+func TestReleaseWorkflowSmokesSignedDarwinArm64Archive(t *testing.T) {
+	wf := releaseWorkflow(t)
+	job := jobBlock(t, wf, "sign-macos")
+	sign := strings.Index(job, "uses: ./.github/actions/sign-and-notarize")
+	accIndex, smoke := workflowStep(t, job, "name: release acceptance (darwin/arm64)")
+	if sign < 0 || sign >= accIndex {
+		t.Fatal("the darwin/arm64 smoke test must run after signing")
+	}
+	for _, want := range []string{
+		`[ "$(uname -m)" = arm64 ]`,
+		`name="abacus_${VERSION}_darwin_arm64.tar.gz"`,
+		`scripts/release-acceptance-macos.sh "signed/$name" "$RUNNER_TEMP/acceptance.sums" --signed`,
+	} {
+		if !strings.Contains(smoke, want) {
+			t.Errorf("darwin/arm64 smoke step lacks %q", want)
+		}
+	}
+	if allowsStepFailure(smoke) || strings.Contains(smoke, "|| true") {
+		t.Error("the darwin/arm64 smoke step must fail the job")
+	}
+	if strings.Count(wf, "scripts/release-acceptance-macos.sh") != 1 {
+		t.Error("the archive smoke test must run exactly once, in sign-macos")
+	}
+	script, err := os.ReadFile("../../scripts/release-acceptance-macos.sh")
+	must(t, err)
+	for _, want := range []string{
+		`[ "$want" = "${got%% *}" ] || die "checksum mismatch for $name"`,
+		`tar -xzf "$archive" -C "$work/extract"`,
+		`run_abacus version > "$work/version.txt" || die "abacus version failed`,
+		`run_abacus status --demo --json > "$work/status.json"`,
+		`|| die "abacus status --demo --json failed`,
+		`die "invalid output from abacus status --demo --json for $name"`,
+	} {
+		if !strings.Contains(string(script), want) {
+			t.Errorf("release-acceptance-macos.sh lacks %q", want)
+		}
+	}
+}
+
 // The release app is universal: Swift built for both architectures, the helper is the two shipped engines
 // joined with lipo, and each slice must equal the engine in its archive.
 func TestPackageNativeBuildsAUniversalAppFromBothShippedEngines(t *testing.T) {

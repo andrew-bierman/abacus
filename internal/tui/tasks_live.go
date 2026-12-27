@@ -40,8 +40,10 @@ var keyFollow = key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "follow chan
 
 // tasksPollMsg is the answer to a fingerprint check.
 type tasksPollMsg struct {
-	fp  string
-	err error
+	fp      string
+	err     error
+	gen     int
+	session uint64
 }
 
 // liveState is everything the live refresh remembers.
@@ -109,15 +111,15 @@ func (s *tasksSection) livePoll() tea.Cmd {
 		return nil
 	}
 	l.started = nowFn()
-	fps := l.fps
+	fps, gen, session := l.fps, s.gen, s.session
 	return func() tea.Msg {
 		if fps == nil {
-			return tasksPollMsg{err: core.ErrNoFingerprint}
+			return tasksPollMsg{err: core.ErrNoFingerprint, gen: gen, session: session}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), fingerprintTimeout)
 		defer cancel()
 		fp, err := fps.Fingerprint(ctx)
-		return tasksPollMsg{fp: fp, err: err}
+		return tasksPollMsg{fp: fp, err: err, gen: gen, session: session}
 	}
 }
 
@@ -284,7 +286,13 @@ func (s *tasksSection) drain() tea.Cmd {
 // Update wraps the section's own update so that the live checks, the history read and queued
 // commands are started after every message, and a fingerprint answer never reaches the rest.
 func (s *tasksSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if s.dropStaleSession(msg) {
+		return s, s.drain()
+	}
 	if m, ok := msg.(tasksPollMsg); ok {
+		if m.gen != s.gen {
+			return s, s.drain()
+		}
 		return s, tea.Batch(s.livePolled(m), s.drain())
 	}
 	if m, ok := msg.(switchLoadedMsg); ok {
@@ -295,6 +303,30 @@ func (s *tasksSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	mm, cmd := s.update(msg)
 	return mm, tea.Batch(cmd, s.histEnsure(), s.drain())
+}
+
+// staleSessionMsg reports whether a message was produced for a cockpit session this section has
+// since left. Zero means untagged/legacy (direct tests) and is accepted.
+func (s *tasksSection) staleSessionMsg(id uint64) bool { return id != 0 && id != s.session }
+
+// dropStaleSession discards reads and timers from an abandoned session before any bookkeeping
+// runs, so an old session's answer neither paints data nor starts/re-arms a read or timer.
+func (s *tasksSection) dropStaleSession(msg tea.Msg) bool {
+	switch m := msg.(type) {
+	case tasksMsg:
+		return s.staleSessionMsg(m.session)
+	case taskSnapshotMsg:
+		return s.staleSessionMsg(m.session)
+	case insightsMsg:
+		return s.staleSessionMsg(m.session)
+	case histMsg:
+		return s.staleSessionMsg(m.session)
+	case tasksPollMsg:
+		return s.staleSessionMsg(m.session)
+	case tasksTickMsg:
+		return s.staleSessionMsg(m.session)
+	}
+	return false
 }
 
 // dropStale discards an answer started for a tracker the section has since switched away from, so old

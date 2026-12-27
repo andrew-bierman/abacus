@@ -836,3 +836,25 @@ func TestSearchJumpFromTheGraphViewShowsTheTaskInTheList(t *testing.T) {
 		t.Fatal("v did not open the Graph view")
 	}
 }
+
+// In a cycle one task is both a blocker and a dependent of the focus, so the outline lists it on both sides. j must
+// still reach every task below it and stop at the end, not jump back up to its first row.
+func TestGraphOutlineWalksPastATaskListedOnBothSides(t *testing.T) {
+	snap := snapOf(tg("cy-a", "Both sides", "open", "cy-f"), tg("cy-f", "Focus", "open", "cy-a"), tg("cy-z", "Last dependent", "open", "cy-f"))
+	s := graphAt(t, snap, 50, 40, "cy-f")
+	if graphBoxes(s.width(), false) {
+		t.Fatal("this test is about the narrow outline")
+	}
+	seen := map[string]bool{sel(s): true}
+	for range 6 {
+		send(s, "j")
+		seen[sel(s)] = true
+	}
+	if !seen["cy-z"] || sel(s) != "cy-z" {
+		t.Fatalf("j never settles on the last task: at %q, seen %v", sel(s), seen)
+	}
+	send(s, "k", "k", "k", "k", "k", "k")
+	if sel(s) != "cy-a" {
+		t.Fatalf("k stops at the first task: %q", sel(s))
+	}
+}

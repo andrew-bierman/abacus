@@ -223,14 +223,19 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	var out []core.Agent
 	// newest process first, so the newest process gets the newest session of its directory
 	sort.SliceStable(aps, func(i, j int) bool { return aps[i].StartUnix > aps[j].StartUnix })
-	for _, p := range aps {
+	// a process that names its session gets it first, so a newer one in the same folder cannot take it
+	resumed := map[int]session{} // by index in aps
+	for i, p := range aps {
+		if id := resumeID(p.Args); id != "" && p.Harness == core.HarnessClaude {
+			if s, ok := takeSession(pools[p.Harness]["resume:"+id], used, time.Time{}); ok {
+				resumed[i] = s
+			}
+		}
+	}
+	for i, p := range aps {
 		a := core.Agent{Harness: p.Harness, PID: p.PID, Cwd: p.Cwd, State: core.AgentUnknown, Source: core.EvidenceProcess}
 		if pool := pools[p.Harness]; pool != nil {
-			var s session
-			var ok bool
-			if id := resumeID(p.Args); id != "" && p.Harness == core.HarnessClaude {
-				s, ok = takeSession(pool["resume:"+id], used, time.Time{})
-			}
+			s, ok := resumed[i]
 			if !ok {
 				s, ok = takeSession(pool[p.Cwd], used, time.Unix(p.StartUnix, 0).Add(-10*time.Second))
 			}
@@ -325,12 +330,24 @@ func (l *Local) claudeSessions(ctx context.Context, sc *scan, aps []agentProc, b
 	if _, err := fs.Stat(l.o.FS, root); err == nil {
 		sc.dirs = append(sc.dirs, "Claude Code")
 	}
+	// A file wanted twice (resumed by id, newest of its folder, recently finished) is read once: a second read
+	// would use up the limits and starve the sessions after it.
+	type parsed struct {
+		s  session
+		ok bool
+	}
+	done := map[string]parsed{}
 	read := func(f fileRef) (session, bool) {
+		if r, ok := done[f.name]; ok {
+			return r.s, r.ok
+		}
 		if sc.sessionFiles >= maxFilesParsed || ctx.Err() != nil {
 			return session{}, false
 		}
 		sc.sessionFiles++
-		return readClaude(l.o.FS, f, b)
+		s, ok := readClaude(l.o.FS, f, b)
+		done[f.name] = parsed{s, ok}
+		return s, ok
 	}
 	for _, p := range aps {
 		if p.Harness != core.HarnessClaude {
@@ -603,6 +620,9 @@ func (l *Local) fillDirty(ctx context.Context, list []core.Agent) {
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			g, ok := l.o.Dirty(ctx, d)
+			if !ok && ctx.Err() != nil { // a cancelled count says nothing about the folder
+				return
+			}
 			l.mu.Lock()
 			if l.dirty == nil {
 				l.dirty = map[string]dirtyEntry{}

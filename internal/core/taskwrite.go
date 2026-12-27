@@ -48,7 +48,9 @@ type TaskChange struct {
 	ID          string
 	Title       string
 	Description string
-	Status      string // update only; closing goes through TaskClose
+	// ClearDescription (update only) empties the description: an empty Description means "unchanged".
+	ClearDescription bool
+	Status           string // update only; closing goes through TaskClose
 	// IfStatus is the status the task must have right now for a Status change to apply: bd refuses
 	// (exit 13) and writes nothing when another actor changed it first. A Status change requires it.
 	IfStatus string
@@ -152,8 +154,9 @@ type unknownOutcomeError struct{ msg string }
 func (e unknownOutcomeError) Error() string        { return "result unknown: " + e.msg }
 func (e unknownOutcomeError) Is(target error) bool { return target == ErrOutcomeUnknown }
 
-// ErrAppliedMismatch means the tracker confirmed the write but the task is not in the status that was
-// asked for (someone else moved it again): it landed, so it is neither "not applied" nor an error.
+// ErrAppliedMismatch means the write landed but not all of what was asked for holds: the task is not in the
+// status that was asked for (someone else moved it again), or a later part of the change failed (a workspace
+// that was created but could not be remembered). It is never "not applied".
 var ErrAppliedMismatch = errors.New("written, but the status differs")
 
 type appliedMismatchError struct{ msg string }
@@ -170,7 +173,7 @@ func UnknownOutcome(msg string) error { return unknownOutcomeError{msg} }
 // DescribeWriteError is the one wording every front-end shows for a failed write: an unknown
 // outcome is never called "not applied".
 func DescribeWriteError(err error) string {
-	if errors.Is(err, ErrOutcomeUnknown) || errors.Is(err, ErrAppliedMismatch) {
+	if errors.Is(err, ErrOutcomeUnknown) || errors.Is(err, ErrAppliedMismatch) || errors.Is(err, ErrNotStarted) {
 		return Sanitize(err.Error())
 	}
 	return "not applied: " + Sanitize(err.Error())
@@ -215,7 +218,10 @@ func validate(ch TaskChange) error {
 				return fmt.Errorf("%s must not be blank", label)
 			}
 		}
-		if ch.Title == "" && ch.Description == "" && ch.Status == "" && ch.Priority == nil {
+		if ch.ClearDescription && ch.Description != "" {
+			return errors.New("a description cannot be both set and cleared")
+		}
+		if ch.Title == "" && ch.Description == "" && !ch.ClearDescription && ch.Status == "" && ch.Priority == nil {
 			return errors.New("nothing to change")
 		}
 		if ch.Status != "" && !slices.Contains(TaskStatuses, ch.Status) {
@@ -338,6 +344,9 @@ func describe(ch TaskChange) []string {
 		}
 		if ch.Description != "" {
 			out = append(out, field("description", "", ch.Description))
+		}
+		if ch.ClearDescription {
+			out = append(out, "description: cleared (the text there now is removed)")
 		}
 		if ch.Status != "" {
 			old := ch.Before.Status
@@ -479,8 +488,29 @@ func (f *fileAudit) Record(e AuditEntry) error {
 	}
 	defer fh.Close()
 	b, _ := json.Marshal(e)
-	_, err = fh.Write(append(b, '\n'))
+	b = append(b, '\n')
+	if f.torn() {
+		b = append([]byte{'\n'}, b...)
+	}
+	_, err = fh.Write(b)
 	return err
+}
+
+// torn is whether the log ends in the middle of a line (a write that ran out of disk space). An entry appended to
+// that would be unreadable, so it starts on a line of its own.
+func (f *fileAudit) torn() bool {
+	fh, err := os.Open(f.path)
+	if err != nil {
+		return false
+	}
+	defer fh.Close()
+	fi, err := fh.Stat()
+	if err != nil || fi.Size() == 0 {
+		return false
+	}
+	last := make([]byte, 1)
+	_, err = fh.ReadAt(last, fi.Size()-1)
+	return err == nil && last[0] != '\n'
 }
 
 // Applier is the one door to a Tasks write: it enforces the confirm step, then hands the
@@ -590,11 +620,12 @@ func describeEdit(ch TaskChange, field func(name, old, nw string) string) ([]str
 }
 
 // NeedsFresh is whether a change must be checked against a re-read of its task right before it is
-// confirmed and again right before it runs: every edit beyond create, update and close. Where bd offers
-// a guard (assign) the argv carries it as well; the rest have none, so this check is their protection.
+// confirmed and again right before it runs: every change to an existing task beyond reopen. Where bd
+// offers a guard (a status change, assign) the argv carries it as well; close, a statusless update
+// and the rest have none, so this check is their protection.
 func NeedsFresh(op TaskOp) bool {
 	switch op {
-	case TaskLabelAdd, TaskLabelRemove, TaskPriority, TaskAssign, TaskDepAdd, TaskDepRemove, TaskAddComment:
+	case TaskUpdate, TaskClose, TaskLabelAdd, TaskLabelRemove, TaskPriority, TaskAssign, TaskDepAdd, TaskDepRemove, TaskAddComment:
 		return true
 	}
 	return false
@@ -615,6 +646,9 @@ func (e staleError) Is(target error) bool { return target == ErrChanged }
 // would now be a no-op (the label is already there, the edge already exists).
 func CheckFresh(ch TaskChange, cur Task) error {
 	has := func(l []string, v string) bool { return slices.Contains(l, v) }
+	if ch.Expect != "" && cur.Status != ch.Expect {
+		return staleError{fmt.Sprintf("%s is now %s (it was %s)", ch.ID, cur.Status, ch.Expect)}
+	}
 	switch ch.Op {
 	case TaskLabelAdd:
 		if has(cur.Labels, ch.Label) {
@@ -634,6 +668,10 @@ func CheckFresh(ch TaskChange, cur Task) error {
 	case TaskUpdate:
 		if ch.Status != "" && cur.Status == ch.Status {
 			return staleError{fmt.Sprintf("%s is already %s", ch.ID, ch.Status)}
+		}
+	case TaskClose:
+		if cur.Status == "closed" {
+			return staleError{fmt.Sprintf("%s is already closed", ch.ID)}
 		}
 	case TaskAssign:
 		if ch.Assignee != nil && cur.Assignee == *ch.Assignee {
@@ -692,5 +730,24 @@ func Fresh(ctx context.Context, r TaskReader, ch TaskChange) error {
 	if err != nil {
 		return fmt.Errorf("%w (%s)", ErrCannotVerify, Sanitize(err.Error()))
 	}
-	return CheckFresh(ch, cur)
+	if err := CheckFresh(ch, cur); err != nil {
+		return err
+	}
+	return checkOverwrite(ch, cur)
+}
+
+// checkOverwrite refuses an update whose title or priority is no longer the one the confirm screen showed as the old
+// value: bd has no guard for either, so the write would silently replace someone else's edit. It is not part of
+// CheckFresh, which a front end also runs before the confirm, where it shows the moved value instead of refusing.
+func checkOverwrite(ch TaskChange, cur Task) error {
+	if ch.Op != TaskUpdate || ch.Before.ID == "" {
+		return nil
+	}
+	if ch.Title != "" && cur.Title != ch.Before.Title {
+		return staleError{fmt.Sprintf("%s is now titled %q (it was %q)", ch.ID, cur.Title, ch.Before.Title)}
+	}
+	if ch.Priority != nil && cur.Priority != ch.Before.Priority {
+		return staleError{fmt.Sprintf("%s is now priority %d (it was %d)", ch.ID, cur.Priority, ch.Before.Priority)}
+	}
+	return nil
 }

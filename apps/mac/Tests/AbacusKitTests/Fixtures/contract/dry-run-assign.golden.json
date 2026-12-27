@@ -1,9 +1,11 @@
 {
   "argv": [
     "bd",
-    "assign",
+    "update",
     "ac-12",
-    "--assignee=mei"
+    "--json",
+    "--assignee=mei",
+    "--if-assignee=ada"
   ],
   "change": [
     "assign task ac-12",
@@ -11,6 +13,6 @@
     "assignee: \"ada\" -\u003e \"mei\""
   ],
   "dry_run": true,
-  "plan_digest": "571b2de2b35090fc7d7e22e0a123ce8ded5dad1a86718cd9cd85a59961391f92",
+  "plan_digest": "787560384bec19eb7c264d1355a9acf656f78fdaaba7a3e4d6e74cbd36d37a2b",
   "schema_version": 1
 }

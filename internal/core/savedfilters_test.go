@@ -114,6 +114,22 @@ func TestSavedFiltersCorruptFileIsKeptAside(t *testing.T) {
 	}
 }
 
+// A second unreadable file must not replace the backup of the first: it may be the only copy of someone's filters.
+func TestSavedFiltersKeepEveryUnreadableFile(t *testing.T) {
+	f, p := filtersAt(t)
+	for _, raw := range []string{"{first", "{second"} {
+		write(t, p, raw)
+		if err := f.Save("a", "label:ui"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, want := range map[string]string{p + ".corrupt": "{first", p + ".corrupt.1": "{second"} {
+		if b, err := os.ReadFile(path); err != nil || string(b) != want {
+			t.Errorf("%s = %q, %v; want %q", filepath.Base(path), b, err, want)
+		}
+	}
+}
+
 func TestSavedFiltersIgnoreHostileStoredEntries(t *testing.T) {
 	f, p := filtersAt(t)
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)

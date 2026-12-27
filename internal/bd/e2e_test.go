@@ -19,9 +19,7 @@ func (m *memAudit) Record(core.AuditEntry) error { m.n++; return nil }
 // The only test that runs the real bd, and only against a tracker it creates in a temp dir
 // with an isolated HOME and XDG dirs. It skips when bd is not installed.
 func TestRealBdWritePathAgainstAnIsolatedTemporaryTracker(t *testing.T) {
-	if _, err := exec.LookPath("bd"); err != nil {
-		t.Skip("bd is not installed")
-	}
+	needRealBd(t)
 	home, proj := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", home+"/s")
@@ -84,9 +82,7 @@ func TestRealBdWritePathAgainstAnIsolatedTemporaryTracker(t *testing.T) {
 
 // The real `bd init` through the write gate, in an isolated temp dir and HOME. Skips without bd.
 func TestRealBdInitCreatesTheManagedWorkspaceInAnIsolatedDir(t *testing.T) {
-	if _, err := exec.LookPath("bd"); err != nil {
-		t.Skip("bd is not installed")
-	}
+	needRealBd(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", home+"/s")
@@ -123,9 +119,7 @@ func TestRealBdInitCreatesTheManagedWorkspaceInAnIsolatedDir(t *testing.T) {
 
 // A decoy BEADS_DIR pointing at another (isolated) tracker must not redirect init or reads.
 func TestRealBdIgnoresADecoyBEADS_DIR(t *testing.T) {
-	if _, err := exec.LookPath("bd"); err != nil {
-		t.Skip("bd is not installed")
-	}
+	needRealBd(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", home+"/s")
@@ -171,9 +165,7 @@ func TestRealBdIgnoresADecoyBEADS_DIR(t *testing.T) {
 // closed paths, and a stale guard that the real bd refuses with exit 13 (nothing written). Skips
 // without bd.
 func TestRealBdCardMovesAgainstAnIsolatedTemporaryTracker(t *testing.T) {
-	if _, err := exec.LookPath("bd"); err != nil {
-		t.Skip("bd is not installed")
-	}
+	needRealBd(t)
 	home, proj := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", home+"/s")

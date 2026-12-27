@@ -215,6 +215,9 @@ func runeOrKey(k string) tea.KeyMsg {
 	if k == "esc" {
 		return tea.KeyMsg{Type: tea.KeyEsc}
 	}
+	if k == "ctrl+d" {
+		return tea.KeyMsg{Type: tea.KeyCtrlD}
+	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 }
 
@@ -231,6 +234,42 @@ func TestCancelAtConfirmWritesNothing(t *testing.T) {
 		if len(*r.prov.ran) != 0 || r.audit.n != 0 || !strings.Contains(m.View(), "cancelled") {
 			t.Fatalf("%s: ran=%v audit=%d\n%s", k, *r.prov.ran, r.audit.n, m.View())
 		}
+	}
+}
+
+func TestKeyboardCloseAbortsAtApplyTimeWhenTheStatusChangedAfterConfirm(t *testing.T) {
+	r := newTasksRig(t)
+	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat", Status: "in_progress", Priority: 0}
+	m := pressRun(t, r.m, "x")
+	if !strings.Contains(m.View(), "close task ac-12") || !strings.Contains(m.View(), "in_progress") {
+		t.Fatalf("no confirm screen:\n%s", m.View())
+	}
+	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat", Status: "blocked", Priority: 0}
+	m, cmd := m.Update(runeOrKey("y"))
+	m = run(t, m, cmd)
+	if len(*r.prov.ran) != 0 || r.audit.n != 0 || !strings.Contains(m.View(), "ac-12 is now blocked (it was in_progress)") {
+		t.Fatalf("ran=%v audit=%d\n%s", *r.prov.ran, r.audit.n, m.View())
+	}
+}
+
+func TestKeyboardCloseRefusesWhenTheStatusChangedBeforeConfirm(t *testing.T) {
+	r := newTasksRig(t)
+	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat", Status: "in_progress", Priority: 0}
+	m, cmd := r.m.Update(runeOrKey("x"))
+	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat", Status: "blocked", Priority: 0}
+	m = run(t, m, cmd)
+	if len(*r.prov.ran) != 0 || r.audit.n != 0 || strings.Contains(m.View(), "Confirm this change") || !strings.Contains(m.View(), "changed since you opened it (now blocked): nothing was written") {
+		t.Fatalf("ran=%v audit=%d\n%s", *r.prov.ran, r.audit.n, m.View())
+	}
+}
+
+func TestKeyboardCloseStillAppliesWhenTheStatusIsUnchanged(t *testing.T) {
+	r := newTasksRig(t)
+	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat", Status: "in_progress", Priority: 0}
+	m := pressRun(t, r.m, "x")
+	m = pressRun(t, m, "y")
+	if len(*r.prov.ran) != 1 || strings.Join((*r.prov.ran)[0], " ") != "bd close ac-12" {
+		t.Fatalf("ran=%v\n%s", *r.prov.ran, m.View())
 	}
 }
 
@@ -375,7 +414,7 @@ func TestHostileTextInTasksNeverReachesTheScreen(t *testing.T) {
 
 func TestConfirmShowsAChangedSinceBannerAndTheFreshOldValues(t *testing.T) {
 	r := newTasksRig(t)
-	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat v2", Status: "blocked", Priority: 1}
+	(*r.prov.fresh)["ac-12"] = core.Task{ID: "ac-12", Title: "wire the lease heartbeat v2", Status: "in_progress", Priority: 1}
 	m := pressRun(t, r.m, "x")
 	v := m.View()
 	for _, want := range []string{"changed since you opened it", "title", "status", "Confirm this change", `"wire the lease heartbeat v2"`, "y apply"} {
@@ -402,9 +441,12 @@ func TestConfirmWithoutChangeHasNoBanner(t *testing.T) {
 func TestUnverifiableIssueIsFlaggedNotSilentlyConfirmed(t *testing.T) {
 	r := newTasksRig(t)
 	*r.prov.readErr = errors.New("bd show exited 1: issue not found?")
-	v := pressRun(t, r.m, "x").View()
-	if !strings.Contains(v, "could not re-read") || !strings.Contains(v, "Confirm this change") {
+	m := pressRun(t, r.m, "x")
+	if v := m.View(); !strings.Contains(v, "could not verify") || strings.Contains(v, "Confirm this change") {
 		t.Fatalf("%s", v)
+	}
+	if len(*r.prov.ran) != 0 {
+		t.Fatal("an unverifiable close must not run")
 	}
 }
 

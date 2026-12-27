@@ -389,7 +389,13 @@ func WorkspaceItems(d DomainsReport) []WorkspaceItem {
 // process belongs to the provider (the Rex adapter keeps per-host results for a few seconds).
 func startWorkspaceRead(ctx context.Context, entries []Entry, items []WorkspaceItem) func() *WorkspaceReport {
 	done := make(chan WorkspaceReport, 1)
-	go func() { done <- ReadWorkspace(ctx, entries, items) }()
+	go func() {
+		var rep WorkspaceReport
+		if Recovered(func() { rep = ReadWorkspace(ctx, entries, items) }) != nil {
+			rep = WorkspaceReport{} // the layer is optional: a bug in its provider leaves it out
+		}
+		done <- rep
+	}()
 	return func() *WorkspaceReport {
 		if rep := <-done; !rep.Empty() {
 			return &rep

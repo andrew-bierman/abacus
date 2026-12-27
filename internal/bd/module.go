@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -64,6 +65,12 @@ type Module struct {
 	core.Locator
 	o Options
 
+	// dirMu guards o.Dir and o.InitDir, the two options a confirmed init rewrites while other goroutines
+	// read them. It is not mu: Found holds mu across a scan of the disk, which a read of a path must not wait for.
+	dirMu sync.RWMutex
+	// exportWait is Export's own deadline (exportTimeout; shorter only in tests).
+	exportWait time.Duration
+
 	mu      sync.Mutex
 	found   core.ProjectDiscovery
 	foundAt time.Time
@@ -88,7 +95,7 @@ func (m *Module) Found() core.ProjectDiscovery {
 }
 
 // ExportMaxOut is the most export stdout that is kept (one byte over the graph engine's 64 MiB
-// limit, so "too large" is detectable); the rest of the output is discarded, never buffered.
+// limit, so "too large" is detectable); a bd that prints more is stopped there.
 const ExportMaxOut = 64<<20 + 1
 
 // exportTimeout is longer than a normal read: the export walks every issue.
@@ -98,7 +105,7 @@ const exportTimeout = 30 * time.Second
 func New(o Options) *Module {
 	if o.ExportRunner == nil {
 		if o.Runner == nil {
-			o.ExportRunner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: ExportMaxOut, Timeout: exportTimeout}
+			o.ExportRunner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: ExportMaxOut, StopAtMax: true, Timeout: exportTimeout}
 		} else {
 			o.ExportRunner = o.Runner
 		}
@@ -112,7 +119,27 @@ func New(o Options) *Module {
 	if o.Timeout <= 0 {
 		o.Timeout = core.DefaultExecTimeout
 	}
-	return &Module{o: o}
+	return &Module{o: o, exportWait: exportTimeout}
+}
+
+// ownDeadline turns a runner's "canceled" into a timeout when what ended the command was the deadline this
+// module put on it (own), not the caller (parent): ExecRunner sees only that the context it was handed is
+// done, so the module's deadline would otherwise read as a cancel. A caller that canceled, or whose own
+// deadline passed, stays canceled.
+//
+// It serves reads only, so a command that never started because the caller's time was up is a cancel too: the
+// runner's "not applied" is about writes.
+func ownDeadline(parent, own context.Context, d time.Duration, err error) error {
+	if errors.Is(err, core.ErrNotStarted) && parent.Err() != nil {
+		return fmt.Errorf("%w: %w", core.ErrCanceled, parent.Err())
+	}
+	if err == nil || errors.Is(err, core.ErrTimedOut) || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if parent.Err() != nil || !errors.Is(own.Err(), context.DeadlineExceeded) {
+		return err
+	}
+	return fmt.Errorf("%w after %s", core.ErrTimedOut, d)
 }
 
 func (m *Module) ID() string   { return "bd" }
@@ -123,11 +150,17 @@ func (m *Module) TrackerDir() string {
 	if m.o.Ref != nil {
 		return m.o.Ref.Dir()
 	}
+	m.dirMu.RLock()
+	defer m.dirMu.RUnlock()
 	return m.o.Dir
 }
 
 // InitDir is where a confirmed init would create the workspace ("" when none is offered).
-func (m *Module) InitDir() string { return m.o.InitDir }
+func (m *Module) InitDir() string {
+	m.dirMu.RLock()
+	defer m.dirMu.RUnlock()
+	return m.o.InitDir
+}
 
 // Domain and Guide make bd the Tasks guider: with no tracker to read it offers the workspace.
 func (m *Module) Domain() core.DomainID { return core.DomainTasks }
@@ -145,6 +178,11 @@ func (m *Module) configMissing() *core.NotConnectedError {
 	if m.o.ConfigMissing == "" || m.TrackerDir() != "" || core.HasTracker("") {
 		return nil
 	}
+	if root := core.SavedTrackerDir(m.o.ConfigMissing); root != m.o.ConfigMissing { // saved by an earlier version, which looked upwards
+		return &core.NotConnectedError{
+			Reason:       "The folder saved in your settings (" + m.o.ConfigMissing + ") is inside a tracker, not a tracker itself.",
+			HowToConnect: "To use the tracker it is in, run: " + brand.Name + " config set tracker_dir " + core.DisplayArgv([]string{root})}
+	}
 	return &core.NotConnectedError{
 		Reason:       "The tracker saved in your settings (" + m.o.ConfigMissing + ") is not there any more.",
 		HowToConnect: "Restore it, or clear the setting with: " + brand.Name + ` config set tracker_dir ""  (abacus will then offer a new workspace).`}
@@ -154,7 +192,8 @@ func (m *Module) Guide(context.Context) *core.Guide {
 	if m.TrackerDir() != "" || core.HasTracker("") || m.o.ConfigMissing != "" {
 		return nil
 	}
-	if m.o.InitDir == "" {
+	initDir := m.InitDir() // read once: a confirmed init clears it from another goroutine
+	if initDir == "" {
 		if len(m.Found().Projects) > 0 {
 			return nil // global: every tracker found is shown together; a project is only a filter
 		}
@@ -162,44 +201,136 @@ func (m *Module) Guide(context.Context) *core.Guide {
 		return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No project found yet", Action: "set the folder that holds your projects",
 			Detail: "abacus looked for trackers in your repositories and found none. It does not create one. Run it inside a project, pass --tracker DIR, or set the folder that holds your projects: " + brand.Name + " config set roots ~/Code"}
 	}
-	if h, _ := core.InspectWorkspace(m.o.InitDir); h == core.WorkspaceHalfBuilt {
+	if h, _ := core.InspectWorkspace(initDir); h == core.WorkspaceHalfBuilt {
 		return &core.Guide{Domain: core.DomainTasks, Step: core.StepRepair, Message: "Your fleet workspace was only partly created", Action: "repair it (nothing is deleted)",
-			Detail: "The unfinished files in " + m.o.InitDir + " will be moved aside, not deleted, and the workspace created again."}
+			Detail: "The unfinished files in " + initDir + " will be moved aside, not deleted, and the workspace created again."}
 	}
 	return &core.Guide{Domain: core.DomainTasks, Step: core.StepWorkspace, Message: "No workspace yet", Action: "create a workspace",
-		Detail: "Only for tasks that belong to no repository. It will be created in " + m.o.InitDir + " and abacus will use it from then on."}
+		Detail: "Only for tasks that belong to no repository. It will be created in " + initDir + " and abacus will use it from then on."}
 }
 
 // supportedSchema is the only `bd version --json` schema_version this module reads.
 const supportedSchema = 1
 
-func (m *Module) dirArgs(a ...string) []string {
-	if d := m.TrackerDir(); d != "" {
-		return append([]string{"-C", d}, a...)
+// dirArgs is a aimed at the tracker at dir. An operation takes TrackerDir once and hands it down: the session can
+// be switched to another tracker while bd runs, and what bd answered belongs to the one it was run on.
+func dirArgs(dir string, a ...string) []string {
+	if dir != "" {
+		return append([]string{"-C", dir}, a...)
 	}
 	return a
 }
 
 // errNoTracker is what a read says when no tracker is selected. bd is not run then: even a read
 // makes bd create state of its own where it finds none.
-var errNoTracker = errors.New("no project tracker found: run abacus inside a project, pass --tracker DIR, or set roots (`" + brand.Name + " config set roots ~/Code`)")
+const noTrackerText = "no project tracker found: run abacus inside a project, pass --tracker DIR, or set roots (`" + brand.Name + " config set roots ~/Code`)"
+
+var errNoTracker = errors.New(noTrackerText)
+
+// errNoTrackerWrite is the same refusal as a typed not-connected error, so a writer (the local
+// applier and the serve protocol) reports a missing tracker rather than a generic failure.
+func errNoTrackerWrite() error { return &core.NotConnectedError{Reason: noTrackerText} }
 
 // noTracker reports that nothing names a tracker: no directory was chosen and the working
 // directory is not inside one.
-func (m *Module) noTracker() bool { return m.TrackerDir() == "" && !core.HasTracker("") }
+func (m *Module) noTracker() bool { return noTrackerAt(m.TrackerDir()) }
+
+func noTrackerAt(dir string) bool { return dir == "" && !core.HasTracker("") }
 
 // read runs one allowlisted read.
 func (m *Module) read(ctx context.Context, a []string) ([]byte, int, error) {
-	if m.noTracker() {
-		return nil, -1, errNoTracker
+	out, _, exit, err := m.readSplit(ctx, m.TrackerDir(), a)
+	return out, exit, err
+}
+
+// readSplit is read of the tracker at dir, with bd's stderr, where it says why it failed.
+func (m *Module) readSplit(ctx context.Context, dir string, a []string) (out, errOut []byte, exit int, err error) {
+	if noTrackerAt(dir) {
+		return nil, nil, -1, errNoTracker
 	}
-	args := m.dirArgs(a...)
-	if !readAllowed(args, m.TrackerDir()) {
-		return nil, -1, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
+	args := dirArgs(dir, a...)
+	if !readAllowed(args, dir) {
+		return nil, nil, -1, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
 	}
-	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
+	parent := ctx
+	ctx, cancel := context.WithTimeout(parent, m.o.Timeout)
 	defer cancel()
-	return m.o.Runner.Run(ctx, m.Bin(), args...)
+	if sr, ok := m.o.Runner.(core.SplitRunner); ok {
+		out, errOut, exit, err = sr.RunSplit(ctx, m.Bin(), args...)
+	} else {
+		out, exit, err = m.o.Runner.Run(ctx, m.Bin(), args...)
+	}
+	return out, errOut, exit, ownDeadline(parent, ctx, m.o.Timeout, err)
+}
+
+// readFailed says why the read named what (as in "bd list") failed, in bd's own words when it gave any.
+func readFailed(what string, out, errOut []byte, exit int, err error) error {
+	switch {
+	case errors.Is(err, core.ErrTimedOut):
+		return fmt.Errorf("%s timed out", what)
+	case err != nil:
+		return fmt.Errorf("%s could not run: %s", what, core.Sanitize(err.Error()))
+	}
+	switch why, line := bdSays(errOut, out); {
+	case why != "":
+		return fmt.Errorf("%s exited %d%s", what, exit, stderrTail([]byte(why)))
+	case line != "":
+		return fmt.Errorf("%s exited %d: %s", what, exit, line)
+	}
+	return fmt.Errorf("%s exited %d", what, exit)
+}
+
+// bdSays is why bd failed, from its output streams in the order given: the error of a JSON answer, else the first
+// plain line. bd prints its own warnings (the permissions of .beads, on every run in a cloned repository) before the
+// reason, so they are skipped, and stand in only when there is nothing else.
+func bdSays(streams ...[]byte) (jsonErr, line string) {
+	for _, b := range streams {
+		b = skipWarnings(b)
+		if _, why := decodeIssue(b); why != "" { // with --json bd may answer {"error": "..."}
+			return why, ""
+		}
+		if l := firstLine(b); l != "" {
+			return "", l
+		}
+	}
+	for _, b := range streams {
+		if l := firstLine(b); l != "" {
+			return "", l
+		}
+	}
+	return "", ""
+}
+
+// skipWarnings is b without the blank lines, warnings and "beads:" notices it starts with. The indented lines under a
+// warning belong to it: bd explains one on several ("warning: beads.role not configured", then how to set it).
+func skipWarnings(b []byte) []byte {
+	inWarning := false
+	for len(b) > 0 {
+		l, rest, _ := bytes.Cut(b, []byte("\n"))
+		t := bytes.ToLower(bytes.TrimSpace(l))
+		switch {
+		case len(t) == 0:
+		case bytes.HasPrefix(t, []byte("warning:")), bytes.HasPrefix(t, []byte("beads: ")):
+			inWarning = true
+		case inWarning && (l[0] == ' ' || l[0] == '\t'):
+		default:
+			return b
+		}
+		b = rest
+	}
+	return b
+}
+
+// landedDespiteError reports a failed write whose change is already in the tracker: bd commits the change first and
+// its version commit after it, and exits 1 when only the second failed.
+func landedDespiteError(streams ...[]byte) bool {
+	for _, b := range streams {
+		s := strings.ToLower(string(b))
+		if strings.Contains(s, "failed to commit:") || strings.Contains(s, "write commit result indeterminate") {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Module) Detect(ctx context.Context) core.Detection {
@@ -207,7 +338,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 		return core.Detection{State: core.Absent, Detail: absent}
 	}
 	// version needs no tracker, so it never takes -C: a bad tracker dir must not read as a broken install.
-	cctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
+	cctx, cancel := context.WithTimeout(ctx, core.ExecTimeout(ctx, m.o.Timeout)) // the retry of a slow detection is given longer
 	defer cancel()
 	out, exit, err := m.o.Runner.Run(cctx, m.Bin(), readVersion...)
 	if p := core.BuiltInExecProblem(m.Bin(), exit, err); p != "" {
@@ -266,7 +397,11 @@ type issueJSON struct {
 }
 
 func (m *Module) Doctor(ctx context.Context) []core.Check {
-	if _, err := m.Tasks(ctx); err != nil {
+	r, err := m.Tasks(ctx)
+	if err == nil && r.Reason != "" { // the tracker is here and was read in part: there is nothing to point elsewhere
+		return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(r.Reason)}}
+	}
+	if err != nil {
 		// An install that runs but has no tracker here is not broken: a warning with a fix.
 		return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(err.Error()), Fix: "run abacus in a tracker directory or set ABACUS_BD_DIR"}}
 	}
@@ -284,7 +419,7 @@ func (m *Module) DoctorWith(_ context.Context, d core.DomainsReport) []core.Chec
 		return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(h.Setup.Message), Fix: "run " + brand.Name + " setup, or press the setup key on the Tasks tab"}}
 	}
 	fix := h.HowToConnect
-	if fix == "" {
+	if fix == "" && h.Summary == "" { // a summary means the counts were read: the tracker is here
 		fix = "run abacus in a tracker directory or set ABACUS_BD_DIR"
 	}
 	return []core.Check{{Name: "tracker", Status: core.StatusWarn, Detail: core.Sanitize(h.Reason), Fix: core.Sanitize(fix)}}
@@ -307,18 +442,23 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 	if g := m.Guide(ctx); g != nil {
 		return core.TasksReport{}, &core.NeedsSetupError{Guide: *g}
 	}
-	if m.noTracker() {
+	dir := m.TrackerDir()
+	if noTrackerAt(dir) {
 		return m.allTasks(ctx)
 	}
-	counts, err := m.statusCounts(ctx)
+	counts, err := m.statusCounts(ctx, dir)
 	if err != nil {
 		return core.TasksReport{}, err
 	}
 	r := core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: counts}
-	out, exit, err := m.read(ctx, readList)
+	// The counts are already read: a list that fails costs the recent tasks and says why, not the whole answer.
+	out, errOut, exit, err := m.readSplit(ctx, dir, readList)
 	var issues []issueJSON
-	if err != nil || exit != 0 || json.Unmarshal(out, &issues) != nil {
-		return core.TasksReport{}, errors.New("bd list: unreadable output")
+	switch {
+	case err != nil || exit != 0:
+		r.Reason = "the recent tasks could not be read: " + readFailed("bd list", out, errOut, exit, err).Error()
+	case json.Unmarshal(out, &issues) != nil:
+		r.Reason, issues = "the recent tasks could not be read: bd list: unreadable output", nil
 	}
 	for _, i := range issues {
 		r.Recent = append(r.Recent, core.Task{ID: core.Sanitize(i.ID), Title: core.Sanitize(i.Title), Status: core.Sanitize(i.Status),
@@ -327,16 +467,18 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 	return r, nil
 }
 
-// statusCounts is the tracker's own count of its tasks (`bd status`): one cheap call, no export.
-func (m *Module) statusCounts(ctx context.Context) (core.TaskCounts, error) {
-	out, exit, err := m.read(ctx, readStatus)
+// statusCounts is the count the tracker at dir keeps of its tasks (`bd status`): one cheap call, no export.
+func (m *Module) statusCounts(ctx context.Context, dir string) (core.TaskCounts, error) {
+	out, errOut, exit, err := m.readSplit(ctx, dir, readStatus)
 	switch {
 	case errors.Is(err, core.ErrTimedOut):
 		return core.TaskCounts{}, errors.New("bd timed out reading the tracker")
 	case err != nil:
 		return core.TaskCounts{}, fmt.Errorf("bd could not run: %s", core.Sanitize(err.Error()))
-	case exit != 0:
+	case exit != 0 && core.TrackerRoot(dir) == "":
 		return core.TaskCounts{}, errors.New(noTrackerHint)
+	case exit != 0: // the tracker is there: bd says what is wrong with it
+		return core.TaskCounts{}, readFailed("bd status", out, errOut, exit, nil)
 	}
 	var st statusDoc
 	if json.Unmarshal(out, &st) != nil {
@@ -381,7 +523,7 @@ const countsTTL = 10 * time.Minute
 func (m *Module) cachedCounts(ctx context.Context, dir string, tracker *Module) (core.TaskCounts, error) {
 	fp, err := tracker.Fingerprint(ctx)
 	if err != nil || fp == "" {
-		return tracker.statusCounts(ctx)
+		return tracker.statusCounts(ctx, dir)
 	}
 	key := fp + "|" + core.FolderFingerprint(dir)
 	m.mu.Lock()
@@ -390,7 +532,7 @@ func (m *Module) cachedCounts(ctx context.Context, dir string, tracker *Module) 
 	if ok && kept.key == key && time.Since(kept.at) < countsTTL {
 		return kept.counts, nil
 	}
-	c, err := tracker.statusCounts(ctx)
+	c, err := tracker.statusCounts(ctx, dir)
 	if err == nil {
 		m.mu.Lock()
 		if m.counts == nil {
@@ -434,7 +576,8 @@ func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
 		if len(r.Recent) == 8 {
 			break
 		}
-		r.Recent = append(r.Recent, core.Task{ID: core.Sanitize(row.ID), Title: core.Sanitize(row.Title), Status: core.Sanitize(string(row.Status))})
+		r.Recent = append(r.Recent, core.Task{ID: core.Sanitize(row.ID), Title: core.Sanitize(row.Title), Status: core.Sanitize(string(row.Status)),
+			Priority: row.Priority, Type: core.Sanitize(row.Type), Assignee: core.Sanitize(row.Assignee), UpdatedAt: row.UpdatedAt})
 	}
 	return r, nil
 }
@@ -453,21 +596,23 @@ func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	if g := m.Guide(ctx); g != nil {
 		return core.TaskSnapshot{}, &core.NeedsSetupError{Guide: *g}
 	}
-	if m.noTracker() {
+	dir := m.TrackerDir()
+	if noTrackerAt(dir) {
 		return m.allSnapshot(ctx)
 	}
+	export := func(ctx context.Context) (core.TaskSnapshot, error) { return m.snapshotOf(ctx, dir) }
 	// Reads of one tracker at one fingerprint hold the same data, so concurrent ones share one export. With no
 	// fingerprint a write between two reads cannot be seen, so each runs its own.
-	fp, err := m.Fingerprint(ctx)
+	fp, err := fingerprintOf(ctx, dir)
 	if err != nil || fp == "" {
-		return m.export(ctx)
+		return export(ctx)
 	}
-	return exports.do(ctx, m.Bin()+"\x00"+m.TrackerDir()+"\x00"+fp, m.export)
+	return exports.do(ctx, m.Bin()+"\x00"+dir+"\x00"+fp, export)
 }
 
-// export is Snapshot's one tracker read.
-func (m *Module) export(ctx context.Context) (core.TaskSnapshot, error) {
-	out, err := m.Export(ctx) // capped, with the long export deadline
+// snapshotOf is Snapshot's one read of the tracker at dir.
+func (m *Module) snapshotOf(ctx context.Context, dir string) (core.TaskSnapshot, error) {
+	out, err := m.exportOf(ctx, dir) // capped, with the long export deadline
 	switch {
 	case errors.Is(err, core.ErrOutputTooLarge):
 		return core.TaskSnapshot{}, taskview.ErrTooLarge
@@ -476,12 +621,12 @@ func (m *Module) export(ctx context.Context) (core.TaskSnapshot, error) {
 	}
 	// Name the directory that holds the tracker, as bd finds it from the configured or working
 	// directory, so the header says which project the list and a write really use.
-	name, root := "", core.TrackerRoot(m.TrackerDir())
+	name, root := "", core.TrackerRoot(dir)
 	if root != "" {
 		name = filepath.Base(root)
-	} else if d := m.TrackerDir(); d != "" {
-		name = filepath.Base(d)
-		root, _ = filepath.Abs(d)
+	} else if dir != "" {
+		name = filepath.Base(dir)
+		root, _ = filepath.Abs(dir)
 	}
 	snap, err := taskview.Parse(bytes.NewReader(out), time.Now(), name)
 	snap.Root = root // the absolute project directory: what per-project state is keyed on
@@ -505,11 +650,15 @@ func (m *Module) InitPreflight() error {
 // RunTask runs a planned write. It re-checks the write allowlist, so nothing but a built
 // argv can reach the process, and decodes bd's `--json` answer (an object or a one-element array).
 func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, error) {
-	if len(argv) < 2 || argv[0] != "bd" || !writeAllowed(argv[1:], m.TrackerDir()) {
+	dir := m.TrackerDir() // once: a switch while bd runs must not check its answer against another tracker
+	if len(argv) < 2 || argv[0] != "bd" || !writeAllowed(argv[1:], dir) {
 		return core.TaskResult{}, errors.New("refused: not an allowed bd write")
 	}
 	if err := m.writeBlocked(); err != nil {
 		return core.TaskResult{}, err
+	}
+	if argv[1] != "init" && noTrackerAt(dir) {
+		return core.TaskResult{}, errNoTrackerWrite()
 	}
 	if m.Bin() == "" {
 		if _, absent := m.Find("bd", m.o.Bin, m.o.LookPath); absent != "" {
@@ -517,8 +666,12 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 		}
 	}
 	if argv[1] == "init" {
+		if m.InitDir() == "" { // no workspace is offered (or it was already created): an init argv has nowhere to run
+			return core.TaskResult{}, errors.New("refused: bd init is only allowed in the managed workspace, and none is offered")
+		}
 		return m.runInit(ctx, argv[1:])
 	}
+	verb, _ := stripDir(argv[1:], dir) // the write itself, after any -C
 	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
 	defer cancel()
 	// stderr is kept apart: bd explains plain-text refusals ("cannot close blocked issue", "already open")
@@ -532,29 +685,43 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 		out, exit, err = m.o.Runner.Run(ctx, m.Bin(), argv[1:]...)
 	}
 	if err != nil {
+		if errors.Is(err, core.ErrNotStarted) { // bd never ran: definitely not applied, and worded so
+			return core.TaskResult{}, err
+		}
 		if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) {
-			return core.TaskResult{}, unknownOutcomeFor(argv[1:], m.TrackerDir())
+			return core.TaskResult{}, unknownOutcomeFor(argv[1:], dir)
+		}
+		if errors.Is(err, exec.ErrWaitDelay) { // bd exited 0, so it may have written; only its answer is lost
+			return core.TaskResult{}, core.UnknownOutcome("bd finished but its answer could not be read; check the task before retrying")
 		}
 		return core.TaskResult{}, fmt.Errorf("bd write could not run: %s", core.Sanitize(err.Error()))
 	}
 	if exit < 0 { // killed by a signal: it may have written first
-		return core.TaskResult{}, unknownOutcomeFor(argv[1:], m.TrackerDir())
+		return core.TaskResult{}, unknownOutcomeFor(argv[1:], dir)
 	}
 	// bd's own exit code for a precondition (--if-status) that no longer held: only an update carries one.
-	// The verb is read after any -C, so a configured tracker directory does not hide it.
-	if verb, _ := stripDir(argv[1:], m.TrackerDir()); exit == 13 && len(verb) > 0 && verb[0] == "update" {
+	if exit == 13 && verb[0] == "update" {
 		return core.TaskResult{}, core.ErrChanged
 	}
 	issue, bdErr := decodeIssue(out)
 	if exit != 0 {
+		if landedDespiteError(out, errOut) {
+			if verb[0] == "comment" { // not idempotent: a retry could post it twice
+				return core.TaskResult{}, core.UnknownOutcome("bd could not finish saving; the comment may have been added: check the task's comments before retrying")
+			}
+			return core.TaskResult{}, core.UnknownOutcome("bd could not finish saving, but the change may already be there: check the task before retrying")
+		}
+		if answered(verb, out) {
+			return core.TaskResult{}, savedThenFailed(verb, exit, out, errOut)
+		}
 		if bdErr != "" {
 			return core.TaskResult{}, errors.New("bd: " + core.Sanitize(bdErr))
 		}
-		if l := firstLine(errOut); l != "" {
-			return core.TaskResult{}, fmt.Errorf("bd exited %d: %s", exit, l)
-		}
-		if l := firstLine(out); l != "" {
-			return core.TaskResult{}, fmt.Errorf("bd exited %d: %s", exit, l)
+		switch why, line := bdSays(errOut, out); {
+		case why != "":
+			return core.TaskResult{}, errors.New("bd: " + core.Sanitize(why))
+		case line != "":
+			return core.TaskResult{}, fmt.Errorf("bd exited %d: %s", exit, line)
 		}
 		return core.TaskResult{}, fmt.Errorf("bd exited %d", exit)
 	}
@@ -562,33 +729,68 @@ func (m *Module) RunTask(ctx context.Context, argv []string) (core.TaskResult, e
 		return core.TaskResult{}, errors.New("bd: " + core.Sanitize(bdErr))
 	}
 	// A dependency and a comment answer with their own object, not an issue.
-	if v, _ := stripDir(argv[1:], m.TrackerDir()); len(v) > 0 && (v[0] == "dep" || v[0] == "comment") {
-		return edgeOrCommentResult(v, out)
+	if verb[0] == "dep" || verb[0] == "comment" {
+		return edgeOrCommentResult(verb, out)
 	}
 	// Exit 0 is not enough: the write counts only if bd returned the issue that was asked for.
 	if issue.ID == "" {
-		if v, _ := stripDir(argv[1:], m.TrackerDir()); len(v) > 0 && v[0] == "reopen" && strings.Contains(strings.ToLower(string(out)+string(errOut)), "already open") {
-			return core.TaskResult{}, errors.New("already open: nothing to do")
+		if verb[0] == "reopen" { // bd exits 0 without an answer when there was nothing to reopen
+			switch said := strings.ToLower(string(out) + string(errOut)); {
+			case strings.Contains(said, "already open"):
+				return core.TaskResult{}, errors.New("already open: nothing to do")
+			case strings.Contains(said, "is not closed (status: "):
+				return core.TaskResult{}, errors.New("not closed: nothing to reopen")
+			}
 		}
 		return core.TaskResult{}, core.UnknownOutcome("bd wrote but returned no issue: check the tracker; refresh before retrying")
 	}
-	if want := requestedID(argv[1:], m.TrackerDir()); want != "" && issue.ID != want {
+	if want := requestedID(argv[1:], dir); want != "" && issue.ID != want {
 		return core.TaskResult{}, core.UnknownOutcome(fmt.Sprintf("bd returned an unexpected issue (%s, wanted %s): check the tracker; refresh before retrying", core.Sanitize(issue.ID), want))
 	}
 	// A status change counts only when the answer carries the status that was asked for, and a re-read
 	// of the task agrees (a read that cannot be made does not undo a write bd itself confirmed).
-	if want := wantedStatus(argv[1:], m.TrackerDir()); want != "" {
+	if want := wantedStatus(argv[1:], dir); want != "" {
 		if issue.Status != want {
 			return core.TaskResult{}, core.AppliedMismatch(fmt.Sprintf("written, but bd answered with status %s, not %s: changed by someone else? check the tracker", core.Sanitize(issue.Status), want))
 		}
-		if t, err := m.ReadTask(ctx, issue.ID); err == nil && t.Status != want {
+		if t, err := m.readTask(ctx, dir, issue.ID); err == nil && t.Status != want {
 			return core.TaskResult{}, core.AppliedMismatch(fmt.Sprintf("written, but the status is now %s, not %s: changed by someone else?", core.Sanitize(t.Status), want))
 		}
 	}
-	if err := checkEdit(argv[1:], m.TrackerDir(), issue); err != nil {
+	if err := checkEdit(argv[1:], dir, issue); err != nil {
 		return core.TaskResult{}, err
 	}
 	return core.TaskResult{ID: core.Sanitize(issue.ID), Title: core.Sanitize(issue.Title), Status: core.Sanitize(issue.Status)}, nil
+}
+
+// answered reports that bd printed the answer of a write that succeeded. It prints one only once the change is saved,
+// so an exit code after it is about a later step (the automatic export, a git add that met a locked index).
+func answered(a []string, out []byte) bool {
+	if a[0] == "dep" || a[0] == "comment" {
+		_, err := edgeOrCommentResult(a, out)
+		return err == nil
+	}
+	i, _ := decodeIssue(out)
+	return i.ID != "" && (a[0] == "create" || i.ID == a[1])
+}
+
+// savedThenFailed is the outcome of a write that was answered and then exited with an error.
+func savedThenFailed(a []string, exit int, out, errOut []byte) error {
+	why, line := bdSays(errOut, out)
+	if why = core.Sanitize(why); why == "" {
+		why = line
+	}
+	if why != "" {
+		why = " (" + why + ")"
+	}
+	check := "check the task before retrying"
+	switch a[0] { // neither is idempotent: a retry would add a second one
+	case "comment":
+		check = "check the task's comments before retrying"
+	case "create":
+		check = "check the tracker for the new task before retrying"
+	}
+	return core.UnknownOutcome(fmt.Sprintf("bd answered that the change was saved, then exited %d%s: %s", exit, why, check))
 }
 
 // checkEdit verifies a label, assignee or priority write against bd's answer: exit 0 with an issue that
@@ -741,11 +943,17 @@ func (m *Module) Export(ctx context.Context) ([]byte, error) {
 		}
 		return nil, errNoTracker
 	}
-	args := m.dirArgs(readExport...)
-	if !readAllowed(args, m.TrackerDir()) {
+	return m.exportOf(ctx, m.TrackerDir())
+}
+
+// exportOf is Export of the tracker at dir.
+func (m *Module) exportOf(ctx context.Context, dir string) ([]byte, error) {
+	args := dirArgs(dir, readExport...)
+	if !readAllowed(args, dir) {
 		return nil, fmt.Errorf("bd %q is not allowed: reads are fixed", args)
 	}
-	ctx, cancel := context.WithTimeout(ctx, exportTimeout)
+	parent := ctx
+	ctx, cancel := context.WithTimeout(parent, m.exportWait)
 	defer cancel()
 	var out, errOut []byte
 	var exit int
@@ -755,11 +963,14 @@ func (m *Module) Export(ctx context.Context) ([]byte, error) {
 	} else {
 		out, exit, err = m.o.ExportRunner.Run(ctx, m.Bin(), args...)
 	}
+	err = ownDeadline(parent, ctx, m.exportWait, err)
 	switch {
 	case errors.Is(err, core.ErrOutputTooLarge) || len(out) >= ExportMaxOut:
 		return nil, fmt.Errorf("bd export: %w", core.ErrOutputTooLarge)
 	case errors.Is(err, core.ErrTimedOut):
 		return nil, fmt.Errorf("bd timed out exporting the tracker: %w", core.ErrTimedOut)
+	case errors.Is(err, core.ErrCanceled): // typed, as a timeout is: the caller ran out of time, the tracker is not at fault
+		return nil, fmt.Errorf("bd export could not run: %w", err)
 	case err != nil:
 		return nil, fmt.Errorf("bd export could not run: %s", core.Sanitize(err.Error()))
 	case exit != 0:
@@ -783,15 +994,27 @@ func stderrTail(b []byte) string {
 // ReadTask re-reads one issue (`bd --readonly show ID --json`) so a confirm screen can show
 // what is there now. The id must match the one asked for.
 func (m *Module) ReadTask(ctx context.Context, id string) (core.Task, error) {
+	return m.readTask(ctx, m.TrackerDir(), id)
+}
+
+func (m *Module) readTask(ctx context.Context, dir, id string) (core.Task, error) {
 	if !core.TaskIDRE.MatchString(id) {
 		return core.Task{}, fmt.Errorf("invalid issue id %q", id)
 	}
-	out, exit, err := m.read(ctx, []string{"--readonly", "show", id, "--json"})
+	out, errOut, exit, err := m.readSplit(ctx, dir, []string{"--readonly", "show", id, "--json"})
+	if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) { // typed, so the caller can say "try again"
+		return core.Task{}, fmt.Errorf("bd show could not run: %w", err)
+	}
 	if err != nil {
 		return core.Task{}, fmt.Errorf("bd show could not run: %s", core.Sanitize(err.Error()))
 	}
 	if exit != 0 {
-		return core.Task{}, fmt.Errorf("bd show exited %d: issue not found?", exit)
+		// bd's own words when it gave a reason other than a missing issue (a locked database is not a missing one).
+		bare := fmt.Sprintf("bd show exited %d", exit)
+		if why := readFailed("bd show", out, errOut, exit, nil); why.Error() != bare && !saysNotFound(out, errOut) {
+			return core.Task{}, why
+		}
+		return core.Task{}, fmt.Errorf("%s: issue not found?", bare)
 	}
 	i, _ := decodeIssue(out)
 	if i.ID != id {
@@ -810,6 +1033,13 @@ func (m *Module) ReadTask(ctx context.Context, id string) (core.Task, error) {
 	return t, nil
 }
 
+// notFoundRE is how bd names a missing issue. A bare "not found" is not enough: "database not found" is a broken
+// tracker, not a missing task.
+var notFoundRE = regexp.MustCompile(`(?i)\bno (such )?issues?\b|\bissue\b.*\bnot found\b`)
+
+// saysNotFound reports that bd's answer to a failed show names a missing issue.
+func saysNotFound(outs ...[]byte) bool { return slices.ContainsFunc(outs, notFoundRE.Match) }
+
 // initTimeout is longer than a read: bd init creates a git repository and a database.
 const initTimeout = 60 * time.Second
 
@@ -817,9 +1047,12 @@ const initTimeout = 60 * time.Second
 // then a check that a tracker really appeared. Only then does Tasks switch to it and the
 // config remember it. An init that may have run but cannot be confirmed is an unknown outcome.
 func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, error) {
-	dir := m.o.InitDir
+	dir := m.InitDir()
 	if err := m.writeBlocked(); err != nil {
 		return core.TaskResult{}, err
+	}
+	if dir == "" {
+		return core.TaskResult{}, errors.New("refused: bd init is only allowed in the managed workspace, and none is offered")
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".beads")); err == nil && !core.HasOwnTracker(dir) {
 		return core.TaskResult{}, fmt.Errorf("half-created workspace at %s (a .beads folder without metadata.json): run `%s setup --repair` to set it aside when nothing else of yours is in that folder", dir, brand.Name)
@@ -835,26 +1068,40 @@ func (m *Module) runInit(ctx context.Context, argv []string) (core.TaskResult, e
 	defer cancel()
 	_, exit, err := run.Run(ctx, m.Bin(), argv...)
 	if err != nil {
+		if errors.Is(err, core.ErrNotStarted) { // bd init never ran: nothing to check in the folder
+			return core.TaskResult{}, err
+		}
 		if errors.Is(err, core.ErrTimedOut) || errors.Is(err, core.ErrCanceled) {
 			return core.TaskResult{}, core.UnknownOutcome("bd init timed out; check " + dir + " before retrying")
 		}
+		if errors.Is(err, exec.ErrWaitDelay) { // it exited 0
+			return core.TaskResult{}, core.UnknownOutcome("bd init finished but did not close its output; check " + dir + " before retrying")
+		}
 		return core.TaskResult{}, fmt.Errorf("bd init could not run: %s", core.Sanitize(err.Error()))
 	}
+	if exit < 0 { // killed by a signal: it may have written first
+		return core.TaskResult{}, core.UnknownOutcome("bd init was killed before it finished; check " + dir + " before retrying")
+	}
 	if exit != 0 {
+		if _, err := os.Lstat(filepath.Join(dir, ".beads")); err == nil { // it failed, but not before leaving files
+			return core.TaskResult{}, core.UnknownOutcome(fmt.Sprintf("bd init exited %d and there is a .beads folder in %s: it may be partly set up; check it before retrying", exit, dir))
+		}
 		return core.TaskResult{}, fmt.Errorf("bd init exited %d: nothing was set up (see `bd init` in %s)", exit, dir)
 	}
 	if !core.HasOwnTracker(dir) {
-		return core.TaskResult{}, errors.New("bd init exited 0 but no tracker appeared in " + dir)
+		return core.TaskResult{}, core.UnknownOutcome("bd init exited 0 but no tracker appeared in " + dir + "; check it before retrying")
 	}
+	m.dirMu.Lock()
 	if m.o.Ref != nil {
 		m.o.Ref.Set(dir)
 	} else {
 		m.o.Dir = dir
 	}
 	m.o.InitDir = ""
+	m.dirMu.Unlock()
 	if m.o.OnInit != nil {
 		if err := m.o.OnInit(dir); err != nil {
-			return core.TaskResult{}, fmt.Errorf("the workspace was created in %s but could not be remembered (%s): run `abacus config set tracker_dir %s`", dir, core.Sanitize(err.Error()), dir)
+			return core.TaskResult{}, core.AppliedMismatch(fmt.Sprintf("the workspace was created in %s but could not be remembered (%s): run `abacus config set tracker_dir %s`", dir, core.Sanitize(err.Error()), dir))
 		}
 	}
 	return core.TaskResult{ID: brand.Name, Title: "fleet workspace in " + dir, Status: "initialized"}, nil
@@ -869,7 +1116,9 @@ func (m *Module) DiscoverProjects(roots, extra []string) core.ProjectDiscovery {
 // snapshot is `bd --readonly export`). The project's directory is validated again here, so a folder swapped
 // for a link since the scan is refused.
 func (m *Module) SourceFor(p core.Project) core.TaskSource {
+	m.dirMu.RLock()
 	o := m.o
+	m.dirMu.RUnlock()
 	o.Ref, o.Dir, o.InitDir, o.ConfigMissing, o.OnInit = nil, p.Dir, "", "", nil
 	c := New(o)
 	c.SetFound(m.Located())

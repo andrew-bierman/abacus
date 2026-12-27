@@ -19,15 +19,17 @@ const (
 	fetchTimeout = 8 * time.Second
 )
 
-func tick() tea.Cmd {
-	return tea.Tick(pollEvery, func(time.Time) tea.Msg { return lambeTickMsg{} })
-}
-
 type lambeViewMsg struct {
-	view lambe.View
-	err  error
+	view      lambe.View
+	err       error
+	startHint string // captured with the read, so View never asks the module
+	session   uint64
+	seq       int // which read answers (0: not said)
 }
-type lambeTickMsg struct{}
+type lambeTickMsg struct {
+	gen     int
+	session uint64
+}
 
 // lambeSection renders Lambe's runs, queue and attention, read-only. All data and the
 // Rex command come from the lambe core module; this file only draws and routes keys.
@@ -36,11 +38,16 @@ type lambeSection struct {
 	handoff func(argv []string) tea.Cmd
 	th      Theme
 	geom
-	view   lambe.View
-	err    error
-	loaded bool
-	busy   bool      // a read is in flight (the program status says working)
-	readAt time.Time // when the last read arrived (global search marks a stale one)
+	view      lambe.View
+	err       error
+	startHint string
+	demo      bool // fixture mode, read once at construction so View never asks the module
+	loaded    bool
+	busy      bool      // a read is in flight (the program status says working)
+	readAt    time.Time // when the last read arrived (global search marks a stale one)
+	session   uint64    // the cockpit session this section belongs to, set by Model
+	gen       int
+	seq       int // the newest read asked for; an answer of an older one is dropped
 	// listNav's selected is the identity of the chosen run (runKey), so a poll refresh that
 	// reorders or removes rows cannot move the selection (and the Rex handoff) onto a different run.
 	listNav
@@ -82,11 +89,19 @@ func (s *lambeSection) wsItems() []core.WorkspaceItem {
 }
 
 func newLambeSection(m *lambe.Module, handoff func([]string) tea.Cmd) *lambeSection {
-	return &lambeSection{m: m, handoff: handoff, th: DefaultTheme()}
+	return &lambeSection{m: m, handoff: handoff, th: DefaultTheme(), demo: m != nil && m.IsDemo()}
 }
 
-func (s *lambeSection) SetTheme(t Theme) { s.th = t }
-func (s *lambeSection) Capturing() bool  { return s.typing }
+func (s *lambeSection) SetTheme(t Theme)     { s.th = t }
+func (s *lambeSection) setSession(id uint64) { s.session = id }
+func (s *lambeSection) setGen(gen int)       { s.gen, s.seq = gen, gen } // seq too: a read the tab's last section left out is not this one's
+func (s *lambeSection) typesText() bool      { return s.typing }
+func (s *lambeSection) Capturing() bool      { return s.typing }
+
+func (s *lambeSection) tick() tea.Cmd {
+	gen, session := s.gen, s.session
+	return tea.Tick(pollEvery, func(time.Time) tea.Msg { return lambeTickMsg{gen: gen, session: session} })
+}
 
 func (s *lambeSection) Bindings() []key.Binding {
 	enter, back := s.bindings(s.width(), len(s.runs()))
@@ -96,21 +111,24 @@ func (s *lambeSection) Bindings() []key.Binding {
 
 func (s *lambeSection) fetch() tea.Cmd {
 	s.busy = true
+	s.seq++
+	session, seq := s.session, s.seq
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		v, err := s.m.Read(ctx)
-		return lambeViewMsg{view: v, err: err}
+		hint := s.m.StartHint()
+		return lambeViewMsg{view: v, err: err, startHint: hint, session: session, seq: seq}
 	}
 }
 
 func (s *lambeSection) refresh() tea.Cmd { return s.fetch() }
 
 func (s *lambeSection) Init() tea.Cmd {
-	if s.m.IsDemo() {
+	if s.demo {
 		return s.fetch()
 	}
-	return tea.Batch(s.fetch(), tick())
+	return tea.Batch(s.fetch(), s.tick())
 }
 
 // runs is the filtered run list the cursor indexes.
@@ -132,9 +150,16 @@ func (s *lambeSection) runs() []lambe.Run {
 func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case lambeViewMsg:
+		if msg.session != 0 && msg.session != s.session {
+			return s, nil
+		}
+		if msg.seq != 0 && msg.seq != s.seq { // a newer read is out: this one is older than what it will say
+			return s, nil
+		}
 		s.busy = false
-		s.view, s.err, s.loaded, s.readAt = msg.view, msg.err, true, nowFn()
+		s.view, s.err, s.startHint, s.loaded, s.readAt = msg.view, msg.err, msg.startHint, true, nowFn()
 		s.reanchor(s.ids(), false)
+		s.settle(len(s.runs()))
 		return s, s.ws.fetch(s.wsItems())
 	case workspaceMsg:
 		s.ws.receive(msg)
@@ -144,7 +169,13 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.notice = "rex: " + core.Sanitize(msg.err.Error())
 		}
 	case lambeTickMsg:
-		return s, tea.Batch(s.fetch(), tick())
+		if msg.gen != s.gen || (msg.session != 0 && msg.session != s.session) {
+			return s, nil
+		}
+		if s.busy { // a read may take longer than the wait between two: never two at once
+			return s, s.tick()
+		}
+		return s, tea.Batch(s.fetch(), s.tick())
 	case tea.WindowSizeMsg:
 		s.resize(msg)
 		s.fit(s.width())
@@ -163,6 +194,8 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.up(s.ids())
 		case key.Matches(msg, keyDown):
 			s.down(s.ids())
+		case key.Matches(msg, keyPage): // half the body: the queue and what needs attention share the panel
+			s.step(pageStep(msg, s.h/2), len(runs), s.idAt)
 		case key.Matches(msg, keyEnter):
 			s.enter(s.width(), len(runs))
 		case key.Matches(msg, keyBack):
@@ -214,11 +247,9 @@ func (s *lambeSection) typeKey(msg tea.KeyMsg) {
 	case tea.KeyEsc:
 		s.typing, s.filter = false, ""
 	case tea.KeyBackspace:
-		if r := []rune(s.filter); len(r) > 0 {
-			s.filter = string(r[:len(r)-1])
-		}
+		s.filter = dropLast(s.filter)
 	case tea.KeyRunes, tea.KeySpace:
-		s.filter += string(msg.Runes)
+		s.filter = typedQuery(s.filter, msg)
 	}
 	s.reanchor(s.ids(), false)
 }
@@ -234,6 +265,10 @@ func (s *lambeSection) ids() []string {
 	}
 	return out
 }
+
+func (s *lambeSection) idAt(i int) string { return runKey(s.runs()[i]) }
+
+func (s *lambeSection) selectRow(d int) { s.listNav.selectRow(d, len(s.runs()), s.idAt) }
 
 // stateKind is the color role of a run state; the severity itself is decided once, in core.
 func stateKind(state core.RunState) Kind { return toneKind(state.Tone()) }
@@ -265,7 +300,7 @@ func (s *lambeSection) listTitle() string {
 	if s.view.Source == lambe.SourceTracker {
 		title += " " + s.th.G("·") + " " + lambe.SourceTracker
 	}
-	if s.m.IsDemo() {
+	if s.demo {
 		title += " " + s.th.G("·") + " demo data"
 	}
 	return title
@@ -364,7 +399,13 @@ func (s *lambeSection) listLines(iw int) ([]string, int) {
 		}
 	}
 	out = append(out, renderRows(th, tb, iw, styled, plain, s.cursor)...)
-	if s.view.Source != lambe.SourceTracker {
+	if s.view.Skipped > 0 { // runs are missing from this list: never shown as the whole of it
+		out = append(out, "", th.Text(KindWarn, fmt.Sprintf("%d of %d run daemons could not be read: %s", s.view.Skipped, s.view.Skipped+s.view.Daemons, san(s.view.SkippedErr))))
+	}
+	if s.view.QueueErr != "" { // not an empty queue: an unread one
+		out = append(out, "", th.Text(KindWarn, "queue unavailable: "+san(s.view.QueueErr)))
+	}
+	if s.view.Source != lambe.SourceTracker && (s.view.QueueErr == "" || len(s.view.Queue.Rows) > 0) {
 		out = append(out, "", s.countLabel("Queue", len(s.view.Queue.Rows)))
 		qt := table{cols: []column{{min: 14, max: 14, prio: 0}, {min: 9, max: 9, prio: 0}, {min: 4, prio: 1}}, gap: 2}
 		var qrows [][]string
@@ -418,7 +459,7 @@ func (s *lambeSection) View() string {
 		body = strings.Split(strings.TrimRight(loadingView(s.th, "Queues", w, s.bodyH(s.notice)), "\n"), "\n")
 	case errors.Is(s.err, lambe.ErrNoDaemon):
 		// Not a failure: nothing is supervising. Say so plainly and how to start it.
-		body = notConnectedBox(s.th, "Queues", lambe.NoDaemonReason, s.m.StartHint(), w, s.bodyH(s.notice))
+		body = notConnectedBox(s.th, "Queues", lambe.NoDaemonReason, s.startHint, w, s.bodyH(s.notice))
 	case s.err != nil:
 		body = stateBox(s.th, "Queues", unavailableBody(s.th, s.err.Error(), innerW(w)), w, s.bodyH(s.notice))
 	default:

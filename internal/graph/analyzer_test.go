@@ -3,6 +3,7 @@ package graph_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"unicode"
@@ -317,5 +318,34 @@ func TestUnknownDependencyTypeIsRelatedAndNeverBlocks(t *testing.T) {
 	})
 	if r.TotalActionable != 1 || r.TotalBlocked != 1 {
 		t.Fatalf("blocks: actionable %d, blocked %d; want 1 and 1", r.TotalActionable, r.TotalBlocked)
+	}
+}
+
+// A read its caller cancelled (a closed view, a client that went away) is not a fault of the tracker:
+// Doctor must not warn about it, nor forget a real failure because of it.
+func TestACancelledReadLeavesWhatDoctorReports(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	issues := []graph.Issue{is("a", graph.StatusOpen), is("b", graph.StatusOpen, dep("a"))}
+	for name, src := range map[string]graph.IssueSource{
+		"in the read":     graph.FileSource{Dir: t.TempDir()},
+		"in the analysis": graph.StaticSource(issues),
+	} {
+		m := graph.NewModule(graph.Options{Source: src, Analyzer: graph.NewEngine()})
+		if _, err := m.Insights(cancelled); !errors.Is(err, context.Canceled) {
+			t.Fatalf("%s: error %v, want the cancel", name, err)
+		}
+		if c := m.Doctor(context.Background()); c[0].Status != core.StatusOK {
+			t.Errorf("%s: Doctor blames the tracker for a cancelled read: %+v", name, c)
+		}
+	}
+	m := graph.NewModule(graph.Options{Source: failingSource{}, Analyzer: graph.NewEngine()})
+	for _, ctx := range []context.Context{context.Background(), cancelled} {
+		if _, err := m.Insights(ctx); err == nil {
+			t.Fatal("the source fails")
+		}
+		if c := m.Doctor(context.Background()); c[0].Status != core.StatusWarn {
+			t.Errorf("a failed read must stay reported: %+v", c)
+		}
 	}
 }

@@ -55,7 +55,7 @@ whole graph · 36 linked · 1 without links · 7 groups
 │ ▸ ○ gr-ko8 Graph layout                                               ⊘2→2 ^ │
 │   ↕ +31 more                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · g nearby · enter open …
+? help · q quit · enter open · esc back · tab/→ next tab · : command …
 === 60x24 ===
  Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
 ────────────────────────────────────────────────────────────
@@ -80,4 +80,4 @@ whole graph · 36 linked · 1 without links · 7 groups
 │ ▸ ○ gr-ko8 Graph layout                           ⊘2→2 ^ │
 │   ↕ +31 more                                             │
 ╰──────────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · g nearby …
+? help · q quit · enter open · esc back · tab/→ next tab …
