@@ -323,3 +323,21 @@ func BenchmarkAnalyze20k(b *testing.B) {
 		}
 	}
 }
+
+// A pinned issue is a standing note: as in the task list and bd ready, it holds nothing and is never held. It is not
+// closed either, so it does not open an any-children gate.
+func TestAPinnedIssueNeitherHoldsNorIsHeld(t *testing.T) {
+	const pinned = graph.Status("pinned")
+	r := analyze(t, []graph.Issue{
+		is("pin", pinned), is("waits", graph.StatusOpen, dep("pin")),
+		is("blocker", graph.StatusOpen), is("heldpin", pinned, dep("blocker")), is("childofpin", graph.StatusOpen, child("heldpin")),
+	})
+	if r.TotalActionable != 3 || r.TotalBlocked != 0 || len(r.Blockers) != 0 {
+		t.Errorf("actionable %d, blocked %d, blockers %+v; want waits, blocker and childofpin ready", r.TotalActionable, r.TotalBlocked, r.Blockers)
+	}
+	gate := graph.Dependency{ID: "epic", Type: graph.DepWaitsFor, Gate: core.GateAnyChildren}
+	r = analyze(t, []graph.Issue{is("epic", graph.StatusClosed), is("note", pinned, child("epic")), is("work", graph.StatusOpen, child("epic")), is("waiter", graph.StatusOpen, gate)})
+	if r.TotalActionable != 1 || r.TotalBlocked != 1 {
+		t.Errorf("a pinned child is not a finished one: actionable %d, blocked %d", r.TotalActionable, r.TotalBlocked)
+	}
+}

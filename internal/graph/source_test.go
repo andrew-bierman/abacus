@@ -496,3 +496,14 @@ func TestAMissingPriorityIsTheTrackersDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestParseIssuesRefusesAnythingAfterTheArray(t *testing.T) {
+	for _, bad := range []string{`[{"id":"a"}] [{"id":"b"}]`, "[{\"id\":\"a\"}]\n{\"id\":\"b\"}\n", `[{"id":"a"}]]`, `[] error: the database is locked`} {
+		if is, err := graph.ParseIssues(strings.NewReader(bad)); err == nil {
+			t.Errorf("%q must be an error, never a partial graph; got %+v", bad, is)
+		}
+	}
+	if got := parse(t, "[{\"id\":\"a\"}]\n\n"); len(got) != 1 {
+		t.Errorf("a trailing blank line is not data: %+v", got)
+	}
+}

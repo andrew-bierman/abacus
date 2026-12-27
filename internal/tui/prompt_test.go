@@ -488,3 +488,18 @@ func TestEveryCommandResolvesToARealTargetAndNamesNoTool(t *testing.T) {
 		}
 	}
 }
+
+// shift+tab begins at the end of the candidates, as a cycle stepping back from before the first does.
+func TestPromptShiftTabStartsAtTheLastCandidate(t *testing.T) {
+	cands := core.CompleteCommand("filter is:") // the line is already their common prefix
+	if len(cands) < 3 {
+		t.Fatalf("needs several candidates: %v", cands)
+	}
+	m := typeLine(press(pm(t, 100, 32), ":"), "filter is:")
+	for i := len(cands) - 1; i >= 0; i-- {
+		m = press(m, "shift+tab")
+		if got := string(prm(m).text); got != cands[i] {
+			t.Fatalf("stepping back = %q, want %q of %v", got, cands[i], cands)
+		}
+	}
+}

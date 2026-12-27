@@ -10,7 +10,8 @@ package graph
 //     makes a child inherit its open parent's unmet dependencies (and, while it is open, its
 //     parent counts as having open work).
 //   - Ready: status open or in_progress and every dependency met. A dependency is met when the
-//     issue it names is closed (status closed or tombstone). Blocked: not closed, not ready, and
+//     issue it names is closed (status closed or tombstone) or pinned: a pinned issue is a standing
+//     note, which holds nothing and is never held or ready, as in bd ready. Blocked: not closed, not ready, and
 //     either status blocked or status open/in_progress with an unmet dependency. Deferred and
 //     custom statuses are in neither count.
 //   - Unblocks of X: the ready-able tasks (open or in progress, not ready now) that become ready
@@ -83,7 +84,7 @@ func (Engine) Analyze(ctx context.Context, issues []Issue) (r core.InsightsRepor
 type dag struct {
 	is       []Issue
 	idx      map[string]int
-	closed   []bool
+	closed   []bool    // finished, or pinned: takes no part in holding (see settled)
 	deps     [][]int32 // blocking dependencies of each issue
 	parents  [][]int32 // parent-child: the issues this one is a child of
 	children [][]int32
@@ -91,6 +92,10 @@ type dag struct {
 }
 
 func isClosed(s Status) bool { return s == StatusClosed || s == "tombstone" }
+
+// settled reports whether an issue neither holds others nor is held: a closed one, or a pinned one, which is a standing
+// note and not work (internal/taskview and bd ready read it the same way).
+func settled(s Status) bool { return isClosed(s) || s == "pinned" }
 
 // workable reports whether a status can become ready work.
 func workable(s Status) bool { return s == StatusOpen || s == StatusInProgress }
@@ -110,7 +115,7 @@ func newModel(issues []Issue) *dag {
 	m.deps, m.parents, m.children = make([][]int32, n), make([][]int32, n), make([][]int32, n)
 	for k, i := range m.is {
 		m.idx[i.ID] = k
-		m.closed[k] = isClosed(i.Status)
+		m.closed[k] = settled(i.Status)
 	}
 	seen := map[[2]int]bool{}
 	block := func(u, v int) {
@@ -136,7 +141,7 @@ func newModel(issues []Issue) *dag {
 	// after the loop: every child is known
 	for _, w := range waits {
 		u, spawner := w[0], w[1]
-		if m.anyChildGate(u, m.is[spawner].ID) && slices.ContainsFunc(m.children[spawner], func(c int32) bool { return m.closed[c] }) {
+		if m.anyChildGate(u, m.is[spawner].ID) && slices.ContainsFunc(m.children[spawner], func(c int32) bool { return isClosed(m.is[c].Status) }) {
 			continue
 		}
 		for _, c := range m.children[spawner] {

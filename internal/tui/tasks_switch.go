@@ -362,7 +362,8 @@ func WithRecentTrackers(r core.RecentTrackers) Option {
 func WithTrackerSwitcher(sw *core.Switcher) Option { return func(c *config) { c.switcher = sw } }
 
 // switchTo is `:ctx NAME`: find the known tracker called NAME (its folder name, any case; a unique
-// prefix also works) and open the same confirm screen P does. It switches nothing by itself.
+// prefix also works) and open the same confirm screen P does. A name two trackers share is not guessed at.
+// It switches nothing by itself.
 func (s *tasksSection) switchTo(name string) (tea.Cmd, string) {
 	if s.sw.sw == nil {
 		return nil, "switching tracker is not available here"
@@ -370,14 +371,16 @@ func (s *tasksSection) switchTo(name string) (tea.Cmd, string) {
 	sw := s.sw.sw
 	return s.switchWork(func() switchLoadedMsg {
 		cands, cur := sw.Candidates()
-		var hit []core.RecentTracker
+		var hit, begins []core.RecentTracker
 		for _, c := range cands {
 			if b := filepath.Base(c.Dir); strings.EqualFold(b, name) {
-				hit = []core.RecentTracker{c}
-				break
-			} else if len(name) > 0 && len(b) >= len(name) && strings.EqualFold(b[:len(name)], name) {
 				hit = append(hit, c)
+			} else if len(name) > 0 && len(b) >= len(name) && strings.EqualFold(b[:len(name)], name) {
+				begins = append(begins, c)
 			}
+		}
+		if len(hit) == 0 { // a whole name wins over a longer one it begins
+			hit = begins
 		}
 		switch {
 		case len(hit) == 0:

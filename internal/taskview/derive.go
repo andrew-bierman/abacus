@@ -15,6 +15,7 @@ type row struct {
 	core.TaskRow
 	created, updated, deferUntil time.Time
 	hasDesc                      bool
+	stale                        bool // unfinished and untouched for longer than core.TaskStaleAfter
 }
 
 // View is one snapshot with everything derived from it. Build once per snapshot; List and Detail
@@ -250,7 +251,8 @@ func (v *View) rowOf(it *core.TaskIssue) row {
 			r.ChildDone++
 		}
 	}
-	return row{TaskRow: r, created: it.CreatedAt, updated: it.UpdatedAt, deferUntil: it.DeferUntil, hasDesc: it.HasDescription || strings.TrimSpace(it.Description) != ""}
+	return row{TaskRow: r, created: it.CreatedAt, updated: it.UpdatedAt, deferUntil: it.DeferUntil, hasDesc: it.HasDescription || strings.TrimSpace(it.Description) != "",
+		stale: it.Status != "closed" && !it.UpdatedAt.IsZero() && v.now.Sub(it.UpdatedAt) > core.TaskStaleAfter}
 }
 
 func rfc(t time.Time) string {
@@ -343,6 +345,9 @@ func (r *row) Field(name string) (query.Value, bool) {
 		}
 		if r.Ready {
 			s = append(s, "ready")
+		}
+		if r.stale {
+			s = append(s, "stale")
 		}
 		return query.Value{Strs: s}, true
 	case "has":

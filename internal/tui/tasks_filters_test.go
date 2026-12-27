@@ -609,3 +609,42 @@ func TestSwitcherRefusesATrackerOthersCanWrite(t *testing.T) {
 		t.Error("nothing was repointed")
 	}
 }
+
+// Two known trackers may share a folder name. :ctx NAME must not pick one of them silently.
+func TestCtxNameSharedByTwoTrackersIsAmbiguous(t *testing.T) {
+	old := switchInline
+	switchInline = true
+	defer func() { switchInline = old }()
+	root := t.TempDir()
+	one, two := filepath.Join(root, "one"), filepath.Join(root, "two")
+	for _, d := range []string{one, two} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cur, a, b, longer := mkTrk(t, root, "current"), mkTrk(t, one, "api"), mkTrk(t, two, "api"), mkTrk(t, root, "api-docs")
+	at := func(current string, dirs ...string) *tasksSection {
+		rec := core.RecentTrackers{Path: filepath.Join(t.TempDir(), "recent.json")}
+		for i, d := range dirs {
+			if err := rec.Touch(d, time.Now().Add(-time.Duration(i)*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s := listAt(100, 32)
+		s.sw.sw = core.NewSwitcher(core.ConfigStore{Path: filepath.Join(t.TempDir(), "config.json")}, rec, &recTarget{}, func() string { return current }, &memAudit{})
+		return s
+	}
+	for name, current := range map[string]string{"neither is in use": cur, "one is in use": a} {
+		s := at(current, a, b, longer)
+		s.switchTo("api")
+		if s.sw.mode != switchNone || !strings.Contains(s.notice, "more than one tracker") {
+			t.Errorf("%s: mode %v notice %q plan %q", name, s.sw.mode, s.notice, s.sw.plan.Dir)
+		}
+	}
+	// a whole name still wins over a longer one it begins
+	s := at(cur, a, longer)
+	s.switchTo("API")
+	if s.sw.mode != switchConfirm || s.sw.plan.Dir != a {
+		t.Errorf("one whole match: mode %v notice %q plan %q", s.sw.mode, s.notice, s.sw.plan.Dir)
+	}
+}

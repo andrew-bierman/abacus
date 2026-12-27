@@ -29,6 +29,16 @@ may change behavior, and patch versions are fixes and small additions.
 - Insights: a task whose tracker record has no priority counts as P2, the tracker's default, instead of P0.
 - Agents: a Claude Code turn the user interrupted is shown as finished, not as still running.
 - A second unreadable saved-filters file is set aside beside the first instead of replacing it.
+- Tasks: `is:stale` filters the list, as it already did in search, instead of matching nothing.
+- Tasks: when the read after a change fails, the list is read again at once instead of showing the old state until the next check.
+- Tasks: in the dependency outline, the cursor walks past a task listed on both sides of a cycle instead of jumping back to it.
+- `:ctx NAME` says so when two trackers have that name, instead of offering the first one found.
+- The `:` prompt's first shift+tab picks the last suggestion, not the one before it.
+- Insights: a pinned task no longer holds others or counts as blocked, matching `bd ready` and the task list.
+- Insights: a stale export no longer hides the analyzer's own note about what it left out.
+- Insights: an issue list with anything after its closing bracket is refused as unreadable instead of being read in part.
+- Agents: uncommitted files are counted in repositories that use Git LFS or another required filter.
+- The audit log no longer cuts a long setting value in the middle of a character.
 
 ### Changed
 
