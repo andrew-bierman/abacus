@@ -384,6 +384,9 @@ func (s *tasksSection) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			s.list.behind = false
 			s.useFallback()
+			if dirty { // the read a write asked for is still owed (a slow tracker waits out slowUntil)
+				return s, s.fetchSnapshot()
+			}
 			return s, nil
 		}
 		s.list.slow, s.list.slowUntil = false, time.Time{}

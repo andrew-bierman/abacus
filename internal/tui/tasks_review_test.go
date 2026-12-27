@@ -292,3 +292,35 @@ func TestTheListExplainsItsMarks(t *testing.T) {
 		t.Errorf("the detail spells the marks out in words:\n%s", v)
 	}
 }
+
+// A write that lands during a read asks for another. When that read then fails, the one asked for must still run: the
+// list would otherwise show the state from before the write until the next poll.
+func TestAFailedReadStillStartsTheReadAWriteAskedFor(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		err  error
+		read bool
+	}{
+		{"failed", errors.New("database is locked"), true},
+		{"timed out", core.ErrTimedOut, false}, // a slow tracker is left alone for slowRetry
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := listAt(100, 32)
+			s.src = failingSource{}
+			if s.fetchSnapshot() == nil {
+				t.Fatal("no read started")
+			}
+			s.Update(taskAppliedMsg{res: core.TaskResult{ID: "ac-12", Title: "t"}, op: core.TaskClose})
+			if !s.snapDirty {
+				t.Fatal("the write's read is remembered")
+			}
+			_, cmd := s.Update(taskSnapshotMsg{err: c.err})
+			if (cmd != nil) != c.read || s.snapBusy != c.read || s.snapDirty {
+				t.Fatalf("cmd=%v busy=%v dirty=%v, want a read: %v", cmd != nil, s.snapBusy, s.snapDirty, c.read)
+			}
+			if _, cmd = s.Update(taskSnapshotMsg{err: c.err}); cmd != nil || s.snapBusy {
+				t.Fatal("one failure is retried once, not forever")
+			}
+		})
+	}
+}

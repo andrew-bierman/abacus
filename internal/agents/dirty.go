@@ -22,7 +22,8 @@ import (
 //     own fsmonitor: the -c override above travels to the status git starts inside a submodule, and a
 //     test with a real submodule fails if it is removed. The flag keeps git out of other repositories;
 //   - every content filter the configuration defines (filter.NAME.clean, .smudge and .process are set to empty,
-//     which git reads as "no filter"). A filter is a program a .gitattributes line can make git run to
+//     which git reads as "no filter"), and its .required to false, or git would refuse to compare a file whose
+//     filter it cannot run (Git LFS sets it). A filter is a program a .gitattributes line can make git run to
 //     compare a file with the index; the names are found first with a read-only `git config` and a
 //     name that is not plain text makes the whole count unknown rather than being guessed at.
 //
@@ -85,6 +86,10 @@ func dirtyArgv(dir string, filterKeys []byte) ([]string, bool) {
 				seen[k] = true
 				argv = append(argv, "-c", k+"=")
 			}
+		}
+		if k := "filter." + m[1] + ".required"; !seen[k] {
+			seen[k] = true
+			argv = append(argv, "-c", k+"=false")
 		}
 	}
 	return append(argv, "-C", dir, "status", "--porcelain=v1", "--ignore-submodules=all"), true

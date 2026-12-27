@@ -185,12 +185,16 @@ func indexOf(s []string, id string) int {
 }
 
 // graphSeq is the selectable nodes in the order j and k walk them: the boxes top to bottom and left
-// to right, the outline top to bottom, or the layers of the whole graph.
+// to right, the outline top to bottom, or the layers of the whole graph. Each is listed once: in a cycle the
+// outline shows a task on both sides of the focus, and the selection is an id, so a second entry would send
+// the walk back to the first.
 func graphSeq(gv core.GraphView, boxes bool) []string {
 	var seq []string
 	if gv.Mode == core.GraphNeighborhood && !boxes {
+		seen := map[string]bool{}
 		for _, r := range gv.Outline {
-			if r.ID != "" && !r.Repeat {
+			if r.ID != "" && !r.Repeat && !seen[r.ID] {
+				seen[r.ID] = true
 				seq = append(seq, r.ID)
 			}
 		}

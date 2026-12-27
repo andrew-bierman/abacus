@@ -156,7 +156,11 @@ func (m *Module) Insights(caller context.Context) (core.InsightsReport, error) {
 	r.Header.Source = core.SourceGraph
 	if f, ok := m.freshness(); ok {
 		if f.Stale() {
-			r.Header.Reason = "the issue export is " + AgeText(f.Behind()) + " older than the tracker data, so these numbers may be out of date"
+			why := "the issue export is " + AgeText(f.Behind()) + " older than the tracker data, so these numbers may be out of date"
+			if r.Header.Reason != "" { // the analyzer's own: what it left out
+				why = r.Header.Reason + "; " + why
+			}
+			r.Header.Reason = why
 		} else {
 			r.Header.Summary = "export " + AgeText(m.o.Now().Sub(f.Export)) + " old"
 		}

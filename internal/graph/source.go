@@ -146,10 +146,19 @@ func ParseIssues(r io.Reader) ([]Issue, error) {
 	case err != nil:
 		return nil, err
 	case first == '[':
-		if err := json.NewDecoder(br).Decode(&raws); err != nil {
-			if tooLarge(err) {
-				return nil, errTooLarge
+		dec := json.NewDecoder(br)
+		err := dec.Decode(&raws)
+		if err == nil {
+			if _, end := dec.Token(); tooLarge(end) {
+				err = end
+			} else if end != io.EOF {
+				err = errors.New("unexpected data after the list")
 			}
+		}
+		if tooLarge(err) {
+			return nil, errTooLarge
+		}
+		if err != nil {
 			return nil, fmt.Errorf("unreadable issue list: %w", err)
 		}
 	default:

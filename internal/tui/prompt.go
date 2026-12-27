@@ -139,6 +139,9 @@ func (p *prompt) complete(d int) {
 		}
 	}
 	n := len(p.cands)
+	if p.cycle < 0 && d < 0 { // the first step back is to the last candidate
+		p.cycle = 0
+	}
 	p.cycle = ((p.cycle+d)%n + n) % n
 	p.text, p.err = []rune(p.cands[p.cycle]), ""
 }

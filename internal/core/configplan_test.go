@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -133,5 +134,21 @@ func TestConfigSetAuditRecordsTheKeyAndABoundedValueForTraceableKeys(t *testing.
 	}
 	if v := au.entries[0].Argv[1]; len(v) > 130 {
 		t.Errorf("an unbounded value in the audit: %d bytes", len(v))
+	}
+}
+
+// The bound on a value in the audit log never cuts a character in two.
+func TestConfigSetAuditCutsALongValueBetweenCharacters(t *testing.T) {
+	st := core.ConfigStore{Path: filepath.Join(t.TempDir(), "c", "config.json")}
+	p, err := core.PlanConfigSet(st, "tracker_dir", "/"+strings.Repeat("é", 200)) // the one-byte slash puts every é across an even offset
+	if err != nil {
+		t.Fatal(err)
+	}
+	au := &hookAudit{}
+	if _, _, err := core.ApplyConfigSet(context.Background(), st, au, p.Confirm()); err != nil {
+		t.Fatal(err)
+	}
+	if v := au.entries[0].Argv[1]; !utf8.ValidString(v) || !strings.HasSuffix(v, "é...") || len(v) > 130 {
+		t.Errorf("the audited value is cut inside a character: %q", v)
 	}
 }
