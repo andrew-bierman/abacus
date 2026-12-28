@@ -11,7 +11,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "skill", "setup", "config", "schema", "serve", "version", "doctor", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "skill", "setup", "config", "schema", "serve", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "export", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
@@ -67,7 +67,8 @@ var purposes = map[string]string{
 	"search":     "Find tasks, board threads, leases and runs. Words and flags may be mixed.",
 	"setup":      "Report first-run setup and, with --yes, perform it.",
 	"version":    "Print versions and which providers were detected.",
-	"doctor":     "Health checks across providers.",
+	"doctor":     "Health checks across providers; --repo audits plain-file repo contracts.",
+	"pace":       "Repository metrics, limits and week-over-week alerts (read only).",
 	"status":     "State summary across providers and fleet domains.",
 	"tui":        "The interactive cockpit.",
 }

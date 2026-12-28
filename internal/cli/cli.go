@@ -111,7 +111,8 @@ first run:
 
 diagnostics:
   version     print versions and which providers were detected
-  doctor      health checks across providers
+  doctor      health checks across providers; --repo audits plain-file repo contracts
+  pace        repository metrics, limits and week-over-week alerts (read only); --repo DIR, --limits FILE
   status      state summary across providers and fleet domains
   licenses    print the third-party notices and license texts carried in this file
   completion  print a shell completion script (bash, zsh or fish)
@@ -204,6 +205,8 @@ func dispatch(args []string, d Deps) int {
 		return runDomain(cmd, rest, d)
 	case "agents":
 		return runAgents(rest, d)
+	case "pace":
+		return runPace(rest, d)
 	case "sessions":
 		return runSessions(rest, d)
 	case "monitor":
@@ -259,8 +262,14 @@ func dispatch(args []string, d Deps) int {
 		o.bindAll(fs)
 	}
 	verbose := new(bool)
+	repoDir, repoSet := "", false
 	if cmd == "doctor" {
 		fs.BoolVar(verbose, "verbose", false, "also list the built-in components")
+		rest = normalizeOptionalRepo(rest)
+		fs.Func("repo", "audit this repository's plain-file contracts instead of provider health (DIR defaults to the current folder); read only", func(v string) error {
+			repoDir, repoSet = v, true
+			return nil
+		})
 	}
 	var tab *string
 	if cmd == "tui" {
@@ -291,6 +300,13 @@ func dispatch(args []string, d Deps) int {
 				return core.ExitUsage
 			}
 		}
+	}
+	if cmd == "doctor" && repoSet {
+		if repoDir == "" {
+			fmt.Fprintln(d.Err, "doctor: --repo needs a folder (leave it out to audit the current folder)")
+			return core.ExitUsage
+		}
+		return runDoctorRepo(d, repoDir, *asJSON)
 	}
 	if cmd == "doctor" && o.Demo {
 		// A demo has no provider health to report. Keep the required JSON fields.
