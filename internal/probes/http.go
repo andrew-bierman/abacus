@@ -1,0 +1,268 @@
+package probes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/andrew-bierman/abacus/internal/core"
+)
+
+const (
+	defaultHTTPTimeout = 10 * time.Second
+	defaultHTTPTTL     = 60 * time.Second
+	defaultUserAgent   = "abacus-probes/1.0"
+)
+
+// ErrPayloadTooLarge is returned when an HTTP probe response exceeds MaxPayloadBytes.
+var ErrPayloadTooLarge = fmt.Errorf("probe HTTP response exceeds %d bytes", MaxPayloadBytes)
+
+// HTTPConfig configures an HTTPFetcher for plain HTTP/HTTPS abacus.*.v1 probe endpoints.
+type HTTPConfig struct {
+	URL         string
+	BearerToken string
+	Timeout     time.Duration
+	DefaultTTL  time.Duration
+	Client      *http.Client
+	Now         func() time.Time
+	UserAgent   string
+}
+
+// FetchResult is the decoded probe payload returned by HTTPFetcher.Fetch.
+type FetchResult struct {
+	Payload   any
+	Quota     *QuotaPayload
+	Spend     *SpendPayload
+	FetchedAt time.Time
+	ExpiresAt time.Time
+	FromCache bool
+}
+
+type cachedProbe struct {
+	result    FetchResult
+	expiresAt time.Time
+}
+
+// HTTPFetcher polls an abacus.quota.v1 or abacus.spend.v1 HTTP/HTTPS endpoint
+// in pure Go with bounded payload reads, timeouts, optional bearer auth, and TTL caching.
+type HTTPFetcher struct {
+	cfg    HTTPConfig
+	client *http.Client
+
+	mu     sync.Mutex
+	cached *cachedProbe
+}
+
+// NewHTTPFetcher constructs an HTTPFetcher with sane timeout and TTL defaults.
+func NewHTTPFetcher(cfg HTTPConfig) (*HTTPFetcher, error) {
+	if err := validateProbeURL(cfg.URL); err != nil {
+		return nil, err
+	}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = defaultHTTPTimeout
+	}
+	if cfg.DefaultTTL == 0 {
+		cfg.DefaultTTL = defaultHTTPTTL
+	}
+	if strings.TrimSpace(cfg.UserAgent) == "" {
+		cfg.UserAgent = defaultUserAgent
+	}
+	client := cfg.Client
+	if client == nil {
+		client = &http.Client{Timeout: cfg.Timeout}
+	}
+	return &HTTPFetcher{cfg: cfg, client: client}, nil
+}
+
+func (f *HTTPFetcher) now() time.Time {
+	if f.cfg.Now != nil {
+		return f.cfg.Now()
+	}
+	return time.Now()
+}
+
+// Invalidate clears any cached probe response.
+func (f *HTTPFetcher) Invalidate() {
+	f.mu.Lock()
+	f.cached = nil
+	f.mu.Unlock()
+}
+
+// Fetch returns a cached probe response when fresh, or fetches, validates, and caches
+// a new abacus.quota.v1 / abacus.spend.v1 payload from the configured URL.
+func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
+	if err := ctx.Err(); err != nil {
+		return FetchResult{}, err
+	}
+
+	now := f.now()
+	f.mu.Lock()
+	if f.cached != nil && now.Before(f.cached.expiresAt) {
+		res := f.cached.result
+		res.FromCache = true
+		f.mu.Unlock()
+		return res, nil
+	}
+	f.mu.Unlock()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.cfg.URL, nil)
+	if err != nil {
+		return FetchResult{}, fmt.Errorf("build probe request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", f.cfg.UserAgent)
+	if f.cfg.BearerToken != "" {
+		req.Header.Set("Authorization", "Bearer "+f.cfg.BearerToken)
+	}
+
+	resp, err := f.client.Do(req)
+	if err != nil {
+		return FetchResult{}, fmt.Errorf("fetch probe: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return FetchResult{}, fmt.Errorf("probe HTTP %d (%s)", resp.StatusCode, http.StatusText(resp.StatusCode))
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxPayloadBytes+1))
+	if err != nil {
+		return FetchResult{}, fmt.Errorf("read probe body: %w", err)
+	}
+	if len(body) > MaxPayloadBytes {
+		return FetchResult{}, ErrPayloadTooLarge
+	}
+
+	decoded, err := DecodeEnvelope(body)
+	if err != nil {
+		return FetchResult{}, err
+	}
+
+	fetchedAt := f.now()
+	ttl := resolveTTL(resp.Header.Get("Cache-Control"), decoded, f.cfg.DefaultTTL)
+	res := FetchResult{
+		Payload:   decoded,
+		FetchedAt: fetchedAt,
+	}
+	switch v := decoded.(type) {
+	case QuotaPayload:
+		q := v
+		res.Quota = &q
+	case SpendPayload:
+		s := v
+		res.Spend = &s
+	}
+
+	if ttl > 0 {
+		expiresAt := fetchedAt.Add(ttl)
+		res.ExpiresAt = expiresAt
+		f.mu.Lock()
+		f.cached = &cachedProbe{result: res, expiresAt: expiresAt}
+		f.mu.Unlock()
+	}
+
+	return res, nil
+}
+
+// FetchQuota fetches and returns a validated abacus.quota.v1 payload.
+func (f *HTTPFetcher) FetchQuota(ctx context.Context) (QuotaPayload, error) {
+	res, err := f.Fetch(ctx)
+	if err != nil {
+		return QuotaPayload{}, err
+	}
+	if res.Quota == nil {
+		return QuotaPayload{}, fmt.Errorf("expected %q payload, got %T", SchemaQuotaV1, res.Payload)
+	}
+	return *res.Quota, nil
+}
+
+// FetchSpend fetches and returns a validated abacus.spend.v1 payload.
+func (f *HTTPFetcher) FetchSpend(ctx context.Context) (SpendPayload, error) {
+	res, err := f.Fetch(ctx)
+	if err != nil {
+		return SpendPayload{}, err
+	}
+	if res.Spend == nil {
+		return SpendPayload{}, fmt.Errorf("expected %q payload, got %T", SchemaSpendV1, res.Payload)
+	}
+	return *res.Spend, nil
+}
+
+// FetchRateLimits fetches an abacus.quota.v1 payload and converts it to sanitized core.RateLimit entries.
+func (f *HTTPFetcher) FetchRateLimits(ctx context.Context, fallbackHost string) ([]core.RateLimit, error) {
+	q, err := f.FetchQuota(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return QuotaToRateLimits(q, fallbackHost, f.now()), nil
+}
+
+func validateProbeURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return errors.New("probe URL is required")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid probe URL: %w", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("unsupported probe URL scheme %q (expected http or https)", u.Scheme)
+	}
+	if u.Host == "" {
+		return errors.New("probe URL missing host")
+	}
+	return nil
+}
+
+func resolveTTL(cacheControl string, decoded any, defaultTTL time.Duration) time.Duration {
+	if ccTTL, ok := parseCacheControlTTL(cacheControl); ok {
+		return ccTTL
+	}
+	switch v := decoded.(type) {
+	case QuotaPayload:
+		if v.TTLSeconds != nil {
+			return time.Duration(*v.TTLSeconds) * time.Second
+		}
+	case SpendPayload:
+		if v.TTLSeconds != nil {
+			return time.Duration(*v.TTLSeconds) * time.Second
+		}
+	}
+	if defaultTTL < 0 {
+		return 0
+	}
+	return defaultTTL
+}
+
+func parseCacheControlTTL(header string) (time.Duration, bool) {
+	if strings.TrimSpace(header) == "" {
+		return 0, false
+	}
+	for _, part := range strings.Split(header, ",") {
+		directive := strings.ToLower(strings.TrimSpace(part))
+		switch {
+		case directive == "no-store" || directive == "no-cache":
+			return 0, true
+		case strings.HasPrefix(directive, "max-age="):
+			raw := strings.Trim(strings.TrimPrefix(directive, "max-age="), "\"")
+			secs, err := strconv.Atoi(raw)
+			if err != nil {
+				continue
+			}
+			if secs <= 0 {
+				return 0, true
+			}
+			return time.Duration(secs) * time.Second, true
+		}
+	}
+	return 0, false
+}
