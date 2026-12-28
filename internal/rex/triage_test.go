@@ -76,6 +76,9 @@ func TestTriageDecodesRealActionReport(t *testing.T) {
 	if first.SessionID != "session:01a2bb3c-0000-7000-8000-000000000001" || first.BlockID != "block:b1" {
 		t.Errorf("first needs_you pane = %s/%s", first.SessionID, first.BlockID)
 	}
+	if first.SessionLabel != "abacus main" || first.BlockLabel != "claude" || first.Kind != "permission" || first.AskReason != "permission" || first.PID != 4242 {
+		t.Errorf("first pane labels/process = %+v", first)
+	}
 	if first.Harness != "claude-code" {
 		t.Errorf("harness alias = %q, want claude-code", first.Harness)
 	}

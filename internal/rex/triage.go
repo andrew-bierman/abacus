@@ -123,7 +123,9 @@ type TriageHealth struct {
 // newer plugin stays readable.
 type TriagePane struct {
 	SessionID       string        `json:"session_id"`
+	SessionLabel    string        `json:"session_label,omitempty"`
 	BlockID         string        `json:"block_id"`
+	BlockLabel      string        `json:"block_label,omitempty"`
 	Title           string        `json:"title,omitempty"`
 	Harness         string        `json:"harness,omitempty"`
 	Repo            string        `json:"repo,omitempty"`
@@ -131,7 +133,10 @@ type TriagePane struct {
 	Branch          string        `json:"branch,omitempty"`
 	Bucket          string        `json:"bucket,omitempty"`
 	Reason          string        `json:"reason,omitempty"`
+	AskReason       string        `json:"ask_reason,omitempty"`
 	Ask             string        `json:"ask,omitempty"`
+	Kind            string        `json:"kind,omitempty"`
+	PID             int           `json:"pid,omitempty"`
 	Choice          *TriageChoice `json:"choice,omitempty"`
 	BackgroundTasks []string      `json:"background_tasks,omitempty"`
 	IsWorktree      bool          `json:"is_worktree,omitempty"`
@@ -479,6 +484,8 @@ func normalizePane(p TriagePane) (TriagePane, bool) {
 	if p.SessionID == "" || p.BlockID == "" {
 		return TriagePane{}, false
 	}
+	p.SessionLabel = cleanText(p.SessionLabel, maxRepoLabel)
+	p.BlockLabel = cleanText(p.BlockLabel, maxRepoLabel)
 	p.Title = cleanText(p.Title, maxRepoLabel)
 	p.Harness = NormalizeHarness(p.Harness)
 	if p.Harness == "" {
@@ -487,7 +494,12 @@ func normalizePane(p TriagePane) (TriagePane, bool) {
 	p.State = cleanText(p.State, maxPaneState)
 	p.Reason = cleanText(p.Reason, maxPaneReason)
 	p.Bucket = normalizeBucket(p.Bucket, p.State)
+	p.AskReason = cleanText(p.AskReason, maxPaneReason)
 	p.Ask = cleanText(p.Ask, maxPaneAsk)
+	p.Kind = cleanText(p.Kind, maxPaneState)
+	if p.PID < 0 {
+		p.PID = 0
+	}
 	p.ResetAt = cleanText(p.ResetAt, maxPaneReset)
 	p.UpdatedAt = cleanText(p.UpdatedAt, maxPaneUpdatedAt)
 	if p.UpdatedEpoch <= 0 && p.UpdatedAt != "" {

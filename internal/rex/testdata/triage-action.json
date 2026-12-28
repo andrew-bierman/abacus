@@ -41,8 +41,13 @@
   "panes": [
     {
       "session_id": "session:01a2bb3c-0000-7000-8000-000000000001",
+      "session_label": "abacus main",
       "block_id": "block:b1",
+      "block_label": "claude",
       "title": "approve edit",
+      "pid": 4242,
+      "kind": "permission",
+      "ask_reason": "permission",
       "harness": "claude",
       "repo": "abacus",
       "repo_slug": "andrew-bierman/abacus",
