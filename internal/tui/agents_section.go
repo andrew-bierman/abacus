@@ -590,10 +590,10 @@ func (s *agentsSection) strip(w int) []string {
 			parts = append(parts, badge)
 		}
 		if l.FiveHourPct != nil {
-			parts = append(parts, s.limitPart(core.WindowLabel(l.ShortWindowMinutes, "5h"), l.FiveHourPct, l.FiveHourResets, l.Stale))
+			parts = append(parts, s.limitPartWithPace(core.WindowLabel(l.ShortWindowMinutes, "5h"), l.FiveHourPct, l.FiveHourResets, l.FiveHourExpectedPct, l.FiveHourWillLast, l.Stale))
 		}
 		if l.SevenDayPct != nil {
-			parts = append(parts, s.limitPart(core.WindowLabel(l.LongWindowMinutes, "7d"), l.SevenDayPct, l.SevenDayResets, l.Stale))
+			parts = append(parts, s.limitPartWithPace(core.WindowLabel(l.LongWindowMinutes, "7d"), l.SevenDayPct, l.SevenDayResets, l.SevenDayExpectedPct, l.SevenDayWillLast, l.Stale))
 		}
 		if len(parts) > 1 {
 			if l.Stale {
@@ -611,16 +611,46 @@ func (s *agentsSection) strip(w int) []string {
 // limitPart is one rate-limit window: label, gauge, share and, while the read is fresh, how long until
 // it resets. A stale read is drawn dim and without the countdown: the window may have rolled over.
 func (s *agentsSection) limitPart(label string, pct *float64, resets string, stale bool) string {
+	return s.limitPartWithPace(label, pct, resets, nil, nil, stale)
+}
+
+func (s *agentsSection) limitPartWithPace(label string, pct *float64, resets string, expectedPct *float64, willLast *bool, stale bool) string {
 	if stale {
 		return s.th.Text(KindMuted, label+" "+plainGauge(s.th, pct, quotaBarWidth)+" "+pctText(pct))
 	}
 	out := label + " " + quotaGauge(s.th, pct, quotaBarWidth) + " " + pctText(pct)
+	if pace := s.paceTag(expectedPct, willLast); pace != "" {
+		out += " " + pace
+	}
 	if t, err := time.Parse(time.RFC3339, resets); err == nil {
 		if d := t.Sub(nowFn()); d > 0 {
 			out += " " + s.th.G("↻") + shortDuration(d)
 		}
 	}
 	return out
+}
+
+// paceTag formats optional cswap/stateapi pace projection metadata without altering output when absent.
+func (s *agentsSection) paceTag(expectedPct *float64, willLast *bool) string {
+	if expectedPct == nil && willLast == nil {
+		return ""
+	}
+	var bits []string
+	if expectedPct != nil {
+		bits = append(bits, fmt.Sprintf("exp %.0f%%", *expectedPct))
+	}
+	if willLast != nil {
+		if *willLast {
+			bits = append(bits, "ok")
+		} else {
+			bits = append(bits, "fast")
+		}
+	}
+	tag := "(" + strings.Join(bits, ", ") + ")"
+	if willLast != nil && !*willLast {
+		return s.th.Text(KindWarn, tag)
+	}
+	return s.th.Text(KindMuted, tag)
 }
 
 // shortDuration is "25m", "2h" or "3d": the largest whole unit.

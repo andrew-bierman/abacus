@@ -46,6 +46,32 @@ func TestQuotaStripRendersAccountsAndWarnsAt95(t *testing.T) {
 	}
 }
 
+func TestQuotaStripRendersPaceProjection(t *testing.T) {
+	expOK, expFast := 71.0, 40.0
+	yes, no := true, false
+	pct57, pct75 := 57.0, 75.0
+	s := newAgentsSection(nil)
+	s.th = asciiTheme().WithASCII(false)
+	s.report = core.AgentsReport{RateLimits: []core.RateLimit{
+		{Harness: core.HarnessClaude, Account: "personal", SevenDayPct: &pct57, SevenDayExpectedPct: &expOK, SevenDayWillLast: &yes},
+		{Harness: core.HarnessClaude, Account: "work", FiveHourPct: &pct75, FiveHourExpectedPct: &expFast, FiveHourWillLast: &no},
+		{Harness: core.HarnessClaude, Account: "old", SevenDayPct: &pct57, SevenDayExpectedPct: &expOK, SevenDayWillLast: &yes, Stale: true},
+	}}
+	lines := s.strip(220)
+	if len(lines) != 3 {
+		t.Fatalf("want 3 lines, got %d", len(lines))
+	}
+	if !strings.Contains(lines[0], "(exp 71%, ok)") {
+		t.Errorf("personal pace missing: %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "(exp 40%, fast)") {
+		t.Errorf("work pace missing: %q", lines[1])
+	}
+	if strings.Contains(lines[2], "exp 71%") {
+		t.Errorf("stale quota must not display pace projection: %q", lines[2])
+	}
+}
+
 type handoverRecorder struct{ calls [][]string }
 
 func (r *handoverRecorder) handoff(argv []string) tea.Cmd {

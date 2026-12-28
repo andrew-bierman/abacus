@@ -113,10 +113,10 @@ func renderAgents(w io.Writer, r core.AgentsReport, now time.Time) {
 			s += "  " + agents.QuotaWarnBadge
 		}
 		if l.FiveHourPct != nil {
-			s += fmt.Sprintf("  %s %.0f%%", core.WindowLabel(l.ShortWindowMinutes, "5h"), *l.FiveHourPct)
+			s += fmt.Sprintf("  %s %.0f%%%s", core.WindowLabel(l.ShortWindowMinutes, "5h"), *l.FiveHourPct, paceSuffix(l.FiveHourExpectedPct, l.FiveHourWillLast, l.Stale))
 		}
 		if l.SevenDayPct != nil {
-			s += fmt.Sprintf("  %s %.0f%%", core.WindowLabel(l.LongWindowMinutes, "7d"), *l.SevenDayPct)
+			s += fmt.Sprintf("  %s %.0f%%%s", core.WindowLabel(l.LongWindowMinutes, "7d"), *l.SevenDayPct, paceSuffix(l.SevenDayExpectedPct, l.SevenDayWillLast, l.Stale))
 		}
 		if l.Stale {
 			s += "  (stale)"
@@ -126,6 +126,24 @@ func renderAgents(w io.Writer, r core.AgentsReport, now time.Time) {
 	for _, p := range r.OrphanPorts {
 		fmt.Fprintf(w, "  orphan port %d  %s\n", p.Port, core.Sanitize(p.Command))
 	}
+}
+
+func paceSuffix(expectedPct *float64, willLast *bool, stale bool) string {
+	if stale || (expectedPct == nil && willLast == nil) {
+		return ""
+	}
+	var bits []string
+	if expectedPct != nil {
+		bits = append(bits, fmt.Sprintf("exp %.0f%%", *expectedPct))
+	}
+	if willLast != nil {
+		if *willLast {
+			bits = append(bits, "ok")
+		} else {
+			bits = append(bits, "fast")
+		}
+	}
+	return " (" + strings.Join(bits, ", ") + ")"
 }
 
 func orDashStr(s string) string {

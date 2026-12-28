@@ -95,6 +95,89 @@ type History struct {
 	Runs          []HistoryRun `json:"runs"`
 }
 
+// QuotaResponse is Lambe's GET /api/v1/quota document (schema version 1):
+// read-only cached host cswap quota telemetry and optional long-TTL offline spend.
+type QuotaResponse struct {
+	SchemaVersion int           `json:"schema_version"`
+	Daemon        Daemon        `json:"daemon"`
+	AsOf          string        `json:"as_of"`
+	Cswap         CswapQuota    `json:"cswap"`
+	Spend         *SpendSummary `json:"spend,omitempty"`
+}
+
+// CswapQuota carries cached read-only multi-account Claude quota telemetry.
+type CswapQuota struct {
+	Available           bool           `json:"available"`
+	Cached              bool           `json:"cached"`
+	AsOf                string         `json:"as_of"`
+	Note                string         `json:"note"`
+	ActiveAccountNumber int            `json:"active_account_number"`
+	Accounts            []CswapAccount `json:"accounts"`
+}
+
+// CswapAccount is one enabled Claude account reported by a host's cswap.
+type CswapAccount struct {
+	Number         int                 `json:"number"`
+	Alias          string              `json:"alias"`
+	Email          string              `json:"email"`
+	Active         bool                `json:"active"`
+	Plan           string              `json:"plan"`
+	PlanTier       string              `json:"plan_tier"`
+	UsageStatus    string              `json:"usage_status"`
+	UsageFetchedAt string              `json:"usage_fetched_at"`
+	FiveHour       *CswapWindow        `json:"five_hour,omitempty"`
+	SevenDay       *CswapWindow        `json:"seven_day,omitempty"`
+	Scoped         []CswapScopedWindow `json:"scoped,omitempty"`
+}
+
+// CswapWindow holds usage, reset, and pace projection fields for one window.
+type CswapWindow struct {
+	Pct                   *float64 `json:"pct,omitempty"`
+	ResetsAt              string   `json:"resets_at,omitempty"`
+	ExpectedPct           *float64 `json:"expected_pct,omitempty"`
+	AheadOfPace           *bool    `json:"ahead_of_pace,omitempty"`
+	WillLastToReset       *bool    `json:"will_last_to_reset,omitempty"`
+	ProjectedExhaustionAt string   `json:"projected_exhaustion_at,omitempty"`
+}
+
+// CswapScopedWindow is one model-scoped allowance window.
+type CswapScopedWindow struct {
+	Name string `json:"name"`
+	CswapWindow
+}
+
+// SpendSummary holds optional long-TTL offline ccusage spend telemetry.
+type SpendSummary struct {
+	Available    bool           `json:"available"`
+	Cached       bool           `json:"cached"`
+	AsOf         string         `json:"as_of"`
+	TTLSeconds   int            `json:"ttl_seconds"`
+	Since        string         `json:"since"`
+	Note         string         `json:"note"`
+	TotalCostUSD float64        `json:"total_cost_usd"`
+	TotalTokens  int64          `json:"total_tokens"`
+	Harnesses    []HarnessSpend `json:"harnesses"`
+}
+
+// HarnessSpend is one harness's offline spend rollup.
+type HarnessSpend struct {
+	Harness             string       `json:"harness"`
+	TotalCostUSD        float64      `json:"total_cost_usd"`
+	TotalTokens         int64        `json:"total_tokens"`
+	InputTokens         int64        `json:"input_tokens"`
+	OutputTokens        int64        `json:"output_tokens"`
+	CacheReadTokens     int64        `json:"cache_read_tokens"`
+	CacheCreationTokens int64        `json:"cache_creation_tokens"`
+	Days                []DailySpend `json:"days,omitempty"`
+}
+
+// DailySpend is one day's spend entry within a harness.
+type DailySpend struct {
+	Date         string  `json:"date"`
+	TotalCostUSD float64 `json:"total_cost_usd"`
+	TotalTokens  int64   `json:"total_tokens"`
+}
+
 type errorBody struct {
 	SchemaVersion int    `json:"schema_version"`
 	Error         string `json:"error"`
