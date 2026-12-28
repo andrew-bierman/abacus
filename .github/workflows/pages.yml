@@ -7,12 +7,14 @@ on:
       - docs/site/**
       - docs/images/**
       - scripts/build-pages.sh
+      - scripts/check-pages.py
       - .github/workflows/pages.yml
   pull_request:
     paths:
       - docs/site/**
       - docs/images/**
       - scripts/build-pages.sh
+      - scripts/check-pages.py
       - .github/workflows/pages.yml
   workflow_dispatch:
 

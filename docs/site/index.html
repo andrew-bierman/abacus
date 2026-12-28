@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
   <title>Abacus — See every agent, every task, every repo. One window.</title>
   <meta name="description" content="Abacus is a terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple coding agents across one or more repositories.">
   <link rel="icon" type="image/png" href="images/abacus-logo.png">
@@ -153,6 +156,12 @@
           <pre><code>abacus setup
 abacus doctor</code></pre>
         </div>
+        <div class="card card-wide">
+          <h3>Rex &amp; Amber plugin (optional)</h3>
+          <p>Use Abacus as tabs and tab status inside Rex. Install the plugin with <a href="https://github.com/rawnly/amber">Amber</a>:</p>
+          <pre><code>amber install andrew-bierman/abacus</code></pre>
+          <p>Without Amber, copy <a href="https://github.com/andrew-bierman/abacus/blob/main/integrations/rex/abacus.lua"><code>integrations/rex/abacus.lua</code></a> to <code>~/.config/rex/abacus.lua</code> and add a <code>dofile</code> line to your <code>init.lua</code>. See the <a href="https://github.com/andrew-bierman/abacus/blob/main/docs/rex.md">Rex guide</a> for options and actions.</p>
+        </div>
       </div>
     </section>
 
@@ -192,8 +201,12 @@ abacus doctor</code></pre>
           <span>Assets, trust boundaries, write gates</span>
         </a>
         <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/ROADMAP.md">
-          <strong>Roadmap &amp; changelog</strong>
-          <span>1.0 readiness checklist and release history</span>
+          <strong>Roadmap</strong>
+          <span>1.0 readiness checklist and upcoming work</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/CHANGELOG.md">
+          <strong>Changelog</strong>
+          <span>Release history from 0.1.0 onward</span>
         </a>
       </div>
     </section>

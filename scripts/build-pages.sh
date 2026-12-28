@@ -3,6 +3,8 @@
 #
 #   scripts/build-pages.sh [--out DIR]
 #   scripts/build-pages.sh --check
+#
+# Requires python3 for the HTML/link/asset validator (scripts/check-pages.py).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -57,13 +59,18 @@ cp "$site_src/styles.css" "$out/styles.css"
 printf 'static\n' > "$out/.nojekyll"
 
 # Copy every image referenced as src="images/..." or href="images/..." in index.html.
-mapfile -t refs < <(grep -oE '(src|href)="images/[^"]+"' "$out/index.html" | sed -E 's/^(src|href)="images\/([^"]+)"/\2/' | sort -u)
-[ "${#refs[@]}" -gt 0 ] || { echo "build-pages: no images referenced in index.html" >&2; exit 1; }
-
-for img in "${refs[@]}"; do
+image_count=0
+while IFS= read -r img; do
+  [ -n "$img" ] || continue
+  case "$img" in
+    *..*|/*) echo "build-pages: invalid image path: $img" >&2; exit 1 ;;
+  esac
   [ -f "$images_src/$img" ] || { echo "build-pages: missing image $images_src/$img" >&2; exit 1; }
+  mkdir -p "$out/images/$(dirname "$img")"
   cp "$images_src/$img" "$out/images/$img"
-done
+  image_count=$((image_count + 1))
+done < <(grep -oE '(src|href)="images/[^"]+"' "$out/index.html" | sed -E 's/^(src|href)="images\/([^"]+)"/\2/' | sort -u)
+[ "$image_count" -gt 0 ] || { echo "build-pages: no images referenced in index.html" >&2; exit 1; }
 
 # Verify required files and contents.
 for f in "$out/index.html" "$out/styles.css" "$out/.nojekyll"; do
@@ -80,9 +87,13 @@ for needle in \
   "brew install andrew-bierman/tap/abacus" \
   "scripts/install.sh" \
   "brew install --cask andrew-bierman/tap/abacus-app" \
+  "amber install andrew-bierman/abacus" \
   "abacus tui --demo"
 do
   grep -Fq "$needle" "$out/index.html" || { echo "build-pages: missing required text: $needle" >&2; exit 1; }
 done
 
-echo "build-pages: ok (${#refs[@]} images, $out)"
+command -v python3 >/dev/null 2>&1 || { echo "build-pages: python3 is required for HTML/link validation" >&2; exit 1; }
+python3 "$root/scripts/check-pages.py" --site "$out" --repo-root "$root"
+
+echo "build-pages: ok ($image_count images, $out)"
