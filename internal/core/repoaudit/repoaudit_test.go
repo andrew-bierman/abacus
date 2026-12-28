@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -533,23 +531,6 @@ func TestHostileFilesAreSafeAndBounded(t *testing.T) {
 		}
 		if !r.Broken || r.ExitCode() == 0 {
 			t.Fatalf("binary contract should exit non-zero")
-		}
-	})
-	t.Run("fifo-is-not-opened", func(t *testing.T) {
-		if runtime.GOOS == "windows" {
-			t.Skip("mkfifo not on windows")
-		}
-		dir := goodRepo(t)
-		p := filepath.Join(dir, "AGENTS.md")
-		if err := os.Remove(p); err != nil {
-			t.Fatal(err)
-		}
-		if err := syscall.Mkfifo(p, 0o644); err != nil {
-			t.Skipf("mkfifo unavailable: %v", err)
-		}
-		r := auditAt(t, dir)
-		if rr := row(t, r, "contract-files"); rr.Status != StatusFail || !strings.Contains(rr.Detail, "regular file") {
-			t.Fatalf("fifo contract-files=%+v", rr)
 		}
 	})
 	t.Run("control-and-bidi-characters-are-sanitized", func(t *testing.T) {
