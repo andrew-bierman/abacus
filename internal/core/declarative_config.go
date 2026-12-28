@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/andrew-bierman/abacus/internal/brand"
 )
 
 const (
@@ -108,13 +110,13 @@ type ProbeConfig struct {
 // DefaultDeclarativeConfigPath returns $XDG_CONFIG_HOME/abacus/config.toml or ~/.config/abacus/config.toml.
 func DefaultDeclarativeConfigPath() (string, error) {
 	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" && filepath.IsAbs(xdg) {
-		return filepath.Join(xdg, "abacus", "config.toml"), nil
+		return filepath.Join(xdg, brand.Name, "config.toml"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(home) == "" {
 		return "", errors.New("cannot resolve home directory for config.toml")
 	}
-	return filepath.Join(home, ".config", "abacus", "config.toml"), nil
+	return filepath.Join(home, ".config", brand.Name, "config.toml"), nil
 }
 
 // LoadDeclarativeConfig reads, parses, and validates a declarative TOML config file.
