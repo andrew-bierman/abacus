@@ -139,6 +139,7 @@ the report. A command run without `--json` prints no document.
 | State dir | `lambe state-dir -json` | where descriptors live when `ABACUS_LAMBE_STATE_DIR` is unset; the answer is cached, and the documented default is the fallback if the command is unavailable or fails |
 | Degraded state | `lambe status -json [-config FILE]` | only when no live daemon is found: a tracker-only subset, labelled `tracker subset` |
 | Selection | `--lambe-config FILE` or `ABACUS_LAMBE_CONFIG` | `doctor -config`, descriptor `config_path` match |
+| Peers (opt-in) | `ABACUS_LAMBE_PEERS` or `lambe-peers.json` beside abacus's `config.json` | extra live Tailscale state APIs merged into Queues |
 
 The module can run only these argvs (`version --json`, `state-dir -json`, `doctor -json` and
 `status -json`, the last two with an optional `-config FILE`); anything else is refused before
@@ -154,6 +155,31 @@ times), there is no queue, no gate rejections and no daemon identity, and the `d
 (pid 0) is never used for process checks. Several live daemons (`ErrAmbiguous`) are never
 degraded, and a failed or unreadable tracker read leaves the plain `state unavailable` reason.
 The process-identity and loopback guards for the live API are unchanged.
+
+### Multi-host peers (opt-in)
+
+`abacus queues` (and the other live Queues surfaces) can merge state from other machines'
+Lambe state APIs when they are named explicitly in a `0600` peer config file at
+`$ABACUS_LAMBE_PEERS`, else `lambe-peers.json` beside abacus's `config.json`
+(`~/.config/abacus/lambe-peers.json` by default):
+
+```json
+{
+  "schema_version": 1,
+  "peers": [
+    {"name": "nucbox", "addr": "nucbox.tail1234.ts.net:5000", "bearer_token": "..."},
+    {"name": "nzxt", "addr": "100.64.0.12:5000", "bearer_token": "..."}
+  ]
+}
+```
+
+Each peer endpoint must be a Tailscale MagicDNS `*.ts.net` name, a Tailscale CGNAT IPv4
+address (`100.64.0.0/10`) or a Tailscale IPv6 address (`fd7a:115c:a1e0::/48`); loopback is
+allowed too. The file must be a regular file with mode `0600`; an insecure or invalid file is
+ignored (the local view still renders, with a degraded note). Tokens are never logged or
+printed. Auto-discovered descriptors under the state dir remain loopback-only, PID/identity
+checked and schema checked exactly as before. An unreachable peer is counted as skipped and
+never hides runs from the local daemon or other live peers.
 
 Decoding is tested against the fixtures vendored in `internal/lambe/testdata/contract/v1/`.
 
