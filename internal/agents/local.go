@@ -50,6 +50,9 @@ type Options struct {
 	// Cswap reads multi-account quota through the external cswap tool (nil = do not call it; the app
 	// wires the real reader so tests never reach outside their fixtures).
 	Cswap func(context.Context) ([]core.RateLimit, error)
+	// CswapTTL is how long a cswap quota read (or failure backoff) is reused within this process:
+	// 0 means the default (30 s), negative disables caching.
+	CswapTTL time.Duration
 }
 
 // Local is the native feed: processes, session files and terminal panes, all read-only.
@@ -58,6 +61,14 @@ type Local struct {
 	mu    sync.Mutex
 	last  scan                  // what the last read saw, for Doctor
 	dirty map[string]dirtyEntry // by directory
+	cswap cswapCache
+}
+
+type cswapCache struct {
+	known   bool
+	probing bool
+	at      time.Time
+	limits  []core.RateLimit
 }
 
 type scan struct {
@@ -182,6 +193,21 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	now := l.o.Now()
 	sc := &scan{}
 	defer func() { l.mu.Lock(); l.last = *sc; l.mu.Unlock() }()
+	var (
+		cswapLims []core.RateLimit
+		cswapWG   sync.WaitGroup
+	)
+	if l.o.Cswap != nil {
+		if cached, ok := l.cachedCswap(now); ok {
+			cswapLims = cached
+		} else {
+			cswapWG.Add(1)
+			go func() {
+				defer cswapWG.Done()
+				cswapLims = l.readCswap(ctx, now)
+			}()
+		}
+	}
 	procs, perr := l.o.Procs(ctx)
 	if perr != nil {
 		sc.procErr = core.CleanAgentText(perr.Error(), 120)
@@ -218,10 +244,6 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	var extra core.AgentsExtra
 	h := l.o.Host(ctx)
 	extra.Host = &h
-	extra.RateLimits = l.rateLimits(ctx, pools)
-	for i := range extra.RateLimits {
-		extra.RateLimits[i].Stale = core.RateLimitStale(extra.RateLimits[i].UpdatedAt, now)
-	}
 	used := map[string]bool{}
 	var out []core.Agent
 	// newest process first, so the newest process gets the newest session of its directory
@@ -267,6 +289,11 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		}
 	}
 	l.fillDirty(ctx, out)
+	cswapWG.Wait()
+	extra.RateLimits = l.rateLimitsWithCswap(pools, cswapLims)
+	for i := range extra.RateLimits {
+		extra.RateLimits[i].Stale = core.RateLimitStale(extra.RateLimits[i].UpdatedAt, now)
+	}
 	for i := range out {
 		out[i].ID = core.AgentID(out[i])
 	}
@@ -547,10 +574,122 @@ func (l *Local) openCodeSessionsFor(ctx context.Context, sc *scan, now time.Time
 	return out
 }
 
+// cswapTTL is how long a `cswap list --json` read (or failure backoff) is reused: spawning the
+// external CLI on every 2-second monitor tick would add hundreds of milliseconds per frame.
+const cswapTTL = 30 * time.Second
+
+func (l *Local) cswapCacheTTL() time.Duration {
+	if l.o.CswapTTL < 0 {
+		return 0
+	}
+	if l.o.CswapTTL > 0 {
+		return l.o.CswapTTL
+	}
+	return cswapTTL
+}
+
+// cachedCswap returns the cached cswap limits when fresh or when another probe is already running.
+func (l *Local) cachedCswap(now time.Time) ([]core.RateLimit, bool) {
+	ttl := l.cswapCacheTTL()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if ttl > 0 && l.cswap.known && now.Sub(l.cswap.at) < ttl {
+		return cloneRateLimits(l.cswap.limits), true
+	}
+	if l.cswap.probing {
+		return cloneRateLimits(l.cswap.limits), true
+	}
+	return nil, false
+}
+
+// readCswap reads multi-account Claude quota through Options.Cswap, reusing recent reads and
+// coalescing overlapping probes so steady-state polling does not repeatedly spawn cswap.
+func (l *Local) readCswap(ctx context.Context, now time.Time) []core.RateLimit {
+	if l.o.Cswap == nil {
+		return nil
+	}
+	ttl := l.cswapCacheTTL()
+	l.mu.Lock()
+	if ttl > 0 && l.cswap.known && now.Sub(l.cswap.at) < ttl {
+		cached := cloneRateLimits(l.cswap.limits)
+		l.mu.Unlock()
+		return cached
+	}
+	if l.cswap.probing {
+		cached := cloneRateLimits(l.cswap.limits)
+		l.mu.Unlock()
+		return cached
+	}
+	l.cswap.probing = true
+	l.mu.Unlock()
+
+	var (
+		lims []core.RateLimit
+		err  error
+		done bool
+	)
+	defer func() {
+		if !done {
+			l.mu.Lock()
+			l.cswap.probing = false
+			l.mu.Unlock()
+		}
+	}()
+	lims, err = l.o.Cswap(ctx)
+
+	l.mu.Lock()
+	l.cswap.probing = false
+	done = true
+	if err == nil {
+		l.cswap.limits = cloneRateLimits(lims)
+		l.cswap.at = now
+		l.cswap.known = true
+		out := cloneRateLimits(lims)
+		l.mu.Unlock()
+		return out
+	}
+	if ctx.Err() != nil {
+		// Caller canceled: keep the last settled limits without extending backoff.
+		out := cloneRateLimits(l.cswap.limits)
+		l.mu.Unlock()
+		return out
+	}
+	// Non-canceled failure (missing/broken cswap): clear cached limits so status-line fallback
+	// takes over, and back off for the TTL instead of re-spawning cswap every tick.
+	l.cswap.limits = nil
+	l.cswap.at = now
+	l.cswap.known = true
+	l.mu.Unlock()
+	return nil
+}
+
+func cloneRateLimits(in []core.RateLimit) []core.RateLimit {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]core.RateLimit, len(in))
+	for i, l := range in {
+		if l.FiveHourPct != nil {
+			v := *l.FiveHourPct
+			l.FiveHourPct = &v
+		}
+		if l.SevenDayPct != nil {
+			v := *l.SevenDayPct
+			l.SevenDayPct = &v
+		}
+		out[i] = l
+	}
+	return out
+}
+
 // rateLimits is each harness account's limits as the files recorded them (Codex's from the newest
 // event that carried them), plus every Claude account cswap reports. The status-line reading is the
 // fallback for Claude when cswap is absent or has no accounts.
 func (l *Local) rateLimits(ctx context.Context, pools map[string]map[string][]session) []core.RateLimit {
+	return l.rateLimitsWithCswap(pools, l.readCswap(ctx, l.o.Now()))
+}
+
+func (l *Local) rateLimitsWithCswap(pools map[string]map[string][]session, cswapLims []core.RateLimit) []core.RateLimit {
 	var out []core.RateLimit
 	var best *quotaRead
 	for _, ss := range pools[core.HarnessCodex] {
@@ -564,11 +703,9 @@ func (l *Local) rateLimits(ctx context.Context, pools map[string]map[string][]se
 		out = append(out, best.limit(core.HarnessCodex))
 	}
 	haveCswap := false
-	if l.o.Cswap != nil {
-		if lims, err := l.o.Cswap(ctx); err == nil && len(lims) > 0 {
-			out = append(out, lims...)
-			haveCswap = true
-		}
+	if len(cswapLims) > 0 {
+		out = append(out, cswapLims...)
+		haveCswap = true
 	}
 	if l.o.FS == nil {
 		return out
