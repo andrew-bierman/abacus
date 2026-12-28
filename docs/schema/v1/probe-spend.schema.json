@@ -1,0 +1,226 @@
+{
+  "$defs": {
+    "SpendEntry": {
+      "description": "One spend or token-usage row for a provider, account, model, project, or time period.",
+      "properties": {
+        "account": {
+          "description": "Account alias, email, or organization identifier.",
+          "type": "string"
+        },
+        "amount": {
+          "description": "Spend amount in the entry's currency when non-USD.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "budget_usd": {
+          "description": "Optional USD budget cap for this period.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "burn_rate_usd_per_hour": {
+          "description": "Estimated USD spend rate per hour during the active period.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "cost_usd": {
+          "description": "Total cost in USD for this entry (omitted for token-only or non-USD probes).",
+          "minimum": 0,
+          "type": "number"
+        },
+        "currency": {
+          "description": "ISO 4217 currency code for amount (defaults to payload currency or USD).",
+          "type": "string"
+        },
+        "host": {
+          "description": "Originating host name when entries from multiple peers are merged.",
+          "type": "string"
+        },
+        "meta": {
+          "description": "Extensible entry-level metadata.",
+          "type": "object"
+        },
+        "model": {
+          "description": "Model identifier when broken down by model (for example: claude-opus-4-6, gpt-5.3-codex).",
+          "type": "string"
+        },
+        "period": {
+          "description": "Time bucket label (open string: today, 7d, 30d, month, session, 2026-12-28).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "period_end": {
+          "description": "RFC 3339 inclusive/exclusive end timestamp of the bucket when known.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "period_start": {
+          "description": "RFC 3339 start timestamp of the bucket when known.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "project": {
+          "description": "Workspace or project name when grouped per project.",
+          "type": "string"
+        },
+        "projected_period_usd": {
+          "description": "Projected total USD spend by the end of the period.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "provider": {
+          "description": "Provider or harness identifier (open string: claude, codex, openai, anthropic, gemini, openrouter).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "repo": {
+          "description": "Repository slug or path associated with this spend entry.",
+          "type": "string"
+        },
+        "requests": {
+          "description": "Number of API requests or turns counted in this entry.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sessions": {
+          "description": "Number of coding sessions counted in this entry.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokenUsage"
+        },
+        "updated_at": {
+          "description": "RFC 3339 timestamp of the underlying source reading.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "period",
+        "provider"
+      ],
+      "type": "object"
+    },
+    "SpendTotals": {
+      "description": "Optional pre-aggregated totals across entries in this payload.",
+      "properties": {
+        "budget_usd": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "burn_rate_usd_per_hour": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "cost_usd": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "meta": {
+          "type": "object"
+        },
+        "period": {
+          "type": "string"
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "type": "object"
+    },
+    "TokenUsage": {
+      "description": "Optional token breakdown for a spend entry or total.",
+      "properties": {
+        "cache_read": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cache_write": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "input": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasoning": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://andrew-bierman.github.io/abacus/schema/v1/probe-spend.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Inbound host-probe contract (abacus.spend.v1) for AI spend, token usage, and burn-rate metrics emitted by rex-probes or drop-in adapters. Open schema: unknown fields and meta objects are additive and preserved.",
+  "properties": {
+    "collected_at": {
+      "description": "RFC 3339 timestamp when rex-probes or the probe script collected this payload.",
+      "format": "date-time",
+      "type": "string"
+    },
+    "currency": {
+      "description": "Default ISO 4217 currency code for entries (defaults to USD when omitted).",
+      "type": "string"
+    },
+    "entries": {
+      "description": "Spend and token-usage rows.",
+      "items": {
+        "$ref": "#/$defs/SpendEntry"
+      },
+      "type": "array"
+    },
+    "error": {
+      "description": "Optional non-fatal diagnostic message when a probe degraded or returned cached fallback data.",
+      "type": "string"
+    },
+    "host": {
+      "description": "Originating host or Tailscale machine name.",
+      "type": "string"
+    },
+    "meta": {
+      "description": "Extensible top-level metadata.",
+      "type": "object"
+    },
+    "probe": {
+      "description": "Logical probe identifier configured in rex-probes (for example: ccusage, codexbar).",
+      "type": "string"
+    },
+    "schema": {
+      "const": "abacus.spend.v1",
+      "description": "Versioned probe contract identifier."
+    },
+    "source": {
+      "description": "Underlying CLI or adapter label that produced this payload.",
+      "type": "string"
+    },
+    "stale": {
+      "description": "True when rex-probes served a cached snapshot because a fresh run failed or timed out.",
+      "type": "boolean"
+    },
+    "totals": {
+      "$ref": "#/$defs/SpendTotals"
+    },
+    "ttl_seconds": {
+      "description": "Cache TTL in seconds declared by the probe runner.",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "collected_at",
+    "entries",
+    "schema"
+  ],
+  "title": "abacus.spend.v1",
+  "type": "object"
+}
