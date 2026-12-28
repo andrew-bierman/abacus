@@ -122,6 +122,9 @@ type setupEnv struct {
 
 func newSetupEnv(t *testing.T) setupEnv {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "xdg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "data"))
 	t.Chdir(t.TempDir()) // a cwd with no tracker above it
 	root := t.TempDir()
 	e := setupEnv{
