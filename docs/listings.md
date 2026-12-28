@@ -2,13 +2,13 @@
 
 Where Abacus is published and listed, and what is still to submit. Install steps themselves are in [install.md](install.md).
 
-Last checked: 2026-12-20, at release `v0.22.3`.
+Last checked: 2026-12-28, at release `v0.22.4`.
 
 ## Channels
 
 | Channel | Where | State |
 |---|---|---|
-| GitHub Releases | <https://github.com/andrew-bierman/abacus/releases> | Published releases `v0.10.0` to `v0.22.3`. No drafts. |
+| GitHub Releases | <https://github.com/andrew-bierman/abacus/releases> | Published releases `v0.10.0` to `v0.22.4`. No drafts. |
 | Homebrew | `andrew-bierman/homebrew-tap`: `Formula/abacus.rb`, `Casks/abacus-app.rb` | Kept in step with each release by that repository's sync workflows. |
 | Rex plugin with Amber | `rex/lua/abacus` in this repository, installed with `amber install andrew-bierman/abacus` | See [rex.md](rex.md). Covered by `internal/rex/amber_plugin_test.go`. |
 | Landing page (Roadmap W1) | <https://andrew-bierman.github.io/abacus/> | Built from `docs/site/` and `docs/images/` by `.github/workflows/pages.yml` on every push to `main` that touches them. |
@@ -17,13 +17,11 @@ Last checked: 2026-12-20, at release `v0.22.3`.
 
 ## Repository settings
 
-The repository's `homepage` field should point at the landing page:
+The repository's `homepage` field is set to <https://andrew-bierman.github.io/abacus/>, and GitHub Pages is live using GitHub Actions as its source (`build_type: workflow`, HTTPS enforced). To verify or restore the homepage setting:
 
 ```sh
 gh repo edit andrew-bierman/abacus --homepage https://andrew-bierman.github.io/abacus/
 ```
-
-GitHub Pages is on and uses GitHub Actions as its source (`build_type: workflow`).
 
 ## Directory entries
 
@@ -56,7 +54,7 @@ The image is a remote URL, so Next.js needs `andrew-bierman.github.io` in `image
 
 ## Release audit
 
-On 2026-12-18 there were eight leftover draft releases: `v0.1.0`, `v0.2.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0` and `v0.9.0`. They were checked again on 2026-12-20:
+On 2026-12-18 there were eight leftover draft releases: `v0.1.0`, `v0.2.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0` and `v0.9.0`. They were re-verified on 2026-12-28:
 
 - The GitHub API lists no draft releases, and `gh release view` reports "release not found" for each of the eight tags. The drafts have been removed.
 - The eight git tags still exist and should stay. Their history is recorded in [CHANGELOG.md](../CHANGELOG.md), and the tags make it possible to rebuild old versions. There was never a `v0.3.0` tag.

@@ -56,6 +56,8 @@ mkdir -p "$out/images"
 
 cp "$site_src/index.html" "$out/index.html"
 cp "$site_src/styles.css" "$out/styles.css"
+cp "$site_src/robots.txt" "$out/robots.txt"
+cp "$site_src/sitemap.xml" "$out/sitemap.xml"
 printf 'static\n' > "$out/.nojekyll"
 
 # Copy every image referenced as src="images/..." or href="images/..." in index.html.
@@ -73,7 +75,7 @@ done < <(grep -oE '(src|href)="images/[^"]+"' "$out/index.html" | sed -E 's/^(sr
 [ "$image_count" -gt 0 ] || { echo "build-pages: no images referenced in index.html" >&2; exit 1; }
 
 # Verify required files and contents.
-for f in "$out/index.html" "$out/styles.css" "$out/.nojekyll"; do
+for f in "$out/index.html" "$out/styles.css" "$out/robots.txt" "$out/sitemap.xml" "$out/.nojekyll"; do
   [ -s "$f" ] || { echo "build-pages: empty or missing output $f" >&2; exit 1; }
 done
 
@@ -94,6 +96,7 @@ do
 done
 
 command -v python3 >/dev/null 2>&1 || { echo "build-pages: python3 is required for HTML/link validation" >&2; exit 1; }
-python3 "$root/scripts/check-pages.py" --site "$out" --repo-root "$root"
+python3 -B -m unittest discover -s "$root/scripts" -p 'test_*.py'
+python3 -B "$root/scripts/check-pages.py" --site "$out" --repo-root "$root"
 
 echo "build-pages: ok ($image_count images, $out)"

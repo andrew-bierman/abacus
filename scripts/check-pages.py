@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -19,6 +20,23 @@ VOID_TAGS = {
 }
 GITHUB_BLOB = "/andrew-bierman/abacus/blob/main/"
 GITHUB_RAW_PATH = "/andrew-bierman/abacus/main/"
+CANONICAL_URL = "https://andrew-bierman.github.io/abacus/"
+REQUIRED_OG_PROPS = (
+    "og:type",
+    "og:site_name",
+    "og:title",
+    "og:description",
+    "og:url",
+    "og:image",
+    "og:image:alt",
+)
+REQUIRED_TWITTER_NAMES = (
+    "twitter:card",
+    "twitter:title",
+    "twitter:description",
+    "twitter:image",
+    "twitter:image:alt",
+)
 
 
 class SiteParser(HTMLParser):
@@ -133,19 +151,52 @@ def validate(site: Path, repo_root: Path) -> list[str]:
 
     viewport_ok = False
     description_ok = False
+    canonical_href: str | None = None
+    og_meta: dict[str, str] = {}
+    twitter_meta: dict[str, str] = {}
     for tag, attrs, _line in parser.elements:
-        if tag == "meta" and (attrs.get("name") or "").lower() == "viewport":
-            if "width=device-width" in (attrs.get("content") or ""):
+        if tag == "link" and (attrs.get("rel") or "").strip().lower() == "canonical":
+            canonical_href = (attrs.get("href") or "").strip()
+        if tag == "meta":
+            meta_name = (attrs.get("name") or "").strip().lower()
+            meta_prop = (attrs.get("property") or "").strip().lower()
+            meta_content = (attrs.get("content") or "").strip()
+            if meta_name == "viewport" and "width=device-width" in meta_content:
                 viewport_ok = True
-        if tag == "meta" and (attrs.get("name") or "").lower() == "description":
-            description_ok = bool((attrs.get("content") or "").strip())
+            if meta_name == "description":
+                description_ok = bool(meta_content)
+            if meta_prop.startswith("og:"):
+                og_meta[meta_prop] = meta_content
+            if meta_name.startswith("twitter:"):
+                twitter_meta[meta_name] = meta_content
     if not viewport_ok:
         errors.append("index.html: missing responsive viewport meta tag")
     if not description_ok:
         errors.append("index.html: missing non-empty meta description")
+    if canonical_href != CANONICAL_URL:
+        errors.append(f"index.html: canonical link must be {CANONICAL_URL!r}, found {canonical_href!r}")
+    for prop in REQUIRED_OG_PROPS:
+        if not og_meta.get(prop):
+            errors.append(f"index.html: missing non-empty meta property {prop!r}")
+    for name in REQUIRED_TWITTER_NAMES:
+        if not twitter_meta.get(name):
+            errors.append(f"index.html: missing non-empty meta name {name!r}")
 
     site_resolved = site.resolve()
     repo_resolved = repo_root.resolve()
+
+    for key, image_url in (("og:image", og_meta.get("og:image", "")), ("twitter:image", twitter_meta.get("twitter:image", ""))):
+        if not image_url:
+            continue
+        if not image_url.startswith(CANONICAL_URL):
+            errors.append(f"index.html: {key} must point under {CANONICAL_URL!r}: {image_url}")
+            continue
+        rel_img = unquote(image_url[len(CANONICAL_URL):])
+        img_target = (site_resolved / rel_img).resolve()
+        if img_target != site_resolved and site_resolved not in img_target.parents:
+            errors.append(f"index.html: {key} escapes the built site: {image_url}")
+        elif not img_target.is_file():
+            errors.append(f"index.html: {key} points at a missing built asset: {image_url}")
 
     for tag, attrs, line in parser.elements:
         if tag == "script":
@@ -171,6 +222,39 @@ def validate(site: Path, repo_root: Path) -> list[str]:
         errors.append("styles.css: external url() is not allowed")
     if "prefers-color-scheme: dark" not in css:
         errors.append("styles.css: missing dark-mode prefers-color-scheme block")
+
+    errors.extend(validate_crawl_metadata(site_resolved))
+
+    return errors
+
+
+def validate_crawl_metadata(site_root: Path) -> list[str]:
+    errors: list[str] = []
+    robots_path = site_root / "robots.txt"
+    sitemap_url = f"{CANONICAL_URL}sitemap.xml"
+    if not robots_path.is_file():
+        errors.append("robots.txt: missing file")
+    else:
+        robots = robots_path.read_text(encoding="utf-8")
+        if f"Sitemap: {sitemap_url}" not in robots:
+            errors.append(f"robots.txt: missing 'Sitemap: {sitemap_url}' directive")
+
+    sitemap_path = site_root / "sitemap.xml"
+    if not sitemap_path.is_file():
+        errors.append("sitemap.xml: missing file")
+    else:
+        try:
+            root = ET.fromstring(sitemap_path.read_text(encoding="utf-8"))
+        except ET.ParseError as exc:
+            errors.append(f"sitemap.xml: invalid XML ({exc})")
+        else:
+            locs = [
+                (elem.text or "").strip()
+                for elem in root.iter()
+                if elem.tag == "loc" or elem.tag.endswith("}loc")
+            ]
+            if CANONICAL_URL not in locs:
+                errors.append(f"sitemap.xml: missing <loc>{CANONICAL_URL}</loc>")
 
     return errors
 
