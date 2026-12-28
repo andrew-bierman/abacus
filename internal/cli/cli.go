@@ -26,6 +26,9 @@ type Options struct {
 	// Tracker is the validated tracker folder from --tracker ("" means the usual choice).
 	Tracker    string
 	trackerSet bool // --tracker was given, even with an empty value
+	// Repo is the validated GitHub repository slug ("owner/repo") from --repo.
+	Repo    string
+	repoSet bool // --repo was given, even with an empty value
 	// SingleTracker requires the task source to read one tracker, without workspace discovery.
 	SingleTracker bool
 	// LongLived says the process stays up and refreshes (serve), so a failed read is not remembered for long.
@@ -258,6 +261,9 @@ func dispatch(args []string, d Deps) int {
 		fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	}
 	o.bind(fs, cmd == "doctor" || cmd == "status", cmd != "version")
+	if cmd == "status" || cmd == "tui" {
+		o.bindRepo(fs)
+	}
 	if cmd == "status" {
 		o.bindAll(fs)
 	}
