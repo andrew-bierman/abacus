@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -128,6 +129,20 @@ type Module struct {
 	// found are the labels `rex hosts list` printed (HostsFromRex only) and foundAt when they were read.
 	found   []string
 	foundAt time.Time
+	// inFlight coalesces concurrent cold/expired session reads per host; hostsFlight does the same for `hosts list`.
+	inFlight    map[string]*lsFlight
+	hostsFlight *hostsFlight
+}
+
+type lsFlight struct {
+	done     chan struct{}
+	res      lsResult
+	canceled bool
+}
+
+type hostsFlight struct {
+	done     chan struct{}
+	canceled bool
 }
 
 // New returns a Rex module with defaults filled in.
@@ -201,6 +216,7 @@ func (m *Module) set(s core.State, server string, rev int, ver string) {
 	m.state, m.server, m.rev, m.ver = s, server, rev, ver
 	m.found, m.foundAt = nil, time.Time{}
 	m.cache, m.bcache = nil, nil // a new detection starts from a clean slate
+	m.inFlight, m.hostsFlight = nil, nil
 	m.gen.Add(1)
 	m.mu.Unlock()
 }
@@ -462,57 +478,127 @@ type cached struct {
 	res lsResult
 }
 
+// hostPrefix returns "<host>: " for a remote host so multi-host failures name the machine that failed.
+func hostPrefix(host string) string {
+	if host == "" {
+		return ""
+	}
+	return safe(host, 64) + ": "
+}
+
+var ansiCSIRE = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+// stderrHint extracts the first non-empty sanitized line from stderr, stripping CSI color escapes
+// and bounding the length for display.
+func stderrHint(stderr []byte) string {
+	for _, line := range strings.Split(strings.ReplaceAll(string(stderr), "\r\n", "\n"), "\n") {
+		line = ansiCSIRE.ReplaceAllString(line, "")
+		if h := strings.TrimSpace(safe(line, 100)); h != "" {
+			return h
+		}
+	}
+	return ""
+}
+
 // read returns one host's session list (host "" is the local server). The adapter owns caching:
 // a result, success or failure, is kept for a short TTL (Options.CacheTTL) in this process, so a
-// slow or hung rex is paid for once per TTL and not once per read. core owns the time budget and
-// runs the whole workspace read concurrently with other reads. cached says the result is a
-// replay, so the report can be marked stale.
+// slow or hung rex is paid for once per TTL and not once per read. Concurrent misses for the same
+// host share one subprocess. core owns the time budget and runs the whole workspace read
+// concurrently with other reads. replay says the result came from cache, so the report can be
+// marked stale.
 func (m *Module) read(ctx context.Context, host string) (res lsResult, replay bool) {
+	if err := ctx.Err(); err != nil {
+		return lsResult{err: fmt.Errorf("%sreading sessions %s", hostPrefix(host), runFailure(err))}, false
+	}
 	ttl := m.o.CacheTTL
-	if ttl > 0 {
+	for {
+		var wait *lsFlight
+		var owned *lsFlight
+		var g uint64
+
 		m.mu.Lock()
-		c, ok := m.cache[host]
-		m.mu.Unlock()
-		// The change feed drops the cache when something changes. It is the local server's, so it says nothing about
-		// other hosts, and no event says that a failed read would work now.
-		if host == "" && c.res.err == nil && m.live.Load() {
-			ttl = liveCacheTTL
-		}
-		if ok && m.o.Now().Sub(c.at) < ttl {
-			return c.res, true
-		}
-	}
-	g := m.gen.Load()
-	res = m.sessions(ctx, host)
-	if ttl > 0 && ctx.Err() == nil { // a canceled read says nothing about rex
-		m.mu.Lock()
-		if m.gen.Load() == g { // an invalidation during the read means it may already be stale
-			if m.cache == nil {
-				m.cache = map[string]cached{}
+		if ttl > 0 {
+			c, ok := m.cache[host]
+			// The change feed drops the cache when something changes. It is the local server's, so it says nothing about
+			// other hosts, and no event says that a failed read would work now.
+			effTTL := ttl
+			if host == "" && c.res.err == nil && m.live.Load() {
+				effTTL = liveCacheTTL
 			}
-			m.cache[host] = cached{at: m.o.Now(), res: res}
+			if ok && m.o.Now().Sub(c.at) < effTTL {
+				m.mu.Unlock()
+				return c.res, true
+			}
+			if f := m.inFlight[host]; f != nil {
+				wait = f
+			} else {
+				owned = &lsFlight{done: make(chan struct{})}
+				if m.inFlight == nil {
+					m.inFlight = map[string]*lsFlight{}
+				}
+				m.inFlight[host] = owned
+				g = m.gen.Load()
+			}
 		}
 		m.mu.Unlock()
+
+		if wait != nil {
+			select {
+			case <-wait.done:
+				if wait.canceled && ctx.Err() == nil {
+					continue
+				}
+				return wait.res, false
+			case <-ctx.Done():
+				return lsResult{err: fmt.Errorf("%sreading sessions %s", hostPrefix(host), runFailure(ctx.Err()))}, false
+			}
+		}
+
+		res = m.sessions(ctx, host)
+		canceled := ctx.Err() != nil
+		if owned != nil {
+			m.mu.Lock()
+			if m.inFlight[host] == owned {
+				delete(m.inFlight, host)
+			}
+			if !canceled && m.gen.Load() == g { // a canceled or invalidated read says nothing about rex
+				if m.cache == nil {
+					m.cache = map[string]cached{}
+				}
+				m.cache[host] = cached{at: m.o.Now(), res: res}
+			}
+			owned.res = res
+			owned.canceled = canceled
+			close(owned.done)
+			m.mu.Unlock()
+		}
+		return res, false
 	}
-	return res, false
 }
 
 // sessions runs one `ls --json` for a host.
 func (m *Module) sessions(ctx context.Context, host string) lsResult {
 	ctx, cancel := context.WithTimeout(ctx, m.o.CallTimeout)
 	defer cancel()
-	out, exit, err := m.run.Run(ctx, m.Bin(), lsArgv(host)...)
+	prefix := hostPrefix(host)
+	out, stderr, exit, err := m.run.RunSplit(ctx, m.Bin(), lsArgv(host)...)
 	switch {
 	case err != nil:
-		return lsResult{err: fmt.Errorf("reading sessions %s", runFailure(err))}
+		return lsResult{err: fmt.Errorf("%sreading sessions %s", prefix, runFailure(err))}
 	case exit == exitNoServer:
 		return lsResult{err: errNoServer}
 	case exit == exitAmbiguous:
-		return lsResult{err: errors.New("more than one workspace server answers (exit 3)")}
+		return lsResult{err: fmt.Errorf("%smore than one workspace server answers (exit 3)", prefix)}
 	case exit != 0:
-		return lsResult{err: fmt.Errorf("reading sessions exited %d", exit)}
+		if hint := stderrHint(stderr); hint != "" {
+			return lsResult{err: fmt.Errorf("%sreading sessions exited %d (%s)", prefix, exit, hint)}
+		}
+		return lsResult{err: fmt.Errorf("%sreading sessions exited %d", prefix, exit)}
 	}
 	ss, trunc, err := parseLS(out)
+	if err != nil && prefix != "" {
+		err = fmt.Errorf("%s%w", prefix, err)
+	}
 	return lsResult{ss: ss, truncated: trunc, err: err}
 }
 
@@ -562,30 +648,57 @@ func (m *Module) allowedHosts() []string {
 }
 
 // refreshHosts reads Rex's host labels when @rex was asked for and the last read is older than
-// hostsEvery. It is best effort: a Rex that cannot answer leaves the configured list alone.
+// hostsEvery. Concurrent refreshes share one subprocess. It is best effort: a Rex that cannot
+// answer leaves the configured list alone.
 func (m *Module) refreshHosts(ctx context.Context) {
-	if !m.o.HostsFromRex || m.Bin() == "" {
+	if !m.o.HostsFromRex || m.Bin() == "" || ctx.Err() != nil {
 		return
 	}
-	m.mu.Lock()
-	fresh := !m.foundAt.IsZero() && m.o.Now().Sub(m.foundAt) < hostsEvery
-	g := m.gen.Load()
-	m.mu.Unlock()
-	if fresh {
-		return
-	}
-	ctx, cancel := context.WithTimeout(ctx, m.o.CallTimeout)
-	defer cancel()
-	out, exit, err := m.run.Run(ctx, m.Bin(), hostsArgv()...)
-	if err != nil || exit != 0 {
-		return
-	}
-	if labels, ok := parseHostLabels(out); ok {
+	for {
 		m.mu.Lock()
-		if m.gen.Load() == g {
+		fresh := !m.foundAt.IsZero() && m.o.Now().Sub(m.foundAt) < hostsEvery
+		if fresh {
+			m.mu.Unlock()
+			return
+		}
+		if wait := m.hostsFlight; wait != nil {
+			m.mu.Unlock()
+			select {
+			case <-wait.done:
+				if wait.canceled && ctx.Err() == nil {
+					continue
+				}
+				return
+			case <-ctx.Done():
+				return
+			}
+		}
+		owned := &hostsFlight{done: make(chan struct{})}
+		m.hostsFlight = owned
+		g := m.gen.Load()
+		m.mu.Unlock()
+
+		callCtx, cancel := context.WithTimeout(ctx, m.o.CallTimeout)
+		out, exit, err := m.run.Run(callCtx, m.Bin(), hostsArgv()...)
+		cancel()
+
+		canceled := ctx.Err() != nil
+		var labels []string
+		ok := err == nil && exit == 0
+		if ok {
+			labels, ok = parseHostLabels(out)
+		}
+		m.mu.Lock()
+		if ok && !canceled && m.gen.Load() == g {
 			m.found, m.foundAt = labels, m.o.Now()
 		}
+		if m.hostsFlight == owned {
+			m.hostsFlight = nil
+		}
+		owned.canceled = canceled
+		close(owned.done)
 		m.mu.Unlock()
+		return
 	}
 }
 
