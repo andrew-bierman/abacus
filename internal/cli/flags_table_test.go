@@ -63,17 +63,34 @@ func helpListsFlag(help, name string) bool {
 	return regexp.MustCompile(`(?m)^  --` + regexp.QuoteMeta(name) + `\b`).MatchString(help)
 }
 
-// paceRepo is a throwaway git repository with one shipped commit, enough for `pace`.
+// paceRepo is a throwaway git repository with one shipped commit, enough for `pace`. It scrubs
+// inherited GIT_* variables so a test never commits into the checkout that launched it.
 func paceRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	home := t.TempDir()
+	env := []string{}
+	for _, e := range os.Environ() {
+		name, _, _ := strings.Cut(e, "=")
+		if strings.HasPrefix(name, "GIT_") || name == "HOME" {
+			continue
+		}
+		env = append(env, e)
+	}
+	env = append(env,
+		"HOME="+home,
+		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0",
+	)
 	for _, args := range [][]string{
-		{"init", "-q"},
+		{"init", "-q", "-b", "main"},
 		{"config", "user.email", "test@example.com"},
 		{"config", "user.name", "Test"},
 		{"commit", "--allow-empty", "-q", "-m", "feat: initial"},
 	} {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = env
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}

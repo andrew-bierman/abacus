@@ -7,12 +7,11 @@ import (
 	"path/filepath"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/pace"
 )
 
 // runPace is `abacus pace [--json] [--repo DIR] [--limits FILE]`: offline, read-only git
 // metrics across a repository, checked against the plain-file limits thresholds.
-// The metrics engine (internal/pace) is being built in parallel; this stub wires the CLI
-// surface and reports a failure until that package lands.
 func runPace(rest []string, d Deps) int {
 	fs := newFlagSet("pace")
 	fs.SetOutput(d.Err)
@@ -36,18 +35,34 @@ func runPace(rest []string, d Deps) int {
 		return core.ExitUsage
 	}
 	if repo == "" {
-		if cwd, err := os.Getwd(); err == nil {
-			repo = cwd
+		cwd, err := os.Getwd()
+		if err != nil {
+			return failf(d, core.CodeFailed, "pace: cannot find the current folder: %v\n", err)
 		}
+		repo = cwd
 	} else if abs, err := filepath.Abs(repo); err == nil {
 		repo = abs
 	}
-	_ = limits
-	if *asJSON {
-		return failf(d, core.CodeNotConnected, "pace: metrics engine not available yet (repo %s)\n", core.Sanitize(repo))
+	ctx, cancel := d.withTimeout(cliTimeout)
+	defer cancel()
+	rep, err := pace.Analyze(ctx, pace.Options{Repo: repo, LimitsPath: limits, Now: d.now()})
+	if err != nil {
+		if *asJSON {
+			jsonOut(d.Out, rep) // the report carries available/error/limits_error
+			return core.ExitFail
+		}
+		if rep.Available { // metrics were read but an explicit limits file failed
+			_ = pace.RenderText(d.Out, rep)
+			return core.ExitFail
+		}
+		return failf(d, core.CodeFailed, "pace: %v\n", err)
 	}
-	fmt.Fprintln(d.Err, "pace: metrics engine not available yet")
-	return core.ExitFail
+	if *asJSON {
+		jsonOut(d.Out, rep)
+		return core.ExitOK
+	}
+	_ = pace.RenderText(d.Out, rep)
+	return core.ExitOK
 }
 
 func flagGiven(fs *flag.FlagSet, name string) bool {
