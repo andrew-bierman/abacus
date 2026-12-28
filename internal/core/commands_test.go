@@ -129,7 +129,7 @@ func TestCompleteCommandTable(t *testing.T) {
 		in   string
 		want []string
 	}{
-		{"", []string{"tasks", "board", "leases", "queues", "agents", "list", "tree", "kanban", "graph", "insights", "search ", "filter ", "ctx ", "doctor", "demo", "live", "welcome", "help", "q"}},
+		{"", []string{"tasks", "board", "leases", "queues", "agents", "factory", "list", "tree", "kanban", "graph", "insights", "search ", "filter ", "ctx ", "doctor", "demo", "live", "welcome", "help", "q"}},
 		{"ta", []string{"tasks", "task"}},
 		{"tas", []string{"tasks", "task"}},
 		{"tasks", []string{"tasks"}},

@@ -10,7 +10,7 @@ var (
 	keyQuitTyping = key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit"))
 	keyNext       = key.NewBinding(key.WithKeys("tab", "right"), key.WithHelp("tab/→", "next tab"))
 	keyPrev       = key.NewBinding(key.WithKeys("shift+tab", "left"), key.WithHelp("shift+tab/←", "prev tab"))
-	keyJump       = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5"), key.WithHelp("1-5", "jump to tab"))
+	keyJump       = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6"), key.WithHelp("1-6", "jump to tab"))
 	keyHelp       = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help"))
 	keyBack       = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "back"))
 )

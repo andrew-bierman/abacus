@@ -20,13 +20,13 @@ func TestDoctorIsAPanelOpenedByDOnEveryTab(t *testing.T) {
 	var m0 tea.Model = sized(New(en, WithTheme(asciiTheme())), 100, 32)
 	m0.(*Model).doctor.seq = 1
 	m0, _ = m0.Update(doctorMsg{report: core.DoctorReport(t.Context(), "", en), seq: 1})
-	if n := len(m0.(*Model).tabs); n != 5 {
-		t.Fatalf("%d tabs, want 5 (Board, Tasks, Leases, Queues, Agents)", n)
+	if n := len(m0.(*Model).tabs); n != 6 {
+		t.Fatalf("%d tabs, want 6 (Board, Tasks, Leases, Queues, Agents, Factory)", n)
 	}
-	if got := activeTab(press(m0, "6")); got != "Board" {
-		t.Errorf("6 moved to %s: there is no sixth tab", got)
+	if got := activeTab(press(m0, "7")); got != "Board" {
+		t.Errorf("7 moved to %s: there is no seventh tab", got)
 	}
-	for i, tab := range []string{"Board", "Tasks", "Leases", "Queues", "Agents"} {
+	for i, tab := range []string{"Board", "Tasks", "Leases", "Queues", "Agents", "Factory"} {
 		for _, closer := range []string{"esc", "q", "D"} {
 			m := press(m0, string(rune('1'+i)))
 			m = press(m, "D")
@@ -87,7 +87,7 @@ func TestDCapturedByAFilterIsATypedLetter(t *testing.T) {
 func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 	for _, lvl := range []core.HealthLevel{core.HealthOK, core.HealthPreparing, core.HealthAttention, core.HealthBlocked} {
 		for _, w := range []int{40, 41, 59, 60, 61, 80, 99, 100, 120, 140, 200} {
-			for _, k := range []string{"1", "2", "3", "4", "5"} {
+			for _, k := range []string{"1", "2", "3", "4", "5", "6"} {
 				m := press(sized(pm(t, 100, 32), w, 24), k)
 				m, _ = m.Update(healthMsg{level: lvl, n: 3, seq: m.(*Model).healthSeq})
 				h := head(m)
@@ -105,8 +105,8 @@ func TestHealthIndicatorIsInTheHeaderOnEveryTabAtEverySize(t *testing.T) {
 	if h := head(m); !strings.Contains(h, "! 3 need attention · D") {
 		t.Errorf("at 100 columns the indicator says it in words: %q", h)
 	}
-	if h := head(sized(m, 60, 24)); !strings.Contains(h, "! 3 need attention") {
-		t.Errorf("at 60x24 the words still fit: %q", h)
+	if h := head(sized(m, 70, 24)); !strings.Contains(h, "! 3 need attention") {
+		t.Errorf("at 70x24 the words still fit: %q", h)
 	}
 	// first run: neutral wording, no count, and never "blocked"
 	m, _ = m.Update(healthMsg{level: core.HealthPreparing, seq: m.(*Model).healthSeq})

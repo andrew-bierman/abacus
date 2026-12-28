@@ -1,7 +1,7 @@
 # abacus TUI
 
 The TUI renders core's typed domain reports and holds no logic of its own. It is the fleet
-cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents). Doctor (the health check) is not a tab: it is a pane of Settings, opened from the health indicator in the header (see "Doctor" below). Tasks is abacus's own work
+cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents, Factory). Doctor (the health check) is not a tab: it is a pane of Settings, opened from the health indicator in the header (see "Doctor" below). Tasks is abacus's own work
 browser: every task listed, sorted and filtered, with a detail pane (see "Tasks" below); the
 tree of epics and children is the default list when a tracker has parent-child links, the kanban
 board is the Kanban view and the dependency graph is the Graph view (both below).
@@ -39,7 +39,7 @@ explains its numbers below the key lists.
 | Key | Action |
 | --- | --- |
 | `tab`, `right` / `shift+tab`, `left` | next / previous domain |
-| `1`-`5` | jump to Board, Tasks, Leases, Queues, Agents |
+| `1`-`6` | jump to Board, Tasks, Leases, Queues, Agents, Factory |
 | `,` | open the settings checklist (not while a form or filter is taking text): tabs, Tasks views, footer hints, health indicator wording and Tasks columns, `[x]` shown and `[ ]` hidden. `tab` (or left and right) switches between this Interface pane and the Doctor pane. `space` stages a change and shows it, `y` applies it and `n` or `esc` cancels; `l` switches between the global file and this project's file, `R` shows everything again, `esc` closes. Applied changes take effect at once and are recorded in the audit log |
 | `D` | open Settings on its Doctor pane (not while a form or filter is taking text). In the pane: `esc`, `q` or `D` close it, `tab` goes to the Interface pane, `a` shows or hides the built-in components, `j` `k` and `pgup` `pgdn` scroll, `r` runs the checks again, `S` reloads the Queues background service (only when its check warns; it asks first and `y` confirms) |
 | `j` `k`, `down` `up` | move the cursor (scroll elsewhere); on the Board it selects the next thread or task; on a Tasks detail they scroll it |
@@ -113,6 +113,20 @@ sort: attention  ~ guessed from files                   active filters and sort
   there (abacus never runs it), subagents as a tree, ports and child processes. `J` `K` scroll it.
 - Unknown values are `?` or `-`, never zero. A source that could not be read is a one-line note
   under the filters; the other sources still show.
+
+## Factory
+
+An OpenFactory/Beam-style operational board combining live Queues runs, running Agents, and host
+quota summaries into three views on one screen:
+
+- **Needs You / Blocked rail** pinned at the top (human-gated escalations, stalled or failed runs,
+  blocked queued work, waiting agents, and accounts at 95%+ quota).
+- **Live Host Lanes** grouped by host (`nucbox`, `macmini`, remote peers, `local`) showing each
+  active task/run, step/phase, state badge, duration, and host quota summary.
+- **Moving Cards / Event Stream** beside the lanes from 100 columns (or via `enter` on narrow
+  terminals), showing lifecycle transitions (`Backlog → In progress → PR → Merged/Done`).
+- Keys: `↑/↓` move, `/` filters across hosts/items/events, `r` refreshes, `d`/`y` inspect the
+  selected item, and `o` opens the selected remote host's Rex session.
 
 ### Monitor
 

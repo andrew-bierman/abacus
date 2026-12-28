@@ -13,15 +13,16 @@ import (
 type DomainID string
 
 const (
-	DomainBoard  DomainID = "board"
-	DomainTasks  DomainID = "tasks"
-	DomainLeases DomainID = "leases"
-	DomainQueues DomainID = "queues"
-	DomainAgents DomainID = "agents"
+	DomainBoard   DomainID = "board"
+	DomainTasks   DomainID = "tasks"
+	DomainLeases  DomainID = "leases"
+	DomainQueues  DomainID = "queues"
+	DomainAgents  DomainID = "agents"
+	DomainFactory DomainID = "factory"
 )
 
 // DomainOrder is the navigation order.
-var DomainOrder = []DomainID{DomainBoard, DomainTasks, DomainLeases, DomainQueues, DomainAgents}
+var DomainOrder = []DomainID{DomainBoard, DomainTasks, DomainLeases, DomainQueues, DomainAgents, DomainFactory}
 
 // Title is the user-facing name of a domain.
 func (d DomainID) Title() string {
@@ -36,6 +37,8 @@ func (d DomainID) Title() string {
 		return "Queues"
 	case DomainAgents:
 		return "Agents"
+	case DomainFactory:
+		return "Factory"
 	}
 	return string(d)
 }

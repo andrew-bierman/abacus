@@ -33,12 +33,12 @@ func TestHiddenTabsLeaveTheBarAndTheJumpKeys(t *testing.T) {
 			t.Errorf("%s still in the bar: %q", gone, h)
 		}
 	}
-	for _, kept := range []string{"Board", "Tasks", "Agents"} {
+	for _, kept := range []string{"Board", "Tasks", "Agents", "Factory"} {
 		if !strings.Contains(h, kept) {
 			t.Errorf("%s missing: %q", kept, h)
 		}
 	}
-	if n := len(m.(*Model).tabs); n != 3 {
+	if n := len(m.(*Model).tabs); n != 4 {
 		t.Fatalf("%d tabs", n)
 	}
 	m = press(m, "3") // the third visible tab is Agents

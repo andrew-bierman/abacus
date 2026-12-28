@@ -24,6 +24,7 @@ var tabMarks = [][]string{
 	{"[Leases]", "dm-zoj (held)", "holder"},
 	{"[Queues]", "Needs attention 1", "T-1 (running)"},
 	{"[Agents]", "codex-demo-1", "Claude Code"},
+	{"[Factory]", "Live Lanes", "Moving Cards"},
 }
 
 // plain checks the bytes of the pane, attributes included: ASCII only, and no color.
@@ -62,7 +63,7 @@ func TestTUITabsAndViewsInARealTerminal(t *testing.T) {
 		p.until("back on "+tabMarks[i][0], p.framed, same(first[i]))
 	}
 	p.keys("BTab")
-	p.until("shift+tab", same(first[3]))
+	p.until("shift+tab", same(first[len(tabMarks)-2]))
 
 	p.keys("2")
 	list := p.until("Tasks", same(first[1]))

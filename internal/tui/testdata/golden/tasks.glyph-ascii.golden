@@ -1,5 +1,5 @@
 === 100x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet , 14 tasks , 3 ready  x 3 blocked , D
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory                      fleet  x 3 blocked , D
 ----------------------------------------------------------------------------------------------------
 [List] Kanban  Graph  Insights                                                    14 tasks , 3 ready
 [open] / to filter                                                       12 of 14 , sort: priority ^

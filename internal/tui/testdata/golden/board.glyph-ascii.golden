@@ -1,5 +1,5 @@
 === 100x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents          fleet , 14 tasks , 3 ready  x 3 blocked , D
+abacus   [Board]  Tasks  Leases  Queues  Agents  Factory                      fleet  x 3 blocked , D
 ----------------------------------------------------------------------------------------------------
 +- > Board ------------------------------------------------+ +- Thread ----------------------------+
 | 4 channels, 2 recent threads, 2 open tasks               | | #15 in dev/web by ada Nov 22 20:12  |

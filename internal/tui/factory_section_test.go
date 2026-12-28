@@ -1,0 +1,176 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/andrew-bierman/abacus/internal/core"
+)
+
+func sampleFactorySnapshot() core.FactorySnapshot {
+	now := time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC)
+	pct42 := 42.0
+	pct96 := 96.0
+	return core.BuildFactorySnapshot(core.FactoryInput{
+		Now: now,
+		Queues: core.QueuesReport{
+			Runs: []core.QueueRun{
+				{Issue: "ac-12", State: core.RunRunning, Phase: "pr-review", Machine: "nucbox", Workflow: "ship"},
+				{Issue: "ac-19", State: core.RunRunning, Phase: "build", Machine: "macmini", Stalled: true, Workflow: "ios"},
+			},
+			Attention: []core.Attention{
+				{Issue: "ac-19", Reason: "approval required", Detail: "needs signoff"},
+			},
+			Queue: []core.QueueItem{
+				{ID: "ac-30", Title: "Deploy worker", Blocked: true},
+			},
+			History: []core.HistoryItem{
+				{Issue: "ac-10", Title: "Add probe schemas", Outcome: "completed", UpdatedAt: "2026-12-28T22:50:00Z"},
+			},
+		},
+		RunAge: map[string]string{"ac-12": "4m", "ac-19": "18m"},
+		Agents: core.AgentsReport{
+			Agents: []core.Agent{
+				{ID: "ag-1", Harness: "claude", Repo: "abacus", Branch: "feat-401", State: core.AgentRunning, LastActivity: "2026-12-28T22:58:00Z"},
+			},
+			RateLimits: []core.RateLimit{
+				{Harness: "claude", Account: "work", SourceHost: "nucbox", FiveHourPct: &pct42, UpdatedAt: "2026-12-28T22:59:00Z"},
+				{Harness: "codex", Account: "pro", SourceHost: "macmini", FiveHourPct: &pct96, UpdatedAt: "2026-12-28T22:59:00Z"},
+			},
+		},
+	})
+}
+
+func factorySectionWith(snap core.FactorySnapshot, w, h int) *factorySection {
+	s := &factorySection{
+		th:      asciiTheme(),
+		read:    func(context.Context) (core.FactorySnapshot, error) { return snap, nil },
+		rexArgv: func(host string) []string { return []string{"rex", "attach", host} },
+		demo:    true,
+	}
+	s.resize(tea.WindowSizeMsg{Width: w, Height: h})
+	s.Update(factoryMsg{snap: snap})
+	return s
+}
+
+func TestFactorySectionRendersRailHostLanesAndCardStream(t *testing.T) {
+	s := factorySectionWith(sampleFactorySnapshot(), 120, 30)
+	v := s.View()
+	for _, want := range []string{
+		"Needs You / Blocked",
+		"ac-19",
+		"approval required",
+		"Live Lanes",
+		"macmini",
+		"nucbox",
+		"5h 42%",
+		"Moving Cards",
+		"Card Stream",
+		"Merged/Done",
+	} {
+		if !strings.Contains(v, want) {
+			t.Errorf("wide Factory view missing %q:\n%s", want, v)
+		}
+	}
+}
+
+func TestFactorySectionFilterDrillDescribeAndStaleSessionGuards(t *testing.T) {
+	s := factorySectionWith(sampleFactorySnapshot(), 80, 24)
+	s.setSession(7)
+	s.setGen(2)
+
+	// Stale session/seq messages must be ignored.
+	s.Update(factoryMsg{snap: core.FactorySnapshot{}, session: 6, seq: 2})
+	if len(s.visibleItems()) != 3 {
+		t.Fatalf("stale session overwrote factory items: got %d", len(s.visibleItems()))
+	}
+	s.Update(factoryMsg{snap: core.FactorySnapshot{}, session: 7, seq: 1})
+	if len(s.visibleItems()) != 3 {
+		t.Fatalf("stale seq overwrote factory items: got %d", len(s.visibleItems()))
+	}
+
+	// Live filter narrows lanes to nucbox.
+	var m tea.Model = s
+	m = press(m, "/")
+	if !s.Capturing() {
+		t.Fatal("filter mode should capture keys")
+	}
+	for _, r := range "nucbox" {
+		m = press(m, string(r))
+	}
+	m = press(m, "enter")
+	if s.Capturing() {
+		t.Fatal("enter should exit filter typing")
+	}
+	if got := len(s.visibleItems()); got != 1 || s.visibleItems()[0].Host != "nucbox" {
+		t.Fatalf("filtered items = %+v, want 1 nucbox item", s.visibleItems())
+	}
+
+	// Describe selected item works cleanly.
+	item, reason := s.describeSelected()
+	if reason != "" || !strings.Contains(item.title, "ac-12") {
+		t.Fatalf("describeSelected = (%+v, %q), want ac-12", item, reason)
+	}
+
+	// Narrow layout: enter drills into detail/stream, esc closes detail, second esc clears filter.
+	m = press(m, "enter")
+	if !s.drilled || !strings.Contains(m.View(), "Card Stream") {
+		t.Fatalf("enter on narrow layout should drill into Card Stream:\n%s", m.View())
+	}
+	m = press(m, "esc")
+	if s.drilled || s.filter == "" {
+		t.Fatalf("first esc should peel detail only: drilled=%v filter=%q", s.drilled, s.filter)
+	}
+	m = press(m, "esc")
+	if s.filter != "" || len(s.visibleItems()) != 3 {
+		t.Fatalf("second esc should clear filter: filter=%q count=%d", s.filter, len(s.visibleItems()))
+	}
+}
+
+func TestFactoryTabNavigationAndRexProgramStatus(t *testing.T) {
+	m := sized(New(demoEntries(), WithTheme(asciiTheme()), WithFullView(noFullView)), 120, 32)
+	// Digit 6 jumps to Factory tab.
+	m = press(m, "6")
+	if got := activeTab(m); got != "Factory" {
+		t.Fatalf("key 6 selected %q, want Factory", got)
+	}
+	// `:factory` from Board jumps to Factory.
+	m = press(m, "1")
+	if got := activeTab(m); got != "Board" {
+		t.Fatalf("key 1 selected %q, want Board", got)
+	}
+	m = cmd(m, "factory")
+	if got := activeTab(m); got != "Factory" {
+		t.Fatalf(":factory selected %q, want Factory", got)
+	}
+	// Feed a snapshot with NeedsYouCount > 0 and confirm Rex programStatus reports blocked.
+	f := inner(m.(*Model).tabs[m.(*Model).sel].sec).(*factorySection)
+	f.Update(factoryMsg{snap: sampleFactorySnapshot(), session: f.session, seq: f.seq})
+	if st := m.(*Model).programStatus(); st.state != "blocked" {
+		t.Errorf("programStatus = %+v, want blocked when NeedsYouCount > 0", st)
+	}
+}
+
+func TestFactorySectionNeverOverflowsAnyGridSize(t *testing.T) {
+	snap := sampleFactorySnapshot()
+	for _, w := range gridWidths {
+		for _, h := range gridHeights {
+			s := factorySectionWith(snap, w, h)
+			v := s.View()
+			ls := strings.Split(strings.TrimRight(v, "\n"), "\n")
+			if h > 0 && len(ls) > h {
+				t.Fatalf("%dx%d: rendered %d lines (> %d):\n%s", w, h, len(ls), h, v)
+			}
+			for _, ln := range ls {
+				if lipgloss.Width(ln) > w {
+					t.Fatalf("%dx%d: line width %d > %d: %q", w, h, lipgloss.Width(ln), w, ln)
+				}
+			}
+		}
+	}
+}

@@ -1,5 +1,5 @@
 === 40x12 ===
- [Tasks]  2/5            × 3 blocked · D
+ [Tasks]  2/6            × 3 blocked · D
 ╭─ ▸ Batch result ─────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed  │
 │                                      │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 esc back · ↑/↓ scroll · ctrl+c quit
 === 40x30 ===
- [Tasks]  2/5            × 3 blocked · D
+ [Tasks]  2/6            × 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Batch result ─────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed  │
@@ -43,7 +43,7 @@ esc back · ↑/↓ scroll · ctrl+c quit
 
 esc back · ↑/↓ scroll · ctrl+c quit
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory         × 3 blocked · D
 ╭─ ▸ Batch result ─────────────────────────────────────────────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed                                          │
 │                                                                              │
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 ╰──────────────────────────────────────────────────────────────────────────────╯
 esc back · ↑/↓ scroll · ctrl+c quit
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory         × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Batch result ─────────────────────────────────────────────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed                                          │
@@ -87,7 +87,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked ·
 
 esc back · ↑/↓ scroll · ctrl+c quit
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory                     fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Batch result ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed                                                                                  │
 │                                                                                                                      │
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 esc back · ↑/↓ scroll · ctrl+c quit
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory                     fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Batch result ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed                                                                                  │
@@ -131,7 +131,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                              fle
 
 esc back · ↑/↓ scroll · ctrl+c quit
 === 60x24 ===
- Board  [Tasks]  Leases  Queues  Agents      × 3 blocked · D
+ Board  [Tasks]  Leases  Queues  Agents  Factory         × 3
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Batch result ─────────────────────────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed                      │
@@ -156,7 +156,7 @@ esc back · ↑/↓ scroll · ctrl+c quit
 
 esc back · ↑/↓ scroll · ctrl+c quit
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory                      fleet  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Batch result ─────────────────────────────────────────────────────────────────────────────────╮
 │ 1 of 3 applied, 1 skipped, 1 failed                                                              │
