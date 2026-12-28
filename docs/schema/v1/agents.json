@@ -205,11 +205,23 @@
         "account": {
           "type": "string"
         },
+        "five_hour_ahead_of_pace": {
+          "type": "boolean"
+        },
+        "five_hour_expected_pct": {
+          "type": "number"
+        },
         "five_hour_pct": {
           "type": "number"
         },
+        "five_hour_projected_exhaustion_at": {
+          "type": "string"
+        },
         "five_hour_resets_at": {
           "type": "string"
+        },
+        "five_hour_will_last_to_reset": {
+          "type": "boolean"
         },
         "harness": {
           "type": "string"
@@ -220,14 +232,29 @@
         "plan": {
           "type": "string"
         },
+        "seven_day_ahead_of_pace": {
+          "type": "boolean"
+        },
+        "seven_day_expected_pct": {
+          "type": "number"
+        },
         "seven_day_pct": {
           "type": "number"
+        },
+        "seven_day_projected_exhaustion_at": {
+          "type": "string"
         },
         "seven_day_resets_at": {
           "type": "string"
         },
+        "seven_day_will_last_to_reset": {
+          "type": "boolean"
+        },
         "short_window_minutes": {
           "type": "integer"
+        },
+        "source_host": {
+          "type": "string"
         },
         "stale": {
           "type": "boolean"

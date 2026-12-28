@@ -136,6 +136,22 @@ func (c *Client) History(ctx context.Context) (History, error) {
 	return h, nil
 }
 
+// Quota reads GET /api/v1/quota (with ?spend=1 when includeSpend is true).
+func (c *Client) Quota(ctx context.Context, includeSpend bool) (QuotaResponse, error) {
+	path := "/api/v1/quota"
+	if includeSpend {
+		path = "/api/v1/quota?spend=1"
+	}
+	var q QuotaResponse
+	if err := c.get(ctx, path, &q); err != nil {
+		return QuotaResponse{}, err
+	}
+	if err := checkSchema(path, q.SchemaVersion); err != nil {
+		return QuotaResponse{}, err
+	}
+	return q, nil
+}
+
 // View reads the snapshot and queue the status and TUI surfaces show. A queue that cannot be read is
 // QueueErr: the runs already read are still good.
 func (c *Client) View(ctx context.Context) (View, error) {

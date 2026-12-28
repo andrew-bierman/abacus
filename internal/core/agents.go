@@ -279,7 +279,18 @@ type RateLimit struct {
 	FiveHourResets string   `json:"five_hour_resets_at,omitempty"`
 	SevenDayPct    *float64 `json:"seven_day_pct,omitempty"`
 	SevenDayResets string   `json:"seven_day_resets_at,omitempty"`
-	UpdatedAt      string   `json:"updated_at,omitempty"`
+	// Optional pace projection fields from cswap / lambe GET /api/v1/quota (omitted when unknown).
+	FiveHourExpectedPct  *float64 `json:"five_hour_expected_pct,omitempty"`
+	FiveHourAheadOfPace  *bool    `json:"five_hour_ahead_of_pace,omitempty"`
+	FiveHourWillLast     *bool    `json:"five_hour_will_last_to_reset,omitempty"`
+	FiveHourExhaustionAt string   `json:"five_hour_projected_exhaustion_at,omitempty"`
+	SevenDayExpectedPct  *float64 `json:"seven_day_expected_pct,omitempty"`
+	SevenDayAheadOfPace  *bool    `json:"seven_day_ahead_of_pace,omitempty"`
+	SevenDayWillLast     *bool    `json:"seven_day_will_last_to_reset,omitempty"`
+	SevenDayExhaustionAt string   `json:"seven_day_projected_exhaustion_at,omitempty"`
+	// SourceHost optionally names the remote stateapi host that reported this quota.
+	SourceHost string `json:"source_host,omitempty"`
+	UpdatedAt  string `json:"updated_at,omitempty"`
 	// The two slots are the near and the far window (5 hours and 7 days by default). A source that
 	// records the real length says so here, so a 30-day allowance is never drawn as a 7-day one.
 	ShortWindowMinutes int64 `json:"short_window_minutes,omitempty"`

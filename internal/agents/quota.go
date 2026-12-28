@@ -213,8 +213,12 @@ func CswapQuota(ctx context.Context, bin string) ([]core.RateLimit, error) {
 }
 
 type cswapWindow struct {
-	Pct      *float64 `json:"pct"`
-	ResetsAt string   `json:"resetsAt"`
+	Pct                   *float64 `json:"pct"`
+	ResetsAt              string   `json:"resetsAt"`
+	ExpectedPct           *float64 `json:"expectedPct"`
+	AheadOfPace           *bool    `json:"aheadOfPace"`
+	WillLastToReset       *bool    `json:"willLastToReset"`
+	ProjectedExhaustionAt string   `json:"projectedExhaustionAt"`
 }
 
 type cswapUsage struct {
@@ -288,6 +292,34 @@ func (w *cswapWindow) resets() string {
 	return cswapResets(w.ResetsAt)
 }
 
+func (w *cswapWindow) expectedPct() *float64 {
+	if w == nil {
+		return nil
+	}
+	return w.ExpectedPct
+}
+
+func (w *cswapWindow) aheadOfPace() *bool {
+	if w == nil {
+		return nil
+	}
+	return w.AheadOfPace
+}
+
+func (w *cswapWindow) willLast() *bool {
+	if w == nil {
+		return nil
+	}
+	return w.WillLastToReset
+}
+
+func (w *cswapWindow) exhaustionAt() string {
+	if w == nil {
+		return ""
+	}
+	return cswapResets(w.ProjectedExhaustionAt)
+}
+
 // ParseCswapQuota parses `cswap list --json` (schemaVersion 1) into per-account rate-limit entries.
 // Accounts without any usage window are omitted rather than shown as 0%. Disabled accounts are skipped.
 func ParseCswapQuota(raw []byte) ([]core.RateLimit, error) {
@@ -320,7 +352,11 @@ func ParseCswapQuota(raw []byte) ([]core.RateLimit, error) {
 			Account:     account,
 			Plan:        cswapPlanName(a.Plan),
 			FiveHourPct: usage.FiveHour.pct(), FiveHourResets: usage.FiveHour.resets(),
+			FiveHourExpectedPct: usage.FiveHour.expectedPct(), FiveHourAheadOfPace: usage.FiveHour.aheadOfPace(),
+			FiveHourWillLast: usage.FiveHour.willLast(), FiveHourExhaustionAt: usage.FiveHour.exhaustionAt(),
 			SevenDayPct: usage.SevenDay.pct(), SevenDayResets: usage.SevenDay.resets(),
+			SevenDayExpectedPct: usage.SevenDay.expectedPct(), SevenDayAheadOfPace: usage.SevenDay.aheadOfPace(),
+			SevenDayWillLast: usage.SevenDay.willLast(), SevenDayExhaustionAt: usage.SevenDay.exhaustionAt(),
 			ShortWindowMinutes: shortWindowMinutes, LongWindowMinutes: longWindowMinutes,
 			UpdatedAt: updated,
 		})

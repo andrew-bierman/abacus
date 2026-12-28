@@ -222,13 +222,14 @@ func Build(o cli.Options, e Env) *core.Registry {
 		e.Warn(probeWarn)
 	}
 	boardOpts := boardOptions(e, cfg, projectURLWarn)
+	lambeMod := lambe.New(lambe.Options{
+		Bin:        toolBin(e, cfg, "lambe", "ABACUS_LAMBE_BIN"),
+		StateDir:   e.Getenv("ABACUS_LAMBE_STATE_DIR"),
+		ConfigPath: lambeCfg,
+		Selector:   lambe.Selector{ConfigPath: lambeCfg},
+	})
 	mods := []core.Module{
-		lambe.New(lambe.Options{
-			Bin:        toolBin(e, cfg, "lambe", "ABACUS_LAMBE_BIN"),
-			StateDir:   e.Getenv("ABACUS_LAMBE_STATE_DIR"),
-			ConfigPath: lambeCfg,
-			Selector:   lambe.Selector{ConfigPath: lambeCfg},
-		}),
+		lambeMod,
 		beadslease.New(beadslease.Options{
 			Bin:   toolBin(e, cfg, "beads-lease", "ABACUS_BEADSLEASE_BIN"),
 			Actor: leaseActor(e),
@@ -252,7 +253,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if meta.BoardSource == "" {
 		meta.BoardSource = "default"
 	}
-	mods = append(mods, agentFeeds(e, cfg, o.AllUsers)...)
+	mods = append(mods, agentFeedsWithLambe(e, cfg, o.AllUsers, lambeMod)...)
 	return core.NewRegistryWithMeta(meta, mods...)
 }
 
@@ -260,16 +261,28 @@ func Build(o cli.Options, e Env) *core.Registry {
 // built-in live monitor, which adds context use, rate limits, ports and subagents when it is there.
 // ABACUS_ABTOP_BIN overrides the monitor's location.
 func agentFeeds(e Env, cfg core.Config, allUsers bool) []core.Module {
+	return agentFeedsWithLambe(e, cfg, allUsers, nil)
+}
+
+func agentFeedsWithLambe(e Env, cfg core.Config, allUsers bool, lambeMod *lambe.Module) []core.Module {
 	if e.Agents == nil {
 		return nil
 	}
 	ao := *e.Agents
 	ao.AllUsers = allUsers
 	ao.ClaudeConfigDir = e.Getenv("CLAUDE_CONFIG_DIR")
-	// A zero Options is the real machine: read every Claude account through cswap. A fixture with its
-	// own sources stays hermetic and never runs an external tool.
+	// A zero Options is the real machine: prefer Lambe's read-only HTTP/Tailscale GET /api/v1/quota
+	// surface (network-only, ASC-sandbox-safe), falling back to local cswap CLI only when no
+	// stateapi host serves quota. A fixture with its own sources stays hermetic.
 	if ao.Cswap == nil && ao.FS == nil && ao.Home == "" && ao.Procs == nil && ao.Panes == nil {
-		ao.Cswap = func(ctx context.Context) ([]core.RateLimit, error) { return agents.CswapQuota(ctx, "") }
+		ao.Cswap = func(ctx context.Context) ([]core.RateLimit, error) {
+			if lambeMod != nil {
+				if lims, err := lambeMod.QuotaRateLimits(ctx); err == nil && len(lims) > 0 {
+					return lims, nil
+				}
+			}
+			return agents.CswapQuota(ctx, "")
+		}
 	}
 	local := agents.NewLocal(ao)
 	var mo agents.MonitorOptions

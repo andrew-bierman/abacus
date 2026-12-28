@@ -669,16 +669,30 @@ func cloneRateLimits(in []core.RateLimit) []core.RateLimit {
 	if len(in) == 0 {
 		return nil
 	}
+	cloneF := func(p *float64) *float64 {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	cloneB := func(p *bool) *bool {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
 	out := make([]core.RateLimit, len(in))
 	for i, l := range in {
-		if l.FiveHourPct != nil {
-			v := *l.FiveHourPct
-			l.FiveHourPct = &v
-		}
-		if l.SevenDayPct != nil {
-			v := *l.SevenDayPct
-			l.SevenDayPct = &v
-		}
+		l.FiveHourPct = cloneF(l.FiveHourPct)
+		l.SevenDayPct = cloneF(l.SevenDayPct)
+		l.FiveHourExpectedPct = cloneF(l.FiveHourExpectedPct)
+		l.FiveHourAheadOfPace = cloneB(l.FiveHourAheadOfPace)
+		l.FiveHourWillLast = cloneB(l.FiveHourWillLast)
+		l.SevenDayExpectedPct = cloneF(l.SevenDayExpectedPct)
+		l.SevenDayAheadOfPace = cloneB(l.SevenDayAheadOfPace)
+		l.SevenDayWillLast = cloneB(l.SevenDayWillLast)
 		out[i] = l
 	}
 	return out
