@@ -45,7 +45,7 @@
       "sbom_deps": "go-buildinfo",
       "repo": "andrew-bierman/lambe",
       "license": "GPL-3.0",
-      "version": "0.15.1",
+      "version": "0.21.0",
       "tag_template": "v{version}",
       "asset_template": "lambe_{version}_{os}_{arch}.tar.gz",
       "checksums_asset": "checksums.txt",
@@ -56,23 +56,23 @@
       },
       "assets": {
         "darwin-amd64": {
-          "asset": "lambe_0.15.1_darwin_amd64.tar.gz",
-          "sha256": "3c09ad77b9dbc60c41b542688498e6ae77266fe19e2f5c966a32b60c16e4bca2",
+          "asset": "lambe_0.21.0_darwin_amd64.tar.gz",
+          "sha256": "c776d30588201999271eaf3622cb9303b7330781a120c6f2fba83096b6a0e43c",
           "member": "lambe"
         },
         "darwin-arm64": {
-          "asset": "lambe_0.15.1_darwin_arm64.tar.gz",
-          "sha256": "78565d3eb7690f73813edf49edea7fc99a911e9ff2422a21d4dc05b2da02df78",
+          "asset": "lambe_0.21.0_darwin_arm64.tar.gz",
+          "sha256": "1ed4146d53e31901725c5df32192df8faa158fad266a37f904dea7faca7419d0",
           "member": "lambe"
         },
         "linux-amd64": {
-          "asset": "lambe_0.15.1_linux_amd64.tar.gz",
-          "sha256": "b98f9ac049cdf2a8c3955f93bd0629617b32cb9c5d3829f1acb3cad5fb4e5c47",
+          "asset": "lambe_0.21.0_linux_amd64.tar.gz",
+          "sha256": "719a70a7be072b16d015b3d9b46ef4fea92bf369d9e1ba89a1d4d50fc8247af7",
           "member": "lambe"
         },
         "linux-arm64": {
-          "asset": "lambe_0.15.1_linux_arm64.tar.gz",
-          "sha256": "c60e7f7081d9c5105c9d3e4ed32105a73b037c6dd70b3effe3aca0e64a362114",
+          "asset": "lambe_0.21.0_linux_arm64.tar.gz",
+          "sha256": "fd62d86307b235e9c77340d41b89f07e8849c4356921d1638422ded025f51abe",
           "member": "lambe"
         }
       },
