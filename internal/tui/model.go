@@ -87,27 +87,28 @@ type Model struct {
 
 // config is what Options set before the sections are built.
 type config struct {
-	th          Theme
-	snaps       core.SnapshotStore // WithSnapshotStore
-	audit       core.Audit
-	setup       *core.Setup
-	fullView    func(dir string) tea.Cmd
-	fullViewSet bool // WithFullView was given, so a demo session leaves it alone
-	history     core.SearchHistory
-	historySet  bool
-	treeState   *core.TreeState // where the Tasks tree keeps its folds; nil keeps them for the session only
-	filters     core.SavedFilters
-	filtersSet  bool
-	recents     core.RecentTrackers
-	recentsSet  bool
-	switcher    *core.Switcher // tests inject one; the default is built from the Tasks provider
-	tab         string         // the tab shown first ("" is the first one)
-	ui          core.UIConfig  // what to leave out; read from the settings unless WithUI gave it
-	uiSet       bool
-	store       core.ConfigStore // the global settings file; the default path when zero
-	agent       func() []string
-	updateHint  func(context.Context) string // the one-line "update available" text, or ""; nil never looks
-	cwd         func() string                // the folder "work on this" opens its terminal in
+	th              Theme
+	snaps           core.SnapshotStore // WithSnapshotStore
+	audit           core.Audit
+	setup           *core.Setup
+	fullView        func(dir string) tea.Cmd
+	fullViewSet     bool // WithFullView was given, so a demo session leaves it alone
+	history         core.SearchHistory
+	historySet      bool
+	treeState       *core.TreeState // where the Tasks tree keeps its folds; nil keeps them for the session only
+	filters         core.SavedFilters
+	filtersSet      bool
+	recents         core.RecentTrackers
+	recentsSet      bool
+	switcher        *core.Switcher // tests inject one; the default is built from the Tasks provider
+	tab             string         // the tab shown first ("" is the first one)
+	ui              core.UIConfig  // what to leave out; read from the settings unless WithUI gave it
+	uiSet           bool
+	store           core.ConfigStore // the global settings file; the default path when zero
+	agent           func() []string
+	handoverMachine string                       // Atuin @host for the Agents tab's handover; empty uses a preset's Machine
+	updateHint      func(context.Context) string // the one-line "update available" text, or ""; nil never looks
+	cwd             func() string                // the folder "work on this" opens its terminal in
 	// where gives the global view its folders; nil reads the roots setting and ABACUS_ROOTS. Tests and the
 	// demo set it (the demo scans nothing, so any folder will do).
 	where       func() ([]string, []string, error)
@@ -147,6 +148,13 @@ func WithConfigStore(s core.ConfigStore) Option { return func(c *config) { c.sto
 // reads the abacus config each time "work on this" is pressed, so a change needs no restart).
 func WithAgentCommand(f func() []string) Option { return func(c *config) { c.agent = f } }
 
+// WithHandoverMachine sets the Atuin @host branch the Agents tab hands a session to. Without it the
+// ABACUS_HANDOVER_MACHINE environment variable (read when the model is built) and then the active
+// preset's own Machine are used; empty keeps the handover on this machine.
+func WithHandoverMachine(machine string) Option {
+	return func(c *config) { c.handoverMachine = strings.TrimSpace(machine) }
+}
+
 // WithUpdateHint asks f, once in the background after the cockpit starts, for the one line to show on the footer when a
 // newer release exists ("" shows nothing). A demo session never asks.
 func WithUpdateHint(f func(context.Context) string) Option {
@@ -173,7 +181,7 @@ func New(entries []core.Entry, opts ...Option) *Model {
 
 // NewWithHandoff injects how a command is handed the terminal (default: run it in place).
 func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, opts ...Option) *Model {
-	cfg := &config{th: DefaultTheme(), fullView: defaultFullView, agent: agentCommand, cwd: func() string { d, _ := os.Getwd(); return d }}
+	cfg := &config{th: DefaultTheme(), fullView: defaultFullView, agent: agentCommand, handoverMachine: strings.TrimSpace(os.Getenv("ABACUS_HANDOVER_MACHINE")), cwd: func() string { d, _ := os.Getwd(); return d }}
 	for _, o := range opts {
 		o(cfg)
 	}
@@ -245,7 +253,10 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	m.build = func(d core.DomainID) tab {
 		sec := domainSection(d, prov, handoff, cfg)
 		if d == core.DomainAgents {
-			sec = newAgentsSection(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) })
+			ag := newAgentsSection(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) })
+			ag.withHandover(handoff, cfg.handoverMachine)
+			ag.demo = isDemo(entries)
+			sec = ag
 		}
 		var host wsHost
 		if h, ok := sec.(wsHost); ok { // the optional workspace layer; never runs without a key

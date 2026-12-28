@@ -169,3 +169,66 @@ func TestAgentsHandoverWithoutSelectionSaysSo(t *testing.T) {
 		t.Fatalf("cmd=%v calls=%v notice=%q", cmd, rec.calls, s.notice)
 	}
 }
+
+// TestAgentsTabHandoverDelegatesInProductionModel drives the same path `abacus tui` builds: the real
+// Model with the Agents tab constructed by NewWithHandoff, not a hand-built section.
+func TestAgentsTabHandoverDelegatesInProductionModel(t *testing.T) {
+	t.Setenv("ABACUS_HANDOVER_MACHINE", "nzxt")
+	rec := &handoverRecorder{}
+	m := sized(NewWithHandoff(nil, rec.handoff, WithTheme(asciiTheme()), WithFullView(noFullView)), 120, 36)
+	m, _ = m.Update(agentsMsg{report: core.AgentsReport{Agents: []core.Agent{{
+		ID: "a1", Harness: core.HarnessClaude, PID: 321, Repo: "orchard", State: core.AgentRunning, Source: core.EvidenceMonitor, Task: "ship it",
+	}}}})
+	m = press(m, "5")
+	next, cmd := m.Update(runeKey("h"))
+	if cmd == nil || len(rec.calls) != 1 || !slices.Equal(rec.calls[0], []string{"cswap", "switch", "work"}) {
+		t.Fatalf("the real Agents tab did not delegate to cswap: calls=%v cmd=%v", rec.calls, cmd)
+	}
+	_, cmd = next.Update(cmd())
+	if len(rec.calls) != 2 || cmd == nil {
+		t.Fatalf("the real Agents tab did not follow with atuin: calls=%v cmd=%v", rec.calls, cmd)
+	}
+	second := rec.calls[1]
+	if !slices.Contains(second, "--in") || !slices.Contains(second, "codex") || !slices.Contains(second, "--branch") || !slices.Contains(second, "@nzxt") {
+		t.Fatalf("machine/harness flags missing from production handover: %v", second)
+	}
+	if !slices.Contains(second, "ABACUS_HANDOVER_MODEL=opus") {
+		t.Fatalf("preset model missing from production handover: %v", second)
+	}
+	_, _ = next.Update(cmd())
+	if s := agentsSec(next); !strings.Contains(s.notice, "handover launched") {
+		t.Fatalf("notice after both commands: %q", s.notice)
+	}
+
+	// WithHandoverMachine wins over the environment when a caller configures it.
+	envRec := &handoverRecorder{}
+	envModel := sized(NewWithHandoff(nil, envRec.handoff, WithTheme(asciiTheme()), WithFullView(noFullView), WithHandoverMachine("macmini")), 120, 36)
+	envModel, _ = envModel.Update(agentsMsg{report: core.AgentsReport{Agents: []core.Agent{{
+		ID: "a1", Harness: core.HarnessClaude, PID: 321, Repo: "orchard", State: core.AgentRunning, Source: core.EvidenceMonitor,
+	}}}})
+	envModel = press(envModel, "5")
+	next, cmd = envModel.Update(runeKey("h"))
+	if cmd == nil || len(envRec.calls) != 1 {
+		t.Fatalf("option-configured handover did not start: calls=%v cmd=%v", envRec.calls, cmd)
+	}
+	_, cmd = next.Update(cmd())
+	if len(envRec.calls) != 2 || cmd == nil || !slices.Contains(envRec.calls[1], "@macmini") || slices.Contains(envRec.calls[1], "@nzxt") {
+		t.Fatalf("WithHandoverMachine did not override env: %v", envRec.calls)
+	}
+}
+
+func TestAgentsTabHandoverInDemoModelShowsPlanOnly(t *testing.T) {
+	rec := &handoverRecorder{}
+	m := sized(NewWithHandoff(demoEntries(), rec.handoff, WithTheme(asciiTheme()), WithFullView(noFullView)), 120, 36)
+	m, _ = m.Update(agentsMsg{report: core.AgentsReport{Agents: []core.Agent{{
+		ID: "a1", Harness: core.HarnessClaude, PID: 321, Repo: "orchard", State: core.AgentRunning, Source: core.EvidenceMonitor,
+	}}}})
+	m = press(m, "5")
+	_, cmd := m.Update(runeKey("h"))
+	if cmd != nil || len(rec.calls) != 0 {
+		t.Fatalf("demo model ran handover commands: cmd=%v calls=%v", cmd, rec.calls)
+	}
+	if s := agentsSec(m); !strings.Contains(s.notice, "cswap switch work") {
+		t.Fatalf("demo handover should show its plan: %q", s.notice)
+	}
+}
