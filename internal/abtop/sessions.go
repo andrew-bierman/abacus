@@ -71,12 +71,12 @@ func DemoSessionsReport() SessionsReport {
 	    "elapsed_s": 900,
 	    "finished_count": 1,
 	    "needs_you_count": 1,
-	    "finished": [{"session_id":"session:demo-work","block_id":"block:demo-3","harness":"codex","repo":"abacus","branch":"main","reason":"exited"}],
-	    "needs_you": [{"session_id":"session:demo-ask","block_id":"block:demo-1","harness":"claude-code","repo":"abacus","branch":"feat/sessions","reason":"question"}]
+	    "finished": [{"session_id":"session:demo-work","block_id":"block:demo-3","harness":"codex","repo":"demo-repo","branch":"main","reason":"exited"}],
+	    "needs_you": [{"session_id":"session:demo-ask","block_id":"block:demo-1","harness":"claude-code","repo":"demo-repo","branch":"feat/sessions","reason":"question"}]
 	  },
 	  "health": {"board_starved":true,"starved_repos":["andrew-bierman/shale"],"plugins_unhealthy":true,"failing_plugins":["rex-omni"]},
 	  "panes": [
-	    {"session_id":"session:demo-ask","block_id":"block:demo-1","title":"pick approach","harness":"claude","repo":"abacus","branch":"feat/sessions","bucket":"needs_you","reason":"question","ask":"Which approach?","choice":{"question":"Which approach?","options":[{"n":1,"label":"Small change","what":"the smallest useful change"},{"n":2,"label":"Full rewrite","what":"a wider change"}]},"is_worktree":true,"updated_epoch":1798503240,"state":"blocked"},
+	    {"session_id":"session:demo-ask","block_id":"block:demo-1","title":"pick approach","harness":"claude","repo":"demo-repo","branch":"feat/sessions","bucket":"needs_you","reason":"question","ask":"Which approach?","choice":{"question":"Which approach?","options":[{"n":1,"label":"Small change","what":"the smallest useful change"},{"n":2,"label":"Full rewrite","what":"a wider change"}]},"is_worktree":true,"updated_epoch":1798503240,"state":"blocked"},
 	    {"session_id":"session:demo-work","block_id":"block:demo-2","title":"run checks","harness":"codex","repo":"shale","branch":"main","bucket":"working","reason":"background","background_tasks":["go test ./internal/abtop/..."],"updated_epoch":1798503180,"state":"working"},
 	    {"session_id":"session:demo-quiet","block_id":"block:demo-3","title":"shell","harness":"bash","bucket":"quiet","reason":"idle","updated_epoch":1798503120,"state":"idle"}
 	  ]
