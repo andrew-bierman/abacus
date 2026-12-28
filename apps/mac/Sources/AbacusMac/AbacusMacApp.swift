@@ -35,10 +35,21 @@ struct AbacusMacApp: App {
     /// One engine for every window: the client (and its `abacus serve` helper) is made here, once per settings.
     static func makeEngine(_ s: AppSettings) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
         enginesMade += 1
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        #if APP_STORE
+        // Sandboxed Mac App Store builds never spawn child CLI/serve binaries via ProcessTransport.
+        let api = AppStoreBackend(appVersion: version, demo: s.demo)
+        return (api, { _ in
+            throw AbacusError.tool(
+                code: .unsupported,
+                message: "CLI commands are unavailable in the sandboxed App Store build.",
+                retryable: false
+            )
+        })
+        #else
         let locator = BinaryLocator(configuredPath: s.binaryPath.isEmpty ? nil : s.binaryPath)
         // The tracker is the engine's own setting (`tracker_dir`), changed from the Settings screen, not from here.
         let spawn = AbacusClient(runner: CLIRunner(locator: locator), settings: ClientSettings(trackerDir: nil, demo: s.demo))
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let options = ProcessTransport.Options(locator: locator, trackerDir: nil, demo: s.demo)
         var config = ServeClient.Config()
         config.clientVersion = version
@@ -46,6 +57,7 @@ struct AbacusMacApp: App {
         let api = AdaptiveBackend(spawn: spawn) { ServeBackend(serve) }
         let runner = CLIRunner(locator: locator)
         return (api, { args in try await runner.run(CommandRequest(arguments: args, deadline: 60)) })
+        #endif
     }
 
     /// Every window moves to the new engine; the old one shuts down cleanly. Windows keep their own view state.
