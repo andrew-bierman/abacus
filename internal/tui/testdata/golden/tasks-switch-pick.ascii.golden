@@ -1,5 +1,5 @@
 === 40x12 ===
- Board  [Tasks]  Leases  Queues  Agents
+ [Tasks]  2/6
 ╭─ ▸ Switch tracker (3) ───────────────╮
 │ ● fleet (current)  /work/fleet       │
 │ ▸ side-project  /work/side-project   │
@@ -12,7 +12,7 @@
 
 enter switch · esc back · ctrl+c quit
 === 40x30 ===
- Board  [Tasks]  Leases  Queues  Agents
+ [Tasks]  2/6
 ────────────────────────────────────────
 ╭─ ▸ Switch tracker (3) ───────────────╮
 │ ● fleet (current)  /work/fleet       │
@@ -43,7 +43,7 @@ enter switch · esc back · ctrl+c quit
 
 enter switch · esc back · ctrl+c quit
 === 80x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory
 ╭─ ▸ Switch tracker (3) ───────────────────────────────────────────────────────╮
 │ ● fleet (current)  /work/fleet                                               │
 │ ▸ side-project  /work/side-project                                           │
@@ -56,7 +56,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 enter switch · ↑/↓ move · esc back · ctrl+c quit
 === 80x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Switch tracker (3) ───────────────────────────────────────────────────────╮
 │ ● fleet (current)  /work/fleet                                               │
@@ -87,7 +87,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 enter switch · ↑/↓ move · esc back · ctrl+c quit
 === 120x12 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory                                      fleet · 14 tasks · 3 ready
 ╭─ ▸ Switch tracker (3) ───────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ● fleet (current)  /work/fleet                                                                                       │
 │ ▸ side-project  /work/side-project                                                                                   │
@@ -100,7 +100,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 
 enter switch · ↑/↓ move · esc back · ctrl+c quit
 === 120x30 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                                               fleet · 14 tasks · 3 ready
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory                                      fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Switch tracker (3) ───────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ● fleet (current)  /work/fleet                                                                                       │
@@ -131,7 +131,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents                                 
 
 enter switch · ↑/↓ move · esc back · ctrl+c quit
 === 60x24 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Switch tracker (3) ───────────────────────────────────╮
 │ ● fleet (current)  /work/fleet                           │
@@ -156,7 +156,7 @@ abacus   Board  [Tasks]  Leases  Queues  Agents
 
 enter switch · ↑/↓ move · esc back · ctrl+c quit
 === 100x32 ===
-abacus   Board  [Tasks]  Leases  Queues  Agents                           fleet · 14 tasks · 3 ready
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory                  fleet · 14 tasks · 3 ready
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Switch tracker (3) ───────────────────────────────────────────────────────────────────────────╮
 │ ● fleet (current)  /work/fleet                                                                   │

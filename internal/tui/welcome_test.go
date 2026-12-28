@@ -155,7 +155,7 @@ func TestSwitchingToDemoDataAndBack(t *testing.T) {
 	if !isDemo(m.entries) || strings.Contains(m.View(), "Welcome to abacus") || !strings.Contains(m.View(), "demo data") {
 		t.Fatalf("d switches to demo data and says so:\n%s", m.View())
 	}
-	if len(m.tabs) != 5 || m.w != 100 || m.h != 30 {
+	if len(m.tabs) != len(core.DomainOrder) || m.w != 100 || m.h != 30 {
 		t.Fatalf("the demo shows every tab at the same size: %d tabs, %dx%d", len(m.tabs), m.w, m.h)
 	}
 	if !strings.Contains(strings.Join(helpKeys2(m), "\n"), "your data") {

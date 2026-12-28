@@ -24,7 +24,7 @@ func TestUISetGetUnsetAndValidation(t *testing.T) {
 		t.Errorf("accessors: %+v", c.UI)
 	}
 	for _, bad := range [][2]string{
-		{"ui.hidden_tabs", "nope"}, {"ui.hidden_tabs", "board,tasks,leases,queues,agents"}, {"ui.hidden_views", "list"},
+		{"ui.hidden_tabs", "nope"}, {"ui.hidden_tabs", "board,tasks,leases,queues,agents,factory"}, {"ui.hidden_views", "list"},
 		{"ui.hide_footer_hints", "maybe"}, {"ui.columns.tasks", "title"}, {"ui.columns.board", "x"},
 	} {
 		if err := c.Set(bad[0], bad[1]); err == nil {

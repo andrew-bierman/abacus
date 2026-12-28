@@ -30,7 +30,7 @@ type LayoutTab struct{ Name, Arg string }
 
 // LayoutTabs are the cockpit tabs in order. The first is the one left in front.
 func LayoutTabs() []LayoutTab {
-	return []LayoutTab{{"Board", "board"}, {"Tasks", "tasks"}, {"Leases", "leases"}, {"Queues", "queues"}, {"Agents", "agents"}}
+	return []LayoutTab{{"Board", "board"}, {"Tasks", "tasks"}, {"Leases", "leases"}, {"Queues", "queues"}, {"Agents", "agents"}, {"Factory", "factory"}}
 }
 
 // VisibleLayoutTabs are the layout tabs the user has not hidden (ui.hidden_tabs, project file over global, read

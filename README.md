@@ -71,7 +71,7 @@ For `abacus update`, SLSA build provenance and SBOM verification, macOS archive 
 The Tasks tab shows data from fixture providers:
 
 ```
-abacus   Board  [Tasks]  Leases  Queues  Agents                  × 3 blocked · D
+abacus   Board  [Tasks]  Leases  Queues  Agents  Factory         × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 [List] Kanban  Graph  Insights                                14 tasks · 3 ready
 [open] / to filter                                   12 of 14 · sort: priority ↑

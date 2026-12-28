@@ -604,14 +604,14 @@ func TestHelpOverlayShowsGlobalRowsWithoutLocalBindings(t *testing.T) {
 			name: "single tab with hidden search",
 			tabs: 1,
 			ui: core.UIConfig{
-				HiddenTabs:  []string{"tasks", "leases", "queues", "agents"},
+				HiddenTabs:  []string{"tasks", "leases", "queues", "agents", "factory"},
 				HiddenViews: []string{"search"},
 			},
 		},
 		{
 			name: "two tabs with a demo destination",
 			tabs: 2,
-			ui:   core.UIConfig{HiddenTabs: []string{"leases", "queues", "agents"}},
+			ui:   core.UIConfig{HiddenTabs: []string{"leases", "queues", "agents", "factory"}},
 			demo: func() []core.Entry { return entriesFor(fake("demo", core.Ready)) },
 		},
 	} {

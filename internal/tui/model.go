@@ -258,6 +258,10 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			ag.demo = isDemo(entries)
 			sec = ag
 		}
+		if d == core.DomainFactory {
+			lm, _ := prov.Queues.(*lambe.Module)
+			sec = newFactorySection(lm, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, handoff, isDemo(entries))
+		}
 		var host wsHost
 		if h, ok := sec.(wsHost); ok { // the optional workspace layer; never runs without a key
 			l := newWsLayer(string(d), prov.Workspace, isDemo(entries), handoff)
@@ -399,6 +403,12 @@ func (m *Model) programStatus() progStatus {
 				return progStatus{"blocked", "question", fmt.Sprintf("%d need attention", n)}
 			}
 			busy = busy || l.busy
+		}
+		if f, ok := inner(t.sec).(*factorySection); ok {
+			if n := f.snap.NeedsYouCount; n > 0 {
+				return progStatus{"blocked", "question", fmt.Sprintf("%d need attention", n)}
+			}
+			busy = busy || f.busy
 		}
 	}
 	switch {
@@ -874,7 +884,7 @@ func (m *Model) describeKeys() []key.Binding {
 
 func (m *Model) FullHelp() [][]key.Binding {
 	global := []key.Binding{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyOpenSettings, m.demoKey(), keyHelp, keyQuit}
-	global[2] = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5"), key.WithHelp("1-"+strconv.Itoa(len(m.tabs)), "jump to tab"))
+	global[2] = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6"), key.WithHelp("1-"+strconv.Itoa(len(m.tabs)), "jump to tab"))
 	global[3].SetEnabled(!m.ui.ViewHidden("search"))
 	if len(m.tabs) < 2 { // nothing to move between
 		global[0].SetEnabled(false)

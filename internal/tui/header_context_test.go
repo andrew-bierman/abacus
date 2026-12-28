@@ -27,15 +27,19 @@ func ctxHead(m tea.Model) string {
 }
 
 func TestHeaderContextAppearsFromOneHundredColumnsAndNeverMovesTheTabs(t *testing.T) {
-	for _, w := range []int{100, 101, 120, 140, 200} {
+	for _, w := range []int{100, 110, 120, 140, 200} {
 		h := ctxHead(press(pm(t, w, 32), "2"))
 		if lipgloss.Width(h) != w {
 			t.Errorf("%d: the tab bar row is %d wide", w, lipgloss.Width(h))
 		}
-		if !strings.HasPrefix(h, "abacus   Board  [Tasks]  Leases  Queues  Agents") {
+		if !strings.HasPrefix(h, "abacus   Board  [Tasks]  Leases  Queues  Agents  Factory") {
 			t.Errorf("%d: the tab bar is not intact at the left: %q", w, h)
 		}
-		if !strings.HasSuffix(strings.TrimRight(h, " "), "fleet · 14 tasks · 3 ready") {
+		wantRight := "fleet · 14 tasks · 3 ready"
+		if w == 100 {
+			wantRight = "fleet"
+		}
+		if !strings.HasSuffix(strings.TrimRight(h, " "), wantRight) {
 			t.Errorf("%d: the context is not at the right: %q", w, h)
 		}
 	}
@@ -49,7 +53,7 @@ func TestHeaderContextAppearsFromOneHundredColumnsAndNeverMovesTheTabs(t *testin
 
 func TestHeaderContextIsRightAlignedAndTheSameOnEveryTab(t *testing.T) {
 	var ctx []string
-	for _, k := range []string{"1", "2", "3", "4", "5"} {
+	for _, k := range []string{"1", "2", "3", "4", "5", "6"} {
 		h := ctxHead(press(pm(t, 120, 32), k))
 		i := strings.Index(h, "fleet")
 		if i < 0 {
@@ -81,7 +85,7 @@ func TestHeaderContextBoardTargetAndDropOrder(t *testing.T) {
 			t.Fatalf("%d: %d wide", w, lipgloss.Width(h))
 		}
 		state := ""
-		for _, p := range []string{"fleet", " tasks", "board https"} {
+		for _, p := range []string{"fle", " tasks", "board https"} {
 			if strings.Contains(h, p) {
 				state += "1"
 			} else {
@@ -113,7 +117,7 @@ func TestHeaderContextTruncatesALongTrackerNameWithAnEllipsis(t *testing.T) {
 		if len(l) > 32 || lipgloss.Width(l[0]) > w || !strings.Contains(l[0], "Board") {
 			t.Errorf("%d: header %q", w, l[0])
 		}
-		if h := ctxHead(m); w == 100 && (!strings.Contains(h, "…") || !strings.Contains(h, "14 tasks")) {
+		if h := ctxHead(m); w == 110 && (!strings.Contains(h, "…") || !strings.Contains(h, "14 tasks")) {
 			t.Errorf("a long name is cut with an ellipsis and the count stays: %q", h)
 		}
 	}

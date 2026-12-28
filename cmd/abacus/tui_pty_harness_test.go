@@ -249,7 +249,8 @@ func (p *pane) framed(lines []string) error {
 		if (i == p.h-1) != (strings.Contains(l, "? help") || strings.Contains(l, "ctrl+c quit")) {
 			return fmt.Errorf("row %d: the footer must be on the last row, and only there", i)
 		}
-		if (i == 0) != (strings.Contains(l, "Leases") && strings.Contains(l, "Queues")) {
+		isTabRow := (strings.Contains(l, "Leases") && strings.Contains(l, "Queues")) || strings.Contains(l, "/6")
+		if (i == 0) != isTabRow {
 			return fmt.Errorf("row %d: the tabs must be on the first row, and only there", i)
 		}
 	}

@@ -1,5 +1,5 @@
 === 40x12 ===
- [Board]  1/5            × 3 blocked · D
+ [Board]  1/6            × 3 blocked · D
 ╭─ ▸ Welcome to abacus ────────────────╮
 │ abacus shows your tasks, your coding │
 │ agents and your team board in one    │
@@ -12,7 +12,7 @@
 ╰──────────────────────────────────────╯
 c/esc continue · q quit …
 === 40x30 ===
- [Board]  1/5            × 3 blocked · D
+ [Board]  1/6            × 3 blocked · D
 ────────────────────────────────────────
 ╭─ ▸ Welcome to abacus ────────────────╮
 │ abacus shows your tasks, your coding │
@@ -43,7 +43,7 @@ c/esc continue · q quit …
 
 c/esc continue · q quit …
 === 80x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents  Factory         × 3 blocked · D
 ╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────╮
 │ abacus shows your tasks, your coding agents and your team board in one       │
 │ place.                                                                       │
@@ -56,7 +56,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked ·
 ╰──────────────────────────────────────────────────────────────────────────────╯
 c/esc continue · q quit · enter use tracker · ↑/↓ choose
 === 80x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents  Factory         × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────╮
 │ abacus shows your tasks, your coding agents and your team board in one       │
@@ -87,7 +87,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                  × 3 blocked ·
 
 c/esc continue · q quit · enter use tracker · ↑/↓ choose
 === 120x12 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents  Factory                     fleet · 14 tasks · 3 ready  × 3 blocked · D
 ╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ abacus shows your tasks, your coding agents and your team board in one place.                                        │
 │                                                                                                                      │
@@ -100,7 +100,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 c/esc continue · q quit · enter use tracker · ↑/↓ choose
 === 120x30 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents                              fleet · 14 tasks · 3 ready  × 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents  Factory                     fleet · 14 tasks · 3 ready  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ abacus shows your tasks, your coding agents and your team board in one place.                                        │
@@ -131,7 +131,7 @@ abacus   [Board]  Tasks  Leases  Queues  Agents                              fle
 
 c/esc continue · q quit · enter use tracker · ↑/↓ choose
 === 60x24 ===
- [Board]  Tasks  Leases  Queues  Agents      × 3 blocked · D
+ [Board]  Tasks  Leases  Queues  Agents  Factory         × 3
 ────────────────────────────────────────────────────────────
 ╭─ ▸ Welcome to abacus ────────────────────────────────────╮
 │ abacus shows your tasks, your coding agents and your     │
@@ -156,7 +156,7 @@ c/esc continue · q quit · enter use tracker · ↑/↓ choose
 
 c/esc continue · q quit · enter use tracker · ↑/↓ choose
 === 100x32 ===
-abacus   [Board]  Tasks  Leases  Queues  Agents          fleet · 14 tasks · 3 ready  × 3 blocked · D
+abacus   [Board]  Tasks  Leases  Queues  Agents  Factory                      fleet  × 3 blocked · D
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ▸ Welcome to abacus ────────────────────────────────────────────────────────────────────────────╮
 │ abacus shows your tasks, your coding agents and your team board in one place.                    │
