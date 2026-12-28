@@ -38,6 +38,7 @@ type bundledToolPin struct {
 }
 
 func TestSBOMListsEveryBundledTool(t *testing.T) {
+	t.Parallel()
 	sbom := newSBOMFixture(t)
 	pins := readBundledToolPins(t, bundledToolManifest)
 	for merge := 1; merge <= 2; merge++ {
@@ -169,6 +170,7 @@ func compareSBOMToolChecksums(checksums []sbomChecksum, pin bundledToolPin) erro
 }
 
 func TestSBOMRejectsBundledToolDrift(t *testing.T) {
+	t.Parallel()
 	packages := mergeSBOMTools(t, newSBOMFixture(t), bundledToolManifest)
 	pins := readBundledToolPins(t, bundledToolManifest)
 	must(t, compareSBOMToolPackages(packages, pins))
@@ -261,6 +263,7 @@ func requireSBOMDrift(t *testing.T, err error, diagnostics ...string) {
 }
 
 func TestSBOMAcceptsUpdatedManifestPin(t *testing.T) {
+	t.Parallel()
 	sbom := newSBOMFixture(t)
 	manifest := filepath.Join(filepath.Dir(sbom), "bundled-tools.json")
 	digest := strings.Repeat("1", 64)
@@ -278,6 +281,7 @@ func TestSBOMAcceptsUpdatedManifestPin(t *testing.T) {
 
 // The release workflow must run the merge on the SBOM it ships, before the attestation.
 func TestReleaseWorkflowMergesBundledToolsIntoSBOM(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	pub := jobBlock(t, wf, "publish")
 	generatorIndex, generator := workflowStep(t, pub, "\n        uses: anchore/sbom-action@")
@@ -331,6 +335,7 @@ type toolDep struct{ Ecosystem, Name, Version string }
 // tool-deps.sh reads the Go build info (the fixture is `go version -m` output): the main module is the
 // tool itself and is left out, a replaced module is listed as what was linked.
 func TestToolDepsListsGoModulesFromBuildInfo(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("jq not installed")
 	}
@@ -362,6 +367,7 @@ func TestToolDepsListsGoModulesFromBuildInfo(t *testing.T) {
 }
 
 func TestToolDepsListsNpmLockfilePackages(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("jq not installed")
 	}
@@ -381,6 +387,7 @@ func TestToolDepsListsNpmLockfilePackages(t *testing.T) {
 // With a tool-deps file, every dependency becomes a package with a purl and a DEPENDENCY_OF relationship to its
 // tool, and running the merge again does not duplicate anything.
 func TestSBOMIncludesTheBundledToolsOwnDependencies(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("jq not installed")
 	}
@@ -490,6 +497,7 @@ func TestSBOMIncludesTheBundledToolsOwnDependencies(t *testing.T) {
 }
 
 func TestSBOMMissingExplicitToolDependenciesLeavesOriginalFile(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("jq not installed")
 	}
@@ -512,6 +520,7 @@ func TestSBOMMissingExplicitToolDependenciesLeavesOriginalFile(t *testing.T) {
 
 // Every Go tool and the Board CLI in the manifest says how its dependencies are listed; abtop (Rust) cannot.
 func TestManifestSaysWhichToolsListTheirDependencies(t *testing.T) {
+	t.Parallel()
 	var pins struct {
 		Tools []struct {
 			Name     string

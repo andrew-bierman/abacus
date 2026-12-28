@@ -32,6 +32,7 @@ echo zst >"$blobs/bd.zst"; echo notices >"$blobs/THIRD_PARTY_NOTICES.md"; echo B
 }
 
 func TestPackageFailsClosedWhenOnePlatformsEmbedStepFails(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.fakeEmbed("linux-arm64", true)
 	out, err := r.pkg("--platforms", "linux-amd64 linux-arm64")
@@ -44,6 +45,7 @@ func TestPackageFailsClosedWhenOnePlatformsEmbedStepFails(t *testing.T) {
 }
 
 func TestPackageFailsClosedWhenALinkedLicenseIsNotInTheEmbeddedSet(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.fakeEmbed("none", false)
 	out, err := r.pkg("--platforms", "linux-amd64")
@@ -56,6 +58,7 @@ func TestPackageFailsClosedWhenALinkedLicenseIsNotInTheEmbeddedSet(t *testing.T)
 }
 
 func TestPackBlobsLeavesNoWorkDirectoryWhenPackingFails(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	realGo, err := exec.LookPath("go")
 	must(t, err)
@@ -80,6 +83,7 @@ func TestPackBlobsLeavesNoWorkDirectoryWhenPackingFails(t *testing.T) {
 // The embedded manifest (generated) and bundled-tools.json (pinned) must name the same tools at the
 // same versions. The build asserts it when it packs; this checks the real blobs when they exist.
 func TestTheGeneratedManifestMatchesBundledToolsJSON(t *testing.T) {
+	t.Parallel()
 	files, _ := filepath.Glob("../embedtools/blobs/*/manifest.json")
 	if len(files) == 0 {
 		t.Skip("no generated blobs here (run make build)")

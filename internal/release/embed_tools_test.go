@@ -44,6 +44,7 @@ func leftovers(t *testing.T, out string) []string {
 }
 
 func TestEmbedToolsInstallsVerifiedToolsLicensesAndNotices(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	o, err := r.dev(out)
 	if err != nil {
@@ -78,6 +79,7 @@ func TestEmbedToolsInstallsVerifiedToolsLicensesAndNotices(t *testing.T) {
 }
 
 func TestEmbedToolsFailsClosedOnAShaMismatchAndLeavesNothing(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	p := filepath.Join(r.remote, "fake_linux_amd64.tar.gz")
 	b, _ := os.ReadFile(p)
@@ -96,6 +98,7 @@ func TestEmbedToolsFailsClosedOnAShaMismatchAndLeavesNothing(t *testing.T) {
 }
 
 func TestEmbedToolsFailureLeavesAnExistingGoodInstallUntouched(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	if o, err := r.dev(out); err != nil {
 		t.Fatalf("%v\n%s", err, o)
@@ -119,6 +122,7 @@ func TestEmbedToolsFailureLeavesAnExistingGoodInstallUntouched(t *testing.T) {
 }
 
 func TestEmbedToolsSecondRunDownloadsNothing(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	if o, err := r.dev(out); err != nil {
 		t.Fatalf("%v\n%s", err, o)
@@ -146,6 +150,7 @@ func TestEmbedToolsSecondRunDownloadsNothing(t *testing.T) {
 }
 
 func TestEmbedToolsCheckOnlyVerifies(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	o, err := r.dev(out, "--check")
 	if err == nil || !strings.Contains(o, "PROBLEM  bd: not built in yet") {
@@ -173,6 +178,7 @@ func TestEmbedToolsCheckOnlyVerifies(t *testing.T) {
 }
 
 func TestEmbedToolsRefusesAPlatformWithNoPin(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	o, err := r.run("embed-tools.sh", "--platform", "windows-amd64", "--out", out)
 	if err == nil || !strings.Contains(o, "has no pin for windows-amd64") {
@@ -188,6 +194,7 @@ func TestEmbedToolsRefusesAPlatformWithNoPin(t *testing.T) {
 }
 
 func TestEmbedToolsOneToolWithoutAPinInstallsNothing(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	var m map[string]any
 	b, _ := os.ReadFile(r.manifest)
@@ -213,6 +220,7 @@ func TestEmbedToolsOneToolWithoutAPinInstallsNothing(t *testing.T) {
 // TestTheRealManifestPinsEveryToolForEveryPlatform fails when a tool is added to bundled-tools.json
 // without an asset (and checksum) for a release platform: a release must never ship a gap.
 func TestTheRealManifestPinsEveryToolForEveryPlatform(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../bundled-tools.json")
 	must(t, err)
 	var m struct {
@@ -258,6 +266,7 @@ func TestTheRealManifestPinsEveryToolForEveryPlatform(t *testing.T) {
 }
 
 func TestPackageRefusesAToolThatDidNotLandInBundled(t *testing.T) {
+	t.Parallel()
 	// An asset whose executable is empty would ship a hole: the build must stop.
 	empty := newRig(t, func(string) []member {
 		return []member{{name: "./bd", body: ""}, {name: "./LICENSE", body: "FAKE LICENSE TEXT\n"}}
@@ -281,12 +290,14 @@ func writeTree(t *testing.T, dir string, files map[string]string) {
 }
 
 func TestEmbedToolsRefusesAnOutputDirectoryThatHoldsForeignFiles(t *testing.T) {
+	t.Parallel()
 	for name, files := range map[string]map[string]string{
 		"plain files":         {"precious.txt": "keep me", "sub/notes.md": "and me"},
 		"notices but no pins": {"THIRD_PARTY_NOTICES.md": "x", "precious.txt": "keep me"},
 		"pins but no notices": {".pins/bd": "x", "precious.txt": "keep me"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r, out := newEmbedRig(t)
 			writeTree(t, out, files)
 			o, err := r.dev(out)
@@ -309,6 +320,7 @@ func TestEmbedToolsRefusesAnOutputDirectoryThatHoldsForeignFiles(t *testing.T) {
 }
 
 func TestEmbedToolsRefusesAnOutputThatIsAFileOrASymlink(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	must(t, os.MkdirAll(filepath.Dir(out), 0o755))
 	must(t, os.WriteFile(out, []byte("a file"), 0o644))
@@ -328,6 +340,7 @@ func TestEmbedToolsRefusesAnOutputThatIsAFileOrASymlink(t *testing.T) {
 }
 
 func TestEmbedToolsAcceptsAnEmptyOutputDirectoryAndUpgradesItsOwnInstall(t *testing.T) {
+	t.Parallel()
 	r, out := newEmbedRig(t)
 	must(t, os.MkdirAll(out, 0o755))
 	if o, err := r.dev(out); err != nil {
@@ -349,6 +362,7 @@ exec /bin/mv "$@"
 }
 
 func TestEmbedToolsRestoresThePreviousInstallWhenTheSwapFails(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat("/bin/mv"); err != nil {
 		t.Skip("no /bin/mv")
 	}
@@ -376,6 +390,7 @@ func TestEmbedToolsRestoresThePreviousInstallWhenTheSwapFails(t *testing.T) {
 }
 
 func TestEmbedToolsVerifiedAlsoChecksTheLicenseModesAndStaleTools(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*rig, string) {
 		r, out := newEmbedRig(t)
 		if o, err := r.dev(out); err != nil {
@@ -384,6 +399,7 @@ func TestEmbedToolsVerifiedAlsoChecksTheLicenseModesAndStaleTools(t *testing.T) 
 		return r, out
 	}
 	t.Run("tampered license", func(t *testing.T) {
+		t.Parallel()
 		r, out := setup(t)
 		must(t, os.WriteFile(filepath.Join(out, "third_party", "bd", "LICENSE"), []byte("EVIL LICENSE\n"), 0o644))
 		if o, err := r.dev(out, "--check"); err == nil || !strings.Contains(o, "license") {
@@ -397,6 +413,7 @@ func TestEmbedToolsVerifiedAlsoChecksTheLicenseModesAndStaleTools(t *testing.T) 
 		}
 	})
 	t.Run("group-writable tool", func(t *testing.T) {
+		t.Parallel()
 		r, out := setup(t)
 		must(t, os.Chmod(filepath.Join(out, "bd"), 0o775))
 		if o, err := r.dev(out, "--check"); err == nil || !strings.Contains(o, "writable") {
@@ -411,6 +428,7 @@ func TestEmbedToolsVerifiedAlsoChecksTheLicenseModesAndStaleTools(t *testing.T) 
 		}
 	})
 	t.Run("world-writable directory", func(t *testing.T) {
+		t.Parallel()
 		r, out := setup(t)
 		must(t, os.Chmod(out, 0o757))
 		if o, err := r.dev(out, "--check"); err == nil || !strings.Contains(o, "writable") {
@@ -418,6 +436,7 @@ func TestEmbedToolsVerifiedAlsoChecksTheLicenseModesAndStaleTools(t *testing.T) 
 		}
 	})
 	t.Run("tool no longer in the manifest", func(t *testing.T) {
+		t.Parallel()
 		r, out := setup(t)
 		must(t, os.WriteFile(filepath.Join(out, "gone"), []byte("#!/bin/sh\n"), 0o755))
 		must(t, os.WriteFile(filepath.Join(out, ".pins", "gone"), []byte("x"), 0o644))
@@ -435,6 +454,7 @@ func TestEmbedToolsVerifiedAlsoChecksTheLicenseModesAndStaleTools(t *testing.T) 
 }
 
 func TestScriptsRefuseUnsafeToolNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"../evil", "a/b", "Bd", "bd x", ""} {
 		r, out := newEmbedRig(t)
 		r.editManifest(func(tool map[string]any) { tool["name"] = name })
@@ -456,6 +476,7 @@ func TestScriptsRefuseUnsafeToolNames(t *testing.T) {
 // The linked-license pin names the version go.mod links, and pins its license text: a bump of the
 // module in go.mod without re-pinning the license must fail here, before packaging does.
 func TestTheRealManifestPinsTheLinkedLicenseAtTheGoModVersion(t *testing.T) {
+	t.Parallel()
 	module, version, pin := realLinkedPin(t)
 	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(pin) {
 		t.Errorf("license_sha256 is not pinned: %q", pin)

@@ -18,8 +18,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
+
+var goEnvCache sync.Map
 
 var platforms = []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64"}
 
@@ -155,9 +158,14 @@ func realLinkedLicenses(t *testing.T) any {
 // the test's temporary HOME, which TempDir cleanup cannot remove.
 func goEnv(t *testing.T, key string) string {
 	t.Helper()
+	if v, ok := goEnvCache.Load(key); ok {
+		return v.(string)
+	}
 	out, err := exec.Command("go", "env", key).Output()
 	must(t, err)
-	return strings.TrimSpace(string(out))
+	val := strings.TrimSpace(string(out))
+	goEnvCache.Store(key, val)
+	return val
 }
 
 func must(t *testing.T, err error) {
@@ -213,6 +221,7 @@ func (r *rig) outFiles() []string {
 }
 
 func TestPackageUntouchedArchivePasses(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	must(t, os.WriteFile(filepath.Join(r.out, "SHA256SUMS"), []byte("stale\n"), 0o644))
 	if out, err := r.pkg("--platforms", "linux-amd64"); err != nil {
@@ -321,6 +330,7 @@ func realLinkedPin(t *testing.T) (module, version, licenseSHA string) {
 // sqlite are linked libraries (no program ships for them), and every linked Go module is listed with
 // its license text, ending the file.
 func TestPackageNoticesAreTruthfulAboutLinkedGoCode(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}
@@ -372,6 +382,7 @@ func TestPackageNoticesAreTruthfulAboutLinkedGoCode(t *testing.T) {
 // gopsutil is linked, so its license ships verbatim even though no sidecar does: the file in the
 // archive is the pinned module's LICENSE, and its sha256 is the pin in the manifest.
 func TestPackageShipsALinkedLicenseVerbatimMatchingThePin(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}
@@ -398,6 +409,7 @@ func TestPackageShipsALinkedLicenseVerbatimMatchingThePin(t *testing.T) {
 }
 
 func TestPackageFailsClosedWhenALinkedLicenseChangedFromItsPin(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.editTop(func(m map[string]any) {
 		m["linked_licenses"].([]any)[0].(map[string]any)["license_sha256"] = strings.Repeat("0", 64)
@@ -412,6 +424,7 @@ func TestPackageFailsClosedWhenALinkedLicenseChangedFromItsPin(t *testing.T) {
 }
 
 func TestPackageFailsClosedWhenTheLinkedVersionIsNotThePinnedOne(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.editTop(func(m map[string]any) { m["linked_licenses"].([]any)[0].(map[string]any)["version"] = "v0.0.1" })
 	out, err := r.pkg("--platforms", "linux-amd64")
@@ -424,6 +437,7 @@ func TestPackageFailsClosedWhenTheLinkedVersionIsNotThePinnedOne(t *testing.T) {
 }
 
 func TestPackageFailsClosedWhenALinkedModuleHasNoLicenseEntry(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.editTop(func(m map[string]any) { delete(m, "linked_licenses") })
 	out, err := r.pkg("--platforms", "linux-amd64")
@@ -436,6 +450,7 @@ func TestPackageFailsClosedWhenALinkedModuleHasNoLicenseEntry(t *testing.T) {
 }
 
 func TestPackageFailsClosedOnAFlippedByte(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	must(t, os.WriteFile(filepath.Join(r.out, "SHA256SUMS"), []byte("stale\n"), 0o644))
 	p := filepath.Join(r.cache, "bd", "fake_linux_amd64.tar.gz")
@@ -452,6 +467,7 @@ func TestPackageFailsClosedOnAFlippedByte(t *testing.T) {
 }
 
 func TestPackageFailsWhenTheLicenseChangedFromItsPin(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.editManifest(func(tool map[string]any) { tool["license_sha256"] = strings.Repeat("0", 64) })
 	out, err := r.pkg("--platforms", "linux-amd64")
@@ -461,6 +477,7 @@ func TestPackageFailsWhenTheLicenseChangedFromItsPin(t *testing.T) {
 }
 
 func TestPackageRefusesLinkAndPathEscapingMembers(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]member{
 		"symlink":  {{name: "./bd", body: "x"}, {name: "./LICENSE", body: "FAKE LICENSE TEXT\n"}, {name: "./evil", typ: tar.TypeSymlink, link: "/etc/passwd"}},
 		"hardlink": {{name: "./bd", body: "x"}, {name: "./LICENSE", body: "FAKE LICENSE TEXT\n"}, {name: "./hl", typ: tar.TypeLink, link: "bd"}},
@@ -484,6 +501,7 @@ func TestPackageRefusesLinkAndPathEscapingMembers(t *testing.T) {
 }
 
 func TestPackageIsAllOrNothingAcrossPlatforms(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.editManifest(func(tool map[string]any) { delete(tool["assets"].(map[string]any), "linux-arm64") })
 	out, err := r.pkg("--platforms", "linux-amd64 linux-arm64")
@@ -509,6 +527,7 @@ func (r *rig) removeChecksumFor(platform string) {
 }
 
 func TestUpdateRefusesWhenUpstreamPublishesNoChecksumUnlessTrusted(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	r.removeChecksumFor("linux-arm64")
 	// Start from an unpinned manifest so the script has real work to do.
@@ -544,6 +563,7 @@ func TestUpdateRefusesWhenUpstreamPublishesNoChecksumUnlessTrusted(t *testing.T)
 }
 
 func TestUpdateRejectsADownloadThatDoesNotMatchUpstream(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	// The remote checksum file says one thing, the asset served is another.
 	p := filepath.Join(r.remote, "fake_linux_amd64.tar.gz")
@@ -558,6 +578,7 @@ func TestUpdateRejectsADownloadThatDoesNotMatchUpstream(t *testing.T) {
 }
 
 func TestUpdateRepinsALinkedLicenseFromTheModuleCache(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, nil)
 	_, _, pin := realLinkedPin(t)
 	r.editTop(func(m map[string]any) {
@@ -581,6 +602,7 @@ func TestUpdateRepinsALinkedLicenseFromTheModuleCache(t *testing.T) {
 // gopsutil (the Agents process list) and the SQLite driver (OpenCode's session database) are linked, so
 // their licenses ship verbatim, and the notices say so.
 func TestPackageShipsLinkedLibraryLicensesVerbatim(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}
@@ -643,6 +665,7 @@ func linkedModules(t *testing.T, goos, goarch string) map[string][2]string {
 // abacus can redistribute (permissive, so compatible with the GPL-3.0 tools carried beside it). A new
 // dependency with a license this list does not know fails here until someone reads it.
 func TestEveryLinkedModuleHasANoticeAndAPermissiveLicense(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}
@@ -679,6 +702,7 @@ func TestEveryLinkedModuleHasANoticeAndAPermissiveLicense(t *testing.T) {
 // modules (uuid, go-humanize, bigfft, libc, mathutil, memory) everywhere, go-strftime and purego only on
 // darwin, numcpus only on linux.
 func TestNoticesNameTheTransitiveModulesOfEachPlatform(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}

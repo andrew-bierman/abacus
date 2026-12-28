@@ -35,6 +35,7 @@ echo "gh $* <<< $(cat)" >>"$FAKE_LOG"
 const appleIDCreds = "# comment\nP12_PATH=@P12@\nP12_PASSWORD=\"p12-pw\"\nAPPLE_ID=me@example.com\nAPPLE_APP_PASSWORD=app-secret-pw\nAPPLE_TEAM_ID=TEAM1\n"
 
 func TestSetSecretsSendsValuesOnStdinAndNeverPrintsThem(t *testing.T) {
+	t.Parallel()
 	run, log := setSecretsRig(t, appleIDCreds, 0o600)
 	out, err := run("o/r1", "o/r2")
 	if err != nil {
@@ -60,6 +61,7 @@ func TestSetSecretsSendsValuesOnStdinAndNeverPrintsThem(t *testing.T) {
 }
 
 func TestSetSecretsDryRunListsNamesOnly(t *testing.T) {
+	t.Parallel()
 	run, log := setSecretsRig(t, appleIDCreds, 0o600)
 	out, err := run("--dry-run", "o/r")
 	if err != nil || !strings.Contains(out, "o/r: would set APPLE_NOTARY_PASSWORD") {
@@ -76,6 +78,7 @@ func TestSetSecretsDryRunListsNamesOnly(t *testing.T) {
 }
 
 func TestSetSecretsRefusesLooseModeAndPartialGroups(t *testing.T) {
+	t.Parallel()
 	run, _ := setSecretsRig(t, appleIDCreds, 0o644)
 	if out, err := run("o/r"); err == nil || !strings.Contains(out, "mode 0600") {
 		t.Fatalf("want a mode refusal, got %v\n%s", err, out)
