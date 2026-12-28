@@ -353,8 +353,12 @@ type stateSource struct {
 	peer *Peer
 }
 
-// readSources reads every source concurrently and merges their views. A source that cannot be
-// read is counted in Skipped, with why; the read fails only when none can be read.
+// maxConcurrentSources caps simultaneous daemon/peer state-API reads so a large peer list
+// never spawns unbounded concurrent dials on an oversubscribed host.
+const maxConcurrentSources = 8
+
+// readSources reads every source with bounded concurrency and merges their views. A source that
+// cannot be read is counted in Skipped, with why; the read fails only when none can be read.
 func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, error) {
 	if len(srcs) == 0 {
 		return View{}, nil
@@ -364,11 +368,16 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 		err error
 	}
 	results := make([]result, len(srcs))
+	sem := make(chan struct{}, maxConcurrentSources)
 	var wg sync.WaitGroup
 	for i := range srcs {
+		sem <- struct{}{}
 		wg.Add(1)
 		go func(i int) {
-			defer wg.Done()
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
 			results[i].v, results[i].err = m.readSource(ctx, srcs[i])
 		}(i)
 	}
@@ -391,6 +400,12 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 			out.History = v.History
 			out.Snapshot.Runs, out.Snapshot.NeedsHuman = nil, nil
 			out.Queue.Rows, out.History.Runs = nil, nil
+		}
+		if out.Queue.AsOf == "" && v.Queue.AsOf != "" {
+			out.Queue.AsOf = v.Queue.AsOf
+		}
+		if out.History.AsOf == "" && v.History.AsOf != "" {
+			out.History.AsOf = v.History.AsOf
 		}
 		if out.QueueErr == "" {
 			out.QueueErr = v.QueueErr
@@ -422,7 +437,8 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 	return out, nil
 }
 
-// readSource reads one daemon's view, queue (best effort) and history (best effort).
+// readSource reads one daemon's snapshot first (so an unreachable peer fails in one attempt),
+// then reads queue and history concurrently as best-effort supplements.
 func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	var c *Client
 	var err error
@@ -436,16 +452,49 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	if err != nil {
 		return View{}, wrapSourceErr(label, err)
 	}
-	v, err := c.View(ctx)
+	snap, err := c.Snapshot(ctx)
 	if err != nil {
 		return View{}, wrapSourceErr(label, err)
 	}
-	// History is best effort: an older daemon without the route still shows runs and queue.
-	var herr error
-	if v.History, herr = c.History(ctx); herr != nil {
-		v.HistoryErr = herr.Error()
+	// Preserve per-host attribution before runs from multiple daemons are concatenated.
+	machine := snap.Daemon.Machine
+	if machine == "" {
+		machine = label
 	}
-	v.Notes = healthNotes(v, m.now())
+	if machine != "" {
+		for i := range snap.Runs {
+			if snap.Runs[i].Machine == "" {
+				snap.Runs[i].Machine = machine
+			}
+		}
+	}
+	v := View{Snapshot: snap}
+	var qErr, hErr error
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		v.Queue, qErr = c.Queue(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		v.History, hErr = c.History(ctx)
+	}()
+	wg.Wait()
+	if qErr != nil {
+		v.QueueErr = wrapSourceErr(label, qErr).Error()
+	}
+	if hErr != nil {
+		v.HistoryErr = wrapSourceErr(label, hErr).Error()
+	}
+	notes := healthNotes(v, m.now())
+	if label != "" && len(notes) > 0 {
+		prefix := "peer " + core.Sanitize(label) + ": "
+		for i, n := range notes {
+			notes[i] = prefix + n
+		}
+	}
+	v.Notes = notes
 	return v, nil
 }
 
