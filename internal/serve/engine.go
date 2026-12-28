@@ -636,7 +636,13 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 	if maxAgeMS < 0 {
 		return core.TaskSnapshot{}, usageErr("max_age_ms is at least 0")
 	}
-	if s, ok := e.memo.get(key, min(time.Duration(maxAgeMS)*time.Millisecond, maxAgeCap), arrival(ctx)); ok {
+	// Capped in milliseconds, before it is multiplied: a max_age_ms too large for a duration would wrap into a
+	// negative one, which is no age at all, and the request asking for the oldest data would read afresh.
+	maxAge := time.Duration(maxAgeCap)
+	if ms := int64(maxAgeMS); ms < int64(maxAgeCap/time.Millisecond) {
+		maxAge = time.Duration(ms) * time.Millisecond
+	}
+	if s, ok := e.memo.get(key, maxAge, arrival(ctx)); ok {
 		return s, nil
 	}
 	e.entries(ctx, core.DomainTasks) // the first request prepares the tools, which clears the memo: not during its read

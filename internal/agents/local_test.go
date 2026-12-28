@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -294,5 +295,43 @@ func TestLocalReportsHostBesideAgents(t *testing.T) {
 	_, extra, _ := newLocal(fstest.MapFS{}, nil, nil, nil).Agents(context.Background())
 	if h := core.CleanHost(extra.Host); h == nil || *h.CPUPercent != 23.5 || *h.MemTotal != 16<<30 || len(h.Load) != 3 {
 		t.Fatalf("host = %+v, want the injected sample", extra.Host)
+	}
+}
+
+// The git counts are read on goroutines of their own, where the caller's recovery cannot see a panic: a counter
+// that panics leaves that agent's counts unknown and is tried again later, it does not take the process down.
+func TestAPanickingDirtyCounterLeavesTheCountsUnknown(t *testing.T) {
+	fsys := fstest.MapFS{"work/orchard/.git/HEAD": {Data: []byte("ref: refs/heads/main\n")}}
+	clock := now
+	var calls atomic.Int32
+	l := NewLocal(Options{
+		FS: fsys, Home: "/home/u", Now: func() time.Time { return clock },
+		Procs: func(context.Context) ([]Proc, error) {
+			return []Proc{{PID: 100, PPID: 1, Name: "claude", Cwd: "/work/orchard", StartUnix: now.Add(-time.Hour).Unix()}}, nil
+		},
+		Panes:  func(context.Context) ([]Pane, error) { return nil, nil },
+		Hermes: func(context.Context, string, time.Time, int) ([]hermesSession, error) { return nil, nil },
+		Dirty: func(context.Context, string) (core.AgentGit, bool) {
+			if calls.Add(1) == 1 {
+				panic("git counter bug")
+			}
+			return core.AgentGit{Modified: 2}, true
+		},
+		Host: fixtureHost,
+	})
+	got, _, err := l.Agents(context.Background())
+	if err != nil || len(got) != 1 {
+		t.Fatalf("Agents with a panicking counter: %v, %+v", err, got)
+	}
+	if got[0].Repo != "orchard" || got[0].Git != nil || calls.Load() != 1 {
+		t.Fatalf("a panicked count: repo %q, git %+v, %d calls; want counts unknown and one call", got[0].Repo, got[0].Git, calls.Load())
+	}
+	clock = clock.Add(dirtyTTL + time.Second)
+	got, _, err = l.Agents(context.Background())
+	if err != nil || len(got) != 1 {
+		t.Fatalf("Agents after the panic: %v, %+v", err, got)
+	}
+	if calls.Load() != 2 || got[0].Git == nil || got[0].Git.Modified != 2 {
+		t.Fatalf("the poll after the panic: %d calls, git %+v; want the count to be tried again", calls.Load(), got[0].Git)
 	}
 }

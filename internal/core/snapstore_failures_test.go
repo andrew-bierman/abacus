@@ -89,6 +89,22 @@ func TestCountAndWholeReadFailuresDoNotReplaceEachOther(t *testing.T) {
 	}
 }
 
+// A remembered failure whose stamp is in the future (the clock was set back behind it) has no known age: the
+// workspace is tried again at once, as the disk store already does, instead of waiting for the clock to pass.
+func TestAFailureFromAfterAClockSetBackIsNotRemembered(t *testing.T) {
+	now := time.Unix(5000, 0)
+	mem := &core.MemorySnapshotStore{Now: func() time.Time { return now }}
+	mem.SaveFailure("/w/a", "fp", errors.New("locked"))
+	now = now.Add(-time.Hour)
+	if _, kept := mem.LoadFailure("/w/a", "fp"); kept {
+		t.Error("a failure stamped after the clock was set back is still remembered")
+	}
+	now = now.Add(time.Hour)
+	if _, kept := mem.LoadFailure("/w/a", "fp"); !kept {
+		t.Error("the failure was forgotten for good, not just for the clock going backwards")
+	}
+}
+
 // Retain forgets everything about a workspace that went away, its failure too.
 func TestRetainForgetsFailures(t *testing.T) {
 	mem := &core.MemorySnapshotStore{}
