@@ -312,7 +312,7 @@ func TestConfigValidateTOML(t *testing.T) {
 	}
 
 	badPath := filepath.Join(dir, "bad.toml")
-	if err := os.WriteFile(badPath, []byte("[[probes]]\nname = \"p\"\ncontract = \"bad\"\nurl = \"https://example.com\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(badPath, []byte("version = 1\n[[probes]]\nname = \"p\"\ncontract = \"bad\"\nurl = \"https://example.com\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	code, _, errOut = configRun(t, filepath.Join(dir, "c.json"), "validate", badPath)

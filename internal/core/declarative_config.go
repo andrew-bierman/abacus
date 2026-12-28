@@ -11,7 +11,10 @@ import (
 	"strings"
 )
 
-const maxDeclarativeConfigBytes = 1 << 20 // 1 MiB
+const (
+	maxDeclarativeConfigBytes       = 1 << 20 // 1 MiB
+	CurrentDeclarativeConfigVersion = 1
+)
 
 var (
 	envVarNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -39,9 +42,10 @@ var (
 // DeclarativeConfig is Abacus's dotfile-friendly TOML configuration (~/.config/abacus/config.toml).
 // Secrets are never stored inline; authentication references environment variable names only.
 type DeclarativeConfig struct {
-	Tasks  TasksDeclarativeConfig `json:"tasks"`
-	Hub    HubConfig              `json:"hub"`
-	Probes []ProbeConfig          `json:"probes,omitempty"`
+	Version int                    `json:"version"`
+	Tasks   TasksDeclarativeConfig `json:"tasks"`
+	Hub     HubConfig              `json:"hub"`
+	Probes  []ProbeConfig          `json:"probes,omitempty"`
 }
 
 // TasksDeclarativeConfig declares task sources without requiring external daemons.
@@ -145,6 +149,8 @@ func DeclarativeConfigExample() string {
 	return `# Abacus declarative configuration (~/.config/abacus/config.toml)
 # Never store raw tokens here; reference environment variables instead.
 
+version = 1
+
 [hub]
 mode = "local" # "local", "hub", or "client"
 
@@ -174,8 +180,15 @@ ttl = 60
 `
 }
 
-// Validate checks every declared source, host, and probe for structural and security invariants.
+// Validate checks schema version and every declared source, host, and probe for structural and security invariants.
 func (c DeclarativeConfig) Validate() error {
+	if c.Version == 0 {
+		return fmt.Errorf("version is required (expected version = %d)", CurrentDeclarativeConfigVersion)
+	}
+	if c.Version != CurrentDeclarativeConfigVersion {
+		return fmt.Errorf("unsupported config version %d (expected %d)", c.Version, CurrentDeclarativeConfigVersion)
+	}
+
 	for i, lt := range c.Tasks.LocalTasks {
 		if strings.TrimSpace(lt.Path) == "" {
 			return fmt.Errorf("tasks.localtasks[%d]: path is required", i)
@@ -370,6 +383,17 @@ func ParseDeclarativeTOML(data []byte) (DeclarativeConfig, error) {
 
 func assignTOMLKey(cfg *DeclarativeConfig, section, key, valRaw string) error {
 	switch section {
+	case "":
+		switch key {
+		case "version", "schema_version":
+			n, err := strconv.Atoi(valRaw)
+			if err != nil {
+				return fmt.Errorf("%s must be an integer: %w", key, err)
+			}
+			cfg.Version = n
+		default:
+			return fmt.Errorf("key %q must appear under a section", key)
+		}
 	case "hub":
 		s, err := parseTOMLString(valRaw)
 		if err != nil {

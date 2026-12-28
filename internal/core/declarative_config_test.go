@@ -20,6 +20,9 @@ func TestDeclarativeConfig_ParseAndValidate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDeclarativeConfig(example): %v", err)
 	}
+	if cfg.Version != CurrentDeclarativeConfigVersion {
+		t.Fatalf("Version = %d, want %d", cfg.Version, CurrentDeclarativeConfigVersion)
+	}
 	if cfg.Hub.Mode != "local" || len(cfg.Hub.Hosts) != 1 || cfg.Hub.Hosts[0].Name != "macmini" {
 		t.Fatalf("unexpected hub config: %+v", cfg.Hub)
 	}
@@ -43,44 +46,51 @@ func TestDeclarativeConfig_RejectsInvalidAndRawSecrets(t *testing.T) {
 		want string
 	}{
 		{
+			name: "missing version",
+			toml: "[hub]\nmode = \"local\"\n",
+			want: "version is required",
+		},
+		{
+			name: "unsupported version",
+			toml: "version = 99\n[hub]\nmode = \"local\"\n",
+			want: "unsupported config version 99",
+		},
+		{
 			name: "unknown section",
-			toml: "[bogus]\nkey = \"val\"\n",
+			toml: "version = 1\n[bogus]\nkey = \"val\"\n",
 			want: "unknown section",
 		},
 		{
 			name: "raw secret in github token_env",
-			toml: "[[tasks.github]]\nrepo = \"andrew-bierman/abacus\"\ntoken_env = \"ghp_secret123\"\n",
-			want: "hub", // wait: check below
+			toml: "version = 1\n[[tasks.github]]\nrepo = \"andrew-bierman/abacus\"\ntoken_env = \"ghp_secret123\"\n",
+			want: "environment variable name",
 		},
 		{
 			name: "raw bearer secret in probe",
-			toml: "[[probes]]\nname = \"p1\"\ncontract = \"abacus.quota.v1\"\nurl = \"https://example.com/q.json\"\nbearer_token_env = \"Bearer xyz\"\n",
+			toml: "version = 1\n[[probes]]\nname = \"p1\"\ncontract = \"abacus.quota.v1\"\nurl = \"https://example.com/q.json\"\nbearer_token_env = \"Bearer xyz\"\n",
 			want: "environment variable name",
 		},
 		{
 			name: "invalid probe contract",
-			toml: "[[probes]]\nname = \"p1\"\ncontract = \"abacus.unknown.v1\"\nurl = \"https://example.com/q.json\"\n",
+			toml: "version = 1\n[[probes]]\nname = \"p1\"\ncontract = \"abacus.unknown.v1\"\nurl = \"https://example.com/q.json\"\n",
 			want: "unsupported contract",
 		},
 		{
 			name: "duplicate probe names",
-			toml: "[[probes]]\nname = \"dup\"\ncontract = \"abacus.quota.v1\"\ncmd = [\"probe\"]\n[[probes]]\nname = \"dup\"\ncontract = \"abacus.spend.v1\"\ncmd = [\"probe\"]\n",
+			toml: "version = 1\n[[probes]]\nname = \"dup\"\ncontract = \"abacus.quota.v1\"\ncmd = [\"probe\"]\n[[probes]]\nname = \"dup\"\ncontract = \"abacus.spend.v1\"\ncmd = [\"probe\"]\n",
 			want: "duplicate probe name",
 		},
 		{
 			name: "relative localtasks path",
-			toml: "[[tasks.localtasks]]\npath = \"relative/tickets\"\n",
+			toml: "version = 1\n[[tasks.localtasks]]\npath = \"relative/tickets\"\n",
 			want: "must be absolute or start with ~/",
 		},
 		{
 			name: "bad host URL",
-			toml: "[[hub.hosts]]\nname = \"box\"\nurl = \"ftp://box.local\"\n",
+			toml: "version = 1\n[[hub.hosts]]\nname = \"box\"\nurl = \"ftp://box.local\"\n",
 			want: "unsupported url scheme",
 		},
 	}
-
-	// Fix expectation for raw secret in github token_env.
-	cases[1].want = "environment variable name"
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
