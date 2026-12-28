@@ -259,6 +259,9 @@ func TestEvaluateStatesOrderAndValues(t *testing.T) {
 	if byID["lead"].Unit != "h" || byID["lead"].Note == "" {
 		t.Fatalf("lead = %+v", byID["lead"])
 	}
+	if !strings.Contains(byID["revert"].Note, "2 changes taken back") {
+		t.Fatalf("revert note = %+v", byID["revert"])
+	}
 }
 
 func TestEvaluateNoneFewAndEmpty(t *testing.T) {

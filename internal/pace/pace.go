@@ -198,7 +198,7 @@ func Evaluate(r Report, limits Limits) []LimitResult {
 			}
 		case FromTakenBack:
 			value = numPtr(float64(r.Now.Reverts))
-			noteOf = countNote(r.Now.Shipped)
+			noteOf = fmt.Sprintf("from %d changes taken back in 7 days", r.Now.Reverts)
 		case FromToLand:
 			if r.Now.Hours != nil {
 				value = numPtr(*r.Now.Hours)
