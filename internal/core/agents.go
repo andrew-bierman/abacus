@@ -269,7 +269,12 @@ func (a Agent) Guess() bool {
 
 // RateLimit is one harness account's usage windows, nil when a window is unknown.
 type RateLimit struct {
-	Harness        string   `json:"harness"`
+	Harness string `json:"harness"`
+	// Account names the harness account these windows belong to (an email or alias), so one
+	// harness can report several accounts side by side; empty when the source did not say.
+	Account string `json:"account,omitempty"`
+	// Plan is the account's plan label when the source knows it ("max", "pro", ...).
+	Plan           string   `json:"plan,omitempty"`
 	FiveHourPct    *float64 `json:"five_hour_pct,omitempty"`
 	FiveHourResets string   `json:"five_hour_resets_at,omitempty"`
 	SevenDayPct    *float64 `json:"seven_day_pct,omitempty"`
@@ -319,15 +324,24 @@ func RateLimitStale(updatedAt string, now time.Time) bool {
 	return err != nil || now.Sub(t) > RateLimitStaleAfter || t.Sub(now) > rateLimitSkew
 }
 
-// mergeRateLimits keeps one entry per harness (two feeds may both see one account): the one updated
-// most recently wins, an entry with a known time beating one without, then the earlier feed.
+// rateLimitKey identifies one account's windows: a harness plus its account (an account-less read
+// keeps the plain harness, so one harness with no account still yields one line).
+func rateLimitKey(l RateLimit) string {
+	if l.Account == "" {
+		return l.Harness
+	}
+	return l.Harness + "\x00" + l.Account
+}
+
+// mergeRateLimits keeps one entry per harness account (two feeds may both see one account): the one
+// updated most recently wins, an entry with a known time beating one without, then the earlier feed.
 func mergeRateLimits(in []RateLimit) []RateLimit {
 	var out []RateLimit
 	at := map[string]int{}
 	for _, l := range in {
-		i, ok := at[l.Harness]
+		i, ok := at[rateLimitKey(l)]
 		if !ok {
-			at[l.Harness] = len(out)
+			at[rateLimitKey(l)] = len(out)
 			out = append(out, l)
 			continue
 		}
@@ -535,6 +549,8 @@ func CleanExtra(x AgentsExtra) AgentsExtra {
 	var out AgentsExtra
 	for _, l := range x.RateLimits {
 		l.Harness = CleanAgentText(l.Harness, maxAgentFields)
+		l.Account = CleanAgentText(l.Account, 120)
+		l.Plan = CleanAgentText(l.Plan, 40)
 		l.FiveHourResets, l.SevenDayResets, l.UpdatedAt = CleanAgentText(l.FiveHourResets, maxAgentFields), CleanAgentText(l.SevenDayResets, maxAgentFields), CleanAgentText(l.UpdatedAt, maxAgentFields)
 		l.FiveHourPct, l.SevenDayPct = pct(l.FiveHourPct), pct(l.SevenDayPct)
 		l.ShortWindowMinutes, l.LongWindowMinutes = max(0, l.ShortWindowMinutes), max(0, l.LongWindowMinutes)

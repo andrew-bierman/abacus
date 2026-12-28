@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrew-bierman/abacus/internal/agents"
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
@@ -102,6 +103,15 @@ func renderAgents(w io.Writer, r core.AgentsReport, now time.Time) {
 	}
 	for _, l := range r.RateLimits {
 		s := "  limits " + core.Sanitize(core.HarnessTitle(l.Harness))
+		if l.Account != "" {
+			s += " " + core.Sanitize(l.Account)
+		}
+		if l.Plan != "" {
+			s += " (" + core.Sanitize(l.Plan) + ")"
+		}
+		if agents.QuotaLimitWarns(l) {
+			s += "  " + agents.QuotaWarnBadge
+		}
 		if l.FiveHourPct != nil {
 			s += fmt.Sprintf("  %s %.0f%%", core.WindowLabel(l.ShortWindowMinutes, "5h"), *l.FiveHourPct)
 		}
