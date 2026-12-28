@@ -255,3 +255,44 @@ func TestLocalCswapCacheTTLBackoffCoalescingAndIsolation(t *testing.T) {
 		t.Fatalf("coalesced probe: calls=%d first=%+v", probeCalls.Load(), first)
 	}
 }
+
+// The cswap read that Agents overlaps with the file walk runs on a goroutine of its own, where the caller's
+// recovery cannot see a panic: a reader that panics costs that poll its cswap quota, not the process.
+func TestAPanickingCswapReaderCostsThePollItsQuotaNotTheProcess(t *testing.T) {
+	var calls atomic.Int32
+	l := NewLocal(Options{
+		FS: fstest.MapFS{}, Home: "/home/u", Now: func() time.Time { return now },
+		Procs: func(context.Context) ([]Proc, error) { return nil, nil },
+		Panes: func(context.Context) ([]Pane, error) { return nil, nil },
+		Dirty: func(context.Context, string) (core.AgentGit, bool) { return core.AgentGit{}, false },
+		Host:  fixtureHost,
+		Cswap: func(context.Context) ([]core.RateLimit, error) {
+			if calls.Add(1) == 1 {
+				panic("cswap reader bug")
+			}
+			pct := 12.0
+			return []core.RateLimit{{Harness: core.HarnessClaude, Account: "work", FiveHourPct: &pct}}, nil
+		},
+	})
+	_, extra, err := l.Agents(context.Background())
+	if err != nil {
+		t.Fatalf("Agents with a panicking cswap reader: %v", err)
+	}
+	if len(extra.RateLimits) != 0 || calls.Load() != 1 {
+		t.Fatalf("a panicked read: limits=%+v calls=%d, want no cswap limits and one call", extra.RateLimits, calls.Load())
+	}
+	// Nothing was remembered and the probe is not left in flight, so the next poll reads again and gets the real answer.
+	l.mu.Lock()
+	probing := l.cswap.probing
+	l.mu.Unlock()
+	if probing {
+		t.Fatal("the panicked probe is still recorded as in flight")
+	}
+	_, extra, err = l.Agents(context.Background())
+	if err != nil {
+		t.Fatalf("Agents after the panic: %v", err)
+	}
+	if calls.Load() != 2 || len(extra.RateLimits) != 1 || *extra.RateLimits[0].FiveHourPct != 12 {
+		t.Fatalf("the poll after the panic: limits=%+v calls=%d, want 12 and two calls", extra.RateLimits, calls.Load())
+	}
+}

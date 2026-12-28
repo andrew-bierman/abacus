@@ -204,7 +204,9 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 			cswapWG.Add(1)
 			go func() {
 				defer cswapWG.Done()
-				cswapLims = l.readCswap(ctx, now)
+				// Nobody above this goroutine can recover a panic from it: a reader that panics costs this poll
+				// its cswap quota (the status-line reading takes over), not the process.
+				_ = core.Recovered(func() { cswapLims = l.readCswap(ctx, now) })
 			}()
 		}
 	}
@@ -767,7 +769,13 @@ func (l *Local) fillDirty(ctx context.Context, list []core.Agent) {
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			g, ok := l.o.Dirty(ctx, d)
+			var (
+				g  core.AgentGit
+				ok bool
+			)
+			// As the cswap read: this runs where the caller's recovery cannot see a panic, so a counter that
+			// panics leaves this agent's counts unknown (and retries them later), not the process down.
+			_ = core.Recovered(func() { g, ok = l.o.Dirty(ctx, d) })
 			if !ok && ctx.Err() != nil { // a cancelled count says nothing about the folder
 				return
 			}

@@ -2,6 +2,7 @@ package serve_test
 
 import (
 	"context"
+	"math"
 	"sync/atomic"
 	"testing"
 
@@ -66,5 +67,26 @@ func TestTasksListMaxAgeReusesTheLastRead(t *testing.T) {
 	}
 	if r := c.call("tasks.list", map[string]any{"max_age_ms": -5}); r.Error == nil {
 		t.Fatal("a negative max_age_ms was accepted")
+	}
+}
+
+// A max_age_ms too large to be a duration is the cap, not a wrapped-around age (which would be negative, so
+// that the request asking for the oldest data read the tracker afresh every time).
+func TestTasksListMaxAgeIsCappedNotWrapped(t *testing.T) {
+	c, f := readyClient(t)
+	var reads atomic.Int32
+	f.tasks.mu.Lock()
+	f.tasks.snapHook = func(context.Context) error { reads.Add(1); return nil }
+	f.tasks.mu.Unlock()
+	list(t, c, nil)
+	before := reads.Load()
+	// the first is the smallest value that wraps when multiplied into a duration
+	for _, ms := range []int64{9223372036855, math.MaxInt64} {
+		if r := c.call("tasks.list", map[string]any{"max_age_ms": ms, "query": "status:open", "sort": "title"}); r.Error != nil {
+			t.Fatalf("max_age_ms %d: %v", ms, r.Error)
+		}
+		if reads.Load() != before {
+			t.Fatalf("max_age_ms %d read the tracker again (%d reads) instead of reusing the last read", ms, reads.Load()-before)
+		}
 	}
 }

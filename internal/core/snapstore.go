@@ -297,11 +297,14 @@ func (s *MemorySnapshotStore) now() time.Time {
 }
 
 // LoadFailure returns the error a workspace's last failed read gave, while it is fresh and the fingerprint is the same.
+// A failure stamped after now (the clock was set back) has no known age, so it is not remembered, as on disk.
 func (s *MemorySnapshotStore) LoadFailure(dir, fp string) (error, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e, ok := s.fails[dir]; ok && e.fp == fp && s.now().Sub(e.at) < FailureMemoTTL {
-		return e.err, true
+	if e, ok := s.fails[dir]; ok && e.fp == fp {
+		if age := s.now().Sub(e.at); age >= 0 && age < FailureMemoTTL {
+			return e.err, true
+		}
 	}
 	return nil, false
 }
