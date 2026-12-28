@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -172,17 +173,25 @@ func TestSessionsFallbackJSONIsUnavailableWithEmptyArrays(t *testing.T) {
 	}
 }
 
-func TestSessionsDemoDoesNotDetectOrBuild(t *testing.T) {
+func TestSessionsDemoUsesFixtureWithoutDetecting(t *testing.T) {
 	var o, e bytes.Buffer
+	other := &modtest.Fake{IDStr: "bd", Det: core.Detection{State: core.Ready}}
+	var built cli.Options
 	code := cli.Run([]string{"sessions", "--demo", "--json"}, cli.Deps{
 		Out: &o, Err: &e, Version: "test",
-		Build: func(cli.Options) *core.Registry {
-			t.Error("demo sessions built providers")
-			return core.NewRegistry()
+		Build: func(op cli.Options) *core.Registry {
+			built = op
+			return core.NewRegistry(other)
 		},
 	})
 	if code != 0 || e.Len() != 0 {
 		t.Fatalf("demo sessions: code=%d err=%q", code, e.String())
+	}
+	if !built.Demo {
+		t.Errorf("demo sessions built with Demo=false")
+	}
+	if other.DetectCalls != 0 {
+		t.Errorf("demo sessions detected another tool %d times", other.DetectCalls)
 	}
 	var got struct {
 		Demo      bool              `json:"demo"`
@@ -196,5 +205,31 @@ func TestSessionsDemoDoesNotDetectOrBuild(t *testing.T) {
 	}
 	if !got.Demo || !got.Available || len(got.NeedsYou) == 0 || len(got.Working) == 0 || len(got.Quiet) == 0 {
 		t.Errorf("demo report = %+v", got)
+	}
+}
+
+func TestSessionsAbsentRexBinaryFallsBackGracefully(t *testing.T) {
+	// The real rex module with no binary on PATH: Triage is unavailable, sessions still exits 0.
+	rexMod := rex.New(rex.Options{
+		LookPath: func(string) (string, error) { return "", errors.New("not found") },
+		Getenv:   func(string) string { return "" },
+	})
+	for _, args := range [][]string{{"sessions"}, {"sessions", "--json"}} {
+		code, out, errOut := run(t, []core.Module{rexMod}, args...)
+		if code != 0 || errOut != "" {
+			t.Fatalf("%v: code=%d err=%q out=%q", args, code, errOut, out)
+		}
+		if !strings.Contains(out, "not installed") {
+			t.Errorf("%v missing absent-binary note:\n%s", args, out)
+		}
+		if args[len(args)-1] == "--json" {
+			var got sessionsFallbackDoc
+			if err := json.Unmarshal([]byte(out), &got); err != nil {
+				t.Fatalf("invalid fallback JSON: %v\n%s", err, out)
+			}
+			if got.Available || !strings.Contains(got.Note, "not installed") {
+				t.Errorf("fallback JSON header = %+v", got)
+			}
+		}
 	}
 }

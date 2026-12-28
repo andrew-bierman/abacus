@@ -35,14 +35,14 @@ func runSessions(rest []string, d Deps) int {
 	if code, ok := o.resolve(d); !ok {
 		return code
 	}
+	// Sessions reads only Rex, so no other tool is detected or unpacked.
+	reg := d.Build(o).Only("rex")
 	if o.Demo {
-		rep := abtop.DemoSessionsReport()
-		return writeSessionsReport(d, rep, asJSON)
+		return writeSessionsReport(d, abtop.DemoSessionsReport(), asJSON)
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	// Sessions reads only Rex, so no other tool is detected or unpacked.
-	entries := d.detectRegistry(ctx, d.Build(o).Only("rex"))
+	entries := d.detectRegistry(ctx, reg)
 	res := rex.TriageResult{State: rex.TriageUnavailable, Note: "Rex triage is not available (optional)"}
 	for _, e := range entries {
 		if m, ok := e.Module.(triageModule); ok {
