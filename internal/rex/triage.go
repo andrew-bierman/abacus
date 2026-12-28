@@ -152,6 +152,21 @@ type TriagePane struct {
 	Cwd string `json:"-"`
 }
 
+// UnmarshalJSON accepts an optional cwd from a newer action (it is not emitted again) so a pane
+// whose repo is still a worktree path can be resolved.
+func (p *TriagePane) UnmarshalJSON(data []byte) error {
+	type paneAlias TriagePane
+	aux := struct {
+		*paneAlias
+		Cwd string `json:"cwd"`
+	}{paneAlias: (*paneAlias)(p)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	p.Cwd = aux.Cwd
+	return nil
+}
+
 // TriageChoice is a multiple-choice prompt rex-status found on a blocked pane.
 type TriageChoice struct {
 	Question   string               `json:"question,omitempty"`
@@ -201,7 +216,7 @@ func (m *Module) Triage(ctx context.Context) TriageResult {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	argv := append([]string{bin}, triageArgv()...)
-	out, exit, err := m.run.Run(runCtx, bin, argv[1:]...)
+	out, stderr, exit, err := m.run.RunSplit(runCtx, bin, argv[1:]...)
 	if err != nil {
 		if runCtx.Err() != nil {
 			return TriageResult{State: TriageUnavailable, Note: "rex-status triage timed out"}
@@ -215,7 +230,7 @@ func (m *Module) Triage(ctx context.Context) TriageResult {
 		if exit == exitAmbiguous {
 			return TriageResult{State: TriageUnavailable, Note: "Rex could not choose a server for triage"}
 		}
-		lower := strings.ToLower(string(out))
+		lower := strings.ToLower(string(out) + "\n" + string(stderr))
 		switch {
 		case strings.Contains(lower, "no action named") && strings.Contains(lower, "rex_status_triage"),
 			strings.Contains(lower, "unknown action") && strings.Contains(lower, "rex_status_triage"),

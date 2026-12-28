@@ -359,6 +359,19 @@ func (r readOnly) Run(ctx context.Context, name string, args ...string) ([]byte,
 	return r.inner.Run(ctx, name, args...)
 }
 
+// RunSplit is Run with stdout and stderr kept apart, for a read whose failure explanation is on
+// stderr (the optional rex-status action). A runner that cannot split keeps stderr empty.
+func (r readOnly) RunSplit(ctx context.Context, name string, args ...string) ([]byte, []byte, int, error) {
+	if !allowedArgv(args) {
+		return nil, nil, -1, fmt.Errorf("rex %q is not allowed: this module is read-only", args)
+	}
+	if sr, ok := r.inner.(core.SplitRunner); ok {
+		return sr.RunSplit(ctx, name, args...)
+	}
+	out, exit, err := r.inner.Run(ctx, name, args...)
+	return out, nil, exit, err
+}
+
 // scrubbed are the variables rex needs to find its server: HOME and PATH, the XDG base
 // directories (the server socket lives under XDG_RUNTIME_DIR), and the REX_* variables Rex sets
 // itself (REX_SERVER, REX_BLOCK, REX_BIN_DIR; REX_SESSION is only an override).

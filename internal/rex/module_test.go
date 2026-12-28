@@ -20,9 +20,10 @@ var (
 )
 
 type resp struct {
-	out  string
-	exit int
-	err  error
+	out    string
+	stderr string
+	exit   int
+	err    error
 }
 
 // fake is a scripted Runner keyed by the joined argv. It never runs anything; an argv with no
@@ -74,6 +75,16 @@ func (f *fake) Run(ctx context.Context, name string, args ...string) ([]byte, in
 		return nil, -1, fmt.Errorf("no script for %q", key)
 	}
 	return []byte(r.out), r.exit, r.err
+}
+
+// RunSplit keeps stderr from the scripted response, for reads that classify an error message.
+func (f *fake) RunSplit(ctx context.Context, name string, args ...string) ([]byte, []byte, int, error) {
+	key := strings.Join(args, " ")
+	out, exit, err := f.Run(ctx, name, args...)
+	f.mu.Lock()
+	stderr := f.resp[key].stderr
+	f.mu.Unlock()
+	return out, []byte(stderr), exit, err
 }
 
 func (f *fake) called() []string {

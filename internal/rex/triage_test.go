@@ -236,7 +236,8 @@ func TestTriageResolvesWorktreeToRepo(t *testing.T) {
 func TestTriagePaneResolvesRepoFromCwdOrPathRepo(t *testing.T) {
 	raw := `{"observed_at":1,"panes":[
 		{"session_id":"s1","block_id":"b1","harness":"claude","bucket":"needs_you","repo":"abacus.worktrees/feat-ask","branch":""},
-		{"session_id":"s2","block_id":"b2","harness":"claude","bucket":"needs_you","repo":"shale","branch":"main"}
+		{"session_id":"s2","block_id":"b2","harness":"claude","bucket":"needs_you","repo":"shale","branch":"main"},
+		{"session_id":"s3","block_id":"b3","harness":"claude","bucket":"needs_you","repo":"/Code/abacus.worktrees/feat-cwd/sub","branch":"","cwd":"/Code/abacus.worktrees/feat-cwd/sub"}
 	]}`
 	snap, ok := ParseTriage([]byte(raw))
 	if !ok {
@@ -258,6 +259,16 @@ func TestTriagePaneResolvesRepoFromCwdOrPathRepo(t *testing.T) {
 		if p.SessionID == "s2" && (p.Repo != "shale" || p.Branch != "main" || p.IsWorktree) {
 			t.Errorf("plain pane changed = %+v", p)
 		}
+		if p.SessionID == "s3" && (p.Repo != "abacus" || p.Branch != "feat-cwd" || !p.IsWorktree || p.Cwd != "") {
+			t.Errorf("cwd pane = %+v, want repo abacus branch feat-cwd worktree", p)
+		}
+	}
+	out, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), `"cwd"`) {
+		t.Errorf("normalized JSON repeats cwd: %s", out)
 	}
 }
 
@@ -274,6 +285,17 @@ func TestTriageFallsBackWhenActionMissing(t *testing.T) {
 	}
 	if calls := f.called(); len(calls) != 1 || calls[0] != triageKey {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestTriageReadsActionMissingFromStderr(t *testing.T) {
+	// The real ExecRunner returns stdout separately; rex prints its no-action error on stderr.
+	f := &fake{resp: map[string]resp{
+		triageKey: {stderr: "Error: no action named \"rex_status_triage\". Run \"rex actions\" to list them.\n", exit: 1},
+	}}
+	res := triageMod(f).Triage(context.Background())
+	if res.State != TriageUnavailable || !strings.Contains(res.Note, "not installed") {
+		t.Fatalf("Triage = %+v, want unavailable action-not-installed", res)
 	}
 }
 
