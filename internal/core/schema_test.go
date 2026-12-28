@@ -43,6 +43,10 @@ func TestCheckedInSchemaMatchesTheGoTypes(t *testing.T) {
 			t.Errorf("docs/schema/v1/%s.json is out of date with the Go type %s (go test ./internal/core -update-schema, then review the diff: only additions are allowed within schema_version 1)", s.Name, s.Type)
 		}
 	}
+	// Standalone inbound host-probe contracts verified in internal/probes.
+	want["probe-quota.schema.json"] = true
+	want["probe-spend.schema.json"] = true
+
 	ents, err := os.ReadDir(schemaDir)
 	if err != nil {
 		t.Fatal(err)

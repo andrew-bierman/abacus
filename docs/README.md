@@ -15,6 +15,7 @@
 
 - [Native macOS app](../apps/mac/README.md) is the SwiftUI client in this repository (`apps/mac`).
 - [Tool contract](tool-contract.md) covers provider commands, typed reports, and how writes are confirmed.
+- [Host telemetry probes (`rex-probes`)](rex-probes.md) covers the versioned `abacus.quota.v1` and `abacus.spend.v1` probe contracts and host adapter recipes.
 - [Stdio protocol](serve-protocol.md) describes the JSON-RPC interface for native clients.
 - [Stability and release policy](stability-policy.md) says what clients can rely on and how often releases ship.
 - [Threat model](threat-model.md) says what Abacus protects, from whom, and what is out of scope.

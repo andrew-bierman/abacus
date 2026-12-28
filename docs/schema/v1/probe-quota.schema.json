@@ -1,0 +1,196 @@
+{
+  "$defs": {
+    "QuotaEntry": {
+      "description": "One provider or account quota snapshot reported by a host probe.",
+      "properties": {
+        "account": {
+          "description": "Account alias, email, or identifier when a provider supports multiple accounts.",
+          "type": "string"
+        },
+        "active": {
+          "description": "True when this account is currently selected in a multi-account switcher such as cswap.",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "Originating host name when entries from multiple peers are merged.",
+          "type": "string"
+        },
+        "meta": {
+          "description": "Extensible provider- or probe-specific metadata preserved across versions.",
+          "type": "object"
+        },
+        "plan": {
+          "description": "Plan tier label when known (for example: max, pro, plus, team).",
+          "type": "string"
+        },
+        "provider": {
+          "description": "Provider or harness identifier (open string: claude, codex, gemini, copilot, cursor, openai, etc.).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "description": "Optional health or threshold status (open string: ok, warn, exhausted, unknown).",
+          "type": "string"
+        },
+        "updated_at": {
+          "description": "RFC 3339 timestamp of when this account's quota was last refreshed by the source tool.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "windows": {
+          "description": "Usage windows for this account (for example 5h and 7d, daily, monthly, or credits).",
+          "items": {
+            "$ref": "#/$defs/QuotaWindow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "provider",
+        "windows"
+      ],
+      "type": "object"
+    },
+    "QuotaPace": {
+      "description": "Optional burn-rate and pace projection for a quota window.",
+      "properties": {
+        "ahead_of_pace": {
+          "description": "True when current utilization exceeds expected linear utilization at this point in the window.",
+          "type": "boolean"
+        },
+        "burn_rate_per_hour": {
+          "description": "Estimated consumption rate per hour in percentage points or the window's unit.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "expected_pct": {
+          "description": "Expected linear utilization percentage at the current time in the window.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "projected_exhaustion_at": {
+          "description": "RFC 3339 timestamp when the window is projected to hit 100% at the current burn rate.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "will_last_to_reset": {
+          "description": "True when the quota window is projected to last until resets_at.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "QuotaWindow": {
+      "description": "One quota or rate-limit window. Unknown measurements are omitted rather than zeroed.",
+      "properties": {
+        "limit": {
+          "description": "Total allowance for this window in the declared unit.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "meta": {
+          "description": "Extensible window-level metadata.",
+          "type": "object"
+        },
+        "name": {
+          "description": "Human-readable or canonical window key (for example: 5h, 7d, daily, monthly, credits).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "pace": {
+          "$ref": "#/$defs/QuotaPace"
+        },
+        "remaining_pct": {
+          "description": "Percentage of the window remaining (0-100). Consumers may derive used_pct = 100 - remaining_pct.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "resets_at": {
+          "description": "RFC 3339 timestamp when this window resets.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "unit": {
+          "description": "Unit for used/limit measurements (open string: percent, requests, tokens, credits, usd).",
+          "type": "string"
+        },
+        "used": {
+          "description": "Amount consumed in this window in the declared unit.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "used_pct": {
+          "description": "Percentage of the window consumed (0-100, or >100 for burst/overage).",
+          "minimum": 0,
+          "type": "number"
+        },
+        "window_minutes": {
+          "description": "Length of the window in minutes (for example: 300 for 5h, 10080 for 7d).",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://andrew-bierman.github.io/abacus/schema/v1/probe-quota.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Inbound host-probe contract (abacus.quota.v1) for provider rate limits and quota windows emitted by rex-probes or drop-in adapters. Open schema: unknown fields and meta objects are additive and preserved.",
+  "properties": {
+    "collected_at": {
+      "description": "RFC 3339 timestamp when rex-probes or the probe script collected this payload.",
+      "format": "date-time",
+      "type": "string"
+    },
+    "entries": {
+      "description": "Quota readings, one per provider/account.",
+      "items": {
+        "$ref": "#/$defs/QuotaEntry"
+      },
+      "type": "array"
+    },
+    "error": {
+      "description": "Optional non-fatal diagnostic message when a probe degraded or returned cached fallback data.",
+      "type": "string"
+    },
+    "host": {
+      "description": "Originating host or Tailscale machine name.",
+      "type": "string"
+    },
+    "meta": {
+      "description": "Extensible top-level metadata.",
+      "type": "object"
+    },
+    "probe": {
+      "description": "Logical probe identifier configured in rex-probes (for example: cswap, codexbar).",
+      "type": "string"
+    },
+    "schema": {
+      "const": "abacus.quota.v1",
+      "description": "Versioned probe contract identifier."
+    },
+    "source": {
+      "description": "Underlying CLI or adapter label that produced this payload.",
+      "type": "string"
+    },
+    "stale": {
+      "description": "True when rex-probes served a cached snapshot because a fresh run failed or timed out.",
+      "type": "boolean"
+    },
+    "ttl_seconds": {
+      "description": "Cache TTL in seconds declared by the probe runner.",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "collected_at",
+    "entries",
+    "schema"
+  ],
+  "title": "abacus.quota.v1",
+  "type": "object"
+}
