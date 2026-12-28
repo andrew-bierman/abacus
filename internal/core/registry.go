@@ -214,6 +214,22 @@ func (r *Registry) For(d DomainID) *Registry {
 	return out
 }
 
+// Only returns a registry over just the modules with one of these IDs, so a command that reads one
+// tool (for example sessions reading Rex triage) never detects or unpacks any other tool.
+func (r *Registry) Only(ids ...string) *Registry {
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	out := &Registry{meta: r.meta}
+	for _, m := range r.mods {
+		if want[m.ID()] {
+			out.mods = append(out.mods, m)
+		}
+	}
+	return out
+}
+
 // provides reports whether m has any capability of the domain (the interfaces ReadDomain and
 // ResolveProviders look for).
 func provides(m Module, d DomainID) bool {
