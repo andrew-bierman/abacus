@@ -24,6 +24,7 @@ import (
 //	[-S HOST] --autostart=false block ls -s SESSION --json
 //	[-S HOST] --autostart=false window ls -s SESSION --json
 //	[-S HOST] --autostart=false capture -s SESSION -b BLOCK --trim
+//	--autostart=false do rex_status_triage --json         (the optional rex-status plugin; local only)
 //	--autostart=false events --json                       (a stream; see allowedStreamArgv)
 //
 // Writes (they only focus a pane or open a new one; nothing sends input to a terminal, closes,
@@ -58,6 +59,12 @@ func captureArgv(host, session, block string) []string {
 }
 
 func eventsArgv() []string { return []string{autostartOff, "events", "--json"} }
+
+// triageArgv asks the optional rex-status plugin for its attention-sorted triage snapshot. It is the
+// only `do` shape allowed: an arbitrary action (or `api call`) could change a terminal.
+func triageArgv() []string {
+	return []string{autostartOff, "do", "rex_status_triage", "--json"}
+}
 
 func hostArgs(host string) []string {
 	if host == "" {
@@ -250,6 +257,7 @@ var (
 		shape(kOptHost, autostartOff, "block", "ls", "-s", kSession, "--json"),
 		shape(kOptHost, autostartOff, "window", "ls", "-s", kSession, "--json"),
 		shape(kOptHost, autostartOff, "capture", "-s", kSession, "-b", kBlock, "--trim"),
+		shape(autostartOff, "do", "rex_status_triage", "--json"),
 	}
 	streamShape = shape(autostartOff, "events", "--json")
 	writeShapes = [][]tok{

@@ -1,0 +1,101 @@
+{
+  "observed_at": "2026-12-29T00:15:00Z",
+  "counts": {
+    "needs_you": 1,
+    "working": 1,
+    "quiet": 1
+  },
+  "away_note": {
+    "text": "1 finished, 1 needs you",
+    "away_for": "15m",
+    "elapsed_s": 900,
+    "finished_count": 1,
+    "needs_you_count": 1
+  },
+  "delta": {
+    "since": "2026-12-29T00:00:00Z",
+    "elapsed_s": 900,
+    "finished_count": 1,
+    "needs_you_count": 1,
+    "finished": [
+      {
+        "session_id": "s_work",
+        "block_id": "b2",
+        "harness": "codex",
+        "repo": "abacus",
+        "branch": "main",
+        "reason": "exited"
+      }
+    ],
+    "needs_you": [
+      {
+        "session_id": "s_ask",
+        "block_id": "b1",
+        "harness": "claude-code",
+        "repo": "abacus",
+        "branch": "feat/ask",
+        "reason": "question"
+      }
+    ]
+  },
+  "health": {
+    "board_starved": true,
+    "starved_repos": ["andrew-bierman/shale"],
+    "plugins_unhealthy": true,
+    "failing_plugins": ["rex-omni"]
+  },
+  "panes": [
+    {
+      "session_id": "s_ask",
+      "block_id": "b1",
+      "title": "pick one",
+      "harness": "claude",
+      "repo": "abacus",
+      "branch": "feat/ask",
+      "bucket": "needs_you",
+      "reason": "question",
+      "ask": "Which approach?",
+      "choice": {
+        "question": "Which approach?",
+        "options": [
+          {"n": 1, "label": "A", "what": "small change", "selected": false},
+          {"n": 2, "label": "B", "what": "full rewrite", "selected": true}
+        ],
+        "more": [],
+        "at": "2026-12-29T00:14:00Z",
+        "prompt_hash": "deadbeef"
+      },
+      "is_worktree": true,
+      "updated_at": "2026-12-29T00:14:00Z",
+      "updated_epoch": 1798503240,
+      "state": "blocked"
+    },
+    {
+      "session_id": "s_work",
+      "block_id": "b2",
+      "title": "background",
+      "harness": "codex",
+      "repo": "abacus",
+      "branch": "main",
+      "bucket": "working",
+      "reason": "background",
+      "background_tasks": ["tail -f log"],
+      "updated_at": "2026-12-29T00:13:00Z",
+      "updated_epoch": 1798503180,
+      "state": "working"
+    },
+    {
+      "session_id": "s_quiet",
+      "block_id": "b3",
+      "title": "shell",
+      "harness": "zsh",
+      "repo": "",
+      "branch": "",
+      "bucket": "quiet",
+      "reason": "idle",
+      "updated_at": "2026-12-29T00:12:00Z",
+      "updated_epoch": 1798503120,
+      "state": "idle"
+    }
+  ]
+}
