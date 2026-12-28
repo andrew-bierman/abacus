@@ -97,6 +97,7 @@ func sortedKeys[V any](m map[string]V) []string {
 // Fixture for the gate's own failure mode: an AGPL module and a linked module with no policy entry
 // must both be reported, or the gate cannot fail.
 func TestLicenseGate_FailsOnDenied(t *testing.T) {
+	t.Parallel()
 	policy := licensePolicy{
 		Allowed: []string{"MIT"},
 		Denied:  []string{"AGPL-3.0"},
@@ -114,6 +115,7 @@ func TestLicenseGate_FailsOnDenied(t *testing.T) {
 // The repo gate: every module linked into cmd/abacus (union over the four shipped platforms) and every
 // built-in tool is covered by docs/license-policy.json, and the policy names nothing stale.
 func TestLicenseGate_Repo(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go is not installed")
 	}

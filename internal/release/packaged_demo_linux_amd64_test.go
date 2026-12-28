@@ -16,6 +16,7 @@ import (
 )
 
 func TestPackagedDemo(t *testing.T) {
+	t.Parallel()
 	archive := os.Getenv("ABACUS_RELEASE_ARCHIVE")
 	sums := os.Getenv("ABACUS_RELEASE_SHA256SUMS")
 	if archive == "" && sums == "" {

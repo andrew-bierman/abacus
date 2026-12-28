@@ -14,6 +14,7 @@ import (
 )
 
 func TestMacOSReleaseAcceptance(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("release acceptance requires Linux or macOS shell tools")
 	}
@@ -67,6 +68,7 @@ func TestMacOSReleaseAcceptance(t *testing.T) {
 	script := filepath.Join(scriptsDir(t), "release-acceptance-macos.sh")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			scratch := filepath.Join(dir, "scratch")
 			must(t, os.Mkdir(scratch, 0o700))

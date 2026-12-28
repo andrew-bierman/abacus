@@ -18,6 +18,7 @@ func checkReproducible(r *rig) (string, error) {
 // The same source and pins give the same archive when built again from an export of HEAD in another directory, and a
 // different archive is reported with both hashes. (The export is of the committed tree.)
 func TestCheckReproducibleRebuildsFromAnotherDirectory(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
@@ -43,6 +44,7 @@ func TestCheckReproducibleRebuildsFromAnotherDirectory(t *testing.T) {
 
 // Packaging twice at different times gives byte-identical archives: SOURCE_DATE_EPOCH, not the clock, sets every mtime.
 func TestPackagedArchiveDoesNotDependOnTheClock(t *testing.T) {
+	t.Parallel()
 	sums := map[string]string{}
 	for _, epoch := range []string{"1700000000", "1700000000"} {
 		r := newRig(t, nil)
@@ -77,6 +79,7 @@ func TestPackagedArchiveDoesNotDependOnTheClock(t *testing.T) {
 // Listing the linked modules does not depend on the folders above the source: a stray or broken .git there (an
 // empty one is enough) failed the whole package build with "error obtaining VCS status".
 func TestLinkedModulesIgnoreABrokenGitAboveTheSource(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}

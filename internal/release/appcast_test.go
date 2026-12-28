@@ -19,6 +19,7 @@ func script(t *testing.T, name string, args ...string) (string, error) {
 }
 
 func TestReleaseNotesHTMLIsTheChangelogSection(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("awk"); err != nil {
 		t.Skip("awk is not installed")
 	}
@@ -45,6 +46,7 @@ func TestReleaseNotesHTMLIsTheChangelogSection(t *testing.T) {
 }
 
 func TestVerifyAppcast(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("xmllint"); err != nil {
 		t.Skip("xmllint is not installed")
 	}
@@ -91,6 +93,7 @@ func TestVerifyAppcast(t *testing.T) {
 
 // The appcast with deltas (testdata/appcast-0.18.0-deltas.xml: Sparkle's own output shape, from 0.17.0 and 0.16.0).
 func TestVerifyAppcastDeltas(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("xmllint"); err != nil {
 		t.Skip("xmllint is not installed")
 	}
@@ -167,6 +170,7 @@ func TestVerifyAppcastDeltas(t *testing.T) {
 // make-appcast.sh with stand-ins for generate_appcast, hdiutil and plutil: which earlier images are offered for deltas, what
 // happens when one cannot be read and when generate_appcast fails.
 func TestMakeAppcastDeltaSelectionAndFallback(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("xmllint"); err != nil {
 		t.Skip("xmllint is not installed")
 	}
@@ -253,6 +257,7 @@ esac
 }
 
 func TestMacAppConfigNamesTheFeedAndKey(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../apps/mac/project.yml")
 	must(t, err)
 	for _, want := range []string{
