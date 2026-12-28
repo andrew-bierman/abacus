@@ -8,6 +8,19 @@
   <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
   <title>Abacus — See every agent, every task, every repo. One window.</title>
   <meta name="description" content="Abacus is a terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple coding agents across one or more repositories.">
+  <link rel="canonical" href="https://andrew-bierman.github.io/abacus/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Abacus">
+  <meta property="og:title" content="Abacus — See every agent, every task, every repo. One window.">
+  <meta property="og:description" content="Abacus is a terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple coding agents across one or more repositories.">
+  <meta property="og:url" content="https://andrew-bierman.github.io/abacus/">
+  <meta property="og:image" content="https://andrew-bierman.github.io/abacus/images/abacus-tasks.png">
+  <meta property="og:image:alt" content="Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Abacus — See every agent, every task, every repo. One window.">
+  <meta name="twitter:description" content="Abacus is a terminal and Mac cockpit for coding agents and the work they share. Built for developers running multiple coding agents across one or more repositories.">
+  <meta name="twitter:image" content="https://andrew-bierman.github.io/abacus/images/abacus-tasks.png">
+  <meta name="twitter:image:alt" content="Abacus Tasks tab in list view: a tree of epics and child tasks with status, priority and dependency columns, and the selected epic's detail on the right">
   <link rel="icon" type="image/png" href="images/abacus-logo.png">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -72,7 +85,7 @@
         </article>
         <article class="card">
           <h3>Know who is on what</h3>
-          <p>Running agents, their rate limits, and who holds which task lease, live.</p>
+          <p>Running agents, their rate limits, and who holds which task lease — live across local and multi-host Rex and Lambe peers.</p>
         </article>
         <article class="card">
           <h3>Terminal or Mac</h3>
@@ -152,9 +165,10 @@
           <pre><code>brew install --cask andrew-bierman/tap/abacus-app</code></pre>
           <p>Explore with sample data (press <strong>Tab</strong> to switch tabs, <strong>?</strong> for shortcuts, <strong>q</strong> to quit):</p>
           <pre><code>abacus tui --demo</code></pre>
-          <p>Connect your own workspaces:</p>
+          <p>Connect your own workspaces and check repo pace:</p>
           <pre><code>abacus setup
-abacus doctor</code></pre>
+abacus doctor
+abacus pace</code></pre>
         </div>
         <div class="card card-wide">
           <h3>Rex &amp; Amber plugin (optional)</h3>
@@ -200,9 +214,17 @@ abacus doctor</code></pre>
           <strong>Threat model</strong>
           <span>Assets, trust boundaries, write gates</span>
         </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/apps/mac/README.md">
+          <strong>Native Mac app</strong>
+          <span>SwiftUI cockpit built on the same stdio protocol</span>
+        </a>
         <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/ROADMAP.md">
           <strong>Roadmap</strong>
           <span>1.0 readiness checklist and upcoming work</span>
+        </a>
+        <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/docs/listings.md">
+          <strong>Listings &amp; channels</strong>
+          <span>Releases, Homebrew, Amber plugin, and directories</span>
         </a>
         <a class="doc-link" href="https://github.com/andrew-bierman/abacus/blob/main/CHANGELOG.md">
           <strong>Changelog</strong>

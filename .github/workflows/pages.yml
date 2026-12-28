@@ -8,6 +8,7 @@ on:
       - docs/images/**
       - scripts/build-pages.sh
       - scripts/check-pages.py
+      - scripts/test_check_pages.py
       - .github/workflows/pages.yml
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - docs/images/**
       - scripts/build-pages.sh
       - scripts/check-pages.py
+      - scripts/test_check_pages.py
       - .github/workflows/pages.yml
   workflow_dispatch:
 
