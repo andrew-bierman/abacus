@@ -287,3 +287,36 @@ func TestConfigAddAndRemoveRootsMatchTheCleanedPath(t *testing.T) {
 		t.Fatalf("roots after remove: %q, want none", out)
 	}
 }
+
+func TestConfigValidateTOML(t *testing.T) {
+	dir := t.TempDir()
+	validPath := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(validPath, []byte(core.DeclarativeConfigExample()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, errOut := configRun(t, filepath.Join(dir, "c.json"), "validate", validPath)
+	if code != 0 || !strings.Contains(out, "valid: ") {
+		t.Fatalf("validate valid: code=%d out=%q err=%q", code, out, errOut)
+	}
+
+	code, out, _ = configRun(t, filepath.Join(dir, "c.json"), "validate", "--json", validPath)
+	if code != 0 {
+		t.Fatalf("validate --json: code=%d out=%q", code, out)
+	}
+	var payload struct {
+		Valid bool `json:"valid"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil || !payload.Valid {
+		t.Fatalf("unexpected json output: %q (%v)", out, err)
+	}
+
+	badPath := filepath.Join(dir, "bad.toml")
+	if err := os.WriteFile(badPath, []byte("[[probes]]\nname = \"p\"\ncontract = \"bad\"\nurl = \"https://example.com\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut = configRun(t, filepath.Join(dir, "c.json"), "validate", badPath)
+	if code == 0 || !strings.Contains(errOut, "unsupported contract") {
+		t.Fatalf("validate invalid: code=%d err=%q", code, errOut)
+	}
+}

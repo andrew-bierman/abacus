@@ -22,7 +22,7 @@ func configStore(d Deps) (core.ConfigStore, error) {
 }
 
 const configUsage = "usage: config [--json]  (where the files are, what is set, what to run next)\n" +
-	"       config list [--json] | show [--json] | get KEY | set KEY VALUE | unset KEY | edit | path | schema | example\n" +
+	"       config list [--json] | show [--json] | get KEY | set KEY VALUE | unset KEY | edit | path | schema | example | validate [PATH]\n" +
 	"       config add KEY VALUE | remove KEY VALUE   change one entry of a list setting (roots, exclude, include; global file)\n" +
 	"       list, show, get take --global or --project to read one file; set, unset, edit and path take them to pick the file\n"
 
@@ -59,6 +59,8 @@ func runConfig(rest []string, d Deps) int {
 	case verb == "example" && len(args) == 0:
 		fmt.Fprint(d.Out, core.ConfigExample())
 		return core.ExitOK
+	case verb == "validate" && len(args) <= 1:
+		return runConfigValidate(args, *asJSON, d)
 	}
 	if demoRun(d) { // the real settings file is never read in demo mode
 		return runConfigDemo(verb, args, *asJSON, d)
@@ -510,5 +512,56 @@ func configEdit(d Deps, global, projPath string, project bool) int {
 		fmt.Fprintln(d.Err, "config: "+n)
 	}
 	fmt.Fprintf(d.Out, "saved %s\n", path)
+	return core.ExitOK
+}
+
+func runConfigValidate(args []string, asJSON bool, d Deps) int {
+	var path string
+	var err error
+	if len(args) == 1 {
+		path = args[0]
+	} else {
+		path, err = core.DefaultDeclarativeConfigPath()
+		if err != nil {
+			fmt.Fprintf(d.Err, "config validate: %v\n", err)
+			return core.ExitFail
+		}
+	}
+
+	cfg, err := core.LoadDeclarativeConfig(path)
+	if asJSON {
+		out := struct {
+			Path   string                  `json:"path"`
+			Valid  bool                    `json:"valid"`
+			Error  string                  `json:"error,omitempty"`
+			Config *core.DeclarativeConfig `json:"config,omitempty"`
+		}{
+			Path:  path,
+			Valid: err == nil,
+		}
+		if err != nil {
+			out.Error = err.Error()
+		} else {
+			out.Config = &cfg
+		}
+		jsonOut(d.Out, out)
+		if err != nil {
+			return core.ExitFail
+		}
+		return core.ExitOK
+	}
+
+	if err != nil {
+		fmt.Fprintf(d.Err, "config validate: %s: %v\n", core.Sanitize(path), err)
+		return core.ExitFail
+	}
+	fmt.Fprintf(d.Out, "valid: %s (%d localtasks, %d github, %d beads, %d hosts, %d probes)\n",
+		core.Sanitize(path),
+		len(cfg.Tasks.LocalTasks),
+		len(cfg.Tasks.GitHub),
+		len(cfg.Tasks.Beads),
+		len(cfg.Hub.Hosts),
+		len(cfg.Probes),
+	)
 	return core.ExitOK
 }
