@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/core/repoaudit"
 )
 
 // normalizeOptionalRepo lets `doctor --repo` take an optional folder: a bare --repo (at the end or
@@ -33,8 +34,6 @@ func normalizeOptionalRepo(args []string) []string {
 
 // runDoctorRepo is `abacus doctor --repo [DIR] [--json]`: the strictly read-only, offline audit of
 // a repository's plain-file contracts. It never builds providers or runs external tools.
-// The audit engine (internal/core/repoaudit) is being built in parallel; this stub wires the CLI
-// surface and reports a failure until that package lands.
 func runDoctorRepo(d Deps, dir string, asJSON bool) int {
 	if dir == "" {
 		dir = "."
@@ -42,6 +41,17 @@ func runDoctorRepo(d Deps, dir string, asJSON bool) int {
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
 	}
-	_ = asJSON
-	return failf(d, core.CodeFailed, "doctor --repo: repo audit engine not available yet (repo %s)\n", core.Sanitize(dir))
+	rep, err := repoaudit.Audit(repoaudit.Options{Repo: dir, Now: d.now()})
+	if asJSON {
+		jsonOut(d.Out, rep)
+	} else {
+		repoaudit.RenderText(d.Out, rep)
+	}
+	if code := rep.ExitCode(); code != 0 {
+		return code
+	}
+	if err != nil {
+		return core.ExitFail
+	}
+	return core.ExitOK
 }
