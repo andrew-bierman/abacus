@@ -34,6 +34,7 @@ func (m *Module) Invalidate() { m.invalidate() }
 func (m *Module) invalidate() {
 	m.mu.Lock()
 	m.cache, m.bcache = nil, nil
+	m.inFlight = nil
 	m.gen.Add(1)
 	m.mu.Unlock()
 }
@@ -124,19 +125,33 @@ func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map
 		bad atomic.Bool
 		sem = make(chan struct{}, readParallel)
 	)
+sessionsLoop:
 	for i, s := range ss {
 		if i >= maxBlockSessions || !sessionRE.MatchString(s.ID) {
 			continue
 		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			bad.Store(true)
+			break sessionsLoop
+		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				bad.Store(true)
+				return
+			}
 			var inner sync.WaitGroup
 			inner.Add(1)
 			go func() { // the tabs, beside the panes
 				defer inner.Done()
+				if ctx.Err() != nil {
+					bad.Store(true)
+					return
+				}
 				out, exit, err := m.run.Run(ctx, m.Bin(), windowsArgv(host, s.ID)...)
 				if err != nil { // an exit code alone may be a rex without this command, which asking again does not change
 					bad.Store(true)
@@ -204,20 +219,24 @@ func (m *Module) Capture(ctx context.Context, p core.Placement) (core.WorkspaceC
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.o.CallTimeout)
 	defer cancel()
-	out, exit, err := m.crun.Run(ctx, m.Bin(), captureArgv(host, p.Session, p.Block)...)
+	prefix := hostPrefix(host)
+	out, stderr, exit, err := m.crun.RunSplit(ctx, m.Bin(), captureArgv(host, p.Session, p.Block)...)
 	cut := false
 	switch {
 	case errors.Is(err, core.ErrOutputTruncated):
 		cut, err = true, nil
 	case err != nil:
-		return core.WorkspaceCapture{}, fmt.Errorf("reading the terminal %s", runFailure(err))
+		return core.WorkspaceCapture{}, fmt.Errorf("%sreading the terminal %s", prefix, runFailure(err))
 	}
 	switch exit {
 	case 0:
 	case exitNoServer:
 		return core.WorkspaceCapture{}, errNoServer
 	default:
-		return core.WorkspaceCapture{}, fmt.Errorf("the terminal could not be read (exit %d)", exit)
+		if hint := stderrHint(stderr); hint != "" {
+			return core.WorkspaceCapture{}, fmt.Errorf("%sthe terminal could not be read (exit %d: %s)", prefix, exit, hint)
+		}
+		return core.WorkspaceCapture{}, fmt.Errorf("%sthe terminal could not be read (exit %d)", prefix, exit)
 	}
 	return core.CleanCapture(out, cut), nil
 }

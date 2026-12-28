@@ -19,7 +19,7 @@ Abacus is a terminal and Mac cockpit for coding agents and the work they share. 
 ## Why Abacus
 
 - **One window, every repo.** Global mode finds the Beads trackers across your projects and brings them together. It creates nothing in your repos. Prefer one window per project? That works too.
-- **Know who is on what.** Running agents, their rate limits, and who holds which task lease, live.
+- **Know who is on what.** Running agents, their rate limits, and who holds which task lease—live across local and multi-host Rex and Lambe peers.
 - **Terminal or Mac.** The same data in a fast TUI, a plain-text CLI with `--json`, and a native app.
 - **Plays well with Rex.** Lay the cockpit out as tabs and see blocked, working or idle in the tab header.
 
@@ -156,6 +156,7 @@ If you use Rex, see [Rex integration](docs/rex.md) for `abacus rex layout`, tab 
 abacus tasks list --json
 abacus agents --json
 abacus monitor            # full-screen view of running coding agents (--once for a text frame)
+abacus pace               # repository metrics, limits, and week-over-week alerts
 abacus search release
 ```
 
