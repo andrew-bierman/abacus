@@ -72,7 +72,7 @@ var (
 // through the same gate as the commands'.
 var effects = func() map[string]effectRule {
 	m := map[string]effectRule{}
-	for _, c := range []string{"version", "doctor", "status", "tui", "leases", "queues", "agents", "sessions", "monitor", "search", "workspaces", "where", "licenses", "completion", "help", "tasks", "board", "serve"} {
+	for _, c := range []string{"version", "doctor", "pace", "status", "tui", "leases", "queues", "agents", "sessions", "monitor", "search", "workspaces", "where", "licenses", "completion", "help", "tasks", "board", "serve"} {
 		m[c] = effectRule{reads, nil}
 	}
 	m["schema"] = effectRule{changes, anyFlag("out")} // `schema --out DIR` writes files

@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -62,8 +63,44 @@ func helpListsFlag(help, name string) bool {
 	return regexp.MustCompile(`(?m)^  --` + regexp.QuoteMeta(name) + `\b`).MatchString(help)
 }
 
+// paceRepo is a throwaway git repository with one shipped commit, enough for `pace`. It scrubs
+// inherited GIT_* variables so a test never commits into the checkout that launched it.
+func paceRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	home := t.TempDir()
+	env := []string{}
+	for _, e := range os.Environ() {
+		name, _, _ := strings.Cut(e, "=")
+		if strings.HasPrefix(name, "GIT_") || name == "HOME" {
+			continue
+		}
+		env = append(env, e)
+	}
+	env = append(env,
+		"HOME="+home,
+		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0",
+	)
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"config", "user.email", "test@example.com"},
+		{"config", "user.name", "Test"},
+		{"commit", "--allow-empty", "-q", "-m", "feat: initial"},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return dir
+}
+
 func TestPerCommandFlagTable(t *testing.T) {
 	tracker := trackerFolder(t)
+	emptyRepo := t.TempDir()
 	const notDefined = "flag provided but not defined: -"
 	rows := []flagRow{
 		// version reports this build: no fixtures, no tracker, no daemon config; ABACUS_DEMO is ignored.
@@ -81,8 +118,22 @@ func TestPerCommandFlagTable(t *testing.T) {
 		{name: "doctor --lambe-config", args: []string{"doctor", "--lambe-config", "x"}, wantExit: 0, wantBuild: true, flag: "lambe-config", wantHelp: true},
 		{name: "doctor --tracker", args: []string{"doctor", "--tracker", tracker}, wantExit: 0, wantBuild: true, flag: "tracker", wantHelp: true},
 		{name: "doctor --verbose", args: []string{"doctor", "--verbose"}, wantExit: 0, wantBuild: true, flag: "verbose", wantHelp: true},
+		{name: "doctor --repo", args: []string{"doctor", "--repo", emptyRepo}, wantExit: 1, flag: "repo", wantHelp: true},
+		{name: "doctor --repo --json", args: []string{"doctor", "--repo", emptyRepo, "--json"}, wantExit: 1, flag: "json", wantHelp: true},
+		{name: "doctor --repo empty", args: []string{"doctor", "--repo", ""}, wantExit: 2, wantStderr: "doctor: --repo needs a folder", flag: "repo", wantHelp: true},
 		{name: "doctor --tab", args: []string{"doctor", "--tab", "board"}, wantExit: 2, wantStderr: notDefined + "tab", flag: "tab"},
 		{name: "doctor bogus", args: []string{"doctor", "--bogus"}, wantExit: 2, wantStderr: notDefined + "bogus", flag: "bogus"},
+
+		// pace: read-only repo metrics; --repo and --limits are its own flags, no --demo/--tracker/--lambe-config.
+		// A folder that is not a git repository is refused (exit 1), after the flags parse.
+		{name: "pace --json", args: []string{"pace", "--json", "--repo", emptyRepo}, wantExit: 1, flag: "json", wantHelp: true},
+		{name: "pace --repo", args: []string{"pace", "--repo", emptyRepo}, wantExit: 1, flag: "repo", wantHelp: true},
+		{name: "pace --limits", args: []string{"pace", "--repo", emptyRepo, "--limits", filepath.Join(emptyRepo, "limits.json")}, wantExit: 1, flag: "limits", wantHelp: true},
+		{name: "pace --demo", args: []string{"pace", "--demo"}, wantExit: 2, wantStderr: notDefined + "demo", flag: "demo"},
+		{name: "pace --tracker", args: []string{"pace", "--tracker", tracker}, wantExit: 2, wantStderr: notDefined + "tracker", flag: "tracker"},
+		{name: "pace --lambe-config", args: []string{"pace", "--lambe-config", "x"}, wantExit: 2, wantStderr: notDefined + "lambe-config", flag: "lambe-config"},
+		{name: "pace --repo empty", args: []string{"pace", "--repo", ""}, wantExit: 2, wantStderr: "pace: --repo needs a folder", flag: "repo", wantHelp: true},
+		{name: "pace bogus", args: []string{"pace", "--bogus"}, wantExit: 2, wantStderr: notDefined + "bogus", flag: "bogus"},
 
 		// status: --demo is a real fixture run; --tracker and --lambe-config are kept.
 		{name: "status --demo", args: []string{"status", "--demo"}, wantExit: 0, wantBuild: true, wantDemo: true, flag: "demo", wantHelp: true},
@@ -142,7 +193,8 @@ func TestPerCommandFlagTable(t *testing.T) {
 func TestHelpListsExactlyTheAcceptedFlags(t *testing.T) {
 	want := map[string][]string{
 		"version": {"json"},
-		"doctor":  {"demo", "json", "lambe-config", "tracker", "verbose"},
+		"doctor":  {"demo", "json", "lambe-config", "repo", "tracker", "verbose"},
+		"pace":    {"json", "limits", "repo"},
 		"status":  {"all", "demo", "json", "lambe-config", "root", "tracker"},
 		"tui":     {"demo", "lambe-config", "tab"},
 	}
@@ -170,6 +222,7 @@ var otherCommands = map[string][]string{
 	"queues":     {"demo", "json", "lambe-config"},
 	"board":      {"demo", "json", "lambe-config"}, // the summary; post and reply take their own flags
 	"agents":     {"demo", "json"},
+	"pace":       {"json"},
 	"sessions":   {"demo", "json"},
 	"monitor":    {"demo"},
 	"search":     {"demo", "json", "tracker", "lambe-config"},
