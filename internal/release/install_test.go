@@ -24,6 +24,7 @@ func runInstall(t *testing.T, env []string, args ...string) (string, error) {
 
 // A Homebrew-managed abacus stops the installer before any download, unless --force.
 func TestInstallRefusesWhenHomebrewManagesAbacus(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	prefix := filepath.Join(root, "brew")
 	must(t, os.MkdirAll(filepath.Join(prefix, "Cellar", "abacus", "0.18.0"), 0o755))
@@ -39,6 +40,7 @@ func TestInstallRefusesWhenHomebrewManagesAbacus(t *testing.T) {
 }
 
 func TestInstallRejectsUnknownOption(t *testing.T) {
+	t.Parallel()
 	if out, err := runInstall(t, nil, "--nope"); err == nil || !strings.Contains(out, "unknown option") {
 		t.Fatalf("err=%v\n%s", err, out)
 	}
@@ -46,6 +48,7 @@ func TestInstallRejectsUnknownOption(t *testing.T) {
 
 // The end-of-install warning names every other abacus on PATH and stays silent for the installed one.
 func TestInstallWarnsAboutOtherAbacusOnPath(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	target := filepath.Join(root, "local", "abacus")
 	other := filepath.Join(root, "brewbin", "abacus")

@@ -17,6 +17,7 @@ import (
 // gitignored blob directory is never touched), then runs the binary in an isolated environment:
 // it must extract the fixture tools, print the fixture notices and report the tools as built in.
 func TestTheEmbedtoolsBuildCompilesWithAFixtureSetAndRunsIt(t *testing.T) {
+	t.Parallel()
 	plat := runtime.GOOS + "-" + runtime.GOARCH
 	switch plat {
 	case "darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64":
@@ -75,6 +76,7 @@ func TestTheEmbedtoolsBuildCompilesWithAFixtureSetAndRunsIt(t *testing.T) {
 }
 
 func TestAPlainGoBuildStillCompilesAndSaysItIsADevelopmentBuild(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs("../..")
 	must(t, err)
 	bin := filepath.Join(t.TempDir(), "abacus")

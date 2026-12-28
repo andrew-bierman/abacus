@@ -106,6 +106,7 @@ func (b *boardRig) log() string {
 }
 
 func TestTheBoardCliIsBuiltFromItsPinnedNpmPackageNotDownloaded(t *testing.T) {
+	t.Parallel()
 	b := newBoardRig(t)
 	o, err := b.embed()
 	if err != nil {
@@ -154,6 +155,7 @@ func TestTheBoardCliIsBuiltFromItsPinnedNpmPackageNotDownloaded(t *testing.T) {
 }
 
 func TestACachedBoardBuildIsReusedOnlyForTheSameInputs(t *testing.T) {
+	t.Parallel()
 	b := newBoardRig(t)
 	if o, err := b.embed(); err != nil {
 		t.Fatalf("%v\n%s", err, o)
@@ -173,6 +175,7 @@ func TestACachedBoardBuildIsReusedOnlyForTheSameInputs(t *testing.T) {
 }
 
 func TestTheBoardBuildFailsClosed(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		edit func(b *boardRig)
 		want string
@@ -238,6 +241,7 @@ func TestTheBoardBuildFailsClosed(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			b := newBoardRig(t)
 			c.edit(b)
 			o, err := b.embed()
@@ -252,6 +256,7 @@ func TestTheBoardBuildFailsClosed(t *testing.T) {
 }
 
 func TestEmbedToolsPacksCompressedBlobsWithTheCompleteNotices(t *testing.T) {
+	t.Parallel()
 	b := newBoardRig(t)
 	blobs := filepath.Join(b.root, "packed")
 	o, err := b.embed("--blobs", blobs)
@@ -274,6 +279,7 @@ func TestEmbedToolsPacksCompressedBlobsWithTheCompleteNotices(t *testing.T) {
 }
 
 func TestEmbedToolsRefusesToPackWhenAMustShipLicenseHasNoEntry(t *testing.T) {
+	t.Parallel()
 	b := newBoardRig(t)
 	b.editTop(func(m map[string]any) { delete(m, "linked_licenses") })
 	blobs := filepath.Join(b.root, "packed")
@@ -287,6 +293,7 @@ func TestEmbedToolsRefusesToPackWhenAMustShipLicenseHasNoEntry(t *testing.T) {
 }
 
 func TestChangingAnyBoardBuildInputInvalidatesTheInstallRecord(t *testing.T) {
+	t.Parallel()
 	b := newBoardRig(t)
 	if o, err := b.embed(); err != nil {
 		t.Fatalf("%v\n%s", err, o)

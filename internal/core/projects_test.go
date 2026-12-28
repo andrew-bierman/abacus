@@ -72,6 +72,9 @@ func TestDiscoverProjectsLimitsAndExtras(t *testing.T) {
 }
 
 func TestResolveRootsPrecedence(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "xdg"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(t.TempDir(), "data"))
 	cfg := core.Config{Roots: []string{"/from/config"}}
 	for _, c := range []struct {
 		flag []string

@@ -55,6 +55,7 @@ func allowsStepFailure(step string) bool {
 }
 
 func TestReleaseWorkflowActionsArePinnedByCommitSHA(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	uses := regexp.MustCompile(`(?m)^\s*(?:- )?uses: (\S+)`).FindAllStringSubmatch(wf, -1)
 	if len(uses) == 0 {
@@ -71,6 +72,7 @@ func TestReleaseWorkflowActionsArePinnedByCommitSHA(t *testing.T) {
 }
 
 func TestReleaseWorkflowGrantsAttestationPermissionsOnlyToPublish(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	top := wf[strings.Index(wf, "\npermissions:"):strings.Index(wf, "\njobs:")]
 	if strings.Contains(top, "id-token") || strings.Contains(top, "attestations") || strings.Contains(top, "contents: write") {
@@ -91,6 +93,7 @@ func TestReleaseWorkflowGrantsAttestationPermissionsOnlyToPublish(t *testing.T) 
 }
 
 func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *testing.T) {
+	t.Parallel()
 	pub := jobBlock(t, releaseWorkflow(t), "publish")
 	checksumsIndex, _ := workflowStep(t, pub, "\n          sha256sum \"${archives[@]}\"")
 	attestIndex, attest := workflowStep(t, pub, "\n        uses: actions/attest-build-provenance@")
@@ -126,6 +129,7 @@ func TestReleaseWorkflowAttestsFinalFilesBeforePublishingAndNeverOnADryRun(t *te
 }
 
 func TestReleaseWorkflowMacAppJob(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	job := jobBlock(t, wf, "mac-app")
 	for _, want := range []string{
@@ -162,6 +166,7 @@ func TestReleaseWorkflowMacAppJob(t *testing.T) {
 }
 
 func TestReleaseWorkflowAppcastJob(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	job := jobBlock(t, wf, "appcast")
 	for _, want := range []string{
@@ -212,6 +217,7 @@ func TestReleaseWorkflowAppcastJob(t *testing.T) {
 }
 
 func TestVerifyNativeRequiresDeveloperIDOrigin(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../apps/mac/scripts/verify-native.sh")
 	must(t, err)
 	for _, want := range []string{"stapler validate", "codesign --verify --deep --strict", "spctl -a -t exec", "origin=Developer ID Application", "Sparkle.framework", "SUFeedURL", "SUPublicEDKey", "ABACUS_EXPECT_UNIVERSAL", "for a in arm64 x86_64", "arch -x86_64"} {
@@ -224,6 +230,7 @@ func TestVerifyNativeRequiresDeveloperIDOrigin(t *testing.T) {
 // The macOS archive acceptance script runs on the sign-macos runner after the archives are signed and
 // verified and before they are uploaded, and a failure there blocks publish.
 func TestReleaseWorkflowRunsMacAcceptanceBeforePublish(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	job := jobBlock(t, wf, "sign-macos")
 	sign, reArchive := strings.Index(job, "uses: ./.github/actions/sign-and-notarize"), strings.Index(job, "name: re-archive the signed directories")
@@ -257,6 +264,7 @@ func TestReleaseWorkflowRunsMacAcceptanceBeforePublish(t *testing.T) {
 // binary; a `version` or `status --demo --json` failure fails the job and blocks publish (roadmap
 // N8). TestMacOSReleaseAcceptance exercises the inner commands' non-zero exits.
 func TestReleaseWorkflowSmokesSignedDarwinArm64Archive(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	job := jobBlock(t, wf, "sign-macos")
 	sign := strings.Index(job, "uses: ./.github/actions/sign-and-notarize")
@@ -298,6 +306,7 @@ func TestReleaseWorkflowSmokesSignedDarwinArm64Archive(t *testing.T) {
 // The release app is universal: Swift built for both architectures, the helper is the two shipped engines
 // joined with lipo, and each slice must equal the engine in its archive.
 func TestPackageNativeBuildsAUniversalAppFromBothShippedEngines(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../apps/mac/scripts/package-native.sh")
 	must(t, err)
 	for _, want := range []string{
@@ -312,6 +321,7 @@ func TestPackageNativeBuildsAUniversalAppFromBothShippedEngines(t *testing.T) {
 
 // The build job rebuilds linux/amd64 from a copy of the source and fails when the archive differs.
 func TestReleaseWorkflowChecksReproducibilityBeforeUploading(t *testing.T) {
+	t.Parallel()
 	job := jobBlock(t, releaseWorkflow(t), "build")
 	pkg, rep, keep := strings.Index(job, "name: package"), strings.Index(job, "scripts/check-reproducible.sh"), strings.Index(job, "name: keep the archives for the next jobs")
 	if pkg < 0 || !(pkg < rep && rep < keep) {
@@ -329,6 +339,7 @@ func TestReleaseWorkflowChecksReproducibilityBeforeUploading(t *testing.T) {
 }
 
 func TestReleaseWorkflowLinuxPackagesGatePublish(t *testing.T) {
+	t.Parallel()
 	wf := releaseWorkflow(t)
 	pub := jobBlock(t, wf, "publish")
 	stageIndex, stage := workflowStep(t, pub, `verify-release-inputs.sh "$VERSION" dist "$proof" "$SIGNED"`)
@@ -392,6 +403,7 @@ func TestReleaseWorkflowLinuxPackagesGatePublish(t *testing.T) {
 }
 
 func TestReleaseWorkflowVerifiesProducerDigests(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"bash", "sha256sum", "awk"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is required for the Linux release verifier", tool)
@@ -449,6 +461,7 @@ func TestReleaseWorkflowVerifiesProducerDigests(t *testing.T) {
 		{name: "tampered signed archive", signed: true, wantError: archives[0] + ": FAILED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			for _, dir := range []string{"dist", "scripts", "runner/release-linux-amd64", "runner/release-linux-arm64", "runner/release-signed-darwin"} {
 				must(t, os.MkdirAll(filepath.Join(root, dir), 0o700))

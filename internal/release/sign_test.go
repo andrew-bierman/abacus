@@ -80,6 +80,7 @@ func (r *signRig) calls() string { b, _ := os.ReadFile(r.log); return string(b) 
 var machoOnly = map[string]string{"abacus": "MACHO", "LICENSE": "text"}
 
 func TestSignMacosSignsEveryMachOWithTheHardenedRuntimeAndSkipsOtherFiles(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, map[string]string{"abacus": "MACHO", "third_party-tool": "MACHO", "LICENSE": "text"})
 	out, err := r.run([]string{"CODESIGN_IDENTITY=ID123"}, "--skip-notarize")
 	if err != nil {
@@ -104,6 +105,7 @@ func TestSignMacosSignsEveryMachOWithTheHardenedRuntimeAndSkipsOtherFiles(t *tes
 }
 
 func TestSignMacosFailsClosedWithoutNotaryCredentialsUnlessToldToSkip(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, machoOnly)
 	out, err := r.run([]string{"CODESIGN_IDENTITY=ID"})
 	if err == nil || !strings.Contains(out, "no notary credentials") {
@@ -115,6 +117,7 @@ func TestSignMacosFailsClosedWithoutNotaryCredentialsUnlessToldToSkip(t *testing
 }
 
 func TestSignMacosRefusesAHalfConfiguredApiKey(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, machoOnly)
 	key := filepath.Join(t.TempDir(), "k.p8")
 	must(t, os.WriteFile(key, []byte("x"), 0o600))
@@ -125,6 +128,7 @@ func TestSignMacosRefusesAHalfConfiguredApiKey(t *testing.T) {
 }
 
 func TestSignMacosInCIRequiresAnExplicitIdentity(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, machoOnly)
 	out, err := r.run([]string{"CI=true"}, "--skip-notarize")
 	if err == nil || !strings.Contains(out, "CODESIGN_IDENTITY is not set") {
@@ -138,6 +142,7 @@ func TestSignMacosInCIRequiresAnExplicitIdentity(t *testing.T) {
 }
 
 func TestSignMacosNotarizesWithAKeyAndNeverPrintsIt(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, machoOnly)
 	key := filepath.Join(t.TempDir(), "k.p8")
 	must(t, os.WriteFile(key, []byte("SECRET-KEY-MATERIAL"), 0o600))
@@ -159,6 +164,7 @@ func TestSignMacosNotarizesWithAKeyAndNeverPrintsIt(t *testing.T) {
 // spctl reports a notarized bare command-line binary as "valid but does not seem to be an app" (seen against the
 // real notary service); that must not fail the release, while a plain rejection still does (test below).
 func TestSignMacosAcceptsSpctlNotAnAppVerdictForABareBinary(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, machoOnly)
 	out, err := r.run([]string{"CODESIGN_IDENTITY=ID", "NOTARY_KEYCHAIN_PROFILE=abacus", "FAKE_SPCTL_NOTAPP=1"})
 	if err != nil || !strings.Contains(out, "notarization accepted") {
@@ -167,9 +173,11 @@ func TestSignMacosAcceptsSpctlNotAnAppVerdictForABareBinary(t *testing.T) {
 }
 
 func TestSignMacosFailsWhenNotarizationIsNotAcceptedOrGatekeeperRejects(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string][2]string{"invalid": {"FAKE_STATUS=Invalid", "was not accepted"}, "gatekeeper": {"FAKE_SPCTL_REJECT=1", "Gatekeeper does not accept"}} {
 		env, want := c[0], c[1]
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newSignRig(t, machoOnly)
 			out, err := r.run([]string{"CODESIGN_IDENTITY=ID", "NOTARY_KEYCHAIN_PROFILE=abacus", env})
 			if err == nil || !strings.Contains(out, want) {
@@ -180,6 +188,7 @@ func TestSignMacosFailsWhenNotarizationIsNotAcceptedOrGatekeeperRejects(t *testi
 }
 
 func TestSignMacosFailsWhenThereIsNothingToSign(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, map[string]string{"LICENSE": "text"})
 	out, err := r.run([]string{"CODESIGN_IDENTITY=ID"}, "--skip-notarize")
 	if err == nil || !strings.Contains(out, "no Mach-O file") {
@@ -190,6 +199,7 @@ func TestSignMacosFailsWhenThereIsNothingToSign(t *testing.T) {
 var appleIDEnv = []string{"CODESIGN_IDENTITY=ID", "APPLE_ID=me@example.com", "APPLE_APP_PASSWORD=app-secret-pw", "APPLE_TEAM_ID=TEAM1"}
 
 func TestSignMacosAppleIDModePassesThePasswordByEnvironmentOnly(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, machoOnly)
 	out, err := r.run(appleIDEnv)
 	if err != nil {
@@ -204,6 +214,7 @@ func TestSignMacosAppleIDModePassesThePasswordByEnvironmentOnly(t *testing.T) {
 }
 
 func TestSignMacosRefusesAHalfConfiguredAppleID(t *testing.T) {
+	t.Parallel()
 	for _, drop := range []string{"APPLE_ID", "APPLE_APP_PASSWORD", "APPLE_TEAM_ID"} {
 		r := newSignRig(t, machoOnly)
 		var env []string
@@ -223,6 +234,7 @@ func TestSignMacosRefusesAHalfConfiguredAppleID(t *testing.T) {
 }
 
 func TestSignMacosCredentialPrecedenceIsProfileThenKeyThenAppleID(t *testing.T) {
+	t.Parallel()
 	key := filepath.Join(t.TempDir(), "k.p8")
 	must(t, os.WriteFile(key, []byte("x"), 0o600))
 	keyEnv := []string{"NOTARY_KEY_ID=K", "NOTARY_ISSUER=I", "NOTARY_KEY_PATH=" + key}
@@ -250,6 +262,7 @@ func TestSignMacosCredentialPrecedenceIsProfileThenKeyThenAppleID(t *testing.T) 
 }
 
 func TestSignMacosStaplesOnlyAppsPkgsAndDmgs(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, machoOnly)
 	root := filepath.Dir(r.stage)
 	must(t, os.MkdirAll(filepath.Join(root, "Demo.app", "Contents"), 0o755))
@@ -294,6 +307,7 @@ func TestSignMacosStaplesOnlyAppsPkgsAndDmgs(t *testing.T) {
 }
 
 func TestSignNativeDiskImageSignsInsideOutAndNotarizesOnlyTheImage(t *testing.T) {
+	t.Parallel()
 	r := newSignRig(t, nil)
 	app := filepath.Join(r.stage, "Abacus.app")
 	helper := filepath.Join(app, "Contents", "Helpers", "abacus")
@@ -330,6 +344,7 @@ func TestSignNativeDiskImageSignsInsideOutAndNotarizesOnlyTheImage(t *testing.T)
 }
 
 func TestSignNativeDiskImageRetriesOnlyResourceBusy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		mode     string
 		attempts int
@@ -340,6 +355,7 @@ func TestSignNativeDiskImageRetriesOnlyResourceBusy(t *testing.T) {
 		{mode: "denied", attempts: 1},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
+			t.Parallel()
 			r := newSignRig(t, nil)
 			app := filepath.Join(r.stage, "Abacus.app")
 			helper := filepath.Join(app, "Contents", "Helpers", "abacus")
