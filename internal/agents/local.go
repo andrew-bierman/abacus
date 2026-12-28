@@ -47,6 +47,9 @@ type Options struct {
 	Dirty      func(ctx context.Context, dir string) (core.AgentGit, bool)
 	// Host samples the machine's own CPU, memory and load; nil means the real machine, sampled by a reader this feed owns.
 	Host func(context.Context) core.HostVitals
+	// Cswap reads multi-account quota through the external cswap tool (nil = do not call it; the app
+	// wires the real reader so tests never reach outside their fixtures).
+	Cswap func(context.Context) ([]core.RateLimit, error)
 }
 
 // Local is the native feed: processes, session files and terminal panes, all read-only.
@@ -215,7 +218,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	var extra core.AgentsExtra
 	h := l.o.Host(ctx)
 	extra.Host = &h
-	extra.RateLimits = l.rateLimits(pools)
+	extra.RateLimits = l.rateLimits(ctx, pools)
 	for i := range extra.RateLimits {
 		extra.RateLimits[i].Stale = core.RateLimitStale(extra.RateLimits[i].UpdatedAt, now)
 	}
@@ -544,9 +547,10 @@ func (l *Local) openCodeSessionsFor(ctx context.Context, sc *scan, now time.Time
 	return out
 }
 
-// rateLimits is each harness account's limits as the files recorded them: Codex's from the newest
-// event that carried them, Claude's from the newest status-line reading.
-func (l *Local) rateLimits(pools map[string]map[string][]session) []core.RateLimit {
+// rateLimits is each harness account's limits as the files recorded them (Codex's from the newest
+// event that carried them), plus every Claude account cswap reports. The status-line reading is the
+// fallback for Claude when cswap is absent or has no accounts.
+func (l *Local) rateLimits(ctx context.Context, pools map[string]map[string][]session) []core.RateLimit {
 	var out []core.RateLimit
 	var best *quotaRead
 	for _, ss := range pools[core.HarnessCodex] {
@@ -558,6 +562,13 @@ func (l *Local) rateLimits(pools map[string]map[string][]session) []core.RateLim
 	}
 	if best != nil {
 		out = append(out, best.limit(core.HarnessCodex))
+	}
+	haveCswap := false
+	if l.o.Cswap != nil {
+		if lims, err := l.o.Cswap(ctx); err == nil && len(lims) > 0 {
+			out = append(out, lims...)
+			haveCswap = true
+		}
 	}
 	if l.o.FS == nil {
 		return out
@@ -573,7 +584,7 @@ func (l *Local) rateLimits(pools map[string]map[string][]session) []core.RateLim
 			claude, found = q, true
 		}
 	}
-	if found {
+	if found && !haveCswap {
 		out = append(out, claude.limit(core.HarnessClaude))
 	}
 	return out

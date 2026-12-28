@@ -282,6 +282,35 @@ func TestMergeKeepsTwoLiveProcessesApartEvenWithOneSessionID(t *testing.T) {
 	}
 }
 
+func TestRateLimitsKeepOneEntryPerHarnessAccount(t *testing.T) {
+	p := func(v float64) *float64 { return &v }
+	a := &feed{name: "a", state: core.Ready, extra: core.AgentsExtra{RateLimits: []core.RateLimit{
+		{Harness: core.HarnessClaude, Account: "personal", FiveHourPct: p(10), UpdatedAt: "2026-01-01T10:00:00Z"},
+		{Harness: core.HarnessClaude, Account: "work", FiveHourPct: p(95), UpdatedAt: "2026-01-01T10:00:00Z", Plan: "Max"},
+		{Harness: core.HarnessClaude, FiveHourPct: p(30)},
+	}}}
+	b := &feed{name: "b", state: core.Ready, extra: core.AgentsExtra{RateLimits: []core.RateLimit{
+		{Harness: core.HarnessClaude, Account: "personal", FiveHourPct: p(20), UpdatedAt: "2026-01-01T11:00:00Z"},
+	}}}
+	r := core.ReadAgents(context.Background(), []core.Entry{{Module: a, Detection: core.Detection{State: core.Ready}}, {Module: b, Detection: core.Detection{State: core.Ready}}})
+	if len(r.RateLimits) != 3 {
+		t.Fatalf("want one line per account plus the account-less reading, got %+v", r.RateLimits)
+	}
+	by := map[string]core.RateLimit{}
+	for _, l := range r.RateLimits {
+		by[l.Account] = l
+	}
+	if *by["personal"].FiveHourPct != 20 {
+		t.Errorf("the newest read of one account wins: %+v", by["personal"])
+	}
+	if *by["work"].FiveHourPct != 95 || by["work"].Plan != "Max" {
+		t.Errorf("another account's windows survive: %+v", by["work"])
+	}
+	if _, ok := by[""]; !ok {
+		t.Errorf("an account-less read collides with no named account: %+v", r.RateLimits)
+	}
+}
+
 func TestRateLimitsKeepOneEntryPerHarnessTheNewestWins(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	p := func(v float64) *float64 { return &v }

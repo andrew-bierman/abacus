@@ -1,16 +1,23 @@
 package agents
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
+	"math"
+	"os"
+	"os/exec"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// An account's rate limits, as a harness's own files record them. A window the file does not carry
-// stays nil (unknown, never 0% used); core checks the share range and marks old reads stale.
+// An account's rate limits, as a harness's own files (or cswap's account list) record them. A
+// window the source does not carry stays nil (unknown, never 0% used); core checks the share range
+// and marks old reads stale.
 
 const (
 	shortWindowMinutes = 5 * 60
@@ -18,6 +25,28 @@ const (
 	// maxQuotaFile bounds a file abacus does not own: the real one is a few hundred bytes.
 	maxQuotaFile = 64 << 10
 )
+
+// QuotaWarnPct is the share of a usage window at which abacus shows a warning: 95% used (or any
+// value above it) is nearly exhausted. It is independent of cswap's autoswitch threshold: a read at
+// 95% warns even when autoswitching is off.
+const QuotaWarnPct = 95
+
+// QuotaWarnBadge is the short warning marker the TUI and CLI put beside a nearly-exhausted account.
+const QuotaWarnBadge = "⚠95%+"
+
+// QuotaPctWarns reports whether a window at pct has reached the warning threshold (>= 95%).
+// Unknown (nil), NaN and negative shares never warn.
+func QuotaPctWarns(pct *float64) bool {
+	if pct == nil || math.IsNaN(*pct) {
+		return false
+	}
+	return *pct >= QuotaWarnPct
+}
+
+// QuotaLimitWarns reports whether either window of a rate-limit read is at or above 95% used.
+func QuotaLimitWarns(l core.RateLimit) bool {
+	return QuotaPctWarns(l.FiveHourPct) || QuotaPctWarns(l.SevenDayPct)
+}
 
 type quotaWin struct {
 	Pct     float64
@@ -149,4 +178,152 @@ func readClaudeQuota(fsys fs.FS, claudeDir string) (quotaRead, bool) {
 		return quotaRead{}, false
 	}
 	return parseClaudeQuota(raw)
+}
+
+// ---- cswap: multi-account Claude usage - (delegates account state to cswap, never reimplements it) ----
+
+// cswapBin locates the external cswap tool; ABACUS_CSWAP_BIN overrides PATH lookup.
+func cswapBin() string {
+	if b := strings.TrimSpace(os.Getenv("ABACUS_CSWAP_BIN")); b != "" {
+		return b
+	}
+	return "cswap"
+}
+
+// CswapQuota reads every account cswap knows about and returns their usage as core.RateLimit
+// entries, one per account (harness claude-code, Account set to the alias or email). A model-scoped
+// allowance (usage.scoped such as "Fable") is not the account's whole allowance and is not drawn as
+// one of the two account windows. When cswap is absent or fails, the error is returned for the
+// caller to turn into a note; no quota line is invented.
+func CswapQuota(ctx context.Context, bin string) ([]core.RateLimit, error) {
+	if bin == "" {
+		bin = cswapBin()
+	}
+	if _, err := exec.LookPath(bin); err != nil {
+		return nil, err
+	}
+	runCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, bin, "list", "--json")
+	raw, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	return ParseCswapQuota(raw)
+}
+
+type cswapWindow struct {
+	Pct      *float64 `json:"pct"`
+	ResetsAt string   `json:"resetsAt"`
+}
+
+type cswapUsage struct {
+	FiveHour *cswapWindow `json:"fiveHour"`
+	SevenDay *cswapWindow `json:"sevenDay"`
+	// Scoped holds model-scoped allowances (e.g. Fable). They are deliberately not folded into the
+	// account's two windows: a 100% scoped allowance is not a 100% account allowance.
+	Scoped []json.RawMessage `json:"scoped"`
+}
+
+type cswapPlan struct {
+	Label           string `json:"label"`
+	PlanDisplayName string `json:"planDisplayName"`
+	Tier            string `json:"tier"`
+}
+
+type cswapAccount struct {
+	Number         int         `json:"number"`
+	Email          string      `json:"email"`
+	Alias          string      `json:"alias"`
+	Active         bool        `json:"active"`
+	Disabled       bool        `json:"disabled"`
+	Usage          *cswapUsage `json:"usage"`
+	Plan           cswapPlan   `json:"plan"`
+	UsageFetchedAt string      `json:"usageFetchedAt"`
+}
+
+type cswapList struct {
+	SchemaVersion int            `json:"schemaVersion"`
+	Accounts      []cswapAccount `json:"accounts"`
+}
+
+func cswapAccountName(a cswapAccount) string {
+	if s := strings.TrimSpace(a.Alias); s != "" {
+		return s
+	}
+	return strings.TrimSpace(a.Email)
+}
+
+func cswapPlanName(p cswapPlan) string {
+	for _, s := range []string{p.Label, p.PlanDisplayName, p.Tier} {
+		if s = strings.TrimSpace(s); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func cswapResets(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return iso(t)
+	}
+	return ""
+}
+
+func (w *cswapWindow) pct() *float64 {
+	if w == nil {
+		return nil
+	}
+	return w.Pct
+}
+
+func (w *cswapWindow) resets() string {
+	if w == nil {
+		return ""
+	}
+	return cswapResets(w.ResetsAt)
+}
+
+// ParseCswapQuota parses `cswap list --json` (schemaVersion 1) into per-account rate-limit entries.
+// Accounts without any usage window are omitted rather than shown as 0%. Disabled accounts are skipped.
+func ParseCswapQuota(raw []byte) ([]core.RateLimit, error) {
+	var list cswapList
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	if list.SchemaVersion != 0 && list.SchemaVersion != 1 {
+		return nil, fmt.Errorf("cswap list: unsupported schemaVersion %d", list.SchemaVersion)
+	}
+	var out []core.RateLimit
+	for _, a := range list.Accounts {
+		if a.Disabled {
+			continue
+		}
+		usage := a.Usage
+		if usage == nil || (usage.FiveHour.pct() == nil && usage.SevenDay.pct() == nil) {
+			continue
+		}
+		account := cswapAccountName(a)
+		if account == "" {
+			account = "account"
+		}
+		updated := ""
+		if t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(a.UsageFetchedAt)); err == nil {
+			updated = iso(t)
+		}
+		out = append(out, core.RateLimit{
+			Harness:     core.HarnessClaude,
+			Account:     account,
+			Plan:        cswapPlanName(a.Plan),
+			FiveHourPct: usage.FiveHour.pct(), FiveHourResets: usage.FiveHour.resets(),
+			SevenDayPct: usage.SevenDay.pct(), SevenDayResets: usage.SevenDay.resets(),
+			ShortWindowMinutes: shortWindowMinutes, LongWindowMinutes: longWindowMinutes,
+			UpdatedAt: updated,
+		})
+	}
+	return out, nil
 }

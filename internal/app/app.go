@@ -266,6 +266,11 @@ func agentFeeds(e Env, cfg core.Config, allUsers bool) []core.Module {
 	ao := *e.Agents
 	ao.AllUsers = allUsers
 	ao.ClaudeConfigDir = e.Getenv("CLAUDE_CONFIG_DIR")
+	// A zero Options is the real machine: read every Claude account through cswap. A fixture with its
+	// own sources stays hermetic and never runs an external tool.
+	if ao.Cswap == nil && ao.FS == nil && ao.Home == "" && ao.Procs == nil && ao.Panes == nil {
+		ao.Cswap = func(ctx context.Context) ([]core.RateLimit, error) { return agents.CswapQuota(ctx, "") }
+	}
 	local := agents.NewLocal(ao)
 	var mo agents.MonitorOptions
 	if e.Monitor != nil {

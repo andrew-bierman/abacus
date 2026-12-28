@@ -1,0 +1,133 @@
+{
+  "observed_at": 1798503300,
+  "counts": {
+    "needs_you": 2,
+    "working": 1,
+    "quiet": 2
+  },
+  "away_note": null,
+  "delta": {
+    "since": "2026-12-29T00:00:00Z",
+    "elapsed_s": 900,
+    "finished_count": 1,
+    "needs_you_count": 1,
+    "finished": [
+      {
+        "session_id": "session:01a2bb3c-0000-7000-8000-000000000001",
+        "block_id": "block:b3",
+        "harness": "codex",
+        "repo": "abacus",
+        "branch": "fix/cockpit",
+        "reason": "exited"
+      }
+    ],
+    "needs_you": [
+      {
+        "session_id": "session:01a2bb3c-0000-7000-8000-000000000001",
+        "block_id": "block:b1",
+        "harness": "claude-code",
+        "repo": "abacus",
+        "branch": "feat/triage",
+        "reason": "permission"
+      }
+    ]
+  },
+  "health": {
+    "board_starved": true,
+    "starved_repos": ["andrew-bierman/shale"],
+    "plugins_unhealthy": true,
+    "failing_plugins": ["rex-omni"]
+  },
+  "panes": [
+    {
+      "session_id": "session:01a2bb3c-0000-7000-8000-000000000001",
+      "session_label": "abacus main",
+      "block_id": "block:b1",
+      "block_label": "claude",
+      "title": "approve edit",
+      "pid": 4242,
+      "kind": "permission",
+      "ask_reason": "permission",
+      "harness": "claude",
+      "repo": "abacus",
+      "repo_slug": "andrew-bierman/abacus",
+      "branch": "feat/triage",
+      "bucket": "needs_you",
+      "reason": "permission",
+      "ask": "Allow Edit?",
+      "choice": {
+        "question": "Allow Edit?",
+        "options": [
+          {"n": 1, "label": "Yes", "what": "allow the edit", "selected": false},
+          {"n": 2, "label": "No", "what": "deny the edit", "selected": false}
+        ],
+        "more": ["always allow"],
+        "at": "2026-12-29T00:05:00Z",
+        "prompt_hash": "abc123"
+      },
+      "is_worktree": true,
+      "updated_at": "2026-12-29T00:05:00Z",
+      "updated_epoch": 1798502700,
+      "state": "blocked",
+      "can_reply": true,
+      "can_choose": true
+    },
+    {
+      "session_id": "session:01a2bb3c-0000-7000-8000-000000000001",
+      "block_id": "block:b2",
+      "title": "quota wait",
+      "harness": "codex",
+      "repo": "shale",
+      "branch": "main",
+      "bucket": "needs_you",
+      "reason": "limit_hit",
+      "ask": "Usage limit reached, resets 03:00",
+      "reset_at": "2026-12-29T03:00:00Z",
+      "updated_at": "2026-12-29T00:04:00Z",
+      "updated_epoch": 1798502640,
+      "state": "limit_hit",
+      "can_reply": false,
+      "can_choose": false
+    },
+    {
+      "session_id": "session:01a2bb3c-0000-7000-8000-000000000002",
+      "block_id": "block:b3",
+      "title": "run tests",
+      "harness": "pi",
+      "repo": "abacus",
+      "branch": "fix/cockpit",
+      "bucket": "working",
+      "reason": "background",
+      "background_tasks": ["pytest", "go test ./..."],
+      "updated_at": "2026-12-29T00:06:00Z",
+      "updated_epoch": 1798502760,
+      "state": "working"
+    },
+    {
+      "session_id": "session:01a2bb3c-0000-7000-8000-000000000002",
+      "block_id": "block:b4",
+      "title": "shell",
+      "harness": "bash",
+      "repo": "",
+      "branch": "",
+      "bucket": "quiet",
+      "reason": "idle",
+      "updated_at": "2026-12-29T00:01:00Z",
+      "updated_epoch": 1798502460,
+      "state": "idle"
+    },
+    {
+      "session_id": "session:01a2bb3c-0000-7000-8000-000000000003",
+      "block_id": "block:b5",
+      "title": "old branch",
+      "harness": "agy",
+      "repo": "cirque",
+      "branch": "old",
+      "bucket": "quiet",
+      "reason": "stale",
+      "updated_at": "2026-12-26T00:00:00Z",
+      "updated_epoch": 1798243200,
+      "state": "idle"
+    }
+  ]
+}

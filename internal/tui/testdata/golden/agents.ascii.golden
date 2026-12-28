@@ -228,4 +228,4 @@ sort: attention  ~ guessed from files
 │                                                                                  │ │                                                     │
 │                                                                                  │ │                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────╯
-? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail · r refresh
+? help · q quit · tab/→ next tab · : command · ↑/↓ move · / filter · f state · H harness · s sort · J/K scroll detail · p preset …

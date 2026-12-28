@@ -1209,6 +1209,9 @@
     },
     "RateLimit": {
       "properties": {
+        "account": {
+          "type": "string"
+        },
         "five_hour_pct": {
           "type": "number"
         },
@@ -1220,6 +1223,9 @@
         },
         "long_window_minutes": {
           "type": "integer"
+        },
+        "plan": {
+          "type": "string"
         },
         "seven_day_pct": {
           "type": "number"

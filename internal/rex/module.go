@@ -50,6 +50,8 @@ const (
 	blockCacheTTL   = 15 * time.Second
 	// blockReadTime bounds the pane reads of one workspace read, so slow ones never fail it.
 	blockReadTime = 600 * time.Millisecond
+	// triageTimeout bounds the optional rex-status triage call when Options.TriageTimeout is unset.
+	triageTimeout = 8 * time.Second
 )
 
 // maxHosts bounds how many distinct hosts one read contacts.
@@ -87,9 +89,11 @@ type Options struct {
 	// PassEnv names extra environment variables to hand to rex (ABACUS_REX_PASS_ENV, for example
 	// SSH_AUTH_SOCK so -S can authenticate). Everything not named here or in ScrubEnv is dropped.
 	PassEnv []string
-	// ProbeTimeout bounds the detection probe, CallTimeout every other call.
-	ProbeTimeout time.Duration
-	CallTimeout  time.Duration
+	// ProbeTimeout bounds the detection probe, CallTimeout every other call. TriageTimeout bounds
+	// the optional rex-status triage action, which may walk panes on the server.
+	ProbeTimeout  time.Duration
+	CallTimeout   time.Duration
+	TriageTimeout time.Duration
 	// CacheTTL is how long one host's session list is reused within this process: 0 means the
 	// default (3 s), negative turns the cache off. Now is the clock for it (nil means time.Now).
 	CacheTTL time.Duration
@@ -167,6 +171,9 @@ func New(o Options) *Module {
 	}
 	if o.CallTimeout <= 0 {
 		o.CallTimeout = 2 * time.Second
+	}
+	if o.TriageTimeout <= 0 {
+		o.TriageTimeout = triageTimeout
 	}
 	o.LabelConventions = core.ValidConventions(o.LabelConventions)
 	return &Module{run: readOnly{inner: o.Runner}, crun: readOnly{inner: crun}, wrun: writeOnly{inner: o.Runner}, o: o}

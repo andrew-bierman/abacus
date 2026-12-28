@@ -459,7 +459,10 @@ func (v monitorView) limitLines() []string {
 	th, r := v.th, v.rep
 	var out []string
 	for _, l := range r.RateLimits {
-		parts := []string{th.Header.Render(san(core.HarnessTitle(l.Harness)))}
+		parts := []string{th.Header.Render(quotaTitle(l))}
+		if badge := quotaWarnBadge(th, l); badge != "" {
+			parts = append(parts, badge)
+		}
 		if l.FiveHourPct != nil {
 			parts = append(parts, v.limitPart(core.WindowLabel(l.ShortWindowMinutes, "5h"), l.FiveHourPct, l.FiveHourResets, l.Stale))
 		}
@@ -483,9 +486,9 @@ func (v monitorView) limitLines() []string {
 // dim and has no countdown, since the window may have rolled over.
 func (v monitorView) limitPart(label string, pct *float64, resets string, stale bool) string {
 	if stale {
-		return v.th.Text(KindMuted, label+" "+plainGauge(v.th, pct, 8)+" "+pctText(pct))
+		return v.th.Text(KindMuted, label+" "+plainGauge(v.th, pct, quotaBarWidth)+" "+pctText(pct))
 	}
-	out := label + " " + gauge(v.th, pct, 8) + " " + pctText(pct)
+	out := label + " " + quotaGauge(v.th, pct, quotaBarWidth) + " " + pctText(pct)
 	if t, err := time.Parse(time.RFC3339, resets); err == nil {
 		if d := t.Sub(v.now); d > 0 {
 			out += " " + v.th.G("↻") + shortDuration(d)

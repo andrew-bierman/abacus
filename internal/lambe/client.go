@@ -21,24 +21,42 @@ type Client struct {
 }
 
 // NewClient validates the descriptor host before the token is ever attached to a request.
+// Auto-discovered descriptors stay loopback-only: a remote endpoint is accepted only through
+// NewPeerClient, for peers explicitly configured in the 0600 peer file.
 func NewClient(d Descriptor, timeout time.Duration) (*Client, error) {
 	if !loopback(d.Addr) {
 		return nil, errors.New("refusing descriptor: addr host is not 127.0.0.1")
 	}
+	return newStateClient(d.Addr, d.BearerToken, timeout), nil
+}
+
+// NewPeerClient builds a read-only state client for an explicitly configured peer. Its endpoint
+// must already be accepted by peerEndpointAllowed (Tailscale or loopback); any other host is
+// refused before the bearer token is attached to a request.
+func NewPeerClient(p Peer, timeout time.Duration) (*Client, error) {
+	if !peerEndpointAllowed(p.Addr) {
+		return nil, errors.New("refusing peer: endpoint is not a Tailscale address or loopback")
+	}
+	if !validBearerToken(p.BearerToken) {
+		return nil, errors.New("refusing peer: missing or invalid bearer token")
+	}
+	return newStateClient(p.Addr, p.BearerToken, timeout), nil
+}
+
+func newStateClient(addr, token string, timeout time.Duration) *Client {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
 	return &Client{
-		base:  "http://" + d.Addr,
-		token: d.BearerToken,
+		base:  "http://" + addr,
+		token: token,
 		http: &http.Client{
 			Timeout: timeout,
 			// A redirect is an error, never a hop: the token must not follow it.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-	}, nil
+	}
 }
-
 func (c *Client) get(ctx context.Context, path string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {

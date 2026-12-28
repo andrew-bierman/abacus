@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/andrew-bierman/abacus/internal/agents"
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
@@ -21,10 +22,12 @@ import (
 const agentsPollEvery = 10 * time.Second
 
 var (
-	keyAgentSort    = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "sort"))
-	keyAgentState   = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "state"))
-	keyAgentHarness = key.NewBinding(key.WithKeys("H"), key.WithHelp("H", "harness"))
-	keyAgentScroll  = key.NewBinding(key.WithKeys("J", "K"), key.WithHelp("J/K", "scroll detail"))
+	keyAgentSort     = key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "sort"))
+	keyAgentState    = key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "state"))
+	keyAgentHarness  = key.NewBinding(key.WithKeys("H"), key.WithHelp("H", "harness"))
+	keyAgentScroll   = key.NewBinding(key.WithKeys("J", "K"), key.WithHelp("J/K", "scroll detail"))
+	keyAgentPreset   = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "preset"))
+	keyAgentHandover = key.NewBinding(key.WithKeys("h"), key.WithHelp("h", "handover"))
 )
 
 type agentsMsg struct {
@@ -62,10 +65,25 @@ type agentsSection struct {
 	top       int
 	detailTop int
 	notice    string
+
+	// Handover: presets cycle with p, h builds and delegates the cswap + atuin plan for the selected
+	// agent. demo never runs anything; handoff nil shows the plan instead.
+	handoff         func([]string) tea.Cmd
+	presets         []agents.Preset
+	presetKey       int
+	machine         string
+	demo            bool
+	handoverQueue   [][]string
+	handoverRunning bool
 }
 
 func newAgentsSection(read func(context.Context) core.AgentsReport) *agentsSection {
-	return &agentsSection{read: read, th: DefaultTheme()}
+	return &agentsSection{read: read, th: DefaultTheme(), presets: agents.DefaultPresets()}
+}
+
+func (s *agentsSection) withHandover(h func([]string) tea.Cmd, machine string) *agentsSection {
+	s.handoff, s.machine = h, machine
+	return s
 }
 
 func (s *agentsSection) setWorkspace(w *wsLayer) { s.ws = w }
@@ -143,7 +161,7 @@ func (s *agentsSection) Bindings() []key.Binding {
 	enter, back := s.bindings(s.width(), len(s.visible()))
 	back.SetEnabled(s.drilled || s.query != "" || s.state != "" || s.harness != "")
 	it, _, ok := s.wsSelected()
-	return append(moveBindings(), enter, back, keyFilter, keyAgentState, keyAgentHarness, keyAgentSort, keyAgentScroll, keyReload, s.ws.jumpBinding(it, ok))
+	return append(moveBindings(), enter, back, keyFilter, keyAgentState, keyAgentHarness, keyAgentSort, keyAgentScroll, keyAgentPreset, keyAgentHandover, keyReload, s.ws.jumpBinding(it, ok))
 }
 
 func (s *agentsSection) fetch() tea.Cmd {
@@ -245,6 +263,36 @@ func (s *agentsSection) nextState() {
 	s.state = cycle(opts, s.state)
 }
 
+// presetList returns the handover presets: the configured list, else the built-in plan/quick pair.
+func (s *agentsSection) presetList() []agents.Preset {
+	if len(s.presets) > 0 {
+		return s.presets
+	}
+	return agents.DefaultPresets()
+}
+
+func (s *agentsSection) activePreset() agents.Preset {
+	l := s.presetList()
+	if s.presetKey >= len(l) {
+		s.presetKey = 0
+	}
+	return l[s.presetKey]
+}
+
+func (s *agentsSection) nextPreset() {
+	l := s.presetList()
+	s.presetKey = (s.presetKey + 1) % len(l)
+}
+
+// selectedAgent returns the agent under the cursor.
+func (s *agentsSection) selectedAgent() (core.Agent, bool) {
+	l := s.visible()
+	if s.cursor < 0 || s.cursor >= len(l) {
+		return core.Agent{}, false
+	}
+	return l[s.cursor], true
+}
+
 func (s *agentsSection) nextHarness() {
 	opts := []string{""}
 	seen := map[string]bool{}
@@ -279,6 +327,19 @@ func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case workspaceMsg:
 		s.ws.receive(m)
 	case handoffDoneMsg:
+		if s.handoverRunning {
+			if m.err != nil {
+				s.handoverRunning, s.handoverQueue = false, nil
+				s.notice = "handover stopped: " + core.Sanitize(m.err.Error())
+				return s, nil
+			}
+			if len(s.handoverQueue) > 0 {
+				return s, s.nextHandover()
+			}
+			s.handoverRunning = false
+			s.notice = "handover launched"
+			return s, nil
+		}
 		if s.ws.done() && m.err != nil {
 			s.ws.note = []string{"The workspace did not open: " + core.Sanitize(m.err.Error())}
 		}
@@ -340,6 +401,13 @@ func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(m, keyAgentSort):
 			s.sortKey = (s.sortKey + 1) % len(agentSorts)
 			s.reanchor(s.ids(), false)
+		case key.Matches(m, keyAgentPreset):
+			s.nextPreset()
+			if p := s.activePreset(); p.Name != "" {
+				s.notice = "handover preset " + san(p.Name) + " (" + san(p.Account) + "/" + san(p.Model) + ")"
+			}
+		case key.Matches(m, keyAgentHandover):
+			return s, s.startHandover()
 		case m.String() == "J":
 			s.detailTop++
 		case m.String() == "K":
@@ -351,6 +419,59 @@ func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return s, nil
+}
+
+// startHandover builds the one-key handover plan for the selected agent: the active preset's
+// account+model, the next harness (cross-harness), and the configured machine (cross-machine through
+// Atuin's @host branch). It delegates the commands through handoff; with no handoff or in demo mode it
+// only shows the plan, never runs anything.
+func (s *agentsSection) startHandover() tea.Cmd {
+	if s.handoverRunning {
+		return nil
+	}
+	a, ok := s.selectedAgent()
+	if !ok {
+		s.notice = "no agent selected to hand over"
+		return nil
+	}
+	p := s.activePreset()
+	target := agents.NextTargetHarness(a.Harness)
+	machine := s.machine
+	if machine == "" {
+		machine = p.Machine
+	}
+	plan, err := agents.PlanHandover(agents.HandoverRequest{
+		Preset: p.Name, Presets: s.presetList(), FromHarness: a.Harness,
+		TargetHarness: target, Machine: machine,
+	})
+	if err != nil {
+		s.notice = "handover: " + core.Sanitize(err.Error())
+		return nil
+	}
+	if s.demo || s.handoff == nil {
+		s.notice = "handover " + p.Name + " (" + p.Account + "/" + p.Model + ") " + a.Title() + " → " + core.HarnessTitle(plan.Harness) + ": " + core.Sanitize(plan.Display)
+		return nil
+	}
+	s.notice = "handover " + p.Name + " " + a.Title() + " → " + core.HarnessTitle(plan.Harness)
+	s.handoverQueue = plan.Argvs()
+	s.handoverRunning = true
+	return s.nextHandover()
+}
+
+// nextHandover runs the next queued command; handoffDoneMsg runs the one after it.
+func (s *agentsSection) nextHandover() tea.Cmd {
+	if len(s.handoverQueue) == 0 {
+		s.handoverRunning = false
+		return nil
+	}
+	if s.handoff == nil {
+		s.handoverRunning, s.handoverQueue = false, nil
+		s.notice = "handover needs cswap + atuin, which are not available"
+		return nil
+	}
+	argv := s.handoverQueue[0]
+	s.handoverQueue = s.handoverQueue[1:]
+	return s.handoff(argv)
 }
 
 func (s *agentsSection) typeKey(m tea.KeyMsg) {
@@ -464,7 +585,10 @@ func (s *agentsSection) strip(w int) []string {
 	r := s.report
 	var out []string
 	for _, l := range r.RateLimits {
-		parts := []string{s.th.Header.Render(san(core.HarnessTitle(l.Harness)))}
+		parts := []string{s.th.Header.Render(quotaTitle(l))}
+		if badge := quotaWarnBadge(s.th, l); badge != "" {
+			parts = append(parts, badge)
+		}
 		if l.FiveHourPct != nil {
 			parts = append(parts, s.limitPart(core.WindowLabel(l.ShortWindowMinutes, "5h"), l.FiveHourPct, l.FiveHourResets, l.Stale))
 		}
@@ -488,9 +612,9 @@ func (s *agentsSection) strip(w int) []string {
 // it resets. A stale read is drawn dim and without the countdown: the window may have rolled over.
 func (s *agentsSection) limitPart(label string, pct *float64, resets string, stale bool) string {
 	if stale {
-		return s.th.Text(KindMuted, label+" "+plainGauge(s.th, pct, 8)+" "+pctText(pct))
+		return s.th.Text(KindMuted, label+" "+plainGauge(s.th, pct, quotaBarWidth)+" "+pctText(pct))
 	}
-	out := label + " " + s.gauge(pct, 8) + " " + pctText(pct)
+	out := label + " " + quotaGauge(s.th, pct, quotaBarWidth) + " " + pctText(pct)
 	if t, err := time.Parse(time.RFC3339, resets); err == nil {
 		if d := t.Sub(nowFn()); d > 0 {
 			out += " " + s.th.G("↻") + shortDuration(d)

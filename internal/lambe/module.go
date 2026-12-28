@@ -29,6 +29,7 @@ type Options struct {
 	StateDir   string // empty means Lambe's documented default
 	Selector   Selector
 	ConfigPath string // passed to `lambe doctor -config`
+	PeersPath  string // opt-in Tailscale peer config; empty means ABACUS_LAMBE_PEERS or lambe-peers.json
 	Identity   func(int) (string, error)
 	PidAlive   func(int) bool
 	Timeout    time.Duration
@@ -254,10 +255,12 @@ func (m *Module) stateDir(ctx context.Context) string {
 	return DefaultStateDir()
 }
 
-// Read fetches the live view. A failure is an error: ErrNoDaemon and ErrAmbiguous are
-// sentinels callers can match with errors.Is. When no daemon is live it tries the
-// tracker-only `lambe status -json` and returns a View labelled SourceTracker; if that also
-// fails the original ErrNoDaemon is returned. Decoded text is sanitized.
+// Read fetches the live view from local descriptors and explicitly configured peers. A failure
+// is an error: ErrNoDaemon and ErrAmbiguous are sentinels callers can match with errors.Is.
+// When no local daemon is live and no peer answers, it tries the tracker-only `lambe status
+// -json` and returns a View labelled SourceTracker; if that also fails the ErrNoDaemon
+// sentinel (or the peer failure when peers were configured) is returned. Decoded text is
+// sanitized; secrets are never included in errors or notes.
 func (m *Module) Read(ctx context.Context) (View, error) {
 	if m.o.Demo {
 		v, err := demoView()
@@ -268,29 +271,174 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 		return v, nil
 	}
 	opts := DiscoverOptions{StateDir: m.stateDir(ctx), Selector: m.selector(), Identity: m.o.Identity, PidAlive: m.o.PidAlive}
+	var descs []Descriptor
+	noLocal := false
 	d, err := Discover(opts)
-	if errors.Is(err, ErrAmbiguous) {
+	switch {
+	case err == nil:
+		descs = []Descriptor{d}
+	case errors.Is(err, ErrAmbiguous):
 		// Several daemons (one per project) with nothing chosen: the machine-wide view is all of them.
-		if ds := DiscoverAll(opts); len(ds) > 0 {
-			return m.readMerged(ctx, ds)
+		descs = DiscoverAll(opts)
+		if len(descs) == 0 { // they all went away between the two looks: the same as none, tracker fallback included
+			noLocal = true
 		}
-		err = ErrNoDaemon // they all went away between the two looks: the same as none, tracker fallback included
+	default:
+		if errors.Is(err, ErrNoDaemon) {
+			noLocal = true
+		} else {
+			return View{}, err
+		}
 	}
-	if errors.Is(err, ErrNoDaemon) {
-		if v, ok := m.readTracker(ctx); ok {
-			return v, nil
+
+	peers, peerCfgErr := m.loadPeers()
+	srcs := make([]stateSource, 0, len(descs)+len(peers))
+	for i := range descs {
+		srcs = append(srcs, stateSource{desc: &descs[i]})
+	}
+	for i := range peers {
+		srcs = append(srcs, stateSource{peer: &peers[i]})
+	}
+	v, firstErr := m.readSources(ctx, srcs)
+	if v.Daemons == 0 {
+		if noLocal {
+			if tv, ok := m.readTracker(ctx); ok {
+				if peerCfgErr != "" {
+					tv.Notes = append(tv.Notes, peerCfgNote(peerCfgErr))
+				}
+				if len(peers) > 0 && firstErr != nil {
+					tv.Skipped, tv.SkippedErr = len(peers), firstErr.Error()
+				}
+				sanitizeView(&tv)
+				return tv, nil
+			}
 		}
+		if firstErr != nil {
+			return View{}, firstErr
+		}
+		return View{}, ErrNoDaemon
+	}
+	// A single selected local daemon is not a merge; keep its historical Daemons == 0.
+	if len(peers) == 0 && len(descs) == 1 && v.Daemons == 1 {
+		v.Daemons = 0
+	}
+	if peerCfgErr != "" {
+		v.Notes = append(v.Notes, peerCfgNote(peerCfgErr))
+		sanitizeView(&v)
+	}
+	return v, nil
+}
+
+func peerCfgNote(err string) string {
+	return "configured Lambe peers ignored: " + core.Sanitize(err)
+}
+
+// loadPeers reads the opt-in peer config. An invalid or insecure file disables peers (the local
+// view still works) and is returned as a note, never as a hard failure.
+func (m *Module) loadPeers() ([]Peer, string) {
+	path := m.o.PeersPath
+	if path == "" {
+		path = DefaultPeersPath()
+	}
+	peers, err := LoadPeers(path)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return peers, ""
+}
+
+// stateSource is one daemon to read: a local descriptor or an explicitly configured peer.
+type stateSource struct {
+	desc *Descriptor
+	peer *Peer
+}
+
+// readSources reads every source concurrently and merges their views. A source that cannot be
+// read is counted in Skipped, with why; the read fails only when none can be read.
+func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, error) {
+	if len(srcs) == 0 {
+		return View{}, nil
+	}
+	type result struct {
+		v   View
+		err error
+	}
+	results := make([]result, len(srcs))
+	var wg sync.WaitGroup
+	for i := range srcs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i].v, results[i].err = m.readSource(ctx, srcs[i])
+		}(i)
+	}
+	wg.Wait()
+
+	var out View
+	var firstErr error
+	for _, r := range results {
+		if r.err != nil {
+			out.Skipped++
+			if firstErr == nil {
+				firstErr = r.err
+			}
+			continue
+		}
+		v := r.v
+		if out.Daemons == 0 {
+			out.Snapshot = v.Snapshot
+			out.Queue = v.Queue
+			out.History = v.History
+			out.Snapshot.Runs, out.Snapshot.NeedsHuman = nil, nil
+			out.Queue.Rows, out.History.Runs = nil, nil
+		}
+		if out.QueueErr == "" {
+			out.QueueErr = v.QueueErr
+		}
+		if out.HistoryErr == "" {
+			out.HistoryErr = v.HistoryErr
+		}
+		out.Daemons++
+		for _, n := range v.Notes {
+			if !slices.Contains(out.Notes, n) {
+				out.Notes = append(out.Notes, n)
+			}
+		}
+		out.Snapshot.Runs = append(out.Snapshot.Runs, v.Snapshot.Runs...)
+		out.Snapshot.NeedsHuman = append(out.Snapshot.NeedsHuman, v.Snapshot.NeedsHuman...)
+		out.Queue.Rows = append(out.Queue.Rows, v.Queue.Rows...)
+		out.History.Runs = append(out.History.Runs, v.History.Runs...)
+	}
+	if out.Daemons == 0 {
+		if firstErr != nil {
+			return View{}, firstErr
+		}
+		return View{}, ErrNoDaemon
+	}
+	if firstErr != nil {
+		out.SkippedErr = firstErr.Error()
+	}
+	sanitizeView(&out)
+	return out, nil
+}
+
+// readSource reads one daemon's view, queue (best effort) and history (best effort).
+func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
+	var c *Client
+	var err error
+	label := ""
+	if s.desc != nil {
+		c, err = NewClient(*s.desc, m.o.Timeout)
+	} else {
+		c, err = NewPeerClient(*s.peer, m.o.Timeout)
+		label = s.peer.Name
 	}
 	if err != nil {
-		return View{}, err
-	}
-	c, err := NewClient(d, m.o.Timeout)
-	if err != nil {
-		return View{}, err
+		return View{}, wrapSourceErr(label, err)
 	}
 	v, err := c.View(ctx)
 	if err != nil {
-		return View{}, err
+		return View{}, wrapSourceErr(label, err)
 	}
 	// History is best effort: an older daemon without the route still shows runs and queue.
 	var herr error
@@ -298,8 +446,14 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 		v.HistoryErr = herr.Error()
 	}
 	v.Notes = healthNotes(v, m.now())
-	sanitizeView(&v)
 	return v, nil
+}
+
+func wrapSourceErr(peerName string, err error) error {
+	if peerName == "" {
+		return err
+	}
+	return fmt.Errorf("peer %s: %w", core.Sanitize(peerName), err)
 }
 
 func (m *Module) now() time.Time {
@@ -340,52 +494,11 @@ func (m *Module) readMerged(ctx context.Context, ds []Descriptor) (View, error) 
 	if len(ds) == 0 { // the daemons exited between the two discoveries: not an empty healthy read
 		return View{}, ErrNoDaemon
 	}
-	var out View
-	var firstErr error
-	now := m.now()
-	for _, d := range ds {
-		c, err := NewClient(d, m.o.Timeout)
-		if err == nil {
-			var v View
-			if v, err = c.View(ctx); err == nil {
-				if h, herr := c.History(ctx); herr == nil {
-					v.History = h
-				} else if out.HistoryErr == "" {
-					out.HistoryErr = herr.Error()
-				}
-				if out.QueueErr == "" {
-					out.QueueErr = v.QueueErr
-				}
-				if out.Daemons == 0 {
-					out.Snapshot.Daemon, out.Snapshot.SchemaVersion = v.Snapshot.Daemon, v.Snapshot.SchemaVersion
-					out.Queue.Daemon, out.Queue.SchemaVersion = v.Queue.Daemon, v.Queue.SchemaVersion
-				}
-				out.Daemons++
-				for _, n := range healthNotes(v, now) {
-					if !slices.Contains(out.Notes, n) {
-						out.Notes = append(out.Notes, n)
-					}
-				}
-				out.Snapshot.Runs = append(out.Snapshot.Runs, v.Snapshot.Runs...)
-				out.Snapshot.NeedsHuman = append(out.Snapshot.NeedsHuman, v.Snapshot.NeedsHuman...)
-				out.Queue.Rows = append(out.Queue.Rows, v.Queue.Rows...)
-				out.History.Runs = append(out.History.Runs, v.History.Runs...)
-				continue
-			}
-		}
-		out.Skipped++
-		if firstErr == nil {
-			firstErr = err
-		}
+	srcs := make([]stateSource, len(ds))
+	for i := range ds {
+		srcs[i] = stateSource{desc: &ds[i]}
 	}
-	if out.Daemons == 0 {
-		return View{}, firstErr
-	}
-	if firstErr != nil {
-		out.SkippedErr = firstErr.Error()
-	}
-	sanitizeView(&out)
-	return out, nil
+	return m.readSources(ctx, srcs)
 }
 
 // readTracker reads `lambe status -json`: a documented subset (in-progress claims as runs,
