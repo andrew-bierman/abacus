@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -27,10 +29,95 @@ const gitTimeout = 20 * time.Second
 const maxGitOutput = 64 << 20
 
 var (
-	repairRE = regexp.MustCompile(`(?i)^(?:(?:merge )?(?:branch |pull request #\d+ from \S+?/)?['"]?(?:hot|bug)?fix(?:es|ed)?\b|revert\b)`)
-	revertRE = regexp.MustCompile(`(?i)^revert\b`)
-	prRE     = regexp.MustCompile(`(?i)^merge (?:pull request|pr) #\d+|\(#\d+\)\s*$`)
+	repairRE    = regexp.MustCompile(`(?i)^(?:(?:merge )?(?:branch |pull request #\d+ from \S+?/)?['"]?(?:hot|bug)?fix(?:es|ed)?\b|revert\b)`)
+	revertRE    = regexp.MustCompile(`(?i)^revert\b`)
+	prRE        = regexp.MustCompile(`(?i)^merge (?:pull request|pr) #\d+|\(#\d+\)\s*$`)
+	shortcodeRE = regexp.MustCompile(`^(:[A-Za-z0-9_+-]+:)(?:\s+(.*))?$`)
 )
+
+// stripLeadingGitmoji strips one or more leading Gitmoji tokens (Unicode emoji symbols or
+// :shortcode: markers) followed by whitespace, returning the normalized emoji tokens and the
+// remaining subject text. Plain ASCII or letter-prefixed subjects return immediately with no copy.
+func stripLeadingGitmoji(subject string) (tokens []string, rest string) {
+	s := strings.TrimSpace(subject)
+	for s != "" {
+		if s[0] == ':' {
+			m := shortcodeRE.FindStringSubmatch(s)
+			if m == nil {
+				break
+			}
+			tokens = append(tokens, strings.ToLower(m[1]))
+			s = strings.TrimSpace(m[2])
+			continue
+		}
+		r, _ := utf8.DecodeRuneInString(s)
+		if r < 0x80 || !unicode.Is(unicode.So, r) {
+			break
+		}
+		i := 0
+		for i < len(s) {
+			rn, sz := utf8.DecodeRuneInString(s[i:])
+			if unicode.IsSpace(rn) {
+				break
+			}
+			if !isGitmojiRune(rn) {
+				return tokens, s
+			}
+			i += sz
+		}
+		// Require whitespace (or end of string) after the emoji token so a symbol glued to a word is left alone.
+		if i < len(s) {
+			rn, _ := utf8.DecodeRuneInString(s[i:])
+			if !unicode.IsSpace(rn) {
+				break
+			}
+		}
+		tok := strings.Map(func(r rune) rune {
+			if r == '\uFE0E' || r == '\uFE0F' {
+				return -1
+			}
+			return r
+		}, s[:i])
+		if tok != "" {
+			tokens = append(tokens, tok)
+		}
+		s = strings.TrimSpace(s[i:])
+	}
+	return tokens, s
+}
+
+func isGitmojiRune(r rune) bool {
+	if unicode.Is(unicode.So, r) {
+		return true
+	}
+	// Variation selectors, zero-width joiner, combining enclosing keycap, and skin-tone modifiers.
+	return r == '\uFE0E' || r == '\uFE0F' || r == '\u200D' || r == '\u20E3' ||
+		(r >= 0x1F3FB && r <= 0x1F3FF)
+}
+
+func isRevertSubject(subject string) bool {
+	tokens, rest := stripLeadingGitmoji(subject)
+	for _, tok := range tokens {
+		if tok == "⏪" || tok == ":rewind:" {
+			return true
+		}
+	}
+	return revertRE.MatchString(rest)
+}
+
+func isRepairSubject(subject string) bool {
+	if isRevertSubject(subject) {
+		return true
+	}
+	tokens, rest := stripLeadingGitmoji(subject)
+	for _, tok := range tokens {
+		switch tok {
+		case "🐛", "🩹", "🚑", ":bug:", ":adhesive_bandage:", ":ambulance:":
+			return true
+		}
+	}
+	return repairRE.MatchString(rest)
+}
 
 // safeGitPrefix turns off everything a repository's own configuration could make git run or write:
 // fsmonitor, hooks, optional locks, untracked cache, external ssh commands and pagers. -C selects
@@ -410,11 +497,11 @@ func (g gitCLI) readChanges(ctx context.Context, ref, tip string, now time.Time)
 		if ago >= Days {
 			continue
 		}
-		isRevert := revertRE.MatchString(c.subject)
+		isRevert := isRevertSubject(c.subject)
 		changes = append(changes, change{
 			ago:    ago,
 			took:   took,
-			repair: repairRE.MatchString(c.subject),
+			repair: isRepairSubject(c.subject),
 			revert: isRevert,
 			pr:     prRE.MatchString(c.subject),
 		})

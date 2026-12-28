@@ -474,6 +474,78 @@ func TestPRAndRepairDetection(t *testing.T) {
 	}
 }
 
+func TestGitmojiRepairAndRevertDetection(t *testing.T) {
+	cases := []struct {
+		subject string
+		repair  bool
+		revert  bool
+	}{
+		// Repair/revert Gitmojis with or without explicit fix/revert verbs.
+		{"🐛 fix(web): disable accidental barge-in (#672)", true, false},
+		{"🐛 Harden chief CLI against accidental launches (#292)", true, false},
+		{"🩹 fix(macmini): harden runner orphan reaper (#297)", true, false},
+		{"🩹 tidy nil check", true, false},
+		{"🚑 hotfix: stop crash on empty payload", true, false},
+		{"🚑️ emergency patch for prod", true, false},
+		{":bug: fix(api): guard empty response", true, false},
+		{":adhesive_bandage: small patch", true, false},
+		{":ambulance: stop outage", true, false},
+		{"⏪ Revert \"✨ feat: noisy banner\"", true, true},
+		{"⏪️ Roll back broken migration", true, true},
+		{":rewind: undo cache write", true, true},
+
+		// Non-repair Gitmojis followed by fix/revert verbs still classify by the stripped subject.
+		{"🔧 fix(ci): select highest numeric Xcode iOS SDK (#673)", true, false},
+		{"🔒 fix(auth): reject expired session token", true, false},
+		{"🔥 hotfix: kill orphan workers", true, false},
+		{"🔥 Revert \"feat: noisy\"", true, true},
+		{"✨ fix: resolve startup race", true, false},
+		{"🧑‍💻 fix(dev): repair local seed script", true, false},
+
+		// Non-repair Gitmojis followed by non-repair subjects stay false.
+		{"✨ feat(fleet): export ABACUS_REX_HOSTS=@rex (#299)", false, false},
+		{"✨ feat: add a prefix", false, false},
+		{"⚡ perf(lambe): parallelize peer polling (#389)", false, false},
+		{"♻️ feat(retirement): migrate slot lock (#293)", false, false},
+		{"🔐 feat(apple): manage MCP header secrets (#666)", false, false},
+		{"🔥 chore: remove dead code", false, false},
+		{"📝 docs: fix typo in README", false, false},
+		{"🔧 ci(apple): complete asc-submit.json metadata (#21)", false, false},
+		{":sparkles: feat: add dashboard", false, false},
+		{":fire: chore: drop legacy flag", false, false},
+		{"✨ prefix: not a fix", false, false},
+		{"Über: non-ASCII letter prefix is not stripped", false, false},
+	}
+	for _, tc := range cases {
+		if got := isRepairSubject(tc.subject); got != tc.repair {
+			t.Errorf("isRepairSubject(%q) = %v, want %v", tc.subject, got, tc.repair)
+		}
+		if got := isRevertSubject(tc.subject); got != tc.revert {
+			t.Errorf("isRevertSubject(%q) = %v, want %v", tc.subject, got, tc.revert)
+		}
+	}
+
+	// End-to-end repository check verifying Analyze counts Gitmoji repairs and reverts accurately.
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	r := newTestRepo(t)
+	r.commitEmptyAt(now.Add(-5*24*time.Hour), "✨ feat(fleet): add feature (#1)")
+	r.commitEmptyAt(now.Add(-4*24*time.Hour), "🩹 fix(macmini): harden reaper (#2)")
+	r.commitEmptyAt(now.Add(-3*24*time.Hour), "🐛 Harden chief CLI against silent failures (#3)")
+	r.commitEmptyAt(now.Add(-2*24*time.Hour), "🔧 fix(ci): select highest numeric Xcode SDK (#4)")
+	r.commitEmptyAt(now.Add(-24*time.Hour), "⏪ Roll back flaky flag (#5)")
+
+	rep, err := Analyze(context.Background(), Options{Repo: r.dir, Now: now})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if rep.Now.Shipped != 5 || rep.Now.PRs != 5 || rep.Now.Repairs != 4 || rep.Now.Reverts != 1 {
+		t.Fatalf("now = %+v, want shipped 5, prs 5, repairs 4, reverts 1", rep.Now)
+	}
+	if rep.Now.RepairPct == nil || *rep.Now.RepairPct != 80 {
+		t.Fatalf("repair_pct = %v, want 80", rep.Now.RepairPct)
+	}
+}
+
 func TestCollectAndRenderText(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
 	r := buildFlowRepo(t, now)
