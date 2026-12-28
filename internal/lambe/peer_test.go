@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -347,5 +348,163 @@ func TestLoopbackPeerStillNormalizesMalformedAddr(t *testing.T) {
 		if _, err := NewPeerClient(p, time.Second); err == nil {
 			t.Errorf("NewPeerClient accepted %q", addr)
 		}
+	}
+}
+
+func TestReadSourceParallelizesQueueAndHistoryAndSkipsOnStateFailure(t *testing.T) {
+	// A rendezvous barrier between /api/v1/queue and /api/v1/history proves both run concurrently
+	// after /api/v1/state succeeds (a sequential implementation would deadlock until timeout).
+	queueHit := make(chan struct{})
+	historyHit := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/state":
+			_, _ = w.Write(fixture(t, "snapshot.json"))
+		case "/api/v1/queue":
+			close(queueHit)
+			select {
+			case <-historyHit:
+			case <-r.Context().Done():
+				return
+			}
+			_, _ = w.Write(fixture(t, "queue.json"))
+		case "/api/v1/history":
+			close(historyHit)
+			select {
+			case <-queueHit:
+			case <-r.Context().Done():
+				return
+			}
+			_, _ = w.Write(fixture(t, "history.json"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	path := writePeerConfig(t, peerConfigJSON(map[string]string{
+		"name": "macmini", "addr": strings.TrimPrefix(srv.URL, "http://"), "bearer_token": secret,
+	}), 0o600)
+	m := New(Options{StateDir: t.TempDir(), PeersPath: path, Timeout: 2 * time.Second, Now: func() time.Time { return fixtureNow }})
+	v, err := m.Read(context.Background())
+	if err != nil {
+		t.Fatalf("parallel queue+history read failed: %v", err)
+	}
+	if len(v.Snapshot.Runs) == 0 || len(v.Queue.Rows) == 0 || len(v.History.Runs) == 0 {
+		t.Fatalf("incomplete view: runs=%d queue=%d history=%d", len(v.Snapshot.Runs), len(v.Queue.Rows), len(v.History.Runs))
+	}
+
+	// When /api/v1/state fails, neither /api/v1/queue nor /api/v1/history should be dialed.
+	var extraCalls atomic.Int32
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/state" {
+			extraCalls.Add(1)
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(failing.Close)
+	failPath := writePeerConfig(t, peerConfigJSON(map[string]string{
+		"name": "offline", "addr": strings.TrimPrefix(failing.URL, "http://"), "bearer_token": secret,
+	}), 0o600)
+	mFail := New(Options{StateDir: t.TempDir(), PeersPath: failPath, Timeout: time.Second, Now: func() time.Time { return fixtureNow }})
+	if _, err := mFail.Read(context.Background()); err == nil {
+		t.Fatal("expected error from failing peer")
+	}
+	if got := extraCalls.Load(); got != 0 {
+		t.Fatalf("failing /state still dialed /queue or /history %d times", got)
+	}
+}
+
+func TestReadSourcesBoundsConcurrencyAndPreservesPerPeerAttribution(t *testing.T) {
+	// 1. Concurrency cap: 14 peers must never exceed maxConcurrentSources simultaneous state reads.
+	var inFlight, maxSeen atomic.Int32
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/state" {
+			cur := inFlight.Add(1)
+			for {
+				prev := maxSeen.Load()
+				if cur <= prev || maxSeen.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			time.Sleep(25 * time.Millisecond)
+			inFlight.Add(-1)
+			_, _ = w.Write(fixture(t, "snapshot.json"))
+			return
+		}
+		if r.URL.Path == "/api/v1/queue" {
+			_, _ = w.Write(fixture(t, "queue.json"))
+			return
+		}
+		_, _ = w.Write(fixture(t, "history.json"))
+	}))
+	t.Cleanup(slow.Close)
+	addr := strings.TrimPrefix(slow.URL, "http://")
+	peerEntries := make([]map[string]string, 0, 14)
+	for i := 0; i < 14; i++ {
+		peerEntries = append(peerEntries, map[string]string{
+			"name": fmt.Sprintf("peer-%02d", i), "addr": addr, "bearer_token": secret,
+		})
+	}
+	capPath := writePeerConfig(t, peerConfigJSON(peerEntries...), 0o600)
+	mCap := New(Options{StateDir: t.TempDir(), PeersPath: capPath, Timeout: 3 * time.Second, Now: func() time.Time { return fixtureNow }})
+	vCap, err := mCap.Read(context.Background())
+	if err != nil || vCap.Daemons != 14 {
+		t.Fatalf("bounded read: daemons=%d err=%v", vCap.Daemons, err)
+	}
+	if peak := maxSeen.Load(); peak > maxConcurrentSources {
+		t.Fatalf("peak concurrent source reads = %d, want <= %d", peak, maxConcurrentSources)
+	}
+
+	// 2. Per-peer attribution: runs omitting Machine inherit their peer/daemon machine,
+	// remote peer health notes carry the peer prefix, and non-empty Queue.AsOf survives merge.
+	peer1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/state":
+			_, _ = w.Write([]byte(`{"schema_version":1,"daemon":{"machine":"nucbox"},"runs":[{"issue":"a-1","state":"running"}]}`))
+		case "/api/v1/queue":
+			// Unread queue on peer 1 (empty as_of + empty rows -> health note)
+			_, _ = w.Write([]byte(`{"schema_version":1,"as_of":"","rows":[]}`))
+		case "/api/v1/history":
+			_, _ = w.Write([]byte(`{"schema_version":1,"as_of":"","runs":[]}`))
+		}
+	}))
+	t.Cleanup(peer1.Close)
+	peer2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/state":
+			// Daemon omits machine -> falls back to peer name "macmini-andrew"
+			_, _ = w.Write([]byte(`{"schema_version":1,"daemon":{},"runs":[{"issue":"b-1","state":"running"}]}`))
+		case "/api/v1/queue":
+			_, _ = w.Write([]byte(`{"schema_version":1,"as_of":"2026-12-28T19:00:00Z","rows":[{"id":"q-1","title":"Queued"}]}`))
+		case "/api/v1/history":
+			_, _ = w.Write([]byte(`{"schema_version":1,"as_of":"2026-12-28T19:00:00Z","runs":[]}`))
+		}
+	}))
+	t.Cleanup(peer2.Close)
+
+	mergePath := writePeerConfig(t, peerConfigJSON(
+		map[string]string{"name": "nucbox", "addr": strings.TrimPrefix(peer1.URL, "http://"), "bearer_token": secret},
+		map[string]string{"name": "macmini-andrew", "addr": strings.TrimPrefix(peer2.URL, "http://"), "bearer_token": secret},
+	), 0o600)
+	mMerge := New(Options{StateDir: t.TempDir(), PeersPath: mergePath, Timeout: 2 * time.Second, Now: func() time.Time { return fixtureNow }})
+	v, err := mMerge.Read(context.Background())
+	if err != nil {
+		t.Fatalf("merged read: %v", err)
+	}
+	if len(v.Snapshot.Runs) != 2 || v.Snapshot.Runs[0].Machine != "nucbox" || v.Snapshot.Runs[1].Machine != "macmini-andrew" {
+		t.Fatalf("merged run machines = %+v, want nucbox and macmini-andrew", v.Snapshot.Runs)
+	}
+	if v.Queue.AsOf != "2026-12-28T19:00:00Z" || v.History.AsOf != "2026-12-28T19:00:00Z" {
+		t.Fatalf("merged AsOf lost: queue=%q history=%q", v.Queue.AsOf, v.History.AsOf)
+	}
+	foundPrefixedNote := false
+	for _, n := range v.Notes {
+		if strings.HasPrefix(n, "peer nucbox: ") {
+			foundPrefixedNote = true
+		}
+	}
+	if !foundPrefixedNote {
+		t.Fatalf("remote peer health note missing peer prefix: %v", v.Notes)
 	}
 }
