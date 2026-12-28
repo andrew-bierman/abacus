@@ -336,8 +336,8 @@ func TestLayoutInTheCurrentSessionLeavesOpenTabsAloneAndFocusesTheFirstNew(t *te
 	f.resp["--autostart=false window ls -s "+sessA+" --json"] = resp{out: `{"windows":[{"window_id":"w1","label":"Tasks"},{"window_id":"w2","label":"shell"}]}`}
 	m := readyMod(t, f, inSession(nil))
 	p := plan(t, m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus", Cwd: "/work"})
-	if len(p.Steps) != 4 {
-		t.Fatalf("Board, Leases, Queues and Agents are new, Tasks is open: %q", p.Steps)
+	if len(p.Steps) != 5 {
+		t.Fatalf("Board, Leases, Queues, Agents and Factory are new, Tasks is open: %q", p.Steps)
 	}
 	var tabs []string
 	for i, s := range p.Steps {
@@ -349,13 +349,13 @@ func TestLayoutInTheCurrentSessionLeavesOpenTabsAloneAndFocusesTheFirstNew(t *te
 			t.Errorf("%q", tail)
 		}
 	}
-	if strings.Join(tabs, ",") != "Board,Leases,Queues,Agents" {
+	if strings.Join(tabs, ",") != "Board,Leases,Queues,Agents,Factory" {
 		t.Fatalf("%v", tabs)
 	}
 	if !strings.Contains(strings.Join(p.Lines, "\n"), "already open, left alone: Tasks") {
 		t.Fatalf("%q", p.Lines)
 	}
-	f.resp["--autostart=false window ls -s "+sessA+" --json"] = resp{out: `{"windows":[{"label":"board"},{"label":"Tasks"},{"label":"LEASES"},{"label":"Queues"},{"label":"agents"}]}`}
+	f.resp["--autostart=false window ls -s "+sessA+" --json"] = resp{out: `{"windows":[{"label":"board"},{"label":"Tasks"},{"label":"LEASES"},{"label":"Queues"},{"label":"agents"},{"label":"Factory"}]}`}
 	if _, err := core.PlanPlacement(context.Background(), m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus"}); err == nil || !strings.Contains(err.Error(), "already open") {
 		t.Fatalf("every tab open (any case) is nothing to do: %v", err)
 	}
@@ -375,7 +375,7 @@ func TestTheSessionComesFromRexBlockWhenRexSessionIsNotSet(t *testing.T) {
 		t.Fatal("REX_BLOCK alone says this runs in a Rex terminal")
 	}
 	p := plan(t, m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus", Cwd: "/work"})
-	if len(p.Steps) != 4 {
+	if len(p.Steps) != 5 {
 		t.Fatalf("%q", p.Steps)
 	}
 	for _, s := range p.Steps {
@@ -412,7 +412,7 @@ func TestTheSessionComesFromRexBlockWhenRexSessionIsNotSet(t *testing.T) {
 func TestLayoutInANewSessionRefusesAnExistingNameAndNeverStartsAServer(t *testing.T) {
 	m := readyMod(t, paneFake(t), nil)
 	p := plan(t, m, core.PlacementRequest{Action: core.PlaceLayout, Exe: "/opt/abacus", NewSession: "abacus"})
-	if len(p.Steps) != 5 || p.Steps[0][2] != "new" || p.Steps[1][2] != "window" || p.Steps[1][6] != "Tasks" {
+	if len(p.Steps) != 6 || p.Steps[0][2] != "new" || p.Steps[1][2] != "window" || p.Steps[1][6] != "Tasks" {
 		t.Fatalf("%q", p.Steps)
 	}
 	for _, s := range p.Steps {

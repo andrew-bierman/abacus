@@ -82,7 +82,7 @@ func TestSettingsOverlayHidesAndShowsATabLive(t *testing.T) {
 
 func TestSettingsOverlayShowEverything(t *testing.T) {
 	_, st, _, _ := settingsModel(t, false)
-	if err := st.Update(func(c *core.Config) error { return c.Set("ui.hidden_tabs", "leases,queues,agents,board") }); err != nil {
+	if err := st.Update(func(c *core.Config) error { return c.Set("ui.hidden_tabs", "leases,queues,agents,board,factory") }); err != nil {
 		t.Fatal(err)
 	}
 	m, _, _, _ := settingsModelWith(t, st)
@@ -94,14 +94,14 @@ func TestSettingsOverlayShowEverything(t *testing.T) {
 		t.Fatalf("show everything not staged:\n%s", m.View())
 	}
 	m = press(m, "y")
-	if len(m.(*Model).tabs) != 5 {
+	if len(m.(*Model).tabs) != len(core.DomainOrder) {
 		t.Errorf("tabs: %s", tabNames(m))
 	}
 }
 
 func TestSettingsOverlayRefusesHidingTheLastTab(t *testing.T) {
 	_, st, _, _ := settingsModel(t, false)
-	if err := st.Update(func(c *core.Config) error { return c.Set("ui.hidden_tabs", "board,leases,queues,agents") }); err != nil {
+	if err := st.Update(func(c *core.Config) error { return c.Set("ui.hidden_tabs", "board,leases,queues,agents,factory") }); err != nil {
 		t.Fatal(err)
 	}
 	m, _, _, _ := settingsModelWith(t, st)
