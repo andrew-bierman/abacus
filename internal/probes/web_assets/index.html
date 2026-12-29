@@ -880,7 +880,7 @@
             const max = typeof block.max === "number" ? block.max : 100;
             const raw = typeof block.progress === "number" ? block.progress : 0;
             const pct = max > min ? ((raw - min) / (max - min)) * 100 : raw;
-            return renderProgress(block.label || "", pct, block.value || pct.toFixed(0) + "%");
+            return renderProgress(block.label || "", pct, block.display || pct.toFixed(0) + "%");
           }
           case "badge": {
             const wrap = node("div", "stat-row");
@@ -953,6 +953,8 @@
             head.appendChild(node("span", "pill " + statusTone(c.tone), c.host || c.tone));
           }
           card.appendChild(head);
+          if (c.error) card.appendChild(node("div", "pill danger", c.error));
+          if (c.stale) card.appendChild(node("div", "pill warn", "stale · collected " + formatTime(c.collected_at)));
 
           for (const b of c.blocks || []) {
             const rendered = renderCardBlock(b, 0);
