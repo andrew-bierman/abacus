@@ -147,6 +147,7 @@ public struct RootView: View {
 
     @ViewBuilder var detail: some View {
         switch model.selection {
+        case .factory: FactoryView(model: model)
         case .board: BoardView(model: model)
         case .tasks: TasksView(model: model)
         case .kanban: KanbanView(model: model)
@@ -283,7 +284,7 @@ public enum Shortcuts {
     public static let sections: [(AppSection, Binding)] = {
         let digits: [Character] = Array("1234567890")
         return AppSection.allCases.filter { $0 != .search }.enumerated().map { i, s in
-            (s, i < digits.count ? b("show.\(s.rawValue)", digits[i]) : b("show.\(s.rawValue)", "0", [.command, .shift]))
+            (s, i < digits.count ? b("show.\(s.rawValue)", digits[i]) : b("show.\(s.rawValue)", digits[(i - digits.count + 9) % digits.count], [.command, .shift]))
         }
     }()
 
