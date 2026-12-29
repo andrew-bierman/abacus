@@ -164,7 +164,7 @@ func TestRenderSessionsTextEdgeCasesAndPaneDetails(t *testing.T) {
 			{
 				SessionID: "s3",
 				Harness:   "codex",
-				Choice:    &rex.TriageChoice{Question: "Continue?", Options: []rex.TriageOption{{N: 1, What: "yes"}}},
+				Choice:    &rex.TriageChoice{Question: "Continue?", Options: []rex.TriageChoiceOption{{N: 1, What: "yes"}}},
 			},
 			{
 				SessionID: "s4",
@@ -174,7 +174,7 @@ func TestRenderSessionsTextEdgeCasesAndPaneDetails(t *testing.T) {
 			{
 				SessionID: "s5",
 				Harness:   "codex",
-				Choice:    &rex.TriageChoice{Options: []rex.TriageOption{{N: 1, Label: "Proceed"}}},
+				Choice:    &rex.TriageChoice{Options: []rex.TriageChoiceOption{{N: 1, Label: "Proceed"}}},
 			},
 			{
 				SessionID: "s6",
