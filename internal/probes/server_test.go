@@ -119,3 +119,106 @@ func TestHostServer_StartAndRenderQR(t *testing.T) {
 }
 
 func float64Ptr(v float64) *float64 { return &v }
+
+func TestHostServer_ETagAndConditional304(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	srv := NewHostServer(HostServerConfig{
+		Host:       "macmini",
+		DefaultTTL: 60 * time.Second,
+		Now:        func() time.Time { return now },
+		QuotaProducer: func(context.Context) (QuotaPayload, error) {
+			return QuotaPayload{
+				Schema:      SchemaQuotaV1,
+				Host:        "macmini",
+				CollectedAt: now.Format(time.RFC3339),
+				Entries:     []QuotaEntry{},
+			}, nil
+		},
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// 1. Initial GET returns 200 with ETag
+	resp1, err := http.Get(ts.URL + "/quota")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp1.Body.Close()
+	etag := resp1.Header.Get("ETag")
+	if resp1.StatusCode != http.StatusOK || etag == "" {
+		t.Fatalf("GET #1 status=%d etag=%q", resp1.StatusCode, etag)
+	}
+
+	// 2. Conditional GET with matching If-None-Match returns 304 Not Modified
+	req2, _ := http.NewRequest(http.MethodGet, ts.URL+"/quota", nil)
+	req2.Header.Set("If-None-Match", etag)
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if resp2.StatusCode != http.StatusNotModified {
+		t.Fatalf("conditional GET status = %d, want 304", resp2.StatusCode)
+	}
+
+	// 3. HTTPFetcher caches ETag and handles 304 transparently after local TTL expires
+	fetcherNow := now
+	fetcher, err := NewHTTPFetcher(HTTPConfig{
+		URL:        ts.URL + "/quota",
+		DefaultTTL: 10 * time.Second,
+		Now:        func() time.Time { return fetcherNow },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res1, err := fetcher.Fetch(context.Background())
+	if err != nil || res1.ETag != etag || res1.FromCache {
+		t.Fatalf("fetcher #1 err=%v etag=%q fromCache=%v", err, res1.ETag, res1.FromCache)
+	}
+	// Advance past local fetcher TTL (10s) while server still has same ETag
+	fetcherNow = fetcherNow.Add(15 * time.Second)
+	res2, err := fetcher.Fetch(context.Background())
+	if err != nil || !res2.FromCache || res2.Quota == nil || res2.Quota.Host != "macmini" {
+		t.Fatalf("fetcher #2 (304) err=%v fromCache=%v quota=%+v", err, res2.FromCache, res2.Quota)
+	}
+}
+
+func TestHostServer_CardsDeckProducer(t *testing.T) {
+	t.Parallel()
+	srv := NewHostServer(HostServerConfig{
+		Host: "nucbox",
+		CardsDeckProducer: func(context.Context) ([]CardPayload, error) {
+			return []CardPayload{
+				{
+					Schema:      SchemaCardV1,
+					ID:          "card-1",
+					Title:       "Docker",
+					CollectedAt: "2026-12-28T23:55:00Z",
+					Blocks:      []CardBlock{{Type: BlockBadge, Label: "ok"}},
+				},
+				{
+					Schema:      SchemaCardV1,
+					ID:          "card-2",
+					Title:       "NVMe",
+					CollectedAt: "2026-12-28T23:55:00Z",
+					Blocks:      []CardBlock{{Type: BlockBadge, Label: "healthy"}},
+				},
+			}, nil
+		},
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	fetcher, err := NewHTTPFetcher(HTTPConfig{URL: ts.URL + "/cards"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, err := fetcher.FetchCards(context.Background())
+	if err != nil {
+		t.Fatalf("FetchCards: %v", err)
+	}
+	if len(cards) != 2 || cards[0].ID != "card-1" || cards[1].ID != "card-2" {
+		t.Fatalf("cards = %+v, want [card-1 card-2]", cards)
+	}
+}
