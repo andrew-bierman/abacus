@@ -183,6 +183,27 @@ func TestTasksExportEscapingAndWarnings(t *testing.T) {
 	}
 }
 
+func TestTasksExportCSVNeutralizesSpreadsheetFormulaPrefixes(t *testing.T) {
+	hostile := []string{"=1+1", "+1", "-1", "@SUM(A1)", "\t=1+1", "\r=1+1", "\n=1+1"}
+	issues := make([]core.TaskIssue, len(hostile))
+	for i, title := range hostile {
+		issues[i] = core.TaskIssue{ID: string(rune('a' + i)), Title: title, Status: "open", Type: "task"}
+	}
+	code, out, errOut := runTasks(t, []core.Module{newExportSource(core.TaskSnapshot{Issues: issues})}, "tasks", "export", "--format", "csv")
+	if code != core.ExitOK || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	records := parseExportCSV(t, out)
+	if len(records) != len(hostile)+1 {
+		t.Fatalf("got %d records, want %d: %q", len(records), len(hostile)+1, records)
+	}
+	for i, want := range hostile {
+		if got := records[i+1][5]; got != "'"+want {
+			t.Errorf("row %d: title %q was not neutralized", i, got)
+		}
+	}
+}
+
 type exportBrokenWriter struct{}
 
 func (exportBrokenWriter) Write([]byte) (int, error) { return 0, errors.New("fixture stdout failure") }
