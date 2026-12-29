@@ -52,6 +52,23 @@ public struct FactoryLaneItem: Codable, Sendable, Equatable {
     public let tone: FactoryTone
     public let detail: String?
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        kind = try c.decode(String.self, forKey: .kind)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        host = try c.decode(String.self, forKey: .host)
+        step = try c.decodeIfPresent(String.self, forKey: .step)
+        state = try c.decode(String.self, forKey: .state)
+        workflow = try c.decodeIfPresent(String.self, forKey: .workflow)
+        actor = try c.decodeIfPresent(String.self, forKey: .actor)
+        duration = try c.decodeIfPresent(String.self, forKey: .duration)
+        stalled = try c.decodeIfPresent(Bool.self, forKey: .stalled) ?? false
+        tone = try c.decode(FactoryTone.self, forKey: .tone)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+    }
+
     public init(
         key: String,
         kind: String,
@@ -88,14 +105,27 @@ public struct FactoryHostLane: Codable, Sendable, Equatable, Identifiable {
     public var id: String { host }
     public let host: String
     public let quotaSummary: String?
+    public var offline: Bool
     public var activeCount: Int
     public var blockedCount: Int
     public var stalledCount: Int
     public var items: [FactoryLaneItem]
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        host = try c.decode(String.self, forKey: .host)
+        quotaSummary = try c.decodeIfPresent(String.self, forKey: .quotaSummary)
+        offline = try c.decodeIfPresent(Bool.self, forKey: .offline) ?? false
+        activeCount = try c.decode(Int.self, forKey: .activeCount)
+        blockedCount = try c.decode(Int.self, forKey: .blockedCount)
+        stalledCount = try c.decode(Int.self, forKey: .stalledCount)
+        items = try c.decode([FactoryLaneItem].self, forKey: .items)
+    }
+
     public init(
         host: String,
         quotaSummary: String? = nil,
+        offline: Bool = false,
         activeCount: Int = 0,
         blockedCount: Int = 0,
         stalledCount: Int = 0,
@@ -103,6 +133,7 @@ public struct FactoryHostLane: Codable, Sendable, Equatable, Identifiable {
     ) {
         self.host = host
         self.quotaSummary = quotaSummary
+        self.offline = offline
         self.activeCount = activeCount
         self.blockedCount = blockedCount
         self.stalledCount = stalledCount
@@ -146,26 +177,32 @@ public struct FactoryEvent: Codable, Sendable, Equatable {
 public struct FactorySnapshot: Codable, Sendable, Equatable {
     public static let quotaWarnPct: Double = 95.0
 
+    public let collectedAt: String?
     public let attention: [FactoryAttentionItem]
     public let lanes: [FactoryHostLane]
     public let events: [FactoryEvent]
+    public let offlineHosts: [String]?
     public let totalRuns: Int
     public let totalAgents: Int
     public let needsYouCount: Int
     public let hostCount: Int
 
     public init(
+        collectedAt: String? = nil,
         attention: [FactoryAttentionItem] = [],
         lanes: [FactoryHostLane] = [],
         events: [FactoryEvent] = [],
+        offlineHosts: [String]? = nil,
         totalRuns: Int = 0,
         totalAgents: Int = 0,
         needsYouCount: Int = 0,
         hostCount: Int = 0
     ) {
+        self.collectedAt = collectedAt
         self.attention = attention
         self.lanes = lanes
         self.events = events
+        self.offlineHosts = offlineHosts
         self.totalRuns = totalRuns
         self.totalAgents = totalAgents
         self.needsYouCount = needsYouCount
