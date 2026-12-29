@@ -18,12 +18,12 @@ type HubSpendHost struct {
 
 // HubSpendHostSummary captures aggregated spend and token totals for one host.
 type HubSpendHostSummary struct {
-	Host        string `json:"host"`
-	Currency    string `json:"currency,omitempty"`
+	Host        string  `json:"host"`
+	Currency    string  `json:"currency,omitempty"`
 	CostUSD     float64 `json:"cost_usd"`
-	TotalTokens int64  `json:"total_tokens,omitempty"`
-	Entries     int    `json:"entries"`
-	Stale       bool   `json:"stale,omitempty"`
+	TotalTokens int64   `json:"total_tokens,omitempty"`
+	Entries     int     `json:"entries"`
+	Stale       bool    `json:"stale,omitempty"`
 }
 
 // HubSpendSummary aggregates abacus.spend.v1 payloads across [[hub.hosts]] peers.
