@@ -147,7 +147,16 @@ loop:
 		}(i)
 	}
 	wg.Wait()
+	var batches [][]core.RateLimit
+	for _, r := range results {
+		if len(r.limits) > 0 {
+			batches = append(batches, r.limits)
+		}
+	}
+	return mergeRateLimits(batches...)
+}
 
+func mergeRateLimits(batches ...[]core.RateLimit) []core.RateLimit {
 	type keyed struct {
 		limit core.RateLimit
 		ts    time.Time
@@ -155,8 +164,8 @@ loop:
 	}
 	byKey := map[string]keyed{}
 	seq := 0
-	for _, r := range results {
-		for _, rl := range r.limits {
+	for _, batch := range batches {
+		for _, rl := range batch {
 			key := strings.ToLower(rl.Harness + "\x00" + rl.Account)
 			ts, _ := time.Parse(time.RFC3339, rl.UpdatedAt)
 			prev, exists := byKey[key]
@@ -186,5 +195,225 @@ loop:
 	for i, it := range items {
 		out[i] = it.limit
 	}
+	return out
+}
+
+// HubHostClient holds pure-Go HTTPFetchers for one [[hub.hosts]] peer.
+type HubHostClient struct {
+	Name         string
+	BaseURL      string
+	QuotaFetcher *probes.HTTPFetcher
+	TasksFetcher *probes.HTTPFetcher
+	CardsFetcher *probes.HTTPFetcher
+}
+
+// buildHubHostClients constructs HTTPFetchers for every [[hub.hosts]] entry in config.toml.
+func buildHubHostClients(cfg core.DeclarativeConfig, e Env) []HubHostClient {
+	if len(cfg.Hub.Hosts) == 0 {
+		return nil
+	}
+	var out []HubHostClient
+	seenURLs := make(map[string]struct{}, len(cfg.Hub.Hosts))
+	for _, h := range cfg.Hub.Hosts {
+		base := strings.TrimRight(strings.TrimSpace(h.URL), "/")
+		if base == "" {
+			continue
+		}
+		if _, dup := seenURLs[base]; dup {
+			continue
+		}
+		seenURLs[base] = struct{}{}
+
+		tokenEnv := strings.TrimSpace(h.BearerTokenEnv)
+		if tokenEnv == "" {
+			tokenEnv = strings.TrimSpace(cfg.Hub.TokenEnv)
+		}
+		var token string
+		if tokenEnv != "" && e.Getenv != nil {
+			token = strings.TrimSpace(e.Getenv(tokenEnv))
+		}
+
+		qFetcher, qErr := probes.NewHTTPFetcher(probes.HTTPConfig{URL: base + "/quota", BearerToken: token})
+		tFetcher, tErr := probes.NewHTTPFetcher(probes.HTTPConfig{URL: base + "/tasks", BearerToken: token})
+		cFetcher, cErr := probes.NewHTTPFetcher(probes.HTTPConfig{URL: base + "/cards", BearerToken: token})
+		if qErr != nil || tErr != nil || cErr != nil {
+			if e.Warn != nil {
+				e.Warn(fmt.Sprintf("hub host %q (%s) ignored: invalid URL", core.Sanitize(h.Name), core.Sanitize(base)))
+			}
+			continue
+		}
+		out = append(out, HubHostClient{
+			Name:         strings.TrimSpace(h.Name),
+			BaseURL:      base,
+			QuotaFetcher: qFetcher,
+			TasksFetcher: tFetcher,
+			CardsFetcher: cFetcher,
+		})
+	}
+	return out
+}
+
+// FetchHubRateLimits concurrently polls /quota across all [[hub.hosts]] peers,
+// skipping unreachable hosts and deduplicating by harness+account.
+func FetchHubRateLimits(ctx context.Context, hosts []HubHostClient) []core.RateLimit {
+	if len(hosts) == 0 || ctx.Err() != nil {
+		return nil
+	}
+	results := make([][]core.RateLimit, len(hosts))
+	sem := make(chan struct{}, maxConcurrentHTTPProbes)
+	var wg sync.WaitGroup
+loop:
+	for i := range hosts {
+		if hosts[i].QuotaFetcher == nil {
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			break loop
+		}
+		wg.Add(1)
+		go func(i int) {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			if lims, err := hosts[i].QuotaFetcher.FetchRateLimits(ctx, hosts[i].Name); err == nil && len(lims) > 0 {
+				results[i] = lims
+			}
+		}(i)
+	}
+	wg.Wait()
+	return mergeRateLimits(results...)
+}
+
+// FetchHubTasks concurrently polls /tasks across all [[hub.hosts]] peers,
+// deduplicates tasks per workspace+id, and records unreachable peers in Unread.
+func FetchHubTasks(ctx context.Context, hosts []HubHostClient) core.TaskSnapshot {
+	snap := core.TaskSnapshot{ReadAt: time.Now()}
+	if len(hosts) == 0 || ctx.Err() != nil {
+		return snap
+	}
+	type res struct {
+		s   core.TaskSnapshot
+		err error
+	}
+	results := make([]res, len(hosts))
+	sem := make(chan struct{}, maxConcurrentHTTPProbes)
+	var wg sync.WaitGroup
+loop:
+	for i := range hosts {
+		if hosts[i].TasksFetcher == nil {
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			break loop
+		}
+		wg.Add(1)
+		go func(i int) {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			s, err := hosts[i].TasksFetcher.FetchTaskSnapshot(ctx, hosts[i].Name)
+			results[i] = res{s: s, err: err}
+		}(i)
+	}
+	wg.Wait()
+
+	byKey := make(map[string]core.TaskIssue)
+	for i, r := range results {
+		if r.err != nil {
+			snap.Unread = append(snap.Unread, hosts[i].Name)
+			continue
+		}
+		for _, it := range r.s.Issues {
+			if it.Workspace == "" {
+				it.Workspace = hosts[i].Name
+			}
+			key := it.Workspace + "\x00" + it.ID
+			prev, exists := byKey[key]
+			if !exists || it.UpdatedAt.After(prev.UpdatedAt) {
+				byKey[key] = it
+			}
+		}
+	}
+	for _, it := range byKey {
+		snap.Issues = append(snap.Issues, it)
+	}
+	sort.Slice(snap.Issues, func(i, j int) bool {
+		if snap.Issues[i].Priority != snap.Issues[j].Priority {
+			return snap.Issues[i].Priority < snap.Issues[j].Priority
+		}
+		if snap.Issues[i].Workspace != snap.Issues[j].Workspace {
+			return snap.Issues[i].Workspace < snap.Issues[j].Workspace
+		}
+		return snap.Issues[i].ID < snap.Issues[j].ID
+	})
+	return snap
+}
+
+// FetchHubCards concurrently polls /cards across all [[hub.hosts]] peers,
+// skipping unreachable hosts and deduplicating by host+id.
+func FetchHubCards(ctx context.Context, hosts []HubHostClient) []probes.CardPayload {
+	if len(hosts) == 0 || ctx.Err() != nil {
+		return nil
+	}
+	results := make([][]probes.CardPayload, len(hosts))
+	sem := make(chan struct{}, maxConcurrentHTTPProbes)
+	var wg sync.WaitGroup
+loop:
+	for i := range hosts {
+		if hosts[i].CardsFetcher == nil {
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			break loop
+		}
+		wg.Add(1)
+		go func(i int) {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			if cards, err := hosts[i].CardsFetcher.FetchCards(ctx); err == nil && len(cards) > 0 {
+				results[i] = cards
+			}
+		}(i)
+	}
+	wg.Wait()
+
+	type keyedCard struct {
+		card probes.CardPayload
+		ts   time.Time
+	}
+	byKey := make(map[string]keyedCard)
+	for i, list := range results {
+		for _, c := range list {
+			if c.Host == "" {
+				c.Host = hosts[i].Name
+			}
+			key := strings.ToLower(c.Host + "\x00" + c.ID)
+			ts, _ := time.Parse(time.RFC3339Nano, c.CollectedAt)
+			prev, exists := byKey[key]
+			if !exists || ts.After(prev.ts) {
+				byKey[key] = keyedCard{card: c, ts: ts}
+			}
+		}
+	}
+	out := make([]probes.CardPayload, 0, len(byKey))
+	for _, kc := range byKey {
+		out = append(out, kc.card)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Host != out[j].Host {
+			return out[i].Host < out[j].Host
+		}
+		return out[i].ID < out[j].ID
+	})
 	return out
 }

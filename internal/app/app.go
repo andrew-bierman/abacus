@@ -237,6 +237,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		e.Warn(declWarn)
 	}
 	httpProbes := buildHTTPProbeFetchers(declCfg, e)
+	hubHosts := buildHubHostClients(declCfg, e)
 
 	beadsFound := choice.Source != "none" && choice.Source != ""
 	beadsExplicit := o.Tracker != "" || e.Getenv("ABACUS_BD_DIR") != "" || choice.Missing != ""
@@ -279,7 +280,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if meta.BoardSource == "" {
 		meta.BoardSource = "default"
 	}
-	mods = append(mods, agentFeedsWithSources(e, cfg, o.AllUsers, lambeMod, httpProbes)...)
+	mods = append(mods, agentFeedsWithSources(e, cfg, o.AllUsers, lambeMod, httpProbes, hubHosts)...)
 	return core.NewRegistryWithMeta(meta, mods...)
 }
 
@@ -287,22 +288,25 @@ func Build(o cli.Options, e Env) *core.Registry {
 // built-in live monitor, which adds context use, rate limits, ports and subagents when it is there.
 // ABACUS_ABTOP_BIN overrides the monitor's location.
 func agentFeeds(e Env, cfg core.Config, allUsers bool) []core.Module {
-	return agentFeedsWithSources(e, cfg, allUsers, nil, nil)
+	return agentFeedsWithSources(e, cfg, allUsers, nil, nil, nil)
 }
 
-func agentFeedsWithSources(e Env, cfg core.Config, allUsers bool, lambeMod *lambe.Module, httpProbes []namedProbeFetcher) []core.Module {
+func agentFeedsWithSources(e Env, cfg core.Config, allUsers bool, lambeMod *lambe.Module, httpProbes []namedProbeFetcher, hubHosts []HubHostClient) []core.Module {
 	if e.Agents == nil {
 		return nil
 	}
 	ao := *e.Agents
 	ao.AllUsers = allUsers
 	ao.ClaudeConfigDir = e.Getenv("CLAUDE_CONFIG_DIR")
-	if len(httpProbes) > 0 && ao.Cswap == nil {
-		// HTTP-first, 100% ASC-sandbox-safe: when HTTP [[probes]] are configured in config.toml,
+	if (len(httpProbes) > 0 || len(hubHosts) > 0) && ao.Cswap == nil {
+		// HTTP-first, 100% ASC-sandbox-safe: when HTTP [[probes]] or [[hub.hosts]] are configured in config.toml,
 		// fetch quota rate limits exclusively over HTTP/HTTPS via probes.HTTPFetcher and never
 		// shell out to local cswap.
 		ao.Cswap = func(ctx context.Context) ([]core.RateLimit, error) {
-			return fetchHTTPProbeRateLimits(ctx, httpProbes), nil
+			return mergeRateLimits(
+				fetchHTTPProbeRateLimits(ctx, httpProbes),
+				FetchHubRateLimits(ctx, hubHosts),
+			), nil
 		}
 	} else if ao.Cswap == nil && ao.FS == nil && ao.Home == "" && ao.Procs == nil && ao.Panes == nil {
 		// A zero Options is the real machine: prefer Lambe's read-only HTTP/Tailscale GET /api/v1/quota
