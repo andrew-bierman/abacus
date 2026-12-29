@@ -201,7 +201,7 @@ struct FactoryView: View {
                             Image(systemName: lane.offline ? "exclamationmark.icloud" : "desktopcomputer")
                         }
                         if lane.offline {
-                            StatusBadge(verbatim: "offline", symbol: "wifi.slash", tone: .danger)
+                            StatusBadge("offline", symbol: "wifi.slash", tone: .danger)
                         }
                         Spacer()
                         if let spend = lane.spendSummary {

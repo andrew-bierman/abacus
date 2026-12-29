@@ -2585,6 +2585,17 @@
         }
       }
     },
+    "offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        }
+      }
+    },
     "Older events are not shown." : {
       "extractionState" : "manual",
       "localizations" : {
