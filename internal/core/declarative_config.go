@@ -270,8 +270,9 @@ func (c DeclarativeConfig) Validate() error {
 		}
 		hasURL := strings.TrimSpace(p.URL) != ""
 		hasCmd := len(p.Cmd) > 0
-		if !hasURL && !hasCmd {
-			return fmt.Errorf("probes[%d] (%s): url or cmd is required", i, name)
+		hasPreset := strings.TrimSpace(p.Preset) != ""
+		if !hasURL && !hasCmd && !hasPreset {
+			return fmt.Errorf("probes[%d] (%s): url, cmd, or preset is required", i, name)
 		}
 		if hasURL {
 			if err := validateHTTPURL(p.URL); err != nil {
