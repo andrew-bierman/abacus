@@ -16,7 +16,10 @@ import (
 	"time"
 )
 
-const defaultServerTTL = 60 * time.Second
+const (
+	defaultServerTTL     = 60 * time.Second
+	producerFlightCapTTL = 30 * time.Second
+)
 
 // HostServerConfig configures the pure-Go HTTP probe host server (`abacus up`).
 type HostServerConfig struct {
@@ -38,15 +41,93 @@ type cachedJSON struct {
 	expiresAt time.Time
 }
 
+type serverFlight struct {
+	done  chan struct{}
+	entry cachedJSON
+	err   error
+}
+
+type endpointCache struct {
+	mu     sync.Mutex
+	cached *cachedJSON
+	flight *serverFlight
+}
+
+func (c *endpointCache) getOrFetch(
+	ctx context.Context,
+	nowFn func() time.Time,
+	ttl time.Duration,
+	produce func(context.Context, time.Time) ([]byte, error),
+) (cachedJSON, error) {
+	now := nowFn()
+	c.mu.Lock()
+	if c.cached != nil && now.Before(c.cached.expiresAt) {
+		entry := *c.cached
+		c.mu.Unlock()
+		return entry, nil
+	}
+	if fl := c.flight; fl != nil {
+		c.mu.Unlock()
+		select {
+		case <-fl.done:
+			return fl.entry, fl.err
+		case <-ctx.Done():
+			return cachedJSON{}, ctx.Err()
+		}
+	}
+	fl := &serverFlight{done: make(chan struct{})}
+	c.flight = fl
+	c.mu.Unlock()
+
+	go func() {
+		var (
+			body  []byte
+			err   error
+			entry cachedJSON
+		)
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("producer panic: %v", r)
+			}
+			c.mu.Lock()
+			if err == nil {
+				entry = cachedJSON{
+					body:      body,
+					etag:      computeETag(body),
+					expiresAt: nowFn().Add(ttl),
+				}
+				ec := entry
+				c.cached = &ec
+			}
+			fl.entry = entry
+			fl.err = err
+			if c.flight == fl {
+				c.flight = nil
+			}
+			close(fl.done)
+			c.mu.Unlock()
+		}()
+		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), producerFlightCapTTL)
+		defer cancel()
+		body, err = produce(flightCtx, now)
+	}()
+
+	select {
+	case <-fl.done:
+		return fl.entry, fl.err
+	case <-ctx.Done():
+		return cachedJSON{}, ctx.Err()
+	}
+}
+
 // HostServer serves TTL-cached abacus.quota.v1 and abacus.spend.v1 JSON over HTTP.
 type HostServer struct {
 	cfg HostServerConfig
 
-	mu         sync.Mutex
-	quotaCache *cachedJSON
-	spendCache *cachedJSON
-	tasksCache *cachedJSON
-	cardsCache *cachedJSON
+	quotaCache endpointCache
+	spendCache endpointCache
+	tasksCache endpointCache
+	cardsCache endpointCache
 }
 
 // NewHostServer creates a HostServer with sane defaults.
@@ -211,201 +292,142 @@ func computeETag(body []byte) string {
 }
 
 func (s *HostServer) cachedQuota(ctx context.Context) (cachedJSON, error) {
-	now := s.now()
 	ttlSecs := s.ttlSeconds()
-	s.mu.Lock()
-	if s.quotaCache != nil && now.Before(s.quotaCache.expiresAt) {
-		c := *s.quotaCache
-		s.mu.Unlock()
-		return c, nil
-	}
-	s.mu.Unlock()
-
-	var payload QuotaPayload
-	var err error
-	if s.cfg.QuotaProducer != nil {
-		payload, err = s.cfg.QuotaProducer(ctx)
-		if err != nil {
-			return cachedJSON{}, err
+	return s.quotaCache.getOrFetch(ctx, s.now, s.cfg.DefaultTTL, func(pctx context.Context, now time.Time) ([]byte, error) {
+		var payload QuotaPayload
+		var err error
+		if s.cfg.QuotaProducer != nil {
+			payload, err = s.cfg.QuotaProducer(pctx)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			payload = QuotaPayload{
+				Schema:      SchemaQuotaV1,
+				Host:        s.cfg.Host,
+				CollectedAt: now.UTC().Format(time.RFC3339),
+				TTLSeconds:  &ttlSecs,
+				Entries:     []QuotaEntry{},
+			}
 		}
-	} else {
-		payload = QuotaPayload{
-			Schema:      SchemaQuotaV1,
-			Host:        s.cfg.Host,
-			CollectedAt: now.UTC().Format(time.RFC3339),
-			TTLSeconds:  &ttlSecs,
-			Entries:     []QuotaEntry{},
+		if payload.Schema == "" {
+			payload.Schema = SchemaQuotaV1
 		}
-	}
-	if payload.Schema == "" {
-		payload.Schema = SchemaQuotaV1
-	}
-	if payload.CollectedAt == "" {
-		payload.CollectedAt = now.UTC().Format(time.RFC3339)
-	}
-	if payload.Entries == nil {
-		payload.Entries = []QuotaEntry{}
-	}
-	if err := payload.Validate(); err != nil {
-		return cachedJSON{}, err
-	}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return cachedJSON{}, err
-	}
-
-	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
-	s.mu.Lock()
-	s.quotaCache = &c
-	s.mu.Unlock()
-	return c, nil
+		if payload.CollectedAt == "" {
+			payload.CollectedAt = now.UTC().Format(time.RFC3339)
+		}
+		if payload.Entries == nil {
+			payload.Entries = []QuotaEntry{}
+		}
+		if err := payload.Validate(); err != nil {
+			return nil, err
+		}
+		return json.Marshal(payload)
+	})
 }
 
 func (s *HostServer) cachedSpend(ctx context.Context) (cachedJSON, error) {
-	now := s.now()
 	ttlSecs := s.ttlSeconds()
-	s.mu.Lock()
-	if s.spendCache != nil && now.Before(s.spendCache.expiresAt) {
-		c := *s.spendCache
-		s.mu.Unlock()
-		return c, nil
-	}
-	s.mu.Unlock()
-
-	var payload SpendPayload
-	var err error
-	if s.cfg.SpendProducer != nil {
-		payload, err = s.cfg.SpendProducer(ctx)
-		if err != nil {
-			return cachedJSON{}, err
+	return s.spendCache.getOrFetch(ctx, s.now, s.cfg.DefaultTTL, func(pctx context.Context, now time.Time) ([]byte, error) {
+		var payload SpendPayload
+		var err error
+		if s.cfg.SpendProducer != nil {
+			payload, err = s.cfg.SpendProducer(pctx)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			payload = SpendPayload{
+				Schema:      SchemaSpendV1,
+				Host:        s.cfg.Host,
+				Currency:    "USD",
+				CollectedAt: now.UTC().Format(time.RFC3339),
+				TTLSeconds:  &ttlSecs,
+				Entries:     []SpendEntry{},
+			}
 		}
-	} else {
-		payload = SpendPayload{
-			Schema:      SchemaSpendV1,
-			Host:        s.cfg.Host,
-			Currency:    "USD",
-			CollectedAt: now.UTC().Format(time.RFC3339),
-			TTLSeconds:  &ttlSecs,
-			Entries:     []SpendEntry{},
+		if payload.Schema == "" {
+			payload.Schema = SchemaSpendV1
 		}
-	}
-	if payload.Schema == "" {
-		payload.Schema = SchemaSpendV1
-	}
-	if payload.CollectedAt == "" {
-		payload.CollectedAt = now.UTC().Format(time.RFC3339)
-	}
-	if payload.Entries == nil {
-		payload.Entries = []SpendEntry{}
-	}
-	if err := payload.Validate(); err != nil {
-		return cachedJSON{}, err
-	}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return cachedJSON{}, err
-	}
-
-	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
-	s.mu.Lock()
-	s.spendCache = &c
-	s.mu.Unlock()
-	return c, nil
+		if payload.CollectedAt == "" {
+			payload.CollectedAt = now.UTC().Format(time.RFC3339)
+		}
+		if payload.Entries == nil {
+			payload.Entries = []SpendEntry{}
+		}
+		if err := payload.Validate(); err != nil {
+			return nil, err
+		}
+		return json.Marshal(payload)
+	})
 }
 
 func (s *HostServer) cachedTasks(ctx context.Context) (cachedJSON, error) {
-	now := s.now()
 	ttlSecs := s.ttlSeconds()
-	s.mu.Lock()
-	if s.tasksCache != nil && now.Before(s.tasksCache.expiresAt) {
-		c := *s.tasksCache
-		s.mu.Unlock()
-		return c, nil
-	}
-	s.mu.Unlock()
-
-	var payload TasksPayload
-	var err error
-	if s.cfg.TasksProducer != nil {
-		payload, err = s.cfg.TasksProducer(ctx)
-		if err != nil {
-			return cachedJSON{}, err
+	return s.tasksCache.getOrFetch(ctx, s.now, s.cfg.DefaultTTL, func(pctx context.Context, now time.Time) ([]byte, error) {
+		var payload TasksPayload
+		var err error
+		if s.cfg.TasksProducer != nil {
+			payload, err = s.cfg.TasksProducer(pctx)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			payload = TasksPayload{
+				Schema:      SchemaTasksV1,
+				Host:        s.cfg.Host,
+				CollectedAt: now.UTC().Format(time.RFC3339),
+				TTLSeconds:  &ttlSecs,
+				Entries:     []TaskEntry{},
+			}
 		}
-	} else {
-		payload = TasksPayload{
-			Schema:      SchemaTasksV1,
-			Host:        s.cfg.Host,
-			CollectedAt: now.UTC().Format(time.RFC3339),
-			TTLSeconds:  &ttlSecs,
-			Entries:     []TaskEntry{},
+		if payload.Schema == "" {
+			payload.Schema = SchemaTasksV1
 		}
-	}
-	if payload.Schema == "" {
-		payload.Schema = SchemaTasksV1
-	}
-	if payload.CollectedAt == "" {
-		payload.CollectedAt = now.UTC().Format(time.RFC3339)
-	}
-	if payload.Entries == nil {
-		payload.Entries = []TaskEntry{}
-	}
-	if err := payload.Validate(); err != nil {
-		return cachedJSON{}, err
-	}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return cachedJSON{}, err
-	}
-
-	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
-	s.mu.Lock()
-	s.tasksCache = &c
-	s.mu.Unlock()
-	return c, nil
+		if payload.CollectedAt == "" {
+			payload.CollectedAt = now.UTC().Format(time.RFC3339)
+		}
+		if payload.Entries == nil {
+			payload.Entries = []TaskEntry{}
+		}
+		if err := payload.Validate(); err != nil {
+			return nil, err
+		}
+		return json.Marshal(payload)
+	})
 }
 
 func (s *HostServer) cachedCards(ctx context.Context) (cachedJSON, error) {
-	now := s.now()
 	ttlSecs := s.ttlSeconds()
-	s.mu.Lock()
-	if s.cardsCache != nil && now.Before(s.cardsCache.expiresAt) {
-		c := *s.cardsCache
-		s.mu.Unlock()
-		return c, nil
-	}
-	s.mu.Unlock()
+	return s.cardsCache.getOrFetch(ctx, s.now, s.cfg.DefaultTTL, func(pctx context.Context, now time.Time) ([]byte, error) {
+		if s.cfg.CardsDeckProducer != nil {
+			cards, err := s.cfg.CardsDeckProducer(pctx)
+			if err != nil {
+				return nil, err
+			}
+			if cards == nil {
+				cards = []CardPayload{}
+			}
+			for i := range cards {
+				if cards[i].Schema == "" {
+					cards[i].Schema = SchemaCardV1
+				}
+				if cards[i].CollectedAt == "" {
+					cards[i].CollectedAt = now.UTC().Format(time.RFC3339)
+				}
+				if err := cards[i].Validate(); err != nil {
+					return nil, fmt.Errorf("cards[%d]: %w", i, err)
+				}
+			}
+			return json.Marshal(cards)
+		}
 
-	var b []byte
-	if s.cfg.CardsDeckProducer != nil {
-		cards, err := s.cfg.CardsDeckProducer(ctx)
-		if err != nil {
-			return cachedJSON{}, err
-		}
-		if cards == nil {
-			cards = []CardPayload{}
-		}
-		for i := range cards {
-			if cards[i].Schema == "" {
-				cards[i].Schema = SchemaCardV1
-			}
-			if cards[i].CollectedAt == "" {
-				cards[i].CollectedAt = now.UTC().Format(time.RFC3339)
-			}
-			if err := cards[i].Validate(); err != nil {
-				return cachedJSON{}, fmt.Errorf("cards[%d]: %w", i, err)
-			}
-		}
-		b, err = json.Marshal(cards)
-		if err != nil {
-			return cachedJSON{}, err
-		}
-	} else {
 		var payload CardPayload
 		var err error
 		if s.cfg.CardsProducer != nil {
-			payload, err = s.cfg.CardsProducer(ctx)
+			payload, err = s.cfg.CardsProducer(pctx)
 			if err != nil {
-				return cachedJSON{}, err
+				return nil, err
 			}
 		} else {
 			payload = CardPayload{
@@ -427,19 +449,10 @@ func (s *HostServer) cachedCards(ctx context.Context) (cachedJSON, error) {
 			payload.CollectedAt = now.UTC().Format(time.RFC3339)
 		}
 		if err := payload.Validate(); err != nil {
-			return cachedJSON{}, err
+			return nil, err
 		}
-		b, err = json.Marshal(payload)
-		if err != nil {
-			return cachedJSON{}, err
-		}
-	}
-
-	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
-	s.mu.Lock()
-	s.cardsCache = &c
-	s.mu.Unlock()
-	return c, nil
+		return json.Marshal(payload)
+	})
 }
 
 func ifNoneMatchMatches(header, etag string) bool {
