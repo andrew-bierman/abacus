@@ -96,6 +96,7 @@ public struct CLIRunner: CommandRunning {
     }
 
     public func run(_ request: CommandRequest) async throws -> CommandResult {
+        #if os(macOS)
         let exe = try locator.resolve()
         let proc = Process()
         proc.executableURL = exe
@@ -141,12 +142,20 @@ public struct CLIRunner: CommandRunning {
         } onCancel: {
             state.cancel()
         }
+        #else
+        throw AbacusError.tool(
+            code: .unsupported,
+            message: "Local subprocess execution is unavailable on this platform.",
+            retryable: false
+        )
+        #endif
     }
 
     /// How long the pipes get to reach their end once the process has exited.
     private static let drainGrace: TimeInterval = 2
 }
 
+#if os(macOS)
 /// Mutable state of one process run. Locked; the pipe handlers and termination handler run on other threads.
 private final class RunState: @unchecked Sendable {
     private let lock = NSLock()
@@ -209,3 +218,4 @@ private final class RunState: @unchecked Sendable {
         return .success(CommandResult(exitCode: status, stdout: out, stderr: String(decoding: err, as: UTF8.self)))
     }
 }
+#endif
