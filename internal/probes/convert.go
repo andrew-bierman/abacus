@@ -1,6 +1,8 @@
 package probes
 
 import (
+	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -57,6 +59,9 @@ func QuotaToRateLimits(p QuotaPayload, fallbackHost string, now time.Time) []cor
 				rl.FiveHourAheadOfPace = copyBoolPtr(shortW.Pace.AheadOfPace)
 				rl.FiveHourWillLast = copyBoolPtr(shortW.Pace.WillLastToReset)
 				rl.FiveHourExhaustionAt = normalizeTS(shortW.Pace.ProjectedExhaustionAt)
+			} else {
+				rl.FiveHourExpectedPct, rl.FiveHourAheadOfPace, rl.FiveHourWillLast, rl.FiveHourExhaustionAt =
+					deriveWindowPace(rl.FiveHourPct, rl.FiveHourResets, rl.ShortWindowMinutes, now)
 			}
 		}
 		if longW != nil {
@@ -68,6 +73,9 @@ func QuotaToRateLimits(p QuotaPayload, fallbackHost string, now time.Time) []cor
 				rl.SevenDayAheadOfPace = copyBoolPtr(longW.Pace.AheadOfPace)
 				rl.SevenDayWillLast = copyBoolPtr(longW.Pace.WillLastToReset)
 				rl.SevenDayExhaustionAt = normalizeTS(longW.Pace.ProjectedExhaustionAt)
+			} else {
+				rl.SevenDayExpectedPct, rl.SevenDayAheadOfPace, rl.SevenDayWillLast, rl.SevenDayExhaustionAt =
+					deriveWindowPace(rl.SevenDayPct, rl.SevenDayResets, rl.LongWindowMinutes, now)
 			}
 		}
 		out = append(out, rl)
@@ -166,4 +174,220 @@ func copyBoolPtr(p *bool) *bool {
 	}
 	v := *p
 	return &v
+}
+
+// deriveWindowPace computes linear pace projections when a probe omits explicit Pace fields.
+func deriveWindowPace(usedPct *float64, resetsAt string, windowMins int64, now time.Time) (expected *float64, ahead *bool, willLast *bool, exhaustionAt string) {
+	if usedPct == nil || resetsAt == "" || windowMins <= 0 || now.IsZero() {
+		return nil, nil, nil, ""
+	}
+	resetTime, err := time.Parse(time.RFC3339, resetsAt)
+	if err != nil {
+		return nil, nil, nil, ""
+	}
+	remaining := resetTime.Sub(now)
+	windowDur := time.Duration(windowMins) * time.Minute
+	if remaining <= 0 || remaining >= windowDur {
+		return nil, nil, nil, ""
+	}
+	elapsed := windowDur - remaining
+	expPct := math.Max(0, math.Min(100, (elapsed.Seconds()/windowDur.Seconds())*100))
+	expected = &expPct
+
+	isAhead := *usedPct > expPct
+	ahead = &isAhead
+
+	if *usedPct <= 0 {
+		lasts := true
+		return expected, ahead, &lasts, ""
+	}
+	ratePerSec := *usedPct / elapsed.Seconds()
+	projectedTotal := ratePerSec * windowDur.Seconds()
+	lasts := projectedTotal <= 100.0
+	willLast = &lasts
+
+	if !lasts {
+		secsToFull := (100.0 - *usedPct) / ratePerSec
+		if secsToFull > 0 && secsToFull < 365*24*3600 {
+			exTime := now.UTC().Add(time.Duration(secsToFull * float64(time.Second)))
+			exhaustionAt = exTime.Format(time.RFC3339)
+		}
+	}
+	return expected, ahead, willLast, exhaustionAt
+}
+
+// SpendToCard converts an abacus.spend.v1 payload into a validated abacus.card.v1 card.
+func SpendToCard(p SpendPayload, fallbackHost string) CardPayload {
+	host := strings.TrimSpace(core.Sanitize(p.Host))
+	if host == "" {
+		host = strings.TrimSpace(core.Sanitize(fallbackHost))
+	}
+	currency := strings.TrimSpace(core.Sanitize(p.Currency))
+	if currency == "" {
+		currency = "USD"
+	}
+	probeName := strings.TrimSpace(core.Sanitize(p.Probe))
+	id := "spend"
+	if probeName != "" {
+		id = "spend-" + probeName
+	}
+
+	var totalCost float64
+	var totalTokens int64
+	var hasTokens bool
+	var budgetUSD float64
+	var burnRate float64
+	var series []float64
+	var rows [][]string
+
+	for _, e := range p.Entries {
+		var cost float64
+		if e.CostUSD != nil && isValidNonNeg(*e.CostUSD) {
+			cost = *e.CostUSD
+		} else if e.Amount != nil && isValidNonNeg(*e.Amount) {
+			cost = *e.Amount
+		}
+		totalCost += cost
+		series = append(series, cost)
+
+		if e.BudgetUSD != nil && isValidNonNeg(*e.BudgetUSD) && *e.BudgetUSD > budgetUSD {
+			budgetUSD = *e.BudgetUSD
+		}
+		if e.BurnRateUSDPerHour != nil && isValidNonNeg(*e.BurnRateUSDPerHour) {
+			burnRate += *e.BurnRateUSDPerHour
+		}
+
+		tokStr := "-"
+		if e.Tokens != nil && e.Tokens.Total != nil && *e.Tokens.Total >= 0 {
+			totalTokens += *e.Tokens.Total
+			hasTokens = true
+			tokStr = formatCompactTokens(*e.Tokens.Total)
+		}
+
+		label := strings.TrimSpace(core.Sanitize(e.Provider))
+		if e.Model != "" {
+			label += " / " + strings.TrimSpace(core.Sanitize(e.Model))
+		}
+		rows = append(rows, []string{
+			strings.TrimSpace(core.Sanitize(e.Period)),
+			label,
+			fmt.Sprintf("$%.2f", cost),
+			tokStr,
+		})
+	}
+
+	if p.Totals != nil {
+		if p.Totals.CostUSD != nil && isValidNonNeg(*p.Totals.CostUSD) {
+			totalCost = *p.Totals.CostUSD
+		}
+		if p.Totals.BudgetUSD != nil && isValidNonNeg(*p.Totals.BudgetUSD) {
+			budgetUSD = *p.Totals.BudgetUSD
+		}
+		if p.Totals.BurnRateUSDPerHour != nil && isValidNonNeg(*p.Totals.BurnRateUSDPerHour) {
+			burnRate = *p.Totals.BurnRateUSDPerHour
+		}
+		if p.Totals.Tokens != nil && p.Totals.Tokens.Total != nil && *p.Totals.Tokens.Total >= 0 {
+			totalTokens = *p.Totals.Tokens.Total
+			hasTokens = true
+		}
+	}
+
+	var blocks []CardBlock
+	costHint := ""
+	if burnRate > 0 {
+		costHint = fmt.Sprintf("$%.2f/hr", burnRate)
+	}
+	blocks = append(blocks, CardBlock{
+		Type:  BlockStat,
+		Label: "Total Spend",
+		Value: fmt.Sprintf("$%.2f", totalCost),
+		Unit:  currency,
+		Hint:  costHint,
+		Tone:  "info",
+	})
+	if hasTokens {
+		blocks = append(blocks, CardBlock{
+			Type:  BlockStat,
+			Label: "Tokens",
+			Value: formatCompactTokens(totalTokens),
+			Tone:  "neutral",
+		})
+	}
+	if budgetUSD > 0 {
+		pct := (totalCost / budgetUSD) * 100
+		tone := "ok"
+		if pct >= 95 {
+			tone = "error"
+		} else if pct >= 75 {
+			tone = "warn"
+		}
+		maxVal := 100.0
+		blocks = append(blocks, CardBlock{
+			Type:     BlockProgress,
+			Label:    "Budget",
+			Progress: &pct,
+			Max:      &maxVal,
+			Display:  fmt.Sprintf("$%.2f / $%.2f", totalCost, budgetUSD),
+			Tone:     tone,
+		})
+	}
+	if len(series) >= 2 {
+		blocks = append(blocks, CardBlock{
+			Type:   BlockSparkline,
+			Label:  "Trend",
+			Values: series,
+			Unit:   " " + currency,
+			Tone:   "info",
+		})
+	}
+	if len(rows) > 0 {
+		if len(rows) > 8 {
+			rows = rows[len(rows)-8:]
+		}
+		blocks = append(blocks, CardBlock{
+			Type: BlockTable,
+			Columns: []TableColumn{
+				{Key: "period", Label: "Period", Align: AlignLeft},
+				{Key: "source", Label: "Source", Align: AlignLeft},
+				{Key: "cost", Label: "Cost", Align: AlignRight},
+				{Key: "tokens", Label: "Tokens", Align: AlignRight},
+			},
+			Rows: rows,
+		})
+	}
+
+	collected := p.CollectedAt
+	if collected == "" {
+		collected = time.Now().UTC().Format(time.RFC3339)
+	}
+	return CardPayload{
+		Schema:      SchemaCardV1,
+		ID:          id,
+		Title:       "AI Spend",
+		Subtitle:    probeName,
+		Icon:        "dollarsign.circle",
+		Tone:        "info",
+		Probe:       probeName,
+		Source:      p.Source,
+		Host:        host,
+		CollectedAt: collected,
+		TTLSeconds:  p.TTLSeconds,
+		Stale:       p.Stale,
+		Error:       p.Error,
+		Blocks:      blocks,
+		Actions: []CardAction{
+			{Kind: ActionRefresh, Label: "Refresh", Target: id},
+		},
+	}
+}
+
+func formatCompactTokens(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fK", float64(n)/1_000)
+	default:
+		return fmt.Sprintf("%d", n)
+	}
 }
