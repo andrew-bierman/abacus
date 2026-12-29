@@ -1,5 +1,4 @@
 import AbacusKit
-import AppKit
 import SwiftUI
 
 /// Tool text is untrusted: every string passes through `Sanitize` and is shown verbatim (no markdown,
@@ -148,7 +147,6 @@ struct CopyableMessage<Content: View>: View {
 
 enum Pasteboard {
     static func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
+        PlatformClipboard.copy(s)
     }
 }

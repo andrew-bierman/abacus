@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Observation
 import SwiftUI
@@ -279,8 +278,7 @@ struct UpdatesSection: View {
                     Button("Try Again") { updates.checkNow() }
                     Button("Download from GitHub") { openURL(UpdateModel.downloadURL) }
                     Button("Copy Details") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(updates.detailsText(), forType: .string)
+                        PlatformClipboard.copy(updates.detailsText())
                     }
                 }
                 if f == .installer, updates.brewManaged {
