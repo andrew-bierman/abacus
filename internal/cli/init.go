@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -214,11 +215,7 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 			if *reachableOnly && !p.Reachable {
 				continue
 			}
-			incomingHosts = append(incomingHosts, core.HostConfig{
-				Name:           p.Name,
-				URL:            p.URL,
-				BearerTokenEnv: "ABACUS_HOST_TOKEN",
-			})
+			incomingHosts = append(incomingHosts, core.HostConfig{Name: p.Name, URL: p.URL})
 		}
 		meta.BootstrapCommands = buildBootstrapCommands(peers)
 	}
@@ -233,6 +230,19 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 		if err != nil {
 			fmt.Fprintf(d.Err, "init: load existing %s for merge: %v\n", core.Sanitize(targetPath), err)
 			return core.ExitFail
+		}
+		// A discovered peer that did not answer a probe carries only a guessed URL: it must not
+		// replace the URL of a host already configured.
+		guessed := map[string]bool{}
+		for _, p := range peers {
+			guessed[strings.ToLower(p.Name)] = !p.Reachable
+		}
+		for _, h := range existingCfg.Hub.Hosts {
+			name := strings.ToLower(strings.TrimSpace(h.Name))
+			incomingHosts = slices.DeleteFunc(incomingHosts, func(inc core.HostConfig) bool {
+				joined := meta.JoinedHost != nil && strings.EqualFold(inc.Name, meta.JoinedHost.Name)
+				return !joined && guessed[name] && strings.ToLower(inc.Name) == name
+			})
 		}
 		merged, added, updated := mergeHostsIntoConfig(existingCfg, incomingHosts)
 		meta.Merged = true
@@ -560,6 +570,13 @@ func probeHostHealthz(ctx context.Context, baseURL string) (bool, time.Duration)
 	return resp.StatusCode == http.StatusOK, time.Since(start)
 }
 
+// tokenEnvPrefix bounds the variable names a pairing URL may choose.
+var tokenEnvPrefix = strings.ToUpper(brand.Name) + "_"
+
+func pairingTokenEnv(name string) bool { return strings.HasPrefix(name, tokenEnvPrefix) }
+
+const defaultHostTokenEnv = "ABACUS_HOST_TOKEN"
+
 func parseJoinHost(rawURL, hostOverride, tokenEnvOverride string) (core.HostConfig, error) {
 	raw := strings.TrimSpace(rawURL)
 	if raw == "" {
@@ -604,11 +621,13 @@ func parseJoinHost(rawURL, hostOverride, tokenEnvOverride string) (core.HostConf
 	tokenEnv := strings.TrimSpace(tokenEnvOverride)
 	if tokenEnv == "" {
 		tokenEnv = strings.TrimSpace(q.Get("token_env"))
+		// The URL comes from somewhere else, and the variable it names is sent to that URL: it
+		// must not be able to pick an unrelated secret such as GITHUB_TOKEN.
+		if tokenEnv != "" && !pairingTokenEnv(tokenEnv) {
+			return core.HostConfig{}, fmt.Errorf("URL names token_env %q outside %s*; pass --token-env to allow it", core.Sanitize(tokenEnv), tokenEnvPrefix)
+		}
 	}
-	if tokenEnv == "" {
-		tokenEnv = "ABACUS_HOST_TOKEN"
-	}
-	if !initEnvVarNameRE.MatchString(tokenEnv) {
+	if tokenEnv != "" && !initEnvVarNameRE.MatchString(tokenEnv) {
 		return core.HostConfig{}, fmt.Errorf("token_env %q must be an environment variable name (e.g. ABACUS_HOST_TOKEN)", core.Sanitize(tokenEnv))
 	}
 
@@ -649,6 +668,9 @@ func mergeHostsIntoConfig(existing core.DeclarativeConfig, incoming []core.HostC
 			}
 			updated++
 		} else {
+			if inc.BearerTokenEnv == "" {
+				inc.BearerTokenEnv = defaultHostTokenEnv
+			}
 			merged.Hub.Hosts = append(merged.Hub.Hosts, inc)
 			added++
 		}

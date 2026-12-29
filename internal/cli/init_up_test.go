@@ -287,7 +287,7 @@ ttl = 60
 		Cwd:      func() (string, error) { return dir, nil },
 	}
 
-	joinURL := srv.URL + "?host=macmini&token_env=MACMINI_TOKEN"
+	joinURL := srv.URL + "?host=macmini&token_env=ABACUS_MACMINI_TOKEN"
 	var out, errOut bytes.Buffer
 	code := runInitWith([]string{"--join", joinURL, "--yes", "--out", outPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts)
 	if code != core.ExitOK {
@@ -314,7 +314,7 @@ ttl = 60
 	if cfg.Hub.Mode != "hub" {
 		t.Fatalf("expected mode upgraded to hub, got %q", cfg.Hub.Mode)
 	}
-	if len(cfg.Hub.Hosts) != 1 || cfg.Hub.Hosts[0].Name != "macmini" || cfg.Hub.Hosts[0].URL != srv.URL || cfg.Hub.Hosts[0].BearerTokenEnv != "MACMINI_TOKEN" {
+	if len(cfg.Hub.Hosts) != 1 || cfg.Hub.Hosts[0].Name != "macmini" || cfg.Hub.Hosts[0].URL != srv.URL || cfg.Hub.Hosts[0].BearerTokenEnv != "ABACUS_MACMINI_TOKEN" {
 		t.Fatalf("unexpected merged hosts: %+v", cfg.Hub.Hosts)
 	}
 	if len(cfg.Tasks.LocalTasks) != 1 || len(cfg.Probes) != 1 || cfg.Probes[0].Name != "cswap-quota" {
@@ -338,6 +338,7 @@ ttl = 60
 		"http://user:secret@macmini.ts.net:8443",
 		"file:///etc/passwd",
 		"http://macmini.ts.net:8443?token_env=not-valid-env!",
+		"http://macmini.ts.net:8443?token_env=GITHUB_TOKEN",
 	} {
 		out.Reset()
 		errOut.Reset()
@@ -425,6 +426,10 @@ func TestInitCommand_TailscaleMobileFilterProbeReachableOnlyAndMerge(t *testing.
 	}
 	if len(cfg.Hub.Hosts) != 5 {
 		t.Fatalf("expected all 5 peers after --include-mobile --merge, got %d: %+v", len(cfg.Hub.Hosts), cfg.Hub.Hosts)
+	}
+	// The unprobed merge keeps the probed URL of the host already there.
+	if cfg.Hub.Hosts[0].Name != "macmini" || cfg.Hub.Hosts[0].URL != "http://macmini.tailnet.ts.net:8443" {
+		t.Fatalf("merge replaced a configured host: %+v", cfg.Hub.Hosts[0])
 	}
 }
 

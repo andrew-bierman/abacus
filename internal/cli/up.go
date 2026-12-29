@@ -190,11 +190,14 @@ func buildJoinCommand(pairURL, host, tokenEnv string) string {
 	if cleanHost := strings.TrimSpace(core.Sanitize(host)); cleanHost != "" {
 		q.Set("host", cleanHost)
 	}
-	if cleanEnv := strings.TrimSpace(core.Sanitize(tokenEnv)); cleanEnv != "" {
+	flag := ""
+	if cleanEnv := strings.TrimSpace(core.Sanitize(tokenEnv)); pairingTokenEnv(cleanEnv) {
 		q.Set("token_env", cleanEnv)
+	} else if initEnvVarNameRE.MatchString(cleanEnv) {
+		flag = " --token-env " + cleanEnv // a URL may not choose this one
 	}
 	u.RawQuery = q.Encode()
-	return fmt.Sprintf("%s init --join '%s' --yes", brand.Name, u.String())
+	return fmt.Sprintf("%s init --join '%s'%s --yes", brand.Name, u.String(), flag)
 }
 
 func buildPairingURL(boundAddr string) string {
