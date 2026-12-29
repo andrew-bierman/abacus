@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -65,8 +66,15 @@ func runUp(rest []string, d Deps) int {
 		configuredProbes = cfg.Probes
 		localTaskSources = append(localTaskSources, cfg.Tasks.LocalTasks...)
 	} else {
+		hasCCSwap := false
 		for _, presetName := range probes.PresetNames() {
+			if presetName == "cswap" && hasCCSwap {
+				continue
+			}
 			if _, lookErr := exec.LookPath(presetName); lookErr == nil {
+				if presetName == "ccswap" {
+					hasCCSwap = true
+				}
 				configuredProbes = append(configuredProbes, core.ProbeConfig{Name: presetName, Preset: presetName})
 			}
 		}
@@ -91,6 +99,9 @@ func runUp(rest []string, d Deps) int {
 	var bearer string
 	if resolvedTokenEnv != "" {
 		bearer = d.getenv(resolvedTokenEnv)
+		if bearer == "" {
+			fmt.Fprintf(d.Err, "up: warning: $%s is unset; serving without bearer auth\n", core.Sanitize(resolvedTokenEnv))
+		}
 	}
 
 	var dropins []probes.Dropin
@@ -102,14 +113,14 @@ func runUp(rest []string, d Deps) int {
 
 	hostname, _ := os.Hostname()
 	srv := probes.NewHostServer(probes.HostServerConfig{
-		Host:          hostname,
-		ListenAddr:    resolvedListen,
-		BearerToken:   bearer,
-		DefaultTTL:    *ttl,
-		QuotaProducer: buildQuotaProducer(hostname, resolvedProbes, dropins, d.getenv),
-		SpendProducer: buildSpendProducer(hostname, resolvedProbes, dropins, d.getenv),
-		TasksProducer: buildTasksProducer(hostname, resolvedProbes, dropins, localTaskSources, d.getenv),
-		CardsProducer: buildCardsProducer(hostname, resolvedProbes, dropins, d.getenv),
+		Host:              hostname,
+		ListenAddr:        resolvedListen,
+		BearerToken:       bearer,
+		DefaultTTL:        *ttl,
+		QuotaProducer:     buildQuotaProducer(hostname, resolvedProbes, dropins, d.getenv),
+		SpendProducer:     buildSpendProducer(hostname, resolvedProbes, dropins, d.getenv),
+		TasksProducer:     buildTasksProducer(hostname, resolvedProbes, dropins, localTaskSources, d.getenv),
+		CardsDeckProducer: buildCardsDeckProducer(hostname, resolvedProbes, dropins, d.getenv),
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -213,6 +224,55 @@ func firstLANIPv4() string {
 	return ""
 }
 
+const maxConcurrentUpProbes = 4
+
+func collectProbePayloads[T any](ctx context.Context, list []core.ProbeConfig, dropins []probes.Dropin, getenv func(string) string) []T {
+	total := len(list) + len(dropins)
+	if total == 0 || ctx.Err() != nil {
+		return nil
+	}
+	results := make([]T, total)
+	ok := make([]bool, total)
+	sem := make(chan struct{}, maxConcurrentUpProbes)
+	var wg sync.WaitGroup
+loop:
+	for i := 0; i < total; i++ {
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			break loop
+		}
+		wg.Add(1)
+		go func(idx int) {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			var decoded any
+			var err error
+			if idx < len(list) {
+				decoded, err = executeAndValidateProbe(ctx, list[idx], getenv)
+			} else {
+				decoded, err = probes.RunDropin(ctx, dropins[idx-len(list)])
+			}
+			if err == nil {
+				if typed, match := decoded.(T); match {
+					results[idx] = typed
+					ok[idx] = true
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+	var out []T
+	for i := range results {
+		if ok[i] {
+			out = append(out, results[i])
+		}
+	}
+	return out
+}
+
 func buildQuotaProducer(hostname string, list []core.ProbeConfig, dropins []probes.Dropin, getenv func(string) string) func(context.Context) (probes.QuotaPayload, error) {
 	var quotaProbes []core.ProbeConfig
 	for _, p := range list {
@@ -230,23 +290,8 @@ func buildQuotaProducer(hostname string, list []core.ProbeConfig, dropins []prob
 			CollectedAt: time.Now().UTC().Format(time.RFC3339),
 			Entries:     []probes.QuotaEntry{},
 		}
-		for _, p := range quotaProbes {
-			decoded, err := executeAndValidateProbe(ctx, p, getenv)
-			if err != nil {
-				continue
-			}
-			if q, ok := decoded.(probes.QuotaPayload); ok {
-				out.Entries = append(out.Entries, q.Entries...)
-			}
-		}
-		for _, dr := range dropins {
-			decoded, err := probes.RunDropin(ctx, dr)
-			if err != nil {
-				continue
-			}
-			if q, ok := decoded.(probes.QuotaPayload); ok {
-				out.Entries = append(out.Entries, q.Entries...)
-			}
+		for _, q := range collectProbePayloads[probes.QuotaPayload](ctx, quotaProbes, dropins, getenv) {
+			out.Entries = append(out.Entries, q.Entries...)
 		}
 		return out, nil
 	}
@@ -270,23 +315,8 @@ func buildSpendProducer(hostname string, list []core.ProbeConfig, dropins []prob
 			CollectedAt: time.Now().UTC().Format(time.RFC3339),
 			Entries:     []probes.SpendEntry{},
 		}
-		for _, p := range spendProbes {
-			decoded, err := executeAndValidateProbe(ctx, p, getenv)
-			if err != nil {
-				continue
-			}
-			if s, ok := decoded.(probes.SpendPayload); ok {
-				out.Entries = append(out.Entries, s.Entries...)
-			}
-		}
-		for _, dr := range dropins {
-			decoded, err := probes.RunDropin(ctx, dr)
-			if err != nil {
-				continue
-			}
-			if s, ok := decoded.(probes.SpendPayload); ok {
-				out.Entries = append(out.Entries, s.Entries...)
-			}
+		for _, s := range collectProbePayloads[probes.SpendPayload](ctx, spendProbes, dropins, getenv) {
+			out.Entries = append(out.Entries, s.Entries...)
 		}
 		return out, nil
 	}
@@ -350,13 +380,43 @@ func buildTasksProducer(hostname string, list []core.ProbeConfig, dropins []prob
 				out.Entries = append(out.Entries, entry)
 			}
 		}
-		for _, p := range tasksProbes {
+		for _, tp := range collectProbePayloads[probes.TasksPayload](ctx, tasksProbes, dropins, getenv) {
+			out.Entries = append(out.Entries, tp.Entries...)
+		}
+		return out, nil
+	}
+}
+
+func buildCardsDeckProducer(hostname string, list []core.ProbeConfig, dropins []probes.Dropin, getenv func(string) string) func(context.Context) ([]probes.CardPayload, error) {
+	var cardProbes []core.ProbeConfig
+	for _, p := range list {
+		if p.Contract == probes.SchemaCardV1 {
+			cardProbes = append(cardProbes, p)
+		}
+	}
+	if len(cardProbes) == 0 && len(dropins) == 0 {
+		return nil
+	}
+	return func(ctx context.Context) ([]probes.CardPayload, error) {
+		var cards []probes.CardPayload
+		appendCard := func(c probes.CardPayload) {
+			if c.Host == "" {
+				c.Host = hostname
+			}
+			cards = append(cards, c)
+		}
+		for _, p := range cardProbes {
 			decoded, err := executeAndValidateProbe(ctx, p, getenv)
 			if err != nil {
 				continue
 			}
-			if t, ok := decoded.(probes.TasksPayload); ok {
-				out.Entries = append(out.Entries, t.Entries...)
+			switch v := decoded.(type) {
+			case probes.CardPayload:
+				appendCard(v)
+			case []probes.CardPayload:
+				for _, c := range v {
+					appendCard(c)
+				}
 			}
 		}
 		for _, dr := range dropins {
@@ -364,11 +424,28 @@ func buildTasksProducer(hostname string, list []core.ProbeConfig, dropins []prob
 			if err != nil {
 				continue
 			}
-			if t, ok := decoded.(probes.TasksPayload); ok {
-				out.Entries = append(out.Entries, t.Entries...)
+			switch v := decoded.(type) {
+			case probes.CardPayload:
+				appendCard(v)
+			case []probes.CardPayload:
+				for _, c := range v {
+					appendCard(c)
+				}
 			}
 		}
-		return out, nil
+		if len(cards) == 0 {
+			cards = append(cards, probes.CardPayload{
+				Schema:      probes.SchemaCardV1,
+				ID:          "host-status",
+				Title:       hostname,
+				Host:        hostname,
+				CollectedAt: time.Now().UTC().Format(time.RFC3339),
+				Blocks: []probes.CardBlock{
+					{Type: probes.BlockBadge, Label: "status", Value: "online"},
+				},
+			})
+		}
+		return cards, nil
 	}
 }
 

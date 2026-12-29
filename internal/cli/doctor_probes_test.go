@@ -134,3 +134,27 @@ token_env = "GH_TOK"
 		t.Fatalf("expected StatusOK when all env vars set, got %+v", okMod.Checks)
 	}
 }
+
+func TestBuildCardsDeckProducerCollectsAllProbes(t *testing.T) {
+	p1 := core.ProbeConfig{
+		Name:     "docker-card",
+		Contract: probes.SchemaCardV1,
+		Cmd:      []string{"sh", "-c", `printf '{"schema":"abacus.card.v1","id":"docker","title":"Docker","collected_at":"2026-12-29T00:00:00Z","blocks":[{"type":"badge","label":"ok","value":"3"}]}'`},
+	}
+	p2 := core.ProbeConfig{
+		Name:     "nvme-card",
+		Contract: probes.SchemaCardV1,
+		Cmd:      []string{"sh", "-c", `printf '{"schema":"abacus.card.v1","id":"nvme","title":"NVMe","collected_at":"2026-12-29T00:00:00Z","blocks":[{"type":"badge","label":"healthy"}]}'`},
+	}
+	producer := buildCardsDeckProducer("nucbox", []core.ProbeConfig{p1, p2}, nil, os.Getenv)
+	if producer == nil {
+		t.Fatal("expected non-nil cards deck producer")
+	}
+	cards, err := producer(context.Background())
+	if err != nil {
+		t.Fatalf("cards deck producer failed: %v", err)
+	}
+	if len(cards) != 2 || cards[0].ID != "docker" || cards[1].ID != "nvme" || cards[0].Host != "nucbox" || cards[1].Host != "nucbox" {
+		t.Fatalf("unexpected cards deck: %+v", cards)
+	}
+}

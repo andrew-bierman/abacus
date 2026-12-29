@@ -2,8 +2,13 @@ package tui
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"math"
+	"net/url"
+	"os"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +17,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
@@ -54,7 +60,23 @@ func RenderProbeCards(th Theme, cards []*probes.CardPayload, width int) string {
 	return strings.Join(lines, "\n")
 }
 
+type cardRenderState struct {
+	focusedKey string
+	collapsed  map[string]bool
+}
+
+func cardScopeKey(card *probes.CardPayload) string {
+	if card == nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(card.Host)) + "\x00" + strings.TrimSpace(card.ID)
+}
+
 func renderProbeCardDeckLines(th Theme, cards []*probes.CardPayload, width int) []string {
+	return renderProbeCardDeckLinesWithState(th, cards, width, nil)
+}
+
+func renderProbeCardDeckLinesWithState(th Theme, cards []*probes.CardPayload, width int, st *cardRenderState) []string {
 	if width <= 0 {
 		return nil
 	}
@@ -75,12 +97,12 @@ func renderProbeCardDeckLines(th Theme, cards []*probes.CardPayload, width int) 
 		rightW := width - gap - colW
 		var out []string
 		for i := 0; i < len(valid); i += 2 {
-			left := renderProbeCardLines(th, valid[i], colW)
+			left := renderProbeCardLinesWithState(th, valid[i], colW, st)
 			if i+1 >= len(valid) {
 				out = append(out, left...)
 				continue
 			}
-			right := renderProbeCardLines(th, valid[i+1], rightW)
+			right := renderProbeCardLinesWithState(th, valid[i+1], rightW, st)
 			rows := max(len(left), len(right))
 			spacer := strings.Repeat(" ", gap)
 			for r := 0; r < rows; r++ {
@@ -101,12 +123,16 @@ func renderProbeCardDeckLines(th Theme, cards []*probes.CardPayload, width int) 
 
 	var out []string
 	for _, c := range valid {
-		out = append(out, renderProbeCardLines(th, c, width)...)
+		out = append(out, renderProbeCardLinesWithState(th, c, width, st)...)
 	}
 	return out
 }
 
 func renderProbeCardLines(th Theme, card *probes.CardPayload, width int) []string {
+	return renderProbeCardLinesWithState(th, card, width, nil)
+}
+
+func renderProbeCardLinesWithState(th Theme, card *probes.CardPayload, width int, st *cardRenderState) []string {
 	inner := width - panelChromeW
 	if width < panelMinW {
 		inner = width
@@ -132,13 +158,14 @@ func renderProbeCardLines(th Theme, card *probes.CardPayload, width int) []strin
 		body = append(body, th.Text(KindFail, th.Trunc("! "+errMsg, inner)))
 	}
 
-	body = append(body, renderCardBlocks(th, card.Blocks, inner, 0)...)
+	scope := cardScopeKey(card)
+	body = append(body, renderCardBlocksWithState(th, card.Blocks, inner, 0, scope, "", st)...)
 
 	if len(card.Actions) > 0 {
 		if len(body) > 0 {
 			body = append(body, th.Divider.Render(strings.Repeat(th.G("─"), inner)))
 		}
-		body = append(body, renderActionBar(th, card.Actions, inner)...)
+		body = append(body, renderActionBarWithState(th, card.Actions, inner, scope+"\x00act:footer:", st)...)
 	}
 
 	if len(body) == 0 {
@@ -152,22 +179,23 @@ func renderProbeCardLines(th Theme, card *probes.CardPayload, width int) []strin
 	return out
 }
 
-func renderCardBlocks(th Theme, blocks []probes.CardBlock, width, depth int) []string {
+func renderCardBlocksWithState(th Theme, blocks []probes.CardBlock, width, depth int, scope, prefix string, st *cardRenderState) []string {
 	if width <= 0 || depth > probes.MaxCardDepth {
 		return nil
 	}
 	var out []string
-	for _, b := range blocks {
-		lines := renderCardBlock(th, b, width, depth)
+	for i, b := range blocks {
+		path := fmt.Sprintf("%s%d", prefix, i)
+		lines := renderCardBlockWithState(th, b, width, depth, scope, path, st)
 		out = append(out, lines...)
 	}
 	return out
 }
 
-func renderCardBlock(th Theme, b probes.CardBlock, width, depth int) []string {
+func renderCardBlockWithState(th Theme, b probes.CardBlock, width, depth int, scope, path string, st *cardRenderState) []string {
 	switch b.Type {
 	case probes.BlockSection:
-		return renderSectionBlock(th, b, width, depth)
+		return renderSectionBlockWithState(th, b, width, depth, scope, path, st)
 	case probes.BlockStat:
 		return renderStatBlock(th, b, width)
 	case probes.BlockProgress:
@@ -184,28 +212,39 @@ func renderCardBlock(th Theme, b probes.CardBlock, width, depth int) []string {
 		if b.Action == nil {
 			return nil
 		}
-		return renderActionBar(th, []probes.CardAction{*b.Action}, width)
+		return renderActionBarWithState(th, []probes.CardAction{*b.Action}, width, scope+"\x00act:block:"+path+":", st)
 	default:
 		return []string{th.Text(KindMuted, th.Trunc("("+san(string(b.Type))+")", width))}
 	}
 }
 
-func renderSectionBlock(th Theme, b probes.CardBlock, width, depth int) []string {
+func renderSectionBlockWithState(th Theme, b probes.CardBlock, width, depth int, scope, path string, st *cardRenderState) []string {
 	title := san(b.Title)
+	secKey := scope + "\x00sec:" + path
+	collapsed := b.Collapsed
+	if b.Collapsible && st != nil && st.collapsed != nil {
+		if ov, ok := st.collapsed[secKey]; ok {
+			collapsed = ov
+		}
+	}
 	prefix := ""
 	if b.Collapsible {
-		if b.Collapsed {
+		if collapsed {
 			prefix = th.G("▸") + " "
 		} else {
 			prefix = th.G("▾") + " "
 		}
 	}
 	var out []string
-	out = append(out, th.Trunc(th.Section(prefix+title), width))
+	hdr := th.Trunc(th.Section(prefix+title), width)
+	if st != nil && st.focusedKey == secKey {
+		hdr = th.Trunc(th.Selected.Render(prefix+title), width)
+	}
+	out = append(out, hdr)
 	if sub := san(b.Subtitle); sub != "" {
 		out = append(out, th.Text(KindMuted, th.Trunc(sub, width)))
 	}
-	if b.Collapsible && b.Collapsed {
+	if b.Collapsible && collapsed {
 		summary := fmt.Sprintf("  (%d hidden)", len(b.Blocks))
 		out = append(out, th.Text(KindMuted, th.Trunc(summary, width)))
 		return out
@@ -219,7 +258,7 @@ func renderSectionBlock(th Theme, b probes.CardBlock, width, depth int) []string
 		indent = ""
 		childW = width
 	}
-	for _, ln := range renderCardBlocks(th, b.Blocks, childW, depth+1) {
+	for _, ln := range renderCardBlocksWithState(th, b.Blocks, childW, depth+1, scope, path+".", st) {
 		out = append(out, th.Trunc(indent+ln, width))
 	}
 	return out
@@ -617,15 +656,16 @@ func downsampleSeries(values []float64, maxPoints int) []float64 {
 	return out
 }
 
-func renderActionBar(th Theme, actions []probes.CardAction, width int) []string {
+func renderActionBarWithState(th Theme, actions []probes.CardAction, width int, keyPrefix string, st *cardRenderState) []string {
 	if len(actions) == 0 || width <= 0 {
 		return nil
 	}
 	var lines []string
 	cur := ""
 	curW := 0
-	for _, act := range actions {
-		chip := renderActionChip(th, act, width)
+	for i, act := range actions {
+		focused := st != nil && st.focusedKey != "" && st.focusedKey == fmt.Sprintf("%s%d", keyPrefix, i)
+		chip := renderActionChipWithFocus(th, act, width, focused)
 		cw := lipgloss.Width(chip)
 		if cur == "" {
 			cur = chip
@@ -647,7 +687,7 @@ func renderActionBar(th Theme, actions []probes.CardAction, width int) []string 
 	return lines
 }
 
-func renderActionChip(th Theme, act probes.CardAction, maxW int) string {
+func renderActionChipWithFocus(th Theme, act probes.CardAction, maxW int, focused bool) string {
 	glyph := actionGlyph(th, act)
 	label := san(act.Label)
 	text := "[" + glyph + " " + label + "]"
@@ -655,6 +695,9 @@ func renderActionChip(th Theme, act probes.CardAction, maxW int) string {
 		text = "[" + label + "]"
 	}
 	text = th.Trunc(text, maxW)
+	if focused {
+		return th.Selected.Render(text)
+	}
 	kind := cardToneKindOrDefault(act.Tone, KindAccent)
 	return th.Text(kind, text)
 }
@@ -716,6 +759,12 @@ func isFiniteNum(v float64) bool {
 
 // --- Bubbletea section for custom abacus.card.v1 probe cards ---
 
+var (
+	keyCardNextFocus = key.NewBinding(key.WithKeys("]", "n"), key.WithHelp("]/n", "next action"))
+	keyCardPrevFocus = key.NewBinding(key.WithKeys("[", "p"), key.WithHelp("[/p", "prev action"))
+	keyCardActivate  = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "run / toggle"))
+)
+
 type probeCardsMsg struct {
 	cards   []*probes.CardPayload
 	session uint64
@@ -726,26 +775,61 @@ type probeCardsTickMsg struct {
 	session uint64
 }
 
+type cardActionDoneMsg struct {
+	notice string
+}
+
+type cardInteractiveKind int
+
+const (
+	cardTargetSection cardInteractiveKind = iota
+	cardTargetAction
+)
+
+type cardInteractiveTarget struct {
+	kind         cardInteractiveKind
+	key          string
+	sectionTitle string
+	action       *probes.CardAction
+}
+
 type probeCardsSection struct {
 	linesSection
-	read    func(context.Context) []*probes.CardPayload
+	read      func(context.Context) []*probes.CardPayload
+	handoff   func([]string) tea.Cmd
+	copyFn    func(string) error
+	openURLFn func(string) error
+	demo      bool
+
 	cards   []*probes.CardPayload
 	loaded  bool
 	visible bool
 	busy    bool
 	session uint64
 	gen     int
+
+	filter         string
+	typing         bool
+	focusKey       string
+	collapsed      map[string]bool
+	pendingConfirm *probes.CardAction
+	notice         string
 }
 
 func newProbeCardsSection(read func(context.Context) []*probes.CardPayload) *probeCardsSection {
 	return &probeCardsSection{
 		linesSection: linesSection{th: DefaultTheme()},
 		read:         read,
+		copyFn:       osc52Copy,
+		openURLFn:    openValidatedBrowserURL,
+		collapsed:    make(map[string]bool),
 	}
 }
 
 func (s *probeCardsSection) setSession(id uint64) { s.session = id }
 func (s *probeCardsSection) setGen(gen int)       { s.gen = gen }
+func (s *probeCardsSection) Capturing() bool      { return s.typing || s.pendingConfirm != nil }
+func (s *probeCardsSection) typesText() bool      { return s.typing }
 func (s *probeCardsSection) Init() tea.Cmd        { return nil }
 
 func (s *probeCardsSection) activate() tea.Cmd {
@@ -780,7 +864,149 @@ func (s *probeCardsSection) tick() tea.Cmd {
 }
 
 func (s *probeCardsSection) Bindings() []key.Binding {
-	return append(moveBindings(), keyReload)
+	if s.pendingConfirm != nil {
+		return []key.Binding{keyYes, keyNo}
+	}
+	out := append(moveBindings(), keyFilter, keyReload)
+	if len(s.interactiveTargets()) > 0 {
+		out = append(out, keyCardNextFocus, keyCardPrevFocus, keyCardActivate)
+	}
+	if s.filter != "" {
+		out = append(out, keyBack)
+	}
+	return out
+}
+
+func (s *probeCardsSection) filteredCards() []*probes.CardPayload {
+	if s.filter == "" {
+		var out []*probes.CardPayload
+		for _, c := range s.cards {
+			if c != nil {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	needle := strings.ToLower(s.filter)
+	var out []*probes.CardPayload
+	for _, c := range s.cards {
+		if c == nil {
+			continue
+		}
+		hay := strings.ToLower(strings.Join([]string{c.ID, c.Title, c.Subtitle, c.Host, c.Probe, c.Source}, " "))
+		if strings.Contains(hay, needle) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (s *probeCardsSection) interactiveTargets() []cardInteractiveTarget {
+	cards := s.filteredCards()
+	var out []cardInteractiveTarget
+	for _, c := range cards {
+		scope := cardScopeKey(c)
+		s.collectBlockTargets(c.Blocks, 0, scope, "", &out)
+		for i := range c.Actions {
+			act := c.Actions[i]
+			out = append(out, cardInteractiveTarget{
+				kind:   cardTargetAction,
+				key:    fmt.Sprintf("%s\x00act:footer:%d", scope, i),
+				action: &act,
+			})
+		}
+	}
+	return out
+}
+
+func (s *probeCardsSection) collectBlockTargets(blocks []probes.CardBlock, depth int, scope, prefix string, out *[]cardInteractiveTarget) {
+	if depth > probes.MaxCardDepth {
+		return
+	}
+	for i, b := range blocks {
+		path := fmt.Sprintf("%s%d", prefix, i)
+		switch b.Type {
+		case probes.BlockSection:
+			secKey := scope + "\x00sec:" + path
+			collapsed := b.Collapsed
+			if b.Collapsible {
+				if ov, ok := s.collapsed[secKey]; ok {
+					collapsed = ov
+				}
+				*out = append(*out, cardInteractiveTarget{
+					kind:         cardTargetSection,
+					key:          secKey,
+					sectionTitle: san(b.Title),
+				})
+			}
+			if !(b.Collapsible && collapsed) {
+				s.collectBlockTargets(b.Blocks, depth+1, scope, path+".", out)
+			}
+		case probes.BlockAction:
+			if b.Action != nil {
+				act := *b.Action
+				*out = append(*out, cardInteractiveTarget{
+					kind:   cardTargetAction,
+					key:    fmt.Sprintf("%s\x00act:block:%s:0", scope, path),
+					action: &act,
+				})
+			}
+		}
+	}
+}
+
+func (s *probeCardsSection) ensureFocus() {
+	targets := s.interactiveTargets()
+	if len(targets) == 0 {
+		s.focusKey = ""
+		return
+	}
+	for _, t := range targets {
+		if t.key == s.focusKey {
+			return
+		}
+	}
+	s.focusKey = targets[0].key
+}
+
+func (s *probeCardsSection) moveFocus(delta int) {
+	targets := s.interactiveTargets()
+	if len(targets) == 0 {
+		s.focusKey = ""
+		return
+	}
+	idx := 0
+	found := false
+	for i, t := range targets {
+		if t.key == s.focusKey {
+			idx = i
+			found = true
+			break
+		}
+	}
+	if !found {
+		if delta < 0 {
+			s.focusKey = targets[len(targets)-1].key
+		} else {
+			s.focusKey = targets[0].key
+		}
+		return
+	}
+	next := (idx + delta) % len(targets)
+	if next < 0 {
+		next += len(targets)
+	}
+	s.focusKey = targets[next].key
+}
+
+func (s *probeCardsSection) focusedTarget() *cardInteractiveTarget {
+	targets := s.interactiveTargets()
+	for i := range targets {
+		if targets[i].key == s.focusKey {
+			return &targets[i]
+		}
+	}
+	return nil
 }
 
 func (s *probeCardsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -788,12 +1014,15 @@ func (s *probeCardsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		s.resize(m)
 	case probeCardsMsg:
-		if m.session != s.session {
+		if m.session != 0 && m.session != s.session {
 			return s, nil
 		}
 		s.cards = m.cards
 		s.loaded = true
 		s.busy = false
+		s.ensureFocus()
+	case cardActionDoneMsg:
+		s.notice = san(m.notice)
 	case probeCardsTickMsg:
 		if m.session != s.session || m.gen != s.gen || !s.visible {
 			return s, nil
@@ -803,23 +1032,272 @@ func (s *probeCardsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return s, tea.Batch(s.fetch(), s.tick())
 	case tea.KeyMsg:
-		if key.Matches(m, keyReload) {
-			return s, s.fetch()
+		if s.pendingConfirm != nil {
+			switch {
+			case key.Matches(m, keyYes), m.Type == tea.KeyEnter:
+				act := *s.pendingConfirm
+				s.pendingConfirm = nil
+				return s, s.dispatchAction(act)
+			case key.Matches(m, keyNo):
+				s.pendingConfirm = nil
+				s.notice = "canceled"
+			}
+			return s, nil
 		}
-		s.scrollKey(m, len(s.renderedLines()))
+		if s.typing {
+			s.typeKey(m)
+			return s, nil
+		}
+		s.notice = ""
+		switch {
+		case key.Matches(m, keyFilter):
+			s.typing = true
+		case key.Matches(m, keyBack):
+			if s.filter != "" {
+				s.filter = ""
+				s.ensureFocus()
+			}
+		case key.Matches(m, keyReload):
+			return s, s.fetch()
+		case key.Matches(m, keyCardNextFocus):
+			s.moveFocus(1)
+		case key.Matches(m, keyCardPrevFocus):
+			s.moveFocus(-1)
+		case key.Matches(m, keyCardActivate):
+			return s, s.activateFocused()
+		default:
+			s.scrollKey(m, len(s.renderedLines()))
+		}
 	}
 	return s, nil
 }
 
+func (s *probeCardsSection) typeKey(msg tea.KeyMsg) {
+	switch msg.Type {
+	case tea.KeyEnter:
+		s.typing = false
+	case tea.KeyEsc:
+		s.typing, s.filter = false, ""
+	case tea.KeyBackspace:
+		s.filter = dropLast(s.filter)
+	case tea.KeyRunes, tea.KeySpace:
+		s.filter = typedQuery(s.filter, msg)
+	}
+	s.ensureFocus()
+}
+
+func (s *probeCardsSection) activateFocused() tea.Cmd {
+	t := s.focusedTarget()
+	if t == nil {
+		return nil
+	}
+	if t.kind == cardTargetSection {
+		cur := s.isSectionCollapsed(t.key)
+		if s.collapsed == nil {
+			s.collapsed = make(map[string]bool)
+		}
+		s.collapsed[t.key] = !cur
+		state := "expanded"
+		if !cur {
+			state = "collapsed"
+		}
+		if t.sectionTitle != "" {
+			s.notice = t.sectionTitle + " " + state
+		}
+		s.ensureFocus()
+		return nil
+	}
+	if t.action == nil {
+		return nil
+	}
+	if t.action.Confirm {
+		cp := *t.action
+		s.pendingConfirm = &cp
+		return nil
+	}
+	return s.dispatchAction(*t.action)
+}
+
+func (s *probeCardsSection) isSectionCollapsed(secKey string) bool {
+	if ov, ok := s.collapsed[secKey]; ok {
+		return ov
+	}
+	for _, c := range s.filteredCards() {
+		scope := cardScopeKey(c)
+		if found, val := findSectionCollapsed(c.Blocks, 0, scope, "", secKey); found {
+			return val
+		}
+	}
+	return false
+}
+
+func findSectionCollapsed(blocks []probes.CardBlock, depth int, scope, prefix, target string) (bool, bool) {
+	if depth > probes.MaxCardDepth {
+		return false, false
+	}
+	for i, b := range blocks {
+		path := fmt.Sprintf("%s%d", prefix, i)
+		if b.Type == probes.BlockSection {
+			secKey := scope + "\x00sec:" + path
+			if secKey == target {
+				return true, b.Collapsed
+			}
+			if found, val := findSectionCollapsed(b.Blocks, depth+1, scope, path+".", target); found {
+				return true, val
+			}
+		}
+	}
+	return false, false
+}
+
+func (s *probeCardsSection) dispatchAction(act probes.CardAction) tea.Cmd {
+	switch act.Kind {
+	case probes.ActionRefresh:
+		s.notice = "Refreshing cards..."
+		return s.fetch()
+	case probes.ActionCopy:
+		val := act.Value
+		if val == "" {
+			s.notice = "nothing to copy"
+			return nil
+		}
+		copyFn := s.copyFn
+		if copyFn == nil {
+			copyFn = osc52Copy
+		}
+		label := san(act.Label)
+		return func() tea.Msg {
+			if err := copyFn(val); err != nil {
+				return cardActionDoneMsg{notice: "copy failed: " + err.Error()}
+			}
+			return cardActionDoneMsg{notice: "Copied " + label}
+		}
+	case probes.ActionOpenURL:
+		raw := strings.TrimSpace(act.URL)
+		if !isSafeHTTPURL(raw) {
+			s.notice = "blocked unsafe URL"
+			return nil
+		}
+		if s.demo {
+			s.notice = "Demo: open " + san(raw)
+			return nil
+		}
+		openFn := s.openURLFn
+		if openFn == nil {
+			openFn = openValidatedBrowserURL
+		}
+		return func() tea.Msg {
+			if err := openFn(raw); err != nil {
+				return cardActionDoneMsg{notice: "open URL failed: " + err.Error()}
+			}
+			return cardActionDoneMsg{notice: "Opened " + san(raw)}
+		}
+	case probes.ActionRexFocus:
+		target := strings.TrimSpace(act.Target)
+		if !core.ValidHandoffHost(target) && !isSafeRexTarget(target) {
+			s.notice = "unsafe rex target"
+			return nil
+		}
+		argv := []string{"rex", "focus", target}
+		if s.demo {
+			s.notice = "Demo: " + strings.Join(argv, " ")
+			return nil
+		}
+		if s.handoff != nil {
+			return s.handoff(argv)
+		}
+		s.notice = "no handoff available for " + strings.Join(argv, " ")
+		return nil
+	case probes.ActionPigeonCall:
+		if s.demo {
+			s.notice = fmt.Sprintf("Demo: pigeon %s %s", san(act.Machine), san(act.Action))
+			return nil
+		}
+		s.notice = fmt.Sprintf("pigeon_call %s:%s queued", san(act.Machine), san(act.Action))
+		return nil
+	default:
+		s.notice = "unsupported action: " + san(string(act.Kind))
+		return nil
+	}
+}
+
+func isSafeHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	return u.Host != "" && u.User == nil
+}
+
+func isSafeRexTarget(s string) bool {
+	if s == "" || len(s) > probes.MaxActionTargetLen || strings.HasPrefix(s, "-") {
+		return false
+	}
+	for _, r := range s {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' || r == ':') {
+			return false
+		}
+	}
+	return true
+}
+
+func osc52Copy(val string) error {
+	encoded := base64.StdEncoding.EncodeToString([]byte(val))
+	_, err := fmt.Fprintf(os.Stdout, "\x1b]52;c;%s\x07", encoded)
+	return err
+}
+
+func openValidatedBrowserURL(raw string) error {
+	if !isSafeHTTPURL(raw) {
+		return fmt.Errorf("unsafe URL")
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", raw)
+	case "windows":
+		cmd = exec.Command("cmd", "/c", "start", "", raw)
+	default:
+		cmd = exec.Command("xdg-open", raw)
+	}
+	return cmd.Start()
+}
+
 func (s *probeCardsSection) renderedLines() []string {
+	w := s.width()
 	if !s.loaded && s.busy {
-		return panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, "Loading probe cards...")}, s.width(), 0, true)
+		return panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, "Loading probe cards...")}, w, 0, true)
 	}
-	lines := renderProbeCardDeckLines(s.th, s.cards, s.width())
+	var header []string
+	if s.typing || s.filter != "" {
+		prompt := "/" + s.filter
+		if s.typing {
+			prompt += "_"
+		}
+		header = append(header, s.th.Text(KindAccent, s.th.Trunc("filter: "+prompt, w)))
+	}
+	if s.pendingConfirm != nil {
+		msg := fmt.Sprintf("Confirm %q? [y] apply  [n/esc] cancel", san(s.pendingConfirm.Label))
+		header = append(header, s.th.BoldText(KindWarn, s.th.Trunc(msg, w)))
+	} else if s.notice != "" {
+		header = append(header, s.th.Text(KindOK, s.th.Trunc(s.notice, w)))
+	}
+
+	cards := s.filteredCards()
+	st := &cardRenderState{focusedKey: s.focusKey, collapsed: s.collapsed}
+	lines := renderProbeCardDeckLinesWithState(s.th, cards, w, st)
 	if len(lines) == 0 {
-		return panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, "No custom probe cards reported.")}, s.width(), 0, true)
+		msg := "No custom probe cards reported."
+		if s.filter != "" {
+			msg = fmt.Sprintf("No probe cards match %q.", san(s.filter))
+		}
+		lines = panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, msg)}, w, 0, true)
 	}
-	return lines
+	return append(header, lines...)
 }
 
 func (s *probeCardsSection) View() string {
