@@ -133,3 +133,80 @@ func TestProbePresetsAndListCommands(t *testing.T) {
 		t.Fatalf("unexpected probe list json: %q (%v)", out.String(), err)
 	}
 }
+
+func TestProbeTestAll_JSONAndTextAndUsage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ok" {
+			_, _ = w.Write([]byte(`{"accounts":[{"alias":"personal","pct":40}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"schema":"abacus.quota.v1","entries":[]}`))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := `version = 1
+
+[[probes]]
+name = "good"
+contract = "abacus.quota.v1"
+url = "` + srv.URL + `/ok"
+map = '{schema: "abacus.quota.v1", probe: "good", host: $host, collected_at: $now, entries: [.accounts[] | {provider: "claude", account: .alias, windows: [{name: "5h", window_minutes: 300, used_pct: .pct}]}]}'
+
+[[probes]]
+name = "bad"
+contract = "abacus.quota.v1"
+url = "` + srv.URL + `/bad"
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	code := Run([]string{"probe", "test", "--all", "--config", cfgPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitFail {
+		t.Fatalf("expected ExitFail when one probe fails, got %d (out=%q err=%q)", code, out.String(), errOut.String())
+	}
+	var res struct {
+		OK      bool `json:"ok"`
+		Results []struct {
+			Name  string `json:"name"`
+			Valid bool   `json:"valid"`
+			Error string `json:"error"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil || res.OK || len(res.Results) != 2 {
+		t.Fatalf("unexpected probe test --all json: %q (%v)", out.String(), err)
+	}
+	if !res.Results[0].Valid || res.Results[1].Valid {
+		t.Fatalf("expected [good=true, bad=false], got %+v", res.Results)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "test", "--all", "--config", cfgPath}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitFail || !strings.Contains(out.String(), "PASS  good") || !strings.Contains(out.String(), "FAIL  bad") {
+		t.Fatalf("unexpected probe test --all text: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+
+	// Combining --all with a positional probe name is a usage error.
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "test", "--all", "good", "--config", cfgPath}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitUsage {
+		t.Fatalf("expected ExitUsage when --all and name both passed, got %d", code)
+	}
+
+	// Empty config reports cleanly with ExitOK.
+	emptyCfg := filepath.Join(dir, "empty.toml")
+	if err := os.WriteFile(emptyCfg, []byte("version = 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "test", "--all", "--config", emptyCfg}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK || !strings.Contains(out.String(), "no [[probes]] configured") {
+		t.Fatalf("unexpected empty probe test --all output: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+}
