@@ -112,12 +112,13 @@ type config struct {
 	cwd             func() string                // the folder "work on this" opens its terminal in
 	// where gives the global view its folders; nil reads the roots setting and ABACUS_ROOTS. Tests and the
 	// demo set it (the demo scans nothing, so any folder will do).
-	where            func() ([]string, []string, error)
-	demoEntries      func() []core.Entry
-	liveEntries      func() []core.Entry
-	readProbeCards   func(context.Context) []*probes.CardPayload
-	readFactoryTasks func(context.Context) core.TaskSnapshot
-	sessionID        uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
+	where                func() ([]string, []string, error)
+	demoEntries          func() []core.Entry
+	liveEntries          func() []core.Entry
+	readProbeCards       func(context.Context) []*probes.CardPayload
+	readFactoryTasks     func(context.Context) core.TaskSnapshot
+	readFactoryHostSpend func(context.Context) map[string]string
+	sessionID            uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
 
 // withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
@@ -187,6 +188,12 @@ func WithProbeCards(read func(context.Context) []*probes.CardPayload) Option {
 // surfaced in the Factory tab alongside Queues and Agents.
 func WithFactoryTasks(read func(context.Context) core.TaskSnapshot) Option {
 	return func(c *config) { c.readFactoryTasks = read }
+}
+
+// WithFactoryHostSpend registers a per-host spend summary map (such as [[hub.hosts]] /spend)
+// surfaced on FactoryHostLane headers in the Factory tab.
+func WithFactoryHostSpend(read func(context.Context) map[string]string) Option {
+	return func(c *config) { c.readFactoryHostSpend = read }
 }
 
 // New builds the cockpit from detection entries.
@@ -275,7 +282,9 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		}
 		if d == core.DomainFactory {
 			lm, _ := prov.Queues.(*lambe.Module)
-			sec = newFactorySection(lm, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries))
+			fs := newFactorySection(lm, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries))
+			fs.readHostSpend = cfg.readFactoryHostSpend
+			sec = fs
 		}
 		var host wsHost
 		if h, ok := sec.(wsHost); ok { // the optional workspace layer; never runs without a key

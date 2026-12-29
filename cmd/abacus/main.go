@@ -46,6 +46,9 @@ func main() {
 			if hub.ReadTasks != nil {
 				opts = append(opts, tui.WithFactoryTasks(hub.ReadTasks))
 			}
+			if hub.ReadHostSpend != nil {
+				opts = append(opts, tui.WithFactoryHostSpend(hub.ReadHostSpend))
+			}
 			if hub.ReadCards != nil {
 				opts = append(opts, tui.WithProbeCards(hub.ReadCards))
 			}
