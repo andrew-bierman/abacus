@@ -5,6 +5,7 @@ struct FactoryView: View {
     let model: AppModel
     @State private var searchText = ""
     @State private var attentionOnly = false
+    @State private var selectedEventHost: String?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
@@ -39,6 +40,14 @@ struct FactoryView: View {
         } else {
             let snap = snapshot
             let filtered = Self.filter(snapshot: snap, query: searchText, attentionOnly: attentionOnly)
+            let currentStream = FactoryEventStream.build(
+                snapshot: snap,
+                filter: FactoryEventStreamFilter(
+                    host: selectedEventHost,
+                    query: searchText,
+                    needsYouOnly: attentionOnly
+                )
+            )
             List {
                 summarySection(snap)
                 if !filtered.attention.isEmpty {
@@ -47,15 +56,21 @@ struct FactoryView: View {
                 if !filtered.lanes.isEmpty {
                     lanesSection(filtered.lanes)
                 }
-                if !filtered.events.isEmpty {
-                    eventsSection(filtered.events)
+                if !snap.events.isEmpty && (!currentStream.items.isEmpty || selectedEventHost != nil) {
+                    Section("Moving Cards") {
+                        FactoryEventStreamView(
+                            snapshot: snap,
+                            filter: eventStreamFilter,
+                            showsSearchField: false
+                        )
+                    }
                 }
             }
             .searchable(text: $searchText)
             .overlay {
                 if snap.attention.isEmpty && snap.lanes.isEmpty && snap.events.isEmpty {
                     EmptyState("Factory is idle", symbol: "gearshape.2")
-                } else if filtered.attention.isEmpty && filtered.lanes.isEmpty && filtered.events.isEmpty {
+                } else if filtered.attention.isEmpty && filtered.lanes.isEmpty && currentStream.items.isEmpty && selectedEventHost == nil {
                     ContentUnavailableView.search(text: searchText)
                 }
             }
@@ -232,30 +247,21 @@ struct FactoryView: View {
         }
     }
 
-    @ViewBuilder
-    private func eventsSection(_ events: [FactoryEvent]) -> some View {
-        Section("Moving Cards") {
-            ForEach(Array(events.enumerated()), id: \.offset) { _, event in
-                HStack(spacing: Space.sm) {
-                    StatusBadge(
-                        verbatim: event.toStage,
-                        symbol: "arrow.right.circle.fill",
-                        tone: event.tone.uiTone
-                    )
-                    Safe(event.title ?? event.id).lineLimit(1)
-                    Spacer()
-                    Safe("\(event.fromStage) → \(event.toStage)")
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
-                    if let host = event.host {
-                        Safe(host).foregroundStyle(.secondary).font(.caption)
-                    }
-                    if let at = event.at {
-                        Safe(at).foregroundStyle(.secondary).font(.caption)
-                    }
-                }
+    private var eventStreamFilter: Binding<FactoryEventStreamFilter> {
+        Binding(
+            get: {
+                FactoryEventStreamFilter(
+                    host: selectedEventHost,
+                    query: searchText,
+                    needsYouOnly: attentionOnly
+                )
+            },
+            set: { next in
+                selectedEventHost = next.host
+                searchText = next.query
+                attentionOnly = next.needsYouOnly
             }
-        }
+        )
     }
 }
 

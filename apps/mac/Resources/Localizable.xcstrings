@@ -714,6 +714,17 @@
         }
       }
     },
+    "All hosts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All hosts"
+          }
+        }
+      }
+    },
     "All projects" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1139,6 +1150,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear Marks"
+          }
+        }
+      }
+    },
+    "Clear filters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear filters"
           }
         }
       }
@@ -1723,6 +1745,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feature"
+          }
+        }
+      }
+    },
+    "Filter events" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter events"
           }
         }
       }
@@ -2464,6 +2497,17 @@
         }
       }
     },
+    "No card transitions yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No card transitions yet"
+          }
+        }
+      }
+    },
     "No dependencies to show" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2482,6 +2526,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No leases"
+          }
+        }
+      }
+    },
+    "No matching card transitions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching card transitions"
           }
         }
       }
@@ -4044,6 +4099,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This workspace"
+          }
+        }
+      }
+    },
+    "Timeline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timeline"
           }
         }
       }

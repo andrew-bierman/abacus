@@ -316,21 +316,6 @@ func (s *factorySection) filteredAttention() []core.FactoryAttentionItem {
 	return out
 }
 
-func (s *factorySection) filteredEvents() []core.FactoryEvent {
-	if s.filter == "" {
-		return s.snap.Events
-	}
-	needle := strings.ToLower(s.filter)
-	var out []core.FactoryEvent
-	for _, ev := range s.snap.Events {
-		hay := strings.ToLower(strings.Join([]string{ev.ID, ev.Title, ev.FromStage, ev.ToStage, ev.Host, ev.Detail}, " "))
-		if strings.Contains(hay, needle) {
-			out = append(out, ev)
-		}
-	}
-	return out
-}
-
 func (s *factorySection) ids() []string {
 	items := s.visibleItems()
 	out := make([]string, len(items))
@@ -528,7 +513,8 @@ func (s *factorySection) View() string {
 	g := duoLayout(w, remH)
 	lanes := s.filteredLanes()
 	items := s.visibleItems()
-	events := s.filteredEvents()
+	streamFilter := FactoryStreamFilter{Query: s.filter, NeedsOnly: s.attentionOnly}
+	stream := BuildFactoryEventStream(s.snap, streamFilter, nowFn())
 
 	laneTitle := fmt.Sprintf("Live Lanes %d %s %d hosts", len(items), s.th.G("·"), len(lanes))
 	if s.demo {
@@ -536,13 +522,16 @@ func (s *factorySection) View() string {
 	}
 	laneBody := s.renderLanesBody(lanes, g.listInner(), g.inner)
 
-	rightTitle := fmt.Sprintf("Moving Cards %d", len(events))
+	rightTitle := fmt.Sprintf("Moving Cards %d", len(stream.Items))
+	if stream.NeedsYouCount > 0 {
+		rightTitle += fmt.Sprintf(" %s %d needs you", s.th.G("·"), stream.NeedsYouCount)
+	}
 	var selected *core.FactoryLaneItem
 	if s.cursor >= 0 && s.cursor < len(items) {
 		it := items[s.cursor]
 		selected = &it
 	}
-	rightBody := s.renderRightPane(selected, events, max(g.detail-panelChromeW, 1), g.inner)
+	rightBody := s.renderRightPane(selected, stream, streamFilter, max(g.detail-panelChromeW, 1), g.inner)
 
 	body := g.draw(s.th, laneTitle, laneBody, rightTitle, rightBody, s.drilled)
 	out = append(out, body...)
@@ -670,7 +659,7 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 	return all
 }
 
-func (s *factorySection) renderRightPane(selected *core.FactoryLaneItem, events []core.FactoryEvent, innerW, innerH int) []string {
+func (s *factorySection) renderRightPane(selected *core.FactoryLaneItem, stream FactoryEventStream, filter FactoryStreamFilter, innerW, innerH int) []string {
 	var lines []string
 	if selected != nil {
 		lines = append(lines, s.th.Header.Render(s.th.Trunc("Selected: "+san(selected.ID), innerW)))
@@ -678,30 +667,8 @@ func (s *factorySection) renderRightPane(selected *core.FactoryLaneItem, events 
 		lines = append(lines, "")
 	}
 	lines = append(lines, s.th.Header.Render(s.th.Trunc("Card Stream", innerW)))
-	if len(events) == 0 {
-		lines = append(lines, s.th.Text(KindMuted, s.th.Trunc("no recent card transitions", innerW)))
-	} else {
-		arrow := s.th.G("→")
-		for _, ev := range events {
-			stage := fmt.Sprintf("%s %s %s", san(ev.FromStage), arrow, san(ev.ToStage))
-			row := fmt.Sprintf("%s  %s", san(ev.ID), s.th.Text(toneKind(ev.Tone), stage))
-			if ev.Host != "" {
-				row += "  " + s.th.Text(KindMuted, "@"+san(ev.Host))
-			}
-			if ev.At != "" {
-				row += "  " + s.th.Text(KindMuted, san(ev.At))
-			}
-			lines = append(lines, s.th.Trunc(row, innerW))
-		}
-	}
-	if innerH > 0 && len(lines) > innerH {
-		vis, _, hidden := windowMore(lines, 0, innerH, 0)
-		if hidden > 0 {
-			vis = append(vis, s.th.moreMarker(hidden))
-		}
-		return vis
-	}
-	return lines
+	lines = append(lines, renderFactoryStream(s.th, stream, filter, innerW, 0)...)
+	return clipFactoryStreamLines(s.th, lines, innerW, innerH)
 }
 
 func (s *factorySection) detailLines(it core.FactoryLaneItem, w int) []string {
