@@ -129,6 +129,33 @@ class CheckPagesTest(unittest.TestCase):
             self.assertTrue(any("<script> is not allowed" in e for e in errors))
             self.assertTrue(any("missing file: NO_SUCH_FILE.md" in e for e in errors))
 
+    def test_og_url_mismatch_and_missing_tree_dir_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            site, repo = self._make_fixture(Path(tmp))
+            bad = VALID_HTML.replace(
+                'property="og:url" content="https://andrew-bierman.github.io/abacus/"',
+                'property="og:url" content="https://example.com/"',
+            ).replace(
+                "</body>",
+                '<a href="https://github.com/andrew-bierman/abacus/tree/main/missing_dir/">Dir</a></body>',
+            )
+            (site / "index.html").write_text(bad, encoding="utf-8")
+            errors = check_pages.validate(site, repo)
+            self.assertTrue(any("og:url must be" in e for e in errors))
+            self.assertTrue(any("missing directory: missing_dir/" in e for e in errors))
+
+    def test_css_external_and_dark_mode_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            site, repo = self._make_fixture(Path(tmp))
+            (site / "styles.css").write_text(
+                '@import url("https://example.com/font.css");\nbody { background: url(https://example.com/bg.png); }\n',
+                encoding="utf-8",
+            )
+            errors = check_pages.validate(site, repo)
+            self.assertTrue(any("@import is not allowed" in e for e in errors))
+            self.assertTrue(any("external url() is not allowed" in e for e in errors))
+            self.assertTrue(any("missing dark-mode prefers-color-scheme block" in e for e in errors))
+
 
 if __name__ == "__main__":
     unittest.main()
