@@ -1,0 +1,150 @@
+package probes
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/andrew-bierman/abacus/internal/core"
+)
+
+// Preset defines a zero-config built-in host telemetry probe (command, gojq map, contract, TTL).
+type Preset struct {
+	Name              string
+	Contract          string
+	Cmd               []string
+	Map               string
+	DefaultTTLSeconds int
+}
+
+var builtinPresets = map[string]Preset{
+	"cswap": {
+		Name:              "cswap",
+		Contract:          SchemaQuotaV1,
+		Cmd:               []string{"cswap", "status", "--json"},
+		DefaultTTLSeconds: 60,
+		Map: `{
+  schema: "abacus.quota.v1",
+  probe: "cswap",
+  source: "cswap status --json",
+  host: $host,
+  collected_at: $now,
+  ttl_seconds: 60,
+  entries: [(.accounts // [])[] | {
+    provider: "claude",
+    account: (.alias // .email // ""),
+    plan: (.plan // ""),
+    active: .active,
+    updated_at: (.usage_fetched_at // $now),
+    windows: [
+      (if .five_hour.pct != null then {name: "5h", window_minutes: 300, used_pct: .five_hour.pct, resets_at: (.five_hour.resets_at // "")} else empty end),
+      (if .seven_day.pct != null then {name: "7d", window_minutes: 10080, used_pct: .seven_day.pct, resets_at: (.seven_day.resets_at // "")} else empty end)
+    ]
+  }]
+}`,
+	},
+	"ccusage": {
+		Name:              "ccusage",
+		Contract:          SchemaSpendV1,
+		Cmd:               []string{"ccusage", "daily", "--json"},
+		DefaultTTLSeconds: 120,
+		Map: `{
+  schema: "abacus.spend.v1",
+  probe: "ccusage",
+  source: "ccusage daily --json",
+  host: $host,
+  currency: "USD",
+  collected_at: $now,
+  ttl_seconds: 120,
+  entries: [(.daily // [])[] | {
+    provider: "claude",
+    period: .date,
+    cost_usd: .totalCost,
+    tokens: {
+      input: .inputTokens,
+      output: .outputTokens,
+      cache_read: .cacheReadTokens,
+      cache_write: .cacheCreationTokens,
+      total: .totalTokens
+    }
+  }],
+  totals: (if .totals != null then {period: "today", cost_usd: .totals.totalCost, tokens: {total: .totals.totalTokens}} else null end)
+}`,
+	},
+	"codexbar": {
+		Name:              "codexbar",
+		Contract:          SchemaQuotaV1,
+		Cmd:               []string{"codexbar", "status", "--json"},
+		DefaultTTLSeconds: 60,
+		Map: `{
+  schema: "abacus.quota.v1",
+  probe: "codexbar",
+  source: "codexbar status --json",
+  host: $host,
+  collected_at: $now,
+  ttl_seconds: 60,
+  entries: [(.providers // [])[] | {
+    provider: .provider,
+    account: (.account // ""),
+    plan: (.plan // ""),
+    updated_at: (.updated_at // $now),
+    windows: [(.windows // [])[] | {
+      name: (.label // .name),
+      window_minutes: (.window_minutes // 0),
+      used_pct: .used_pct,
+      remaining_pct: .remaining_pct,
+      resets_at: (.resets_at // "")
+    }]
+  }]
+}`,
+	},
+}
+
+// LookupPreset returns a built-in probe preset by name.
+func LookupPreset(name string) (Preset, bool) {
+	p, ok := builtinPresets[strings.ToLower(strings.TrimSpace(name))]
+	return p, ok
+}
+
+// PresetNames returns the sorted list of built-in preset names.
+func PresetNames() []string {
+	out := make([]string, 0, len(builtinPresets))
+	for k := range builtinPresets {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ResolveProbePreset expands a ProbeConfig's preset defaults (contract, cmd, map, ttl)
+// without overriding any fields the user explicitly configured.
+func ResolveProbePreset(cfg core.ProbeConfig) (core.ProbeConfig, error) {
+	presetName := strings.TrimSpace(cfg.Preset)
+	if presetName == "" || strings.EqualFold(presetName, "custom") {
+		return cfg, nil
+	}
+	preset, ok := LookupPreset(presetName)
+	if !ok {
+		if len(cfg.Cmd) > 0 || strings.TrimSpace(cfg.URL) != "" {
+			return cfg, nil
+		}
+		return cfg, fmt.Errorf("unknown probe preset %q (available: %s)", cfg.Preset, strings.Join(PresetNames(), ", "))
+	}
+
+	if cfg.Name == "" {
+		cfg.Name = preset.Name
+	}
+	if cfg.Contract == "" {
+		cfg.Contract = preset.Contract
+	}
+	if len(cfg.Cmd) == 0 && strings.TrimSpace(cfg.URL) == "" {
+		cfg.Cmd = append([]string(nil), preset.Cmd...)
+	}
+	if strings.TrimSpace(cfg.Map) == "" && strings.TrimSpace(cfg.URL) == "" {
+		cfg.Map = preset.Map
+	}
+	if cfg.TTLSeconds == 0 {
+		cfg.TTLSeconds = preset.DefaultTTLSeconds
+	}
+	return cfg, nil
+}
