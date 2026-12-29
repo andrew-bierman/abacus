@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: local.abacus
   deploymentTarget:
     macOS: "15.0"
+    iOS: "18.0"
 packages:
   AbacusMac:
     path: .
@@ -106,6 +107,42 @@ targets:
         CODE_SIGN_STYLE: Automatic
         SWIFT_VERSION: "6.0"
 
+  # iOS / iPadOS target: sandboxed by OS, no Sparkle framework, no child CLI subprocesses.
+  AbacusIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/AbacusIOS
+      - path: Resources
+    dependencies:
+      - package: AbacusMac
+        product: AbacusUI
+      - package: AbacusMac
+        product: AbacusKit
+    info:
+      path: Config/Info-iOS.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.developer-tools
+    entitlements:
+      path: Config/AbacusIOS.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: Abacus
+        MARKETING_VERSION: "0.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: com.andrewbierman.abacus
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Abacus
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APP_STORE
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+
 schemes:
   AbacusMacApp:
     build:
@@ -115,3 +152,7 @@ schemes:
     build:
       targets:
         AbacusMacAppStore: all
+  AbacusIOS:
+    build:
+      targets:
+        AbacusIOS: all

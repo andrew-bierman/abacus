@@ -42,7 +42,9 @@ class ValidateReleaseConfigTests(unittest.TestCase):
             ".github/workflows/asc-submit.yml",
             "apps/mac/project.yml",
             "apps/mac/Config/AbacusAppStore.entitlements",
+            "apps/mac/Config/AbacusIOS.entitlements",
             "apps/mac/Config/Info-AppStore.plist",
+            "apps/mac/Config/Info-iOS.plist",
             "apps/mac/Config/ExportOptions-AppStore.plist",
         ):
             src = ROOT / rel
@@ -150,6 +152,28 @@ class ValidateReleaseConfigTests(unittest.TestCase):
 
         problems = self.validator.validate_workflows(tmp)
         self.assertTrue(any("sort -V" in p for p in problems), problems)
+
+    def test_rejects_sparkle_in_ios_target(self) -> None:
+        tmp = self._copy_fixture_tree()
+        proj = tmp / "apps/mac/project.yml"
+        text = proj.read_text(encoding="utf-8").replace(
+            "      - package: AbacusMac\n        product: AbacusKit\n    info:\n      path: Config/Info-iOS.plist",
+            "      - package: AbacusMac\n        product: AbacusKit\n      - package: Sparkle\n        product: Sparkle\n    info:\n      path: Config/Info-iOS.plist",
+        )
+        proj.write_text(text, encoding="utf-8")
+
+        problems = self.validator.validate_ios_project(tmp)
+        self.assertTrue(any("Sparkle" in p for p in problems), problems)
+
+    def test_rejects_sparkle_key_in_info_ios(self) -> None:
+        tmp = self._copy_fixture_tree()
+        info_path = tmp / "apps/mac/Config/Info-iOS.plist"
+        plist = plistlib.loads(info_path.read_bytes())
+        plist["SUFeedURL"] = "https://example.com/appcast.xml"
+        info_path.write_bytes(plistlib.dumps(plist))
+
+        problems = self.validator.validate_info_plist(tmp)
+        self.assertTrue(any("Info-iOS.plist" in p and "SUFeedURL" in p for p in problems), problems)
 
 
 if __name__ == "__main__":
