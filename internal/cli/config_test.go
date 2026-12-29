@@ -319,13 +319,4 @@ func TestConfigValidateTOML(t *testing.T) {
 	if code == 0 || !strings.Contains(errOut, "unsupported contract") {
 		t.Fatalf("validate invalid: code=%d err=%q", code, errOut)
 	}
-
-	badPresetPath := filepath.Join(dir, "bad-preset.toml")
-	if err := os.WriteFile(badPresetPath, []byte("version = 1\n[[probes]]\nname = \"p\"\npreset = \"typo\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	code, _, errOut = configRun(t, filepath.Join(dir, "c.json"), "validate", badPresetPath)
-	if code == 0 || !strings.Contains(errOut, "unknown probe preset") {
-		t.Fatalf("validate unknown preset: code=%d err=%q", code, errOut)
-	}
 }

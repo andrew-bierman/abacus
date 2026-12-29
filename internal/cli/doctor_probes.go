@@ -29,16 +29,10 @@ func buildProbesDoctorModule(cfgPath string, getenv func(string) string, lookPat
 		getenv = os.Getenv
 	}
 
-	cfgCheck, cfg := checkDeclarativeConfig(cfgPath, getenv)
 	checks := []core.Check{
-		cfgCheck,
+		checkDeclarativeConfig(cfgPath, getenv),
 		checkProbeCompanions(lookPath),
 		checkDropinsDir(),
-	}
-	if cfg != nil {
-		if envCheck, ok := checkConfigEnvVars(*cfg, getenv); ok {
-			checks = append(checks, envCheck)
-		}
 	}
 
 	return core.ModuleReport{
@@ -49,7 +43,7 @@ func buildProbesDoctorModule(cfgPath string, getenv func(string) string, lookPat
 	}
 }
 
-func checkDeclarativeConfig(explicit string, getenv func(string) string) (core.Check, *core.DeclarativeConfig) {
+func checkDeclarativeConfig(explicit string, getenv func(string) string) core.Check {
 	path := strings.TrimSpace(explicit)
 	if path == "" {
 		path = strings.TrimSpace(getenv("ABACUS_CONFIG"))
@@ -61,77 +55,24 @@ func checkDeclarativeConfig(explicit string, getenv func(string) string) (core.C
 		}
 	}
 	if path == "" {
-		return core.Check{Name: "config.toml", Status: core.StatusSkip, Detail: "no config.toml path resolved (run `abacus init`)"}, nil
+		return core.Check{Name: "config.toml", Status: core.StatusSkip, Detail: "no config.toml path resolved (run `abacus init`)"}
 	}
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
-			return core.Check{Name: "config.toml", Status: core.StatusSkip, Detail: fmt.Sprintf("not present at %s (run `abacus init`)", core.Sanitize(path))}, nil
+			return core.Check{Name: "config.toml", Status: core.StatusSkip, Detail: fmt.Sprintf("not present at %s (run `abacus init`)", core.Sanitize(path))}
 		}
-		return core.Check{Name: "config.toml", Status: core.StatusFail, Detail: fmt.Sprintf("%s: %v", core.Sanitize(path), err)}, nil
+		return core.Check{Name: "config.toml", Status: core.StatusFail, Detail: fmt.Sprintf("%s: %v", core.Sanitize(path), err)}
 	}
 	cfg, err := core.LoadDeclarativeConfig(path)
 	if err != nil {
-		return core.Check{Name: "config.toml", Status: core.StatusFail, Detail: fmt.Sprintf("%s: %v", core.Sanitize(path), err)}, nil
-	}
-	for _, p := range cfg.Probes {
-		if _, perr := probes.ResolveProbePreset(p); perr != nil {
-			return core.Check{Name: "config.toml", Status: core.StatusFail, Detail: fmt.Sprintf("%s: probe %q: %v", core.Sanitize(path), core.Sanitize(p.Name), perr)}, nil
-		}
+		return core.Check{Name: "config.toml", Status: core.StatusFail, Detail: fmt.Sprintf("%s: %v", core.Sanitize(path), err)}
 	}
 	return core.Check{
 		Name:   "config.toml",
 		Status: core.StatusOK,
 		Detail: fmt.Sprintf("version=%d (%s): %d localtasks, %d github, %d hub.hosts, %d probes",
 			cfg.Version, core.Sanitize(path), len(cfg.Tasks.LocalTasks), len(cfg.Tasks.GitHub), len(cfg.Hub.Hosts), len(cfg.Probes)),
-	}, &cfg
-}
-
-func checkConfigEnvVars(cfg core.DeclarativeConfig, getenv func(string) string) (core.Check, bool) {
-	seen := make(map[string]struct{})
-	var refs []string
-	addRef := func(name string) {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			return
-		}
-		if _, ok := seen[name]; !ok {
-			seen[name] = struct{}{}
-			refs = append(refs, name)
-		}
 	}
-	for _, g := range cfg.Tasks.GitHub {
-		addRef(g.TokenEnv)
-	}
-	addRef(cfg.Hub.TokenEnv)
-	for _, h := range cfg.Hub.Hosts {
-		addRef(h.BearerTokenEnv)
-	}
-	for _, p := range cfg.Probes {
-		addRef(p.BearerTokenEnv)
-	}
-	if len(refs) == 0 {
-		return core.Check{}, false
-	}
-	var setVars, missingVars []string
-	for _, name := range refs {
-		if strings.TrimSpace(getenv(name)) != "" {
-			setVars = append(setVars, name)
-		} else {
-			missingVars = append(missingVars, name)
-		}
-	}
-	if len(missingVars) > 0 {
-		return core.Check{
-			Name:   "config env",
-			Status: core.StatusWarn,
-			Detail: "unset env var(s) referenced in config.toml: " + strings.Join(missingVars, ", "),
-		}, true
-	}
-	return core.Check{
-		Name:   "config env",
-		Status: core.StatusOK,
-		Detail: fmt.Sprintf("%d referenced env var(s) set: %s", len(setVars), strings.Join(setVars, ", ")),
-	}, true
 }
 
 func checkProbeCompanions(lookPath func(string) (string, error)) core.Check {

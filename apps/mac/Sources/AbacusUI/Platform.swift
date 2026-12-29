@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 #if canImport(AppKit)
 import AppKit
 #elseif canImport(UIKit)
@@ -72,6 +73,42 @@ public enum PlatformCapabilities {
         "tvOS"
         #else
         "Apple"
+        #endif
+    }
+}
+
+extension View {
+    /// Applies `.link` button styling on macOS and `.borderless` on iOS/iPadOS where `.link` is unavailable.
+    @ViewBuilder
+    func linkButtonStyle() -> some View {
+        #if os(macOS)
+        buttonStyle(.link)
+        #else
+        buttonStyle(.borderless)
+        #endif
+    }
+
+    /// Sets the navigation subtitle where supported (macOS 15+ and iOS 26+).
+    @ViewBuilder
+    func platformNavigationSubtitle(_ subtitle: String) -> some View {
+        #if os(macOS)
+        navigationSubtitle(subtitle)
+        #else
+        if #available(iOS 26, *) {
+            navigationSubtitle(subtitle)
+        } else {
+            self
+        }
+        #endif
+    }
+
+    /// Disables alternating table row backgrounds on macOS (no-op on iOS/iPadOS where the modifier is unavailable).
+    @ViewBuilder
+    func platformNoAlternatingRowBackgrounds() -> some View {
+        #if os(macOS)
+        alternatingRowBackgrounds(.disabled)
+        #else
+        self
         #endif
     }
 }

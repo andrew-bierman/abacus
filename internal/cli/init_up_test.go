@@ -155,39 +155,6 @@ func TestBuildTasksProducerServesLocalTasks(t *testing.T) {
 	}
 }
 
-func TestInitCommand_DetectsCCSwapAndMarkdownTasks(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "TASKS.md"), []byte("- [ ] Ship init polish\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	outPath := filepath.Join(dir, "config.toml")
-	opts := initOptions{
-		LookPath: func(name string) (string, error) {
-			if name == "ccswap" {
-				return "/usr/local/bin/ccswap", nil
-			}
-			return "", os.ErrNotExist
-		},
-		Cwd: func() (string, error) { return dir, nil },
-	}
-	var out, errOut bytes.Buffer
-	code := runInitWith([]string{"--yes", "--out", outPath}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts)
-	if code != core.ExitOK {
-		t.Fatalf("init --yes code=%d err=%q", code, errOut.String())
-	}
-	cfg, err := core.LoadDeclarativeConfig(outPath)
-	if err != nil {
-		t.Fatalf("LoadDeclarativeConfig: %v", err)
-	}
-	if len(cfg.Tasks.LocalTasks) != 1 || cfg.Tasks.LocalTasks[0].Kind != "markdown" {
-		t.Fatalf("expected markdown localtasks, got %+v", cfg.Tasks.LocalTasks)
-	}
-	if len(cfg.Probes) != 1 || cfg.Probes[0].Preset != "ccswap" || len(cfg.Probes[0].Cmd) != 0 {
-		t.Fatalf("expected 1-line ccswap preset without hardcoded cmd, got %+v", cfg.Probes)
-	}
-}
-
 func TestUpCommand_WarnsOnUnsetTokenEnvAndCollectsProbesConcurrently(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")

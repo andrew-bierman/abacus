@@ -32,7 +32,7 @@ struct NoticeView: View {
                     if let h = notice.howToConnect { Safe(h).foregroundStyle(.secondary) }
                 }
             }
-            Button("Finish setup...") { openSetup() }.buttonStyle(.link).accessibilityHint("Opens the setup guide")
+            Button("Finish setup...") { openSetup() }.linkButtonStyle().accessibilityHint("Opens the setup guide")
         }
         .panel()
         .accessibilityElement(children: .combine)
@@ -49,7 +49,7 @@ struct ErrorBanner: View {
             CopyableMessage(report: ErrorReport.text(error, app: versions.app, engine: versions.engine)) {
                 Label { Text(verbatim: error.userMessage) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) }
             }
-            if let retry, error.isUnreadable { Button("Try again") { retry() }.buttonStyle(.link) }
+            if let retry, error.isUnreadable { Button("Try again") { retry() }.linkButtonStyle() }
         }
         .panel()
     }

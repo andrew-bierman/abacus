@@ -85,7 +85,7 @@ struct TasksView: View {
                 }
                 if r.rows.count < r.matched {
                     Text("showing \(r.rows.count)")
-                    Button("Show more") { Task { await model.showMoreTasks() } }.buttonStyle(.link)
+                    Button("Show more") { Task { await model.showMoreTasks() } }.linkButtonStyle()
                 }
             }
             .hint().footerBar()

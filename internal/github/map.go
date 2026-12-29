@@ -12,10 +12,9 @@ import (
 )
 
 var (
-	// Matches blocking clauses in issue bodies, e.g.
-	// "Blocked by #42", "Blocked by: #12, #13", "Depends on owner/repo#7 and #8", "requires #12".
-	depClauseRE = regexp.MustCompile(`(?im)\b(?:blocked\s+by|depends\s+on|requires)\b\s*:?\s*([^\n.;]+)`)
-	issueRefRE  = regexp.MustCompile(`(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b`)
+	// Matches lightweight blocking references in issue bodies, e.g.
+	// "Blocked by #42", "Depends on owner/repo#7", "requires #12".
+	depRefRE = regexp.MustCompile(`(?im)\b(?:blocked\s+by|depends\s+on|requires)\s+(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b`)
 )
 
 func mapRestIssue(in restIssue, qualifyRepo string) core.TaskIssue {
@@ -204,28 +203,26 @@ func parseGitHubTime(raw string) time.Time {
 }
 
 func parseDepsFromBody(body, defaultRepo string) []core.TaskDep {
-	clauses := depClauseRE.FindAllStringSubmatch(body, -1)
-	if len(clauses) == 0 {
+	matches := depRefRE.FindAllStringSubmatch(body, -1)
+	if len(matches) == 0 {
 		return nil
 	}
-	seen := make(map[string]struct{}, len(clauses))
-	deps := make([]core.TaskDep, 0, len(clauses))
-	for _, clause := range clauses {
-		for _, m := range issueRefRE.FindAllStringSubmatch(clause[1], -1) {
-			repoPrefix := strings.TrimSpace(m[1])
-			num := m[2]
-			ref := "#" + num
-			if repoPrefix != "" {
-				ref = repoPrefix + ref
-			} else if defaultRepo != "" {
-				ref = defaultRepo + ref
-			}
-			if _, dup := seen[ref]; dup {
-				continue
-			}
-			seen[ref] = struct{}{}
-			deps = append(deps, core.TaskDep{DependsOn: ref, Type: "blocks"})
+	seen := make(map[string]struct{}, len(matches))
+	deps := make([]core.TaskDep, 0, len(matches))
+	for _, m := range matches {
+		repoPrefix := strings.TrimSpace(m[1])
+		num := m[2]
+		ref := "#" + num
+		if repoPrefix != "" {
+			ref = repoPrefix + ref
+		} else if defaultRepo != "" {
+			ref = defaultRepo + ref
 		}
+		if _, dup := seen[ref]; dup {
+			continue
+		}
+		seen[ref] = struct{}{}
+		deps = append(deps, core.TaskDep{DependsOn: ref, Type: "blocks"})
 	}
 	return deps
 }

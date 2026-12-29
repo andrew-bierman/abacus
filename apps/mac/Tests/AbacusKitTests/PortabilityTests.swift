@@ -73,7 +73,24 @@ import Testing
             if text.contains("NSWorkspace") || text.contains("NSApp.") {
                 #expect(path == "Relauncher.swift", "AbacusUI/\(path) must keep NSWorkspace/NSApp inside Relauncher.swift")
             }
+            if text.contains(".buttonStyle(.link)") {
+                #expect(path == "Platform.swift", "AbacusUI/\(path) must use linkButtonStyle() instead of macOS-only .buttonStyle(.link)")
+            }
+            if text.contains(".alternatingRowBackgrounds(") {
+                #expect(path == "Platform.swift", "AbacusUI/\(path) must use platformNoAlternatingRowBackgrounds()")
+            }
         }
+    }
+
+    @Test func packageManifestDeclaresIOS18Platform() throws {
+        let packageSwift = try String(
+            contentsOf: Self.sourcesDir("AbacusKit")
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Package.swift"),
+            encoding: .utf8
+        )
+        #expect(packageSwift.contains(".iOS(.v18)"), "Package.swift must declare .iOS(.v18) platform support")
     }
 
     @Test func crossPlatformAbacusKitTypesWorkWithoutSubprocesses() throws {
