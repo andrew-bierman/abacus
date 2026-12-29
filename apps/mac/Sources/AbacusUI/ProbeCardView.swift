@@ -92,7 +92,7 @@ public struct ProbeCardView: View {
                 }
                 Spacer(minLength: Space.sm)
                 if let feedback {
-                    Pill(feedback.text, tone: feedback.tone)
+                    Pill(LocalizedStringKey(feedback.text), tone: feedback.tone)
                 }
                 if card.stale == true {
                     Pill("out of date", tone: .warning)
@@ -123,7 +123,7 @@ public struct ProbeCardView: View {
         case .copy:
             if let value = action.value {
                 Pasteboard.copy(value)
-                showFeedback("Copied \(Sanitize.line(action.label))", tone: .ok)
+                showFeedback("Copied \(Sanitize.line(action.label))", tone: .success)
             }
         case .openURL:
             if let raw = action.url,
