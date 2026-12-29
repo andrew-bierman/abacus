@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -159,5 +160,86 @@ func TestDemoOpenPlanHasAnEmptyNotNilRungListAndACopyForEveryone(t *testing.T) {
 	b, _ := json.Marshal(rep)
 	if !strings.Contains(string(b), `"open":{"rungs":[],"copy":"rex -S operators-mac"`) {
 		t.Errorf("%s", b)
+	}
+}
+
+func TestDemoAgentsFeedAndProviders(t *testing.T) {
+	ctx := context.Background()
+	af := NewAgents()
+	if af.ID() != "agents" || af.Name() != "Agents (demo)" {
+		t.Fatalf("agents module = %q / %q", af.ID(), af.Name())
+	}
+	if st := af.Status(ctx); st.Summary != "demo data" {
+		t.Errorf("Status = %+v", st)
+	}
+	list, extra, err := af.Agents(ctx)
+	if err != nil || len(list) == 0 || extra.Host == nil || len(extra.RateLimits) == 0 {
+		t.Fatalf("Agents() = %d, %+v, %v", len(list), extra, err)
+	}
+	fixed := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	atList, atExtra, err := AgentsAt(fixed)
+	if err != nil || len(atList) != 6 {
+		t.Fatalf("AgentsAt() = %d, %v", len(atList), err)
+	}
+	if atExtra.RateLimits[0].Stale || !atExtra.RateLimits[1].Stale {
+		t.Errorf("stale flags = %v, %v", atExtra.RateLimits[0].Stale, atExtra.RateLimits[1].Stale)
+	}
+
+	if rep, err := NewLeases().Leases(ctx); err != nil || len(rep.Leases) == 0 {
+		t.Errorf("Leases() = %+v, %v", rep, err)
+	}
+	tasks := NewTasks()
+	if rep, err := tasks.Tasks(ctx); err != nil || rep.Counts.Total == 0 {
+		t.Errorf("Tasks() = %+v, %v", rep, err)
+	}
+	if ins, err := tasks.Insights(ctx); err != nil || ins.TotalActionable == 0 {
+		t.Errorf("Insights() = %+v, %v", ins, err)
+	}
+	if hist, err := tasks.History(ctx, "ac-12", 1); err != nil || len(hist.Events) != 1 || !hist.Truncated {
+		t.Errorf("History(ac-12, 1) = %+v, %v", hist, err)
+	}
+	if _, err := tasks.History(ctx, "missing", 5); err == nil {
+		t.Error("History(missing) expected error")
+	}
+}
+
+func TestDemoProjectsAndBoardWrites(t *testing.T) {
+	ctx := context.Background()
+	tasks := NewTasks()
+	disc := tasks.DiscoverProjects([]string{"/ignored"}, nil)
+	if len(disc.Roots) != 1 || len(disc.Projects) != 4 {
+		t.Fatalf("DiscoverProjects = %+v", disc)
+	}
+	for _, p := range disc.Projects {
+		snap, err := tasks.SourceFor(p).Snapshot(ctx)
+		if p.Name == "legacy-api" {
+			if err == nil {
+				t.Errorf("legacy-api expected error, got %+v", snap)
+			}
+			continue
+		}
+		if err != nil || len(snap.Issues) == 0 {
+			t.Errorf("project %s = %d issues, %v", p.Name, len(snap.Issues), err)
+		}
+	}
+
+	b := NewBoard()
+	if rep, err := b.Board(ctx); err != nil || len(rep.Channels) == 0 {
+		t.Errorf("Board() = %+v, %v", rep, err)
+	}
+	if b.Target() != "" || b.TargetSource() != "demo data" || b.Describe(ctx, core.BoardChange{}) != nil {
+		t.Errorf("Board metadata unexpected: target=%q src=%q", b.Target(), b.TargetSource())
+	}
+	postArgv, err := b.BuildBoardArgv(core.BoardChange{Op: core.BoardPost, Channel: "work", Text: "hello"}, "k1")
+	if err != nil || strings.Join(postArgv, " ") != "board post work --idempotency-key k1 -- hello" {
+		t.Errorf("postArgv = %v, %v", postArgv, err)
+	}
+	replyArgv, err := b.BuildBoardArgv(core.BoardChange{Op: core.BoardReply, ID: "15", Text: "ack"}, "k2")
+	if err != nil || strings.Join(replyArgv, " ") != "board reply 15 --idempotency-key k2 -- ack" {
+		t.Errorf("replyArgv = %v, %v", replyArgv, err)
+	}
+	res, err := b.RunBoard(ctx, postArgv, core.BoardChange{Text: "hello"})
+	if err != nil || res.ID != "demo-1" || res.Text != "hello" {
+		t.Errorf("RunBoard = %+v, %v", res, err)
 	}
 }
