@@ -461,3 +461,85 @@ func TestSearchReplaceSwapsOneDomain(t *testing.T) {
 		t.Errorf("before %v after %v", idsOf(before), idsOf(after))
 	}
 }
+
+func TestSearchTopKHeapMatchesFullRankingAndTruncation(t *testing.T) {
+	const totalDocs = 1500
+	docs := make([]core.SearchDoc, totalDocs)
+	for i := 0; i < totalDocs; i++ {
+		title := fmt.Sprintf("background item %d", i)
+		updated := searchNow.Add(-time.Duration(totalDocs-i) * time.Minute)
+		switch i {
+		case 100:
+			title = "alpha-prefix-match"
+		case 200:
+			title = "contains alpha word here"
+		case 300:
+			title = "superalpha substring only"
+		case 400:
+			title = "alpha"
+			updated = searchNow
+		}
+		id := fmt.Sprintf("t-%04d", i)
+		if i == 500 {
+			id = "alpha"
+		} else if i == 600 {
+			id = "alpha-99"
+		}
+		docs[i] = core.SearchDoc{
+			Domain:  core.DomainTasks,
+			Kind:    core.KindTask,
+			ID:      id,
+			Ref:     id,
+			Title:   title,
+			Body:    "mentions alpha in body",
+			Updated: updated,
+		}
+	}
+	ix := core.NewSearchIndex(core.SearchFeed{Domain: core.DomainTasks, Docs: docs})
+	rep, err := ix.Search("alpha", core.SearchOptions{Now: searchNow, Limit: 5})
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if rep.Total != totalDocs || len(rep.Groups) != 1 {
+		t.Fatalf("total=%d groups=%d", rep.Total, len(rep.Groups))
+	}
+	g := rep.Groups[0]
+	if g.Total != totalDocs || g.Truncated != totalDocs-5 || len(g.Results) != 5 {
+		t.Fatalf("group total=%d truncated=%d results=%d", g.Total, g.Truncated, len(g.Results))
+	}
+	wantIDs := []string{"alpha", "alpha-99", "t-0400", "t-0200", "t-0100"}
+	gotIDs := make([]string, len(g.Results))
+	for i, r := range g.Results {
+		gotIDs[i] = r.ID
+	}
+	for i := range wantIDs {
+		if gotIDs[i] != wantIDs[i] {
+			t.Fatalf("top-5 IDs = %v, want %v", gotIDs, wantIDs)
+		}
+	}
+}
+
+func BenchmarkSearchIndexLargeFeed(b *testing.B) {
+	const n = 5000
+	docs := make([]core.SearchDoc, n)
+	for i := range docs {
+		docs[i] = core.SearchDoc{
+			Domain:  core.DomainTasks,
+			Kind:    core.KindTask,
+			ID:      fmt.Sprintf("ac-%04d", i),
+			Ref:     fmt.Sprintf("ac-%04d", i),
+			Title:   fmt.Sprintf("Investigate worker queue latency %d", i),
+			Body:    "worker timeout backoff retry queue health",
+			Status:  "open",
+			Updated: searchNow.Add(-time.Duration(i) * time.Minute),
+		}
+	}
+	ix := core.NewSearchIndex(core.SearchFeed{Domain: core.DomainTasks, Docs: docs})
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		rep, err := ix.Search("status:open worker", core.SearchOptions{Now: searchNow, Limit: core.DefaultSearchLimit})
+		if err != nil || rep.Total != n {
+			b.Fatalf("err=%v total=%d", err, rep.Total)
+		}
+	}
+}

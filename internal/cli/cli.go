@@ -158,6 +158,7 @@ func Run(args []string, d Deps) int {
 	if d.Out == nil {
 		d.Out = io.Discard
 	}
+	defer bufferOutputs(&d, args)()
 	s, o := &sink{w: d.Err}, &counter{w: d.Out}
 	d.Err, d.Out = s, o
 	d.base, d.interrupt = context.WithCancel(context.Background())

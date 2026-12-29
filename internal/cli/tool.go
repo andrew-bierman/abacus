@@ -263,6 +263,12 @@ func rawWriter(w io.Writer) io.Writer {
 		return rawWriter(v.w)
 	case *sink:
 		return rawWriter(v.w)
+	case *bufOut: // a child writes straight to the pipe: what we buffered goes first
+		_ = v.Flush()
+		return v.w
+	case flushFirst:
+		_ = v.b.Flush()
+		return v.w
 	}
 	return w
 }
