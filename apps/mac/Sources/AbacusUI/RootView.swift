@@ -29,9 +29,16 @@ public struct RootView: View {
         self.onLeaveDemo = onLeaveDemo
     }
 
+    private var sidebarSelection: Binding<AppSection?> {
+        Binding(
+            get: { model.selection },
+            set: { if let s = $0 { model.selection = s } }
+        )
+    }
+
     public var body: some View {
         NavigationSplitView {
-            List(selection: $model.selection) {
+            List(selection: sidebarSelection) {
                 sidebarSection("Work", AppSection.work)
                 sidebarSection("Fleet", AppSection.fleet)
                 sidebarSection("System", AppSection.system)
@@ -61,7 +68,7 @@ public struct RootView: View {
                 StatusBar(model: model)
             }
                 .navigationTitle(model.windowTitle)
-                .navigationSubtitle(model.windowSubtitle)
+                .platformNavigationSubtitle(model.windowSubtitle)
                 // After the screen and its status bar, so the panel runs to the bottom edge beside the footer, not under it.
                 .inspector(isPresented: inspectorShown) {
                     inspectorContent.inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
