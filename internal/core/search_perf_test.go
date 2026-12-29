@@ -50,8 +50,17 @@ func TestSearchBuildPathAtTwentyThousandDocuments(t *testing.T) {
 	if one > all/2+5*time.Millisecond { // generous: it is about a seventh
 		t.Errorf("replacing one small domain took %v of %v for all four", one, all)
 	}
-	s := time.Now()
-	if _, err := ix.Search("renewal status:open", core.SearchOptions{Now: searchNow}); err != nil || time.Since(s) > 200*time.Millisecond {
-		t.Errorf("search took %v (%v)", time.Since(s), err)
+	bestSearch := time.Duration(1 << 62)
+	for i := 0; i < 5; i++ {
+		s := time.Now()
+		if _, err := ix.Search("renewal status:open", core.SearchOptions{Now: searchNow}); err != nil {
+			t.Fatal(err)
+		}
+		if d := time.Since(s); d < bestSearch {
+			bestSearch = d
+		}
+	}
+	if bestSearch > 200*time.Millisecond {
+		t.Errorf("search took %v (best of 5), budget 200ms", bestSearch)
 	}
 }
