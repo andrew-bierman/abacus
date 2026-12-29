@@ -174,3 +174,27 @@ func TestFactorySectionNeverOverflowsAnyGridSize(t *testing.T) {
 		}
 	}
 }
+
+func TestModelWithFactoryTasksSurfacesHubPeersInFactoryTab(t *testing.T) {
+	m := New(nil,
+		WithTheme(asciiTheme()),
+		WithFullView(noFullView),
+		WithTab("factory"),
+		WithFactoryTasks(func(context.Context) core.TaskSnapshot {
+			return core.TaskSnapshot{
+				Issues: []core.TaskIssue{
+					{ID: "hub-1", Title: "Tailscale peer run", Status: "in_progress", Workspace: "hetzner-1"},
+					{ID: "hub-2", Title: "Needs review", Status: "blocked", Workspace: "nucbox"},
+				},
+			}
+		}),
+	)
+	f := inner(m.tabs[m.sel].sec).(*factorySection)
+	snap, err := f.read(context.Background())
+	if err != nil {
+		t.Fatalf("factory read failed: %v", err)
+	}
+	if snap.HostCount != 2 || snap.NeedsYouCount != 1 {
+		t.Fatalf("unexpected factory snap from WithFactoryTasks: %+v", snap)
+	}
+}

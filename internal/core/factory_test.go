@@ -120,3 +120,28 @@ func TestBuildFactorySnapshotSanitizesHostileTextAndHandlesEmpty(t *testing.T) {
 		t.Errorf("control characters leaked: %+v", it)
 	}
 }
+
+func TestBuildFactorySnapshotIncludesHubTasksByHost(t *testing.T) {
+	snap := BuildFactorySnapshot(FactoryInput{
+		Tasks: TaskSnapshot{
+			Issues: []TaskIssue{
+				{ID: "ab-1", Title: "Fix fan-out", Status: "in_progress", Workspace: "nucbox", Assignee: "codex"},
+				{ID: "ab-2", Title: "Blocked deploy", Status: "blocked", Workspace: "hetzner-1"},
+				{ID: "ab-3", Title: "Shipped PR", Status: "closed", Workspace: "nucbox"},
+				{ID: "ab-4", Title: "Queued item", Status: "open", Workspace: "macmini"},
+			},
+		},
+	})
+	if snap.HostCount != 2 {
+		t.Fatalf("HostCount = %d, want 2 (hetzner-1, nucbox)", snap.HostCount)
+	}
+	if snap.TotalRuns != 2 {
+		t.Fatalf("TotalRuns = %d, want 2", snap.TotalRuns)
+	}
+	if snap.NeedsYouCount != 1 || snap.Attention[0].ID != "ab-2" || snap.Attention[0].Host != "hetzner-1" {
+		t.Fatalf("unexpected Attention: %+v", snap.Attention)
+	}
+	if len(snap.Events) != 4 {
+		t.Fatalf("Events = %d, want 4", len(snap.Events))
+	}
+}

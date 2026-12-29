@@ -417,3 +417,40 @@ loop:
 	})
 	return out
 }
+
+// HubFeeds provides live [[hub.hosts]] readers for the TUI Factory and Cards tabs.
+// BuildHubFeeds returns nil when no [[hub.hosts]] peers are configured in config.toml.
+type HubFeeds struct {
+	ReadTasks func(context.Context) core.TaskSnapshot
+	ReadCards func(context.Context) []*probes.CardPayload
+}
+
+// BuildHubFeeds loads config.toml and returns live [[hub.hosts]] readers if any peers
+// are configured (or nil in demo mode or when [[hub.hosts]] is empty).
+func BuildHubFeeds(o cli.Options, e Env) *HubFeeds {
+	if o.Demo {
+		return nil
+	}
+	declCfg, _, _ := loadDeclarativeConfig(o, e)
+	hosts := buildHubHostClients(declCfg, e)
+	if len(hosts) == 0 {
+		return nil
+	}
+	return &HubFeeds{
+		ReadTasks: func(ctx context.Context) core.TaskSnapshot {
+			return FetchHubTasks(ctx, hosts)
+		},
+		ReadCards: func(ctx context.Context) []*probes.CardPayload {
+			raw := FetchHubCards(ctx, hosts)
+			if len(raw) == 0 {
+				return nil
+			}
+			out := make([]*probes.CardPayload, len(raw))
+			for i := range raw {
+				c := raw[i]
+				out[i] = &c
+			}
+			return out
+		},
+	}
+}
