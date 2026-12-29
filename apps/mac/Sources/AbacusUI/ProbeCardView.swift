@@ -13,6 +13,7 @@ public struct ProbeCardView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.appVersions) private var versions
     @State private var pendingConfirmation: ProbeCardAction?
+    @State private var feedback: (text: String, tone: Tone)?
 
     public init(card: ProbeCardPayload, onAction: (@MainActor (ProbeCardAction) -> Void)? = nil) {
         self.card = card
@@ -90,6 +91,9 @@ public struct ProbeCardView: View {
                     }
                 }
                 Spacer(minLength: Space.sm)
+                if let feedback {
+                    Pill(feedback.text, tone: feedback.tone)
+                }
                 if card.stale == true {
                     Pill("out of date", tone: .warning)
                 }
@@ -119,6 +123,7 @@ public struct ProbeCardView: View {
         case .copy:
             if let value = action.value {
                 Pasteboard.copy(value)
+                showFeedback("Copied \(Sanitize.line(action.label))", tone: .ok)
             }
         case .openURL:
             if let raw = action.url,
@@ -129,27 +134,65 @@ public struct ProbeCardView: View {
                components.user == nil && components.password == nil,
                let url = components.url {
                 openURL(url)
+            } else {
+                showFeedback("Blocked unsafe URL", tone: .danger)
             }
         case .refresh, .pigeonCall, .rexFocus, .unknown:
-            break
+            showFeedback("Connect host bridge to run", tone: .warning)
+        }
+    }
+
+    private func showFeedback(_ text: String, tone: Tone) {
+        feedback = (text, tone)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            if feedback?.text == text {
+                feedback = nil
+            }
         }
     }
 }
 
-/// Renders a stack of `abacus.card.v1` cards with consistent spacing.
+/// Renders a stack of `abacus.card.v1` cards with consistent spacing and optional search filtering.
 public struct ProbeCardDeckView: View {
     public let cards: [ProbeCardPayload]
+    public let searchText: String
     public let onAction: (@MainActor (ProbeCardAction) -> Void)?
 
-    public init(cards: [ProbeCardPayload], onAction: (@MainActor (ProbeCardAction) -> Void)? = nil) {
+    public init(
+        cards: [ProbeCardPayload],
+        searchText: String = "",
+        onAction: (@MainActor (ProbeCardAction) -> Void)? = nil
+    ) {
         self.cards = cards
+        self.searchText = searchText
         self.onAction = onAction
     }
 
+    public static func filter(cards: [ProbeCardPayload], query: String) -> [ProbeCardPayload] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return cards }
+        return cards.filter { card in
+            let fields = [card.id, card.title, card.subtitle ?? "", card.host ?? "", card.probe ?? "", card.source ?? ""]
+            return fields.contains { $0.lowercased().contains(needle) }
+        }
+    }
+
     public var body: some View {
-        VStack(alignment: .leading, spacing: Space.md) {
-            ForEach(cards) { card in
-                ProbeCardView(card: card, onAction: onAction)
+        let filtered = Self.filter(cards: cards, query: searchText)
+        if filtered.isEmpty {
+            EmptyState(
+                cards.isEmpty ? "No probe cards" : "No matching probe cards",
+                symbol: "rectangle.stack",
+                detail: cards.isEmpty
+                    ? "Configure a host probe or drop-in script to see live telemetry cards."
+                    : "Try clearing or broadening your search filter."
+            )
+        } else {
+            VStack(alignment: .leading, spacing: Space.md) {
+                ForEach(filtered) { card in
+                    ProbeCardView(card: card, onAction: onAction)
+                }
             }
         }
     }
