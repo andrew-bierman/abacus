@@ -142,11 +142,14 @@ func (a taskSourceGraphAdapter) Issues(ctx context.Context) ([]graph.Issue, erro
 // (GitHub Issues/Projects or local tk/JSON/Markdown tasks) according to:
 //  1. Explicit --repo or ABACUS_GITHUB_REPO (always wins)
 //  2. Existing .beads tracker or explicit --tracker / ABACUS_BD_DIR -> nil (keep bd)
-//  3. Local tasks (.tickets/, tasks.json, tasks.jsonl, Markdown) in e.Cwd
-//  4. GitHub remote detected from .git/config in e.Cwd (unless ABACUS_NO_GITHUB_AUTODETECT=1)
+//  3. Configured [[tasks.localtasks]] or [[tasks.github]] in declarative config.toml
+//  4. Local tasks (.tickets/, tasks.json, tasks.jsonl, Markdown) in e.Cwd
+//  5. GitHub remote detected from .git/config in e.Cwd (unless ABACUS_NO_GITHUB_AUTODETECT=1)
 func resolveVanillaTaskSource(
 	o cli.Options,
 	e Env,
+	decl core.DeclarativeConfig,
+	hasDecl bool,
 	beadsFound bool,
 	beadsExplicit bool,
 ) (mod core.Module, src core.TaskSource, trackerSource string, warn string) {
@@ -170,7 +173,29 @@ func resolveVanillaTaskSource(
 		return nil, nil, "", ""
 	}
 
-	// 3. Local task files (.tickets/, tasks.json, tasks.jsonl, TASKS.md, TODO.md) in Cwd.
+	// 3. Declarative config.toml task sources ([[tasks.localtasks]], then [[tasks.github]]).
+	if hasDecl {
+		for _, lt := range decl.Tasks.LocalTasks {
+			expanded, err := expandHomePath(lt.Path)
+			if err != nil {
+				continue
+			}
+			if disc, err := localtasks.Discover(expanded); err == nil {
+				p := localtasks.NewProvider(expanded)
+				m := &localTasksModule{Provider: p, root: disc.Root, kind: disc.Kind}
+				return m, m, "config.toml (localtasks)", ""
+			}
+		}
+		for _, gh := range decl.Tasks.GitHub {
+			m, err := buildGitHubTaskModuleFromConfig(gh, e)
+			if err != nil {
+				return nil, nil, "", fmt.Sprintf("config.toml tasks.github (%s): %s", core.Sanitize(gh.Repo), core.Sanitize(err.Error()))
+			}
+			return m, m, "config.toml (github)", ""
+		}
+	}
+
+	// 4. Local task files (.tickets/, tasks.json, tasks.jsonl, TASKS.md, TODO.md) in Cwd.
 	if strings.TrimSpace(e.Cwd) != "" {
 		if disc, err := localtasks.Discover(e.Cwd); err == nil {
 			p := localtasks.NewProvider(e.Cwd)
@@ -179,7 +204,7 @@ func resolveVanillaTaskSource(
 		}
 	}
 
-	// 4. Git remote fallback to GitHub Issues (pure-Go .git/config read, zero subprocesses).
+	// 5. Git remote fallback to GitHub Issues (pure-Go .git/config read, zero subprocesses).
 	if strings.TrimSpace(e.Cwd) != "" && e.Getenv("ABACUS_NO_GITHUB_AUTODETECT") != "1" {
 		if owner, repo, ok := detectGitHubRemote(e.Cwd); ok {
 			m, err := buildGitHubTaskModule(owner+"/"+repo, "git-remote", e)
@@ -190,6 +215,37 @@ func resolveVanillaTaskSource(
 	}
 
 	return nil, nil, "", ""
+}
+
+func buildGitHubTaskModuleFromConfig(gh core.GitHubTaskSourceConfig, e Env) (*githubTaskModule, error) {
+	owner, repo, err := github.ParseRepoSlug(gh.Repo)
+	if err != nil {
+		return nil, err
+	}
+	token := ""
+	if gh.TokenEnv != "" && e.Getenv != nil {
+		token = strings.TrimSpace(e.Getenv(gh.TokenEnv))
+	}
+	if token == "" {
+		token = githubToken(e)
+	}
+	state := "open"
+	if gh.IncludeClosed {
+		state = "all"
+	}
+	cfg := github.Config{
+		Owner:         owner,
+		Repo:          repo,
+		ProjectNumber: gh.ProjectNumber,
+		Token:         token,
+		State:         state,
+		BaseURL:       strings.TrimSpace(e.Getenv("ABACUS_GITHUB_BASE_URL")),
+	}
+	prov, err := github.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &githubTaskModule{Provider: prov, source: "config.toml"}, nil
 }
 
 func buildGitHubTaskModule(slug, sourceLabel string, e Env) (*githubTaskModule, error) {
