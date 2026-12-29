@@ -105,6 +105,7 @@ public struct FactoryHostLane: Codable, Sendable, Equatable, Identifiable {
     public var id: String { host }
     public let host: String
     public let quotaSummary: String?
+    public let spendSummary: String?
     public var offline: Bool
     public var activeCount: Int
     public var blockedCount: Int
@@ -115,6 +116,7 @@ public struct FactoryHostLane: Codable, Sendable, Equatable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         host = try c.decode(String.self, forKey: .host)
         quotaSummary = try c.decodeIfPresent(String.self, forKey: .quotaSummary)
+        spendSummary = try c.decodeIfPresent(String.self, forKey: .spendSummary)
         offline = try c.decodeIfPresent(Bool.self, forKey: .offline) ?? false
         activeCount = try c.decode(Int.self, forKey: .activeCount)
         blockedCount = try c.decode(Int.self, forKey: .blockedCount)
@@ -125,6 +127,7 @@ public struct FactoryHostLane: Codable, Sendable, Equatable, Identifiable {
     public init(
         host: String,
         quotaSummary: String? = nil,
+        spendSummary: String? = nil,
         offline: Bool = false,
         activeCount: Int = 0,
         blockedCount: Int = 0,
@@ -133,6 +136,7 @@ public struct FactoryHostLane: Codable, Sendable, Equatable, Identifiable {
     ) {
         self.host = host
         self.quotaSummary = quotaSummary
+        self.spendSummary = spendSummary
         self.offline = offline
         self.activeCount = activeCount
         self.blockedCount = blockedCount

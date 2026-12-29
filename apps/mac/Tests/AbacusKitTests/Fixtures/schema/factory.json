@@ -93,6 +93,9 @@
         "quota_summary": {
           "type": "string"
         },
+        "spend_summary": {
+          "type": "string"
+        },
         "stalled_count": {
           "type": "integer"
         }
