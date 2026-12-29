@@ -311,15 +311,54 @@ func (v *View) Counts() core.TaskCounts {
 	return c
 }
 
+var (
+	blankStr = []string{""}
+	isValues = func() [8][]string {
+		names := [3]string{"blocked", "ready", "stale"}
+		var out [8][]string
+		for mask := 1; mask < 8; mask++ {
+			var s []string
+			for bit, name := range names {
+				if mask&(1<<bit) != 0 {
+					s = append(s, name)
+				}
+			}
+			out[mask] = s
+		}
+		return out
+	}()
+	hasValues = func() [64][]string {
+		names := [6]string{"comments", "description", "labels", "parent", "children", "assignee"}
+		var out [64][]string
+		for mask := 1; mask < 64; mask++ {
+			var s []string
+			for bit, name := range names {
+				if mask&(1<<bit) != 0 {
+					s = append(s, name)
+				}
+			}
+			out[mask] = s
+		}
+		return out
+	}()
+)
+
+func singleVal(s string) query.Value {
+	if s == "" {
+		return query.Value{Strs: blankStr}
+	}
+	return query.Value{Str: s}
+}
+
 // Doc makes a row searchable by the shared query grammar.
 func (r *row) Field(name string) (query.Value, bool) {
 	switch name {
 	case "id":
-		return query.Value{Strs: []string{r.ID}}, true
+		return singleVal(r.ID), true
 	case "title":
-		return query.Value{Strs: []string{r.Title}}, true
+		return singleVal(r.Title), true
 	case "status":
-		return query.Value{Strs: []string{r.Status}}, true
+		return singleVal(r.Status), true
 	case "who":
 		return one(r.Assignee), true
 	case "type":
@@ -337,30 +376,40 @@ func (r *row) Field(name string) (query.Value, bool) {
 	case "ready":
 		return boolValue(r.Ready), true
 	case "in":
-		return query.Value{Strs: []string{"tasks"}}, true
+		return query.Value{Str: "tasks"}, true
 	case "is":
-		var s []string
+		mask := 0
 		if r.Blocked {
-			s = append(s, "blocked")
+			mask |= 1
 		}
 		if r.Ready {
-			s = append(s, "ready")
+			mask |= 2
 		}
 		if r.stale {
-			s = append(s, "stale")
+			mask |= 4
 		}
-		return query.Value{Strs: s}, true
+		return query.Value{Strs: isValues[mask]}, true
 	case "has":
-		var s []string
-		for _, h := range []struct {
-			has  bool
-			name string
-		}{{r.Comments > 0, "comments"}, {r.hasDesc, "description"}, {len(r.Labels) > 0, "labels"}, {r.Parent != "", "parent"}, {r.ChildTotal > 0, "children"}, {r.Assignee != "", "assignee"}} {
-			if h.has {
-				s = append(s, h.name)
-			}
+		mask := 0
+		if r.Comments > 0 {
+			mask |= 1
 		}
-		return query.Value{Strs: s}, true
+		if r.hasDesc {
+			mask |= 2
+		}
+		if len(r.Labels) > 0 {
+			mask |= 4
+		}
+		if r.Parent != "" {
+			mask |= 8
+		}
+		if r.ChildTotal > 0 {
+			mask |= 16
+		}
+		if r.Assignee != "" {
+			mask |= 32
+		}
+		return query.Value{Strs: hasValues[mask]}, true
 	case "updated":
 		return query.Value{Time: r.updated, HasTime: !r.updated.IsZero()}, true
 	case "created":
@@ -373,7 +422,7 @@ func one(s string) query.Value {
 	if s == "" {
 		return query.Value{}
 	}
-	return query.Value{Strs: []string{s}}
+	return query.Value{Str: s}
 }
 
 func boolValue(b bool) query.Value { return query.Value{Bool: b, HasBool: true} }
@@ -381,4 +430,19 @@ func boolValue(b bool) query.Value { return query.Value{Bool: b, HasBool: true} 
 // Text is what free words search: the id, the title and the labels.
 func (r *row) Text() []string {
 	return append(append(make([]string, 0, 2+len(r.Labels)), r.ID, r.Title), r.Labels...)
+}
+
+// TextCount and TextAt implement query.TextFields so filtering scans id, title, and labels
+// without allocating a []string per task.
+func (r *row) TextCount() int { return 2 + len(r.Labels) }
+
+func (r *row) TextAt(i int) string {
+	switch i {
+	case 0:
+		return r.ID
+	case 1:
+		return r.Title
+	default:
+		return r.Labels[i-2]
+	}
 }
