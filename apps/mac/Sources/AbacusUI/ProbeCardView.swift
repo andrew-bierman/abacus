@@ -153,11 +153,13 @@ public struct ProbeCardView: View {
     }
 }
 
-/// Renders a stack of `abacus.card.v1` cards with consistent spacing and optional search filtering.
+/// Renders an adaptive grid of `abacus.card.v1` cards with host filtering and search support.
 public struct ProbeCardDeckView: View {
     public let cards: [ProbeCardPayload]
     public let searchText: String
     public let onAction: (@MainActor (ProbeCardAction) -> Void)?
+
+    @State private var selectedHost: String?
 
     public init(
         cards: [ProbeCardPayload],
@@ -169,27 +171,89 @@ public struct ProbeCardDeckView: View {
         self.onAction = onAction
     }
 
+    public static func hosts(in cards: [ProbeCardPayload]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for card in cards {
+            guard let raw = card.host?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+                continue
+            }
+            let key = raw.lowercased()
+            if seen.insert(key).inserted {
+                result.append(Sanitize.line(raw))
+            }
+        }
+        return result.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
     public static func filter(cards: [ProbeCardPayload], query: String) -> [ProbeCardPayload] {
+        filter(cards: cards, query: query, host: nil)
+    }
+
+    public static func filter(cards: [ProbeCardPayload], query: String, host: String?) -> [ProbeCardPayload] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return cards }
+        let hostNeedle = host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         return cards.filter { card in
+            if !hostNeedle.isEmpty {
+                let cardHost = card.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+                if cardHost != hostNeedle {
+                    return false
+                }
+            }
+            guard !needle.isEmpty else { return true }
             let fields = [card.id, card.title, card.subtitle ?? "", card.host ?? "", card.probe ?? "", card.source ?? ""]
             return fields.contains { $0.lowercased().contains(needle) }
         }
     }
 
     public var body: some View {
-        let filtered = Self.filter(cards: cards, query: searchText)
-        if filtered.isEmpty {
-            if cards.isEmpty {
-                EmptyState("Nothing loaded yet", symbol: "rectangle.stack", detail: "Press Command-R to refresh.")
-            } else {
-                ContentUnavailableView.search(text: searchText)
+        let allHosts = Self.hosts(in: cards)
+        let activeHost = allHosts.contains(where: { $0.caseInsensitiveCompare(selectedHost ?? "") == .orderedSame }) ? selectedHost : nil
+        let filtered = Self.filter(cards: cards, query: searchText, host: activeHost)
+
+        VStack(alignment: .leading, spacing: Space.md) {
+            if allHosts.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Space.xs) {
+                        Button("All") {
+                            selectedHost = nil
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(activeHost == nil ? Tone.accent.color : Color.secondary.opacity(Fade.border))
+                        .controlSize(.small)
+
+                        ForEach(allHosts, id: \.self) { host in
+                            let isSelected = activeHost?.caseInsensitiveCompare(host) == .orderedSame
+                            Button {
+                                selectedHost = isSelected ? nil : host
+                            } label: {
+                                Text(verbatim: host)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(isSelected ? Tone.accent.color : Color.secondary.opacity(Fade.border))
+                            .controlSize(.small)
+                        }
+                    }
+                }
             }
-        } else {
-            VStack(alignment: .leading, spacing: Space.md) {
-                ForEach(filtered) { card in
-                    ProbeCardView(card: card, onAction: onAction)
+
+            if filtered.isEmpty {
+                if cards.isEmpty {
+                    EmptyState("Nothing loaded yet", symbol: "rectangle.stack", detail: "Press Command-R to refresh.")
+                } else {
+                    ContentUnavailableView.search(text: searchText)
+                }
+            } else if filtered.count == 1, let only = filtered.first {
+                ProbeCardView(card: only, onAction: onAction)
+            } else {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 340, maximum: 560), spacing: Space.md, alignment: .top)],
+                    alignment: .leading,
+                    spacing: Space.md
+                ) {
+                    ForEach(filtered) { card in
+                        ProbeCardView(card: card, onAction: onAction)
+                    }
                 }
             }
         }
