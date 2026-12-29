@@ -181,7 +181,7 @@ private struct ReadProblemsView: View {
                                 if let d = a.detail { Text(verbatim: d).font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
-                        Button("Try again") { Task { await p.retry() } }.buttonStyle(.link)
+                        Button("Try again") { Task { await p.retry() } }.linkButtonStyle()
                     }
                     .accessibilityElement(children: .combine)
                 }

@@ -39,7 +39,7 @@ struct ProjectAttentionStrip: View {
             HStack(spacing: Space.md) {
                 Label { Text("\(a.failed.count) projects can't be read") } icon: { Image(systemName: "info.circle").foregroundStyle(.secondary) }
                 Spacer()
-                Button("Manage...") { showing = true }.buttonStyle(.link)
+                Button("Manage...") { showing = true }.linkButtonStyle()
                 Button { model.attentionDismissed = true } label: { Image(systemName: "xmark") }
                     .buttonStyle(.borderless).accessibilityLabel("Dismiss").help("Hide this until the next launch")
             }

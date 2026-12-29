@@ -484,7 +484,7 @@ struct TasksTable: View {
                     Safe(row.title, selectable: false)
                         .font(.rowTitle)
                     HStack(spacing: Space.sm) {
-                        Safe(TaskColumns.displayID(row.id, project: row.project), selectable: false)
+                        Safe(TaskColumns.displayID(row.id, project: row.workspace), selectable: false)
                             .font(.codeCaption)
                             .foregroundStyle(.secondary)
                         StatusBadge(verbatim: row.status.label, symbol: row.status.symbol, tone: row.status.tone)

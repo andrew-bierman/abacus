@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/brand"
@@ -27,7 +26,6 @@ type companionTool struct {
 var companionCatalog = []companionTool{
 	{Name: "git", Role: "git repositories", InstallHint: "Install git via your package manager"},
 	{Name: "gh", Role: "GitHub Issues & Projects", InstallHint: "brew install gh"},
-	{Name: "ccswap", Role: "AI quota probe", InstallHint: "brew install andrew-bierman/tap/ccswap"},
 	{Name: "cswap", Role: "AI quota probe", InstallHint: "brew install andrew-bierman/tap/cswap"},
 	{Name: "ccusage", Role: "Claude Code spend probe", InstallHint: "npm i -g ccusage"},
 	{Name: "codexbar", Role: "Codex/Claude quota probe", InstallHint: "brew install steipete/tap/codexbar"},
@@ -166,58 +164,45 @@ func renderDeclarativeConfigTOML(detected []companionTool, cwd string) string {
 	b.WriteString("token_env = \"ABACUS_HOST_TOKEN\"\n")
 
 	if cwd != "" {
-		baseName := strconv.Quote(filepath.Base(cwd))
-		switch {
-		case fileExists(filepath.Join(cwd, ".tickets")):
+		if _, err := os.Stat(filepath.Join(cwd, ".tickets")); err == nil {
 			b.WriteString("\n[[tasks.localtasks]]\n")
-			b.WriteString("name = " + baseName + "\n")
-			b.WriteString("path = " + strconv.Quote(cwd) + "\n")
+			b.WriteString("name = \"" + filepath.Base(cwd) + "\"\n")
+			b.WriteString("path = \"" + cwd + "\"\n")
 			b.WriteString("kind = \"tickets\"\n")
-		case fileExists(filepath.Join(cwd, "tasks.json")):
+		} else if _, err := os.Stat(filepath.Join(cwd, "tasks.json")); err == nil {
 			b.WriteString("\n[[tasks.localtasks]]\n")
-			b.WriteString("name = " + baseName + "\n")
-			b.WriteString("path = " + strconv.Quote(filepath.Join(cwd, "tasks.json")) + "\n")
+			b.WriteString("name = \"" + filepath.Base(cwd) + "\"\n")
+			b.WriteString("path = \"" + filepath.Join(cwd, "tasks.json") + "\"\n")
 			b.WriteString("kind = \"json\"\n")
-		case fileExists(filepath.Join(cwd, "tasks.jsonl")):
-			b.WriteString("\n[[tasks.localtasks]]\n")
-			b.WriteString("name = " + baseName + "\n")
-			b.WriteString("path = " + strconv.Quote(filepath.Join(cwd, "tasks.jsonl")) + "\n")
-			b.WriteString("kind = \"jsonl\"\n")
-		case fileExists(filepath.Join(cwd, "TASKS.md")):
-			b.WriteString("\n[[tasks.localtasks]]\n")
-			b.WriteString("name = " + baseName + "\n")
-			b.WriteString("path = " + strconv.Quote(filepath.Join(cwd, "TASKS.md")) + "\n")
-			b.WriteString("kind = \"markdown\"\n")
 		}
 	}
 
-	switch {
-	case has["ccswap"]:
-		b.WriteString("\n[[probes]]\n")
-		b.WriteString("name = \"ccswap-quota\"\n")
-		b.WriteString("preset = \"ccswap\"\n")
-	case has["cswap"]:
+	if has["cswap"] {
 		b.WriteString("\n[[probes]]\n")
 		b.WriteString("name = \"cswap-quota\"\n")
 		b.WriteString("preset = \"cswap\"\n")
-	case has["codexbar"]:
+		b.WriteString("contract = \"abacus.quota.v1\"\n")
+		b.WriteString("cmd = [\"cswap\", \"status\", \"--json\"]\n")
+		b.WriteString("ttl = 60\n")
+	} else if has["codexbar"] {
 		b.WriteString("\n[[probes]]\n")
 		b.WriteString("name = \"codexbar-quota\"\n")
 		b.WriteString("preset = \"codexbar\"\n")
+		b.WriteString("contract = \"abacus.quota.v1\"\n")
+		b.WriteString("cmd = [\"codexbar\", \"--json\"]\n")
+		b.WriteString("ttl = 60\n")
 	}
 
 	if has["ccusage"] {
 		b.WriteString("\n[[probes]]\n")
 		b.WriteString("name = \"ccusage-spend\"\n")
 		b.WriteString("preset = \"ccusage\"\n")
+		b.WriteString("contract = \"abacus.spend.v1\"\n")
+		b.WriteString("cmd = [\"ccusage\", \"daily\", \"--json\"]\n")
+		b.WriteString("ttl = 300\n")
 	}
 
 	return b.String()
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 func confirmWrite(d Deps, targetPath string, detected, missing []companionTool) bool {

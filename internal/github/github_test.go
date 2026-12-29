@@ -561,22 +561,3 @@ func TestGraphQLProjectsV2UserToOrgFallbackPaginationAndMapping(t *testing.T) {
 		t.Fatalf("project fingerprints = (%q, %v) / (%q, %v)", fp1, err, fp2, err2)
 	}
 }
-
-func TestParseDepsFromBody_MultipleAndColon(t *testing.T) {
-	t.Parallel()
-	body := `
-Blocked by: #12, #13 and other/repo#14
-Depends on #20, #12
-Related to #99 (not a blocker).
-`
-	deps := parseDepsFromBody(body, "acme/abacus")
-	if len(deps) != 4 {
-		t.Fatalf("expected 4 unique deps, got %+v", deps)
-	}
-	want := []string{"acme/abacus#12", "acme/abacus#13", "other/repo#14", "acme/abacus#20"}
-	for i, w := range want {
-		if deps[i].DependsOn != w || deps[i].Type != "blocks" {
-			t.Errorf("dep[%d] = %+v, want %q", i, deps[i], w)
-		}
-	}
-}

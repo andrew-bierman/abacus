@@ -708,8 +708,13 @@ public final class HostConfigSyncStore: @unchecked Sendable {
             data = overrideData
         } else {
             do {
+                #if os(macOS)
+                let bookmarkOptions: URL.BookmarkCreationOptions = .withSecurityScope
+                #else
+                let bookmarkOptions: URL.BookmarkCreationOptions = []
+                #endif
                 data = try url.bookmarkData(
-                    options: .withSecurityScope,
+                    options: bookmarkOptions,
                     includingResourceValuesForKeys: nil,
                     relativeTo: nil
                 )
@@ -752,9 +757,14 @@ public final class HostConfigSyncStore: @unchecked Sendable {
 
     public func resolveFolderBookmark(_ bookmark: LocalFolderBookmark) -> URL? {
         var stale = false
+        #if os(macOS)
+        let resolveOptions: URL.BookmarkResolutionOptions = .withSecurityScope
+        #else
+        let resolveOptions: URL.BookmarkResolutionOptions = []
+        #endif
         return try? URL(
             resolvingBookmarkData: bookmark.bookmarkData,
-            options: .withSecurityScope,
+            options: resolveOptions,
             relativeTo: nil,
             bookmarkDataIsStale: &stale
         )

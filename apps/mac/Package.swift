@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "AbacusMac",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "AbacusKit", targets: ["AbacusKit"]),
         .library(name: "AbacusUI", targets: ["AbacusUI"]),

@@ -92,49 +92,6 @@ func TestBuildCardsProducerFromProbe(t *testing.T) {
 	}
 }
 
-func TestBuildProbesDoctorModule_PresetAndEnvChecks(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	look := func(string) (string, error) { return "", errors.New("not found") }
-
-	// Unknown probe preset fails config.toml check.
-	badPresetCfg := filepath.Join(dir, "bad-preset.toml")
-	if err := os.WriteFile(badPresetCfg, []byte("version = 1\n[[probes]]\nname = \"oops\"\npreset = \"not-a-preset\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	badMod := buildProbesDoctorModule(badPresetCfg, os.Getenv, look)
-	if badMod.Checks[0].Status != core.StatusFail || !strings.Contains(badMod.Checks[0].Detail, "unknown probe preset") {
-		t.Fatalf("expected StatusFail for unknown preset, got %+v", badMod.Checks[0])
-	}
-
-	// Referenced token_env vars are checked against getenv.
-	envCfg := filepath.Join(dir, "env.toml")
-	if err := os.WriteFile(envCfg, []byte(`version = 1
-[hub]
-token_env = "HUB_TOK"
-
-[[tasks.github]]
-repo = "owner/repo"
-token_env = "GH_TOK"
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	warnMod := buildProbesDoctorModule(envCfg, func(k string) string {
-		if k == "HUB_TOK" {
-			return "ok"
-		}
-		return ""
-	}, look)
-	if len(warnMod.Checks) != 4 || warnMod.Checks[3].Name != "config env" || warnMod.Checks[3].Status != core.StatusWarn || !strings.Contains(warnMod.Checks[3].Detail, "GH_TOK") {
-		t.Fatalf("expected StatusWarn for unset GH_TOK, got %+v", warnMod.Checks)
-	}
-
-	okMod := buildProbesDoctorModule(envCfg, func(string) string { return "set" }, look)
-	if len(okMod.Checks) != 4 || okMod.Checks[3].Status != core.StatusOK {
-		t.Fatalf("expected StatusOK when all env vars set, got %+v", okMod.Checks)
-	}
-}
-
 func TestBuildCardsDeckProducerCollectsAllProbes(t *testing.T) {
 	p1 := core.ProbeConfig{
 		Name:     "docker-card",

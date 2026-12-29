@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
 func configStore(d Deps) (core.ConfigStore, error) {
@@ -530,14 +529,6 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 	}
 
 	cfg, err := core.LoadDeclarativeConfig(path)
-	if err == nil {
-		for _, p := range cfg.Probes {
-			if _, perr := probes.ResolveProbePreset(p); perr != nil {
-				err = fmt.Errorf("probe %q: %w", p.Name, perr)
-				break
-			}
-		}
-	}
 	if asJSON {
 		out := struct {
 			Path   string                  `json:"path"`

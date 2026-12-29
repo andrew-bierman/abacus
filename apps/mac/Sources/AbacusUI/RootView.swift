@@ -29,9 +29,16 @@ public struct RootView: View {
         self.onLeaveDemo = onLeaveDemo
     }
 
+    private var sidebarSelection: Binding<AppSection?> {
+        Binding(
+            get: { model.selection },
+            set: { if let s = $0 { model.selection = s } }
+        )
+    }
+
     public var body: some View {
         NavigationSplitView {
-            List(selection: $model.selection) {
+            List(selection: sidebarSelection) {
                 sidebarSection("Work", AppSection.work)
                 sidebarSection("Fleet", AppSection.fleet)
                 sidebarSection("System", AppSection.system)
@@ -61,7 +68,7 @@ public struct RootView: View {
                 StatusBar(model: model)
             }
                 .navigationTitle(model.windowTitle)
-                .navigationSubtitle(model.windowSubtitle)
+                .platformNavigationSubtitle(model.windowSubtitle)
                 // After the screen and its status bar, so the panel runs to the bottom edge beside the footer, not under it.
                 .inspector(isPresented: inspectorShown) {
                     inspectorContent.inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
@@ -219,13 +226,13 @@ struct StatusBar: View {
         HStack(spacing: Space.md) {
             if model.isDemo {
                 Label("Demo data", systemImage: "theatermasks").foregroundStyle(Tone.demo.color)
-                if let leave { Button("Use my own data") { leave() }.buttonStyle(.link) }
+                if let leave { Button("Use my own data") { leave() }.linkButtonStyle() }
             }
             Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
                 Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
             }
             if let n = model.engineNote { CopyableMessage(report: ErrorReport.text(message: n, app: model.versions.app, engine: model.versions.engine)) { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) } } }
-            if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.buttonStyle(.link) }
+            if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.linkButtonStyle() }
             if model.checkingSetup { Label("Checking your setup", systemImage: "hourglass") }
             Spacer()
         }

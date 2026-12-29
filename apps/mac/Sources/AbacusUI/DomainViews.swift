@@ -32,7 +32,7 @@ struct BoardView: View {
                                 Safe(t.root.text, multiline: true)
                                     .contextMenu { Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) } }
                                 if let l = t.last, t.replies > 0 { Safe("\(Sanitize.line(l.author ?? "")): \(Sanitize.line(l.text ?? ""))").foregroundStyle(.secondary).lineLimit(2) }
-                                Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.buttonStyle(.link)
+                                Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.linkButtonStyle()
                             }
                         }
                     }
@@ -63,7 +63,7 @@ struct LeasesView: View {
                 TableColumn("Holder") { l in Safe(l.holder) }
                 TableColumn("Expires") { l in Safe(l.expiresAt) }
             }
-            .alternatingRowBackgrounds(.disabled)
+            .platformNoAlternatingRowBackgrounds()
             .overlay { if r.leases.isEmpty { EmptyState("No leases", symbol: "key") } }
         }
     }
@@ -169,7 +169,7 @@ struct AgentsView: View {
                     }
                     TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age)
                 }
-                .alternatingRowBackgrounds(.disabled)
+                .platformNoAlternatingRowBackgrounds()
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                 .overlay { if r.agents.isEmpty { EmptyState("No agents running", symbol: "terminal") } }
             }

@@ -190,7 +190,7 @@ struct WelcomeView: View {
                                 syncStore.removeHost(id: host.id)
                                 reloadSyncState()
                             }
-                            .buttonStyle(.link)
+                            .linkButtonStyle()
                         }
                     }
                     ForEach(syncedConfig.githubRepos) { repo in
@@ -202,7 +202,7 @@ struct WelcomeView: View {
                                 syncStore.removeGitHubRepo(id: repo.id)
                                 reloadSyncState()
                             }
-                            .buttonStyle(.link)
+                            .linkButtonStyle()
                         }
                     }
                 }
@@ -280,14 +280,14 @@ struct WelcomeView: View {
         HStack(spacing: Space.lg) {
             if o.problem == nil {
                 if o.needsProjects, !(model.suggestions.value?.workspaces ?? []).isEmpty {
-                    Button("Choose another folder...") { choose(.projectsFolder) }.buttonStyle(.link)
+                    Button("Choose another folder...") { choose(.projectsFolder) }.linkButtonStyle()
                 }
-                Button("Open just one project...") { choose(.oneProject) }.buttonStyle(.link)
+                Button("Open just one project...") { choose(.oneProject) }.linkButtonStyle()
                     .help("Use a single project's tasks instead of all of them")
             }
-            if o.problem != nil { Button("Check the details") { model.showDiagnostics() }.buttonStyle(.link).help("Open Settings > Doctor") }
-            Button("Read the guide") { openURL(Self.docs) }.buttonStyle(.link)
-            Button("Skip for now") { model.welcomeDismissed = true }.buttonStyle(.link)
+            if o.problem != nil { Button("Check the details") { model.showDiagnostics() }.linkButtonStyle().help("Open Settings > Doctor") }
+            Button("Read the guide") { openURL(Self.docs) }.linkButtonStyle()
+            Button("Skip for now") { model.welcomeDismissed = true }.linkButtonStyle()
         }
     }
 

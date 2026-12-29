@@ -16,42 +16,8 @@ import (
 
 const defaultPriority = 2
 
-type flexLabel string
-
-func (l *flexLabel) UnmarshalJSON(data []byte) error {
-	var s string
-	if err := json.Unmarshal(data, &s); err == nil {
-		*l = flexLabel(s)
-		return nil
-	}
-	var obj struct {
-		Name  string `json:"name"`
-		Title string `json:"title"`
-		Login string `json:"login"`
-	}
-	if err := json.Unmarshal(data, &obj); err != nil {
-		return err
-	}
-	*l = flexLabel(firstNonEmpty(obj.Name, obj.Login, obj.Title))
-	return nil
-}
-
-func flexLabelsToStrings(in []flexLabel) []string {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(in))
-	for _, v := range in {
-		if s := strings.TrimSpace(string(v)); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 type rawJSONIssue struct {
 	ID          string          `json:"id"`
-	Number      int             `json:"number"`
 	Title       string          `json:"title"`
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
@@ -65,9 +31,8 @@ type rawJSONIssue struct {
 	Type        string          `json:"type"`
 	IssueType   string          `json:"issue_type"`
 	Assignee    string          `json:"assignee"`
-	Assignees   []flexLabel     `json:"assignees"`
-	Labels      []flexLabel     `json:"labels"`
-	Tags        []flexLabel     `json:"tags"`
+	Labels      []string        `json:"labels"`
+	Tags        []string        `json:"tags"`
 	CreatedAt   string          `json:"created_at"`
 	Created     string          `json:"created"`
 	UpdatedAt   string          `json:"updated_at"`
@@ -124,9 +89,6 @@ func ParseJSON(path string, data []byte, fallbackTime time.Time) ([]core.TaskIss
 	issues := make([]core.TaskIssue, 0, len(raws))
 	for i, r := range raws {
 		id := core.Sanitize(strings.TrimSpace(r.ID))
-		if id == "" && r.Number > 0 {
-			id = fmt.Sprintf("#%d", r.Number)
-		}
 		if id == "" {
 			id = fmt.Sprintf("%s-%d", stem, i+1)
 		}
@@ -136,13 +98,7 @@ func ParseJSON(path string, data []byte, fallbackTime time.Time) ([]core.TaskIss
 		}
 		status := normalizeStatus(firstNonEmpty(r.Status, r.State))
 		prio := parseJSONPriority(r.Priority)
-		labels := sanitizeSlice(mergeUnique(flexLabelsToStrings(r.Labels), flexLabelsToStrings(r.Tags)))
-		assignee := strings.TrimSpace(r.Assignee)
-		if assignee == "" {
-			if list := flexLabelsToStrings(r.Assignees); len(list) > 0 {
-				assignee = list[0]
-			}
-		}
+		labels := sanitizeSlice(mergeUnique(r.Labels, r.Tags))
 		deps := toBlockingDeps(mergeUnique(r.Deps, r.DependsOn, r.BlockedBy))
 		created := parseTimeFlexible(firstNonEmpty(r.CreatedAt, r.Created), fallbackTime)
 		updated := parseTimeFlexible(firstNonEmpty(r.UpdatedAt, r.Updated), created)
@@ -159,7 +115,7 @@ func ParseJSON(path string, data []byte, fallbackTime time.Time) ([]core.TaskIss
 			Status:      status,
 			Priority:    prio,
 			Type:        core.Sanitize(strings.TrimSpace(firstNonEmpty(r.Type, r.IssueType))),
-			Assignee:    core.Sanitize(assignee),
+			Assignee:    core.Sanitize(strings.TrimSpace(r.Assignee)),
 			Labels:      labels,
 			CreatedAt:   created,
 			UpdatedAt:   updated,
@@ -372,30 +328,18 @@ func parseChecklistMarkdown(stem, text string, fallbackTime time.Time) []core.Ta
 		if title == "" {
 			continue
 		}
-		prio, cleanTitle := extractChecklistPriority(title)
-		if cleanTitle == "" {
-			continue
-		}
 		idx++
 		issues = append(issues, core.TaskIssue{
 			ID:        fmt.Sprintf("%s-%d", core.Sanitize(stem), idx),
-			Title:     core.Sanitize(cleanTitle),
+			Title:     core.Sanitize(title),
 			Status:    status,
-			Priority:  prio,
+			Priority:  defaultPriority,
 			Type:      "task",
 			CreatedAt: fallbackTime,
 			UpdatedAt: fallbackTime,
 		})
 	}
 	return issues
-}
-
-func extractChecklistPriority(title string) (int, string) {
-	trimmed := strings.TrimSpace(title)
-	if len(trimmed) >= 4 && trimmed[0] == '[' && (trimmed[1] == 'P' || trimmed[1] == 'p') && trimmed[2] >= '0' && trimmed[2] <= '4' && trimmed[3] == ']' {
-		return int(trimmed[2] - '0'), strings.TrimSpace(trimmed[4:])
-	}
-	return defaultPriority, trimmed
 }
 
 func normalizeStatus(raw string) string {
