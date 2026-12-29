@@ -181,13 +181,11 @@ public struct ProbeCardDeckView: View {
     public var body: some View {
         let filtered = Self.filter(cards: cards, query: searchText)
         if filtered.isEmpty {
-            EmptyState(
-                cards.isEmpty ? "No probe cards" : "No matching probe cards",
-                symbol: "rectangle.stack",
-                detail: cards.isEmpty
-                    ? "Configure a host probe or drop-in script to see live telemetry cards."
-                    : "Try clearing or broadening your search filter."
-            )
+            if cards.isEmpty {
+                EmptyState("Nothing loaded yet", symbol: "rectangle.stack", detail: "Press Command-R to refresh.")
+            } else {
+                ContentUnavailableView.search(text: searchText)
+            }
         } else {
             VStack(alignment: .leading, spacing: Space.md) {
                 ForEach(filtered) { card in
