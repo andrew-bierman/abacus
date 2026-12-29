@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
@@ -29,11 +30,22 @@ func buildProbesDoctorModule(cfgPath string, getenv func(string) string, lookPat
 		getenv = os.Getenv
 	}
 
-	checks := []core.Check{
-		checkDeclarativeConfig(cfgPath, getenv),
-		checkProbeCompanions(lookPath),
-		checkDropinsDir(),
-	}
+	checks := make([]core.Check, 3)
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		checks[0] = checkDeclarativeConfig(cfgPath, getenv)
+	}()
+	go func() {
+		defer wg.Done()
+		checks[1] = checkProbeCompanions(lookPath)
+	}()
+	go func() {
+		defer wg.Done()
+		checks[2] = checkDropinsDir()
+	}()
+	wg.Wait()
 
 	return core.ModuleReport{
 		ID:        "probes",
@@ -78,9 +90,21 @@ func checkDeclarativeConfig(explicit string, getenv func(string) string) core.Ch
 func checkProbeCompanions(lookPath func(string) (string, error)) core.Check {
 	// ccswap is preferred over cswap; both are reported clearly.
 	candidates := []string{"ccswap", "cswap", "ccusage", "codexbar"}
+	ok := make([]bool, len(candidates))
+	var wg sync.WaitGroup
+	wg.Add(len(candidates))
+	for i, name := range candidates {
+		go func(idx int, bin string) {
+			defer wg.Done()
+			_, err := lookPath(bin)
+			ok[idx] = err == nil
+		}(i, name)
+	}
+	wg.Wait()
+
 	var found, missing []string
-	for _, name := range candidates {
-		if _, err := lookPath(name); err == nil {
+	for i, name := range candidates {
+		if ok[i] {
 			if name == "ccswap" {
 				found = append(found, "ccswap (preferred)")
 			} else {
