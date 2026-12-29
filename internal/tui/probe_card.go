@@ -814,6 +814,23 @@ type probeCardsSection struct {
 	collapsed      map[string]bool
 	pendingConfirm *probes.CardAction
 	notice         string
+
+	dataRev      uint64
+	renderCache  probeCardsRenderCache
+	deckRenderCt int
+}
+
+type probeCardsRenderKey struct {
+	dataRev uint64
+	width   int
+	filter  string
+	focus   string
+}
+
+type probeCardsRenderCache struct {
+	valid bool
+	key   probeCardsRenderKey
+	lines []string
 }
 
 func newProbeCardsSection(read func(context.Context) []*probes.CardPayload) *probeCardsSection {
@@ -826,6 +843,10 @@ func newProbeCardsSection(read func(context.Context) []*probes.CardPayload) *pro
 	}
 }
 
+func (s *probeCardsSection) SetTheme(t Theme) {
+	s.th = t
+	s.dataRev++
+}
 func (s *probeCardsSection) setSession(id uint64) { s.session = id }
 func (s *probeCardsSection) setGen(gen int)       { s.gen = gen }
 func (s *probeCardsSection) Capturing() bool      { return s.typing || s.pendingConfirm != nil }
@@ -1020,6 +1041,7 @@ func (s *probeCardsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.cards = m.cards
 		s.loaded = true
 		s.busy = false
+		s.dataRev++
 		s.ensureFocus()
 	case cardActionDoneMsg:
 		s.notice = san(m.notice)
@@ -1097,6 +1119,7 @@ func (s *probeCardsSection) activateFocused() tea.Cmd {
 			s.collapsed = make(map[string]bool)
 		}
 		s.collapsed[t.key] = !cur
+		s.dataRev++
 		state := "expanded"
 		if !cur {
 			state = "collapsed"
@@ -1287,17 +1310,36 @@ func (s *probeCardsSection) renderedLines() []string {
 		header = append(header, s.th.Text(KindOK, s.th.Trunc(s.notice, w)))
 	}
 
-	cards := s.filteredCards()
-	st := &cardRenderState{focusedKey: s.focusKey, collapsed: s.collapsed}
-	lines := renderProbeCardDeckLinesWithState(s.th, cards, w, st)
-	if len(lines) == 0 {
-		msg := "No custom probe cards reported."
-		if s.filter != "" {
-			msg = fmt.Sprintf("No probe cards match %q.", san(s.filter))
-		}
-		lines = panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, msg)}, w, 0, true)
+	key := probeCardsRenderKey{
+		dataRev: s.dataRev,
+		width:   w,
+		filter:  s.filter,
+		focus:   s.focusKey,
 	}
-	return append(header, lines...)
+	var lines []string
+	if s.renderCache.valid && s.renderCache.key == key {
+		lines = s.renderCache.lines
+	} else {
+		cards := s.filteredCards()
+		st := &cardRenderState{focusedKey: s.focusKey, collapsed: s.collapsed}
+		lines = renderProbeCardDeckLinesWithState(s.th, cards, w, st)
+		if len(lines) == 0 {
+			msg := "No custom probe cards reported."
+			if s.filter != "" {
+				msg = fmt.Sprintf("No probe cards match %q.", san(s.filter))
+			}
+			lines = panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, msg)}, w, 0, true)
+		}
+		s.renderCache = probeCardsRenderCache{valid: true, key: key, lines: lines}
+		s.deckRenderCt++
+	}
+	if len(header) == 0 {
+		return lines
+	}
+	out := make([]string, 0, len(header)+len(lines))
+	out = append(out, header...)
+	out = append(out, lines...)
+	return out
 }
 
 func (s *probeCardsSection) View() string {
