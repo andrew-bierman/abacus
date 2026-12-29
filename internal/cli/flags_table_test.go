@@ -231,6 +231,7 @@ var otherCommands = map[string][]string{
 	"queues":     {"demo", "json", "lambe-config"},
 	"board":      {"demo", "json", "lambe-config"}, // the summary; post and reply take their own flags
 	"agents":     {"demo", "json"},
+	"factory":    {"demo", "json"},
 	"pace":       {"json"},
 	"sessions":   {"demo", "json"},
 	"monitor":    {"demo"},
