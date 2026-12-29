@@ -7,18 +7,56 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/itchyny/gojq"
 )
 
-const defaultMapTimeout = 2 * time.Second
+const (
+	defaultMapTimeout   = 2 * time.Second
+	maxCompiledMapCache = 128
+)
+
+var (
+	cachedHostname = sync.OnceValue(func() string {
+		h, _ := os.Hostname()
+		return h
+	})
+	probeMapCacheMu sync.RWMutex
+	probeMapCache   = make(map[string]*gojq.Code)
+)
+
+func compileProbeMap(mapExpr string) (*gojq.Code, error) {
+	probeMapCacheMu.RLock()
+	code := probeMapCache[mapExpr]
+	probeMapCacheMu.RUnlock()
+	if code != nil {
+		return code, nil
+	}
+
+	query, err := gojq.Parse(mapExpr)
+	if err != nil {
+		return nil, fmt.Errorf("parse probe map: %w", err)
+	}
+	compiled, err := gojq.Compile(query, gojq.WithVariables([]string{"$now", "$host"}))
+	if err != nil {
+		return nil, fmt.Errorf("compile probe map: %w", err)
+	}
+
+	probeMapCacheMu.Lock()
+	if len(probeMapCache) >= maxCompiledMapCache {
+		clear(probeMapCache)
+	}
+	probeMapCache[mapExpr] = compiled
+	probeMapCacheMu.Unlock()
+	return compiled, nil
+}
 
 // ApplyProbeMap evaluates a gojq `map` expression against rawJSON using current time and hostname
 // for optional $now / $host variables, returning bounded JSON bytes.
 func ApplyProbeMap(ctx context.Context, rawJSON []byte, mapExpr string) ([]byte, error) {
-	host, _ := os.Hostname()
-	return ApplyProbeMapWithVars(ctx, rawJSON, mapExpr, time.Now(), host)
+	return ApplyProbeMapWithVars(ctx, rawJSON, mapExpr, time.Now(), cachedHostname())
 }
 
 // ApplyProbeMapWithVars evaluates a gojq `map` expression with explicit $now and $host variables.
@@ -42,13 +80,9 @@ func ApplyProbeMapWithVars(ctx context.Context, rawJSON []byte, mapExpr string, 
 		return nil, fmt.Errorf("decode probe input JSON: %w", err)
 	}
 
-	query, err := gojq.Parse(mapExpr)
+	code, err := compileProbeMap(mapExpr)
 	if err != nil {
-		return nil, fmt.Errorf("parse probe map: %w", err)
-	}
-	code, err := gojq.Compile(query, gojq.WithVariables([]string{"$now", "$host"}))
-	if err != nil {
-		return nil, fmt.Errorf("compile probe map: %w", err)
+		return nil, err
 	}
 
 	nowStr := now.UTC().Format(time.RFC3339)

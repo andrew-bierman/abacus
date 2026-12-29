@@ -2,6 +2,8 @@ package probes
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -65,5 +67,59 @@ func TestApplyProbeMap_Errors(t *testing.T) {
 	}
 	if _, err := ApplyProbeMap(context.Background(), []byte(`{}`), `empty`); err == nil || !strings.Contains(err.Error(), "no output") {
 		t.Fatalf("expected no output error, got %v", err)
+	}
+}
+
+func TestApplyProbeMapCachesCompiledCodeAndEvictsWhenFull(t *testing.T) {
+	probeMapCacheMu.Lock()
+	clear(probeMapCache)
+	probeMapCacheMu.Unlock()
+
+	expr := `{host: $host, now: $now, v: .x}`
+	c1, err := compileProbeMap(expr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2, err := compileProbeMap(expr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c1 != c2 {
+		t.Fatal("expected compileProbeMap to return cached *gojq.Code pointer")
+	}
+
+	// Concurrent evaluation using the cached *gojq.Code must be race-free.
+	errs := make(chan error, 16)
+	for i := 0; i < 16; i++ {
+		go func(idx int) {
+			out, aerr := ApplyProbeMapWithVars(context.Background(), []byte(`{"x":42}`), expr, time.Unix(int64(idx), 0), "nucbox")
+			if aerr != nil {
+				errs <- aerr
+				return
+			}
+			if !strings.Contains(string(out), `"v":42`) {
+				errs <- errors.New("unexpected output: " + string(out))
+				return
+			}
+			errs <- nil
+		}(i)
+	}
+	for i := 0; i < 16; i++ {
+		if aerr := <-errs; aerr != nil {
+			t.Fatal(aerr)
+		}
+	}
+
+	// Filling past maxCompiledMapCache evicts cleanly without exceeding the cap.
+	for i := 0; i < maxCompiledMapCache+10; i++ {
+		if _, ferr := compileProbeMap(fmt.Sprintf(".x + %d", i)); ferr != nil {
+			t.Fatal(ferr)
+		}
+	}
+	probeMapCacheMu.RLock()
+	n := len(probeMapCache)
+	probeMapCacheMu.RUnlock()
+	if n > maxCompiledMapCache {
+		t.Fatalf("cache size %d exceeded cap %d", n, maxCompiledMapCache)
 	}
 }
