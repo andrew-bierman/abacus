@@ -156,3 +156,42 @@ func TestDetectRunsModulesConcurrentlyUnderOneDeadline(t *testing.T) {
 		t.Fatalf("a module past the deadline is reported, not waited for: %+v", es[2].Detection)
 	}
 }
+
+type barrierStatusMod struct {
+	*modtest.Fake
+	entered chan struct{}
+	peer    chan struct{}
+}
+
+func (m barrierStatusMod) Status(ctx context.Context) core.Status {
+	close(m.entered)
+	select {
+	case <-m.peer:
+	case <-ctx.Done():
+	}
+	return core.Status{Summary: m.IDStr + " ok"}
+}
+
+func TestStatusReportRunsModulesConcurrently(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	aEntered := make(chan struct{})
+	bEntered := make(chan struct{})
+	entries := []core.Entry{
+		{Module: barrierStatusMod{&modtest.Fake{IDStr: "a"}, aEntered, bEntered}, Detection: core.Detection{State: core.Ready}},
+		{Module: barrierStatusMod{&modtest.Fake{IDStr: "b"}, bEntered, aEntered}, Detection: core.Detection{State: core.Ready}},
+		{Module: &modtest.Fake{IDStr: "c"}, Detection: core.Detection{State: core.Absent}},
+	}
+
+	rep := core.StatusReport(ctx, "test", entries)
+	if ctx.Err() != nil {
+		t.Fatalf("StatusReport did not run modules concurrently: %v", ctx.Err())
+	}
+	if len(rep.Modules) != 2 || rep.Modules[0].ID != "a" || rep.Modules[1].ID != "b" {
+		t.Fatalf("unexpected modules/order: %+v", rep.Modules)
+	}
+	if rep.Modules[0].Status == nil || rep.Modules[0].Status.Summary != "a ok" || rep.Modules[1].Status == nil || rep.Modules[1].Status.Summary != "b ok" {
+		t.Fatalf("unexpected statuses: %+v", rep.Modules)
+	}
+}
