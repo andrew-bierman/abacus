@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -34,6 +36,33 @@ func IssueHash(i core.TaskIssue) string {
 	b, _ := json.Marshal(i)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:8])
+}
+
+// IssueHashes is IssueHash of every issue, in order. Each is independent, so a large list is hashed on several cores.
+func IssueHashes(issues []core.TaskIssue) []string {
+	n := len(issues)
+	out := make([]string, n)
+	workers := min(runtime.GOMAXPROCS(0), 8, n/parallelRows)
+	if workers < 2 {
+		for i := range issues {
+			out[i] = IssueHash(issues[i])
+		}
+		return out
+	}
+	var wg sync.WaitGroup
+	chunk := (n + workers - 1) / workers
+	for lo := 0; lo < n; lo += chunk {
+		hi := min(lo+chunk, n)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := lo; i < hi; i++ {
+				out[i] = IssueHash(issues[i])
+			}
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // Change is what differs between two snapshots of one tracker.
