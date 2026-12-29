@@ -571,6 +571,50 @@
         }
       }
     },
+    "Add Host" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Host"
+          }
+        }
+      }
+    },
+    "Add Host..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Host..."
+          }
+        }
+      }
+    },
+    "Add Remote Host" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Remote Host"
+          }
+        }
+      }
+    },
+    "Add a remote Tailscale or HTTPS host and optional GitHub repository." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a remote Tailscale or HTTPS host and optional GitHub repository."
+          }
+        }
+      }
+    },
     "Add label" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -743,6 +787,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Background service reloaded. %@"
+          }
+        }
+      }
+    },
+    "Bearer token (optional)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer token (optional)"
           }
         }
       }
@@ -1000,6 +1055,17 @@
         }
       }
     },
+    "Choose a local folder. Abacus reads its tasks and changes nothing until you confirm." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a local folder. Abacus reads its tasks and changes nothing until you confirm."
+          }
+        }
+      }
+    },
     "Choose another folder..." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1007,28 +1073,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose another folder..."
-          }
-        }
-      }
-    },
-    "Choose the folder that holds your projects. Abacus reads the task lists they already have and changes nothing in them." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose the folder that holds your projects. Abacus reads the task lists they already have and changes nothing in them."
-          }
-        }
-      }
-    },
-    "Choose the folder that holds your projects..." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose the folder that holds your projects..."
           }
         }
       }
@@ -1161,6 +1205,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comments"
+          }
+        }
+      }
+    },
+    "Connect a remote host over Tailscale or HTTPS. Hosts and repos sync via iCloud; tokens stay in Keychain." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a remote host over Tailscale or HTTPS. Hosts and repos sync via iCloud; tokens stay in Keychain."
           }
         }
       }
@@ -1595,6 +1650,28 @@
         }
       }
     },
+    "Explore Abacus with simulated Factory lanes and quota pace bars. Nothing on your Mac is read." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explore Abacus with simulated Factory lanes and quota pace bars. Nothing on your Mac is read."
+          }
+        }
+      }
+    },
+    "Explore Demo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explore Demo"
+          }
+        }
+      }
+    },
     "Feature" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1657,6 +1734,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Folder"
+          }
+        }
+      }
+    },
+    "GitHub repository (optional)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub repository (optional)"
           }
         }
       }
@@ -1767,6 +1855,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "History of %@"
+          }
+        }
+      }
+    },
+    "Host name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host name"
+          }
+        }
+      }
+    },
+    "Hosts, GitHub repositories, and interface preferences sync via iCloud. Tokens are stored strictly in Keychain." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hosts, GitHub repositories, and interface preferences sync via iCloud. Tokens are stored strictly in Keychain."
           }
         }
       }
@@ -1998,17 +2108,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Location"
-          }
-        }
-      }
-    },
-    "Look around with invented data. Nothing real is read." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Look around with invented data. Nothing real is read."
           }
         }
       }
@@ -2277,17 +2376,6 @@
         }
       }
     },
-    "No projects found yet" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No projects found yet"
-          }
-        }
-      }
-    },
     "No task selected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2416,6 +2504,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open %@"
+          }
+        }
+      }
+    },
+    "Open Local Folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Local Folder"
+          }
+        }
+      }
+    },
+    "Open Local Folder..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Local Folder..."
           }
         }
       }
@@ -2570,6 +2680,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partly done"
+          }
+        }
+      }
+    },
+    "Pick a folder with .tickets, tasks.json, or Markdown tasks. Saved with a sandbox bookmark." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a folder with .tickets, tasks.json, or Markdown tasks. Saved with a sandbox bookmark."
           }
         }
       }
@@ -3054,6 +3175,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Runs"
+          }
+        }
+      }
+    },
+    "Save Host" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Host"
           }
         }
       }
@@ -3553,6 +3685,28 @@
         }
       }
     },
+    "Sync tokens via iCloud Keychain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync tokens via iCloud Keychain"
+          }
+        }
+      }
+    },
+    "Tailscale or HTTPS URL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tailscale or HTTPS URL"
+          }
+        }
+      }
+    },
     "Task" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3839,6 +3993,17 @@
         }
       }
     },
+    "Tour live Factory lanes, agent heartbeats, and quota pace bars with zero setup." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tour live Factory lanes, agent heartbeats, and quota pace bars with zero setup."
+          }
+        }
+      }
+    },
     "Tracker" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3879,17 +4044,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try again"
-          }
-        }
-      }
-    },
-    "Try demo data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Try demo data"
           }
         }
       }
