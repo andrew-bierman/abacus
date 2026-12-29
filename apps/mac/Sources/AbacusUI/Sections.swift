@@ -8,14 +8,14 @@ public enum AppBrand {
 
 public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     case tasks, kanban, graph, history, insights, search
-    case board, agents, leases, queues, settings
+    case factory, board, agents, leases, queues, settings
     public var id: String { rawValue }
     public var title: String { rawValue.capitalized }
     /// Sections fed by the tracker: a `tasks.changed` notification refreshes them.
     public static let taskDomain: Set<AppSection> = [.tasks, .kanban, .graph, .history, .insights]
-    public static let workspaceDomain: Set<AppSection> = [.agents, .settings]
+    public static let workspaceDomain: Set<AppSection> = [.factory, .agents, .settings]
     public static let work: [AppSection] = [.tasks, .kanban, .graph, .history, .insights, .search]
-    public static let fleet: [AppSection] = [.board, .agents, .leases, .queues]
+    public static let fleet: [AppSection] = [.factory, .board, .agents, .leases, .queues]
     public static let system: [AppSection] = [.settings]
     /// What a name from a launch argument or saved window state opens. `doctor` (and `diagnostics`) is the old name of
     /// Settings > Diagnostics, so existing scripts and saved windows keep working.
@@ -26,6 +26,7 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     }
     public var symbol: String {
         switch self {
+        case .factory: "gearshape.2"
         case .board: "text.bubble"
         case .kanban: "rectangle.split.3x1"
         case .graph: "point.3.connected.trianglepath.dotted"
