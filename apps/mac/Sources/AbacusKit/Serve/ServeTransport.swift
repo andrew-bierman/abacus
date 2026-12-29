@@ -51,9 +51,10 @@ public final class ProcessTransport: ServeTransport, @unchecked Sendable {
         }
     }
 
+    private let options: Options
+    #if os(macOS)
     private static let ignoreSIGPIPE: Void = { signal(SIGPIPE, SIG_IGN) }()
 
-    private let options: Options
     private let process = Process()
     private let inPipe = Pipe(), outPipe = Pipe(), errPipe = Pipe()
     private let writeQueue = DispatchQueue(label: "abacus.serve.stdin")
@@ -157,4 +158,23 @@ public final class ProcessTransport: ServeTransport, @unchecked Sendable {
             if process.isRunning { kill(pid, SIGKILL) }
         }
     }
+    #else
+    public init(_ options: Options) {
+        self.options = options
+    }
+
+    public var stderrTail: String { "" }
+
+    public func start() throws -> AsyncStream<TransportEvent> {
+        throw AbacusError.tool(
+            code: .unsupported,
+            message: "Subprocess transport is unavailable on this platform.",
+            retryable: false
+        )
+    }
+
+    public func send(_ message: Data) {}
+    public func closeInput() {}
+    public func terminate() {}
+    #endif
 }
