@@ -119,6 +119,7 @@ check-design-tokens:
 # and skip when it is absent.
 mac-test: check-design-tokens
 	cd apps/mac && ABACUS_BIN="$(CURDIR)/bin/abacus" swift test
+	cd apps/mac && swift build -Xswiftc -DAPP_STORE --product AbacusMac
 
 # mac-build: Abacus.app without a signing identity, nothing launched, bin/abacus embedded as the helper.
 # Output: apps/mac/build/DerivedData/Build/Products/Debug/Abacus.app
