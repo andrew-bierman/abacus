@@ -249,3 +249,13 @@ func TestFactorySectionAttentionToggleJumpAndOfflineLane(t *testing.T) {
 		t.Fatalf("visibleItems after esc = %d, want 3", got)
 	}
 }
+
+func TestFactorySectionRendersLaneSpendSummary(t *testing.T) {
+	snap := sampleFactorySnapshot()
+	snap.Lanes[0].SpendSummary = "$12.50 · 150K"
+	s := factorySectionWith(snap, 120, 30)
+	v := s.View()
+	if !strings.Contains(v, "$12.50 · 150K") {
+		t.Fatalf("expected SpendSummary in Factory lane header:\n%s", v)
+	}
+}

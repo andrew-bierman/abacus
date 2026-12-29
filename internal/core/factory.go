@@ -18,6 +18,7 @@ type FactoryInput struct {
 	RunActor       map[string]string   // issue -> actor or agent label
 	AttentionSince map[string]string   // issue -> RFC3339 or relative timestamp
 	QueueBlockers  map[string][]string // queued issue id -> blocker ids
+	HostSpend      map[string]string   // host -> compact spend summary (e.g. "$12.50")
 	Agents         AgentsReport
 	Now            time.Time
 }
@@ -56,6 +57,7 @@ type FactoryLaneItem struct {
 type FactoryHostLane struct {
 	Host         string            `json:"host"`
 	QuotaSummary string            `json:"quota_summary,omitempty"`
+	SpendSummary string            `json:"spend_summary,omitempty"`
 	Offline      bool              `json:"offline,omitempty"`
 	ActiveCount  int               `json:"active_count"`
 	BlockedCount int               `json:"blocked_count"`
@@ -283,6 +285,14 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 	})
 
 	// 2. Live Host Lanes: group supervised runs and running coding agents by host.
+	hostSpend := map[string]string{}
+	for rawHost, rawVal := range in.HostSpend {
+		h := factoryHost(rawHost)
+		val := strings.TrimSpace(Sanitize(rawVal))
+		if h != "" && val != "" {
+			hostSpend[h] = val
+		}
+	}
 	laneMap := map[string]*FactoryHostLane{}
 	getLane := func(host string) *FactoryHostLane {
 		h := factoryHost(host)
@@ -292,7 +302,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		if l, ok := laneMap[h]; ok {
 			return l
 		}
-		l := &FactoryHostLane{Host: h, QuotaSummary: hostQuota[h]}
+		l := &FactoryHostLane{Host: h, QuotaSummary: hostQuota[h], SpendSummary: hostSpend[h]}
 		laneMap[h] = l
 		return l
 	}

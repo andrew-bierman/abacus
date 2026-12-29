@@ -89,4 +89,9 @@ func TestFetchHubSpendAggregatesHealthyAndTracksUnreachable(t *testing.T) {
 	if len(cards) != 2 || cards[0].Host != "hetzner-5" || cards[1].Host != "nucbox" {
 		t.Fatalf("FetchHubSpendCards = %+v, want 2 cards [hetzner-5, nucbox]", cards)
 	}
+
+	spendMap := FormatHostSpendMap(got)
+	if spendMap["nucbox"] != "$12.50 · 150.0K" || spendMap["hetzner-5"] != "$7.25 · 80.0K" {
+		t.Fatalf("FormatHostSpendMap = %+v", spendMap)
+	}
 }
