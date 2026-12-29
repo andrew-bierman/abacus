@@ -2332,6 +2332,17 @@
         }
       }
     },
+    "Needs You" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs You"
+          }
+        }
+      }
+    },
     "Needs You / Blocked" : {
       "extractionState" : "manual",
       "localizations" : {
