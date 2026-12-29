@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- `abacus tasks bulk --query Q` changes the tasks `abacus tasks list --query Q` shows, instead of listing them with `--ids`. More than 25 matches are refused with the count; `--limit 25 [--offset N]` takes one part.
+
 ### Fixed
 
 - Ctrl-C (or SIGTERM) that arrives just as unpacking a built-in tool finishes is no longer swallowed: abacus stops as it would have without the cleanup, instead of carrying on.
