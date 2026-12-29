@@ -299,6 +299,8 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	}
 	if cfg.readProbeCards != nil {
 		ps := newProbeCardsSection(cfg.readProbeCards)
+		ps.handoff = handoff
+		ps.demo = isDemo(entries)
 		tagSectionSession(ps, m.sessionID)
 		m.tabs = append(m.tabs, tab{name: "Cards", sec: ps})
 	}
