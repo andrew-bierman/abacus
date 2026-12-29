@@ -134,3 +134,81 @@ func TestDemoSessionsReportHasAllBuckets(t *testing.T) {
 		t.Errorf("demo text missing buckets:\n%s", b.String())
 	}
 }
+
+func TestRenderSessionsTextEdgeCasesAndPaneDetails(t *testing.T) {
+	rep := SessionsReport{
+		Available: true,
+		AwayNote:  &rex.TriageAwayNote{Text: "2 quiet"},
+		Delta: &rex.TriageAwayDelta{
+			Finished: []rex.TriageDeltaPane{{Harness: "codex", Branch: "feat/x", SessionID: "s1", BlockID: "b1", Reason: "done"}},
+		},
+		Health: &rex.TriageHealth{
+			BoardStarved:     true,
+			PluginsUnhealthy: true,
+		},
+		NeedsYou: []rex.TriagePane{
+			{
+				SessionID:    "s1",
+				SessionLabel: "Work",
+				BlockID:      "b1",
+				BlockLabel:   "Main",
+				ResetAt:      "14:00Z",
+				Reason:       "rate_limit",
+			},
+			{
+				SessionID: "s2",
+				Harness:   "claude",
+				Branch:    "feat/y",
+				ResetAt:   "15:00Z",
+			},
+			{
+				SessionID: "s3",
+				Harness:   "codex",
+				Choice:    &rex.TriageChoice{Question: "Continue?", Options: []rex.TriageOption{{N: 1, What: "yes"}}},
+			},
+			{
+				SessionID: "s4",
+				Harness:   "codex",
+				Choice:    &rex.TriageChoice{Question: "Confirm?"},
+			},
+			{
+				SessionID: "s5",
+				Harness:   "codex",
+				Choice:    &rex.TriageChoice{Options: []rex.TriageOption{{N: 1, Label: "Proceed"}}},
+			},
+			{
+				SessionID: "s6",
+				Harness:   "bash",
+				State:     "idle",
+			},
+			{
+				SessionID: "s7",
+				Harness:   "bash",
+			},
+		},
+	}
+
+	var b bytes.Buffer
+	RenderSessionsText(&b, rep)
+	out := b.String()
+	for _, want := range []string{
+		"While away: 2 quiet",
+		"Away delta since the last view:",
+		"finished  codex  feat/x  s1 b1  (done)",
+		"Health: board starved\n",
+		"Health: plugins unhealthy\n",
+		"unknown",
+		"Work / Main [b1]",
+		"rate_limit (resets 14:00Z)",
+		"resets 15:00Z",
+		"Continue? [1:yes]",
+		"Confirm?",
+		"[1:Proceed]",
+		"WORKING (0)\n  -",
+		"QUIET (0)\n  -",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in output:\n%s", want, out)
+		}
+	}
+}
