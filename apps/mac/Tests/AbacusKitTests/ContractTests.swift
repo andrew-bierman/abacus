@@ -44,6 +44,7 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
         add(DryRun.self, ["assign", "board-post", "board-reply", "close", "comment", "create", "dep", "label",
                           "priority", "reopen", "update"].map { "contract/dry-run-\($0)" })
         add(ErrorEnvelope.self, ["contract/error-not-connected", "contract/error-unknown-outcome", "contract/error-usage"])
+        add(FactorySnapshot.self, ["contract/factory"])
         add(LeasesReport.self, ["contract/leases"])
         add(QueuesReport.self, ["contract/queues"])
         add(SetupReport.self, ["contract/setup", "contract/setup-applied"])

@@ -339,45 +339,70 @@ func buildTasksProducer(hostname string, list []core.ProbeConfig, dropins []prob
 			CollectedAt: time.Now().UTC().Format(time.RFC3339),
 			Entries:     []probes.TaskEntry{},
 		}
-		for _, lt := range localSources {
-			snap, err := localtasks.NewProvider(lt.Path).Snapshot(ctx)
-			if err != nil {
-				continue
-			}
-			for _, issue := range snap.Issues {
-				entry := probes.TaskEntry{
-					ID:          issue.ID,
-					Title:       issue.Title,
-					Status:      issue.Status,
-					Type:        issue.Type,
-					Assignee:    issue.Assignee,
-					Description: issue.Description,
-					Notes:       issue.Notes,
-					Labels:      issue.Labels,
+		var localEntries [][]probes.TaskEntry
+		if len(localSources) > 0 {
+			localEntries = make([][]probes.TaskEntry, len(localSources))
+			sem := make(chan struct{}, maxConcurrentUpProbes)
+			var wg sync.WaitGroup
+		localLoop:
+			for i, lt := range localSources {
+				select {
+				case sem <- struct{}{}:
+				case <-ctx.Done():
+					break localLoop
 				}
-				if issue.Priority >= 0 && issue.Priority <= 4 {
-					p := issue.Priority
-					entry.Priority = &p
-				}
-				if len(issue.Deps) > 0 {
-					deps := make([]string, 0, len(issue.Deps))
-					for _, dep := range issue.Deps {
-						if strings.TrimSpace(dep.DependsOn) != "" {
-							deps = append(deps, dep.DependsOn)
-						}
+				wg.Add(1)
+				go func(idx int, path string) {
+					defer func() {
+						<-sem
+						wg.Done()
+					}()
+					snap, err := localtasks.NewProvider(path).Snapshot(ctx)
+					if err != nil {
+						return
 					}
-					entry.DependsOn = deps
-				}
-				if !issue.CreatedAt.IsZero() {
-					entry.CreatedAt = issue.CreatedAt.UTC().Format(time.RFC3339)
-				}
-				if !issue.UpdatedAt.IsZero() {
-					entry.UpdatedAt = issue.UpdatedAt.UTC().Format(time.RFC3339)
-				}
-				if !issue.ClosedAt.IsZero() {
-					entry.ClosedAt = issue.ClosedAt.UTC().Format(time.RFC3339)
-				}
-				out.Entries = append(out.Entries, entry)
+					entries := make([]probes.TaskEntry, 0, len(snap.Issues))
+					for _, issue := range snap.Issues {
+						entry := probes.TaskEntry{
+							ID:          issue.ID,
+							Title:       issue.Title,
+							Status:      issue.Status,
+							Type:        issue.Type,
+							Assignee:    issue.Assignee,
+							Description: issue.Description,
+							Notes:       issue.Notes,
+							Labels:      issue.Labels,
+						}
+						if issue.Priority >= 0 && issue.Priority <= 4 {
+							p := issue.Priority
+							entry.Priority = &p
+						}
+						if len(issue.Deps) > 0 {
+							deps := make([]string, 0, len(issue.Deps))
+							for _, dep := range issue.Deps {
+								if strings.TrimSpace(dep.DependsOn) != "" {
+									deps = append(deps, dep.DependsOn)
+								}
+							}
+							entry.DependsOn = deps
+						}
+						if !issue.CreatedAt.IsZero() {
+							entry.CreatedAt = issue.CreatedAt.UTC().Format(time.RFC3339)
+						}
+						if !issue.UpdatedAt.IsZero() {
+							entry.UpdatedAt = issue.UpdatedAt.UTC().Format(time.RFC3339)
+						}
+						if !issue.ClosedAt.IsZero() {
+							entry.ClosedAt = issue.ClosedAt.UTC().Format(time.RFC3339)
+						}
+						entries = append(entries, entry)
+					}
+					localEntries[idx] = entries
+				}(i, lt.Path)
+			}
+			wg.Wait()
+			for _, batch := range localEntries {
+				out.Entries = append(out.Entries, batch...)
 			}
 		}
 		for _, tp := range collectProbePayloads[probes.TasksPayload](ctx, tasksProbes, dropins, getenv) {
@@ -398,40 +423,56 @@ func buildCardsDeckProducer(hostname string, list []core.ProbeConfig, dropins []
 		return nil
 	}
 	return func(ctx context.Context) ([]probes.CardPayload, error) {
+		total := len(cardProbes) + len(dropins)
+		batches := make([][]probes.CardPayload, total)
+		sem := make(chan struct{}, maxConcurrentUpProbes)
+		var wg sync.WaitGroup
+	loop:
+		for i := 0; i < total; i++ {
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				break loop
+			}
+			wg.Add(1)
+			go func(idx int) {
+				defer func() {
+					<-sem
+					wg.Done()
+				}()
+				var decoded any
+				var err error
+				if idx < len(cardProbes) {
+					decoded, err = executeAndValidateProbe(ctx, cardProbes[idx], getenv)
+				} else {
+					decoded, err = probes.RunDropin(ctx, dropins[idx-len(cardProbes)])
+				}
+				if err != nil {
+					return
+				}
+				switch v := decoded.(type) {
+				case probes.CardPayload:
+					if v.Host == "" {
+						v.Host = hostname
+					}
+					batches[idx] = []probes.CardPayload{v}
+				case []probes.CardPayload:
+					out := make([]probes.CardPayload, len(v))
+					copy(out, v)
+					for j := range out {
+						if out[j].Host == "" {
+							out[j].Host = hostname
+						}
+					}
+					batches[idx] = out
+				}
+			}(i)
+		}
+		wg.Wait()
+
 		var cards []probes.CardPayload
-		appendCard := func(c probes.CardPayload) {
-			if c.Host == "" {
-				c.Host = hostname
-			}
-			cards = append(cards, c)
-		}
-		for _, p := range cardProbes {
-			decoded, err := executeAndValidateProbe(ctx, p, getenv)
-			if err != nil {
-				continue
-			}
-			switch v := decoded.(type) {
-			case probes.CardPayload:
-				appendCard(v)
-			case []probes.CardPayload:
-				for _, c := range v {
-					appendCard(c)
-				}
-			}
-		}
-		for _, dr := range dropins {
-			decoded, err := probes.RunDropin(ctx, dr)
-			if err != nil {
-				continue
-			}
-			switch v := decoded.(type) {
-			case probes.CardPayload:
-				appendCard(v)
-			case []probes.CardPayload:
-				for _, c := range v {
-					appendCard(c)
-				}
-			}
+		for _, batch := range batches {
+			cards = append(cards, batch...)
 		}
 		if len(cards) == 0 {
 			cards = append(cards, probes.CardPayload{
