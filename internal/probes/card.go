@@ -165,6 +165,23 @@ func DecodeCard(data []byte) (CardPayload, error) {
 	return c, nil
 }
 
+// DecodeCards parses and validates a JSON array of abacus.card.v1 payloads (capped at 1 MiB).
+func DecodeCards(data []byte) ([]CardPayload, error) {
+	if err := checkPayloadSize(data); err != nil {
+		return nil, err
+	}
+	var cards []CardPayload
+	if err := json.Unmarshal(data, &cards); err != nil {
+		return nil, fmt.Errorf("decode card deck probe: %w", err)
+	}
+	for i := range cards {
+		if err := cards[i].Validate(); err != nil {
+			return nil, fmt.Errorf("cards[%d]: %w", i, err)
+		}
+	}
+	return cards, nil
+}
+
 // Validate checks required envelope fields, all 8 primitive constraints,
 // structural nesting/count caps, and action safety bounds.
 func (c CardPayload) Validate() error {
