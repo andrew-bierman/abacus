@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -17,6 +18,7 @@ import (
 const probeUsage = "usage: probe <test|presets|list> ...\n\n" +
 	"Subcommands:\n" +
 	"  test <name> [--config PATH] [--json]   Run a configured probe or built-in preset and validate against abacus.*.v1\n" +
+	"  test --all [--config PATH] [--json]    Run every configured [[probes]] entry and validate against abacus.*.v1\n" +
 	"  presets [--json]                       List built-in 1-line probe presets\n" +
 	"  list [--config PATH] [--json]          List configured [[probes]] with resolved preset defaults\n"
 
@@ -118,6 +120,7 @@ func runProbeTest(subRest []string, d Deps) int {
 	fs := newFlagSet("probe test")
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON")
+	all := fs.Bool("all", false, "test all configured [[probes]]")
 	cfgPath := fs.String("config", "", "path to declarative config.toml")
 	// Support both `probe test <name> --config ...` and `probe test --config ... <name>`.
 	flagArgs, posArgs := splitProbeFlags(subRest)
@@ -125,11 +128,10 @@ func runProbeTest(subRest []string, d Deps) int {
 		return core.ExitUsage
 	}
 	posArgs = append(posArgs, fs.Args()...)
-	if len(posArgs) != 1 {
+	if (*all && len(posArgs) != 0) || (!*all && len(posArgs) != 1) {
 		fmt.Fprint(d.Err, probeUsage)
 		return core.ExitUsage
 	}
-	probeName := posArgs[0]
 
 	resolvedPath := strings.TrimSpace(*cfgPath)
 	if resolvedPath == "" {
@@ -141,6 +143,11 @@ func runProbeTest(subRest []string, d Deps) int {
 		}
 	}
 
+	if *all {
+		return runProbeTestAll(d, resolvedPath, *asJSON)
+	}
+
+	probeName := posArgs[0]
 	target, err := resolveProbeTarget(resolvedPath, probeName)
 	if err != nil {
 		return writeProbeTestResult(d, probeName, *asJSON, nil, err)
@@ -153,6 +160,72 @@ func runProbeTest(subRest []string, d Deps) int {
 
 	decoded, err := executeAndValidateProbe(context.Background(), resolved, d.getenv)
 	return writeProbeTestResult(d, probeName, *asJSON, decoded, err)
+}
+
+func runProbeTestAll(d Deps, cfgPath string, asJSON bool) int {
+	cfg, err := core.LoadDeclarativeConfig(cfgPath)
+	if err != nil {
+		fmt.Fprintf(d.Err, "probe test: load %s: %v\n", core.Sanitize(cfgPath), err)
+		return core.ExitFail
+	}
+	results := make([]probeTestResult, len(cfg.Probes))
+	if len(cfg.Probes) > 0 {
+		sem := make(chan struct{}, 4)
+		var wg sync.WaitGroup
+		for i, p := range cfg.Probes {
+			wg.Add(1)
+			go func(idx int, pc core.ProbeConfig) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				resolved, rerr := probes.ResolveProbePreset(pc)
+				if rerr != nil {
+					results[idx] = buildProbeTestResult(pc.Name, nil, rerr)
+					return
+				}
+				decoded, perr := executeAndValidateProbe(context.Background(), resolved, d.getenv)
+				results[idx] = buildProbeTestResult(pc.Name, decoded, perr)
+			}(i, p)
+		}
+		wg.Wait()
+	}
+	allOK := true
+	for _, r := range results {
+		if !r.Valid {
+			allOK = false
+			break
+		}
+	}
+	if asJSON {
+		jsonOut(d.Out, struct {
+			Config  string            `json:"config"`
+			OK      bool              `json:"ok"`
+			Results []probeTestResult `json:"results"`
+		}{
+			Config:  cfgPath,
+			OK:      allOK,
+			Results: results,
+		})
+		if !allOK {
+			return core.ExitFail
+		}
+		return core.ExitOK
+	}
+	if len(results) == 0 {
+		fmt.Fprintf(d.Out, "no [[probes]] configured in %s\n", core.Sanitize(cfgPath))
+		return core.ExitOK
+	}
+	for _, r := range results {
+		if r.Valid {
+			fmt.Fprintf(d.Out, "PASS  %-14s %-18s entries=%d\n", core.Sanitize(r.Name), core.Sanitize(r.Schema), r.Entries)
+		} else {
+			fmt.Fprintf(d.Out, "FAIL  %-14s %s\n", core.Sanitize(r.Name), core.Sanitize(r.Error))
+		}
+	}
+	if !allOK {
+		return core.ExitFail
+	}
+	return core.ExitOK
 }
 
 func resolveProbeTarget(cfgPath, probeName string) (*core.ProbeConfig, error) {
@@ -281,7 +354,16 @@ func (w *limitedWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err error) int {
+type probeTestResult struct {
+	Name    string `json:"name"`
+	Valid   bool   `json:"valid"`
+	Schema  string `json:"schema,omitempty"`
+	Entries int    `json:"entries,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Payload any    `json:"payload,omitempty"`
+}
+
+func buildProbeTestResult(name string, decoded any, err error) probeTestResult {
 	var schema string
 	var entries int
 	switch v := decoded.(type) {
@@ -292,25 +374,22 @@ func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err err
 		schema = v.Schema
 		entries = len(v.Entries)
 	}
+	out := probeTestResult{
+		Name:    name,
+		Valid:   err == nil,
+		Schema:  schema,
+		Entries: entries,
+		Payload: decoded,
+	}
+	if err != nil {
+		out.Error = err.Error()
+	}
+	return out
+}
 
+func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err error) int {
+	out := buildProbeTestResult(name, decoded, err)
 	if asJSON {
-		out := struct {
-			Name    string `json:"name"`
-			Valid   bool   `json:"valid"`
-			Schema  string `json:"schema,omitempty"`
-			Entries int    `json:"entries,omitempty"`
-			Error   string `json:"error,omitempty"`
-			Payload any    `json:"payload,omitempty"`
-		}{
-			Name:    name,
-			Valid:   err == nil,
-			Schema:  schema,
-			Entries: entries,
-			Payload: decoded,
-		}
-		if err != nil {
-			out.Error = err.Error()
-		}
 		jsonOut(d.Out, out)
 		if err != nil {
 			return core.ExitFail
@@ -322,7 +401,7 @@ func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err err
 		fmt.Fprintf(d.Err, "FAIL %s: %v\n", core.Sanitize(name), err)
 		return core.ExitFail
 	}
-	fmt.Fprintf(d.Out, "PASS %s (%s, %d entries)\n", core.Sanitize(name), schema, entries)
+	fmt.Fprintf(d.Out, "PASS %s (%s, %d entries)\n", core.Sanitize(name), out.Schema, out.Entries)
 	return core.ExitOK
 }
 
