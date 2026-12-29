@@ -1,4 +1,6 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 
 /// Starts a fresh copy of the app, then quits this one once the new copy is up. LaunchServices reports the launch on its own
@@ -13,7 +15,7 @@ public final class Relauncher {
     private let terminate: @MainActor () -> Void
     private var launching = false
 
-    public init(open: @escaping Opener = Relauncher.workspaceOpener, terminate: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }) {
+    public init(open: @escaping Opener = Relauncher.workspaceOpener, terminate: @escaping @MainActor () -> Void = Relauncher.defaultTerminate) {
         self.open = open
         self.terminate = terminate
     }
@@ -32,10 +34,24 @@ public final class Relauncher {
         if error == nil { terminate() } // quit only after the new copy exists; on a failure this copy stays and keeps its Relaunch button
     }
 
+    public static let defaultTerminate: @MainActor () -> Void = {
+        #if canImport(AppKit)
+        NSApp.terminate(nil)
+        #endif
+    }
+
     /// The real opener. It and its completion are not isolated to any actor.
     public static let workspaceOpener: Opener = { url, done in
+        #if canImport(AppKit)
         let c = NSWorkspace.OpenConfiguration()
         c.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: url, configuration: c) { _, error in done(error) }
+        #else
+        done(NSError(
+            domain: "local.abacus.relauncher",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "App relaunch is unavailable on this platform."]
+        ))
+        #endif
     }
 }
