@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -145,5 +146,36 @@ func TestBuildCardsDeckProducerRunsConcurrently(t *testing.T) {
 	}
 	if elapsed >= 220*time.Millisecond {
 		t.Fatalf("expected concurrent execution (<220ms for 3x80ms), took %v", elapsed)
+	}
+}
+
+func TestCheckProbeCompanionsRunsLookupsConcurrently(t *testing.T) {
+	allEntered := make(chan struct{})
+	var count int
+	var mu sync.Mutex
+	lookPath := func(name string) (string, error) {
+		mu.Lock()
+		count++
+		if count == 4 {
+			close(allEntered)
+		}
+		mu.Unlock()
+		select {
+		case <-allEntered:
+		case <-time.After(2 * time.Second):
+			return "", os.ErrNotExist
+		}
+		if name == "ccswap" || name == "ccusage" {
+			return "/usr/local/bin/" + name, nil
+		}
+		return "", os.ErrNotExist
+	}
+
+	chk := checkProbeCompanions(lookPath)
+	if chk.Status != core.StatusOK {
+		t.Fatalf("expected StatusOK, got %v (%s)", chk.Status, chk.Detail)
+	}
+	if !strings.Contains(chk.Detail, "ccswap (preferred)") || !strings.Contains(chk.Detail, "ccusage") {
+		t.Fatalf("unexpected detail: %s", chk.Detail)
 	}
 }

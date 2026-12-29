@@ -194,8 +194,15 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	sc := &scan{}
 	defer func() { l.mu.Lock(); l.last = *sc; l.mu.Unlock() }()
 	var (
-		cswapLims []core.RateLimit
-		cswapWG   sync.WaitGroup
+		cswapLims    []core.RateLimit
+		cswapWG      sync.WaitGroup
+		panes        []Pane
+		hostSnap     core.HostVitals
+		earlyWG      sync.WaitGroup
+		hermesPool   map[string][]session
+		openCodePool map[string][]session
+		hermesScan   scan
+		openCodeScan scan
 	)
 	if l.o.Cswap != nil {
 		if cached, ok := l.cachedCswap(now); ok {
@@ -210,6 +217,24 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 			}()
 		}
 	}
+	earlyWG.Add(4)
+	go func() {
+		defer earlyWG.Done()
+		_ = core.Recovered(func() { panes, _ = l.o.Panes(ctx) }) // no multiplexer is normal
+	}()
+	go func() {
+		defer earlyWG.Done()
+		_ = core.Recovered(func() { hostSnap = l.o.Host(ctx) })
+	}()
+	go func() {
+		defer earlyWG.Done()
+		_ = core.Recovered(func() { hermesPool = l.hermesSessionsFor(ctx, &hermesScan, now) })
+	}()
+	go func() {
+		defer earlyWG.Done()
+		_ = core.Recovered(func() { openCodePool = l.openCodeSessionsFor(ctx, &openCodeScan, now) })
+	}()
+
 	procs, perr := l.o.Procs(ctx)
 	if perr != nil {
 		sc.procErr = core.CleanAgentText(perr.Error(), 120)
@@ -227,25 +252,77 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	}
 	aps = l.corroborated(aps)
 	sc.agents = len(aps)
-	panes, _ := l.o.Panes(ctx) // no multiplexer is normal
 	byPID := map[int]Proc{}
 	for _, p := range procs {
 		byPID[p.PID] = p
 	}
 	bud := &budget{left: scanBudget}
-	pools := map[string]map[string][]session{
-		core.HarnessClaude:   l.claudeSessions(ctx, sc, aps, bud, now),
-		core.HarnessCodex:    l.codexSessionsFor(ctx, sc, aps, bud, now),
-		core.HarnessPi:       l.piSessionsFor(ctx, sc, aps, bud),
-		core.HarnessGemini:   l.geminiSessionsFor(ctx, sc, aps),
-		core.HarnessCopilot:  l.copilotSessionsFor(ctx, sc, aps, now),
-		core.HarnessQwen:     l.qwenSessionsFor(ctx, sc, aps),
-		core.HarnessHermes:   l.hermesSessionsFor(ctx, sc, now),
-		core.HarnessOpenCode: l.openCodeSessionsFor(ctx, sc, now),
+
+	type harnessScanResult struct {
+		harness string
+		pool    map[string][]session
+		sc      scan
 	}
+	const budgeted = 3
+	procHarnesses := []struct {
+		name string
+		run  func(*scan) map[string][]session
+	}{
+		{core.HarnessClaude, func(s *scan) map[string][]session { return l.claudeSessions(ctx, s, aps, bud, now) }},
+		{core.HarnessCodex, func(s *scan) map[string][]session { return l.codexSessionsFor(ctx, s, aps, bud, now) }},
+		{core.HarnessPi, func(s *scan) map[string][]session { return l.piSessionsFor(ctx, s, aps, bud) }},
+		{core.HarnessGemini, func(s *scan) map[string][]session { return l.geminiSessionsFor(ctx, s, aps) }},
+		{core.HarnessCopilot, func(s *scan) map[string][]session { return l.copilotSessionsFor(ctx, s, aps, now) }},
+		{core.HarnessQwen, func(s *scan) map[string][]session { return l.qwenSessionsFor(ctx, s, aps) }},
+	}
+	results := make([]harnessScanResult, len(procHarnesses))
+	scanOne := func(i int) {
+		ph := procHarnesses[i]
+		var sub scan
+		var pool map[string][]session
+		if err := core.Recovered(func() { pool = ph.run(&sub) }); err != nil {
+			sub.notes = append(sub.notes, ph.name+" session files could not be read")
+		}
+		results[i] = harnessScanResult{harness: ph.name, pool: pool, sc: sub}
+	}
+	var harnessWG sync.WaitGroup
+	// Claude, Codex and Pi (the first three) spend one read budget, so they run in order: in
+	// parallel, which of them got starved would change from one poll to the next.
+	harnessWG.Add(1)
+	go func() {
+		defer harnessWG.Done()
+		for i := range budgeted {
+			scanOne(i)
+		}
+	}()
+	for i := budgeted; i < len(procHarnesses); i++ {
+		harnessWG.Add(1)
+		go func() {
+			defer harnessWG.Done()
+			scanOne(i)
+		}()
+	}
+	harnessWG.Wait()
+	earlyWG.Wait()
+
+	pools := make(map[string]map[string][]session, 8)
+	mergeScan := func(sub scan) {
+		sc.sessionFiles += sub.sessionFiles
+		sc.dirs = append(sc.dirs, sub.dirs...)
+		sc.notes = append(sc.notes, sub.notes...)
+	}
+	for _, r := range results {
+		pools[r.harness] = r.pool
+		mergeScan(r.sc)
+	}
+	pools[core.HarnessHermes] = hermesPool
+	mergeScan(hermesScan)
+	pools[core.HarnessOpenCode] = openCodePool
+	mergeScan(openCodeScan)
+
 	var extra core.AgentsExtra
-	h := l.o.Host(ctx)
-	extra.Host = &h
+	extra.Host = &hostSnap
+	gitCache := map[string]gitMeta{}
 	used := map[string]bool{}
 	var out []core.Agent
 	// newest process first, so the newest process gets the newest session of its directory
@@ -271,7 +348,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 			}
 		}
 		a.Term = termOf(p.PID, byPID, panes)
-		l.fillGit(&a)
+		l.fillGitCached(&a, gitCache)
 		out = append(out, a)
 	}
 	// sessions that ended a moment ago, or whose process could not be matched
@@ -285,7 +362,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 				if perr == nil { // the process list was read and has no such process
 					a.State = core.AgentStopped
 				}
-				l.fillGit(&a)
+				l.fillGitCached(&a, gitCache)
 				out = append(out, a)
 			}
 		}
@@ -330,23 +407,41 @@ func withSession(a core.Agent, s session, now time.Time) core.Agent {
 	return a
 }
 
+type gitMeta struct {
+	repo, branch, worktree string
+}
+
 // fillGit sets the repository, branch and worktree from the directory's own git files.
 func (l *Local) fillGit(a *core.Agent) {
+	l.fillGitCached(a, nil)
+}
+
+func (l *Local) fillGitCached(a *core.Agent, cache map[string]gitMeta) {
 	if a.Cwd == "" || l.o.FS == nil {
 		return
 	}
-	repo, branch, wt := gitInfo(l.o.FS, a.Cwd)
-	a.Repo, a.Worktree = repo, wt
-	if branch != "" {
-		a.Branch = branch
+	var m gitMeta
+	if cache != nil {
+		var ok bool
+		if m, ok = cache[a.Cwd]; !ok {
+			m.repo, m.branch, m.worktree = gitInfo(l.o.FS, a.Cwd)
+			cache[a.Cwd] = m
+		}
+	} else {
+		m.repo, m.branch, m.worktree = gitInfo(l.o.FS, a.Cwd)
+	}
+	a.Repo, a.Worktree = m.repo, m.worktree
+	if m.branch != "" {
+		a.Branch = m.branch
 	}
 }
 
 // Enrich fills Repo, Branch and Worktree of agents another feed found, from the same files.
 func (l *Local) Enrich(list []core.Agent) {
+	cache := make(map[string]gitMeta, len(list))
 	for i := range list {
 		if list[i].Repo == "" {
-			l.fillGit(&list[i])
+			l.fillGitCached(&list[i], cache)
 		}
 	}
 }
