@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/localtasks"
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
-const upUsage = "usage: up [--config PATH] [--listen ADDR] [--token-env VAR] [--ttl DURATION] [--no-qr] [--once] [--json]\n\n" +
-	"Starts the host HTTP probe server serving TTL-cached abacus.quota.v1 and abacus.spend.v1 JSON, and prints the pairing URL + QR code.\n"
+const upUsage = "usage: up [--config PATH] [--listen ADDR] [--token-env VAR] [--ttl DURATION] [--tasks-dir PATH] [--no-qr] [--once] [--json]\n\n" +
+	"Starts the host HTTP probe server serving TTL-cached abacus.quota.v1, abacus.spend.v1, and abacus.tasks.v1 JSON, and prints the pairing URL + QR code.\n"
 
 func runUp(rest []string, d Deps) int {
 	fs := newFlagSet("up")
@@ -26,6 +27,7 @@ func runUp(rest []string, d Deps) int {
 	listen := fs.String("listen", "", "listen address (default from config.toml or 127.0.0.1:8443)")
 	tokenEnv := fs.String("token-env", "", "env var holding optional bearer token")
 	ttl := fs.Duration("ttl", 60*time.Second, "probe cache TTL")
+	tasksDir := fs.String("tasks-dir", "", "local tasks directory/file (tk, tasks.json, Markdown) to serve at /tasks")
 	noQR := fs.Bool("no-qr", false, "omit pairing QR code")
 	once := fs.Bool("once", false, "start, print pairing info, and exit immediately")
 	if fs.Parse(rest) != nil {
@@ -47,6 +49,7 @@ func runUp(rest []string, d Deps) int {
 		}
 	}
 	var configuredProbes []core.ProbeConfig
+	var localTaskSources []core.LocalTaskSourceConfig
 	if resolvedPath != "" {
 		cfg, err := core.LoadDeclarativeConfig(resolvedPath)
 		if err != nil {
@@ -60,12 +63,16 @@ func runUp(rest []string, d Deps) int {
 			resolvedTokenEnv = cfg.Hub.TokenEnv
 		}
 		configuredProbes = cfg.Probes
+		localTaskSources = append(localTaskSources, cfg.Tasks.LocalTasks...)
 	} else {
 		for _, presetName := range probes.PresetNames() {
 			if _, lookErr := exec.LookPath(presetName); lookErr == nil {
 				configuredProbes = append(configuredProbes, core.ProbeConfig{Name: presetName, Preset: presetName})
 			}
 		}
+	}
+	if td := strings.TrimSpace(*tasksDir); td != "" {
+		localTaskSources = append(localTaskSources, core.LocalTaskSourceConfig{Path: td})
 	}
 	if resolvedListen == "" {
 		resolvedListen = "127.0.0.1:8443"
@@ -101,7 +108,7 @@ func runUp(rest []string, d Deps) int {
 		DefaultTTL:    *ttl,
 		QuotaProducer: buildQuotaProducer(hostname, resolvedProbes, dropins, d.getenv),
 		SpendProducer: buildSpendProducer(hostname, resolvedProbes, dropins, d.getenv),
-		TasksProducer: buildTasksProducer(hostname, resolvedProbes, dropins, d.getenv),
+		TasksProducer: buildTasksProducer(hostname, resolvedProbes, dropins, localTaskSources, d.getenv),
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -284,14 +291,14 @@ func buildSpendProducer(hostname string, list []core.ProbeConfig, dropins []prob
 	}
 }
 
-func buildTasksProducer(hostname string, list []core.ProbeConfig, dropins []probes.Dropin, getenv func(string) string) func(context.Context) (probes.TasksPayload, error) {
+func buildTasksProducer(hostname string, list []core.ProbeConfig, dropins []probes.Dropin, localSources []core.LocalTaskSourceConfig, getenv func(string) string) func(context.Context) (probes.TasksPayload, error) {
 	var tasksProbes []core.ProbeConfig
 	for _, p := range list {
 		if p.Contract == probes.SchemaTasksV1 {
 			tasksProbes = append(tasksProbes, p)
 		}
 	}
-	if len(tasksProbes) == 0 && len(dropins) == 0 {
+	if len(tasksProbes) == 0 && len(dropins) == 0 && len(localSources) == 0 {
 		return nil
 	}
 	return func(ctx context.Context) (probes.TasksPayload, error) {
@@ -300,6 +307,47 @@ func buildTasksProducer(hostname string, list []core.ProbeConfig, dropins []prob
 			Host:        hostname,
 			CollectedAt: time.Now().UTC().Format(time.RFC3339),
 			Entries:     []probes.TaskEntry{},
+		}
+		for _, lt := range localSources {
+			snap, err := localtasks.NewProvider(lt.Path).Snapshot(ctx)
+			if err != nil {
+				continue
+			}
+			for _, issue := range snap.Issues {
+				entry := probes.TaskEntry{
+					ID:          issue.ID,
+					Title:       issue.Title,
+					Status:      issue.Status,
+					Type:        issue.Type,
+					Assignee:    issue.Assignee,
+					Description: issue.Description,
+					Notes:       issue.Notes,
+					Labels:      issue.Labels,
+				}
+				if issue.Priority >= 0 && issue.Priority <= 4 {
+					p := issue.Priority
+					entry.Priority = &p
+				}
+				if len(issue.Deps) > 0 {
+					deps := make([]string, 0, len(issue.Deps))
+					for _, dep := range issue.Deps {
+						if strings.TrimSpace(dep.DependsOn) != "" {
+							deps = append(deps, dep.DependsOn)
+						}
+					}
+					entry.DependsOn = deps
+				}
+				if !issue.CreatedAt.IsZero() {
+					entry.CreatedAt = issue.CreatedAt.UTC().Format(time.RFC3339)
+				}
+				if !issue.UpdatedAt.IsZero() {
+					entry.UpdatedAt = issue.UpdatedAt.UTC().Format(time.RFC3339)
+				}
+				if !issue.ClosedAt.IsZero() {
+					entry.ClosedAt = issue.ClosedAt.UTC().Format(time.RFC3339)
+				}
+				out.Entries = append(out.Entries, entry)
+			}
 		}
 		for _, p := range tasksProbes {
 			decoded, err := executeAndValidateProbe(ctx, p, getenv)

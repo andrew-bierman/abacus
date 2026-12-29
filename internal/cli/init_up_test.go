@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
 func TestInitCommand_DryRunAndYes(t *testing.T) {
@@ -116,5 +118,39 @@ func TestUpCommand_OnceJSONAndQR(t *testing.T) {
 	code = Run([]string{"up", "--config", cfgPath, "--once"}, Deps{Out: &out, Err: &errOut, Version: "t"})
 	if code != core.ExitOK || !strings.Contains(out.String(), "Scan to pair host:") {
 		t.Fatalf("up text mode failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+}
+
+func TestTUIHelpListsFactoryAndCardsAndValidTab(t *testing.T) {
+	var out, errOut strings.Builder
+	code := Run([]string{"tui", "--help"}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK {
+		t.Fatalf("tui --help exit=%d err=%q", code, errOut.String())
+	}
+	combined := out.String() + errOut.String()
+	if !strings.Contains(combined, "factory") || !strings.Contains(combined, "cards") {
+		t.Fatalf("tui --help --tab should list factory and cards, got:\n%s", combined)
+	}
+	if !core.ValidTab("factory") || !core.ValidTab("cards") {
+		t.Fatalf("expected ValidTab to accept factory and cards")
+	}
+}
+
+func TestBuildTasksProducerServesLocalTasks(t *testing.T) {
+	dir := t.TempDir()
+	tasksFile := filepath.Join(dir, "tasks.json")
+	if err := os.WriteFile(tasksFile, []byte(`[{"id":"lt-1","title":"Wire up /tasks","status":"in_progress","priority":1}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	producer := buildTasksProducer("nucbox", nil, nil, []core.LocalTaskSourceConfig{{Path: tasksFile}}, os.Getenv)
+	if producer == nil {
+		t.Fatal("expected non-nil tasks producer")
+	}
+	payload, err := producer(context.Background())
+	if err != nil {
+		t.Fatalf("tasks producer failed: %v", err)
+	}
+	if payload.Schema != probes.SchemaTasksV1 || len(payload.Entries) != 1 || payload.Entries[0].ID != "lt-1" {
+		t.Fatalf("unexpected tasks payload: %+v", payload)
 	}
 }
