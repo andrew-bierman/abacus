@@ -207,6 +207,8 @@ func DecodeEnvelope(data []byte) (any, error) {
 		return DecodeQuota(data)
 	case SchemaSpendV1:
 		return DecodeSpend(data)
+	case SchemaTasksV1:
+		return DecodeTasks(data)
 	case "":
 		return nil, errors.New("probe payload missing required schema field")
 	default:
