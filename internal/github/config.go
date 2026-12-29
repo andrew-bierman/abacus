@@ -25,6 +25,7 @@ const (
 	defaultPerPage        = 100
 	defaultHTTPTimeout    = 15 * time.Second
 	maxResponseBytes      = 16 << 20 // 16 MiB cap per API response
+	maxCachedETagEntries  = 128
 	apiVersionHeader      = "2022-11-28"
 	userAgentHeader       = "abacus-github-provider"
 	recentTasksSummaryCap = 20

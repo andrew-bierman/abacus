@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -559,5 +560,363 @@ func TestGraphQLProjectsV2UserToOrgFallbackPaginationAndMapping(t *testing.T) {
 	fp2, err2 := p.Fingerprint(context.Background())
 	if err != nil || err2 != nil || fp1 == "" || fp1 != fp2 {
 		t.Fatalf("project fingerprints = (%q, %v) / (%q, %v)", fp1, err, fp2, err2)
+	}
+}
+
+func TestRestSnapshotAndReadTaskETagCaching(t *testing.T) {
+	t.Parallel()
+	var baseURL string
+	var version atomic.Int32
+	version.Store(1)
+	var page1NotModified atomic.Int32
+	var page2NotModified atomic.Int32
+	var issueNotModified atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		v := version.Load()
+		switch r.URL.Path {
+		case "/repos/octo/demo/issues":
+			page := r.URL.Query().Get("page")
+			if page == "2" {
+				etag := `W/"p2-v1"`
+				if v == 2 {
+					etag = `W/"p2-v2"`
+				}
+				if r.Header.Get("If-None-Match") == etag {
+					page2NotModified.Add(1)
+					w.WriteHeader(http.StatusNotModified)
+					return
+				}
+				w.Header().Set("ETag", etag)
+				_ = json.NewEncoder(w).Encode([]map[string]any{
+					{"number": 2, "title": "Second v" + strconv.Itoa(int(v)), "state": "open"},
+				})
+				return
+			}
+			etag := `W/"p1-v1"`
+			if v == 2 {
+				etag = `W/"p1-v2"`
+			}
+			if r.Header.Get("If-None-Match") == etag {
+				page1NotModified.Add(1)
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Link", `<`+baseURL+`/repos/octo/demo/issues?page=2>; rel="next"`)
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"number": 1, "title": "First v" + strconv.Itoa(int(v)), "state": "open"},
+			})
+		case "/repos/octo/demo/issues/42":
+			etag := `W/"i42-v1"`
+			if r.Header.Get("If-None-Match") == etag {
+				issueNotModified.Add(1)
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", etag)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"number": 42,
+				"title":  "Cached single task",
+				"state":  "open",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	baseURL = srv.URL
+
+	p, err := New(Config{Owner: "octo", Repo: "demo", BaseURL: srv.URL, MaxPages: 5})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	snap1, err := p.Snapshot(context.Background())
+	if err != nil || len(snap1.Issues) != 2 {
+		t.Fatalf("Snapshot 1 = (%d issues, %v)", len(snap1.Issues), err)
+	}
+	// Second snapshot must hit 304 on BOTH page 1 (reusing cached Link header) and page 2.
+	snap2, err := p.Snapshot(context.Background())
+	if err != nil || len(snap2.Issues) != 2 {
+		t.Fatalf("Snapshot 2 = (%d issues, %v)", len(snap2.Issues), err)
+	}
+	if page1NotModified.Load() != 1 || page2NotModified.Load() != 1 {
+		t.Fatalf("expected 1 304 per page, got p1=%d p2=%d", page1NotModified.Load(), page2NotModified.Load())
+	}
+	if snap2.Issues[0].Title != "First v1" || snap2.Issues[1].Title != "Second v1" {
+		t.Errorf("cached titles = %q, %q", snap2.Issues[0].Title, snap2.Issues[1].Title)
+	}
+
+	// Mutating upstream ETag refreshes both pages.
+	version.Store(2)
+	snap3, err := p.Snapshot(context.Background())
+	if err != nil || len(snap3.Issues) != 2 {
+		t.Fatalf("Snapshot 3 = (%d issues, %v)", len(snap3.Issues), err)
+	}
+	if snap3.Issues[0].Title != "First v2" || snap3.Issues[1].Title != "Second v2" {
+		t.Errorf("refreshed titles = %q, %q", snap3.Issues[0].Title, snap3.Issues[1].Title)
+	}
+
+	// Single-task ReadTask should also reuse cached response on 304.
+	t1, err := p.ReadTask(context.Background(), "#42")
+	t2, err2 := p.ReadTask(context.Background(), "#42")
+	if err != nil || err2 != nil || t1.Title != "Cached single task" || t2.Title != t1.Title {
+		t.Fatalf("ReadTask cached = (%+v, %v) / (%+v, %v)", t1, err, t2, err2)
+	}
+	if issueNotModified.Load() != 1 {
+		t.Errorf("expected 1 304 on ReadTask, got %d", issueNotModified.Load())
+	}
+}
+
+func TestRestPaginationLoopGuardAndDeduplication(t *testing.T) {
+	t.Parallel()
+	var baseURL string
+	var calls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		page := r.URL.Query().Get("page")
+		switch page {
+		case "", "1":
+			w.Header().Set("Link", `<`+baseURL+`/repos/octo/demo/issues?page=2>; rel="next"`)
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"number": 10, "title": "Issue 10", "state": "open"},
+				{"number": 11, "title": "Issue 11", "state": "open"},
+			})
+		case "2":
+			// Duplicate #11 shifted from page 1, plus a cyclic Link pointing back to page 2.
+			w.Header().Set("Link", `<`+baseURL+`/repos/octo/demo/issues?page=2>; rel="next"`)
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"number": 11, "title": "Issue 11 duplicate", "state": "open"},
+				{"number": 12, "title": "Issue 12", "state": "open"},
+			})
+		}
+	}))
+	defer srv.Close()
+	baseURL = srv.URL
+
+	p, err := New(Config{Owner: "octo", Repo: "demo", BaseURL: srv.URL, MaxPages: 5})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	snap, err := p.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Errorf("calls = %d, want 2 (stopped on repeated URL)", calls.Load())
+	}
+	if len(snap.Issues) != 3 {
+		t.Fatalf("len(Issues) = %d, want 3 deduplicated issues", len(snap.Issues))
+	}
+	if snap.Issues[1].Title != "Issue 11" {
+		t.Errorf("expected first-seen issue #11 to win, got %q", snap.Issues[1].Title)
+	}
+	if len(snap.Warnings) != 1 || !strings.Contains(snap.Warnings[0], "repeated next page URL") {
+		t.Errorf("Warnings = %v, want repeated URL warning", snap.Warnings)
+	}
+}
+
+func TestParseNextLinkEdgeCases(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{
+			name:   "standard quoted next and last",
+			header: `<https://api.github.com/repos/o/r/issues?page=2>; rel="next", <https://api.github.com/repos/o/r/issues?page=5>; rel="last"`,
+			want:   "https://api.github.com/repos/o/r/issues?page=2",
+		},
+		{
+			name:   "comma inside url query",
+			header: `<https://api.github.com/repos/o/r/issues?labels=bug,p1&page=2>; rel="next", <https://api.github.com/repos/o/r/issues?labels=bug,p1&page=3>; rel="last"`,
+			want:   "https://api.github.com/repos/o/r/issues?labels=bug,p1&page=2",
+		},
+		{
+			name:   "multi rel token and uppercase",
+			header: `<https://api.github.com/repos/o/r/issues?page=1>; rel="prev", <https://api.github.com/repos/o/r/issues?page=3>; REL="alternate NEXT"`,
+			want:   "https://api.github.com/repos/o/r/issues?page=3",
+		},
+		{
+			name:   "unquoted rel next",
+			header: `<https://api.github.com/repos/o/r/issues?page=2>; rel=next`,
+			want:   "https://api.github.com/repos/o/r/issues?page=2",
+		},
+		{
+			name:   "no next relation",
+			header: `<https://api.github.com/repos/o/r/issues?page=1>; rel="prev", <https://api.github.com/repos/o/r/issues?page=1>; rel="first"`,
+			want:   "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := parseNextLink(tc.header); got != tc.want {
+				t.Errorf("parseNextLink(%q) = %q, want %q", tc.header, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRestSecondaryRateLimitRetryAfter(t *testing.T) {
+	t.Parallel()
+	const secret = "ghp_never_leak_me"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "45")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"You have exceeded a secondary rate limit"}`))
+	}))
+	defer srv.Close()
+
+	p, err := New(Config{Owner: "octo", Repo: "demo", Token: secret, BaseURL: srv.URL})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	_, err = p.Snapshot(context.Background())
+	if err == nil {
+		t.Fatal("expected rate limit error")
+	}
+	if !strings.Contains(err.Error(), "rate limit exceeded") || !strings.Contains(err.Error(), "retry after 45s") {
+		t.Errorf("error = %v, want rate limit + retry after 45s", err)
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Errorf("error leaked token: %v", err)
+	}
+}
+
+func TestGraphQLProjectsV2CursorLoopGuardDedupAndOwnerCache(t *testing.T) {
+	t.Parallel()
+	var userCalls atomic.Int32
+	var orgCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req gqlRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("decode gql request: %v", err)
+		}
+		if strings.Contains(req.Query, "user(login:") {
+			userCalls.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data":   map[string]any{"user": nil},
+				"errors": []map[string]any{{"type": "NOT_FOUND", "message": "Not a user"}},
+			})
+			return
+		}
+		orgCalls.Add(1)
+		cursor, _ := req.Variables["cursor"].(string)
+		if cursor == "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{
+					"organization": map[string]any{
+						"projectV2": map[string]any{
+							"title": "Board",
+							"items": map[string]any{
+								"pageInfo": map[string]any{"hasNextPage": true, "endCursor": "stuck-cursor"},
+								"nodes": []map[string]any{
+									{
+										"id":         "PVTI_1",
+										"isArchived": false,
+										"updatedAt":  "2026-12-28T22:00:00Z",
+										"fieldValues": map[string]any{
+											"nodes": []map[string]any{
+												{"name": "Todo", "field": map[string]any{"name": "Status"}},
+												{"name": "P0", "field": map[string]any{"name": "Priority"}},
+											},
+										},
+										"content": map[string]any{
+											"__typename": "Issue",
+											"number":     10,
+											"title":      "Urgent item",
+											"state":      "OPEN",
+											"repository": map[string]any{"nameWithOwner": "acme/abacus"},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			})
+			return
+		}
+		// Page 2 returns duplicate #10 AND repeats endCursor "stuck-cursor".
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"organization": map[string]any{
+					"projectV2": map[string]any{
+						"title": "Board",
+						"items": map[string]any{
+							"pageInfo": map[string]any{"hasNextPage": true, "endCursor": "stuck-cursor"},
+							"nodes": []map[string]any{
+								{
+									"id":         "PVTI_1",
+									"isArchived": false,
+									"updatedAt":  "2026-12-28T22:00:00Z",
+									"content": map[string]any{
+										"__typename": "Issue",
+										"number":     10,
+										"title":      "Duplicate urgent item",
+										"state":      "OPEN",
+										"repository": map[string]any{"nameWithOwner": "acme/abacus"},
+									},
+								},
+								{
+									"id":         "PVTI_2",
+									"isArchived": false,
+									"updatedAt":  "2026-12-28T22:05:00Z",
+									"fieldValues": map[string]any{
+										"nodes": []map[string]any{
+											{"name": "High", "field": map[string]any{"name": "Priority"}},
+										},
+									},
+									"content": map[string]any{
+										"__typename": "DraftIssue",
+										"id":         "DI_2",
+										"title":      "High prio draft",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	p, err := New(Config{Owner: "acme", ProjectNumber: 5, Token: "tok", BaseURL: srv.URL, MaxPages: 5})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	snap1, err := p.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot 1: %v", err)
+	}
+	if len(snap1.Issues) != 2 {
+		t.Fatalf("len(Issues) = %d, want 2 deduplicated items", len(snap1.Issues))
+	}
+	if snap1.Issues[0].Priority != 0 {
+		t.Errorf("issue priority from Project Priority field = %d, want 0", snap1.Issues[0].Priority)
+	}
+	if snap1.Issues[1].Priority != 1 {
+		t.Errorf("draft priority from Project Priority field = %d, want 1", snap1.Issues[1].Priority)
+	}
+	if len(snap1.Warnings) != 1 || !strings.Contains(snap1.Warnings[0], "repeated GraphQL cursor") {
+		t.Errorf("Warnings = %v, want repeated cursor warning", snap1.Warnings)
+	}
+
+	// Second Snapshot must reuse cached "organization" owner kind (no second "user" query).
+	if _, err := p.Snapshot(context.Background()); err != nil {
+		t.Fatalf("Snapshot 2: %v", err)
+	}
+	if userCalls.Load() != 1 {
+		t.Errorf("user query calls = %d, want 1 (owner kind cached)", userCalls.Load())
+	}
+	if orgCalls.Load() != 4 {
+		t.Errorf("org query calls = %d, want 4 (2 pages x 2 snapshots)", orgCalls.Load())
 	}
 }

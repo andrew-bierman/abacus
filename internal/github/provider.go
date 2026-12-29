@@ -36,6 +36,12 @@ type Provider struct {
 	fpMu     sync.Mutex
 	lastETag string
 	lastFP   string
+
+	etagMu    sync.Mutex
+	etagCache map[string]cachedETagEntry
+
+	projMu            sync.Mutex
+	resolvedOwnerKind string
 }
 
 // New validates cfg and returns a ready GitHub task Provider.

@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +16,12 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
+
+type cachedETagEntry struct {
+	etag string
+	body []byte
+	link string
+}
 
 type restLabel struct {
 	Name string `json:"name"`
@@ -55,8 +62,11 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 
 	var issues []core.TaskIssue
 	var warnings []string
+	visitedURLs := map[string]struct{}{nextURL: {}}
+	seenNumbers := make(map[int]struct{})
+
 	for page := 1; page <= p.maxPages && nextURL != ""; page++ {
-		body, headers, err := p.doGET(ctx, nextURL, "")
+		body, headers, err := p.doGETCached(ctx, nextURL)
 		if err != nil {
 			return core.TaskSnapshot{}, err
 		}
@@ -68,6 +78,10 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 			if raw.PullRequest != nil {
 				continue // GitHub's /issues endpoint includes pull requests.
 			}
+			if _, dup := seenNumbers[raw.Number]; dup {
+				continue
+			}
+			seenNumbers[raw.Number] = struct{}{}
 			issues = append(issues, mapRestIssue(raw, ""))
 		}
 
@@ -78,11 +92,17 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 				warnings = append(warnings, "stopped pagination: Link header pointed outside GitHub API origin")
 				break
 			}
+			nextStr := parsedNext.String()
+			if _, seen := visitedURLs[nextStr]; seen {
+				warnings = append(warnings, "stopped pagination: repeated next page URL")
+				break
+			}
 			if page == p.maxPages {
 				warnings = append(warnings, fmt.Sprintf("truncated after %d pages (%d issues loaded)", p.maxPages, len(issues)))
 				break
 			}
-			nextURL = parsedNext.String()
+			visitedURLs[nextStr] = struct{}{}
+			nextURL = nextStr
 		} else {
 			nextURL = ""
 		}
@@ -99,7 +119,7 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 
 func (p *Provider) readRestTask(ctx context.Context, owner, repo string, number int, qualifyRepo string) (core.Task, error) {
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/issues/%d", p.baseURL.String(), url.PathEscape(owner), url.PathEscape(repo), number)
-	body, _, err := p.doGET(ctx, endpoint, "")
+	body, _, err := p.doGETCached(ctx, endpoint)
 	if err != nil {
 		return core.Task{}, err
 	}
@@ -153,6 +173,73 @@ func (p *Provider) fingerprintRest(ctx context.Context) (string, error) {
 func (p *Provider) doGET(ctx context.Context, rawURL, ifNoneMatch string) ([]byte, http.Header, error) {
 	body, headers, _, err := p.doGETConditional(ctx, rawURL, ifNoneMatch)
 	return body, headers, err
+}
+
+// doGETCached sends an ETag-conditional GET when a prior response for rawURL is
+// cached, reusing the cached payload and Link header on HTTP 304 Not Modified so
+// polls and paginated reads do not burn GitHub rate-limit quota.
+func (p *Provider) doGETCached(ctx context.Context, rawURL string) ([]byte, http.Header, error) {
+	entry, hasCached := p.lookupETag(rawURL)
+	ifNoneMatch := ""
+	if hasCached {
+		ifNoneMatch = entry.etag
+	}
+
+	body, headers, status, err := p.doGETConditional(ctx, rawURL, ifNoneMatch)
+	if err != nil {
+		return nil, nil, err
+	}
+	if status == http.StatusNotModified {
+		if hasCached {
+			merged := headers.Clone()
+			if merged == nil {
+				merged = make(http.Header)
+			}
+			if merged.Get("Link") == "" && entry.link != "" {
+				merged.Set("Link", entry.link)
+			}
+			if merged.Get("ETag") == "" && entry.etag != "" {
+				merged.Set("ETag", entry.etag)
+			}
+			return bytes.Clone(entry.body), merged, nil
+		}
+		// Unexpected 304 without a local cache entry: retry unconditionally once.
+		body, headers, _, err = p.doGETConditional(ctx, rawURL, "")
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
+	if etag := strings.TrimSpace(headers.Get("ETag")); etag != "" {
+		p.storeETag(rawURL, cachedETagEntry{
+			etag: etag,
+			body: bytes.Clone(body),
+			link: headers.Get("Link"),
+		})
+	}
+	return body, headers, nil
+}
+
+func (p *Provider) lookupETag(rawURL string) (cachedETagEntry, bool) {
+	p.etagMu.Lock()
+	defer p.etagMu.Unlock()
+	if p.etagCache == nil {
+		return cachedETagEntry{}, false
+	}
+	e, ok := p.etagCache[rawURL]
+	return e, ok
+}
+
+func (p *Provider) storeETag(rawURL string, entry cachedETagEntry) {
+	p.etagMu.Lock()
+	defer p.etagMu.Unlock()
+	if p.etagCache == nil {
+		p.etagCache = make(map[string]cachedETagEntry)
+	}
+	if _, exists := p.etagCache[rawURL]; !exists && len(p.etagCache) >= maxCachedETagEntries {
+		clear(p.etagCache)
+	}
+	p.etagCache[rawURL] = entry
 }
 
 func (p *Provider) doGETConditional(ctx context.Context, rawURL, ifNoneMatch string) ([]byte, http.Header, int, error) {
@@ -219,8 +306,12 @@ func (p *Provider) httpError(status int, hdr http.Header, body []byte) error {
 		}
 		return fmt.Errorf("GitHub authentication failed (HTTP 401): check token")
 	case http.StatusForbidden, http.StatusTooManyRequests:
-		if hdr.Get("X-RateLimit-Remaining") == "0" || status == http.StatusTooManyRequests {
+		retryAfter := formatRetryAfter(hdr.Get("Retry-After"))
+		if hdr.Get("X-RateLimit-Remaining") == "0" || status == http.StatusTooManyRequests || retryAfter != "" {
 			resetHint := formatRateLimitReset(hdr.Get("X-RateLimit-Reset"))
+			if retryAfter != "" {
+				resetHint += retryAfter
+			}
 			authHint := ""
 			if p.token == "" {
 				authHint = "; configure a GitHub token for higher limits"
@@ -253,9 +344,25 @@ func formatRateLimitReset(raw string) string {
 	return ", resets at " + time.Unix(sec, 0).UTC().Format(time.RFC3339)
 }
 
-// parseNextLink extracts the rel="next" target from an RFC 8288 Link header.
+func formatRetryAfter(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if sec, err := strconv.ParseInt(s, 10, 64); err == nil && sec > 0 {
+		return fmt.Sprintf(", retry after %ds", sec)
+	}
+	if t, err := http.ParseTime(s); err == nil {
+		return ", retry after " + t.UTC().Format(time.RFC3339)
+	}
+	return ""
+}
+
+// parseNextLink extracts the rel="next" target from an RFC 8288 Link header,
+// tolerating commas inside <...> URIs and quoted parameter values as well as
+// multi-value relation lists (e.g. rel="prev next") and case variations.
 func parseNextLink(linkHeader string) string {
-	for _, part := range strings.Split(linkHeader, ",") {
+	for _, part := range splitLinkHeaderEntries(linkHeader) {
 		part = strings.TrimSpace(part)
 		if !strings.HasPrefix(part, "<") {
 			continue
@@ -264,14 +371,67 @@ func parseNextLink(linkHeader string) string {
 		if end <= 1 {
 			continue
 		}
-		href := part[1:end]
+		href := strings.TrimSpace(part[1:end])
+		if href == "" {
+			continue
+		}
 		params := part[end+1:]
-		for _, param := range strings.Split(params, ";") {
-			param = strings.TrimSpace(param)
-			if param == `rel="next"` || param == "rel=next" {
-				return href
-			}
+		if hasNextRel(params) {
+			return href
 		}
 	}
 	return ""
+}
+
+func splitLinkHeaderEntries(header string) []string {
+	var parts []string
+	inAngles := false
+	inQuotes := false
+	start := 0
+	for i := 0; i < len(header); i++ {
+		switch header[i] {
+		case '<':
+			if !inQuotes {
+				inAngles = true
+			}
+		case '>':
+			if !inQuotes {
+				inAngles = false
+			}
+		case '"':
+			if !inAngles && (i == 0 || header[i-1] != '\\') {
+				inQuotes = !inQuotes
+			}
+		case ',':
+			if !inAngles && !inQuotes {
+				parts = append(parts, header[start:i])
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, header[start:])
+	return parts
+}
+
+func hasNextRel(params string) bool {
+	for _, param := range strings.Split(params, ";") {
+		param = strings.TrimSpace(param)
+		if param == "" {
+			continue
+		}
+		k, v, ok := strings.Cut(param, "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(k), "rel") {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		if len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' {
+			v = v[1 : len(v)-1]
+		}
+		for _, tok := range strings.Fields(v) {
+			if strings.EqualFold(tok, "next") {
+				return true
+			}
+		}
+	}
+	return false
 }

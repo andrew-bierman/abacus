@@ -134,28 +134,36 @@ func mapPriorityFromLabels(labels []string) int {
 	best := 2
 	found := false
 	for _, label := range labels {
-		var p int
-		matched := true
-		switch normalizeToken(label) {
-		case "p0", "priority:0", "priority:p0", "priority/p0", "priority:critical", "critical", "urgent", "sev0":
-			p = 0
-		case "p1", "priority:1", "priority:p1", "priority/p1", "priority:high", "high", "sev1":
-			p = 1
-		case "p2", "priority:2", "priority:p2", "priority/p2", "priority:medium", "medium", "normal", "sev2":
-			p = 2
-		case "p3", "priority:3", "priority:p3", "priority/p3", "priority:low", "low", "sev3":
-			p = 3
-		case "p4", "priority:4", "priority:p4", "priority/p4", "trivial", "minor":
-			p = 4
-		default:
-			matched = false
-		}
-		if matched && (!found || p < best) {
+		if p, ok := mapPriorityToken(label); ok && (!found || p < best) {
 			best = p
 			found = true
 		}
 	}
 	return best
+}
+
+func mapPriorityFromProjectField(fieldValue string, labels []string) int {
+	if p, ok := mapPriorityToken(fieldValue); ok {
+		return p
+	}
+	return mapPriorityFromLabels(labels)
+}
+
+func mapPriorityToken(raw string) (int, bool) {
+	switch normalizeToken(raw) {
+	case "p0", "priority:0", "priority:p0", "priority/p0", "priority:critical", "critical", "urgent", "sev0":
+		return 0, true
+	case "p1", "priority:1", "priority:p1", "priority/p1", "priority:high", "high", "sev1":
+		return 1, true
+	case "p2", "priority:2", "priority:p2", "priority/p2", "priority:medium", "medium", "normal", "sev2":
+		return 2, true
+	case "p3", "priority:3", "priority:p3", "priority/p3", "priority:low", "low", "sev3":
+		return 3, true
+	case "p4", "priority:4", "priority:p4", "priority/p4", "trivial", "minor":
+		return 4, true
+	default:
+		return 0, false
+	}
 }
 
 func mapTypeFromLabels(labels []string) string {

@@ -9,8 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -145,12 +148,15 @@ type gqlItemContent struct {
 }
 
 func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, error) {
-	ownerKind := "user"
+	ownerKind := p.getOwnerKind()
 	projectTitle := ""
 	var issues []core.TaskIssue
 	var warnings []string
 
 	cursor := ""
+	visitedCursors := make(map[string]struct{})
+	seenIDs := make(map[string]struct{})
+
 	for page := 1; page <= p.maxPages; page++ {
 		proj, resolvedKind, err := p.fetchProjectPage(ctx, ownerKind, cursor)
 		if err != nil {
@@ -160,6 +166,7 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 		if proj == nil {
 			return core.TaskSnapshot{}, fmt.Errorf("GitHub project %s/#%d not found", p.owner, p.projectNumber)
 		}
+		p.setOwnerKind(resolvedKind)
 		if projectTitle == "" && proj.Title != "" {
 			projectTitle = core.Sanitize(proj.Title)
 		}
@@ -169,6 +176,10 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 				continue
 			}
 			if mapped, ok := p.mapProjectItem(item); ok {
+				if _, dup := seenIDs[mapped.ID]; dup {
+					continue
+				}
+				seenIDs[mapped.ID] = struct{}{}
 				issues = append(issues, mapped)
 			}
 		}
@@ -176,11 +187,17 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 		if !proj.Items.PageInfo.HasNextPage || proj.Items.PageInfo.EndCursor == "" {
 			break
 		}
+		nextCursor := proj.Items.PageInfo.EndCursor
+		if _, seen := visitedCursors[nextCursor]; seen {
+			warnings = append(warnings, "stopped pagination: repeated GraphQL cursor")
+			break
+		}
 		if page == p.maxPages {
 			warnings = append(warnings, fmt.Sprintf("truncated after %d pages (%d project items loaded)", p.maxPages, len(issues)))
 			break
 		}
-		cursor = proj.Items.PageInfo.EndCursor
+		visitedCursors[nextCursor] = struct{}{}
+		cursor = nextCursor
 	}
 
 	tracker := p.TrackerName()
@@ -196,19 +213,38 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 	}, nil
 }
 
+func (p *Provider) getOwnerKind() string {
+	p.projMu.Lock()
+	defer p.projMu.Unlock()
+	if p.resolvedOwnerKind != "" {
+		return p.resolvedOwnerKind
+	}
+	return "user"
+}
+
+func (p *Provider) setOwnerKind(kind string) {
+	p.projMu.Lock()
+	p.resolvedOwnerKind = kind
+	p.projMu.Unlock()
+}
+
 func (p *Provider) fetchProjectPage(ctx context.Context, ownerKind, cursor string) (*gqlProjectV2, string, error) {
 	proj, notFoundOwner, err := p.queryProjectOwner(ctx, ownerKind, cursor)
 	if err == nil && proj != nil {
 		return proj, ownerKind, nil
 	}
-	// If "user" did not resolve on page 1, fall back to "organization".
-	if ownerKind == "user" && cursor == "" && (notFoundOwner || proj == nil) {
-		orgProj, _, orgErr := p.queryProjectOwner(ctx, "organization", cursor)
-		if orgErr == nil && orgProj != nil {
-			return orgProj, "organization", nil
+	// If the first owner kind did not resolve on page 1, fall back to the alternate kind.
+	if cursor == "" && (notFoundOwner || proj == nil) {
+		altKind := "organization"
+		if ownerKind == "organization" {
+			altKind = "user"
+		}
+		altProj, _, altErr := p.queryProjectOwner(ctx, altKind, cursor)
+		if altErr == nil && altProj != nil {
+			return altProj, altKind, nil
 		}
 		if err == nil {
-			return orgProj, "organization", orgErr
+			return altProj, altKind, altErr
 		}
 	}
 	return proj, ownerKind, err
@@ -288,10 +324,16 @@ func (p *Provider) mapProjectItem(item gqlProjectItem) (core.TaskIssue, bool) {
 	}
 
 	statusField := ""
+	priorityField := ""
 	for _, fv := range item.FieldValues.Nodes {
-		if strings.EqualFold(strings.TrimSpace(fv.Field.Name), "Status") && fv.Name != "" {
+		fieldName := strings.TrimSpace(fv.Field.Name)
+		if fv.Name == "" {
+			continue
+		}
+		if statusField == "" && strings.EqualFold(fieldName, "Status") {
 			statusField = fv.Name
-			break
+		} else if priorityField == "" && strings.EqualFold(fieldName, "Priority") {
+			priorityField = fv.Name
 		}
 	}
 
@@ -335,7 +377,7 @@ func (p *Provider) mapProjectItem(item gqlProjectItem) (core.TaskIssue, bool) {
 			Title:        core.Sanitize(c.Title),
 			Description:  core.SanitizeText(c.Body),
 			Status:       status,
-			Priority:     mapPriorityFromLabels(labels),
+			Priority:     mapPriorityFromProjectField(priorityField, labels),
 			Type:         issueType,
 			Assignee:     assignee,
 			Labels:       labels,
@@ -364,7 +406,7 @@ func (p *Provider) mapProjectItem(item gqlProjectItem) (core.TaskIssue, bool) {
 			Title:       core.Sanitize(c.Title),
 			Description: core.SanitizeText(c.Body),
 			Status:      mapProjectStatus(statusField, "open", nil),
-			Priority:    2,
+			Priority:    mapPriorityFromProjectField(priorityField, nil),
 			Type:        "task",
 			CreatedAt:   parseGitHubTime(c.CreatedAt),
 			UpdatedAt:   updated,
@@ -380,16 +422,24 @@ func (p *Provider) fingerprintProject(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", core.ErrFingerprintFailed, err)
 	}
+	sorted := slices.Clone(snap.Issues)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].ID < sorted[j].ID
+	})
 	h := sha256.New()
 	_, _ = h.Write([]byte("project:"))
 	_, _ = h.Write([]byte(p.Root()))
-	for _, it := range snap.Issues {
+	for _, it := range sorted {
 		_, _ = h.Write([]byte{0})
 		_, _ = h.Write([]byte(it.ID))
 		_, _ = h.Write([]byte{1})
 		_, _ = h.Write([]byte(it.Status))
 		_, _ = h.Write([]byte{1})
-		_, _ = h.Write([]byte(it.UpdatedAt.UTC().Format(http.TimeFormat)))
+		_, _ = h.Write([]byte(strconv.Itoa(it.Priority)))
+		_, _ = h.Write([]byte{1})
+		_, _ = h.Write([]byte(it.Title))
+		_, _ = h.Write([]byte{1})
+		_, _ = h.Write([]byte(it.UpdatedAt.UTC().Format(time.RFC3339Nano)))
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
@@ -402,6 +452,17 @@ func (p *Provider) readProjectTask(ctx context.Context, id string) (core.Task, e
 	for _, it := range snap.Issues {
 		if it.ID == id {
 			return taskFromIssue(it), nil
+		}
+	}
+	// If repo-scoped, also accept "42" as shorthand for "#42".
+	if !strings.Contains(id, "#") && !strings.HasPrefix(id, "draft:") {
+		if n, err := strconv.Atoi(id); err == nil && n > 0 {
+			shortID := "#" + strconv.Itoa(n)
+			for _, it := range snap.Issues {
+				if it.ID == shortID {
+					return taskFromIssue(it), nil
+				}
+			}
 		}
 	}
 	return core.Task{}, fmt.Errorf("%w: %s", errors.New("GitHub project item not found"), id)
