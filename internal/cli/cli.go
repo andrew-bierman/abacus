@@ -100,6 +100,7 @@ fleet:
   leases      held, stale and free leases
   queues      runs, queue, attention and history
   agents      every running coding agent; --harness, --state, --repo, --all
+  factory     live host lanes, moving cards and needs-you attention; --json
   sessions    Rex triage attention buckets (needs you / working / quiet) and away delta; --json
   workspaces  every workspace under the roots with counts; --root DIR (tasks list|summary|board and status take --all)
   monitor     full-screen monitor of running coding agents; --once, --interval, --theme
@@ -211,6 +212,8 @@ func dispatch(args []string, d Deps) int {
 		return runDomain(cmd, rest, d)
 	case "agents":
 		return runAgents(rest, d)
+	case "factory":
+		return runFactory(rest, d)
 	case "pace":
 		return runPace(rest, d)
 	case "sessions":
