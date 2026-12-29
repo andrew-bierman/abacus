@@ -1,0 +1,240 @@
+name: TestFlight Release
+
+# Manually dispatch against a release version tag (e.g. gh workflow run testflight.yml --ref vX.Y.Z).
+# Archives and uploads the sandboxed Mac App Store target (AbacusMacAppStore) to App Store Connect.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Optional CFBundleVersion override (defaults to the highest App Store Connect build plus one)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # Every tag is its own ref; never abort an active TestFlight upload mid-flight.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  testflight-macos:
+    name: Archive & Upload macOS (AbacusMacAppStore)
+    runs-on: [self-hosted, xcode-27]
+    timeout-minutes: 45
+    steps:
+      - name: Require a version tag
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Run this on a version tag, not on $GITHUB_REF_NAME: branches hold the version 0.0.0"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate release configuration
+        run: python3 -B scripts/validate-release-config.py
+
+      - name: Select Xcode 27.2+ (numeric) & verify macOS SDK
+        run: |
+          set -euo pipefail
+          XCODE_APP=""
+          BEST_SCORE=0
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app/Contents/Developer" ] || continue
+            XCODE_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
+            X_MAJ="${XCODE_VER%%.*}"
+            if [[ "$XCODE_VER" == *.* ]]; then
+              X_REST="${XCODE_VER#*.}"
+              X_MIN="${X_REST%%.*}"
+              if [[ "$X_REST" == *.* ]]; then
+                X_PAT="${X_REST#*.}"
+                X_PAT="${X_PAT%%.*}"
+              else
+                X_PAT=0
+              fi
+            else
+              X_MIN=0
+              X_PAT=0
+            fi
+            [[ "$X_MAJ" =~ ^[0-9]+$ ]] && [[ "$X_MIN" =~ ^[0-9]+$ ]] && [[ "$X_PAT" =~ ^[0-9]+$ ]] || continue
+            if [ "$X_MAJ" -gt 27 ] || { [ "$X_MAJ" -eq 27 ] && [ "$X_MIN" -ge 2 ]; }; then
+              SCORE=$((X_MAJ * 1000000 + X_MIN * 1000 + X_PAT))
+              if [ "$SCORE" -gt "$BEST_SCORE" ]; then
+                BEST_SCORE="$SCORE"
+                XCODE_APP="$app"
+              fi
+            fi
+          done
+          if [ -z "$XCODE_APP" ] || [ ! -d "$XCODE_APP/Contents/Developer" ]; then
+            echo "::error::No Xcode >= 27.2 found in /Applications"
+            ls -la /Applications || true
+            exit 1
+          fi
+          export DEVELOPER_DIR="$XCODE_APP/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          sw_vers
+          xcodebuild -version
+          swift --version
+          MAC_SDK_VER="$(xcrun --sdk macosx --show-sdk-version)"
+          echo "macOS SDK: $MAC_SDK_VER"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+
+      - name: Generate Xcode project
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate --spec apps/mac/project.yml --project apps/mac
+
+      - name: Prepare TestFlight credentials and build number
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '666HGMV2LU' }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -eo pipefail
+          missing=0
+          for var in APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY_BASE64; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required secret: $var"
+              missing=1
+            fi
+          done
+          if [ "$missing" = 1 ]; then exit 1; fi
+
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          printf "%s" "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d "[:space:]" | base64 --decode > "$KEY_PATH"
+          export ASC_KEY_PATH="$KEY_PATH"
+
+          if [ -n "$INPUT_BUILD_NUMBER" ]; then
+            BUILD_NUM="$INPUT_BUILD_NUMBER"
+          else
+            BUILD_NUM="$(uv run --no-project --with 'pyjwt>=2.9,<3' --with 'cryptography>=43' python3 - <<'PY'
+          import json, os, time, urllib.parse, urllib.request
+          from pathlib import Path
+          import jwt
+
+          key_id = os.environ["APP_STORE_CONNECT_API_KEY_ID"].strip()
+          issuer_id = os.environ["APP_STORE_CONNECT_ISSUER_ID"].strip()
+          key_pem = Path(os.environ["ASC_KEY_PATH"]).read_bytes()
+          bundle_id = "com.andrewbierman.abacus"
+
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": issuer_id, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"},
+              key_pem,
+              algorithm="ES256",
+              headers={"kid": key_id},
+          )
+
+          def get_json(url: str) -> dict:
+              req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          apps_resp = get_json(
+              f"https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]={urllib.parse.quote(bundle_id)}"
+          )
+          app = next(
+              (a for a in apps_resp.get("data", []) if (a.get("attributes") or {}).get("bundleId") == bundle_id),
+              None,
+          )
+          if not app:
+              raise SystemExit(f"App {bundle_id} not found in App Store Connect")
+
+          highest = 0
+          next_url = f"https://api.appstoreconnect.apple.com/v1/builds?filter[app]={app['id']}&limit=200"
+          while next_url:
+              resp = get_json(next_url)
+              for b in resp.get("data", []):
+                  ver = str((b.get("attributes") or {}).get("version") or "").strip()
+                  first = ver.split(".", 1)[0]
+                  digits = "".join(ch for ch in first if ch.isdigit())
+                  if digits:
+                      highest = max(highest, int(digits))
+              next_url = (resp.get("links") or {}).get("next")
+
+          print(highest + 1)
+          PY
+          )"
+          fi
+          if ! [[ "$BUILD_NUM" =~ ^[0-9]+([.][0-9]+){0,2}$ ]]; then
+            echo "::error::Expected a numeric CFBundleVersion (got: $BUILD_NUM)"
+            exit 1
+          fi
+          echo "Resolved CFBundleVersion: $BUILD_NUM"
+          echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUM" >> "$GITHUB_ENV"
+
+          /usr/bin/plutil -replace teamID -string "$APPLE_TEAM_ID" apps/mac/Config/ExportOptions-AppStore.plist
+
+      - name: Archive & upload macOS build to TestFlight
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '666HGMV2LU' }}
+        run: |
+          set -euo pipefail
+          : "${BUILD_NUMBER:?BUILD_NUMBER must be set}"
+          umask 022
+          ARCHIVE_PATH="$RUNNER_TEMP/Abacus-macOS.xcarchive"
+          xcodebuild archive \
+            -project apps/mac/AbacusMacApp.xcodeproj \
+            -scheme AbacusMacAppStore \
+            -configuration Release \
+            -destination "generic/platform=macOS" \
+            -archivePath "$ARCHIVE_PATH" \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+          ARCHIVED_VER="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$ARCHIVE_PATH/Info.plist")"
+          if [ "v$ARCHIVED_VER" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The archive says $ARCHIVED_VER, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+          ARCHIVED_ID="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleIdentifier' "$ARCHIVE_PATH/Info.plist")"
+          if [ "$ARCHIVED_ID" != "com.andrewbierman.abacus" ]; then
+            echo "::error::Unexpected CFBundleIdentifier in archive: $ARCHIVED_ID"
+            exit 1
+          fi
+          APP_PATH="$ARCHIVE_PATH/Products/Applications/Abacus.app"
+          if [ -d "$APP_PATH/Contents/Frameworks/Sparkle.framework" ]; then
+            echo "::error::Sparkle.framework must not be bundled in AbacusMacAppStore"
+            exit 1
+          fi
+          if [ -e "$APP_PATH/Contents/Helpers/abacus" ]; then
+            echo "::error::Embedded helper binary must not be bundled in AbacusMacAppStore"
+            exit 1
+          fi
+          echo "Archived macOS $ARCHIVED_VER ($BUILD_NUMBER) [$ARCHIVED_ID]"
+
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportOptionsPlist apps/mac/Config/ExportOptions-AppStore.plist \
+            -exportPath "$RUNNER_TEMP/export-macos" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+
+      - name: Clean up TestFlight credentials
+        if: always()
+        run: |
+          rm -f "${ASC_KEY_PATH:-}"

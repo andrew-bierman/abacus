@@ -1,3 +1,4 @@
+#if !APP_STORE
 import AbacusUI
 import AppKit
 import Foundation
@@ -130,3 +131,20 @@ final class SparkleUpdater: NSObject, SPUUpdaterDelegate, @preconcurrency SPUSta
         if !state.userInitiated { model.foundUpdate(version: update.displayVersionString) }
     }
 }
+#else
+import AbacusUI
+import Foundation
+
+/// App Store builds receive updates from the Mac App Store and never link Sparkle.
+@MainActor
+final class SparkleUpdater: NSObject {
+    let model: UpdateModel
+    static var isConfigured: Bool { false }
+    static var isBrewManaged: Bool { false }
+
+    init(appVersion: String) {
+        model = UpdateModel(appVersion: appVersion, enabled: false)
+        super.init()
+    }
+}
+#endif

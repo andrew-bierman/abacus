@@ -46,6 +46,7 @@ func TestCheckedInSchemaMatchesTheGoTypes(t *testing.T) {
 	// Standalone inbound host-probe contracts verified in internal/probes.
 	want["probe-quota.schema.json"] = true
 	want["probe-spend.schema.json"] = true
+	want["probe-card.schema.json"] = true
 
 	ents, err := os.ReadDir(schemaDir)
 	if err != nil {

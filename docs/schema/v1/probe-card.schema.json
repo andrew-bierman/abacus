@@ -1,0 +1,358 @@
+{
+  "$defs": {
+    "CardAction": {
+      "description": "Declarative, sandbox-safe action triggered from a card or inline action block. Raw shell commands and unsafe URL schemes are forbidden.",
+      "properties": {
+        "action": {
+          "description": "Pigeon machine action or plugin tool name when kind is pigeon_call (for example: git_pull, docker.restart).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "args": {
+          "description": "Optional JSON arguments object passed to a pigeon_call action.",
+          "type": "object"
+        },
+        "confirm": {
+          "description": "When true, the client asks for explicit user confirmation before dispatching the action.",
+          "type": "boolean"
+        },
+        "icon": {
+          "description": "Optional SF Symbol or semantic icon hint.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Closed set of sandbox-safe action kinds.",
+          "enum": [
+            "open_url",
+            "copy",
+            "refresh",
+            "pigeon_call",
+            "rex_focus"
+          ],
+          "type": "string"
+        },
+        "label": {
+          "description": "Short button or command label shown to the user.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "machine": {
+          "description": "Target Pigeon machine name when kind is pigeon_call.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "meta": {
+          "description": "Extensible action-level metadata.",
+          "type": "object"
+        },
+        "target": {
+          "description": "Optional probe name (for refresh) or Rex session/block identifier (for rex_focus).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "tone": {
+          "description": "Semantic visual tone (open string: neutral, info, ok, warn, error).",
+          "type": "string"
+        },
+        "url": {
+          "description": "HTTP(S) URL opened when kind is open_url. Must use http or https without embedded credentials.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "value": {
+          "description": "Plain text copied to the clipboard when kind is copy.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "label"
+      ],
+      "type": "object"
+    },
+    "CardBlock": {
+      "description": "One renderable block in an abacus.card.v1 layout, discriminated by type across the 8 constrained primitives: section, stat, progress, badge, kv_list, table, sparkline, action.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/CardAction"
+        },
+        "blocks": {
+          "description": "Nested child blocks when type is section (max nesting depth 4).",
+          "items": {
+            "$ref": "#/$defs/CardBlock"
+          },
+          "type": "array"
+        },
+        "collapsed": {
+          "description": "Initial collapsed state when type is section and collapsible is true.",
+          "type": "boolean"
+        },
+        "collapsible": {
+          "description": "Whether a section block can be collapsed in the UI.",
+          "type": "boolean"
+        },
+        "columns": {
+          "description": "Column headers when type is table.",
+          "items": {
+            "$ref": "#/$defs/TableColumn"
+          },
+          "type": "array"
+        },
+        "delta": {
+          "description": "Optional change indicator for a stat block (for example: +12%, -3ms).",
+          "type": "string"
+        },
+        "display": {
+          "description": "Optional formatted value label for a progress block (for example: 42.5% or 12 / 20 GB).",
+          "type": "string"
+        },
+        "hint": {
+          "description": "Optional secondary caption or tooltip text.",
+          "type": "string"
+        },
+        "icon": {
+          "description": "Optional SF Symbol or semantic icon hint.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Optional stable block identifier for diffing or accessibility.",
+          "type": "string"
+        },
+        "items": {
+          "description": "Key-value entries when type is kv_list.",
+          "items": {
+            "$ref": "#/$defs/KVItem"
+          },
+          "type": "array"
+        },
+        "label": {
+          "description": "Primary label for stat, progress, badge, or sparkline blocks.",
+          "type": "string"
+        },
+        "max": {
+          "description": "Upper bound for a progress block (defaults to 100) or explicit y-axis maximum for a sparkline.",
+          "type": "number"
+        },
+        "meta": {
+          "description": "Extensible block-level metadata.",
+          "type": "object"
+        },
+        "min": {
+          "description": "Optional explicit y-axis minimum for a sparkline block.",
+          "type": "number"
+        },
+        "progress": {
+          "description": "Current numeric value for a progress block (>= 0).",
+          "minimum": 0,
+          "type": "number"
+        },
+        "rows": {
+          "description": "Tabular rows matching columns when type is table.",
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "subtitle": {
+          "description": "Optional subtitle when type is section.",
+          "type": "string"
+        },
+        "text": {
+          "description": "Optional secondary badge text when type is badge.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Heading text when type is section.",
+          "type": "string"
+        },
+        "tone": {
+          "description": "Semantic visual tone (open string: neutral, info, ok, warn, error).",
+          "type": "string"
+        },
+        "type": {
+          "description": "Constrained primitive block type.",
+          "enum": [
+            "section",
+            "stat",
+            "progress",
+            "badge",
+            "kv_list",
+            "table",
+            "sparkline",
+            "action"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "description": "Optional measurement unit for stat or sparkline blocks.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Formatted metric value when type is stat.",
+          "type": "string"
+        },
+        "values": {
+          "description": "Ordered numeric series when type is sparkline.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "KVItem": {
+      "description": "One key-value row inside a kv_list block.",
+      "properties": {
+        "copyable": {
+          "description": "When true, the client may offer one-click copy of the value.",
+          "type": "boolean"
+        },
+        "key": {
+          "description": "Row key or field label.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "meta": {
+          "description": "Extensible item-level metadata.",
+          "type": "object"
+        },
+        "tone": {
+          "description": "Semantic visual tone (open string: neutral, info, ok, warn, error).",
+          "type": "string"
+        },
+        "value": {
+          "description": "Row value text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "type": "object"
+    },
+    "TableColumn": {
+      "description": "One column definition inside a table block.",
+      "properties": {
+        "align": {
+          "description": "Column text alignment.",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "Optional stable column key.",
+          "type": "string"
+        },
+        "label": {
+          "description": "Visible column header label.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://andrew-bierman.github.io/abacus/schema/v1/probe-card.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Inbound host-probe contract (abacus.card.v1) for constrained 8-primitive JSON-render cards emitted by custom rex-probes plugins for native SwiftUI and Bubbletea TUI rendering. Open schema: unknown fields and meta objects are additive and preserved.",
+  "properties": {
+    "actions": {
+      "description": "Optional card-level footer or toolbar actions.",
+      "items": {
+        "$ref": "#/$defs/CardAction"
+      },
+      "type": "array"
+    },
+    "blocks": {
+      "description": "Ordered render blocks making up the card body.",
+      "items": {
+        "$ref": "#/$defs/CardBlock"
+      },
+      "type": "array"
+    },
+    "collected_at": {
+      "description": "RFC 3339 timestamp when rex-probes or the probe script collected this card.",
+      "format": "date-time",
+      "type": "string"
+    },
+    "error": {
+      "description": "Optional non-fatal diagnostic message when a probe degraded or returned cached fallback data.",
+      "type": "string"
+    },
+    "host": {
+      "description": "Originating host or Tailscale machine name.",
+      "type": "string"
+    },
+    "icon": {
+      "description": "Optional SF Symbol or semantic icon hint for the card header.",
+      "type": "string"
+    },
+    "id": {
+      "description": "Stable card identifier unique within a probe or host (for example: docker-containers, disk-health).",
+      "minLength": 1,
+      "type": "string"
+    },
+    "meta": {
+      "description": "Extensible top-level metadata.",
+      "type": "object"
+    },
+    "probe": {
+      "description": "Logical probe identifier configured in rex-probes.",
+      "type": "string"
+    },
+    "schema": {
+      "const": "abacus.card.v1",
+      "description": "Versioned probe card contract identifier."
+    },
+    "source": {
+      "description": "Underlying CLI or adapter label that produced this card.",
+      "type": "string"
+    },
+    "stale": {
+      "description": "True when rex-probes served a cached snapshot because a fresh run failed or timed out.",
+      "type": "boolean"
+    },
+    "subtitle": {
+      "description": "Optional secondary header line for the card.",
+      "type": "string"
+    },
+    "title": {
+      "description": "Human-readable card heading.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "tone": {
+      "description": "Semantic visual tone for the card header (open string: neutral, info, ok, warn, error).",
+      "type": "string"
+    },
+    "ttl_seconds": {
+      "description": "Cache TTL in seconds declared by the probe runner.",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "blocks",
+    "collected_at",
+    "id",
+    "schema",
+    "title"
+  ],
+  "title": "abacus.card.v1",
+  "type": "object"
+}
