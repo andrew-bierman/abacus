@@ -178,17 +178,26 @@ type domainDoctor interface {
 	DoctorWith(context.Context, DomainsReport) []Check
 }
 
-// StatusReport reads state from every ready module.
+// StatusReport reads state from every ready module concurrently while preserving module order.
 func StatusReport(ctx context.Context, version string, entries []Entry) Report {
 	r := newReport(version)
-	for _, e := range present(entries) {
-		m := base(e)
-		if e.Detection.State == Ready {
-			st := e.Module.Status(ctx)
-			m.Status = &st
-		}
-		r.Modules = append(r.Modules, m)
+	list := present(entries)
+	mods := make([]ModuleReport, len(list))
+	var wg sync.WaitGroup
+	for i, e := range list {
+		wg.Add(1)
+		go func(idx int, entry Entry) {
+			defer wg.Done()
+			m := base(entry)
+			if entry.Detection.State == Ready {
+				st := entry.Module.Status(ctx)
+				m.Status = &st
+			}
+			mods[idx] = m
+		}(i, e)
 	}
+	wg.Wait()
+	r.Modules = append(r.Modules, mods...)
 	return r
 }
 
