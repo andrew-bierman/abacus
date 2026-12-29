@@ -67,6 +67,8 @@
     "github.com/grpc-ecosystem/grpc-gateway/v2": "BSD-3-Clause",
     "github.com/in-toto/attestation": "Apache-2.0",
     "github.com/in-toto/in-toto-golang": "Apache-2.0",
+    "github.com/itchyny/gojq": "MIT",
+    "github.com/itchyny/timefmt-go": "MIT",
     "github.com/klauspost/compress": "BSD-3-Clause AND Apache-2.0",
     "github.com/lucasb-eyer/go-colorful": "MIT",
     "github.com/mattn/go-isatty": "MIT",

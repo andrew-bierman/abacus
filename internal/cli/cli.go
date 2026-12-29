@@ -222,6 +222,8 @@ func dispatch(args []string, d Deps) int {
 		return runInit(rest, d)
 	case "up":
 		return runUp(rest, d)
+	case "probe":
+		return runProbe(rest, d)
 	case "rex":
 		return runRex(rest, d)
 	case "tool":
