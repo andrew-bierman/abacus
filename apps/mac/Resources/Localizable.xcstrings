@@ -1,13 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ stalled" : {
+    "%@ (built in, updates with the app)" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ stalled"
+            "value" : "%@ (built in, updates with the app)"
           }
         }
       }
@@ -19,83 +19,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ active"
-          }
-        }
-      }
-    },
-    "Factory" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Factory"
-          }
-        }
-      }
-    },
-    "Factory is idle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Factory is idle"
-          }
-        }
-      }
-    },
-    "Live Host Lanes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live Host Lanes"
-          }
-        }
-      }
-    },
-    "Loading factory..." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading factory..."
-          }
-        }
-      }
-    },
-    "Moving Cards" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moving Cards"
-          }
-        }
-      }
-    },
-    "Needs You / Blocked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Needs You / Blocked"
-          }
-        }
-      }
-    },
-    "%@ (built in, updates with the app)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (built in, updates with the app)"
           }
         }
       }
@@ -196,6 +119,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ projects can't be read"
+          }
+        }
+      }
+    },
+    "%@ stalled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stalled"
           }
         }
       }
@@ -1760,6 +1694,28 @@
         }
       }
     },
+    "Factory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factory"
+          }
+        }
+      }
+    },
+    "Factory is idle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factory is idle"
+          }
+        }
+      }
+    },
     "Feature" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2167,6 +2123,17 @@
         }
       }
     },
+    "Live Host Lanes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Host Lanes"
+          }
+        }
+      }
+    },
     "Load" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2185,6 +2152,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading"
+          }
+        }
+      }
+    },
+    "Loading factory..." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading factory..."
           }
         }
       }
@@ -2321,6 +2299,28 @@
         }
       }
     },
+    "More" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "Moving Cards" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moving Cards"
+          }
+        }
+      }
+    },
     "Name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2328,6 +2328,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name"
+          }
+        }
+      }
+    },
+    "Needs You / Blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs You / Blocked"
           }
         }
       }

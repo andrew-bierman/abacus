@@ -3,6 +3,17 @@ import SwiftUI
 
 struct FactoryView: View {
     let model: AppModel
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    private var isCompactWidth: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
 
     private var snapshot: FactorySnapshot {
         FactorySnapshot.build(queues: model.queues.value, agents: model.agents.value)
@@ -48,18 +59,36 @@ struct FactoryView: View {
     @ViewBuilder
     private func summarySection(_ snap: FactorySnapshot) -> some View {
         Section {
-            HStack(spacing: Space.lg) {
-                MetricTile(title: "Hosts", value: "\(snap.hostCount)", tone: .neutral)
-                MetricTile(title: "Runs", value: "\(snap.totalRuns)", tone: snap.totalRuns > 0 ? .accent : .neutral)
-                MetricTile(title: "Agents", value: "\(snap.totalAgents)", tone: snap.totalAgents > 0 ? .success : .neutral)
-                MetricTile(
-                    title: "Needs You",
-                    value: "\(snap.needsYouCount)",
-                    tone: snap.needsYouCount > 0 ? .danger : .success
-                )
+            if isCompactWidth {
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: Space.md),
+                        GridItem(.flexible(), spacing: Space.md),
+                    ],
+                    spacing: Space.md
+                ) {
+                    summaryTiles(snap)
+                }
+                .padding(.vertical, Space.xxs)
+            } else {
+                HStack(spacing: Space.lg) {
+                    summaryTiles(snap)
+                }
+                .padding(.vertical, Space.xxs)
             }
-            .padding(.vertical, Space.xxs)
         }
+    }
+
+    @ViewBuilder
+    private func summaryTiles(_ snap: FactorySnapshot) -> some View {
+        MetricTile(title: "Hosts", value: "\(snap.hostCount)", tone: .neutral)
+        MetricTile(title: "Runs", value: "\(snap.totalRuns)", tone: snap.totalRuns > 0 ? .accent : .neutral)
+        MetricTile(title: "Agents", value: "\(snap.totalAgents)", tone: snap.totalAgents > 0 ? .success : .neutral)
+        MetricTile(
+            title: "Needs You",
+            value: "\(snap.needsYouCount)",
+            tone: snap.needsYouCount > 0 ? .danger : .success
+        )
     }
 
     @ViewBuilder

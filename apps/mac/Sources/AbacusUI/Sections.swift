@@ -210,3 +210,44 @@ public struct DomainNotice: Equatable, Sendable {
         self.howToConnect = (howToConnect ?? setup?.detail).map(Sanitize.line).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
+
+/// Top-level tabs used on compact iOS/iPadOS widths, keeping primary views one tap away and grouping the rest in More.
+public enum CompactTab: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case factory, tasks, board, agents, more
+
+    public var id: String { rawValue }
+
+    /// Primary `AppSection` represented directly by a tab, or `nil` for `.more`.
+    public var section: AppSection? {
+        switch self {
+        case .factory: .factory
+        case .tasks: .tasks
+        case .board: .board
+        case .agents: .agents
+        case .more: nil
+        }
+    }
+
+    public var title: String { section?.title ?? "More" }
+    public var symbol: String { section?.symbol ?? "ellipsis.circle" }
+
+    /// Primary sections shown as dedicated tabs on compact widths.
+    public static let primarySections: [AppSection] = [.factory, .tasks, .board, .agents]
+    private static let primarySet: Set<AppSection> = Set(primarySections)
+
+    /// Maps any `AppSection` to its owning `CompactTab`.
+    public static func tab(for section: AppSection) -> CompactTab {
+        switch section {
+        case .factory: .factory
+        case .tasks: .tasks
+        case .board: .board
+        case .agents: .agents
+        default: .more
+        }
+    }
+
+    /// Returns visible sections that belong under the `More` tab, preserving group order.
+    public static func moreSections(from sections: [AppSection], hides: (AppSection) -> Bool = { _ in false }) -> [AppSection] {
+        sections.filter { !primarySet.contains($0) && !hides($0) }
+    }
+}
