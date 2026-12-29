@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/andrew-bierman/abacus/internal/query"
 )
@@ -400,37 +401,86 @@ func (ix *SearchIndex) Search(text string, o SearchOptions) (SearchReport, error
 type hit struct {
 	doc  *SearchDoc
 	rank int
+	idx  int
+}
+
+func compareHit(a, b hit) int {
+	if c := cmp.Compare(a.rank, b.rank); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(boolInt(a.doc.Updated.IsZero()), boolInt(b.doc.Updated.IsZero())); c != 0 { // undated last
+		return c
+	}
+	if c := b.doc.Updated.Compare(a.doc.Updated); c != 0 { // newest first
+		return c
+	}
+	if c := strings.Compare(a.doc.ID, b.doc.ID); c != 0 {
+		return c
+	}
+	if c := strings.Compare(string(a.doc.Kind), string(b.doc.Kind)); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.idx, b.idx)
+}
+
+func hitHeapSiftUp(h []hit, i int) {
+	for i > 0 {
+		p := (i - 1) / 2
+		if compareHit(h[i], h[p]) <= 0 {
+			break
+		}
+		h[i], h[p] = h[p], h[i]
+		i = p
+	}
+}
+
+func hitHeapSiftDown(h []hit, i int) {
+	n := len(h)
+	for {
+		l := 2*i + 1
+		if l >= n {
+			break
+		}
+		best := l
+		if r := l + 1; r < n && compareHit(h[r], h[l]) > 0 {
+			best = r
+		}
+		if compareHit(h[best], h[i]) <= 0 {
+			break
+		}
+		h[i], h[best] = h[best], h[i]
+		i = best
+	}
 }
 
 func scan(q query.Query, f SearchFeed, st SearchDomain, now time.Time, limit int) SearchGroup {
-	var hits []hit
+	capTop := min(len(f.Docs), limit)
+	top := make([]hit, 0, capTop)
+	total := 0
 	for i := range f.Docs {
 		d := &f.Docs[i]
 		if !q.Match(d, now) {
 			continue
 		}
-		hits = append(hits, hit{d, rankOf(q, d)})
+		total++
+		if limit <= 0 {
+			continue
+		}
+		h := hit{doc: d, rank: rankOf(q, d), idx: i}
+		if len(top) < limit {
+			top = append(top, h)
+			hitHeapSiftUp(top, len(top)-1)
+		} else if compareHit(h, top[0]) < 0 {
+			top[0] = h
+			hitHeapSiftDown(top, 0)
+		}
 	}
-	slices.SortStableFunc(hits, func(a, b hit) int {
-		if c := cmp.Compare(a.rank, b.rank); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(boolInt(a.doc.Updated.IsZero()), boolInt(b.doc.Updated.IsZero())); c != 0 { // undated last
-			return c
-		}
-		if c := b.doc.Updated.Compare(a.doc.Updated); c != 0 { // newest first
-			return c
-		}
-		if c := strings.Compare(a.doc.ID, b.doc.ID); c != 0 {
-			return c
-		}
-		return strings.Compare(string(a.doc.Kind), string(b.doc.Kind))
-	})
-	g := SearchGroup{Domain: f.Domain, Title: f.Domain.Title(), Total: len(hits), Results: []SearchResult{}}
-	for _, h := range hits[:min(len(hits), limit)] {
+	slices.SortFunc(top, compareHit)
+	g := SearchGroup{Domain: f.Domain, Title: f.Domain.Title(), Total: total, Results: make([]SearchResult, 0, len(top))}
+	for _, h := range top {
 		g.Results = append(g.Results, resultOf(q, h, st))
 	}
-	g.Truncated = len(hits) - len(g.Results)
+	g.Truncated = total - len(g.Results)
 	return g
 }
 
@@ -461,9 +511,10 @@ func wordTier(w query.Word, d *SearchDoc) int {
 		return tierID
 	case strings.HasPrefix(id, w.Text):
 		return tierIDPrefix
-	case hasWholeWord(title, w.Text):
-		return tierTitleWord
 	case strings.Contains(title, w.Text):
+		if hasWholeWord(title, w.Text) {
+			return tierTitleWord
+		}
 		return tierTitle
 	}
 	nl := len(d.lower) - 1
@@ -478,11 +529,39 @@ func wordTier(w query.Word, d *SearchDoc) int {
 	return tierOther
 }
 
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
 func hasWholeWord(s, w string) bool {
-	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if f == w {
+	if w == "" || len(w) > len(s) {
+		return false
+	}
+	for _, r := range w {
+		if !isWordRune(r) {
+			return false
+		}
+	}
+	for off := 0; off <= len(s)-len(w); {
+		idx := strings.Index(s[off:], w)
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx
+		beforeOK := pos == 0
+		if !beforeOK {
+			r, _ := utf8.DecodeLastRuneInString(s[:pos])
+			beforeOK = !isWordRune(r)
+		}
+		end := pos + len(w)
+		afterOK := end == len(s)
+		if !afterOK {
+			r, _ := utf8.DecodeRuneInString(s[end:])
+			afterOK = !isWordRune(r)
+		}
+		if beforeOK && afterOK {
 			return true
 		}
+		_, sz := utf8.DecodeRuneInString(s[pos:])
+		off = pos + sz
 	}
 	return false
 }
