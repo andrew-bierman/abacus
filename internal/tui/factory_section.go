@@ -15,6 +15,11 @@ import (
 
 const factoryPollEvery = 5 * time.Second
 
+var (
+	keyFactoryAttention = key.NewBinding(key.WithKeys("!"), key.WithHelp("!", "attention only"))
+	keyFactoryJumpAttn  = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "next attention"))
+)
+
 type factoryMsg struct {
 	snap    core.FactorySnapshot
 	err     error
@@ -52,9 +57,10 @@ type factorySection struct {
 	seq     int
 
 	listNav
-	filter string
-	typing bool
-	notice string
+	filter        string
+	typing        bool
+	attentionOnly bool
+	notice        string
 }
 
 func newFactorySection(
@@ -173,34 +179,62 @@ func (s *factorySection) refresh() tea.Cmd { return s.fetch() }
 func (s *factorySection) Bindings() []key.Binding {
 	items := s.visibleItems()
 	enter, back := s.bindings(s.width(), len(items))
-	back.SetEnabled(s.drilled || s.filter != "")
-	out := append(moveBindings(), enter, back, keyFilter, keyReload)
+	back.SetEnabled(s.drilled || s.filter != "" || s.attentionOnly)
+	out := append(moveBindings(), enter, back, keyFilter, keyFactoryAttention, keyFactoryJumpAttn, keyReload)
 	if s.rexArgv != nil && len(items) > 0 {
 		out = append(out, keyOpen)
 	}
 	return out
 }
 
-// filteredLanes returns host lanes matching the active `/` filter.
-func (s *factorySection) filteredLanes() []core.FactoryHostLane {
-	if s.filter == "" {
-		return s.snap.Lanes
+func isAttentionLaneItem(it core.FactoryLaneItem) bool {
+	if it.Stalled || it.Tone == core.ToneFail || it.Tone == core.ToneWarn {
+		return true
 	}
+	st := strings.ToLower(strings.TrimSpace(it.State))
+	return st == "blocked" || st == "failed" || st == "waiting" || st == "error" || st == "deferred"
+}
+
+// filteredLanes returns host lanes matching the active `/` filter and `!` attention toggle.
+func (s *factorySection) filteredLanes() []core.FactoryHostLane {
 	needle := strings.ToLower(s.filter)
 	var out []core.FactoryHostLane
 	for _, l := range s.snap.Lanes {
-		if strings.Contains(strings.ToLower(l.Host), needle) {
+		if s.attentionOnly && !l.Offline && l.StalledCount == 0 && l.BlockedCount == 0 {
+			hasAttn := false
+			for _, it := range l.Items {
+				if isAttentionLaneItem(it) {
+					hasAttn = true
+					break
+				}
+			}
+			if !hasAttn {
+				continue
+			}
+		}
+		if needle == "" && !s.attentionOnly {
+			out = append(out, l)
+			continue
+		}
+		hostMatches := needle != "" && strings.Contains(strings.ToLower(l.Host), needle)
+		if hostMatches && !s.attentionOnly {
 			out = append(out, l)
 			continue
 		}
 		var kept []core.FactoryLaneItem
 		for _, it := range l.Items {
-			hay := strings.ToLower(strings.Join([]string{it.ID, it.Title, it.Host, it.Step, it.State, it.Workflow, it.Actor}, " "))
-			if strings.Contains(hay, needle) {
-				kept = append(kept, it)
+			if s.attentionOnly && !isAttentionLaneItem(it) {
+				continue
 			}
+			if needle != "" && !hostMatches {
+				hay := strings.ToLower(strings.Join([]string{it.ID, it.Title, it.Host, it.Step, it.State, it.Workflow, it.Actor}, " "))
+				if !strings.Contains(hay, needle) {
+					continue
+				}
+			}
+			kept = append(kept, it)
 		}
-		if len(kept) > 0 {
+		if len(kept) > 0 || (l.Offline && (needle == "" || hostMatches)) {
 			cp := l
 			cp.Items = kept
 			out = append(out, cp)
@@ -307,12 +341,23 @@ func (s *factorySection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, keyEnter):
 			s.enter(s.width(), len(items))
 		case key.Matches(msg, keyBack):
-			if !s.back() && s.filter != "" {
-				s.filter = ""
-				s.reanchor(s.ids(), false)
+			if !s.back() {
+				if s.filter != "" {
+					s.filter = ""
+					s.reanchor(s.ids(), false)
+				} else if s.attentionOnly {
+					s.attentionOnly = false
+					s.reanchor(s.ids(), false)
+				}
 			}
 		case key.Matches(msg, keyFilter):
 			s.typing, s.drilled = true, false
+		case key.Matches(msg, keyFactoryAttention):
+			s.attentionOnly = !s.attentionOnly
+			s.reanchor(s.ids(), false)
+			s.settle(len(s.visibleItems()))
+		case key.Matches(msg, keyFactoryJumpAttn):
+			s.jumpNextAttention(items)
 		case key.Matches(msg, keyReload):
 			return s, s.fetch()
 		case key.Matches(msg, keyOpen):
@@ -338,6 +383,22 @@ func (s *factorySection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return s, nil
+}
+
+func (s *factorySection) jumpNextAttention(items []core.FactoryLaneItem) {
+	if len(items) == 0 {
+		s.notice = "no lane items"
+		return
+	}
+	for off := 1; off <= len(items); off++ {
+		idx := (s.cursor + off) % len(items)
+		if isAttentionLaneItem(items[idx]) {
+			s.cursor = idx
+			s.selected = items[idx].Key
+			return
+		}
+	}
+	s.notice = "no attention items in lanes"
 }
 
 func (s *factorySection) typeKey(msg tea.KeyMsg) {
@@ -384,6 +445,9 @@ func (s *factorySection) View() string {
 			prompt += "_"
 		}
 		topLines = append(topLines, s.th.Text(KindAccent, s.th.Trunc("filter: "+prompt, w)))
+	}
+	if s.attentionOnly {
+		topLines = append(topLines, s.th.Text(KindWarn, s.th.Trunc("mode: attention only (! to show all)", w)))
 	}
 	if s.notice != "" {
 		topLines = append(topLines, s.th.Text(KindWarn, s.th.Trunc(s.notice, w)))
@@ -504,11 +568,19 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 		if lane.BlockedCount > 0 {
 			hdr += fmt.Sprintf(", %d blocked", lane.BlockedCount)
 		}
+		if lane.Offline {
+			hdr += ", offline"
+		}
 		hdr += ")"
 		if lane.QuotaSummary != "" {
 			hdr += "  " + s.th.G("·") + "  " + san(lane.QuotaSummary)
 		}
-		all = append(all, s.th.Header.Render(s.th.Trunc(hdr, innerW)))
+		hdrStyle := s.th.Header
+		if lane.Offline {
+			all = append(all, s.th.Text(KindFail, s.th.Trunc(hdr, innerW)))
+		} else {
+			all = append(all, hdrStyle.Render(s.th.Trunc(hdr, innerW)))
+		}
 		for _, it := range lane.Items {
 			prefix := "  "
 			if itemIdx == s.cursor {
