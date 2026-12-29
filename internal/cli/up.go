@@ -46,6 +46,7 @@ func runUp(rest []string, d Deps) int {
 			}
 		}
 	}
+	var configuredProbes []core.ProbeConfig
 	if resolvedPath != "" {
 		cfg, err := core.LoadDeclarativeConfig(resolvedPath)
 		if err != nil {
@@ -58,9 +59,26 @@ func runUp(rest []string, d Deps) int {
 		if resolvedTokenEnv == "" && cfg.Hub.TokenEnv != "" {
 			resolvedTokenEnv = cfg.Hub.TokenEnv
 		}
+		configuredProbes = cfg.Probes
+	} else {
+		for _, presetName := range probes.PresetNames() {
+			if _, lookErr := exec.LookPath(presetName); lookErr == nil {
+				configuredProbes = append(configuredProbes, core.ProbeConfig{Name: presetName, Preset: presetName})
+			}
+		}
 	}
 	if resolvedListen == "" {
 		resolvedListen = "127.0.0.1:8443"
+	}
+
+	var resolvedProbes []core.ProbeConfig
+	for _, cp := range configuredProbes {
+		rp, err := probes.ResolveProbePreset(cp)
+		if err != nil {
+			fmt.Fprintf(d.Err, "up: probe %q: %v\n", cp.Name, err)
+			return core.ExitFail
+		}
+		resolvedProbes = append(resolvedProbes, rp)
 	}
 
 	var bearer string
@@ -70,10 +88,12 @@ func runUp(rest []string, d Deps) int {
 
 	hostname, _ := os.Hostname()
 	srv := probes.NewHostServer(probes.HostServerConfig{
-		Host:        hostname,
-		ListenAddr:  resolvedListen,
-		BearerToken: bearer,
-		DefaultTTL:  *ttl,
+		Host:          hostname,
+		ListenAddr:    resolvedListen,
+		BearerToken:   bearer,
+		DefaultTTL:    *ttl,
+		QuotaProducer: buildQuotaProducer(hostname, resolvedProbes, d.getenv),
+		SpendProducer: buildSpendProducer(hostname, resolvedProbes, d.getenv),
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -175,4 +195,65 @@ func firstLANIPv4() string {
 		}
 	}
 	return ""
+}
+
+func buildQuotaProducer(hostname string, list []core.ProbeConfig, getenv func(string) string) func(context.Context) (probes.QuotaPayload, error) {
+	var quotaProbes []core.ProbeConfig
+	for _, p := range list {
+		if p.Contract == probes.SchemaQuotaV1 {
+			quotaProbes = append(quotaProbes, p)
+		}
+	}
+	if len(quotaProbes) == 0 {
+		return nil
+	}
+	return func(ctx context.Context) (probes.QuotaPayload, error) {
+		out := probes.QuotaPayload{
+			Schema:      probes.SchemaQuotaV1,
+			Host:        hostname,
+			CollectedAt: time.Now().UTC().Format(time.RFC3339),
+			Entries:     []probes.QuotaEntry{},
+		}
+		for _, p := range quotaProbes {
+			decoded, err := executeAndValidateProbe(ctx, p, getenv)
+			if err != nil {
+				continue
+			}
+			if q, ok := decoded.(probes.QuotaPayload); ok {
+				out.Entries = append(out.Entries, q.Entries...)
+			}
+		}
+		return out, nil
+	}
+}
+
+func buildSpendProducer(hostname string, list []core.ProbeConfig, getenv func(string) string) func(context.Context) (probes.SpendPayload, error) {
+	var spendProbes []core.ProbeConfig
+	for _, p := range list {
+		if p.Contract == probes.SchemaSpendV1 {
+			spendProbes = append(spendProbes, p)
+		}
+	}
+	if len(spendProbes) == 0 {
+		return nil
+	}
+	return func(ctx context.Context) (probes.SpendPayload, error) {
+		out := probes.SpendPayload{
+			Schema:      probes.SchemaSpendV1,
+			Host:        hostname,
+			Currency:    "USD",
+			CollectedAt: time.Now().UTC().Format(time.RFC3339),
+			Entries:     []probes.SpendEntry{},
+		}
+		for _, p := range spendProbes {
+			decoded, err := executeAndValidateProbe(ctx, p, getenv)
+			if err != nil {
+				continue
+			}
+			if s, ok := decoded.(probes.SpendPayload); ok {
+				out.Entries = append(out.Entries, s.Entries...)
+			}
+		}
+		return out, nil
+	}
 }

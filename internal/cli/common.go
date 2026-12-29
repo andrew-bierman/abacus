@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/github"
 )
 
 // The flags every command shares: --demo (fixtures, nothing contacted, nothing written) and, for the
@@ -43,6 +44,10 @@ func (o *Options) bind(fs *flag.FlagSet, tracker, demo bool) {
 	}
 }
 
+func (o *Options) bindRepo(fs *flag.FlagSet) {
+	fs.Func("repo", "GitHub repository (owner/repo) to read issues from over HTTPS; wins over .beads and local tasks", func(v string) error { o.Repo, o.repoSet = v, true; return nil })
+}
+
 // resolve finishes the options after the flags are parsed: ABACUS_DEMO turns demo on, --tracker is
 // validated like every tracker abacus switches to (core.ValidateTrackerDir), and a demo run is
 // marked so its JSON says so. It prints and returns an exit code when the options are unusable.
@@ -68,6 +73,26 @@ func (o *Options) resolve(d Deps) (code int, ok bool) {
 			return core.ExitUsage, false
 		}
 		o.Tracker = dir
+	}
+	if o.repoSet && strings.TrimSpace(o.Repo) == "" {
+		fmt.Fprintln(d.Err, "--repo needs owner/repo (for example andrew-bierman/abacus)")
+		return core.ExitUsage, false
+	}
+	if o.Repo != "" {
+		if o.Demo {
+			fmt.Fprintln(d.Err, "--repo cannot be combined with demo mode: demo data has no GitHub repository")
+			return core.ExitUsage, false
+		}
+		if o.Tracker != "" {
+			fmt.Fprintln(d.Err, "--repo and --tracker are opposites: use one")
+			return core.ExitUsage, false
+		}
+		owner, repo, err := github.ParseRepoSlug(o.Repo)
+		if err != nil {
+			fmt.Fprintf(d.Err, "--repo: %s\n", core.Sanitize(err.Error()))
+			return core.ExitUsage, false
+		}
+		o.Repo = owner + "/" + repo
 	}
 	if c, isCounter := d.Out.(*counter); isCounter {
 		c.demo = o.Demo

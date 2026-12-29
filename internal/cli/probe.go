@@ -54,24 +54,35 @@ func runProbe(rest []string, d Deps) int {
 		}
 	}
 
-	cfg, err := core.LoadDeclarativeConfig(resolvedPath)
+	target, err := resolveProbeTarget(resolvedPath, probeName)
 	if err != nil {
-		return writeProbeTestResult(d, probeName, *asJSON, nil, fmt.Errorf("load %s: %w", core.Sanitize(resolvedPath), err))
+		return writeProbeTestResult(d, probeName, *asJSON, nil, err)
 	}
 
-	var target *core.ProbeConfig
-	for i := range cfg.Probes {
-		if cfg.Probes[i].Name == probeName {
-			target = &cfg.Probes[i]
-			break
-		}
-	}
-	if target == nil {
-		return writeProbeTestResult(d, probeName, *asJSON, nil, fmt.Errorf("probe %q not found in %s", probeName, core.Sanitize(resolvedPath)))
+	resolved, err := probes.ResolveProbePreset(*target)
+	if err != nil {
+		return writeProbeTestResult(d, probeName, *asJSON, nil, err)
 	}
 
-	decoded, err := executeAndValidateProbe(context.Background(), *target, d.getenv)
+	decoded, err := executeAndValidateProbe(context.Background(), resolved, d.getenv)
 	return writeProbeTestResult(d, probeName, *asJSON, decoded, err)
+}
+
+func resolveProbeTarget(cfgPath, probeName string) (*core.ProbeConfig, error) {
+	cfg, err := core.LoadDeclarativeConfig(cfgPath)
+	if err == nil {
+		for i := range cfg.Probes {
+			if cfg.Probes[i].Name == probeName {
+				return &cfg.Probes[i], nil
+			}
+		}
+		if _, ok := probes.LookupPreset(probeName); !ok {
+			return nil, fmt.Errorf("probe %q not found in %s", probeName, core.Sanitize(cfgPath))
+		}
+	} else if _, ok := probes.LookupPreset(probeName); !ok {
+		return nil, fmt.Errorf("load %s: %w", core.Sanitize(cfgPath), err)
+	}
+	return &core.ProbeConfig{Name: probeName, Preset: probeName}, nil
 }
 
 func executeAndValidateProbe(ctx context.Context, p core.ProbeConfig, getenv func(string) string) (any, error) {

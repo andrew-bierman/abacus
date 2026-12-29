@@ -76,7 +76,6 @@ func TestInitCommand_DryRunAndYes(t *testing.T) {
 }
 
 func TestUpCommand_OnceJSONAndQR(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
 	toml := "version = 1\n[hub]\nmode = \"hub\"\nlisten = \"127.0.0.1:0\"\ntoken_env = \"ABACUS_TEST_TOKEN\"\n"

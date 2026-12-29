@@ -218,6 +218,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	o.bind(fs, cmd == "tasks", true)
 	if cmd == "tasks" {
+		o.bindRepo(fs)
 		o.bindAll(fs)
 	}
 	if fs.Parse(rest) != nil {

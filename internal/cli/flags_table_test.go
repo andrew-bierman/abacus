@@ -140,6 +140,10 @@ func TestPerCommandFlagTable(t *testing.T) {
 		{name: "status --json", args: []string{"status", "--json"}, wantExit: 0, wantBuild: true, flag: "json", wantHelp: true},
 		{name: "status --lambe-config", args: []string{"status", "--lambe-config", "x"}, wantExit: 0, wantBuild: true, flag: "lambe-config", wantHelp: true},
 		{name: "status --tracker", args: []string{"status", "--tracker", tracker}, wantExit: 0, wantBuild: true, flag: "tracker", wantHelp: true},
+		{name: "status --repo", args: []string{"status", "--repo", "andrew-bierman/abacus"}, wantExit: 0, wantBuild: true, flag: "repo", wantHelp: true},
+		{name: "status --repo bad", args: []string{"status", "--repo", "not-a-slug"}, wantExit: 2, wantStderr: "--repo:", flag: "repo", wantHelp: true},
+		{name: "status --repo demo conflict", args: []string{"status", "--demo", "--repo", "andrew-bierman/abacus"}, wantExit: 2, wantStderr: "demo", flag: "repo", wantHelp: true},
+		{name: "status --repo tracker conflict", args: []string{"status", "--tracker", tracker, "--repo", "andrew-bierman/abacus"}, wantExit: 2, wantStderr: "opposites", flag: "repo", wantHelp: true},
 		{name: "status --tab", args: []string{"status", "--tab", "board"}, wantExit: 2, wantStderr: notDefined + "tab", flag: "tab"},
 		{name: "status bogus", args: []string{"status", "--bogus"}, wantExit: 2, wantStderr: notDefined + "bogus", flag: "bogus"},
 
@@ -150,6 +154,7 @@ func TestPerCommandFlagTable(t *testing.T) {
 		{name: "tui --lambe-config", args: []string{"tui", "--lambe-config", "x"}, wantExit: 0, wantBuild: true, flag: "lambe-config", wantHelp: true},
 		{name: "tui --tracker", args: []string{"tui", "--tracker", tracker}, wantExit: 2, wantStderr: notDefined + "tracker", flag: "tracker"},
 		{name: "tui --tab", args: []string{"tui", "--tab", "board"}, wantExit: 0, wantBuild: true, flag: "tab", wantHelp: true},
+		{name: "tui --repo", args: []string{"tui", "--repo", "andrew-bierman/abacus"}, wantExit: 0, wantBuild: true, flag: "repo", wantHelp: true},
 		{name: "tui --tab bogus value", args: []string{"tui", "--tab", "nope"}, wantExit: 2, wantStderr: "tui: --tab takes", flag: "tab", wantHelp: true},
 		{name: "tui bogus", args: []string{"tui", "--bogus"}, wantExit: 2, wantStderr: notDefined + "bogus", flag: "bogus"},
 	}
@@ -195,8 +200,8 @@ func TestHelpListsExactlyTheAcceptedFlags(t *testing.T) {
 		"version": {"json"},
 		"doctor":  {"demo", "json", "lambe-config", "repo", "tracker", "verbose"},
 		"pace":    {"json", "limits", "repo"},
-		"status":  {"all", "demo", "json", "lambe-config", "root", "tracker"},
-		"tui":     {"demo", "lambe-config", "tab"},
+		"status":  {"all", "demo", "json", "lambe-config", "repo", "root", "tracker"},
+		"tui":     {"demo", "lambe-config", "repo", "tab"},
 	}
 	flagName := regexp.MustCompile(`(?m)^  --([a-z-]+)`)
 	for cmd, flags := range want {

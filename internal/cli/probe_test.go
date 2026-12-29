@@ -14,7 +14,6 @@ import (
 )
 
 func TestProbeTestCommand_HTTPWithGojqMapAndValidation(t *testing.T) {
-	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/raw" {
 			_, _ = w.Write([]byte(`{"accounts":[{"alias":"personal","pct":55}]}`))
@@ -80,5 +79,14 @@ url = "` + srv.URL + `/bad"
 	code = Run([]string{"probe", "test", "nope", "--config", cfgPath}, Deps{Out: &out, Err: &errOut, Version: "t"})
 	if code != core.ExitFail || !strings.Contains(errOut.String(), "not found") {
 		t.Fatalf("expected not found error, got code=%d err=%q", code, errOut.String())
+	}
+
+	// One-line preset config validates cleanly via LoadDeclarativeConfig
+	presetCfgPath := filepath.Join(dir, "preset.toml")
+	if err := os.WriteFile(presetCfgPath, []byte("version = 1\n[[probes]]\nname = \"ccusage\"\npreset = \"ccusage\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := core.LoadDeclarativeConfig(presetCfgPath); err != nil {
+		t.Fatalf("1-line preset config failed LoadDeclarativeConfig: %v", err)
 	}
 }
