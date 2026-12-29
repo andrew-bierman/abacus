@@ -12,7 +12,7 @@ import Testing
             subtitle: subtitle,
             host: host,
             collectedAt: "2026-12-28T23:55:00Z",
-            blocks: [.badge(label: "ok", tone: "ok")]
+            blocks: [ProbeCardBlock(type: .badge, label: "ok", tone: "ok")]
         )
     }
 
