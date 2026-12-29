@@ -17,6 +17,10 @@ public struct RootView: View {
     @SceneStorage("abacus.restoration") private var restored = ""
     @FocusState private var searchFocused: Bool
     @Environment(\.openWindow) private var openWindow
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var morePath: [AppSection] = []
+    #endif
 
     var onTryDemo: (() -> Void)?
     var onLeaveDemo: (() -> Void)?
@@ -36,43 +40,25 @@ public struct RootView: View {
         )
     }
 
+    private var isCompactWidth: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
     public var body: some View {
-        NavigationSplitView {
-            List(selection: sidebarSelection) {
-                sidebarSection("Work", AppSection.work)
-                sidebarSection("Fleet", AppSection.fleet)
-                sidebarSection("System", AppSection.system)
+        Group {
+            #if os(iOS)
+            if isCompactWidth {
+                compactBody
+            } else {
+                regularBody
             }
-            .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
-            .accessibilityLabel("Sections")
-            .contextMenu(forSelectionType: AppSection.self) { sections in
-                if let s = sections.first { Button("Open in New Window") { openWindow(value: WindowSeed(section: s.rawValue)) } }
-            }
-            .safeAreaInset(edge: .bottom, spacing: Space.none) {
-                VStack(spacing: Space.xxs) {
-                    if let updates { UpdateIndicator(updates: updates) }
-                    HealthFooter(model: model)
-                }
-                .padding(.bottom, Space.sm)
-            }
-        } detail: {
-            // A stack, not a safe-area inset: an inspector inside a screen extends under an inset bar and hides its bottom.
-            VStack(spacing: Space.none) {
-                // The window never waits for data: until the setup report says the app needs the welcome screen, the
-                // screen itself shows (and explains) its own loading.
-                Group {
-                    if model.showsWelcome { WelcomeView(model: model) }
-                    else { detail }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                StatusBar(model: model)
-            }
-                .navigationTitle(model.windowTitle)
-                .platformNavigationSubtitle(model.windowSubtitle)
-                // After the screen and its status bar, so the panel runs to the bottom edge beside the footer, not under it.
-                .inspector(isPresented: inspectorShown) {
-                    inspectorContent.inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
-                }
+            #else
+            regularBody
+            #endif
         }
         .searchable(text: $model.globalQuery, placement: .toolbar, prompt: "Search everything, e.g. in:tasks lease")
         .searchFocused($searchFocused)
@@ -108,6 +94,136 @@ public struct RootView: View {
         .onAppear { if restored.isEmpty { model.applyPendingSeed() } else { model.restorationJSON = restored } }
         .onChange(of: model.restoration) { restored = model.restorationJSON }
     }
+
+    private var regularBody: some View {
+        NavigationSplitView {
+            List(selection: sidebarSelection) {
+                sidebarSection("Work", AppSection.work)
+                sidebarSection("Fleet", AppSection.fleet)
+                sidebarSection("System", AppSection.system)
+            }
+            .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
+            .accessibilityLabel("Sections")
+            .contextMenu(forSelectionType: AppSection.self) { sections in
+                if let s = sections.first { Button("Open in New Window") { openWindow(value: WindowSeed(section: s.rawValue)) } }
+            }
+            .safeAreaInset(edge: .bottom, spacing: Space.none) {
+                VStack(spacing: Space.xxs) {
+                    if let updates { UpdateIndicator(updates: updates) }
+                    HealthFooter(model: model)
+                }
+                .padding(.bottom, Space.sm)
+            }
+        } detail: {
+            detailContainer
+        }
+    }
+
+    private var detailContainer: some View {
+        // A stack, not a safe-area inset: an inspector inside a screen extends under an inset bar and hides its bottom.
+        VStack(spacing: Space.none) {
+            // The window never waits for data: until the setup report says the app needs the welcome screen, the
+            // screen itself shows (and explains) its own loading.
+            Group {
+                if model.showsWelcome { WelcomeView(model: model) }
+                else { detail }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            StatusBar(model: model)
+        }
+        .navigationTitle(model.windowTitle)
+        .platformNavigationSubtitle(model.windowSubtitle)
+        // After the screen and its status bar, so the panel runs to the bottom edge beside the footer, not under it.
+        .inspector(isPresented: inspectorShown) {
+            inspectorContent.inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
+        }
+    }
+
+    #if os(iOS)
+    private var compactTabBinding: Binding<CompactTab> {
+        Binding(
+            get: { CompactTab.tab(for: model.selection) },
+            set: { tab in
+                if let section = tab.section {
+                    model.selection = section
+                } else if CompactTab.tab(for: model.selection) != .more {
+                    morePath = []
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var compactBody: some View {
+        if model.showsWelcome {
+            NavigationStack {
+                VStack(spacing: Space.none) {
+                    WelcomeView(model: model)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    StatusBar(model: model)
+                }
+                .navigationTitle(model.windowTitle)
+            }
+        } else {
+            TabView(selection: compactTabBinding) {
+                ForEach(CompactTab.primarySections) { section in
+                    NavigationStack {
+                        detailContainer
+                    }
+                    .tabItem {
+                        Label(LocalizedStringKey(section.title), systemImage: section.symbol)
+                    }
+                    .badge(badge(section))
+                    .tag(CompactTab.tab(for: section))
+                }
+
+                NavigationStack(path: $morePath) {
+                    List {
+                        compactMoreSection("Work", AppSection.work)
+                        compactMoreSection("Fleet", AppSection.fleet)
+                        compactMoreSection("System", AppSection.system)
+                        Section {
+                            if let updates { UpdateIndicator(updates: updates) }
+                            HealthFooter(model: model)
+                        }
+                    }
+                    .navigationTitle("More")
+                    .navigationDestination(for: AppSection.self) { section in
+                        detailContainer
+                            .onAppear {
+                                if model.selection != section {
+                                    model.selection = section
+                                }
+                            }
+                    }
+                }
+                .tabItem {
+                    Label("More", systemImage: CompactTab.more.symbol)
+                }
+                .tag(CompactTab.more)
+            }
+            .onChange(of: model.selection) { _, newValue in
+                if CompactTab.tab(for: newValue) == .more, morePath.last != newValue {
+                    morePath = [newValue]
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func compactMoreSection(_ title: LocalizedStringKey, _ items: [AppSection]) -> some View {
+        let visible = CompactTab.moreSections(from: items, hides: model.hides)
+        if !visible.isEmpty {
+            Section(title) {
+                ForEach(visible) { section in
+                    NavigationLink(value: section) {
+                        Label(LocalizedStringKey(section.title), systemImage: section.symbol)
+                    }
+                }
+            }
+        }
+    }
+    #endif
 
     func sidebarSection(_ title: LocalizedStringKey, _ items: [AppSection]) -> some View {
         Section(title) {
