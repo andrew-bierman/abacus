@@ -33,8 +33,9 @@ this page puts them side by side. To report a problem, see [SECURITY.md](../SECU
 `abacus up` runs in the foreground until you stop it and lets other machines read this one.
 
 - **Address.** `--listen`, else `listen` under `[hub]` in `config.toml`, else `127.0.0.1:8443`. `abacus init --mode hub`
-  writes `0.0.0.0:8443`, which is every network interface. The server speaks HTTP without TLS, so the token and the
-  answers are readable on the way unless the network encrypts them (Tailscale does).
+  (the mode `abacus init --tailscale` uses when you name none) writes `0.0.0.0:8443`, which is every network interface,
+  unless you pass `--listen`. The server speaks HTTP without TLS, so the token and the answers are readable on the way
+  unless the network encrypts them (Tailscale does).
 - **Token.** Optional. `--token-env`, or `token_env` under `[hub]`, names the environment variable that holds it. If
   no variable is named, or the named one is empty (Abacus prints a warning then), anyone who can reach the address can
   read every endpoint. The token is compared in constant time.
