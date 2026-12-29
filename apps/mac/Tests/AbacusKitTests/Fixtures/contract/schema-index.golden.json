@@ -32,6 +32,11 @@
       "file": "agents.json"
     },
     {
+      "name": "factory",
+      "commands": "factory",
+      "file": "factory.json"
+    },
+    {
       "name": "search",
       "commands": "search",
       "file": "search.json"
