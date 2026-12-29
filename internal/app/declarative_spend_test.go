@@ -76,4 +76,17 @@ func TestFetchHubSpendAggregatesHealthyAndTracksUnreachable(t *testing.T) {
 	if len(got.Unreachable) != 1 || got.Unreachable[0] != "offline-box" {
 		t.Fatalf("Unreachable = %v, want [offline-box]", got.Unreachable)
 	}
+
+	fleetCard := got.Card("2026-12-28T23:55:00Z")
+	if err := fleetCard.Validate(); err != nil {
+		t.Fatalf("HubSpendSummary.Card invalid: %v", err)
+	}
+	if fleetCard.ID != "fleet-spend" || len(fleetCard.Blocks) < 4 {
+		t.Fatalf("unexpected fleetCard: %+v", fleetCard)
+	}
+
+	cards := FetchHubSpendCards(context.Background(), hosts)
+	if len(cards) != 2 || cards[0].Host != "hetzner-5" || cards[1].Host != "nucbox" {
+		t.Fatalf("FetchHubSpendCards = %+v, want 2 cards [hetzner-5, nucbox]", cards)
+	}
 }
