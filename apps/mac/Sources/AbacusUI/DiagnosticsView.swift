@@ -1,5 +1,4 @@
 import AbacusKit
-import AppKit
 import SwiftUI
 
 /// Settings: a page picker (General, Diagnostics) above the page. Diagnostics used to be its own screen (Doctor).
@@ -115,8 +114,7 @@ struct DiagnosticsView: View {
     }
 
     private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        PlatformClipboard.copy(text)
     }
 }
 

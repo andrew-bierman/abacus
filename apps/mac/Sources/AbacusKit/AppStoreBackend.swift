@@ -113,7 +113,10 @@ public actor AppStoreBackend: AbacusAPI {
     }
 
     public func setupState() async throws -> SetupReport {
-        try decode(SetupReport.self, json: #"{"schema_version":1,"plan_digest":"","steps":[]}"#)
+        try decode(
+            SetupReport.self,
+            json: #"{"schema_version":1,"plan_digest":"","steps":[{"step":"workspace","domain":"tasks","state":"needed","message":"Choose a local folder, connect a host, or explore demo data."}]}"#
+        )
     }
 
     public func configShow() async throws -> ConfigShow {

@@ -2,13 +2,16 @@ package probes
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,19 +20,21 @@ const defaultServerTTL = 60 * time.Second
 
 // HostServerConfig configures the pure-Go HTTP probe host server (`abacus up`).
 type HostServerConfig struct {
-	Host          string
-	ListenAddr    string
-	BearerToken   string
-	DefaultTTL    time.Duration
-	Now           func() time.Time
-	QuotaProducer func(context.Context) (QuotaPayload, error)
-	SpendProducer func(context.Context) (SpendPayload, error)
-	TasksProducer func(context.Context) (TasksPayload, error)
-	CardsProducer func(context.Context) (CardPayload, error)
+	Host              string
+	ListenAddr        string
+	BearerToken       string
+	DefaultTTL        time.Duration
+	Now               func() time.Time
+	QuotaProducer     func(context.Context) (QuotaPayload, error)
+	SpendProducer     func(context.Context) (SpendPayload, error)
+	TasksProducer     func(context.Context) (TasksPayload, error)
+	CardsProducer     func(context.Context) (CardPayload, error)
+	CardsDeckProducer func(context.Context) ([]CardPayload, error)
 }
 
 type cachedJSON struct {
 	body      []byte
+	etag      string
 	expiresAt time.Time
 }
 
@@ -137,12 +142,12 @@ func (s *HostServer) handleQuota(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	body, ttlSecs, err := s.cachedQuota(r.Context())
+	entry, err := s.cachedQuota(r.Context())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSONBytes(w, http.StatusOK, body, ttlSecs)
+	writeJSONCached(w, r, entry, s.ttlSeconds())
 }
 
 func (s *HostServer) handleSpend(w http.ResponseWriter, r *http.Request) {
@@ -154,12 +159,12 @@ func (s *HostServer) handleSpend(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	body, ttlSecs, err := s.cachedSpend(r.Context())
+	entry, err := s.cachedSpend(r.Context())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSONBytes(w, http.StatusOK, body, ttlSecs)
+	writeJSONCached(w, r, entry, s.ttlSeconds())
 }
 
 func (s *HostServer) handleTasks(w http.ResponseWriter, r *http.Request) {
@@ -171,12 +176,12 @@ func (s *HostServer) handleTasks(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	body, ttlSecs, err := s.cachedTasks(r.Context())
+	entry, err := s.cachedTasks(r.Context())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSONBytes(w, http.StatusOK, body, ttlSecs)
+	writeJSONCached(w, r, entry, s.ttlSeconds())
 }
 
 func (s *HostServer) handleCards(w http.ResponseWriter, r *http.Request) {
@@ -188,22 +193,31 @@ func (s *HostServer) handleCards(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	body, ttlSecs, err := s.cachedCards(r.Context())
+	entry, err := s.cachedCards(r.Context())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSONBytes(w, http.StatusOK, body, ttlSecs)
+	writeJSONCached(w, r, entry, s.ttlSeconds())
 }
 
-func (s *HostServer) cachedQuota(ctx context.Context) ([]byte, int, error) {
+func (s *HostServer) ttlSeconds() int {
+	return int(s.cfg.DefaultTTL.Seconds())
+}
+
+func computeETag(body []byte) string {
+	sum := sha256.Sum256(body)
+	return `"` + hex.EncodeToString(sum[:8]) + `"`
+}
+
+func (s *HostServer) cachedQuota(ctx context.Context) (cachedJSON, error) {
 	now := s.now()
-	ttlSecs := int(s.cfg.DefaultTTL.Seconds())
+	ttlSecs := s.ttlSeconds()
 	s.mu.Lock()
 	if s.quotaCache != nil && now.Before(s.quotaCache.expiresAt) {
-		b := s.quotaCache.body
+		c := *s.quotaCache
 		s.mu.Unlock()
-		return b, ttlSecs, nil
+		return c, nil
 	}
 	s.mu.Unlock()
 
@@ -212,7 +226,7 @@ func (s *HostServer) cachedQuota(ctx context.Context) ([]byte, int, error) {
 	if s.cfg.QuotaProducer != nil {
 		payload, err = s.cfg.QuotaProducer(ctx)
 		if err != nil {
-			return nil, 0, err
+			return cachedJSON{}, err
 		}
 	} else {
 		payload = QuotaPayload{
@@ -233,27 +247,28 @@ func (s *HostServer) cachedQuota(ctx context.Context) ([]byte, int, error) {
 		payload.Entries = []QuotaEntry{}
 	}
 	if err := payload.Validate(); err != nil {
-		return nil, 0, err
+		return cachedJSON{}, err
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return nil, 0, err
+		return cachedJSON{}, err
 	}
 
+	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
 	s.mu.Lock()
-	s.quotaCache = &cachedJSON{body: b, expiresAt: now.Add(s.cfg.DefaultTTL)}
+	s.quotaCache = &c
 	s.mu.Unlock()
-	return b, ttlSecs, nil
+	return c, nil
 }
 
-func (s *HostServer) cachedSpend(ctx context.Context) ([]byte, int, error) {
+func (s *HostServer) cachedSpend(ctx context.Context) (cachedJSON, error) {
 	now := s.now()
-	ttlSecs := int(s.cfg.DefaultTTL.Seconds())
+	ttlSecs := s.ttlSeconds()
 	s.mu.Lock()
 	if s.spendCache != nil && now.Before(s.spendCache.expiresAt) {
-		b := s.spendCache.body
+		c := *s.spendCache
 		s.mu.Unlock()
-		return b, ttlSecs, nil
+		return c, nil
 	}
 	s.mu.Unlock()
 
@@ -262,7 +277,7 @@ func (s *HostServer) cachedSpend(ctx context.Context) ([]byte, int, error) {
 	if s.cfg.SpendProducer != nil {
 		payload, err = s.cfg.SpendProducer(ctx)
 		if err != nil {
-			return nil, 0, err
+			return cachedJSON{}, err
 		}
 	} else {
 		payload = SpendPayload{
@@ -284,27 +299,28 @@ func (s *HostServer) cachedSpend(ctx context.Context) ([]byte, int, error) {
 		payload.Entries = []SpendEntry{}
 	}
 	if err := payload.Validate(); err != nil {
-		return nil, 0, err
+		return cachedJSON{}, err
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return nil, 0, err
+		return cachedJSON{}, err
 	}
 
+	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
 	s.mu.Lock()
-	s.spendCache = &cachedJSON{body: b, expiresAt: now.Add(s.cfg.DefaultTTL)}
+	s.spendCache = &c
 	s.mu.Unlock()
-	return b, ttlSecs, nil
+	return c, nil
 }
 
-func (s *HostServer) cachedTasks(ctx context.Context) ([]byte, int, error) {
+func (s *HostServer) cachedTasks(ctx context.Context) (cachedJSON, error) {
 	now := s.now()
-	ttlSecs := int(s.cfg.DefaultTTL.Seconds())
+	ttlSecs := s.ttlSeconds()
 	s.mu.Lock()
 	if s.tasksCache != nil && now.Before(s.tasksCache.expiresAt) {
-		b := s.tasksCache.body
+		c := *s.tasksCache
 		s.mu.Unlock()
-		return b, ttlSecs, nil
+		return c, nil
 	}
 	s.mu.Unlock()
 
@@ -313,7 +329,7 @@ func (s *HostServer) cachedTasks(ctx context.Context) ([]byte, int, error) {
 	if s.cfg.TasksProducer != nil {
 		payload, err = s.cfg.TasksProducer(ctx)
 		if err != nil {
-			return nil, 0, err
+			return cachedJSON{}, err
 		}
 	} else {
 		payload = TasksPayload{
@@ -334,68 +350,124 @@ func (s *HostServer) cachedTasks(ctx context.Context) ([]byte, int, error) {
 		payload.Entries = []TaskEntry{}
 	}
 	if err := payload.Validate(); err != nil {
-		return nil, 0, err
+		return cachedJSON{}, err
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return nil, 0, err
+		return cachedJSON{}, err
 	}
 
+	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
 	s.mu.Lock()
-	s.tasksCache = &cachedJSON{body: b, expiresAt: now.Add(s.cfg.DefaultTTL)}
+	s.tasksCache = &c
 	s.mu.Unlock()
-	return b, ttlSecs, nil
+	return c, nil
 }
 
-func (s *HostServer) cachedCards(ctx context.Context) ([]byte, int, error) {
+func (s *HostServer) cachedCards(ctx context.Context) (cachedJSON, error) {
 	now := s.now()
-	ttlSecs := int(s.cfg.DefaultTTL.Seconds())
+	ttlSecs := s.ttlSeconds()
 	s.mu.Lock()
 	if s.cardsCache != nil && now.Before(s.cardsCache.expiresAt) {
-		b := s.cardsCache.body
+		c := *s.cardsCache
 		s.mu.Unlock()
-		return b, ttlSecs, nil
+		return c, nil
 	}
 	s.mu.Unlock()
 
-	var payload CardPayload
-	var err error
-	if s.cfg.CardsProducer != nil {
-		payload, err = s.cfg.CardsProducer(ctx)
+	var b []byte
+	if s.cfg.CardsDeckProducer != nil {
+		cards, err := s.cfg.CardsDeckProducer(ctx)
 		if err != nil {
-			return nil, 0, err
+			return cachedJSON{}, err
+		}
+		if cards == nil {
+			cards = []CardPayload{}
+		}
+		for i := range cards {
+			if cards[i].Schema == "" {
+				cards[i].Schema = SchemaCardV1
+			}
+			if cards[i].CollectedAt == "" {
+				cards[i].CollectedAt = now.UTC().Format(time.RFC3339)
+			}
+			if err := cards[i].Validate(); err != nil {
+				return cachedJSON{}, fmt.Errorf("cards[%d]: %w", i, err)
+			}
+		}
+		b, err = json.Marshal(cards)
+		if err != nil {
+			return cachedJSON{}, err
 		}
 	} else {
-		payload = CardPayload{
-			Schema:      SchemaCardV1,
-			ID:          "host-status",
-			Title:       s.cfg.Host,
-			Host:        s.cfg.Host,
-			CollectedAt: now.UTC().Format(time.RFC3339),
-			TTLSeconds:  &ttlSecs,
-			Blocks: []CardBlock{
-				{Type: BlockBadge, Label: "status", Value: "online"},
-			},
+		var payload CardPayload
+		var err error
+		if s.cfg.CardsProducer != nil {
+			payload, err = s.cfg.CardsProducer(ctx)
+			if err != nil {
+				return cachedJSON{}, err
+			}
+		} else {
+			payload = CardPayload{
+				Schema:      SchemaCardV1,
+				ID:          "host-status",
+				Title:       s.cfg.Host,
+				Host:        s.cfg.Host,
+				CollectedAt: now.UTC().Format(time.RFC3339),
+				TTLSeconds:  &ttlSecs,
+				Blocks: []CardBlock{
+					{Type: BlockBadge, Label: "status", Value: "online"},
+				},
+			}
+		}
+		if payload.Schema == "" {
+			payload.Schema = SchemaCardV1
+		}
+		if payload.CollectedAt == "" {
+			payload.CollectedAt = now.UTC().Format(time.RFC3339)
+		}
+		if err := payload.Validate(); err != nil {
+			return cachedJSON{}, err
+		}
+		b, err = json.Marshal(payload)
+		if err != nil {
+			return cachedJSON{}, err
 		}
 	}
-	if payload.Schema == "" {
-		payload.Schema = SchemaCardV1
-	}
-	if payload.CollectedAt == "" {
-		payload.CollectedAt = now.UTC().Format(time.RFC3339)
-	}
-	if err := payload.Validate(); err != nil {
-		return nil, 0, err
-	}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return nil, 0, err
-	}
 
+	c := cachedJSON{body: b, etag: computeETag(b), expiresAt: now.Add(s.cfg.DefaultTTL)}
 	s.mu.Lock()
-	s.cardsCache = &cachedJSON{body: b, expiresAt: now.Add(s.cfg.DefaultTTL)}
+	s.cardsCache = &c
 	s.mu.Unlock()
-	return b, ttlSecs, nil
+	return c, nil
+}
+
+func ifNoneMatchMatches(header, etag string) bool {
+	if header == "" || etag == "" {
+		return false
+	}
+	for _, part := range strings.Split(header, ",") {
+		tag := strings.TrimSpace(part)
+		if tag == "*" || tag == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func writeJSONCached(w http.ResponseWriter, r *http.Request, c cachedJSON, ttlSecs int) {
+	if c.etag != "" {
+		w.Header().Set("ETag", c.etag)
+		if ifNoneMatchMatches(r.Header.Get("If-None-Match"), c.etag) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if ttlSecs > 0 {
+				w.Header().Set("Cache-Control", fmt.Sprintf("max-age=%d", ttlSecs))
+			}
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	writeJSONBytes(w, http.StatusOK, c.body, ttlSecs)
 }
 
 func writeJSONBytes(w http.ResponseWriter, status int, body []byte, ttlSecs int) {
