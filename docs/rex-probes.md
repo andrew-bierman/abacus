@@ -20,18 +20,35 @@ Abacus displays rate-limit quotas, pace projections, and AI spend across local a
 
 ## Versioned JSON Contracts
 
-Abacus declares two open, additive JSON Schema (Draft 2020-12) contracts under `docs/schema/v1/`:
+Abacus declares four open, additive JSON Schema (Draft 2020-12) contracts under `docs/schema/v1/`:
 
 | Contract | Schema file | Purpose |
 |---|---|---|
 | `abacus.quota.v1` | [probe-quota.schema.json](schema/v1/probe-quota.schema.json) | Provider/account quota windows (`5h`, `7d`, `monthly`, credits), reset timestamps, and pace projections. |
 | `abacus.spend.v1` | [probe-spend.schema.json](schema/v1/probe-spend.schema.json) | Provider/account/model/project spend, USD budgets, burn rates, and token breakdowns. |
+| `abacus.tasks.v1` | [probe-tasks.schema.json](schema/v1/probe-tasks.schema.json) | Host task snapshots (`id`, `title`, `status`, `priority`, `assignee`, `depends_on`) surfaced in `Factory` and `Tasks`. |
+| `abacus.card.v1` | [probe-card.schema.json](schema/v1/probe-card.schema.json) | Custom telemetry cards rendered natively in the `Cards` tab and Mac app. |
 
 Contract rules:
-- **Versioned envelope**: every payload carries `"schema": "abacus.quota.v1"` or `"schema": "abacus.spend.v1"` and an RFC 3339 `"collected_at"` timestamp.
+- **Versioned envelope**: every payload carries `"schema": "abacus.quota.v1"`, `"abacus.spend.v1"`, `"abacus.tasks.v1"`, or `"abacus.card.v1"` and an RFC 3339 `"collected_at"` timestamp.
 - **Open & forward-compatible**: schemas never set `additionalProperties: false`. Unknown fields are ignored safely by decoders, and `meta` objects are preserved for probe-specific data.
 - **Unknown stays omitted**: if a source does not know `used_pct` or `cost_usd`, omit the field rather than sending `0`. For quota windows, Abacus derives `used_pct` automatically from `100 - remaining_pct` or `(used / limit) * 100` when omitted.
 - **Bounded & sanitized**: Abacus rejects payloads larger than 1 MiB and strips terminal control characters from every display string before rendering.
+
+## Built-in `abacus up`, Presets, `gojq` Maps, and `probes.d/`
+
+Instead of running a separate bridge, each host can run `abacus up` directly:
+
+```sh
+abacus init               # generate version = 1 ~/.config/abacus/config.toml
+abacus probe test ccswap  # run probe or preset, apply gojq map, validate abacus.*.v1
+abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tailscale/LAN URL & QR code
+```
+
+- **Built-in 1-line presets**: `preset = "ccswap"` (prefers `ccswap list --json`, falls back to `cswap`), `"cswap"`, `"ccusage"`, or `"codexbar"` in `[[probes]]`.
+- **Pure-Go `gojq` `map`**: any probe can reshape arbitrary CLI JSON into `abacus.*.v1` inline via `map = "..."` in `config.toml` without external `jq`.
+- **SwiftBar-style `probes.d/` drop-ins**: executable scripts in `~/.config/abacus/probes.d/` are discovered automatically and served by `abacus up` (including `/tasks` and `/cards`).
+- **Multi-host fan-out**: add `[[hub.hosts]]` entries in `config.toml` to poll peers concurrently over HTTP/HTTPS into `Factory` and `Cards`.
 
 ## Declarative `rex-probes` Config Example
 
