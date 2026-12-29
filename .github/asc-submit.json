@@ -1,0 +1,30 @@
+{
+  "bundle_id": "com.andrewbierman.abacus",
+  "version": "apps/mac/project.yml",
+  "primary_category": "DEVELOPER_TOOLS",
+  "secondary_category": "PRODUCTIVITY",
+  "content_rights": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "free_pricing": true,
+  "uses_non_exempt_encryption": false,
+  "age_rating": {
+    "preset": "4+"
+  },
+  "review": {
+    "demo_account_required": false
+  },
+  "metadata": {
+    "subtitle": "Agent & Task Cockpit",
+    "promotional_text": "Track coding agents, Beads tasks, leases, and GitHub issues from one native Mac cockpit with built-in demo mode and App Sandbox support.",
+    "keywords": "coding,agents,tasks,developer,cockpit,beads,kanban,github,issues,workflow,productivity,dashboard",
+    "description": "Abacus is a native Mac cockpit for coding agents and the tasks they share.\n\nSee every active agent, task, queue, and lease across your repositories in one focused window—without switching terminals or losing track of what is blocked, working, or ready next.\n\n- Built-in Demo Mode: Explore the full workspace immediately on first launch with realistic sample agents, tasks, queues, and leases—no account or external server required.\n- Board, Tasks, Leases, Queues & Agents: Inspect work in list or board views, filter by status or owner, and drill into task details and activity streams.\n- Connect Your Own Server: Point Abacus at a self-hosted remote Abacus server over HTTPS whenever you are ready to monitor live workflows.\n- Native macOS Experience: Built with SwiftUI, App Sandbox, keyboard navigation, and Light, Dark, and Tinted app icons.",
+    "whats_new": "Initial Mac App Store release with native App Sandbox support, built-in demo mode, and Light, Dark, and Tinted app icons.",
+    "copyright": "© 2026 Bierman Collective LLC",
+    "marketing_url": "https://andrew-bierman.github.io/abacus/",
+    "support_url": "https://github.com/andrew-bierman/abacus/issues",
+    "privacy_url": "https://biermancollective.com/privacy-policy",
+    "review_notes": "Abacus launches directly into a self-contained in-process Demo Mode populated with sample agents, tasks, queues, and leases. No account, sign-in, external server, or local CLI installation is required to evaluate every view and workflow. Users may optionally configure a remote HTTPS Abacus server endpoint in Settings."
+  },
+  "platforms": {
+    "macos": {}
+  }
+}
