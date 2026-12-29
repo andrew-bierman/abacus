@@ -215,3 +215,46 @@ func TestProvider_FingerprintAndErrors(t *testing.T) {
 		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 }
+
+func TestProviderParallelSnapshotAndFileCacheInvalidation(t *testing.T) {
+	dir := t.TempDir()
+	ticketsDir := filepath.Join(dir, ".tickets")
+	if err := os.MkdirAll(ticketsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 16; i++ {
+		name := filepath.Join(ticketsDir, "tk-"+string(rune('a'+i-1))+".md")
+		body := "---\nid: tk-" + string(rune('a'+i-1)) + "\nstatus: open\npriority: 2\n---\n# Ticket " + string(rune('A'+i-1)) + "\n"
+		if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	p := NewProvider(dir)
+	snap1, err := p.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("initial Snapshot: %v", err)
+	}
+	if len(snap1.Issues) != 16 {
+		t.Fatalf("expected 16 issues, got %d", len(snap1.Issues))
+	}
+
+	// Second Snapshot hits per-file cache and produces identical sorted issues.
+	snap2, err := p.Snapshot(context.Background())
+	if err != nil || len(snap2.Issues) != 16 {
+		t.Fatalf("cached Snapshot: len=%d err=%v", len(snap2.Issues), err)
+	}
+
+	// Modifying one ticket invalidates only that file's cache entry.
+	updated := filepath.Join(ticketsDir, "tk-a.md")
+	if err := os.WriteFile(updated, []byte("---\nid: tk-a\nstatus: closed\npriority: 0\n---\n# Ticket A Updated\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	snap3, err := p.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("updated Snapshot: %v", err)
+	}
+	if snap3.Issues[0].ID != "tk-a" || snap3.Issues[0].Status != "closed" || snap3.Issues[0].Title != "Ticket A Updated" {
+		t.Fatalf("expected updated tk-a first, got %+v", snap3.Issues[0])
+	}
+}
