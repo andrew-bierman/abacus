@@ -217,6 +217,7 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	asJSON := jsonBool(d, fs, "print JSON")
 	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	o.bind(fs, cmd == "tasks", true)
+	o.bindConfig(fs)
 	if cmd == "tasks" {
 		o.bindRepo(fs)
 		o.bindAll(fs)

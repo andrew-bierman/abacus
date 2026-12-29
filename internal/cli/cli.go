@@ -29,6 +29,9 @@ type Options struct {
 	// Repo is the validated GitHub repository slug ("owner/repo") from --repo.
 	Repo    string
 	repoSet bool // --repo was given, even with an empty value
+	// ConfigFile is the declarative config.toml path from --config ("" uses the default when present).
+	ConfigFile    string
+	configFileSet bool // --config was given, even with an empty value
 	// SingleTracker requires the task source to read one tracker, without workspace discovery.
 	SingleTracker bool
 	// LongLived says the process stays up and refreshes (serve), so a failed read is not remembered for long.
@@ -267,6 +270,9 @@ func dispatch(args []string, d Deps) int {
 		fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	}
 	o.bind(fs, cmd == "doctor" || cmd == "status", cmd != "version")
+	if cmd != "version" {
+		o.bindConfig(fs)
+	}
 	if cmd == "status" || cmd == "tui" {
 		o.bindRepo(fs)
 	}

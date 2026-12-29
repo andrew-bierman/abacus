@@ -30,6 +30,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	var o Options
 	o.bind(fs, true, true)
 	o.bindRepo(fs)
+	o.bindConfig(fs)
 	if verb == "list" || verb == "board" {
 		o.bindAll(fs)
 	}

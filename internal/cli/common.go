@@ -48,6 +48,10 @@ func (o *Options) bindRepo(fs *flag.FlagSet) {
 	fs.Func("repo", "GitHub repository (owner/repo) to read issues from over HTTPS; wins over .beads and local tasks", func(v string) error { o.Repo, o.repoSet = v, true; return nil })
 }
 
+func (o *Options) bindConfig(fs *flag.FlagSet) {
+	fs.Func("config", "declarative TOML config file (defaults to ~/.config/abacus/config.toml when present)", func(v string) error { o.ConfigFile, o.configFileSet = v, true; return nil })
+}
+
 // resolve finishes the options after the flags are parsed: ABACUS_DEMO turns demo on, --tracker is
 // validated like every tracker abacus switches to (core.ValidateTrackerDir), and a demo run is
 // marked so its JSON says so. It prints and returns an exit code when the options are unusable.
@@ -93,6 +97,17 @@ func (o *Options) resolve(d Deps) (code int, ok bool) {
 			return core.ExitUsage, false
 		}
 		o.Repo = owner + "/" + repo
+	}
+	if o.configFileSet && strings.TrimSpace(o.ConfigFile) == "" {
+		fmt.Fprintln(d.Err, "--config needs a file path (for example ~/.config/abacus/config.toml)")
+		return core.ExitUsage, false
+	}
+	if o.ConfigFile != "" {
+		if o.Demo {
+			fmt.Fprintln(d.Err, "--config cannot be combined with demo mode: demo data ignores config.toml")
+			return core.ExitUsage, false
+		}
+		o.ConfigFile = strings.TrimSpace(o.ConfigFile)
 	}
 	if c, isCounter := d.Out.(*counter); isCounter {
 		c.demo = o.Demo
