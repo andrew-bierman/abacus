@@ -55,14 +55,24 @@ type cachedProbe struct {
 	expiresAt time.Time
 }
 
+type inflightFetch struct {
+	done chan struct{}
+	res  FetchResult
+	err  error
+	gen  uint64
+}
+
 // HTTPFetcher polls an abacus.quota.v1 or abacus.spend.v1 HTTP/HTTPS endpoint
-// in pure Go with bounded payload reads, timeouts, optional bearer auth, and TTL caching.
+// in pure Go with bounded payload reads, timeouts, optional bearer auth, TTL caching,
+// and in-flight request coalescing.
 type HTTPFetcher struct {
 	cfg    HTTPConfig
 	client *http.Client
 
-	mu     sync.Mutex
-	cached *cachedProbe
+	mu       sync.Mutex
+	cached   *cachedProbe
+	inflight *inflightFetch
+	cacheGen uint64
 }
 
 // NewHTTPFetcher constructs an HTTPFetcher with sane timeout and TTL defaults.
@@ -97,11 +107,12 @@ func (f *HTTPFetcher) now() time.Time {
 func (f *HTTPFetcher) Invalidate() {
 	f.mu.Lock()
 	f.cached = nil
+	f.cacheGen++
 	f.mu.Unlock()
 }
 
-// Fetch returns a cached probe response when fresh, or fetches, validates, and caches
-// a new abacus.quota.v1 / abacus.spend.v1 payload from the configured URL.
+// Fetch returns a cached probe response when fresh, coalesces concurrent misses onto a
+// single in-flight HTTP request, or fetches, validates, and caches a new payload.
 func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 	if err := ctx.Err(); err != nil {
 		return FetchResult{}, err
@@ -124,7 +135,47 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 			prevResult = &cp
 		}
 	}
+	if f.inflight != nil {
+		call := f.inflight
+		f.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.res, call.err
+		case <-ctx.Done():
+			return FetchResult{}, ctx.Err()
+		}
+	}
+	call := &inflightFetch{done: make(chan struct{}), gen: f.cacheGen}
+	f.inflight = call
 	f.mu.Unlock()
+
+	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), f.cfg.Timeout)
+	go func() {
+		defer cancel()
+		res, err := f.fetchUncached(fetchCtx, prevETag, prevResult)
+		call.res = res
+		call.err = err
+
+		f.mu.Lock()
+		if err == nil && res.ExpiresAt.After(res.FetchedAt) && f.cacheGen == call.gen {
+			f.cached = &cachedProbe{result: res, etag: res.ETag, expiresAt: res.ExpiresAt}
+		}
+		if f.inflight == call {
+			f.inflight = nil
+		}
+		f.mu.Unlock()
+		close(call.done)
+	}()
+
+	select {
+	case <-call.done:
+		return call.res, call.err
+	case <-ctx.Done():
+		return FetchResult{}, ctx.Err()
+	}
+}
+
+func (f *HTTPFetcher) fetchUncached(ctx context.Context, prevETag string, prevResult *FetchResult) (FetchResult, error) {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.cfg.URL, nil)
 	if err != nil {
@@ -158,9 +209,6 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 		ttl := resolveTTL(resp.Header.Get("Cache-Control"), res.Payload, f.cfg.DefaultTTL)
 		if ttl > 0 {
 			res.ExpiresAt = fetchedAt.Add(ttl)
-			f.mu.Lock()
-			f.cached = &cachedProbe{result: res, etag: res.ETag, expiresAt: res.ExpiresAt}
-			f.mu.Unlock()
 		}
 		return res, nil
 	}
@@ -213,11 +261,7 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 	}
 
 	if ttl > 0 {
-		expiresAt := fetchedAt.Add(ttl)
-		res.ExpiresAt = expiresAt
-		f.mu.Lock()
-		f.cached = &cachedProbe{result: res, etag: etag, expiresAt: expiresAt}
-		f.mu.Unlock()
+		res.ExpiresAt = fetchedAt.Add(ttl)
 	}
 
 	return res, nil
