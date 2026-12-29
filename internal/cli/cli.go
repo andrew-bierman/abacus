@@ -371,6 +371,9 @@ func dispatch(args []string, d Deps) int {
 		r = core.VersionReport(d.Version, entries)
 	case "doctor":
 		r = core.DoctorReport(ctx, d.Version, entries)
+		if !o.Demo && (o.ConfigFile != "" || hasModuleID(entries, "config")) {
+			r.Modules = append(r.Modules, buildProbesDoctorModule(o.ConfigFile, d.getenv, nil))
+		}
 	case "status":
 		r = core.FleetStatusReport(ctx, d.Version, entries)
 		if o.All {

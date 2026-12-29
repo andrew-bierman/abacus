@@ -109,6 +109,7 @@ func runUp(rest []string, d Deps) int {
 		QuotaProducer: buildQuotaProducer(hostname, resolvedProbes, dropins, d.getenv),
 		SpendProducer: buildSpendProducer(hostname, resolvedProbes, dropins, d.getenv),
 		TasksProducer: buildTasksProducer(hostname, resolvedProbes, dropins, localTaskSources, d.getenv),
+		CardsProducer: buildCardsProducer(hostname, resolvedProbes, dropins, d.getenv),
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -140,11 +141,11 @@ func runUp(rest []string, d Deps) int {
 			Host:      hostname,
 			TokenEnv:  resolvedTokenEnv,
 			AuthSet:   bearer != "",
-			Endpoints: []string{"/healthz", "/quota", "/spend", "/tasks"},
+			Endpoints: []string{"/healthz", "/quota", "/spend", "/tasks", "/cards"},
 		})
 	} else {
 		fmt.Fprintf(d.Out, "Serving probes on %s (pairing URL: %s)\n", boundAddr, pairURL)
-		fmt.Fprintf(d.Out, "  Endpoints: %s/quota  %s/spend  %s/tasks  %s/healthz\n", pairURL, pairURL, pairURL, pairURL)
+		fmt.Fprintf(d.Out, "  Endpoints: %s/quota  %s/spend  %s/tasks  %s/cards  %s/healthz\n", pairURL, pairURL, pairURL, pairURL, pairURL)
 		if bearer != "" {
 			fmt.Fprintf(d.Out, "  Auth: bearer token from $%s\n", resolvedTokenEnv)
 		}
@@ -368,5 +369,53 @@ func buildTasksProducer(hostname string, list []core.ProbeConfig, dropins []prob
 			}
 		}
 		return out, nil
+	}
+}
+
+func buildCardsProducer(hostname string, list []core.ProbeConfig, dropins []probes.Dropin, getenv func(string) string) func(context.Context) (probes.CardPayload, error) {
+	var cardProbes []core.ProbeConfig
+	for _, p := range list {
+		if p.Contract == probes.SchemaCardV1 {
+			cardProbes = append(cardProbes, p)
+		}
+	}
+	if len(cardProbes) == 0 && len(dropins) == 0 {
+		return nil
+	}
+	return func(ctx context.Context) (probes.CardPayload, error) {
+		for _, p := range cardProbes {
+			decoded, err := executeAndValidateProbe(ctx, p, getenv)
+			if err != nil {
+				continue
+			}
+			if c, ok := decoded.(probes.CardPayload); ok {
+				if c.Host == "" {
+					c.Host = hostname
+				}
+				return c, nil
+			}
+		}
+		for _, dr := range dropins {
+			decoded, err := probes.RunDropin(ctx, dr)
+			if err != nil {
+				continue
+			}
+			if c, ok := decoded.(probes.CardPayload); ok {
+				if c.Host == "" {
+					c.Host = hostname
+				}
+				return c, nil
+			}
+		}
+		return probes.CardPayload{
+			Schema:      probes.SchemaCardV1,
+			ID:          "host-status",
+			Title:       hostname,
+			Host:        hostname,
+			CollectedAt: time.Now().UTC().Format(time.RFC3339),
+			Blocks: []probes.CardBlock{
+				{Type: probes.BlockBadge, Label: "status", Value: "online"},
+			},
+		}, nil
 	}
 }
