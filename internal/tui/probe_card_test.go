@@ -434,3 +434,53 @@ func TestProbeCardsSectionBlocksUnsafeActions(t *testing.T) {
 		t.Fatalf("notice = %q, want unsafe rex target", ps.notice)
 	}
 }
+
+func TestProbeCardsSectionCachesRenderedLinesOnScroll(t *testing.T) {
+	ps := newProbeCardsSection(nil)
+	ps.th = asciiTheme()
+	ps.resize(tea.WindowSizeMsg{Width: 100, Height: 24})
+	ps.Update(probeCardsMsg{
+		cards: []*probes.CardPayload{{
+			Schema: probes.SchemaCardV1,
+			Host:   "nucbox",
+			ID:     "cache-card",
+			Title:  "Cache Card",
+			Blocks: []probes.CardBlock{
+				{
+					Type:        probes.BlockSection,
+					Title:       "Details",
+					Collapsible: true,
+					Blocks: []probes.CardBlock{
+						{Type: probes.BlockStat, Label: "CPU", Value: "12%"},
+					},
+				},
+			},
+		}},
+	})
+
+	_ = ps.View()
+	if ps.deckRenderCt != 1 {
+		t.Fatalf("initial render count = %d, want 1", ps.deckRenderCt)
+	}
+
+	// Scrolling and repeated View() calls must hit the render cache.
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	_ = ps.View()
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
+	_ = ps.View()
+	if ps.deckRenderCt != 1 {
+		t.Fatalf("expected cache hit across scroll/View, got render count %d", ps.deckRenderCt)
+	}
+
+	// Resizing or collapsing a section must invalidate the cache.
+	ps.resize(tea.WindowSizeMsg{Width: 80, Height: 24})
+	_ = ps.View()
+	if ps.deckRenderCt != 2 {
+		t.Fatalf("expected cache invalidation on resize, got render count %d", ps.deckRenderCt)
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_ = ps.View()
+	if ps.deckRenderCt != 3 {
+		t.Fatalf("expected cache invalidation on section toggle, got render count %d", ps.deckRenderCt)
+	}
+}
