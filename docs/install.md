@@ -16,6 +16,18 @@ The native Mac app is distributed exclusively via Developer ID (`.dmg`, Homebrew
 
 `abacus update --check` only reports whether a newer release exists, and `abacus update --version vX.Y.Z` installs a specific release. Upgrade a Homebrew install with `brew upgrade abacus`. For Debian and RPM upgrades, see [Linux packages](#linux-packages). The terminal cockpit shows a one-line "Update available" hint on its footer when a newer release exists (it asks github.com for the release number at most once a day, and never in demo mode, in CI or without a terminal). Turn it off with `abacus config set update_check off` or `ABACUS_UPDATE_CHECK=0`.
 
+## Shell completion
+
+`abacus completion bash|zsh|fish` prints a script that completes the commands, their verbs and flags, and the values of flags such as `--format`, `--preset` and `--theme`. It is made from the help of the version you run and contacts nothing. Add the line for your shell to its startup file:
+
+```sh
+source <(abacus completion bash)    # bash: ~/.bashrc
+source <(abacus completion zsh)     # zsh: ~/.zshrc, after compinit
+abacus completion fish | source     # fish: ~/.config/fish/config.fish
+```
+
+The bash that ships with macOS (3.2) cannot read a script that way; use `eval "$(abacus completion bash)"` there.
+
 ## Verify a download
 
 The release workflow attests the four final CLI archives for Linux and macOS on amd64 and arm64, including the signed macOS archives when available. It also attests the four Linux packages, `SHA256SUMS`, the SPDX SBOM, and the Mac app disk image, Sparkle deltas, and appcast when those assets are present. Set `tag` to the release you downloaded and pass the corresponding archive or package filename to the command below.
