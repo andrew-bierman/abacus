@@ -174,3 +174,19 @@ func TestBuildFactorySnapshotSurfacesUnreachableHosts(t *testing.T) {
 		t.Fatalf("expected hetzner-down lane with Offline=true, got %+v", snap.Lanes)
 	}
 }
+
+func TestBuildFactorySnapshotAttachesHostSpend(t *testing.T) {
+	snap := BuildFactorySnapshot(FactoryInput{
+		Tasks: TaskSnapshot{
+			Issues: []TaskIssue{
+				{ID: "ab-1", Title: "Run", Status: "in_progress", Workspace: "nucbox"},
+			},
+		},
+		HostSpend: map[string]string{
+			"nucbox": "$12.50 · 150.0K",
+		},
+	})
+	if len(snap.Lanes) != 1 || snap.Lanes[0].SpendSummary != "$12.50 · 150.0K" {
+		t.Fatalf("expected SpendSummary on nucbox lane, got %+v", snap.Lanes)
+	}
+}

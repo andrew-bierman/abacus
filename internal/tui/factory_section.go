@@ -575,6 +575,9 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 		if lane.QuotaSummary != "" {
 			hdr += "  " + s.th.G("·") + "  " + san(lane.QuotaSummary)
 		}
+		if lane.SpendSummary != "" {
+			hdr += "  " + s.th.G("·") + "  " + san(lane.SpendSummary)
+		}
 		hdrStyle := s.th.Header
 		if lane.Offline {
 			all = append(all, s.th.Text(KindFail, s.th.Trunc(hdr, innerW)))
