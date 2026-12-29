@@ -123,13 +123,20 @@ An OpenFactory/Beam-style operational board combining live Queues runs, running 
 quota summaries into three views on one screen:
 
 - **Needs You / Blocked rail** pinned at the top (human-gated escalations, stalled or failed runs,
-  blocked queued work, waiting agents, and accounts at 95%+ quota).
+  blocked queued work, waiting agents, and accounts at 95%+ quota). Focusable with `[`/`]` to
+  inspect, jump into its lane (`enter`), open its owning tab (`g`), or launch Rex (`o`).
 - **Live Host Lanes** grouped by host (`nucbox`, `macmini`, remote peers, `local`) showing each
-  active task/run, step/phase, state badge, duration, and host quota summary.
+  active task/run, step/phase, state badge, duration, host quota summary, and spend summary, with
+  an interactive host filter bar (`h`/`H`) and collapsible lanes (`c`).
 - **Moving Cards / Event Stream** beside the lanes from 100 columns (or via `enter` on narrow
-  terminals), showing lifecycle transitions (`Backlog → In progress → PR → Merged/Done`).
-- Keys: `↑/↓` move, `/` filters across hosts/items/events, `r` refreshes, `d`/`y` inspect the
-  selected item, and `o` opens the selected remote host's Rex session.
+  terminals), showing lifecycle transitions (`Backlog → In progress → PR → Merged/Done`). Focusable
+  with `[`/`]` to scroll, inspect, and jump to active lane items (`enter`) or owning tabs (`g`).
+- Keys: `↑/↓` move, `[`/`]` switch focus pane (Live Lanes, Needs You, Moving Cards), `h`/`H` cycle
+  the host filter bar, `c` collapse or expand a host lane, `!` toggle attention-only mode, `a` jump
+  to the next attention item, `/` filter across hosts/items/events, `enter` focus lane / expand /
+  drill into details, `g` open the selected item in Tasks/Queues/Agents, `Y` copy the selected ID,
+  `r` refresh, `d`/`y` inspect or view JSON for the selected item, `o` open the selected remote
+  host's Rex session, and `esc` peel detail, pane focus, and filters one layer at a time.
 
 ### Monitor
 
