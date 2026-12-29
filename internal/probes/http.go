@@ -42,6 +42,8 @@ type FetchResult struct {
 	Spend     *SpendPayload
 	Tasks     *TasksPayload
 	Card      *CardPayload
+	Cards     []CardPayload
+	ETag      string
 	FetchedAt time.Time
 	ExpiresAt time.Time
 	FromCache bool
@@ -49,6 +51,7 @@ type FetchResult struct {
 
 type cachedProbe struct {
 	result    FetchResult
+	etag      string
 	expiresAt time.Time
 }
 
@@ -105,12 +108,21 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 	}
 
 	now := f.now()
+	var prevETag string
+	var prevResult *FetchResult
 	f.mu.Lock()
-	if f.cached != nil && now.Before(f.cached.expiresAt) {
-		res := f.cached.result
-		res.FromCache = true
-		f.mu.Unlock()
-		return res, nil
+	if f.cached != nil {
+		if now.Before(f.cached.expiresAt) {
+			res := f.cached.result
+			res.FromCache = true
+			f.mu.Unlock()
+			return res, nil
+		}
+		if f.cached.etag != "" {
+			prevETag = f.cached.etag
+			cp := f.cached.result
+			prevResult = &cp
+		}
 	}
 	f.mu.Unlock()
 
@@ -123,12 +135,35 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 	if f.cfg.BearerToken != "" {
 		req.Header.Set("Authorization", "Bearer "+f.cfg.BearerToken)
 	}
+	if prevETag != "" {
+		req.Header.Set("If-None-Match", prevETag)
+	}
 
 	resp, err := f.client.Do(req)
 	if err != nil {
 		return FetchResult{}, fmt.Errorf("fetch probe: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotModified && prevResult != nil {
+		fetchedAt := f.now()
+		res := *prevResult
+		res.FetchedAt = fetchedAt
+		res.FromCache = true
+		if et := strings.TrimSpace(resp.Header.Get("ETag")); et != "" {
+			res.ETag = et
+		} else {
+			res.ETag = prevETag
+		}
+		ttl := resolveTTL(resp.Header.Get("Cache-Control"), res.Payload, f.cfg.DefaultTTL)
+		if ttl > 0 {
+			res.ExpiresAt = fetchedAt.Add(ttl)
+			f.mu.Lock()
+			f.cached = &cachedProbe{result: res, etag: res.ETag, expiresAt: res.ExpiresAt}
+			f.mu.Unlock()
+		}
+		return res, nil
+	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return FetchResult{}, fmt.Errorf("probe HTTP %d (%s)", resp.StatusCode, http.StatusText(resp.StatusCode))
@@ -149,8 +184,10 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 
 	fetchedAt := f.now()
 	ttl := resolveTTL(resp.Header.Get("Cache-Control"), decoded, f.cfg.DefaultTTL)
+	etag := strings.TrimSpace(resp.Header.Get("ETag"))
 	res := FetchResult{
 		Payload:   decoded,
+		ETag:      etag,
 		FetchedAt: fetchedAt,
 	}
 	switch v := decoded.(type) {
@@ -166,13 +203,20 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 	case CardPayload:
 		c := v
 		res.Card = &c
+		res.Cards = []CardPayload{c}
+	case []CardPayload:
+		res.Cards = v
+		if len(v) > 0 {
+			c := v[0]
+			res.Card = &c
+		}
 	}
 
 	if ttl > 0 {
 		expiresAt := fetchedAt.Add(ttl)
 		res.ExpiresAt = expiresAt
 		f.mu.Lock()
-		f.cached = &cachedProbe{result: res, expiresAt: expiresAt}
+		f.cached = &cachedProbe{result: res, etag: etag, expiresAt: expiresAt}
 		f.mu.Unlock()
 	}
 
@@ -245,13 +289,22 @@ func (f *HTTPFetcher) FetchCard(ctx context.Context) (CardPayload, error) {
 	return *res.Card, nil
 }
 
-// FetchCards fetches a validated abacus.card.v1 payload as a slice for card-grid consumers.
+// FetchCards fetches validated abacus.card.v1 payloads (single card or array) for card-grid consumers.
 func (f *HTTPFetcher) FetchCards(ctx context.Context) ([]CardPayload, error) {
-	c, err := f.FetchCard(ctx)
+	res, err := f.Fetch(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return []CardPayload{c}, nil
+	if len(res.Cards) > 0 {
+		return res.Cards, nil
+	}
+	if res.Card != nil {
+		return []CardPayload{*res.Card}, nil
+	}
+	if _, ok := res.Payload.([]CardPayload); ok {
+		return []CardPayload{}, nil
+	}
+	return nil, fmt.Errorf("expected %q payload, got %T", SchemaCardV1, res.Payload)
 }
 
 func validateProbeURL(raw string) error {
