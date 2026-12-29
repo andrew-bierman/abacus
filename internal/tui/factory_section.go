@@ -96,11 +96,11 @@ func readFactorySnapshot(
 	in.Now = nowFn()
 
 	var (
-		wg      sync.WaitGroup
-		v       lambe.View
-		lmErr   error
-		agents  core.AgentsReport
-		tasks   core.TaskSnapshot
+		wg     sync.WaitGroup
+		v      lambe.View
+		lmErr  error
+		agents core.AgentsReport
+		tasks  core.TaskSnapshot
 	)
 	if lm != nil {
 		wg.Add(1)
