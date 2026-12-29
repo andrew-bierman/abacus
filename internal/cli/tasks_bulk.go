@@ -267,8 +267,8 @@ func runTaskBulk(rest []string, d Deps) int {
 // preset, cut to the asked window. It reads one snapshot and no single task, so a query that is too broad costs
 // nothing more. line tells a person what was picked. When ok is false it has printed why and code is the exit code.
 func bulkMatches(ctx context.Context, d Deps, src core.TaskSource, o taskview.ListOptions, offset, limit int, expect string) (ids []string, line string, code int, ok bool) {
-	// The listing must come from what the change is written to: ids from a read-only source (GitHub issues, a local
-	// file) could name other tasks in the tracker.
+	// The listing must come from what the change is written to: ids listed by anything else could name other tasks
+	// in the tracker. (A read-only source on its own, GitHub issues or a local file, has no writer and never gets here.)
 	if _, writes := src.(core.TaskWriter); !writes {
 		return nil, "", failf(d, core.CodeUnsupported, "tasks bulk: --query needs a task list from the tracker that is changed, and there is none here: name the tasks with --ids\n"), false
 	}
@@ -287,6 +287,13 @@ func bulkMatches(ctx context.Context, d Deps, src core.TaskSource, o taskview.Li
 			return nil, "", planFailed(d, "tasks bulk", expect, why), false
 		}
 		return nil, "", failf(d, core.CodeRefused, "tasks bulk: %v: nothing was written\n", why), false
+	}
+	for _, t := range all.Rows {
+		// With no tracker in reach the list is every project's, each id qualified with its project. A batch changes
+		// one tracker, so say that before any count: --limit would not help.
+		if t.Workspace != "" {
+			return nil, "", failf(d, core.CodeRefused, "tasks bulk: no single tracker is in reach here, so the query lists the tasks of every project, and a batch changes one tracker: say which with --project NAME: nothing was written\n"), false
+		}
 	}
 	name := core.Sanitize(all.Query)
 	if all.Matched == 0 {

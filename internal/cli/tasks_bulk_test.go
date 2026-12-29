@@ -401,6 +401,29 @@ func TestBulkQueryDigestFollowsTheMatches(t *testing.T) {
 	}
 }
 
+// With no tracker in reach the task list is every project's (ids are qualified, rows carry their project). A batch
+// changes one tracker, so the refusal names --project and never the cap, however many match.
+func TestBulkQueryOverEveryProjectAsksWhichOne(t *testing.T) {
+	for _, extra := range [][]string{nil, {"--limit", "25"}, {"--dry-run"}} {
+		m := newQueryMod(0)
+		m.issues = nil
+		for i := 1; i <= 40; i++ {
+			m.issues = append(m.issues, core.TaskIssue{ID: core.QualifiedID("web", fmt.Sprintf("q-%02d", i)), Workspace: "web", Title: "task", Status: "open", Priority: 2, Labels: []string{"sprint"}})
+		}
+		args := append([]string{"--query", "label:sprint", "--op", "close", "--json"}, extra...)
+		if !slices.Contains(extra, "--dry-run") {
+			args = append(args, "--yes")
+		}
+		code, out, errOut, au := bulkQuery(t, m, args...)
+		if code != 1 || errorCode(out) != "refused" || !strings.Contains(errOut, "--project NAME") || strings.Contains(errOut, "--limit 25") {
+			t.Errorf("%v: code=%d out=%s err=%s", extra, code, out, errOut)
+		}
+		if m.reads != 0 || m.built != 0 || len(m.ran) != 0 || au.n != 0 {
+			t.Errorf("%v: reads=%d built=%d ran=%d audit=%d", extra, m.reads, m.built, len(m.ran), au.n)
+		}
+	}
+}
+
 // listOnlyMod shows tasks but cannot change them, as GitHub issues and a local file do.
 type listOnlyMod struct{ *modtest.Fake }
 

@@ -637,8 +637,11 @@ single task is read:
   preset) moves the rest up, so run the same `--limit 25` again; use `--offset 25` only when the changed tasks still
   match and keep their place.
 - With `--expect-digest`, any change in the taken tasks since the review, none or too many included, is `changed`.
-- The list must come from the tracker that is changed. A read-only task source (GitHub issues, a local task file) is
-  refused with code `unsupported`.
+- The list must come from the tracker that is changed; a task list read from anywhere else is refused with code
+  `unsupported`. A read-only task source on its own (GitHub issues, a local task file) has nothing to write to and is
+  `not_connected`, as with `--ids`.
+- Where no single tracker is in reach, `abacus tasks list` shows every project. A batch changes one tracker, so the
+  query is refused with code `refused`, whatever the count, until `--project NAME` says which.
 
 ## Graph engine (in-process)
 
