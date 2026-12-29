@@ -91,3 +91,71 @@ func TestFactoryIdleAndPopulatedRegistry(t *testing.T) {
 		t.Fatalf("expected idle message, got:\n%s", out.String())
 	}
 }
+
+func TestFactoryHostAndAttentionFilters(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	d := cli.Deps{
+		Out:    &out,
+		Err:    &errBuf,
+		Getenv: func(string) string { return "" },
+		Build: func(cli.Options) *core.Registry {
+			return core.NewRegistry(lambe.NewDemo(), demo.NewTasks(), demo.NewAgents())
+		},
+	}
+
+	// Unfiltered demo baseline
+	if code := cli.Run([]string{"factory", "--demo", "--json"}, d); code != core.ExitOK {
+		t.Fatalf("baseline failed: %d %s", code, errBuf.String())
+	}
+	var base core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &base); err != nil {
+		t.Fatalf("unmarshal baseline: %v", err)
+	}
+	if len(base.Lanes) == 0 {
+		t.Fatal("expected at least 1 lane in demo baseline")
+	}
+	targetHost := base.Lanes[0].Host
+
+	// --host filter matching first lane's host
+	out.Reset()
+	errBuf.Reset()
+	if code := cli.Run([]string{"factory", "--demo", "--host", strings.ToUpper(targetHost), "--json"}, d); code != core.ExitOK {
+		t.Fatalf("host filter failed: %d %s", code, errBuf.String())
+	}
+	var byHost core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &byHost); err != nil {
+		t.Fatalf("unmarshal host filter: %v", err)
+	}
+	if byHost.HostCount != 1 || len(byHost.Lanes) != 1 || !strings.EqualFold(byHost.Lanes[0].Host, targetHost) {
+		t.Fatalf("expected only host %q, got %+v", targetHost, byHost.Lanes)
+	}
+
+	// --host filter matching nonexistent host returns idle
+	out.Reset()
+	errBuf.Reset()
+	if code := cli.Run([]string{"factory", "--demo", "--host", "nonexistent-host"}, d); code != core.ExitOK {
+		t.Fatalf("missing host filter failed: %d %s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), "Factory is idle") {
+		t.Fatalf("expected idle output for unmatched host, got:\n%s", out.String())
+	}
+
+	// --attention filter keeps only attention/warn/fail items
+	out.Reset()
+	errBuf.Reset()
+	if code := cli.Run([]string{"factory", "--demo", "--attention", "--json"}, d); code != core.ExitOK {
+		t.Fatalf("attention filter failed: %d %s", code, errBuf.String())
+	}
+	var attn core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &attn); err != nil {
+		t.Fatalf("unmarshal attention filter: %v", err)
+	}
+	if attn.NeedsYouCount != len(base.Attention) {
+		t.Fatalf("expected NeedsYouCount %d, got %d", len(base.Attention), attn.NeedsYouCount)
+	}
+	for _, ev := range attn.Events {
+		if ev.Tone != core.ToneFail && ev.Tone != core.ToneWarn {
+			t.Fatalf("expected only warn/fail events under --attention, got %+v", ev)
+		}
+	}
+}

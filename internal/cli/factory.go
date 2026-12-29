@@ -4,19 +4,23 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// runFactory handles `factory [--json] [--demo]`: builds the normalized Factory snapshot
-// (Needs You / Blocked rail, Live Host Lanes, and Moving Cards event stream) from
+// runFactory handles `factory [--json] [--demo] [--host HOST] [--attention]`: builds the normalized
+// Factory snapshot (Needs You / Blocked rail, Live Host Lanes, and Moving Cards event stream) from
 // Queues, Agents, and Tasks. Read-only.
 func runFactory(rest []string, d Deps) int {
 	fs := newFlagSet("factory")
 	fs.SetOutput(d.Err)
 	var o Options
-	var asJSON bool
+	var asJSON, attentionOnly bool
+	var host string
 	jsonVar(d, fs, &asJSON, "print JSON")
+	fs.StringVar(&host, "host", "", "only show items and lanes for this host")
+	fs.BoolVar(&attentionOnly, "attention", false, "only show Needs You / blocked / stalled items")
 	o.bind(fs, false, true)
 	o.bindConfig(fs)
 	if fs.Parse(rest) != nil {
@@ -51,12 +55,106 @@ func runFactory(rest []string, d Deps) int {
 		Agents: a,
 		Tasks:  ts,
 	})
+	snap = filterFactorySnapshot(snap, strings.TrimSpace(host), attentionOnly)
 	if asJSON {
 		jsonOut(d.Out, snap)
 		return core.ExitOK
 	}
 	renderFactory(d.Out, snap)
 	return core.ExitOK
+}
+
+func filterFactorySnapshot(snap core.FactorySnapshot, host string, attentionOnly bool) core.FactorySnapshot {
+	if host == "" && !attentionOnly {
+		return snap
+	}
+	if host != "" {
+		var attn []core.FactoryAttentionItem
+		for _, it := range snap.Attention {
+			if strings.EqualFold(it.Host, host) {
+				attn = append(attn, it)
+			}
+		}
+		snap.Attention = attn
+
+		var lanes []core.FactoryHostLane
+		for _, l := range snap.Lanes {
+			if strings.EqualFold(l.Host, host) {
+				lanes = append(lanes, l)
+			}
+		}
+		snap.Lanes = lanes
+
+		var events []core.FactoryEvent
+		for _, ev := range snap.Events {
+			if strings.EqualFold(ev.Host, host) {
+				events = append(events, ev)
+			}
+		}
+		snap.Events = events
+
+		var offline []string
+		for _, h := range snap.OfflineHosts {
+			if strings.EqualFold(h, host) {
+				offline = append(offline, h)
+			}
+		}
+		snap.OfflineHosts = offline
+	}
+	if attentionOnly {
+		var lanes []core.FactoryHostLane
+		for _, l := range snap.Lanes {
+			if l.BlockedCount == 0 && l.StalledCount == 0 && !l.Offline {
+				continue
+			}
+			var items []core.FactoryLaneItem
+			for _, it := range l.Items {
+				if isAttentionLaneItem(it) {
+					items = append(items, it)
+				}
+			}
+			l.Items = items
+			lanes = append(lanes, l)
+		}
+		snap.Lanes = lanes
+
+		var events []core.FactoryEvent
+		for _, ev := range snap.Events {
+			if ev.Tone == core.ToneFail || ev.Tone == core.ToneWarn {
+				events = append(events, ev)
+			}
+		}
+		snap.Events = events
+	}
+
+	snap.NeedsYouCount = len(snap.Attention)
+	snap.HostCount = len(snap.Lanes)
+	runs, agents := 0, 0
+	for _, l := range snap.Lanes {
+		for _, it := range l.Items {
+			switch it.Kind {
+			case "run":
+				runs++
+			case "agent":
+				agents++
+			}
+		}
+	}
+	snap.TotalRuns = runs
+	snap.TotalAgents = agents
+	return snap
+}
+
+func isAttentionLaneItem(it core.FactoryLaneItem) bool {
+	if it.Stalled || it.Tone == core.ToneFail || it.Tone == core.ToneWarn {
+		return true
+	}
+	switch strings.ToLower(it.State) {
+	case "blocked", "failed", "stalled", "needs-input", "error":
+		return true
+	default:
+		return false
+	}
 }
 
 func renderFactory(w io.Writer, snap core.FactorySnapshot) {
