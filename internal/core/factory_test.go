@@ -145,3 +145,32 @@ func TestBuildFactorySnapshotIncludesHubTasksByHost(t *testing.T) {
 		t.Fatalf("Events = %d, want 4", len(snap.Events))
 	}
 }
+
+func TestBuildFactorySnapshotSurfacesUnreachableHosts(t *testing.T) {
+	snap := BuildFactorySnapshot(FactoryInput{
+		Tasks: TaskSnapshot{
+			Issues: []TaskIssue{
+				{ID: "ab-1", Title: "Running", Status: "in_progress", Workspace: "nucbox"},
+			},
+			Unread: []string{"hetzner-down", "macmini-offline"},
+		},
+	})
+	if len(snap.OfflineHosts) != 2 || snap.OfflineHosts[0] != "hetzner-down" || snap.OfflineHosts[1] != "macmini-offline" {
+		t.Fatalf("OfflineHosts = %v, want [hetzner-down macmini-offline]", snap.OfflineHosts)
+	}
+	if snap.HostCount != 3 {
+		t.Fatalf("HostCount = %d, want 3 (1 live + 2 offline)", snap.HostCount)
+	}
+	if snap.NeedsYouCount != 2 {
+		t.Fatalf("NeedsYouCount = %d, want 2 unreachable alerts", snap.NeedsYouCount)
+	}
+	var foundOffline bool
+	for _, l := range snap.Lanes {
+		if l.Host == "hetzner-down" && l.Offline {
+			foundOffline = true
+		}
+	}
+	if !foundOffline {
+		t.Fatalf("expected hetzner-down lane with Offline=true, got %+v", snap.Lanes)
+	}
+}
