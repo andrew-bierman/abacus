@@ -56,6 +56,7 @@ type FactoryLaneItem struct {
 type FactoryHostLane struct {
 	Host         string            `json:"host"`
 	QuotaSummary string            `json:"quota_summary,omitempty"`
+	Offline      bool              `json:"offline,omitempty"`
 	ActiveCount  int               `json:"active_count"`
 	BlockedCount int               `json:"blocked_count"`
 	StalledCount int               `json:"stalled_count"`
@@ -81,6 +82,7 @@ type FactorySnapshot struct {
 	Attention     []FactoryAttentionItem `json:"attention"`
 	Lanes         []FactoryHostLane      `json:"lanes"`
 	Events        []FactoryEvent         `json:"events"`
+	OfflineHosts  []string               `json:"offline_hosts,omitempty"`
 	TotalRuns     int                    `json:"total_runs"`
 	TotalAgents   int                    `json:"total_agents"`
 	NeedsYouCount int                    `json:"needs_you_count"`
@@ -253,6 +255,25 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		})
 	}
 
+	offlineSet := map[string]bool{}
+	for _, rawHost := range in.Tasks.Unread {
+		host := factoryHost(rawHost)
+		if host == "" || offlineSet[host] {
+			continue
+		}
+		offlineSet[host] = true
+		snap.OfflineHosts = append(snap.OfflineHosts, host)
+		addAttn(FactoryAttentionItem{
+			Kind:   "unreachable",
+			ID:     host,
+			Host:   host,
+			Reason: "host unreachable",
+			Detail: "probe poll failed",
+			Tone:   ToneFail,
+		})
+	}
+	sort.Strings(snap.OfflineHosts)
+
 	sort.SliceStable(snap.Attention, func(i, j int) bool {
 		pi, pj := attentionPriority(snap.Attention[i].Kind), attentionPriority(snap.Attention[j].Kind)
 		if pi != pj {
@@ -377,6 +398,11 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			Detail: title,
 		})
 		snap.TotalRuns++
+	}
+
+	for host := range offlineSet {
+		lane := getLane(host)
+		lane.Offline = true
 	}
 
 	lanes := make([]FactoryHostLane, 0, len(laneMap))

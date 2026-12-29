@@ -198,3 +198,54 @@ func TestModelWithFactoryTasksSurfacesHubPeersInFactoryTab(t *testing.T) {
 		t.Fatalf("unexpected factory snap from WithFactoryTasks: %+v", snap)
 	}
 }
+
+func TestFactorySectionAttentionToggleJumpAndOfflineLane(t *testing.T) {
+	snap := sampleFactorySnapshot()
+	snap.OfflineHosts = []string{"offline-box"}
+	snap.Lanes = append(snap.Lanes, core.FactoryHostLane{
+		Host:    "offline-box",
+		Offline: true,
+	})
+	snap.Attention = append(snap.Attention, core.FactoryAttentionItem{
+		Kind:   "unreachable",
+		ID:     "offline-box",
+		Host:   "offline-box",
+		Reason: "host unreachable",
+		Tone:   core.ToneFail,
+	})
+	snap.NeedsYouCount = len(snap.Attention)
+	snap.HostCount = len(snap.Lanes)
+
+	s := factorySectionWith(snap, 100, 28)
+	var m tea.Model = s
+
+	// 'a' jumps cursor to the stalled item (ac-12).
+	m = press(m, "a")
+	if got := s.visibleItems()[s.cursor].ID; got != "ac-12" && got != "ac-19" {
+		t.Fatalf("after 'a' jump, cursor item = %q, want attention item", got)
+	}
+
+	// '!' toggles attentionOnly mode: keeps attention items & offline lanes, hides healthy-only items.
+	m = press(m, "!")
+	if !s.attentionOnly {
+		t.Fatal("expected '!' to enable attentionOnly")
+	}
+	v := s.View()
+	if !strings.Contains(v, "attention only") || !strings.Contains(v, "offline-box") || !strings.Contains(v, "offline") {
+		t.Fatalf("expected attentionOnly banner and offline lane in:\n%s", v)
+	}
+	for _, it := range s.visibleItems() {
+		if !isAttentionLaneItem(it) {
+			t.Fatalf("non-attention item %+v leaked in attentionOnly mode", it)
+		}
+	}
+
+	// 'esc' clears attentionOnly mode.
+	m = press(m, "esc")
+	if s.attentionOnly {
+		t.Fatal("expected esc to clear attentionOnly")
+	}
+	if got := len(s.visibleItems()); got != 3 {
+		t.Fatalf("visibleItems after esc = %d, want 3", got)
+	}
+}
