@@ -290,3 +290,147 @@ func TestModelWithProbeCardsAddsCardsTabAndRenders(t *testing.T) {
 	}
 	assertNoLineOverflow(t, strings.TrimSuffix(view, "\n"), 100)
 }
+
+func TestProbeCardsSectionInteractiveActionsCollapseAndFilter(t *testing.T) {
+	c1 := sampleFullCard()
+	c2 := &probes.CardPayload{
+		Schema:      probes.SchemaCardV1,
+		ID:          "disk-health",
+		Title:       "NVMe Health",
+		Host:        "macmini",
+		CollectedAt: "2026-12-28T23:55:00Z",
+		Blocks: []probes.CardBlock{
+			{Type: probes.BlockStat, Label: "Temp", Value: "38", Unit: "C", Tone: "ok"},
+		},
+	}
+
+	fetches := 0
+	var copied []string
+	var opened []string
+	var handoffs [][]string
+
+	ps := newProbeCardsSection(func(context.Context) []*probes.CardPayload {
+		fetches++
+		return []*probes.CardPayload{c1, c2}
+	})
+	ps.copyFn = func(v string) error {
+		copied = append(copied, v)
+		return nil
+	}
+	ps.openURLFn = func(u string) error {
+		opened = append(opened, u)
+		return nil
+	}
+	ps.handoff = func(argv []string) tea.Cmd {
+		handoffs = append(handoffs, argv)
+		return nil
+	}
+
+	ps.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	ps.Update(ps.fetch()())
+	if fetches != 1 {
+		t.Fatalf("initial fetches = %d, want 1", fetches)
+	}
+
+	// Initially focused target is the first collapsible section ("Quick Triggers").
+	// Move focus to "Open Logs" (rex_focus) and trigger it.
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	if got := ps.focusedTarget(); got == nil || got.action == nil || got.action.Label != "Open Logs" {
+		t.Fatalf("focused target = %+v, want Open Logs", got)
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if len(handoffs) != 1 || strings.Join(handoffs[0], " ") != "rex focus session:01a28a6e-0001" {
+		t.Fatalf("rex_focus handoffs = %v, want [rex focus session:01a28a6e-0001]", handoffs)
+	}
+
+	// Move to "Restart Redis" (confirm=true): Enter prompts, n cancels, Enter+y confirms.
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if ps.pendingConfirm == nil || ps.pendingConfirm.Label != "Restart Redis" {
+		t.Fatalf("expected pendingConfirm for Restart Redis, got %+v", ps.pendingConfirm)
+	}
+	if !strings.Contains(ps.View(), "Confirm") {
+		t.Fatalf("expected confirm prompt in view:\n%s", ps.View())
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	if ps.pendingConfirm != nil || !strings.Contains(ps.View(), "canceled") {
+		t.Fatalf("expected cancel notice after n, got confirm=%v view=%s", ps.pendingConfirm, ps.View())
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if ps.pendingConfirm != nil || !strings.Contains(ps.View(), "pigeon_call") {
+		t.Fatalf("expected pigeon_call notice after y, got:\n%s", ps.View())
+	}
+
+	// Move to "Collapsed Details" and press Enter to expand it.
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	if got := ps.focusedTarget(); got == nil || got.kind != cardTargetSection || got.sectionTitle != "Collapsed Details" {
+		t.Fatalf("focused target = %+v, want Collapsed Details section", got)
+	}
+	if strings.Contains(ps.View(), "HiddenBadge") {
+		t.Fatal("HiddenBadge should be hidden before expanding")
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !strings.Contains(ps.View(), "HiddenBadge") {
+		t.Fatalf("HiddenBadge should be visible after expanding:\n%s", ps.View())
+	}
+
+	// Move to footer Refresh -> Docs (open_url) -> Copy Host (copy).
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	if cmd := func() tea.Cmd { _, c := ps.Update(tea.KeyMsg{Type: tea.KeyEnter}); return c }(); cmd != nil {
+		ps.Update(cmd())
+	}
+	if fetches != 2 {
+		t.Fatalf("Refresh action fetches = %d, want 2", fetches)
+	}
+
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	if cmd := func() tea.Cmd { _, c := ps.Update(tea.KeyMsg{Type: tea.KeyEnter}); return c }(); cmd != nil {
+		ps.Update(cmd())
+	}
+	if len(opened) != 1 || opened[0] != "https://docs.docker.com/" {
+		t.Fatalf("opened URLs = %v, want [https://docs.docker.com/]", opened)
+	}
+
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	if cmd := func() tea.Cmd { _, c := ps.Update(tea.KeyMsg{Type: tea.KeyEnter}); return c }(); cmd != nil {
+		ps.Update(cmd())
+	}
+	if len(copied) != 1 || copied[0] != "nucbox" {
+		t.Fatalf("copied = %v, want [nucbox]", copied)
+	}
+
+	// Filter by "macmini" hides Docker Fleet and shows NVMe Health.
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	for _, r := range "macmini" {
+		ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	filteredView := ps.View()
+	if strings.Contains(filteredView, "Docker Fleet") || !strings.Contains(filteredView, "NVMe Health") {
+		t.Fatalf("unexpected filtered view:\n%s", filteredView)
+	}
+	assertNoLineOverflow(t, strings.TrimSuffix(filteredView, "\n"), 100)
+
+	// Esc clears filter.
+	ps.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if !strings.Contains(ps.View(), "Docker Fleet") {
+		t.Fatalf("expected Esc to clear filter and restore Docker Fleet")
+	}
+}
+
+func TestProbeCardsSectionBlocksUnsafeActions(t *testing.T) {
+	ps := newProbeCardsSection(nil)
+	ps.openURLFn = func(u string) error {
+		t.Fatalf("unsafe URL must not be opened: %s", u)
+		return nil
+	}
+	ps.dispatchAction(probes.CardAction{Kind: probes.ActionOpenURL, Label: "XSS", URL: "javascript:alert(1)"})
+	if !strings.Contains(ps.notice, "blocked unsafe URL") {
+		t.Fatalf("notice = %q, want blocked unsafe URL", ps.notice)
+	}
+	ps.dispatchAction(probes.CardAction{Kind: probes.ActionRexFocus, Label: "Flag", Target: "--exec=sh"})
+	if !strings.Contains(ps.notice, "unsafe rex target") {
+		t.Fatalf("notice = %q, want unsafe rex target", ps.notice)
+	}
+}
