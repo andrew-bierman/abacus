@@ -14,8 +14,11 @@ import (
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
-const probeUsage = "usage: probe test <name> [--config PATH] [--json]\n\n" +
-	"Runs a configured probe from config.toml, applies its gojq map (if set), and validates the output against abacus.*.v1.\n"
+const probeUsage = "usage: probe <test|presets|list> ...\n\n" +
+	"Subcommands:\n" +
+	"  test <name> [--config PATH] [--json]   Run a configured probe or built-in preset and validate against abacus.*.v1\n" +
+	"  presets [--json]                       List built-in 1-line probe presets\n" +
+	"  list [--config PATH] [--json]          List configured [[probes]] with resolved preset defaults\n"
 
 func runProbe(rest []string, d Deps) int {
 	if len(rest) == 0 {
@@ -23,10 +26,94 @@ func runProbe(rest []string, d Deps) int {
 		return core.ExitUsage
 	}
 	sub, subRest := rest[0], rest[1:]
-	if sub != "test" {
+	switch sub {
+	case "test":
+		return runProbeTest(subRest, d)
+	case "presets":
+		return runProbePresets(subRest, d)
+	case "list":
+		return runProbeList(subRest, d)
+	default:
 		fmt.Fprint(d.Err, probeUsage)
 		return core.ExitUsage
 	}
+}
+
+func runProbePresets(rest []string, d Deps) int {
+	fs := newFlagSet("probe presets")
+	fs.SetOutput(d.Err)
+	asJSON := jsonBool(d, fs, "print JSON")
+	if fs.Parse(rest) != nil || fs.NArg() != 0 {
+		fmt.Fprint(d.Err, "usage: probe presets [--json]\n")
+		return core.ExitUsage
+	}
+	presets := probes.Presets()
+	if *asJSON {
+		jsonOut(d.Out, struct {
+			Presets []probes.Preset `json:"presets"`
+		}{Presets: presets})
+		return core.ExitOK
+	}
+	for _, p := range presets {
+		fmt.Fprintf(d.Out, "%-10s %-18s ttl=%ds  %s\n", p.Name, p.Contract, p.DefaultTTLSeconds, p.Description)
+	}
+	return core.ExitOK
+}
+
+func runProbeList(rest []string, d Deps) int {
+	fs := newFlagSet("probe list")
+	fs.SetOutput(d.Err)
+	asJSON := jsonBool(d, fs, "print JSON")
+	cfgPath := fs.String("config", "", "path to declarative config.toml")
+	if fs.Parse(rest) != nil || fs.NArg() != 0 {
+		fmt.Fprint(d.Err, "usage: probe list [--config PATH] [--json]\n")
+		return core.ExitUsage
+	}
+	resolvedPath := strings.TrimSpace(*cfgPath)
+	if resolvedPath == "" {
+		var err error
+		resolvedPath, err = core.DefaultDeclarativeConfigPath()
+		if err != nil {
+			fmt.Fprintf(d.Err, "probe list: %v\n", err)
+			return core.ExitFail
+		}
+	}
+	cfg, err := core.LoadDeclarativeConfig(resolvedPath)
+	if err != nil {
+		fmt.Fprintf(d.Err, "probe list: load %s: %v\n", core.Sanitize(resolvedPath), err)
+		return core.ExitFail
+	}
+	resolved := make([]core.ProbeConfig, 0, len(cfg.Probes))
+	for _, p := range cfg.Probes {
+		rp, rerr := probes.ResolveProbePreset(p)
+		if rerr != nil {
+			fmt.Fprintf(d.Err, "probe list: %v\n", rerr)
+			return core.ExitFail
+		}
+		resolved = append(resolved, rp)
+	}
+	if *asJSON {
+		jsonOut(d.Out, struct {
+			Config string             `json:"config"`
+			Probes []core.ProbeConfig `json:"probes"`
+		}{Config: resolvedPath, Probes: resolved})
+		return core.ExitOK
+	}
+	if len(resolved) == 0 {
+		fmt.Fprintf(d.Out, "no [[probes]] configured in %s (built-in presets: %s)\n", core.Sanitize(resolvedPath), strings.Join(probes.PresetNames(), ", "))
+		return core.ExitOK
+	}
+	for _, p := range resolved {
+		src := p.URL
+		if src == "" && len(p.Cmd) > 0 {
+			src = strings.Join(p.Cmd, " ")
+		}
+		fmt.Fprintf(d.Out, "%-14s %-18s ttl=%ds  %s\n", core.Sanitize(p.Name), core.Sanitize(p.Contract), p.TTLSeconds, core.Sanitize(src))
+	}
+	return core.ExitOK
+}
+
+func runProbeTest(subRest []string, d Deps) int {
 
 	fs := newFlagSet("probe test")
 	fs.SetOutput(d.Err)
