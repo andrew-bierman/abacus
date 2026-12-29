@@ -18,6 +18,7 @@ public struct SourceTaskItem: Sendable, Equatable, Identifiable {
     public let dependsOn: [String]
     public let workspace: String?
     public let comments: Int
+    public let deferUntil: String?
 
     public init(
         id: String,
@@ -35,7 +36,8 @@ public struct SourceTaskItem: Sendable, Equatable, Identifiable {
         closeReason: String? = nil,
         dependsOn: [String] = [],
         workspace: String? = nil,
-        comments: Int = 0
+        comments: Int = 0,
+        deferUntil: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -53,6 +55,7 @@ public struct SourceTaskItem: Sendable, Equatable, Identifiable {
         self.dependsOn = dependsOn
         self.workspace = workspace
         self.comments = comments
+        self.deferUntil = deferUntil
     }
 }
 
@@ -277,7 +280,8 @@ public struct TaskSourceSnapshot: Sendable, Equatable {
             }.count
             let isClosed = it.status == .closed
             let isBlocked = !isClosed && activeBlockers > 0
-            let isReady = it.status == .open && activeBlockers == 0
+            let isDeferred = it.deferUntil.flatMap(TaskSourceSnapshot.parseRFC3339).map { $0 > now } ?? false
+            let isReady = it.status == .open && activeBlockers == 0 && !isDeferred
             let blocks = blocksCount[it.id] ?? 0
 
             let createdDate = it.createdAt.flatMap(TaskSourceSnapshot.parseRFC3339)
@@ -294,7 +298,7 @@ public struct TaskSourceSnapshot: Sendable, Equatable {
                 labels: it.labels.isEmpty ? nil : it.labels,
                 createdAt: it.createdAt,
                 updatedAt: it.updatedAt,
-                deferUntil: nil,
+                deferUntil: it.deferUntil,
                 age: age,
                 blocks: blocks > 0 ? blocks : nil,
                 blockedBy: activeBlockers > 0 ? activeBlockers : nil,

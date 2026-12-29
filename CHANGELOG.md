@@ -9,6 +9,7 @@ may change behavior, and patch versions are fixes and small additions.
 - GitHub task source: REST reads are revalidated with `ETag`, repeated pagination links and cursors stop instead of looping, issues that shift between pages are listed once, and secondary rate limits report `Retry-After`.
 - Local tasks: `TASKS.md` and `TODO.md` with frontmatter now list their checklist items instead of one ticket.
 - Library only, not yet in any screen or command: a Swift GitHub Issues/Projects client in AbacusKit and a Go Markdown checklist writer (#491).
+- Library only: AbacusKit can read local `.tickets/`, `tasks.json`, `tasks.jsonl` and Markdown task folders without any external tool (#402).
 
 ### Fixed
 
