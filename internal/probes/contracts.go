@@ -5,6 +5,7 @@
 package probes
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -193,11 +194,15 @@ func DecodeSpend(data []byte) (SpendPayload, error) {
 }
 
 // DecodeEnvelope peeks the payload's schema field and decodes it into
-// QuotaPayload (abacus.quota.v1), SpendPayload (abacus.spend.v1), or
-// CardPayload (abacus.card.v1).
+// QuotaPayload (abacus.quota.v1), SpendPayload (abacus.spend.v1),
+// TasksPayload (abacus.tasks.v1), CardPayload (abacus.card.v1), or []CardPayload.
 func DecodeEnvelope(data []byte) (any, error) {
 	if err := checkPayloadSize(data); err != nil {
 		return nil, err
+	}
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		return DecodeCards(data)
 	}
 	var env Envelope
 	if err := json.Unmarshal(data, &env); err != nil {
