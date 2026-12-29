@@ -171,7 +171,7 @@ private struct MetricTile: View {
     let tone: Tone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.xxs) {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
