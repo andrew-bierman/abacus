@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -91,9 +92,14 @@ func openAt(fsys fs.FS, name string) (reader, int64, error) {
 	return ra, fi.Size(), nil
 }
 
-type budget struct{ left int64 }
+type budget struct {
+	mu   sync.Mutex
+	left int64
+}
 
 func (b *budget) take(n int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if n > b.left {
 		return false
 	}
