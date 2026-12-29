@@ -115,4 +115,38 @@ func TestPresets_SampleOutputsValidateThroughMapAndSchema(t *testing.T) {
 			t.Fatalf("unexpected codexbar payload: %+v", decoded)
 		}
 	})
+
+	t.Run("ccswap multi-harness", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "ccswap", Preset: "ccswap"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaQuotaV1 || len(resolved.Cmd) < 2 || resolved.Cmd[0] != "ccswap" {
+			t.Fatalf("unexpected ccswap preset: %+v", resolved)
+		}
+		sample := []byte(`{
+  "accounts": [
+    {"provider": "claude", "alias": "personal", "plan": "max", "active": true, "five_hour": {"pct": 30}, "seven_day": {"pct": 12}},
+    {"provider": "codex", "alias": "work", "plan": "pro", "windows": [{"name": "5h", "used_pct": 15}]},
+    {"provider": "antigravity", "alias": "agy-1", "windows": [{"name": "5h", "used_pct": 45}]},
+    {"provider": "opencode-ultra", "alias": "oc", "windows": [{"name": "monthly", "used_pct": 22}]}
+  ]
+}`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		q, ok := decoded.(QuotaPayload)
+		if !ok || len(q.Entries) != 4 {
+			t.Fatalf("expected 4 harness entries, got %+v", decoded)
+		}
+		if q.Entries[0].Provider != "claude" || q.Entries[1].Provider != "codex" || q.Entries[2].Provider != "agy" || q.Entries[3].Provider != "opencode-ultra" {
+			t.Fatalf("unexpected providers: %+v", q.Entries)
+		}
+	})
 }

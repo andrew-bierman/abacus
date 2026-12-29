@@ -24,6 +24,8 @@ type HostServerConfig struct {
 	Now           func() time.Time
 	QuotaProducer func(context.Context) (QuotaPayload, error)
 	SpendProducer func(context.Context) (SpendPayload, error)
+	TasksProducer func(context.Context) (TasksPayload, error)
+	CardsProducer func(context.Context) (CardPayload, error)
 }
 
 type cachedJSON struct {
@@ -38,6 +40,8 @@ type HostServer struct {
 	mu         sync.Mutex
 	quotaCache *cachedJSON
 	spendCache *cachedJSON
+	tasksCache *cachedJSON
+	cardsCache *cachedJSON
 }
 
 // NewHostServer creates a HostServer with sane defaults.
@@ -75,6 +79,10 @@ func (s *HostServer) Handler() http.Handler {
 	mux.HandleFunc("/v1/quota", s.handleQuota)
 	mux.HandleFunc("/spend", s.handleSpend)
 	mux.HandleFunc("/v1/spend", s.handleSpend)
+	mux.HandleFunc("/tasks", s.handleTasks)
+	mux.HandleFunc("/v1/tasks", s.handleTasks)
+	mux.HandleFunc("/cards", s.handleCards)
+	mux.HandleFunc("/v1/cards", s.handleCards)
 	return mux
 }
 
@@ -147,6 +155,40 @@ func (s *HostServer) handleSpend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, ttlSecs, err := s.cachedSpend(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSONBytes(w, http.StatusOK, body, ttlSecs)
+}
+
+func (s *HostServer) handleTasks(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if !s.authorize(r) {
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	body, ttlSecs, err := s.cachedTasks(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSONBytes(w, http.StatusOK, body, ttlSecs)
+}
+
+func (s *HostServer) handleCards(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if !s.authorize(r) {
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	body, ttlSecs, err := s.cachedCards(r.Context())
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -251,6 +293,107 @@ func (s *HostServer) cachedSpend(ctx context.Context) ([]byte, int, error) {
 
 	s.mu.Lock()
 	s.spendCache = &cachedJSON{body: b, expiresAt: now.Add(s.cfg.DefaultTTL)}
+	s.mu.Unlock()
+	return b, ttlSecs, nil
+}
+
+func (s *HostServer) cachedTasks(ctx context.Context) ([]byte, int, error) {
+	now := s.now()
+	ttlSecs := int(s.cfg.DefaultTTL.Seconds())
+	s.mu.Lock()
+	if s.tasksCache != nil && now.Before(s.tasksCache.expiresAt) {
+		b := s.tasksCache.body
+		s.mu.Unlock()
+		return b, ttlSecs, nil
+	}
+	s.mu.Unlock()
+
+	var payload TasksPayload
+	var err error
+	if s.cfg.TasksProducer != nil {
+		payload, err = s.cfg.TasksProducer(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+	} else {
+		payload = TasksPayload{
+			Schema:      SchemaTasksV1,
+			Host:        s.cfg.Host,
+			CollectedAt: now.UTC().Format(time.RFC3339),
+			TTLSeconds:  &ttlSecs,
+			Entries:     []TaskEntry{},
+		}
+	}
+	if payload.Schema == "" {
+		payload.Schema = SchemaTasksV1
+	}
+	if payload.CollectedAt == "" {
+		payload.CollectedAt = now.UTC().Format(time.RFC3339)
+	}
+	if payload.Entries == nil {
+		payload.Entries = []TaskEntry{}
+	}
+	if err := payload.Validate(); err != nil {
+		return nil, 0, err
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	s.mu.Lock()
+	s.tasksCache = &cachedJSON{body: b, expiresAt: now.Add(s.cfg.DefaultTTL)}
+	s.mu.Unlock()
+	return b, ttlSecs, nil
+}
+
+func (s *HostServer) cachedCards(ctx context.Context) ([]byte, int, error) {
+	now := s.now()
+	ttlSecs := int(s.cfg.DefaultTTL.Seconds())
+	s.mu.Lock()
+	if s.cardsCache != nil && now.Before(s.cardsCache.expiresAt) {
+		b := s.cardsCache.body
+		s.mu.Unlock()
+		return b, ttlSecs, nil
+	}
+	s.mu.Unlock()
+
+	var payload CardPayload
+	var err error
+	if s.cfg.CardsProducer != nil {
+		payload, err = s.cfg.CardsProducer(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+	} else {
+		payload = CardPayload{
+			Schema:      SchemaCardV1,
+			ID:          "host-status",
+			Title:       s.cfg.Host,
+			Host:        s.cfg.Host,
+			CollectedAt: now.UTC().Format(time.RFC3339),
+			TTLSeconds:  &ttlSecs,
+			Blocks: []CardBlock{
+				{Type: BlockBadge, Label: "status", Value: "online"},
+			},
+		}
+	}
+	if payload.Schema == "" {
+		payload.Schema = SchemaCardV1
+	}
+	if payload.CollectedAt == "" {
+		payload.CollectedAt = now.UTC().Format(time.RFC3339)
+	}
+	if err := payload.Validate(); err != nil {
+		return nil, 0, err
+	}
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	s.mu.Lock()
+	s.cardsCache = &cachedJSON{body: b, expiresAt: now.Add(s.cfg.DefaultTTL)}
 	s.mu.Unlock()
 	return b, ttlSecs, nil
 }

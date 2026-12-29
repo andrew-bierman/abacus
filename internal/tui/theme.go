@@ -123,6 +123,17 @@ func (t Theme) Text(k Kind, s string) string {
 	return t.r.NewStyle().Foreground(colorFor(k)).Render(s)
 }
 
+// BoldText colors s bold with the role's foreground.
+func (t Theme) BoldText(k Kind, s string) string {
+	if t.plain {
+		return s
+	}
+	if k == KindMuted || k == KindSkip {
+		return t.muted().Bold(true).Render(s)
+	}
+	return t.r.NewStyle().Bold(true).Foreground(colorFor(k)).Render(s)
+}
+
 // Tint colors s by key, so one name (an agent, a channel, a machine) has one color on every tab.
 // Without color it is s unchanged.
 func (t Theme) Tint(key, s string) string {
