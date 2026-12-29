@@ -73,3 +73,12 @@ The `ui.*` settings are stored as one `ui` object in the file and dotted on the 
 - `abacus config list --json` is stable and typed: text settings are strings, list settings are arrays, and `source` says where each value came from.
 - `abacus config schema` is the machine-readable description; `abacus config set` exits 2 on a bad key or value and writes nothing.
 - `abacus config edit` refuses without a terminal; use `set` and `unset`.
+
+## Declarative `config.toml` (`version = 1`)
+
+For vanilla multi-host setups, Abacus also supports a declarative TOML file at `~/.config/abacus/config.toml` (override with `--config PATH` or `ABACUS_CONFIG`):
+
+- `abacus init [--out PATH] [--yes] [--dry-run] [--force]`: detects installed companion tools (`git`, `gh`, `ccswap`, `cswap`, `ccusage`, `codexbar`, `rex`, `lambe`, `pigeon`, `tk`) and writes a `version = 1` `config.toml`.
+- `abacus config validate [--config PATH]`: validates `version = 1`, task sources (`localtasks`, `github`, `beads`), `[[hub.hosts]]` peers, and `[[probes]]` entries.
+- `[[hub.hosts]]`: lists Tailscale/LAN `abacus up` peers (with optional `bearer_token_env`) for concurrent `/quota`, `/tasks`, and `/cards` fan-out in the `Factory` and `Cards` tabs.
+- `[[probes]]`: configures built-in presets (`ccswap`, `cswap`, `ccusage`, `codexbar`) or custom commands with `gojq` `map` expressions and `ttl`. See [Host Telemetry Probes](rex-probes.md).
