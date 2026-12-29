@@ -259,3 +259,46 @@ func TestFactorySectionRendersLaneSpendSummary(t *testing.T) {
 		t.Fatalf("expected SpendSummary in Factory lane header:\n%s", v)
 	}
 }
+
+func TestReadFactorySnapshotRunsProvidersConcurrently(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	agentsStarted := make(chan struct{})
+	tasksStarted := make(chan struct{})
+
+	snap, err := readFactorySnapshot(
+		ctx,
+		nil,
+		func(ctx context.Context) core.AgentsReport {
+			close(agentsStarted)
+			select {
+			case <-tasksStarted:
+			case <-ctx.Done():
+			}
+			return core.AgentsReport{
+				Agents: []core.Agent{{ID: "ag-1", Harness: "claude", Repo: "abacus", State: core.AgentRunning}},
+			}
+		},
+		func(ctx context.Context) core.TaskSnapshot {
+			close(tasksStarted)
+			select {
+			case <-agentsStarted:
+			case <-ctx.Done():
+			}
+			return core.TaskSnapshot{
+				Issues: []core.TaskIssue{{ID: "ac-1", Title: "Parallelize reads", Status: "in_progress"}},
+			}
+		},
+		true,
+	)
+	if err != nil {
+		t.Fatalf("readFactorySnapshot failed: %v", err)
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("providers did not run concurrently: %v", ctx.Err())
+	}
+	if snap.TotalAgents != 1 || len(snap.Events) == 0 {
+		t.Fatalf("unexpected snapshot from concurrent read: %+v", snap)
+	}
+}

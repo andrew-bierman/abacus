@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -79,56 +80,93 @@ func newFactorySection(
 		s.rexArgv = lm.RexArgv
 	}
 	s.read = func(ctx context.Context) (core.FactorySnapshot, error) {
-		var in core.FactoryInput
-		in.Now = nowFn()
-		var readErr error
-		if lm != nil {
-			v, err := lm.Read(ctx)
-			if err == nil {
-				in.Queues = lambe.QueuesReportOf(v, demo)
-				in.RunAge = make(map[string]string, len(v.Snapshot.Runs))
-				in.RunActor = make(map[string]string, len(v.Snapshot.Runs))
-				for _, r := range v.Snapshot.Runs {
-					if r.LastEventAge != "" {
-						in.RunAge[r.Issue] = r.LastEventAge
-					}
-					if r.Actor != "" {
-						in.RunActor[r.Issue] = r.Actor
-					}
-				}
-				in.AttentionSince = make(map[string]string, len(v.Snapshot.NeedsHuman))
-				for _, nh := range v.Snapshot.NeedsHuman {
-					if nh.Since != "" {
-						in.AttentionSince[nh.Issue] = nh.Since
-					}
-				}
-				in.QueueBlockers = make(map[string][]string, len(v.Queue.Rows))
-				for _, qr := range v.Queue.Rows {
-					if len(qr.Blockers) > 0 {
-						bs := make([]string, 0, len(qr.Blockers))
-						for _, b := range qr.Blockers {
-							bs = append(bs, b.ID)
-						}
-						in.QueueBlockers[qr.ID] = bs
-					}
-				}
-			} else {
-				readErr = err
-			}
-		}
-		if readAgents != nil {
-			in.Agents = readAgents(ctx)
-		}
-		if readTasks != nil {
-			in.Tasks = readTasks(ctx)
-		}
-		snap := core.BuildFactorySnapshot(in)
-		if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {
-			readErr = nil
-		}
-		return snap, readErr
+		return readFactorySnapshot(ctx, lm, readAgents, readTasks, demo)
 	}
 	return s
+}
+
+func readFactorySnapshot(
+	ctx context.Context,
+	lm *lambe.Module,
+	readAgents func(context.Context) core.AgentsReport,
+	readTasks func(context.Context) core.TaskSnapshot,
+	demo bool,
+) (core.FactorySnapshot, error) {
+	var in core.FactoryInput
+	in.Now = nowFn()
+
+	var (
+		wg      sync.WaitGroup
+		v       lambe.View
+		lmErr   error
+		agents  core.AgentsReport
+		tasks   core.TaskSnapshot
+	)
+	if lm != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			v, lmErr = lm.Read(ctx)
+		}()
+	}
+	if readAgents != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			agents = readAgents(ctx)
+		}()
+	}
+	if readTasks != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			tasks = readTasks(ctx)
+		}()
+	}
+	wg.Wait()
+
+	var readErr error
+	if lm != nil {
+		if lmErr == nil {
+			in.Queues = lambe.QueuesReportOf(v, demo)
+			in.RunAge = make(map[string]string, len(v.Snapshot.Runs))
+			in.RunActor = make(map[string]string, len(v.Snapshot.Runs))
+			for _, r := range v.Snapshot.Runs {
+				if r.LastEventAge != "" {
+					in.RunAge[r.Issue] = r.LastEventAge
+				}
+				if r.Actor != "" {
+					in.RunActor[r.Issue] = r.Actor
+				}
+			}
+			in.AttentionSince = make(map[string]string, len(v.Snapshot.NeedsHuman))
+			for _, nh := range v.Snapshot.NeedsHuman {
+				if nh.Since != "" {
+					in.AttentionSince[nh.Issue] = nh.Since
+				}
+			}
+			in.QueueBlockers = make(map[string][]string, len(v.Queue.Rows))
+			for _, qr := range v.Queue.Rows {
+				if len(qr.Blockers) > 0 {
+					bs := make([]string, 0, len(qr.Blockers))
+					for _, b := range qr.Blockers {
+						bs = append(bs, b.ID)
+					}
+					in.QueueBlockers[qr.ID] = bs
+				}
+			}
+		} else {
+			readErr = lmErr
+		}
+	}
+	in.Agents = agents
+	in.Tasks = tasks
+
+	snap := core.BuildFactorySnapshot(in)
+	if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {
+		readErr = nil
+	}
+	return snap, readErr
 }
 
 func (s *factorySection) SetTheme(t Theme)     { s.th = t }
