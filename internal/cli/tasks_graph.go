@@ -21,6 +21,7 @@ func runTaskGraph(rest []string, d Deps) int {
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)
+	o.bindRepo(fs)
 	var asJSON, whole bool
 	var depth int
 	jsonVar(d, fs, &asJSON, "print JSON")
