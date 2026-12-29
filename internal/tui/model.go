@@ -21,6 +21,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/lambe"
+	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
 // tab is one header entry: a fleet domain. Every domain always has a section: one
@@ -111,10 +112,11 @@ type config struct {
 	cwd             func() string                // the folder "work on this" opens its terminal in
 	// where gives the global view its folders; nil reads the roots setting and ABACUS_ROOTS. Tests and the
 	// demo set it (the demo scans nothing, so any folder will do).
-	where       func() ([]string, []string, error)
-	demoEntries func() []core.Entry
-	liveEntries func() []core.Entry
-	sessionID   uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
+	where          func() ([]string, []string, error)
+	demoEntries    func() []core.Entry
+	liveEntries    func() []core.Entry
+	readProbeCards func(context.Context) []*probes.CardPayload
+	sessionID      uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
 
 // withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
@@ -172,6 +174,12 @@ func WithSetup(s *core.Setup) Option { return func(c *config) { c.setup = s } }
 // the default probes for it and runs it only on an explicit keypress).
 func WithFullView(f func(dir string) tea.Cmd) Option {
 	return func(c *config) { c.fullView, c.fullViewSet = f, true }
+}
+
+// WithProbeCards registers a custom abacus.card.v1 probe card feed, adding a dedicated
+// Cards tab rendered natively by RenderProbeCardWithTheme.
+func WithProbeCards(read func(context.Context) []*probes.CardPayload) Option {
+	return func(c *config) { c.readProbeCards = read }
 }
 
 // New builds the cockpit from detection entries.
@@ -281,6 +289,11 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			continue
 		}
 		m.tabs = append(m.tabs, m.build(d))
+	}
+	if cfg.readProbeCards != nil {
+		ps := newProbeCardsSection(cfg.readProbeCards)
+		tagSectionSession(ps, m.sessionID)
+		m.tabs = append(m.tabs, tab{name: "Cards", sec: ps})
 	}
 	m.syncHosts()
 	m.doctor = newDoctorSection(present)

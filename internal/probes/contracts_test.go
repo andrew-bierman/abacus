@@ -34,6 +34,7 @@ func TestCheckedInProbeSchemasAreDraft202012AndOpen(t *testing.T) {
 	}{
 		{"probe-quota.schema.json", SchemaQuotaV1},
 		{"probe-spend.schema.json", SchemaSpendV1},
+		{"probe-card.schema.json", SchemaCardV1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.file, func(t *testing.T) {
@@ -360,6 +361,18 @@ func validateAgainstSchema(root, s map[string]any, val any, path string) []strin
 	var errs []string
 	if wantConst, ok := s["const"]; ok && val != wantConst {
 		errs = append(errs, fmt.Sprintf("%s: got %v, want const %v", path, val, wantConst))
+	}
+	if enumVals, ok := s["enum"].([]any); ok {
+		matched := false
+		for _, allowed := range enumVals {
+			if val == allowed {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			errs = append(errs, fmt.Sprintf("%s: value %v not in enum %v", path, val, enumVals))
+		}
 	}
 	if typ, ok := s["type"].(string); ok {
 		if !matchesType(typ, val) {

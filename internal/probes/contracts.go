@@ -192,8 +192,9 @@ func DecodeSpend(data []byte) (SpendPayload, error) {
 	return p, nil
 }
 
-// DecodeEnvelope peeks the payload's schema field and decodes it into either
-// QuotaPayload (abacus.quota.v1) or SpendPayload (abacus.spend.v1).
+// DecodeEnvelope peeks the payload's schema field and decodes it into
+// QuotaPayload (abacus.quota.v1), SpendPayload (abacus.spend.v1), or
+// CardPayload (abacus.card.v1).
 func DecodeEnvelope(data []byte) (any, error) {
 	if err := checkPayloadSize(data); err != nil {
 		return nil, err
@@ -209,6 +210,8 @@ func DecodeEnvelope(data []byte) (any, error) {
 		return DecodeSpend(data)
 	case SchemaTasksV1:
 		return DecodeTasks(data)
+	case SchemaCardV1:
+		return DecodeCard(data)
 	case "":
 		return nil, errors.New("probe payload missing required schema field")
 	default:

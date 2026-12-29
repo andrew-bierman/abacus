@@ -47,6 +47,7 @@ func TestCheckedInSchemaMatchesTheGoTypes(t *testing.T) {
 	want["probe-quota.schema.json"] = true
 	want["probe-spend.schema.json"] = true
 	want["probe-tasks.schema.json"] = true
+	want["probe-card.schema.json"] = true
 
 	ents, err := os.ReadDir(schemaDir)
 	if err != nil {
