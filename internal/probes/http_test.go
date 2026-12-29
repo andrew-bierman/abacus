@@ -211,3 +211,80 @@ func TestHTTPFetcher_TasksAndCardsWithHostServer(t *testing.T) {
 		t.Fatalf("cached FetchCards failed: %v", err)
 	}
 }
+
+func TestHTTPFetcherCoalescesConcurrentMisses(t *testing.T) {
+	var hits atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			close(entered)
+		}
+		<-release
+		_, _ = w.Write([]byte(`{"schema":"abacus.quota.v1","probe":"ccswap","host":"nucbox","collected_at":"2026-12-29T12:00:00Z","entries":[]}`))
+	}))
+	defer ts.Close()
+
+	f, err := NewHTTPFetcher(HTTPConfig{URL: ts.URL, DefaultTTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const waiters = 8
+	errs := make(chan error, waiters)
+	for i := 0; i < waiters; i++ {
+		go func() {
+			_, ferr := f.Fetch(context.Background())
+			errs <- ferr
+		}()
+	}
+	<-entered
+	close(release)
+	for i := 0; i < waiters; i++ {
+		if ferr := <-errs; ferr != nil {
+			t.Fatalf("concurrent fetch %d failed: %v", i, ferr)
+		}
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected 1 upstream HTTP request across %d concurrent misses, got %d", waiters, got)
+	}
+}
+
+func TestHTTPFetcherCanceledWaiterDoesNotAbortSharedFetch(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(entered)
+		<-release
+		_, _ = w.Write([]byte(`{"schema":"abacus.quota.v1","probe":"ccswap","host":"nucbox","collected_at":"2026-12-29T12:00:00Z","entries":[]}`))
+	}))
+	defer ts.Close()
+
+	f, err := NewHTTPFetcher(HTTPConfig{URL: ts.URL, DefaultTTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cctx, cancel := context.WithCancel(context.Background())
+	leaderErr := make(chan error, 1)
+	go func() {
+		_, ferr := f.Fetch(cctx)
+		leaderErr <- ferr
+	}()
+	<-entered
+
+	followerErr := make(chan error, 1)
+	go func() {
+		_, ferr := f.Fetch(context.Background())
+		followerErr <- ferr
+	}()
+
+	cancel()
+	if ferr := <-leaderErr; !errors.Is(ferr, context.Canceled) {
+		t.Fatalf("expected canceled leader to return context.Canceled, got %v", ferr)
+	}
+	close(release)
+	if ferr := <-followerErr; ferr != nil {
+		t.Fatalf("expected follower to succeed despite canceled leader, got %v", ferr)
+	}
+}
