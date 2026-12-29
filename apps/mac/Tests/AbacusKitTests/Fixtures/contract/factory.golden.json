@@ -1,0 +1,411 @@
+{
+  "attention": [
+    {
+      "kind": "needs-input",
+      "id": "T-2",
+      "host": "operators-mac",
+      "reason": "gate_failed",
+      "detail": "gh:pr rejected: merge conflict",
+      "tone": "fail"
+    },
+    {
+      "kind": "needs-input",
+      "id": "mill",
+      "host": "local",
+      "reason": "waiting for input",
+      "detail": "Package the wheat module",
+      "tone": "warn"
+    },
+    {
+      "kind": "stalled",
+      "id": "T-3",
+      "host": "operators-mac",
+      "reason": "stalled",
+      "detail": "running",
+      "tone": "fail"
+    },
+    {
+      "kind": "failed",
+      "id": "attic",
+      "host": "local",
+      "reason": "agent error",
+      "detail": "Bump the lockfile",
+      "tone": "fail"
+    },
+    {
+      "kind": "blocked",
+      "id": "Q-2",
+      "reason": "blocked",
+      "detail": "blocked task",
+      "tone": "warn"
+    },
+    {
+      "kind": "blocked",
+      "id": "ac-25",
+      "host": "local",
+      "reason": "blocked",
+      "detail": "doctor: stale export warning",
+      "tone": "warn"
+    },
+    {
+      "kind": "blocked",
+      "id": "ac-27",
+      "host": "local",
+      "reason": "blocked",
+      "detail": "board thread digest",
+      "tone": "warn"
+    }
+  ],
+  "events": [
+    {
+      "id": "T-2",
+      "from_stage": "In progress",
+      "to_stage": "Needs input",
+      "host": "operators-mac",
+      "detail": "gate_failed",
+      "tone": "fail"
+    },
+    {
+      "id": "T-1",
+      "from_stage": "Backlog",
+      "to_stage": "In progress",
+      "host": "operators-mac",
+      "detail": "gating",
+      "tone": "ok"
+    },
+    {
+      "id": "T-2",
+      "from_stage": "Backlog",
+      "to_stage": "In progress",
+      "host": "operators-mac",
+      "detail": "deferred",
+      "tone": "warn"
+    },
+    {
+      "id": "T-3",
+      "from_stage": "In progress",
+      "to_stage": "Stalled",
+      "host": "operators-mac",
+      "detail": "running",
+      "tone": "fail"
+    },
+    {
+      "id": "H-2",
+      "title": "gate red task",
+      "from_stage": "PR",
+      "to_stage": "Done",
+      "detail": "stopped: gate red",
+      "at": "2026-11-19T12:00:00Z",
+      "tone": "muted"
+    },
+    {
+      "id": "H-1",
+      "title": "restart interrupted task",
+      "from_stage": "PR",
+      "to_stage": "Done",
+      "detail": "interrupted",
+      "at": "2026-11-19T11:00:00Z",
+      "tone": "muted"
+    },
+    {
+      "id": "H-3",
+      "from_stage": "PR",
+      "to_stage": "Merged/Done",
+      "detail": "completed",
+      "at": "2026-11-19T10:00:00Z",
+      "tone": "ok"
+    },
+    {
+      "id": "Q-1",
+      "title": "ready task",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "tone": "info"
+    },
+    {
+      "id": "Q-2",
+      "title": "blocked task",
+      "from_stage": "Backlog",
+      "to_stage": "Blocked",
+      "tone": "warn"
+    },
+    {
+      "id": "ac-01",
+      "title": "Fleet workspace",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-03",
+      "title": "retire the old poller",
+      "from_stage": "PR",
+      "to_stage": "Merged/Done",
+      "host": "local",
+      "tone": "ok"
+    },
+    {
+      "id": "ac-04",
+      "title": "document the write gate",
+      "from_stage": "PR",
+      "to_stage": "Merged/Done",
+      "host": "local",
+      "tone": "ok"
+    },
+    {
+      "id": "ac-09",
+      "title": "queue attention digest",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-12",
+      "title": "wire the lease heartbeat",
+      "from_stage": "Backlog",
+      "to_stage": "In progress",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-15",
+      "title": "lease holder column",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-16",
+      "title": "stale lease warning",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-20",
+      "title": "split graph source from export",
+      "from_stage": "Backlog",
+      "to_stage": "In progress",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-21",
+      "title": "export reader",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-25",
+      "title": "doctor: stale export warning",
+      "from_stage": "Backlog",
+      "to_stage": "Blocked",
+      "host": "local",
+      "tone": "warn"
+    },
+    {
+      "id": "ac-27",
+      "title": "board thread digest",
+      "from_stage": "Backlog",
+      "to_stage": "Blocked",
+      "host": "local",
+      "tone": "warn"
+    },
+    {
+      "id": "ac-30",
+      "title": "saved filters",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-33",
+      "title": "help overlay per view",
+      "from_stage": "Backlog",
+      "to_stage": "In progress",
+      "host": "local",
+      "tone": "info"
+    },
+    {
+      "id": "ac-36",
+      "title": "verify tool flags against help",
+      "from_stage": "Backlog",
+      "to_stage": "Queued",
+      "host": "local",
+      "tone": "info"
+    }
+  ],
+  "host_count": 2,
+  "lanes": [
+    {
+      "host": "operators-mac",
+      "active_count": 1,
+      "blocked_count": 1,
+      "stalled_count": 1,
+      "items": [
+        {
+          "key": "run:operators-mac:T-3",
+          "kind": "run",
+          "id": "T-3",
+          "host": "operators-mac",
+          "step": "running",
+          "state": "running",
+          "workflow": "review",
+          "stalled": true,
+          "tone": "fail"
+        },
+        {
+          "key": "run:operators-mac:T-1",
+          "kind": "run",
+          "id": "T-1",
+          "host": "operators-mac",
+          "step": "gating",
+          "state": "running",
+          "workflow": "general",
+          "tone": "ok"
+        },
+        {
+          "key": "run:operators-mac:T-2",
+          "kind": "run",
+          "id": "T-2",
+          "host": "operators-mac",
+          "step": "deferred",
+          "state": "deferred",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "host": "local",
+      "active_count": 6,
+      "blocked_count": 4,
+      "stalled_count": 0,
+      "items": [
+        {
+          "key": "agent:local:claude-code:demo-s4",
+          "kind": "agent",
+          "id": "attic",
+          "title": "Bump the lockfile",
+          "host": "local",
+          "step": "chore/deps",
+          "state": "error",
+          "actor": "claude-code",
+          "tone": "fail",
+          "detail": "/work/attic"
+        },
+        {
+          "key": "agent:local:opencode:41701",
+          "kind": "agent",
+          "id": "barn",
+          "host": "local",
+          "step": "main",
+          "state": "unknown",
+          "actor": "opencode",
+          "tone": "muted",
+          "detail": "/work/barn"
+        },
+        {
+          "key": "agent:local:claude-code:41555",
+          "kind": "agent",
+          "id": "cellar",
+          "title": "Rename the barrel type everywhere",
+          "host": "local",
+          "step": "fix/barrel-rename",
+          "state": "idle",
+          "actor": "claude-code",
+          "tone": "muted",
+          "detail": "/work/wt/cellar-barrels"
+        },
+        {
+          "key": "agent:local:codex:41310",
+          "kind": "agent",
+          "id": "mill",
+          "title": "Package the wheat module",
+          "host": "local",
+          "step": "main",
+          "state": "waiting",
+          "actor": "codex",
+          "tone": "warn",
+          "detail": "/work/mill"
+        },
+        {
+          "key": "agent:local:claude-code:41022",
+          "kind": "agent",
+          "id": "orchard",
+          "title": "Add a pear counter to the orchard report",
+          "host": "local",
+          "step": "feat/pear-counter",
+          "state": "running",
+          "actor": "claude-code",
+          "tone": "ok",
+          "detail": "/work/orchard"
+        },
+        {
+          "key": "task:local:ac-12",
+          "kind": "task",
+          "id": "ac-12",
+          "title": "wire the lease heartbeat",
+          "host": "local",
+          "state": "in_progress",
+          "actor": "ada",
+          "tone": "info",
+          "detail": "wire the lease heartbeat"
+        },
+        {
+          "key": "task:local:ac-20",
+          "kind": "task",
+          "id": "ac-20",
+          "title": "split graph source from export",
+          "host": "local",
+          "state": "in_progress",
+          "actor": "ada",
+          "tone": "info",
+          "detail": "split graph source from export"
+        },
+        {
+          "key": "task:local:ac-25",
+          "kind": "task",
+          "id": "ac-25",
+          "title": "doctor: stale export warning",
+          "host": "local",
+          "state": "blocked",
+          "actor": "ada",
+          "tone": "warn",
+          "detail": "doctor: stale export warning"
+        },
+        {
+          "key": "task:local:ac-27",
+          "kind": "task",
+          "id": "ac-27",
+          "title": "board thread digest",
+          "host": "local",
+          "state": "blocked",
+          "tone": "warn",
+          "detail": "board thread digest"
+        },
+        {
+          "key": "task:local:ac-33",
+          "kind": "task",
+          "id": "ac-33",
+          "title": "help overlay per view",
+          "host": "local",
+          "state": "in_progress",
+          "actor": "mei",
+          "tone": "info",
+          "detail": "help overlay per view"
+        }
+      ]
+    }
+  ],
+  "needs_you_count": 7,
+  "schema_version": 1,
+  "total_agents": 5,
+  "total_runs": 8
+}
