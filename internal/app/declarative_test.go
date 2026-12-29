@@ -218,3 +218,17 @@ func TestDeclarativeConfigMissingDefaultIsSilentAndInvalidExplicitWarns(t *testi
 		t.Errorf("expected warning for invalid --config file, got %v", warns)
 	}
 }
+
+func TestBuildHTTPProbeFetchersResolvesPresets(t *testing.T) {
+	cfg := core.DeclarativeConfig{
+		Version: 1,
+		Probes: []core.ProbeConfig{
+			{Name: "spend-http", Preset: "ccusage", URL: "https://example.com/spend"},
+			{Name: "quota-http", Preset: "codexbar", URL: "https://example.com/quota"},
+		},
+	}
+	fetchers := buildHTTPProbeFetchers(cfg, env(t, nil))
+	if len(fetchers) != 1 || fetchers[0].name != "quota-http" {
+		t.Fatalf("expected only quota-http fetcher (ccusage resolves to spend), got %+v", fetchers)
+	}
+}
