@@ -181,6 +181,7 @@ public struct FactoryEvent: Codable, Sendable, Equatable {
 public struct FactorySnapshot: Codable, Sendable, Equatable {
     public static let quotaWarnPct: Double = 95.0
 
+    public var schemaVersion: Int?
     public let collectedAt: String?
     public let attention: [FactoryAttentionItem]
     public let lanes: [FactoryHostLane]
@@ -192,6 +193,7 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
     public let hostCount: Int
 
     public init(
+        schemaVersion: Int? = nil,
         collectedAt: String? = nil,
         attention: [FactoryAttentionItem] = [],
         lanes: [FactoryHostLane] = [],
@@ -202,6 +204,7 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
         needsYouCount: Int = 0,
         hostCount: Int = 0
     ) {
+        self.schemaVersion = schemaVersion
         self.collectedAt = collectedAt
         self.attention = attention
         self.lanes = lanes
