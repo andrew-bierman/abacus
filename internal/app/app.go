@@ -30,6 +30,9 @@ type Env struct {
 	Cwd       string
 	Config    core.ConfigStore
 	Workspace string // the managed workspace directory
+	// DeclarativeConfigPath is the default path for declarative config.toml (set by DefaultEnv;
+	// empty in hand-built test Envs so tests never read a host's ~/.config/abacus/config.toml).
+	DeclarativeConfigPath string
 	// Agents configures the Agents domain's sources (processes, session files, terminals) and turns the
 	// domain on. nil means none: a hand-built Env, as tests use, never reads the real process list or
 	// session folders. DefaultEnv opts in with real sources (a zero Options).
@@ -50,7 +53,8 @@ func DefaultEnv() Env {
 	cwd, _ := os.Getwd()
 	cfg, _ := core.DefaultConfigPath()
 	ws, _ := core.DefaultWorkspaceDir()
-	return Env{Getenv: os.Getenv, Cwd: cwd, Config: core.ConfigStore{Path: cfg}, Workspace: ws, Agents: &agents.Options{},
+	declCfg, _ := core.DefaultDeclarativeConfigPath()
+	return Env{Getenv: os.Getenv, Cwd: cwd, Config: core.ConfigStore{Path: cfg}, Workspace: ws, DeclarativeConfigPath: declCfg, Agents: &agents.Options{},
 		Warn: warnOnce(func(s string) { fmt.Fprintln(os.Stderr, s) })}
 }
 
@@ -228,9 +232,15 @@ func Build(o cli.Options, e Env) *core.Registry {
 		ConfigPath: lambeCfg,
 		Selector:   lambe.Selector{ConfigPath: lambeCfg},
 	})
+	declCfg, hasDeclCfg, declWarn := loadDeclarativeConfig(o, e)
+	if declWarn != "" && e.Warn != nil {
+		e.Warn(declWarn)
+	}
+	httpProbes := buildHTTPProbeFetchers(declCfg, e)
+
 	beadsFound := choice.Source != "none" && choice.Source != ""
 	beadsExplicit := o.Tracker != "" || e.Getenv("ABACUS_BD_DIR") != "" || choice.Missing != ""
-	vanillaMod, vanillaSrc, vanillaTrackerSource, vanillaWarn := resolveVanillaTaskSource(o, e, beadsFound, beadsExplicit)
+	vanillaMod, vanillaSrc, vanillaTrackerSource, vanillaWarn := resolveVanillaTaskSource(o, e, declCfg, hasDeclCfg, beadsFound, beadsExplicit)
 	if vanillaWarn != "" && e.Warn != nil {
 		e.Warn(vanillaWarn)
 	}
@@ -269,7 +279,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 	if meta.BoardSource == "" {
 		meta.BoardSource = "default"
 	}
-	mods = append(mods, agentFeedsWithLambe(e, cfg, o.AllUsers, lambeMod)...)
+	mods = append(mods, agentFeedsWithSources(e, cfg, o.AllUsers, lambeMod, httpProbes)...)
 	return core.NewRegistryWithMeta(meta, mods...)
 }
 
@@ -277,20 +287,27 @@ func Build(o cli.Options, e Env) *core.Registry {
 // built-in live monitor, which adds context use, rate limits, ports and subagents when it is there.
 // ABACUS_ABTOP_BIN overrides the monitor's location.
 func agentFeeds(e Env, cfg core.Config, allUsers bool) []core.Module {
-	return agentFeedsWithLambe(e, cfg, allUsers, nil)
+	return agentFeedsWithSources(e, cfg, allUsers, nil, nil)
 }
 
-func agentFeedsWithLambe(e Env, cfg core.Config, allUsers bool, lambeMod *lambe.Module) []core.Module {
+func agentFeedsWithSources(e Env, cfg core.Config, allUsers bool, lambeMod *lambe.Module, httpProbes []namedProbeFetcher) []core.Module {
 	if e.Agents == nil {
 		return nil
 	}
 	ao := *e.Agents
 	ao.AllUsers = allUsers
 	ao.ClaudeConfigDir = e.Getenv("CLAUDE_CONFIG_DIR")
-	// A zero Options is the real machine: prefer Lambe's read-only HTTP/Tailscale GET /api/v1/quota
-	// surface (network-only, ASC-sandbox-safe), falling back to local cswap CLI only when no
-	// stateapi host serves quota. A fixture with its own sources stays hermetic.
-	if ao.Cswap == nil && ao.FS == nil && ao.Home == "" && ao.Procs == nil && ao.Panes == nil {
+	if len(httpProbes) > 0 && ao.Cswap == nil {
+		// HTTP-first, 100% ASC-sandbox-safe: when HTTP [[probes]] are configured in config.toml,
+		// fetch quota rate limits exclusively over HTTP/HTTPS via probes.HTTPFetcher and never
+		// shell out to local cswap.
+		ao.Cswap = func(ctx context.Context) ([]core.RateLimit, error) {
+			return fetchHTTPProbeRateLimits(ctx, httpProbes), nil
+		}
+	} else if ao.Cswap == nil && ao.FS == nil && ao.Home == "" && ao.Procs == nil && ao.Panes == nil {
+		// A zero Options is the real machine: prefer Lambe's read-only HTTP/Tailscale GET /api/v1/quota
+		// surface (network-only, ASC-sandbox-safe), falling back to local cswap CLI only when no
+		// stateapi host serves quota. A fixture with its own sources stays hermetic.
 		ao.Cswap = func(ctx context.Context) ([]core.RateLimit, error) {
 			if lambeMod != nil {
 				if lims, err := lambeMod.QuotaRateLimits(ctx); err == nil && len(lims) > 0 {

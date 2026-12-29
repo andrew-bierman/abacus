@@ -25,6 +25,7 @@ func runAgents(rest []string, d Deps) int {
 	fs.StringVar(&state, "state", "", "only this state: "+statesList())
 	fs.StringVar(&f.Repo, "repo", "", "only this repository")
 	o.bind(fs, false, true)
+	o.bindConfig(fs)
 	fs.BoolVar(&o.AllUsers, "all", false, "include agents run by other users (default: only yours)")
 	var words []string
 	for len(rest) > 0 { // flags and words may be mixed: the flag package stops at the first word
