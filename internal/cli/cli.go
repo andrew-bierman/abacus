@@ -124,6 +124,7 @@ diagnostics:
   doctor      health checks across providers; --repo audits plain-file repo contracts
   pace        repository metrics, limits and week-over-week alerts (read only); --repo DIR, --limits FILE
   status      state summary across providers and fleet domains
+  where       every path abacus reads and writes on this machine; --json for agents
   licenses    print the third-party notices and license texts carried in this file
   completion  print a shell completion script (bash, zsh or fish)
   update      install the latest release over this binary, after checking its sha256; --check, --version vX.Y.Z

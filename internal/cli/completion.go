@@ -324,8 +324,11 @@ _abacus() {
   local cur=$words[CURRENT] prev=$words[CURRENT-1]
   local node pos offer cands flags takes
   if (( CURRENT == 2 )); then
-    compadd -- ` + topWords() + `
-    [[ $cur == -* ]] && compadd -- --help --version
+    if [[ $cur == -* ]]; then
+      compadd -- --help --version
+    else
+      compadd -- ` + topWords() + `
+    fi
     return
   fi
   node=$words[2] pos=3

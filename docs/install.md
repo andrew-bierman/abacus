@@ -18,7 +18,7 @@ The native Mac app is distributed exclusively via Developer ID (`.dmg`, Homebrew
 
 ## Shell completion
 
-`abacus completion bash|zsh|fish` prints a script that completes the commands, their verbs and flags, and the values of flags such as `--format`, `--preset` and `--theme`. It is made from the help of the version you run and contacts nothing. Add the line for your shell to its startup file:
+`abacus completion bash|zsh|fish` prints a script that completes the commands, their verbs and flags, and the values of flags such as `--format`, `--preset` and `--theme`. It is generated from the commands and flags of the version you run, and contacts nothing. Add the line for your shell to its startup file:
 
 ```sh
 source <(abacus completion bash)    # bash: ~/.bashrc
