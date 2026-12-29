@@ -9,7 +9,7 @@ struct FactoryView: View {
     }
 
     private var isInitialLoading: Bool {
-        model.queues.value == nil && model.agents.value == nil && (model.queues.loading || model.agents.loading)
+        model.queues.value == nil && model.agents.value == nil && (model.queues.isLoading || model.agents.isLoading)
     }
 
     var body: some View {
@@ -22,7 +22,7 @@ struct FactoryView: View {
             ProgressView("Loading factory...")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.queues.value == nil, model.agents.value == nil, let err = model.queues.error ?? model.agents.error {
-            EmptyState(err.userMessage, symbol: "exclamationmark.triangle")
+            EmptyState(LocalizedStringKey(err.userMessage), symbol: "exclamationmark.triangle")
         } else {
             let snap = snapshot
             List {
@@ -104,12 +104,12 @@ struct FactoryView: View {
                             Safe(quota).font(.caption).foregroundStyle(.secondary)
                         }
                         if lane.stalledCount > 0 {
-                            StatusBadge(verbatim: "\(lane.stalledCount) stalled", symbol: "exclamationmark.triangle.fill", tone: .danger)
+                            StatusBadge("\(lane.stalledCount) stalled", symbol: "exclamationmark.triangle.fill", tone: .danger)
                         }
                         if lane.blockedCount > 0 {
-                            StatusBadge(verbatim: "\(lane.blockedCount) blocked", symbol: "pause.circle.fill", tone: .warning)
+                            StatusBadge("\(lane.blockedCount) blocked", symbol: "pause.circle.fill", tone: .warning)
                         }
-                        StatusBadge(verbatim: "\(lane.activeCount) active", symbol: "bolt.fill", tone: lane.activeCount > 0 ? .success : .neutral)
+                        StatusBadge("\(lane.activeCount) active", symbol: "bolt.fill", tone: lane.activeCount > 0 ? .success : .neutral)
                     }
                     ForEach(lane.items, id: \.key) { item in
                         HStack(spacing: Space.sm) {

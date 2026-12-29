@@ -1,14 +1,36 @@
-import AbacusKit
+@testable import AbacusKit
 import Foundation
 import Testing
 
 @Suite struct FactorySnapshotTests {
-    private func decodeQueues(_ json: String) throws -> QueuesReport {
-        try Contract.decoder.decode(QueuesReport.self, from: Data(json.utf8))
+    private func makeQueues(
+        attention: [QueueAttention]? = nil,
+        history: [QueueHistory]? = nil,
+        queue: [QueueItem]? = nil,
+        runs: [QueueRun]? = nil
+    ) -> QueuesReport {
+        QueuesReport(
+            domain: "queues",
+            title: "Queues",
+            state: .connected,
+            attention: attention,
+            history: history,
+            queue: queue,
+            runs: runs
+        )
     }
 
-    private func decodeAgents(_ json: String) throws -> AgentsReport {
-        try Contract.decoder.decode(AgentsReport.self, from: Data(json.utf8))
+    private func makeAgents(
+        _ agents: [Agent] = [],
+        rateLimits: [RateLimit]? = nil
+    ) -> AgentsReport {
+        AgentsReport(
+            domain: "agents",
+            title: "Agents",
+            state: .connected,
+            agents: agents,
+            rateLimits: rateLimits
+        )
     }
 
     @Test func emptyInputsProduceEmptySnapshot() {
@@ -22,41 +44,31 @@ import Testing
         #expect(snap.hostCount == 0)
     }
 
-    @Test func attentionRailOrdersNeedsInputStalledFailedBlockedAndQuota() throws {
-        let queues = try decodeQueues("""
-        {
-          "domain": "queues",
-          "title": "Queues",
-          "state": "connected",
-          "attention": [
-            {"issue": "ab-10", "reason": "Approve deploy", "detail": "Waiting on human"}
-          ],
-          "queue": [
-            {"id": "ab-30", "title": "Blocked item", "blocked": true},
-            {"id": "ab-31", "title": "Ready item", "blocked": false}
-          ],
-          "runs": [
-            {"issue": "ab-10", "state": "running", "phase": "pr", "machine": "nucbox", "stalled": false},
-            {"issue": "ab-20", "state": "running", "phase": "tests", "machine": "macmini", "stalled": true},
-            {"issue": "ab-21", "state": "failed", "phase": "build", "machine": "macmini", "stalled": false}
-          ]
-        }
-        """)
-        let agents = try decodeAgents("""
-        {
-          "domain": "agents",
-          "title": "Agents",
-          "state": "connected",
-          "agents": [
-            {"id": "a1", "harness": "codex", "state": "waiting", "source": "local", "repo": "cirque", "task": "Needs approval"},
-            {"id": "a2", "harness": "claude", "state": "stopped", "source": "local", "repo": "ignored", "task": "Stopped"}
-          ],
-          "rate_limits": [
-            {"harness": "codex", "five_hour_pct": 96.0, "seven_day_pct": 40.0, "stale": false},
-            {"harness": "claude", "five_hour_pct": 99.0, "seven_day_pct": 99.0, "stale": true}
-          ]
-        }
-        """)
+    @Test func attentionRailOrdersNeedsInputStalledFailedBlockedAndQuota() {
+        let queues = makeQueues(
+            attention: [
+                QueueAttention(issue: "ab-10", reason: "Approve deploy", detail: "Waiting on human"),
+            ],
+            queue: [
+                QueueItem(id: "ab-30", title: "Blocked item", blocked: true),
+                QueueItem(id: "ab-31", title: "Ready item", blocked: false),
+            ],
+            runs: [
+                QueueRun(issue: "ab-10", state: "running", phase: "pr", machine: "nucbox", stalled: false),
+                QueueRun(issue: "ab-20", state: "running", phase: "tests", machine: "macmini", stalled: true),
+                QueueRun(issue: "ab-21", state: "failed", phase: "build", machine: "macmini", stalled: false),
+            ]
+        )
+        let agents = makeAgents(
+            [
+                Agent(id: "a1", harness: "codex", state: .waiting, source: "local", repo: "cirque", task: "Needs approval"),
+                Agent(id: "a2", harness: "claude", state: .stopped, source: "local", repo: "ignored", task: "Stopped"),
+            ],
+            rateLimits: [
+                RateLimit(harness: "codex", fiveHourPct: 96.0, sevenDayPct: 40.0, stale: false),
+                RateLimit(harness: "claude", fiveHourPct: 99.0, sevenDayPct: 99.0, stale: true),
+            ]
+        )
 
         let snap = FactorySnapshot.build(queues: queues, agents: agents)
         #expect(snap.attention.map(\.kind) == ["needs-input", "needs-input", "stalled", "failed", "blocked", "quota"])
@@ -67,29 +79,25 @@ import Testing
         #expect(snap.totalAgents == 1)
     }
 
-    @Test func lanesGroupByHostAndSortByStalledBlockedActive() throws {
-        let queues = try decodeQueues("""
-        {
-          "domain": "queues",
-          "title": "Queues",
-          "state": "connected",
-          "runs": [
-            {"issue": "ab-1", "state": "running", "phase": "implement", "machine": "nucbox", "stalled": false},
-            {"issue": "ab-2", "state": "running", "phase": "verify", "machine": "macmini", "stalled": true}
-          ]
-        }
-        """)
-        let agents = try decodeAgents("""
-        {
-          "domain": "agents",
-          "title": "Agents",
-          "state": "connected",
-          "agents": [
-            {"id": "ag-1", "harness": "claude", "state": "running", "source": "local", "repo": "abacus", "branch": "main", "last_activity": "2026-12-28T23:59:30Z"},
-            {"id": "ag-2", "harness": "codex", "state": "stopped", "source": "local", "repo": "done-repo"}
-          ]
-        }
-        """)
+    @Test func lanesGroupByHostAndSortByStalledBlockedActive() {
+        let queues = makeQueues(
+            runs: [
+                QueueRun(issue: "ab-1", state: "running", phase: "implement", machine: "nucbox", stalled: false),
+                QueueRun(issue: "ab-2", state: "running", phase: "verify", machine: "macmini", stalled: true),
+            ]
+        )
+        let agents = makeAgents([
+            Agent(
+                id: "ag-1",
+                harness: "claude",
+                state: .running,
+                source: "local",
+                repo: "abacus",
+                branch: "main",
+                lastActivity: "2026-12-28T23:59:30Z"
+            ),
+            Agent(id: "ag-2", harness: "codex", state: .stopped, source: "local", repo: "done-repo")
+        ])
 
         let now = Date(timeIntervalSince1970: 1_798_502_400) // 2026-12-29T00:00:00Z
         let snap = FactorySnapshot.build(queues: queues, agents: agents, now: now)
@@ -101,18 +109,13 @@ import Testing
         #expect(snap.lanes[1].items.first?.duration == "30s")
     }
 
-    @Test func movingCardsAndSanitizationMatchCoreContract() throws {
-        let queues = try decodeQueues("""
-        {
-          "domain": "queues",
-          "title": "Queues",
-          "state": "connected",
-          "attention": [{"issue": "ab-1\\u202E", "reason": "Needs\\u0000 review"}],
-          "history": [{"issue": "ab-9", "title": "Shipped", "outcome": "merged", "updated_at": "5m ago"}],
-          "queue": [{"id": "ab-12", "title": "Next up", "blocked": false}],
-          "runs": [{"issue": "ab-2", "state": "running", "phase": "PR review", "machine": "hetzner"}]
-        }
-        """)
+    @Test func movingCardsAndSanitizationMatchCoreContract() {
+        let queues = makeQueues(
+            attention: [QueueAttention(issue: "ab-1\u{202E}", reason: "Needs\u{0} review")],
+            history: [QueueHistory(issue: "ab-9", title: "Shipped", outcome: "merged", updatedAt: "5m ago")],
+            queue: [QueueItem(id: "ab-12", title: "Next up", blocked: false)],
+            runs: [QueueRun(issue: "ab-2", state: "running", phase: "PR review", machine: "hetzner")]
+        )
 
         let snap = FactorySnapshot.build(queues: queues, agents: nil)
         #expect(snap.events.count == 4)
@@ -120,7 +123,7 @@ import Testing
         #expect(snap.events[0].toStage == "Needs input")
         #expect(snap.events[1].toStage == "PR")
         #expect(snap.events[2].toStage == "Merged/Done")
-        #expect(snap.events[2].tone == FactoryTone.ok)
+        #expect(snap.events[2].tone == .ok)
         #expect(snap.events[3].toStage == "Queued")
     }
 }
