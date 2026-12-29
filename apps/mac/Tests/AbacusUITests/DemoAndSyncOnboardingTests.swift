@@ -55,8 +55,7 @@ import Testing
         let (api, _) = AbacusMacApp.makeAppStoreEngine(AppSettings(demo: false), version: "1.0.0")
         let model = AppModel(settings: AppSettings(demo: false), api: api, pollInterval: nil)
         let view = WelcomeView(model: model, syncStore: syncStore)
-        _ = view.body
-        #expect(syncStore.currentConfig().hosts.count == 1)
-        #expect(syncStore.savedFolderBookmarks().count == 1)
+        #expect(view.syncStore.currentConfig().hosts.count == 1)
+        #expect(view.syncStore.savedFolderBookmarks().count == 1)
     }
 }

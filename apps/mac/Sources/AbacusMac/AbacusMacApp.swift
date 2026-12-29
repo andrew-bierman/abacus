@@ -37,7 +37,7 @@ struct AbacusMacApp: App {
     /// the clean sandboxed onboarding state with zero `ProcessTransport` / child binaries.
     static func makeAppStoreEngine(_ s: AppSettings, version: String) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
         let api: any AbacusAPI = s.demo
-            ? DemoBackend(appVersion: version)
+            ? DemoBackend()
             : AppStoreBackend(appVersion: version, demo: false)
         return (api, { _ in
             throw AbacusError.tool(
@@ -57,7 +57,7 @@ struct AbacusMacApp: App {
         let locator = BinaryLocator(configuredPath: s.binaryPath.isEmpty ? nil : s.binaryPath)
         // If Demo Mode is requested without an installed CLI helper, run the in-process DemoBackend directly.
         if s.demo, (try? locator.resolve()) == nil {
-            let api = DemoBackend(appVersion: version)
+            let api = DemoBackend()
             return (api, { _ in
                 throw AbacusError.tool(
                     code: .unsupported,
