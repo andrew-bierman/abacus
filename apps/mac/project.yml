@@ -107,7 +107,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         SWIFT_VERSION: "6.0"
 
-  # iOS / iPadOS target: sandboxed by OS, no Sparkle framework, no child CLI subprocesses.
+  # iOS / iPadOS target: sandboxed by the OS, no self-update framework, no child CLI subprocesses.
   AbacusIOS:
     type: application
     platform: iOS
@@ -126,6 +126,16 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.developer-tools
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     entitlements:
       path: Config/AbacusIOS.entitlements
     settings:
