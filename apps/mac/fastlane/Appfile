@@ -1,0 +1,19 @@
+# Fastlane Appfile for Abacus for Mac
+#
+# Distribution context (#337):
+# - Direct Developer ID target (`AbacusMacApp`, bundle ID `local.abacus.mac`) ships via
+#   signed/notarized universal DMG, Sparkle 2 EdDSA appcast, and Homebrew Cask.
+# - Mac App Store evaluation target (`AbacusMacAppStore`, bundle ID `com.andrewbierman.abacus`,
+#   compiled with `-DAPP_STORE` and sandboxed via `Config/AbacusAppStore.entitlements`) is the
+#   target referenced here for catalog metadata validation and future App Store Connect evaluation.
+
+app_identifier("com.andrewbierman.abacus")
+team_id("666HGMV2LU")
+
+if ENV["APP_STORE_CONNECT_TEAM_ID"] && !ENV["APP_STORE_CONNECT_TEAM_ID"].empty?
+  itc_team_id(ENV["APP_STORE_CONNECT_TEAM_ID"])
+end
+
+if ENV["APPLE_ID"] && !ENV["APPLE_ID"].empty?
+  apple_id(ENV["APPLE_ID"])
+end

@@ -1,0 +1,1 @@
+See every coding agent, Beads task, queue, lease, and team board in one native SwiftUI window — with Doctor menu bar health and a plan-confirm-apply write gate.

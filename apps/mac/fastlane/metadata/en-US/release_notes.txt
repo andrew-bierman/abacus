@@ -1,0 +1,8 @@
+Abacus for Mac introduces the native SwiftUI agent and task cockpit:
+
+• Multi-window macOS workspace with per-window section, filter, project, and inspector restoration, plus Open in New Window support.
+• Full Work suite: fixed-height native Tasks table and Tree view, Kanban board with gated drag-and-drop, Dependency Graph canvas with VoiceOver list representation, History, Insights charts, and cross-domain Search.
+• Full Fleet suite: Factory host lanes and Needs You rail, Board channels and threads, Agents monitor with rate-limit gauges and tokens-per-turn sparklines, Leases, and Queues.
+• Menu Bar Doctor status item displaying Doctor health alongside stale lease and attention run counts, with direct links to Doctor, Leases, and Queues.
+• Safe Plan-Confirm-Apply review sheet with scroll-to-end confirmation, single-use plan digests, live expiration countdowns, and honest outcome reporting.
+• Three-tier onboarding: instant in-process Explore Demo, local folder selection with security-scoped bookmarks, and remote Tailscale/HTTPS host configuration synced via iCloud Key-Value Storage with Keychain-only token storage.

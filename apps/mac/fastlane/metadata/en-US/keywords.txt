@@ -1,0 +1,1 @@
+developer,agents,tasks,kanban,beads,dependency,graph,queues,leases,cockpit,workflow,monitoring,git

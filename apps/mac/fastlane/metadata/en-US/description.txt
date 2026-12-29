@@ -1,0 +1,34 @@
+See every agent, every task, every repo. One native macOS window.
+
+Abacus is a native SwiftUI cockpit for engineering teams running coding agents alongside shared Beads task trackers, supervised queues, resource leases, and team boards. Built with native macOS system controls and Swift Charts — no web views — Abacus keeps sorting, filtering, dependency analysis, and write safety in one cohesive desktop workspace.
+
+WORK VIEWS
+• Tasks (List & Tree): Browse open, ready, blocked, or cross-workspace tasks in a high-performance native table or parent-child hierarchy. Filter with structured queries, sort by tracker keys, mark up to 25 tasks for batch changes, and inspect full descriptions, comments, and dependency links side by side.
+• Kanban: Group cards by status, priority, assignee, or type with drag-and-drop status transitions routed directly through the write review gate.
+• Dependency Graph: Visualize task layers, critical chains, dependency cycles, and bottlenecks on a native Canvas layout, complete with a VoiceOver task list representation and depth controls.
+• History, Insights & Search: Inspect full per-task event timelines, view critical-path and bottleneck Swift Charts, and search across Tasks, Board, Leases, Queues, and Agents with domain filters (in:tasks, in:board, in:leases, in:queues, in:agents).
+
+FLEET VIEWS
+• Factory: Monitor live host lanes, supervised runs, moving cards, and urgent Needs You / Blocked items from a single operational view.
+• Agents: Track running, waiting, and errored coding agents with per-harness 5-hour and 7-day rate-limit gauges, context-window utilization bars, tokens-per-turn sparklines, git change counts, and host CPU/memory/load vitals.
+• Board, Leases & Queues: Read and reply to team board channels and threads, spot stale resource leases, and monitor queued runs needing human input.
+
+MENU BAR DOCTOR
+• Keep fleet health visible in the macOS menu bar with the Doctor status symbol beside live stale-lease and attention-run counts.
+• Open Doctor, Leases, or Queues in one click, leave the menu active after closing windows, or launch with --menu-bar-only.
+
+SAFE PLAN-CONFIRM-APPLY WRITE GATE
+• Every write previews exact plain-language changes, warnings, and commands before anything is modified.
+• Apply stays disabled until you scroll to the end of the plan, enforces single-use plan IDs and cryptographic digests with a live expiration countdown, and never silently retries an unknown outcome.
+
+GET STARTED IN SECONDS
+• Explore Demo: Tour simulated Factory lanes, tasks, graphs, and quota gauges immediately in-process with zero setup and no files read from your Mac.
+• Open Local Folder: Grant read access to local task folders using macOS App Sandbox security-scoped bookmarks.
+• Add Remote Host: Connect remote Tailscale or HTTPS hosts and GitHub repositories synced across your devices via iCloud Key-Value Storage, while keeping bearer tokens and personal access tokens strictly in Apple Keychain.
+
+NOTE ON EDITIONS
+The sandboxed Mac App Store edition runs cleanly in-process without bundled command-line helpers or third-party auto-updaters. For local subprocess execution over `abacus serve --stdio`, bundled tracker tools, and Sparkle delta updates, the direct Developer ID edition is also available from the project's GitHub Releases and Homebrew Cask.
+
+PRIVACY FIRST
+• Zero analytics, zero ad tracking, and zero third-party telemetry.
+• All untrusted tracker and agent text is sanitized before display and rendered verbatim with no embedded web views.

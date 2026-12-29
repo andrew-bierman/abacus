@@ -1,0 +1,22 @@
+ABACUS FOR MAC — APP REVIEW NOTES
+
+1. ZERO-SETUP EVALUATION (DEMO MODE)
+No account, login, external server, or local CLI installation is required to review Abacus:
+- Launch Abacus. On the Welcome screen, click "Explore Demo" (primary button, Return key).
+- Demo Mode runs entirely in-process via `DemoBackend` with realistic simulated data (nothing on the review Mac is read or modified).
+- You can inspect all Work and Fleet sections: Factory, Tasks (List & Tree), Kanban, Dependency Graph, History, Insights, Search, Board, Agents (rate-limit gauges, context bars, tokens-per-turn sparklines), Leases, Queues, and Settings > Doctor.
+- You can also test the Plan-Confirm-Apply write gate (e.g., File > New Task or Shift-Command-N, or drag a Kanban card to another status column): the review sheet displays the simulated plan with a purple "Demo data" banner, unlocks Apply after scrolling to the end, and honestly refuses to write anything to disk.
+- To return to normal onboarding at any time, click "Use my own data" in the bottom status bar or toggle Settings > Use demo data.
+
+2. SANDBOX & ENTITLEMENTS (`AbacusMacAppStore` target, #337)
+This Mac App Store target (`com.andrewbierman.abacus`) is compiled with `-DAPP_STORE` and sandboxed with minimal entitlements (`Config/AbacusAppStore.entitlements`):
+- `com.apple.security.app-sandbox`: Enabled.
+- `com.apple.security.network.client`: Used only when the user explicitly adds an optional remote HTTPS / Tailscale host or GitHub repository.
+- `com.apple.security.files.user-selected.read-only` and `com.apple.security.files.bookmarks.app-scope`: Used only when the user explicitly picks a local task folder via the native macOS Open panel ("Open Local Folder...").
+- Unlike the direct Developer ID edition (`AbacusMacApp`, distributed via notarized DMG and Homebrew Cask), the App Store target does NOT link Sparkle auto-updates, does NOT embed the `abacus` helper CLI binary, and never spawns subprocesses (`ProcessTransport` and `CLIRunner` are excluded at compile time via `#if APP_STORE`).
+
+3. SECRETS, iCLOUD SYNC & EXPORT COMPLIANCE
+- Non-secret host names, URLs, GitHub repo slugs, and UI preferences may sync via `NSUbiquitousKeyValueStore`. URLs containing embedded credentials (`user:pass@host`) are rejected by `HostConfigSyncStore.normalizeHostURL`.
+- Optional bearer tokens and GitHub PATs are stored strictly in Apple Keychain (`SecItemAdd`/`SecItemCopyMatching`), with iCloud Keychain sync (`kSecAttrSynchronizable`) disabled by default and opt-in only.
+- Export compliance: `ITSAppUsesNonExemptEncryption` is `false` (standard OS HTTPS/TLS and Apple Keychain APIs only; no custom encryption).
+- No tracking, no advertising SDKs, and no third-party analytics.
