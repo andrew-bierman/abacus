@@ -41,11 +41,12 @@ type factoryTickMsg struct {
 // It reads from existing Queues (Lambe) and Agents/quota feeds with zero bundled
 // host CLIs or shell-outs.
 type factorySection struct {
-	read    func(context.Context) (core.FactorySnapshot, error)
-	rexArgv func(machine string) []string
-	handoff func(argv []string) tea.Cmd
-	demo    bool
-	th      Theme
+	read          func(context.Context) (core.FactorySnapshot, error)
+	readHostSpend func(context.Context) map[string]string
+	rexArgv       func(machine string) []string
+	handoff       func(argv []string) tea.Cmd
+	demo          bool
+	th            Theme
 	geom
 
 	snap    core.FactorySnapshot
@@ -80,7 +81,7 @@ func newFactorySection(
 		s.rexArgv = lm.RexArgv
 	}
 	s.read = func(ctx context.Context) (core.FactorySnapshot, error) {
-		return readFactorySnapshot(ctx, lm, readAgents, readTasks, demo)
+		return readFactorySnapshot(ctx, lm, readAgents, readTasks, s.readHostSpend, demo)
 	}
 	return s
 }
@@ -90,17 +91,19 @@ func readFactorySnapshot(
 	lm *lambe.Module,
 	readAgents func(context.Context) core.AgentsReport,
 	readTasks func(context.Context) core.TaskSnapshot,
+	readHostSpend func(context.Context) map[string]string,
 	demo bool,
 ) (core.FactorySnapshot, error) {
 	var in core.FactoryInput
 	in.Now = nowFn()
 
 	var (
-		wg     sync.WaitGroup
-		v      lambe.View
-		lmErr  error
-		agents core.AgentsReport
-		tasks  core.TaskSnapshot
+		wg        sync.WaitGroup
+		v         lambe.View
+		lmErr     error
+		agents    core.AgentsReport
+		tasks     core.TaskSnapshot
+		hostSpend map[string]string
 	)
 	if lm != nil {
 		wg.Add(1)
@@ -121,6 +124,13 @@ func readFactorySnapshot(
 		go func() {
 			defer wg.Done()
 			tasks = readTasks(ctx)
+		}()
+	}
+	if readHostSpend != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hostSpend = readHostSpend(ctx)
 		}()
 	}
 	wg.Wait()
@@ -161,6 +171,7 @@ func readFactorySnapshot(
 	}
 	in.Agents = agents
 	in.Tasks = tasks
+	in.HostSpend = hostSpend
 
 	snap := core.BuildFactorySnapshot(in)
 	if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {

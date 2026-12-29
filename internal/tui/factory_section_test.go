@@ -199,6 +199,39 @@ func TestModelWithFactoryTasksSurfacesHubPeersInFactoryTab(t *testing.T) {
 	}
 }
 
+func TestFactorySectionReadsConcurrentlyAndAttachesHostSpend(t *testing.T) {
+	start := time.Now()
+	m := New(nil,
+		WithTheme(asciiTheme()),
+		WithFullView(noFullView),
+		WithTab("factory"),
+		WithFactoryTasks(func(context.Context) core.TaskSnapshot {
+			time.Sleep(60 * time.Millisecond)
+			return core.TaskSnapshot{
+				Issues: []core.TaskIssue{
+					{ID: "hub-1", Title: "Peer run", Status: "in_progress", Workspace: "hetzner-5"},
+				},
+			}
+		}),
+		WithFactoryHostSpend(func(context.Context) map[string]string {
+			time.Sleep(60 * time.Millisecond)
+			return map[string]string{"hetzner-5": "$12.50 · 150.0K"}
+		}),
+	)
+	f := inner(m.tabs[m.sel].sec).(*factorySection)
+	snap, err := f.read(context.Background())
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("factory read failed: %v", err)
+	}
+	if elapsed >= 110*time.Millisecond {
+		t.Fatalf("expected concurrent factory reads (<110ms), took %v", elapsed)
+	}
+	if len(snap.Lanes) != 1 || snap.Lanes[0].SpendSummary != "$12.50 · 150.0K" {
+		t.Fatalf("expected SpendSummary attached to lane, got %+v", snap.Lanes)
+	}
+}
+
 func TestFactorySectionAttentionToggleJumpAndOfflineLane(t *testing.T) {
 	snap := sampleFactorySnapshot()
 	snap.OfflineHosts = []string{"offline-box"}
@@ -290,6 +323,7 @@ func TestReadFactorySnapshotRunsProvidersConcurrently(t *testing.T) {
 				Issues: []core.TaskIssue{{ID: "ac-1", Title: "Parallelize reads", Status: "in_progress"}},
 			}
 		},
+		nil,
 		true,
 	)
 	if err != nil {
