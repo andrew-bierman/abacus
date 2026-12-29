@@ -32,13 +32,13 @@ struct AbacusMacApp: App {
     /// What the launch test reads: one for the app, one more for each change of engine settings.
     private(set) static var enginesMade = 0
 
-    /// One engine for every window: the client (and its `abacus serve` helper) is made here, once per settings.
-    static func makeEngine(_ s: AppSettings) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
-        enginesMade += 1
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        #if APP_STORE
-        // Sandboxed Mac App Store builds never spawn child CLI/serve binaries via ProcessTransport.
-        let api = AppStoreBackend(appVersion: version, demo: s.demo)
+    /// Builds the zero-subprocess backend used by Mac App Store sandboxed builds (`-DAPP_STORE`).
+    /// 1-click "Explore Demo" activates `DemoBackend` in-process; otherwise `AppStoreBackend` serves
+    /// the clean sandboxed onboarding state with zero `ProcessTransport` / child binaries.
+    static func makeAppStoreEngine(_ s: AppSettings, version: String) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
+        let api: any AbacusAPI = s.demo
+            ? DemoBackend(appVersion: version)
+            : AppStoreBackend(appVersion: version, demo: false)
         return (api, { _ in
             throw AbacusError.tool(
                 code: .unsupported,
@@ -46,8 +46,26 @@ struct AbacusMacApp: App {
                 retryable: false
             )
         })
+    }
+
+    /// Builds the engine backend for a given `AppSettings` without mutating `enginesMade`.
+    static func buildEngine(_ s: AppSettings, version: String) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
+        #if APP_STORE
+        // Sandboxed Mac App Store builds never spawn child CLI/serve binaries via ProcessTransport.
+        return makeAppStoreEngine(s, version: version)
         #else
         let locator = BinaryLocator(configuredPath: s.binaryPath.isEmpty ? nil : s.binaryPath)
+        // If Demo Mode is requested without an installed CLI helper, run the in-process DemoBackend directly.
+        if s.demo, (try? locator.resolve()) == nil {
+            let api = DemoBackend(appVersion: version)
+            return (api, { _ in
+                throw AbacusError.tool(
+                    code: .unsupported,
+                    message: "CLI commands are disabled in Demo Mode.",
+                    retryable: false
+                )
+            })
+        }
         // The tracker is the engine's own setting (`tracker_dir`), changed from the Settings screen, not from here.
         let spawn = AbacusClient(runner: CLIRunner(locator: locator), settings: ClientSettings(trackerDir: nil, demo: s.demo))
         let options = ProcessTransport.Options(locator: locator, trackerDir: nil, demo: s.demo)
@@ -58,6 +76,13 @@ struct AbacusMacApp: App {
         let runner = CLIRunner(locator: locator)
         return (api, { args in try await runner.run(CommandRequest(arguments: args, deadline: 60)) })
         #endif
+    }
+
+    /// One engine for every window: the client (and its `abacus serve` helper) is made here, once per settings.
+    static func makeEngine(_ s: AppSettings) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
+        enginesMade += 1
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        return buildEngine(s, version: version)
     }
 
     /// Every window moves to the new engine; the old one shuts down cleanly. Windows keep their own view state.
