@@ -477,7 +477,7 @@ public final class AppModel {
         }
         if changes.scope(.workspace) != nil, AppSection.workspaceDomain.contains(selection) { await refreshCurrent(joining: true) }
         // agents: one read of the agents report, whichever ids changed
-        else if changes.scope(.agents) != nil, selection == .agents { await refreshCurrent(joining: true) }
+        else if changes.scope(.agents) != nil, (selection == .agents || selection == .factory) { await refreshCurrent(joining: true) }
     }
 
     // MARK: refresh
@@ -572,6 +572,10 @@ public final class AppModel {
     public func refresh(_ section: AppSection, joining: Bool = false) async {
         defer { markFirstScreenDone() }
         switch section {
+        case .factory:
+            async let q: Void = queues.refresh(joining: joining)
+            async let a: Void = agents.refresh(joining: joining)
+            _ = await (q, a)
         case .board: await board.refresh(joining: joining)
         case .tasks: await refreshTasks(); await refreshDetail()
         case .kanban: await refreshKanban()
