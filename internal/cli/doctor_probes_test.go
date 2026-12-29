@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
@@ -113,5 +114,36 @@ func TestBuildCardsDeckProducerCollectsAllProbes(t *testing.T) {
 	}
 	if len(cards) != 2 || cards[0].ID != "docker" || cards[1].ID != "nvme" || cards[0].Host != "nucbox" || cards[1].Host != "nucbox" {
 		t.Fatalf("unexpected cards deck: %+v", cards)
+	}
+}
+
+func TestBuildCardsDeckProducerRunsConcurrently(t *testing.T) {
+	p1 := core.ProbeConfig{
+		Name:     "slow-1",
+		Contract: probes.SchemaCardV1,
+		Cmd:      []string{"sh", "-c", `sleep 0.08; printf '{"schema":"abacus.card.v1","id":"c1","title":"C1","collected_at":"2026-12-29T00:00:00Z","blocks":[{"type":"badge","label":"ok"}]}'`},
+	}
+	p2 := core.ProbeConfig{
+		Name:     "slow-2",
+		Contract: probes.SchemaCardV1,
+		Cmd:      []string{"sh", "-c", `sleep 0.08; printf '{"schema":"abacus.card.v1","id":"c2","title":"C2","collected_at":"2026-12-29T00:00:00Z","blocks":[{"type":"badge","label":"ok"}]}'`},
+	}
+	p3 := core.ProbeConfig{
+		Name:     "slow-3",
+		Contract: probes.SchemaCardV1,
+		Cmd:      []string{"sh", "-c", `sleep 0.08; printf '{"schema":"abacus.card.v1","id":"c3","title":"C3","collected_at":"2026-12-29T00:00:00Z","blocks":[{"type":"badge","label":"ok"}]}'`},
+	}
+	producer := buildCardsDeckProducer("nucbox", []core.ProbeConfig{p1, p2, p3}, nil, os.Getenv)
+	start := time.Now()
+	cards, err := producer(context.Background())
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("cards deck producer failed: %v", err)
+	}
+	if len(cards) != 3 || cards[0].ID != "c1" || cards[1].ID != "c2" || cards[2].ID != "c3" {
+		t.Fatalf("unexpected cards order: %+v", cards)
+	}
+	if elapsed >= 220*time.Millisecond {
+		t.Fatalf("expected concurrent execution (<220ms for 3x80ms), took %v", elapsed)
 	}
 }

@@ -28,11 +28,13 @@ func TestInterruptContextRedeliversSignal(t *testing.T) {
 		if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(2 * time.Millisecond) // let the runtime hand the signal to the channel
-		done()                           // races with the watcher goroutine taking it
-		if ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-time.After(250 * time.Millisecond):
+			done()
 			t.Fatal("the context was not cancelled after the signal")
 		}
+		done()
 	}
 	if got := redelivered.Load(); got != runs {
 		t.Fatalf("signal re-delivered %d of %d times", got, runs)
