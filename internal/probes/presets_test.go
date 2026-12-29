@@ -2,6 +2,7 @@ package probes
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -122,7 +123,7 @@ func TestPresets_SampleOutputsValidateThroughMapAndSchema(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ResolveProbePreset: %v", err)
 		}
-		if resolved.Contract != SchemaQuotaV1 || len(resolved.Cmd) < 2 || resolved.Cmd[0] != "ccswap" {
+		if resolved.Contract != SchemaQuotaV1 || len(resolved.Cmd) < 2 || (resolved.Cmd[0] != "ccswap" && resolved.Cmd[0] != "cswap") {
 			t.Fatalf("unexpected ccswap preset: %+v", resolved)
 		}
 		sample := []byte(`{
@@ -149,4 +150,44 @@ func TestPresets_SampleOutputsValidateThroughMapAndSchema(t *testing.T) {
 			t.Fatalf("unexpected providers: %+v", q.Entries)
 		}
 	})
+}
+
+func TestPresets_ListAndFallback(t *testing.T) {
+	all := Presets()
+	if len(all) != 4 {
+		t.Fatalf("expected 4 built-in presets, got %d", len(all))
+	}
+	for _, p := range all {
+		if p.Name == "" || p.Contract == "" || p.Description == "" || len(p.Cmd) == 0 || p.DefaultTTLSeconds <= 0 {
+			t.Fatalf("incomplete preset metadata: %+v", p)
+		}
+	}
+
+	// ccswap falls back to cswap when only cswap is on PATH.
+	binDir := t.TempDir()
+	cswapPath := binDir + "/cswap"
+	if err := writeTestExec(cswapPath); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir)
+	resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "ccswap", Preset: "ccswap"})
+	if err != nil {
+		t.Fatalf("ResolveProbePreset(ccswap): %v", err)
+	}
+	if len(resolved.Cmd) == 0 || resolved.Cmd[0] != "cswap" {
+		t.Fatalf("expected ccswap to fall back to cswap, got cmd=%v", resolved.Cmd)
+	}
+
+	// URL-based probe with a preset resolves contract and TTL without injecting cmd/map.
+	urlResolved, err := ResolveProbePreset(core.ProbeConfig{Name: "remote-spend", Preset: "ccusage", URL: "https://example.com/spend"})
+	if err != nil {
+		t.Fatalf("ResolveProbePreset(url): %v", err)
+	}
+	if urlResolved.Contract != SchemaSpendV1 || urlResolved.TTLSeconds != 120 || len(urlResolved.Cmd) != 0 || urlResolved.Map != "" {
+		t.Fatalf("unexpected URL preset resolution: %+v", urlResolved)
+	}
+}
+
+func writeTestExec(path string) error {
+	return os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755)
 }
