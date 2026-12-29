@@ -76,7 +76,11 @@ struct FactoryView: View {
         }
 
         let lanes: [FactoryHostLane] = snapshot.lanes.compactMap { lane in
-            let hostMatches = !needle.isEmpty && lane.host.lowercased().contains(needle)
+            let hostMatches = !needle.isEmpty && (
+                lane.host.lowercased().contains(needle) ||
+                    (lane.spendSummary?.lowercased().contains(needle) ?? false) ||
+                    (lane.offline && "offline".contains(needle))
+            )
             let keptItems = lane.items.filter { item in
                 if attentionOnly && !isAttentionItem(item) {
                     return false
@@ -87,12 +91,15 @@ struct FactoryView: View {
                 return [item.id, item.title ?? "", item.host, item.step ?? "", item.state, item.workflow ?? "", item.actor ?? ""]
                     .contains { $0.lowercased().contains(needle) }
             }
-            if keptItems.isEmpty {
+            let keepEmptyOfflineLane = lane.offline && keptItems.isEmpty && (needle.isEmpty || hostMatches)
+            if keptItems.isEmpty && !keepEmptyOfflineLane {
                 return nil
             }
             return FactoryHostLane(
                 host: lane.host,
                 quotaSummary: lane.quotaSummary,
+                spendSummary: lane.spendSummary,
+                offline: lane.offline,
                 activeCount: lane.activeCount,
                 blockedCount: lane.blockedCount,
                 stalledCount: lane.stalledCount,
@@ -191,11 +198,17 @@ struct FactoryView: View {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(spacing: Space.sm) {
                         Label { Safe(lane.host).font(.sectionTitle) } icon: {
-                            Image(systemName: "desktopcomputer")
+                            Image(systemName: lane.offline ? "exclamationmark.icloud" : "desktopcomputer")
+                        }
+                        if lane.offline {
+                            StatusBadge(verbatim: "offline", symbol: "wifi.slash", tone: .danger)
                         }
                         Spacer()
+                        if let spend = lane.spendSummary {
+                            Safe(spend).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
                         if let quota = lane.quotaSummary {
-                            Safe(quota).font(.caption).foregroundStyle(.secondary)
+                            Safe(quota).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                         if lane.stalledCount > 0 {
                             StatusBadge("\(lane.stalledCount) stalled", symbol: "exclamationmark.triangle.fill", tone: .danger)
