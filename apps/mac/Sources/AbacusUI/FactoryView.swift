@@ -1,0 +1,197 @@
+import AbacusKit
+import SwiftUI
+
+struct FactoryView: View {
+    let model: AppModel
+
+    private var snapshot: FactorySnapshot {
+        FactorySnapshot.build(queues: model.queues.value, agents: model.agents.value)
+    }
+
+    private var isInitialLoading: Bool {
+        model.queues.value == nil && model.agents.value == nil && (model.queues.loading || model.agents.loading)
+    }
+
+    var body: some View {
+        screen.screenToolbar(model)
+    }
+
+    @ViewBuilder
+    private var screen: some View {
+        if isInitialLoading {
+            ProgressView("Loading factory...")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.queues.value == nil, model.agents.value == nil, let err = model.queues.error ?? model.agents.error {
+            EmptyState(err.userMessage, symbol: "exclamationmark.triangle")
+        } else {
+            let snap = snapshot
+            List {
+                summarySection(snap)
+                if !snap.attention.isEmpty {
+                    needsYouSection(snap.attention)
+                }
+                if !snap.lanes.isEmpty {
+                    lanesSection(snap.lanes)
+                }
+                if !snap.events.isEmpty {
+                    eventsSection(snap.events)
+                }
+            }
+            .overlay {
+                if snap.attention.isEmpty && snap.lanes.isEmpty && snap.events.isEmpty {
+                    EmptyState("Factory is idle", symbol: "gearshape.2")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func summarySection(_ snap: FactorySnapshot) -> some View {
+        Section {
+            HStack(spacing: Space.lg) {
+                MetricTile(title: "Hosts", value: "\(snap.hostCount)", tone: .neutral)
+                MetricTile(title: "Runs", value: "\(snap.totalRuns)", tone: snap.totalRuns > 0 ? .accent : .neutral)
+                MetricTile(title: "Agents", value: "\(snap.totalAgents)", tone: snap.totalAgents > 0 ? .success : .neutral)
+                MetricTile(
+                    title: "Needs You",
+                    value: "\(snap.needsYouCount)",
+                    tone: snap.needsYouCount > 0 ? .danger : .success
+                )
+            }
+            .padding(.vertical, Space.xxs)
+        }
+    }
+
+    @ViewBuilder
+    private func needsYouSection(_ items: [FactoryAttentionItem]) -> some View {
+        Section("Needs You / Blocked") {
+            ForEach(items, id: \.stableID) { item in
+                RowContainer {
+                    HStack(spacing: Space.sm) {
+                        StatusBadge(
+                            verbatim: item.reason,
+                            symbol: item.tone == .fail ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill",
+                            tone: item.tone.uiTone
+                        )
+                        Safe(item.id).font(.sectionTitle)
+                        Spacer()
+                        if let host = item.host {
+                            Safe(host).foregroundStyle(.secondary).font(.caption)
+                        }
+                        if let since = item.since {
+                            Safe(since).foregroundStyle(.secondary).font(.caption)
+                        }
+                    }
+                    if let detail = item.detail {
+                        Safe(detail).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func lanesSection(_ lanes: [FactoryHostLane]) -> some View {
+        Section("Live Host Lanes") {
+            ForEach(lanes) { lane in
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(spacing: Space.sm) {
+                        Label { Safe(lane.host).font(.sectionTitle) } icon: {
+                            Image(systemName: "desktopcomputer")
+                        }
+                        Spacer()
+                        if let quota = lane.quotaSummary {
+                            Safe(quota).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if lane.stalledCount > 0 {
+                            StatusBadge(verbatim: "\(lane.stalledCount) stalled", symbol: "exclamationmark.triangle.fill", tone: .danger)
+                        }
+                        if lane.blockedCount > 0 {
+                            StatusBadge(verbatim: "\(lane.blockedCount) blocked", symbol: "pause.circle.fill", tone: .warning)
+                        }
+                        StatusBadge(verbatim: "\(lane.activeCount) active", symbol: "bolt.fill", tone: lane.activeCount > 0 ? .success : .neutral)
+                    }
+                    ForEach(lane.items, id: \.key) { item in
+                        HStack(spacing: Space.sm) {
+                            StatusBadge(
+                                verbatim: item.state,
+                                symbol: item.kind == "run" ? "play.circle.fill" : "terminal",
+                                tone: item.tone.uiTone
+                            )
+                            Safe(item.id).lineLimit(1)
+                            if let step = item.step {
+                                Safe(step).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            if let actor = item.actor {
+                                Safe(actor).foregroundStyle(.secondary).font(.caption)
+                            }
+                            if let duration = item.duration {
+                                Safe(duration).foregroundStyle(.secondary).font(.caption).monospacedDigit()
+                            }
+                        }
+                        .padding(.leading, Space.md)
+                    }
+                }
+                .padding(.vertical, Space.xxs)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func eventsSection(_ events: [FactoryEvent]) -> some View {
+        Section("Moving Cards") {
+            ForEach(Array(events.enumerated()), id: \.offset) { _, event in
+                HStack(spacing: Space.sm) {
+                    StatusBadge(
+                        verbatim: event.toStage,
+                        symbol: "arrow.right.circle.fill",
+                        tone: event.tone.uiTone
+                    )
+                    Safe(event.title ?? event.id).lineLimit(1)
+                    Spacer()
+                    Safe("\(event.fromStage) → \(event.toStage)")
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                    if let host = event.host {
+                        Safe(host).foregroundStyle(.secondary).font(.caption)
+                    }
+                    if let at = event.at {
+                        Safe(at).foregroundStyle(.secondary).font(.caption)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MetricTile: View {
+    let title: LocalizedStringKey
+    let value: String
+    let tone: Tone
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(verbatim: value)
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(tone == .neutral ? .primary : tone.color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private extension FactoryTone {
+    var uiTone: Tone {
+        switch self {
+        case .ok: .success
+        case .info: .accent
+        case .warn: .warning
+        case .fail: .danger
+        case .muted: .neutral
+        }
+    }
+}
