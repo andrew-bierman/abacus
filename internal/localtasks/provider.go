@@ -10,10 +10,20 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
+
+const maxLocalTaskWorkers = 8
+
+type cachedFileTasks struct {
+	size      int64
+	modTimeNS int64
+	issues    []core.TaskIssue
+	warnings  []string
+}
 
 var (
 	_ core.TaskSource        = (*Provider)(nil)
@@ -26,6 +36,9 @@ var (
 type Provider struct {
 	Path string
 	Now  func() time.Time
+
+	mu        sync.Mutex
+	fileCache map[string]cachedFileTasks
 }
 
 // NewProvider returns a Provider reading local tasks from path.
@@ -62,45 +75,99 @@ func (p *Provider) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		Root:    disc.Root,
 	}
 
+	type fileResult struct {
+		size     int64
+		issues   []core.TaskIssue
+		warnings []string
+		fatalErr error
+	}
+	results := make([]fileResult, len(disc.Files))
+	if len(disc.Files) > 0 {
+		workers := min(maxLocalTaskWorkers, len(disc.Files))
+		jobs := make(chan int, len(disc.Files))
+		for i := range disc.Files {
+			jobs <- i
+		}
+		close(jobs)
+
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for idx := range jobs {
+					if ctx.Err() != nil {
+						return
+					}
+					file := disc.Files[idx]
+					fi, serr := os.Stat(file)
+					if serr != nil {
+						results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), serr)}
+						continue
+					}
+					sz, mns := fi.Size(), fi.ModTime().UnixNano()
+					results[idx].size = sz
+					if cached, ok := p.lookupFileCache(file, sz, mns); ok {
+						results[idx].issues = cached.issues
+						results[idx].warnings = cached.warnings
+						continue
+					}
+					data, rerr := readBoundedFile(file, maxTotalSize)
+					if rerr != nil {
+						results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), rerr)}
+						continue
+					}
+					kind, _ := fileKind(file)
+					var parsed []core.TaskIssue
+					var warns []string
+					switch kind {
+					case KindJSONFile, KindJSONLFile:
+						issues, perr := ParseJSON(file, data, fi.ModTime())
+						if perr != nil {
+							results[idx].fatalErr = perr
+							continue
+						}
+						parsed = issues
+					case KindMarkdown:
+						issues, mwarns, perr := ParseMarkdown(file, data, fi.ModTime())
+						if perr != nil {
+							results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), perr)}
+							continue
+						}
+						warns = mwarns
+						parsed = issues
+					}
+					p.storeFileCache(file, cachedFileTasks{
+						size:      sz,
+						modTimeNS: mns,
+						issues:    parsed,
+						warnings:  warns,
+					})
+					results[idx].issues = parsed
+					results[idx].warnings = warns
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	if err := ctx.Err(); err != nil {
+		return core.TaskSnapshot{}, err
+	}
+
+	p.pruneFileCache(disc.Files)
+
 	var totalBytes int64
 	seenIDs := make(map[string]struct{})
-	for _, file := range disc.Files {
-		if err := ctx.Err(); err != nil {
-			return core.TaskSnapshot{}, err
-		}
-		fi, err := os.Stat(file)
-		if err != nil {
-			snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %v", filepath.Base(file), err))
-			continue
-		}
-		totalBytes += fi.Size()
+	for _, r := range results {
+		totalBytes += r.size
 		if totalBytes > maxTotalSize {
 			return core.TaskSnapshot{}, fmt.Errorf("local tasks exceed %d MiB limit", maxTotalSize>>20)
 		}
-		data, err := readBoundedFile(file, maxTotalSize)
-		if err != nil {
-			snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %v", filepath.Base(file), err))
-			continue
+		if r.fatalErr != nil {
+			return core.TaskSnapshot{}, r.fatalErr
 		}
-		kind, _ := fileKind(file)
-		var parsed []core.TaskIssue
-		switch kind {
-		case KindJSONFile, KindJSONLFile:
-			issues, perr := ParseJSON(file, data, fi.ModTime())
-			if perr != nil {
-				return core.TaskSnapshot{}, perr
-			}
-			parsed = issues
-		case KindMarkdown:
-			issues, warns, perr := ParseMarkdown(file, data, fi.ModTime())
-			if perr != nil {
-				snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %v", filepath.Base(file), perr))
-				continue
-			}
-			snap.Warnings = append(snap.Warnings, warns...)
-			parsed = issues
-		}
-		for _, issue := range parsed {
+		snap.Warnings = append(snap.Warnings, r.warnings...)
+		for _, issue := range r.issues {
 			if _, dup := seenIDs[issue.ID]; dup {
 				snap.Warnings = append(snap.Warnings, fmt.Sprintf("duplicate task id %q skipped", issue.ID))
 				continue
@@ -117,6 +184,45 @@ func (p *Provider) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		return snap.Issues[i].ID < snap.Issues[j].ID
 	})
 	return snap, nil
+}
+
+func (p *Provider) lookupFileCache(path string, size, modTimeNS int64) (cachedFileTasks, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fileCache == nil {
+		return cachedFileTasks{}, false
+	}
+	c, ok := p.fileCache[path]
+	if !ok || c.size != size || c.modTimeNS != modTimeNS {
+		return cachedFileTasks{}, false
+	}
+	return c, true
+}
+
+func (p *Provider) storeFileCache(path string, entry cachedFileTasks) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fileCache == nil {
+		p.fileCache = make(map[string]cachedFileTasks)
+	}
+	p.fileCache[path] = entry
+}
+
+func (p *Provider) pruneFileCache(active []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.fileCache) <= len(active) {
+		return
+	}
+	keep := make(map[string]struct{}, len(active))
+	for _, f := range active {
+		keep[f] = struct{}{}
+	}
+	for k := range p.fileCache {
+		if _, ok := keep[k]; !ok {
+			delete(p.fileCache, k)
+		}
+	}
 }
 
 // Tasks returns a compact core.TasksReport computed from Snapshot.
