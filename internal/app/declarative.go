@@ -89,6 +89,16 @@ func buildHTTPProbeFetchers(cfg core.DeclarativeConfig, e Env) []namedProbeFetch
 		if u == "" {
 			continue
 		}
+		if strings.TrimSpace(p.Preset) != "" {
+			resolved, err := probes.ResolveProbePreset(p)
+			if err != nil {
+				if e.Warn != nil {
+					e.Warn(fmt.Sprintf("probe %q preset %q ignored: %s", core.Sanitize(p.Name), core.Sanitize(p.Preset), core.Sanitize(err.Error())))
+				}
+				continue
+			}
+			p = resolved
+		}
 		contract := strings.TrimSpace(p.Contract)
 		if contract != "" && contract != probes.SchemaQuotaV1 {
 			continue
