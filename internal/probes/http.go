@@ -40,6 +40,8 @@ type FetchResult struct {
 	Payload   any
 	Quota     *QuotaPayload
 	Spend     *SpendPayload
+	Tasks     *TasksPayload
+	Card      *CardPayload
 	FetchedAt time.Time
 	ExpiresAt time.Time
 	FromCache bool
@@ -158,6 +160,12 @@ func (f *HTTPFetcher) Fetch(ctx context.Context) (FetchResult, error) {
 	case SpendPayload:
 		s := v
 		res.Spend = &s
+	case TasksPayload:
+		t := v
+		res.Tasks = &t
+	case CardPayload:
+		c := v
+		res.Card = &c
 	}
 
 	if ttl > 0 {
@@ -202,6 +210,48 @@ func (f *HTTPFetcher) FetchRateLimits(ctx context.Context, fallbackHost string) 
 		return nil, err
 	}
 	return QuotaToRateLimits(q, fallbackHost, f.now()), nil
+}
+
+// FetchTasks fetches and returns a validated abacus.tasks.v1 payload.
+func (f *HTTPFetcher) FetchTasks(ctx context.Context) (TasksPayload, error) {
+	res, err := f.Fetch(ctx)
+	if err != nil {
+		return TasksPayload{}, err
+	}
+	if res.Tasks == nil {
+		return TasksPayload{}, fmt.Errorf("expected %q payload, got %T", SchemaTasksV1, res.Payload)
+	}
+	return *res.Tasks, nil
+}
+
+// FetchTaskSnapshot fetches an abacus.tasks.v1 payload and converts it to a sanitized core.TaskSnapshot.
+func (f *HTTPFetcher) FetchTaskSnapshot(ctx context.Context, fallbackHost string) (core.TaskSnapshot, error) {
+	tp, err := f.FetchTasks(ctx)
+	if err != nil {
+		return core.TaskSnapshot{}, err
+	}
+	return TasksToSnapshot(tp, fallbackHost, f.now()), nil
+}
+
+// FetchCard fetches and returns a validated abacus.card.v1 payload.
+func (f *HTTPFetcher) FetchCard(ctx context.Context) (CardPayload, error) {
+	res, err := f.Fetch(ctx)
+	if err != nil {
+		return CardPayload{}, err
+	}
+	if res.Card == nil {
+		return CardPayload{}, fmt.Errorf("expected %q payload, got %T", SchemaCardV1, res.Payload)
+	}
+	return *res.Card, nil
+}
+
+// FetchCards fetches a validated abacus.card.v1 payload as a slice for card-grid consumers.
+func (f *HTTPFetcher) FetchCards(ctx context.Context) ([]CardPayload, error) {
+	c, err := f.FetchCard(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return []CardPayload{c}, nil
 }
 
 func validateProbeURL(raw string) error {

@@ -1,0 +1,150 @@
+{
+  "$defs": {
+    "TaskEntry": {
+      "description": "One task or issue reported by an abacus.tasks.v1 host probe.",
+      "properties": {
+        "assignee": {
+          "description": "Assigned user or agent identifier.",
+          "type": "string"
+        },
+        "closed_at": {
+          "description": "RFC 3339 timestamp when the task was closed.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_at": {
+          "description": "RFC 3339 timestamp when the task was created.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "depends_on": {
+          "description": "Task IDs that block this task.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "description": "Optional task description body.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Unique task identifier within this probe source.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "labels": {
+          "description": "Optional labels or tags on the task.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "meta": {
+          "description": "Extensible probe-specific task metadata.",
+          "type": "object"
+        },
+        "notes": {
+          "description": "Optional task notes.",
+          "type": "string"
+        },
+        "priority": {
+          "description": "Priority level 0 (urgent) through 4 (backlog).",
+          "maximum": 4,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "description": "Task lifecycle state (open, in_progress, blocked, deferred, closed).",
+          "type": "string"
+        },
+        "title": {
+          "description": "Short task title.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": {
+          "description": "Task type (task, bug, feature, epic, chore).",
+          "type": "string"
+        },
+        "updated_at": {
+          "description": "RFC 3339 timestamp when the task was last updated.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://andrew-bierman.github.io/abacus/schema/v1/probe-tasks.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Versioned tasks payload (abacus.tasks.v1) emitted by host probes or drop-in scripts.",
+  "properties": {
+    "collected_at": {
+      "description": "RFC 3339 timestamp when the tasks snapshot was collected.",
+      "format": "date-time",
+      "type": "string"
+    },
+    "entries": {
+      "description": "Task entries reported by this probe.",
+      "items": {
+        "$ref": "#/$defs/TaskEntry"
+      },
+      "type": "array"
+    },
+    "error": {
+      "description": "Optional error summary when collection was partial or degraded.",
+      "type": "string"
+    },
+    "host": {
+      "description": "Originating host name.",
+      "type": "string"
+    },
+    "meta": {
+      "description": "Extensible probe-level metadata.",
+      "type": "object"
+    },
+    "probe": {
+      "description": "Probe name or identifier.",
+      "type": "string"
+    },
+    "root": {
+      "description": "Optional project or tracker root path.",
+      "type": "string"
+    },
+    "schema": {
+      "const": "abacus.tasks.v1",
+      "description": "Contract version tag.",
+      "type": "string"
+    },
+    "source": {
+      "description": "Human-readable source description.",
+      "type": "string"
+    },
+    "stale": {
+      "description": "True when serving a cached snapshot past its TTL.",
+      "type": "boolean"
+    },
+    "tracker": {
+      "description": "Display name of the task tracker.",
+      "type": "string"
+    },
+    "ttl_seconds": {
+      "description": "Recommended cache TTL in seconds.",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema",
+    "collected_at",
+    "entries"
+  ],
+  "title": "Abacus Tasks Probe v1",
+  "type": "object"
+}

@@ -291,7 +291,7 @@ func dispatch(args []string, d Deps) int {
 	}
 	var tab *string
 	if cmd == "tui" {
-		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues or agents; doctor (or diagnostics) opens Settings > Doctor")
+		tab = fs.String("tab", "", "tab to open first: board, tasks, leases, queues, agents, factory or cards; doctor (or diagnostics) opens Settings > Doctor")
 	}
 	if err := fs.Parse(rest); err != nil {
 		return core.ExitUsage
@@ -307,7 +307,7 @@ func dispatch(args []string, d Deps) int {
 		return code
 	}
 	if tab != nil && *tab != "" && !core.ValidTab(*tab) {
-		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents or doctor (or diagnostics)\n")
+		fmt.Fprintf(d.Err, "tui: --tab takes board, tasks, leases, queues, agents, factory, cards or doctor (or diagnostics)\n")
 		return core.ExitUsage
 	}
 	if tab != nil && *tab != "" && !strings.EqualFold(*tab, "doctor") && !strings.EqualFold(*tab, "diagnostics") && !o.Demo {
@@ -371,6 +371,9 @@ func dispatch(args []string, d Deps) int {
 		r = core.VersionReport(d.Version, entries)
 	case "doctor":
 		r = core.DoctorReport(ctx, d.Version, entries)
+		if !o.Demo && (o.ConfigFile != "" || (hasModuleID(entries, "config") && hasModuleID(entries, "install"))) {
+			r.Modules = append(r.Modules, buildProbesDoctorModule(o.ConfigFile, d.getenv, nil))
+		}
 	case "status":
 		r = core.FleetStatusReport(ctx, d.Version, entries)
 		if o.All {

@@ -1,7 +1,10 @@
 # abacus TUI
 
 The TUI renders core's typed domain reports and holds no logic of its own. It is the fleet
-cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents, Factory). Doctor (the health check) is not a tab: it is a pane of Settings, opened from the health indicator in the header (see "Doctor" below). Tasks is abacus's own work
+cockpit: one tab per domain (Board, Tasks, Leases, Queues, Agents, Factory), plus an automatic
+Cards tab when `[[hub.hosts]]` peers serve `abacus.card.v1` payloads. Pass `--tab factory` to
+open Factory directly, `--repo owner/repo` to browse GitHub Issues without a local tracker, or
+`--config PATH` to select a declarative `config.toml`. Doctor (the health check) is not a tab: it is a pane of Settings, opened from the health indicator in the header (see "Doctor" below). Tasks is abacus's own work
 browser: every task listed, sorted and filtered, with a detail pane (see "Tasks" below); the
 tree of epics and children is the default list when a tracker has parent-child links, the kanban
 board is the Kanban view and the dependency graph is the Graph view (both below).

@@ -55,11 +55,11 @@ func VisibleLayoutTabs(cwd string) []LayoutTab {
 	return out
 }
 
-// ValidTab reports whether name is a value `tui --tab` accepts: a fleet domain, or diagnostics (the old name
-// doctor still works), which opens Settings > Diagnostics (not a tab, and so not a LayoutTab).
+// ValidTab reports whether name is a value `tui --tab` accepts: a fleet domain, cards, or diagnostics
+// (the old name doctor still works), which opens Settings > Diagnostics (not a tab, and so not a LayoutTab).
 func ValidTab(name string) bool {
 	n := strings.ToLower(name)
-	if n == "doctor" || n == "diagnostics" {
+	if n == "doctor" || n == "diagnostics" || n == "cards" {
 		return true
 	}
 	for _, d := range DomainOrder {

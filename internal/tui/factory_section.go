@@ -60,6 +60,7 @@ type factorySection struct {
 func newFactorySection(
 	lm *lambe.Module,
 	readAgents func(context.Context) core.AgentsReport,
+	readTasks func(context.Context) core.TaskSnapshot,
 	handoff func([]string) tea.Cmd,
 	demo bool,
 ) *factorySection {
@@ -111,6 +112,9 @@ func newFactorySection(
 		}
 		if readAgents != nil {
 			in.Agents = readAgents(ctx)
+		}
+		if readTasks != nil {
+			in.Tasks = readTasks(ctx)
 		}
 		snap := core.BuildFactorySnapshot(in)
 		if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {

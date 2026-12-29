@@ -129,6 +129,7 @@ Run with no arguments, `abacus` prints this same short list first.
 | **Leases** | Check which leases are held, stale, or free. |
 | **Queues** | Follow Lambe runs and spot failures that need attention. |
 | **Board** | Catch up on channels and threads, then preview and confirm posts or replies. |
+| **Factory** | Watch live host lanes, Needs You / Blocked rail, and moving card events across local and `[[hub.hosts]]` peers (`--tab factory`). |
 
 Doctor checks connections and finds setup steps. It lives in Settings, not in a tab: a health indicator at the right of the TUI's tab bar shows when something needs attention, and `D` (or `:doctor`) opens Settings > Doctor (in the Mac app: the Health item at the foot of the sidebar, or Help > Doctor, Shift-Command-D). `abacus doctor` is unchanged, and `--tab doctor` and `--section=doctor` work everywhere (`diagnostics` is still accepted as an alias). Until first-run setup is done (no tracker is connected yet) it shows "Finish setup" instead of a failure count, and the parts you have not set up yet are listed as `skip` with the next step. `abacus doctor` exits 1 only when a check really fails (a broken tool, an unreadable or invalid config file, a tool that cannot run); an unfinished setup alone exits 0.
 
@@ -153,6 +154,12 @@ If you use Rex, see [Rex integration](docs/rex.md) for `abacus rex layout`, tab 
 ## Use it from the CLI
 
 ```sh
+abacus init               # detect installed tools and write version = 1 ~/.config/abacus/config.toml
+abacus up                 # serve TTL-cached /quota, /tasks, /cards over HTTP with Tailscale/LAN QR pairing
+abacus config validate    # validate declarative ~/.config/abacus/config.toml
+abacus probe test ccswap  # run a configured probe or preset, apply gojq map, and validate abacus.*.v1
+abacus tui --repo owner/repo --tab factory   # browse GitHub issues or jump straight to Factory
+abacus tui --config ~/.config/abacus/config.toml
 abacus tasks list --json
 abacus agents --json
 abacus monitor            # full-screen view of running coding agents (--once for a text frame)

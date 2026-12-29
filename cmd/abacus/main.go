@@ -37,8 +37,20 @@ func main() {
 				return reg.DetectSettled(context.Background())
 			}
 		}
-		return tui.Run(entries, tab, tui.WithSessions(sessions(true), sessions(false)), tui.WithSnapshotStore(core.DefaultSnapshotStore(version, os.Getenv)),
-			tui.WithUpdateHint(func(ctx context.Context) string { return cli.UpdateHint(ctx, d) }))
+		opts := []tui.Option{
+			tui.WithSessions(sessions(true), sessions(false)),
+			tui.WithSnapshotStore(core.DefaultSnapshotStore(version, os.Getenv)),
+			tui.WithUpdateHint(func(ctx context.Context) string { return cli.UpdateHint(ctx, d) }),
+		}
+		if hub := app.BuildHubFeeds(cli.Options{}, app.DefaultEnv()); hub != nil {
+			if hub.ReadTasks != nil {
+				opts = append(opts, tui.WithFactoryTasks(hub.ReadTasks))
+			}
+			if hub.ReadCards != nil {
+				opts = append(opts, tui.WithProbeCards(hub.ReadCards))
+			}
+		}
+		return tui.Run(entries, tab, opts...)
 	}
 	code := cli.Run(os.Args[1:], d)
 	core.CleanupSidecarEnv()

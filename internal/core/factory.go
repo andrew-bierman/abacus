@@ -13,6 +13,7 @@ import (
 // Every field is optional so the view works with any subset of connected sources.
 type FactoryInput struct {
 	Queues         QueuesReport
+	Tasks          TaskSnapshot
 	RunAge         map[string]string   // issue -> human duration / last event age
 	RunActor       map[string]string   // issue -> actor or agent label
 	AttentionSince map[string]string   // issue -> RFC3339 or relative timestamp
@@ -233,6 +234,25 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		}
 	}
 
+	for _, t := range in.Tasks.Issues {
+		if strings.ToLower(strings.TrimSpace(t.Status)) != "blocked" {
+			continue
+		}
+		id := strings.TrimSpace(Sanitize(t.ID))
+		host := factoryHost(t.Workspace)
+		if host == "" {
+			host = "local"
+		}
+		addAttn(FactoryAttentionItem{
+			Kind:   "blocked",
+			ID:     id,
+			Host:   host,
+			Reason: "blocked",
+			Detail: strings.TrimSpace(Sanitize(t.Title)),
+			Tone:   ToneWarn,
+		})
+	}
+
 	sort.SliceStable(snap.Attention, func(i, j int) bool {
 		pi, pj := attentionPriority(snap.Attention[i].Kind), attentionPriority(snap.Attention[j].Kind)
 		if pi != pj {
@@ -330,6 +350,35 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		snap.TotalAgents++
 	}
 
+	for _, t := range in.Tasks.Issues {
+		st := strings.ToLower(strings.TrimSpace(t.Status))
+		if st != "in_progress" && st != "blocked" {
+			continue
+		}
+		lane := getLane(t.Workspace)
+		id := strings.TrimSpace(Sanitize(t.ID))
+		title := strings.TrimSpace(Sanitize(t.Title))
+		tone := ToneInfo
+		if st == "blocked" {
+			tone = ToneWarn
+			lane.BlockedCount++
+		} else {
+			lane.ActiveCount++
+		}
+		lane.Items = append(lane.Items, FactoryLaneItem{
+			Key:    "task:" + lane.Host + ":" + id,
+			Kind:   "task",
+			ID:     id,
+			Title:  title,
+			Host:   lane.Host,
+			State:  st,
+			Actor:  strings.TrimSpace(Sanitize(t.Assignee)),
+			Tone:   tone,
+			Detail: title,
+		})
+		snap.TotalRuns++
+	}
+
 	lanes := make([]FactoryHostLane, 0, len(laneMap))
 	for _, l := range laneMap {
 		sort.SliceStable(l.Items, func(i, j int) bool {
@@ -410,6 +459,29 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			Title:     strings.TrimSpace(Sanitize(q.Title)),
 			FromStage: "Backlog",
 			ToStage:   to,
+			Tone:      tone,
+		})
+	}
+	for _, t := range in.Tasks.Issues {
+		host := factoryHost(t.Workspace)
+		if host == "" {
+			host = "local"
+		}
+		from, to, tone := "Backlog", "Queued", ToneInfo
+		switch strings.ToLower(strings.TrimSpace(t.Status)) {
+		case "blocked":
+			to, tone = "Blocked", ToneWarn
+		case "in_progress":
+			to, tone = "In progress", ToneInfo
+		case "closed", "done":
+			from, to, tone = "PR", "Merged/Done", ToneOK
+		}
+		snap.Events = append(snap.Events, FactoryEvent{
+			ID:        strings.TrimSpace(Sanitize(t.ID)),
+			Title:     strings.TrimSpace(Sanitize(t.Title)),
+			FromStage: from,
+			ToStage:   to,
+			Host:      host,
 			Tone:      tone,
 		})
 	}

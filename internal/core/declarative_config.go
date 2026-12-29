@@ -24,6 +24,8 @@ var (
 	validContracts = map[string]bool{
 		"abacus.quota.v1": true,
 		"abacus.spend.v1": true,
+		"abacus.tasks.v1": true,
+		"abacus.card.v1":  true,
 	}
 	validLocalTaskKinds = map[string]bool{
 		"":         true,

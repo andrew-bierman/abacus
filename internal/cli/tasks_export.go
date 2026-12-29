@@ -126,8 +126,14 @@ func writeTaskExportCSV(w io.Writer, rows []taskExportRow) error {
 	return csvWriter.Error()
 }
 
+// neutralizeTaskCSVCell prefixes cells that spreadsheet programs may evaluate as formulas,
+// including when a formula is hidden behind a leading tab or line break.
 func neutralizeTaskCSVCell(cell string) string {
-	if cell != "" && strings.ContainsRune("=+-@", rune(cell[0])) {
+	if cell == "" {
+		return cell
+	}
+	switch cell[0] {
+	case '=', '+', '-', '@', '\t', '\r', '\n':
 		return "'" + cell
 	}
 	return cell
