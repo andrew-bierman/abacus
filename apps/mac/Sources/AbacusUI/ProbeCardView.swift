@@ -219,7 +219,7 @@ public struct ProbeCardDeckView: View {
                             selectedHost = nil
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(activeHost == nil ? .accentColor : .secondary.opacity(0.25))
+                        .tint(activeHost == nil ? Tone.accent.color : Color.secondary.opacity(Fade.border))
                         .controlSize(.small)
 
                         ForEach(allHosts, id: \.self) { host in
@@ -230,7 +230,7 @@ public struct ProbeCardDeckView: View {
                                 Text(verbatim: host)
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(isSelected ? .accentColor : .secondary.opacity(0.25))
+                            .tint(isSelected ? Tone.accent.color : Color.secondary.opacity(Fade.border))
                             .controlSize(.small)
                         }
                     }
