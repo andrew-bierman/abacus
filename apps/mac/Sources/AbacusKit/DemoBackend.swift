@@ -314,8 +314,8 @@ public actor DemoBackend: AbacusAPI {
                     label: "Today",
                     value: String(format: "$%.2f", spendToday),
                     delta: String(format: "+$%.2f/h", burnRate),
-                    tone: "accent",
-                    hint: "Within daily budget"
+                    hint: "Within daily budget",
+                    tone: "accent"
                 ),
                 ProbeCardBlock(
                     type: .stat,
