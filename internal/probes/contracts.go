@@ -208,6 +208,8 @@ func DecodeEnvelope(data []byte) (any, error) {
 		return DecodeQuota(data)
 	case SchemaSpendV1:
 		return DecodeSpend(data)
+	case SchemaTasksV1:
+		return DecodeTasks(data)
 	case SchemaCardV1:
 		return DecodeCard(data)
 	case "":
