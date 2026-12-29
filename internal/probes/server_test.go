@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -220,5 +221,147 @@ func TestHostServer_CardsDeckProducer(t *testing.T) {
 	}
 	if len(cards) != 2 || cards[0].ID != "card-1" || cards[1].ID != "card-2" {
 		t.Fatalf("cards = %+v, want [card-1 card-2]", cards)
+	}
+}
+
+func TestHostServer_SingleflightCoalescesConcurrentMisses(t *testing.T) {
+	t.Parallel()
+	var quotaCalls, spendCalls, tasksCalls, cardsCalls atomic.Int32
+	gate := make(chan struct{})
+	started := make(chan struct{}, 4)
+
+	srv := NewHostServer(HostServerConfig{
+		Host:       "nucbox",
+		DefaultTTL: 30 * time.Second,
+		QuotaProducer: func(context.Context) (QuotaPayload, error) {
+			if quotaCalls.Add(1) == 1 {
+				started <- struct{}{}
+			}
+			<-gate
+			return QuotaPayload{Schema: SchemaQuotaV1, Host: "nucbox", Entries: []QuotaEntry{}}, nil
+		},
+		SpendProducer: func(context.Context) (SpendPayload, error) {
+			if spendCalls.Add(1) == 1 {
+				started <- struct{}{}
+			}
+			<-gate
+			return SpendPayload{Schema: SchemaSpendV1, Host: "nucbox", Currency: "USD", Entries: []SpendEntry{}}, nil
+		},
+		TasksProducer: func(context.Context) (TasksPayload, error) {
+			if tasksCalls.Add(1) == 1 {
+				started <- struct{}{}
+			}
+			<-gate
+			return TasksPayload{Schema: SchemaTasksV1, Host: "nucbox", Entries: []TaskEntry{}}, nil
+		},
+		CardsDeckProducer: func(context.Context) ([]CardPayload, error) {
+			if cardsCalls.Add(1) == 1 {
+				started <- struct{}{}
+			}
+			<-gate
+			return []CardPayload{{
+				Schema: SchemaCardV1,
+				ID:     "c1",
+				Title:  "Status",
+				Blocks: []CardBlock{{Type: BlockBadge, Label: "ok"}},
+			}}, nil
+		},
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	endpoints := []string{"/quota", "/spend", "/tasks", "/cards"}
+	const perEndpoint = 6
+	var wg sync.WaitGroup
+	errs := make(chan error, len(endpoints)*perEndpoint)
+	for _, ep := range endpoints {
+		for i := 0; i < perEndpoint; i++ {
+			wg.Add(1)
+			go func(path string) {
+				defer wg.Done()
+				resp, err := http.Get(ts.URL + path)
+				if err != nil {
+					errs <- err
+					return
+				}
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusOK || resp.Header.Get("ETag") == "" {
+					errs <- http.ErrHandlerTimeout
+				}
+			}(ep)
+		}
+	}
+	for range endpoints {
+		<-started
+	}
+	time.Sleep(30 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent GET failed: %v", err)
+	}
+	if quotaCalls.Load() != 1 || spendCalls.Load() != 1 || tasksCalls.Load() != 1 || cardsCalls.Load() != 1 {
+		t.Fatalf("expected 1 producer call per endpoint, got quota=%d spend=%d tasks=%d cards=%d",
+			quotaCalls.Load(), spendCalls.Load(), tasksCalls.Load(), cardsCalls.Load())
+	}
+}
+
+func TestHostServer_SingleflightLeaderCancelDoesNotAbortWaiters(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+
+	srv := NewHostServer(HostServerConfig{
+		Host:       "macmini",
+		DefaultTTL: 30 * time.Second,
+		QuotaProducer: func(ctx context.Context) (QuotaPayload, error) {
+			if calls.Add(1) == 1 {
+				close(entered)
+			}
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return QuotaPayload{}, ctx.Err()
+			}
+			return QuotaPayload{Schema: SchemaQuotaV1, Host: "macmini", Entries: []QuotaEntry{}}, nil
+		},
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	leaderCtx, cancelLeader := context.WithCancel(context.Background())
+	leaderDone := make(chan error, 1)
+	go func() {
+		req, _ := http.NewRequestWithContext(leaderCtx, http.MethodGet, ts.URL+"/quota", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if resp != nil {
+			resp.Body.Close()
+		}
+		leaderDone <- err
+	}()
+	<-entered
+
+	waiterStatus := make(chan int, 1)
+	go func() {
+		resp, err := http.Get(ts.URL + "/quota")
+		if err != nil {
+			waiterStatus <- 0
+			return
+		}
+		resp.Body.Close()
+		waiterStatus <- resp.StatusCode
+	}()
+	time.Sleep(25 * time.Millisecond)
+	cancelLeader()
+	<-leaderDone
+	close(release)
+
+	if code := <-waiterStatus; code != http.StatusOK {
+		t.Fatalf("waiter status = %d, want 200", code)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("producer calls = %d, want 1", calls.Load())
 	}
 }
