@@ -192,7 +192,7 @@ import Testing
 
 @Suite struct NoToolNamesInUITests {
     @Test func sidebarTitlesAreTheDomains() {
-        #expect(AppSection.allCases.map(\.title) == ["Tasks", "Kanban", "Graph", "History", "Insights", "Search", "Board", "Agents", "Leases", "Queues", "Settings"])
+        #expect(AppSection.allCases.map(\.title) == ["Tasks", "Kanban", "Graph", "History", "Insights", "Search", "Factory", "Board", "Agents", "Leases", "Queues", "Settings"])
     }
 }
 
