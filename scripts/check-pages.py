@@ -19,6 +19,7 @@ VOID_TAGS = {
     "link", "meta", "param", "source", "track", "wbr",
 }
 GITHUB_BLOB = "/andrew-bierman/abacus/blob/main/"
+GITHUB_TREE = "/andrew-bierman/abacus/tree/main/"
 GITHUB_RAW_PATH = "/andrew-bierman/abacus/main/"
 CANONICAL_URL = "https://andrew-bierman.github.io/abacus/"
 REQUIRED_OG_PROPS = (
@@ -181,6 +182,8 @@ def validate(site: Path, repo_root: Path) -> list[str]:
     for name in REQUIRED_TWITTER_NAMES:
         if not twitter_meta.get(name):
             errors.append(f"index.html: missing non-empty meta name {name!r}")
+    if og_meta.get("og:url") and og_meta.get("og:url") != CANONICAL_URL:
+        errors.append(f"index.html: og:url must be {CANONICAL_URL!r}, found {og_meta.get('og:url')!r}")
 
     site_resolved = site.resolve()
     repo_resolved = repo_root.resolve()
@@ -259,13 +262,17 @@ def validate_crawl_metadata(site_root: Path) -> list[str]:
     return errors
 
 
-def check_repo_path(relative: str, repo_root: Path) -> str | None:
-    rel = unquote(relative.split("#", 1)[0].split("?", 1)[0]).lstrip("/")
+def check_repo_path(relative: str, repo_root: Path, *, expect_dir: bool = False) -> str | None:
+    rel = unquote(relative.split("#", 1)[0].split("?", 1)[0]).lstrip("/").rstrip("/")
     if not rel:
         return "empty repository path"
     target = (repo_root / rel).resolve()
     if target != repo_root and repo_root not in target.parents:
         return f"repository link escapes the repo: {relative}"
+    if expect_dir:
+        if not target.is_dir():
+            return f"repository link points at a missing directory: {relative}"
+        return None
     if not target.is_file():
         return f"repository link points at a missing file: {relative}"
     return None
@@ -293,6 +300,10 @@ def validate_ref(
             return [f"external asset is not allowed (src={value})"]
         if url.netloc == "github.com" and url.path.startswith(GITHUB_BLOB):
             err = check_repo_path(url.path[len(GITHUB_BLOB):], repo_root)
+            if err:
+                return [f"{err} ({value})"]
+        elif url.netloc == "github.com" and url.path.startswith(GITHUB_TREE):
+            err = check_repo_path(url.path[len(GITHUB_TREE):], repo_root, expect_dir=True)
             if err:
                 return [f"{err} ({value})"]
         elif url.netloc == "raw.githubusercontent.com" and url.path.startswith(GITHUB_RAW_PATH):
