@@ -1,5 +1,7 @@
 import AbacusKit
+#if canImport(AppKit)
 import AppKit
+#endif
 import SwiftUI
 
 /// The Tasks list as a native `NSTableView` with one fixed row height and reused cells. SwiftUI's `Table` asks AppKit to
@@ -117,6 +119,7 @@ struct TaskTableActions {
     var openInNewWindow: (String) -> Void
 }
 
+#if canImport(AppKit)
 extension Tone {
     var nsColor: NSColor {
         switch self {
@@ -451,3 +454,71 @@ final class TaskCell: NSTableCellView {
         label.frame = NSRect(x: x, y: (h - lh) / 2, width: max(0, bounds.width - x - inset), height: lh)
     }
 }
+#else
+/// Lightweight host placeholder on non-AppKit platforms (iOS / iPadOS).
+@MainActor
+final class TasksTableHost {
+    init() {}
+}
+
+/// Cross-platform SwiftUI fallback for the Tasks table on iOS / iPadOS.
+struct TasksTable: View {
+    let host: TasksTableHost
+    let rows: [TaskRow]
+    let marks: Set<String>
+    @Binding var selection: Set<String>
+    let sort: [ColumnSort]
+    let onSort: (ColumnSort?) -> Void
+    let columns: TaskColumns
+    let width: CGFloat
+    let actions: TaskTableActions
+
+    var body: some View {
+        List(rows, selection: $selection) { row in
+            HStack(spacing: Space.sm) {
+                if marks.contains(row.id) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Tone.accent.color)
+                }
+                RowContainer {
+                    Safe(row.title, selectable: false)
+                        .font(.rowTitle)
+                    HStack(spacing: Space.sm) {
+                        Safe(TaskColumns.displayID(row.id, project: row.project), selectable: false)
+                            .font(.codeCaption)
+                            .foregroundStyle(.secondary)
+                        StatusBadge(verbatim: row.status.label, symbol: row.status.symbol, tone: row.status.tone)
+                            .font(.rowDetail)
+                    }
+                }
+            }
+            .contextMenu {
+                let ids: Set<String> = selection.contains(row.id) ? selection : [row.id]
+                let entries = TaskMenu.entries(ids: ids, marks: marks)
+                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                    switch entry {
+                    case .separator:
+                        Divider()
+                    case .item(let action):
+                        Button {
+                            perform(action, ids: ids)
+                        } label: {
+                            Text(verbatim: TaskMenu.title(action))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func perform(_ action: TaskMenu.Action, ids: Set<String>) {
+        let sorted = ids.sorted()
+        switch action {
+        case .mark, .unmark: actions.toggleMarks(sorted)
+        case .change(let kind): if let id = sorted.first { actions.begin(kind, id) }
+        case .history: if let id = sorted.first { actions.showHistory(id) }
+        case .newWindow: if let id = sorted.first { actions.openInNewWindow(id) }
+        }
+    }
+}
+#endif
