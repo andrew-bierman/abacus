@@ -29,6 +29,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)
+	o.bindRepo(fs)
 	if verb == "list" || verb == "board" {
 		o.bindAll(fs)
 	}

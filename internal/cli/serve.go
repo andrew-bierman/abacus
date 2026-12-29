@@ -23,6 +23,7 @@ func runServe(rest []string, d Deps) int {
 	var o Options
 	stdio := fs.Bool("stdio", false, "serve one client over stdin and stdout (the only transport)")
 	o.bind(fs, true, true)
+	o.bindRepo(fs)
 	fs.BoolVar(&o.AllUsers, "all", false, "include agents run by other users (default: only yours)")
 	fs.StringVar(&o.LambeConfig, "lambe-config", "", "Queues config file (selects the run daemon)")
 	if fs.Parse(rest) != nil {
