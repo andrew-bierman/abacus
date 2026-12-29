@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/andrew-bierman/abacus/internal/cli"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
@@ -111,6 +115,25 @@ func TestMultiHostFanOut_ResilientAndDeduplicated(t *testing.T) {
 	cards := FetchHubCards(ctx, hosts)
 	if len(cards) != 2 {
 		t.Fatalf("expected 2 cards from healthy hosts, got %d", len(cards))
+	}
+
+	// BuildHubFeeds returns nil when no [[hub.hosts]] are configured or in Demo mode.
+	if got := BuildHubFeeds(cli.Options{Demo: true}, Env{}); got != nil {
+		t.Fatalf("expected nil HubFeeds in Demo mode, got %+v", got)
+	}
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(cfgPath, []byte(fmt.Sprintf("version = 1\n\n[[hub.hosts]]\nname = \"macmini\"\nurl = %q\n", srvA.URL)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	feeds := BuildHubFeeds(cli.Options{ConfigFile: cfgPath}, Env{})
+	if feeds == nil || feeds.ReadTasks == nil || feeds.ReadCards == nil {
+		t.Fatalf("expected non-nil HubFeeds, got %+v", feeds)
+	}
+	if gotTasks := feeds.ReadTasks(ctx); len(gotTasks.Issues) != 1 || gotTasks.Issues[0].ID != "t-1" {
+		t.Fatalf("unexpected HubFeeds.ReadTasks: %+v", gotTasks)
+	}
+	if gotCards := feeds.ReadCards(ctx); len(gotCards) != 1 || gotCards[0].Host != "macmini" {
+		t.Fatalf("unexpected HubFeeds.ReadCards: %+v", gotCards)
 	}
 }
 
