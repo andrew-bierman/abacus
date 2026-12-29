@@ -263,6 +263,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		pool    map[string][]session
 		sc      scan
 	}
+	const budgeted = 3
 	procHarnesses := []struct {
 		name string
 		run  func(*scan) map[string][]session
@@ -275,16 +276,31 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		{core.HarnessQwen, func(s *scan) map[string][]session { return l.qwenSessionsFor(ctx, s, aps) }},
 	}
 	results := make([]harnessScanResult, len(procHarnesses))
+	scanOne := func(i int) {
+		ph := procHarnesses[i]
+		var sub scan
+		var pool map[string][]session
+		if err := core.Recovered(func() { pool = ph.run(&sub) }); err != nil {
+			sub.notes = append(sub.notes, ph.name+" session files could not be read")
+		}
+		results[i] = harnessScanResult{harness: ph.name, pool: pool, sc: sub}
+	}
 	var harnessWG sync.WaitGroup
-	for i, ph := range procHarnesses {
+	// Claude, Codex and Pi (the first three) spend one read budget, so they run in order: in
+	// parallel, which of them got starved would change from one poll to the next.
+	harnessWG.Add(1)
+	go func() {
+		defer harnessWG.Done()
+		for i := range budgeted {
+			scanOne(i)
+		}
+	}()
+	for i := budgeted; i < len(procHarnesses); i++ {
 		harnessWG.Add(1)
-		go func(idx int, name string, run func(*scan) map[string][]session) {
+		go func() {
 			defer harnessWG.Done()
-			var sub scan
-			var pool map[string][]session
-			_ = core.Recovered(func() { pool = run(&sub) })
-			results[idx] = harnessScanResult{harness: name, pool: pool, sc: sub}
-		}(i, ph.name, ph.run)
+			scanOne(i)
+		}()
 	}
 	harnessWG.Wait()
 	earlyWG.Wait()
