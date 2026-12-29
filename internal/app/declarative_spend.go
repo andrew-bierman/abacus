@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
@@ -161,4 +163,141 @@ loop:
 	})
 	sort.Strings(summary.Unreachable)
 	return summary
+}
+
+// Card converts the aggregated fleet spend summary into a validated abacus.card.v1 card.
+func (s HubSpendSummary) Card(collectedAt string) probes.CardPayload {
+	if strings.TrimSpace(collectedAt) == "" {
+		collectedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	cur := strings.TrimSpace(core.Sanitize(s.Currency))
+	if cur == "" {
+		cur = "USD"
+	}
+	blocks := []probes.CardBlock{
+		{
+			Type:  probes.BlockStat,
+			Label: "Fleet Spend",
+			Value: fmt.Sprintf("$%.2f", s.TotalUSD),
+			Unit:  cur,
+			Tone:  "info",
+		},
+	}
+	if s.TotalTokens > 0 {
+		blocks = append(blocks, probes.CardBlock{
+			Type:  probes.BlockStat,
+			Label: "Total Tokens",
+			Value: formatFleetTokens(s.TotalTokens),
+			Tone:  "neutral",
+		})
+	}
+	if len(s.Unreachable) > 0 {
+		blocks = append(blocks, probes.CardBlock{
+			Type:  probes.BlockBadge,
+			Label: fmt.Sprintf("%d offline", len(s.Unreachable)),
+			Text:  strings.Join(s.Unreachable, ", "),
+			Tone:  "warn",
+		})
+	}
+	if len(s.Hosts) > 0 {
+		rows := make([][]string, 0, len(s.Hosts))
+		for _, h := range s.Hosts {
+			tok := "-"
+			if h.TotalTokens > 0 {
+				tok = formatFleetTokens(h.TotalTokens)
+			}
+			rows = append(rows, []string{
+				h.Host,
+				fmt.Sprintf("$%.2f", h.CostUSD),
+				tok,
+			})
+		}
+		blocks = append(blocks, probes.CardBlock{
+			Type: probes.BlockTable,
+			Columns: []probes.TableColumn{
+				{Key: "host", Label: "Host", Align: probes.AlignLeft},
+				{Key: "cost", Label: "Cost", Align: probes.AlignRight},
+				{Key: "tokens", Label: "Tokens", Align: probes.AlignRight},
+			},
+			Rows: rows,
+		})
+	}
+	return probes.CardPayload{
+		Schema:      probes.SchemaCardV1,
+		ID:          "fleet-spend",
+		Title:       "Fleet AI Spend",
+		Subtitle:    fmt.Sprintf("%d host(s)", len(s.Hosts)),
+		Icon:        "dollarsign.circle",
+		Tone:        "info",
+		CollectedAt: collectedAt,
+		Blocks:      blocks,
+		Actions: []probes.CardAction{
+			{Kind: probes.ActionRefresh, Label: "Refresh", Target: "fleet-spend"},
+		},
+	}
+}
+
+// FetchHubSpendCards concurrently polls /spend across all [[hub.hosts]] peers and
+// synthesizes validated abacus.card.v1 cards (per-host + fleet summary when >1 host).
+func FetchHubSpendCards(ctx context.Context, hosts []HubSpendHost) []probes.CardPayload {
+	if len(hosts) == 0 || ctx.Err() != nil {
+		return nil
+	}
+	type res struct {
+		payload probes.SpendPayload
+		err     error
+	}
+	results := make([]res, len(hosts))
+	sem := make(chan struct{}, maxConcurrentHTTPProbes)
+	var wg sync.WaitGroup
+loop:
+	for i := range hosts {
+		if hosts[i].Fetcher == nil {
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			break loop
+		}
+		wg.Add(1)
+		go func(i int) {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			p, err := hosts[i].Fetcher.FetchSpend(ctx)
+			results[i] = res{payload: p, err: err}
+		}(i)
+	}
+	wg.Wait()
+
+	var cards []probes.CardPayload
+	for i, r := range results {
+		if hosts[i].Fetcher == nil || r.err != nil {
+			continue
+		}
+		c := probes.SpendToCard(r.payload, hosts[i].Name)
+		if err := c.Validate(); err == nil {
+			cards = append(cards, c)
+		}
+	}
+	sort.Slice(cards, func(i, j int) bool {
+		if cards[i].Host != cards[j].Host {
+			return cards[i].Host < cards[j].Host
+		}
+		return cards[i].ID < cards[j].ID
+	})
+	return cards
+}
+
+func formatFleetTokens(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fK", float64(n)/1_000)
+	default:
+		return fmt.Sprintf("%d", n)
+	}
 }
