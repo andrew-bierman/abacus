@@ -11,11 +11,12 @@ import (
 
 // Preset defines a zero-config built-in host telemetry probe (command, gojq map, contract, TTL).
 type Preset struct {
-	Name              string
-	Contract          string
-	Cmd               []string
-	Map               string
-	DefaultTTLSeconds int
+	Name              string   `json:"name"`
+	Description       string   `json:"description"`
+	Contract          string   `json:"contract"`
+	Cmd               []string `json:"cmd"`
+	Map               string   `json:"map,omitempty"`
+	DefaultTTLSeconds int      `json:"ttl_seconds"`
 }
 
 const ccswapMapExpr = `{
@@ -53,6 +54,7 @@ const ccswapMapExpr = `{
 var builtinPresets = map[string]Preset{
 	"ccswap": {
 		Name:              "ccswap",
+		Description:       "Multi-harness quota & rate-limit windows via ccswap (falls back to cswap)",
 		Contract:          SchemaQuotaV1,
 		Cmd:               []string{"ccswap", "list", "--json"},
 		DefaultTTLSeconds: 60,
@@ -60,6 +62,7 @@ var builtinPresets = map[string]Preset{
 	},
 	"cswap": {
 		Name:              "cswap",
+		Description:       "Claude/multi-harness quota & rate-limit windows via cswap (prefers ccswap)",
 		Contract:          SchemaQuotaV1,
 		Cmd:               []string{"cswap", "list", "--json"},
 		DefaultTTLSeconds: 60,
@@ -67,6 +70,7 @@ var builtinPresets = map[string]Preset{
 	},
 	"ccusage": {
 		Name:              "ccusage",
+		Description:       "Daily Claude token & USD spend breakdown via ccusage",
 		Contract:          SchemaSpendV1,
 		Cmd:               []string{"ccusage", "daily", "--json"},
 		DefaultTTLSeconds: 120,
@@ -95,6 +99,7 @@ var builtinPresets = map[string]Preset{
 	},
 	"codexbar": {
 		Name:              "codexbar",
+		Description:       "Provider quota & rate-limit windows via codexbar",
 		Contract:          SchemaQuotaV1,
 		Cmd:               []string{"codexbar", "status", "--json"},
 		DefaultTTLSeconds: 60,
@@ -138,6 +143,18 @@ func PresetNames() []string {
 	return out
 }
 
+// Presets returns all built-in probe presets sorted by name.
+func Presets() []Preset {
+	names := PresetNames()
+	out := make([]Preset, 0, len(names))
+	for _, n := range names {
+		p := builtinPresets[n]
+		p.Cmd = append([]string(nil), p.Cmd...)
+		out = append(out, p)
+	}
+	return out
+}
+
 // ResolveProbePreset expands a ProbeConfig's preset defaults (contract, cmd, map, ttl)
 // without overriding any fields the user explicitly configured.
 func ResolveProbePreset(cfg core.ProbeConfig) (core.ProbeConfig, error) {
@@ -160,13 +177,22 @@ func ResolveProbePreset(cfg core.ProbeConfig) (core.ProbeConfig, error) {
 		cfg.Contract = preset.Contract
 	}
 	if len(cfg.Cmd) == 0 && strings.TrimSpace(cfg.URL) == "" {
-		if strings.EqualFold(presetName, "cswap") {
+		switch {
+		case strings.EqualFold(presetName, "cswap"):
 			if _, err := exec.LookPath("ccswap"); err == nil {
 				cfg.Cmd = []string{"ccswap", "list", "--json"}
 			} else {
 				cfg.Cmd = append([]string(nil), preset.Cmd...)
 			}
-		} else {
+		case strings.EqualFold(presetName, "ccswap"):
+			if _, err := exec.LookPath("ccswap"); err == nil {
+				cfg.Cmd = append([]string(nil), preset.Cmd...)
+			} else if _, err := exec.LookPath("cswap"); err == nil {
+				cfg.Cmd = []string{"cswap", "list", "--json"}
+			} else {
+				cfg.Cmd = append([]string(nil), preset.Cmd...)
+			}
+		default:
 			cfg.Cmd = append([]string(nil), preset.Cmd...)
 		}
 	}

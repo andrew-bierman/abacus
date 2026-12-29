@@ -187,3 +187,43 @@ func TestInitCommand_DetectsCCSwapAndMarkdownTasks(t *testing.T) {
 		t.Fatalf("expected 1-line ccswap preset without hardcoded cmd, got %+v", cfg.Probes)
 	}
 }
+
+func TestUpCommand_WarnsOnUnsetTokenEnvAndCollectsProbesConcurrently(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := "version = 1\n[hub]\nmode = \"hub\"\nlisten = \"127.0.0.1:0\"\ntoken_env = \"ABACUS_MISSING_TOKEN\"\n"
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	code := Run([]string{"up", "--config", cfgPath, "--once", "--no-qr"}, Deps{
+		Out:     &out,
+		Err:     &errOut,
+		Version: "t",
+		Getenv:  func(string) string { return "" },
+	})
+	if code != core.ExitOK {
+		t.Fatalf("up --once code=%d err=%q", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "ABACUS_MISSING_TOKEN") || !strings.Contains(errOut.String(), "without bearer auth") {
+		t.Fatalf("expected unset token_env warning in stderr, got %q", errOut.String())
+	}
+
+	// Verify buildQuotaProducer collects multiple probes concurrently in deterministic order.
+	p1 := core.ProbeConfig{
+		Name:     "p1",
+		Contract: probes.SchemaQuotaV1,
+		Cmd:      []string{"sh", "-c", `printf '{"schema":"abacus.quota.v1","collected_at":"2026-12-29T00:00:00Z","entries":[{"provider":"claude","account":"a1","windows":[{"name":"5h","used_pct":10}]}]}'`},
+	}
+	p2 := core.ProbeConfig{
+		Name:     "p2",
+		Contract: probes.SchemaQuotaV1,
+		Cmd:      []string{"sh", "-c", `printf '{"schema":"abacus.quota.v1","collected_at":"2026-12-29T00:00:00Z","entries":[{"provider":"codex","account":"a2","windows":[{"name":"5h","used_pct":20}]}]}'`},
+	}
+	prod := buildQuotaProducer("nucbox", []core.ProbeConfig{p1, p2}, nil, os.Getenv)
+	q, err := prod(context.Background())
+	if err != nil || len(q.Entries) != 2 || q.Entries[0].Account != "a1" || q.Entries[1].Account != "a2" {
+		t.Fatalf("unexpected concurrent quota entries: (%+v, %v)", q.Entries, err)
+	}
+}
