@@ -7,7 +7,7 @@ import SwiftUI
 struct ToolbarGap: ToolbarContent {
     var body: some ToolbarContent {
         #if compiler(>=6.2)
-        if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
+        if #available(macOS 26, iOS 26, *) { ToolbarSpacer(.flexible) }
         #else
         ToolbarItem { EmptyView() } // SDK without ToolbarSpacer: nothing to space, the builder needs one item
         #endif

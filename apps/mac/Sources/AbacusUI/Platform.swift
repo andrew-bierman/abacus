@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 #if canImport(AppKit)
 import AppKit
 #elseif canImport(UIKit)
@@ -72,6 +73,18 @@ public enum PlatformCapabilities {
         "tvOS"
         #else
         "Apple"
+        #endif
+    }
+}
+
+extension View {
+    /// Applies `.link` button styling on macOS and `.borderless` on iOS/iPadOS where `.link` is unavailable.
+    @ViewBuilder
+    func linkButtonStyle() -> some View {
+        #if os(macOS)
+        buttonStyle(.link)
+        #else
+        buttonStyle(.borderless)
         #endif
     }
 }

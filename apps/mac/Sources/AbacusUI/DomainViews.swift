@@ -32,7 +32,7 @@ struct BoardView: View {
                                 Safe(t.root.text, multiline: true)
                                     .contextMenu { Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) } }
                                 if let l = t.last, t.replies > 0 { Safe("\(Sanitize.line(l.author ?? "")): \(Sanitize.line(l.text ?? ""))").foregroundStyle(.secondary).lineLimit(2) }
-                                Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.buttonStyle(.link)
+                                Button("Reply...") { model.write.begin(.boardReply, taskID: t.root.id) }.linkButtonStyle()
                             }
                         }
                     }
