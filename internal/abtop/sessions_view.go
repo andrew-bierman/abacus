@@ -117,7 +117,7 @@ func repoTag(repo, branch string) string {
 }
 
 func deltaLine(p rex.TriageDeltaPane) string {
-	var parts []string
+	parts := make([]string, 0, 4)
 	if p.Harness != "" {
 		parts = append(parts, p.Harness)
 	}
@@ -147,7 +147,7 @@ func paneDetail(p rex.TriagePane) string {
 		return "resets " + p.ResetAt
 	}
 	if c := p.Choice; c != nil {
-		var opts []string
+		opts := make([]string, 0, len(c.Options))
 		for _, o := range c.Options {
 			label := o.Label
 			if label == "" {

@@ -164,6 +164,9 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 			projectTitle = core.Sanitize(proj.Title)
 		}
 
+		if issues == nil && len(proj.Items.Nodes) > 0 {
+			issues = make([]core.TaskIssue, 0, len(proj.Items.Nodes))
+		}
 		for _, item := range proj.Items.Nodes {
 			if item.IsArchived || item.Content == nil {
 				continue

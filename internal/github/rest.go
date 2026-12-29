@@ -64,6 +64,9 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 		if err := json.Unmarshal(body, &pageItems); err != nil {
 			return core.TaskSnapshot{}, fmt.Errorf("decode GitHub issues page %d: %w", page, err)
 		}
+		if issues == nil && len(pageItems) > 0 {
+			issues = make([]core.TaskIssue, 0, len(pageItems))
+		}
 		for _, raw := range pageItems {
 			if raw.PullRequest != nil {
 				continue // GitHub's /issues endpoint includes pull requests.

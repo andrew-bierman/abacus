@@ -119,10 +119,11 @@ type Report struct {
 	Status        string        `json:"status"`
 }
 
+var sparklineEighths = [...]rune{' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
+
 // Sparkline draws one tick per day for 0..8 relative to the busiest day: a dot for zero, a space
 // for a missing day, and rising eighth-block bars for counts. It is meant for a terminal or TUI.
 func Sparkline(days []int) string {
-	eighths := []rune(" ▁▂▃▄▅▆▇█")
 	most := 0
 	for _, v := range days {
 		if v > most {
@@ -130,6 +131,7 @@ func Sparkline(days []int) string {
 		}
 	}
 	var b strings.Builder
+	b.Grow(len(days) * 3)
 	for _, v := range days {
 		if v < 0 {
 			b.WriteRune(' ')
@@ -146,7 +148,7 @@ func Sparkline(days []int) string {
 		if idx > 8 {
 			idx = 8
 		}
-		b.WriteRune(eighths[idx])
+		b.WriteRune(sparklineEighths[idx])
 	}
 	return b.String()
 }
