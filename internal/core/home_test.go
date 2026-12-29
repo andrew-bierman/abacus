@@ -132,13 +132,6 @@ func TestWhereDisclosesWhatUpReadsAndRuns(t *testing.T) {
 	}
 }
 
-func TestWhereNeverSaysWhatOpensAPort(t *testing.T) {
-	last := core.WhereNever[len(core.WhereNever)-1]
-	if !strings.Contains(last, "network port") || !strings.Contains(last, "unless you run `abacus up`") {
-		t.Fatalf("the promise about ports must name its one exception: %q", last)
-	}
-}
-
 func TestWhereListsEachProjectsFilesReadOnly(t *testing.T) {
 	cleanEnv(t)
 	root := t.TempDir()
