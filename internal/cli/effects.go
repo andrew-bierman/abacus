@@ -65,6 +65,7 @@ var (
 	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path", "add", "remove"}
 	rexVerbs    = []string{"layout"}
 	skillVerbs  = []string{"show", "path", "install"}
+	probeVerbs  = []string{"test", "presets", "list"} // probe is not in verbCommands: its rule reads the verb itself
 )
 
 // serve is long-lived and classified as reads here so that `serve --demo` starts: the server itself enforces
@@ -79,6 +80,10 @@ var effects = func() map[string]effectRule {
 	// update replaces the binary and has no demo plan; --check only reads
 	m["update"] = effectRule{changes, func(a []string) bool { return !hasFlag(a, "check") }}
 	m["setup"] = effectRule{planned, anyFlag("yes", "repair")}
+	m["init"] = effectRule{planned, nil} // writes config.toml; --dry-run prints it instead
+	m["up"] = effectRule{changes, nil}   // starts an HTTP listener and runs the configured probe commands
+	// probe test runs external commands or HTTP requests and has no plan to show: only `presets` and `list` read
+	m["probe"] = effectRule{changes, func(a []string) bool { return len(a) == 0 || (a[0] != "presets" && a[0] != "list") }}
 	for _, v := range []string{"summary", "list", "show", "board", "graph", "history", "export"} {
 		m["tasks "+v] = effectRule{reads, nil}
 	}

@@ -109,6 +109,9 @@ fleet:
 
 first run:
   setup       report and (with --yes) perform first-run setup; --dry-run, --repair fixes a half-created workspace
+  init        detect companion tools and write config.toml; --dry-run, --mode local|hub|client, --tailscale
+  up          serve this host's quota, spend and tasks over HTTP and print the pairing URL; --listen ADDR, --once
+  probe       test NAME runs a configured probe or preset (test --all: every one); presets | list show them
   tool        run a bundled tool as it is: list | NAME [--project NAME] ARGS... (bd, beads-lease, lambe, board, abtop, rex); for agents
   skill       the agent skill: show | path | install
   rex         layout: open the cockpit tabs in a terminal workspace (optional); --new NAME

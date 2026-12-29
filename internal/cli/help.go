@@ -11,7 +11,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "skill", "setup", "config", "schema", "serve", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "skill", "setup", "init", "up", "probe", "config", "schema", "serve", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "export", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
@@ -47,9 +47,9 @@ var subHelp = map[string]string{
 	"schema":         "usage: abacus schema [NAME] [--out DIR [--force]] [--json]\n\nWith no NAME, list the schemas of the --json outputs (JSON Schema, draft 2020-12; every document carries schema_version 1).\nWith a NAME, print that schema. With --out DIR, write every schema to DIR as NAME.json. Writes only into DIR, and never over a symbolic link or a file that is not an abacus schema (--force replaces the latter).",
 	"monitor":        monitorUsage,
 	"serve":          serveUsage,
-	"init":           initUsage,
-	"up":             upUsage,
-	"probe":          probeUsage,
+	"init":           programUsage(initUsage),
+	"up":             programUsage(upUsage),
+	"probe":          programUsage(probeUsage),
 	"licenses":       "usage: abacus licenses\n\nPrints the third-party notices and license texts carried in this file.",
 	"completion":     "usage: abacus completion bash|zsh|fish\n\nPrints a shell completion script, for example: source <(abacus completion bash)",
 	"update":         "usage: abacus update [--check] [--version vX.Y.Z] [--checksum-only]\n\nDownloads the latest release (or the one named), checks its sha256 against the release's SHA256SUMS, verifies its build attestation (it must come from this project's release workflow at that tag) and replaces this binary. It runs only when you type it; abacus never checks for updates on its own.\n--check only reports whether a newer release exists. --checksum-only skips the attestation check, for a release that has none (before 0.14.0); a failed verification is always refused. A copy installed by Homebrew is not changed: run `brew upgrade abacus`.",
@@ -57,6 +57,13 @@ var subHelp = map[string]string{
 	"tool list":      "usage: abacus tool list [--json]",
 	"skill":          skillUsage,
 	"help":           "usage: abacus help [command]",
+}
+
+// programUsage is a usage text that names only the command (`usage: init ...`), as help prints it: with the
+// program name in front, like every other command's.
+func programUsage(usage string) string {
+	rest := strings.TrimPrefix(strings.TrimRight(usage, "\n"), "usage: ")
+	return "usage: abacus " + strings.TrimPrefix(rest, "abacus ")
 }
 
 // purposes is the one-line description of each command whose help is generated from its flags.
