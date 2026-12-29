@@ -55,8 +55,12 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 
 	var issues []core.TaskIssue
 	var warnings []string
+	idxByID := make(map[string]int)
+	visited := make(map[string]struct{}, p.maxPages)
+
 	for page := 1; page <= p.maxPages && nextURL != ""; page++ {
-		body, headers, err := p.doGET(ctx, nextURL, "")
+		visited[nextURL] = struct{}{}
+		body, headers, _, err := p.doGETCached(ctx, nextURL)
 		if err != nil {
 			return core.TaskSnapshot{}, err
 		}
@@ -68,7 +72,7 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 			if raw.PullRequest != nil {
 				continue // GitHub's /issues endpoint includes pull requests.
 			}
-			issues = append(issues, mapRestIssue(raw, ""))
+			issues = appendOrUpdateIssue(issues, idxByID, mapRestIssue(raw, ""))
 		}
 
 		next := parseNextLink(headers.Get("Link"))
@@ -78,11 +82,16 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 				warnings = append(warnings, "stopped pagination: Link header pointed outside GitHub API origin")
 				break
 			}
+			nextStr := parsedNext.String()
+			if _, seen := visited[nextStr]; seen {
+				warnings = append(warnings, `stopped pagination: repeated Link rel="next" URL`)
+				break
+			}
 			if page == p.maxPages {
 				warnings = append(warnings, fmt.Sprintf("truncated after %d pages (%d issues loaded)", p.maxPages, len(issues)))
 				break
 			}
-			nextURL = parsedNext.String()
+			nextURL = nextStr
 		} else {
 			nextURL = ""
 		}
@@ -99,7 +108,7 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 
 func (p *Provider) readRestTask(ctx context.Context, owner, repo string, number int, qualifyRepo string) (core.Task, error) {
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/issues/%d", p.baseURL.String(), url.PathEscape(owner), url.PathEscape(repo), number)
-	body, _, err := p.doGET(ctx, endpoint, "")
+	body, _, _, err := p.doGETCached(ctx, endpoint)
 	if err != nil {
 		return core.Task{}, err
 	}
@@ -121,15 +130,14 @@ func (p *Provider) fingerprintRest(ctx context.Context) (string, error) {
 	q.Set("direction", "desc")
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/issues?%s", p.baseURL.String(), url.PathEscape(p.owner), url.PathEscape(p.repo), q.Encode())
 
-	p.fpMu.Lock()
-	cachedETag := p.lastETag
-	cachedFP := p.lastFP
-	p.fpMu.Unlock()
-
-	body, headers, status, err := p.doGETConditional(ctx, endpoint, cachedETag)
+	body, headers, status, err := p.doGETCached(ctx, endpoint)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", core.ErrFingerprintFailed, err)
 	}
+
+	p.fpMu.Lock()
+	cachedFP := p.lastFP
+	p.fpMu.Unlock()
 	if status == http.StatusNotModified && cachedFP != "" {
 		return cachedFP, nil
 	}
@@ -144,15 +152,96 @@ func (p *Provider) fingerprintRest(ctx context.Context) (string, error) {
 	fp := hex.EncodeToString(h.Sum(nil))
 
 	p.fpMu.Lock()
-	p.lastETag = etag
 	p.lastFP = fp
 	p.fpMu.Unlock()
 	return fp, nil
 }
 
-func (p *Provider) doGET(ctx context.Context, rawURL, ifNoneMatch string) ([]byte, http.Header, error) {
-	body, headers, _, err := p.doGETConditional(ctx, rawURL, ifNoneMatch)
-	return body, headers, err
+func (p *Provider) doGETCached(ctx context.Context, rawURL string) ([]byte, http.Header, int, error) {
+	cached, hasCached := p.lookupETag(rawURL)
+	body, headers, status, err := p.doGETConditional(ctx, rawURL, cached.etag)
+	if err != nil {
+		return nil, headers, status, err
+	}
+	if status == http.StatusNotModified {
+		if !hasCached {
+			return nil, headers, status, fmt.Errorf("GitHub returned HTTP 304 without cached response for %s", rawURL)
+		}
+		merged := p.touchETag(rawURL, cached, headers)
+		return cached.body, merged, status, nil
+	}
+
+	p.storeETag(rawURL, headers, body)
+	return body, headers, status, nil
+}
+
+func (p *Provider) lookupETag(rawURL string) (etagCacheEntry, bool) {
+	p.cacheMu.Lock()
+	defer p.cacheMu.Unlock()
+	entry, ok := p.etagCache[rawURL]
+	return entry, ok
+}
+
+func (p *Provider) touchETag(rawURL string, cached etagCacheEntry, freshHeaders http.Header) http.Header {
+	merged := cached.headers.Clone()
+	if merged == nil {
+		merged = make(http.Header)
+	}
+	for k, vv := range freshHeaders {
+		merged[k] = append([]string(nil), vv...)
+	}
+
+	p.cacheMu.Lock()
+	defer p.cacheMu.Unlock()
+	p.cacheHits++
+	p.cacheSeq++
+	if cur, ok := p.etagCache[rawURL]; ok {
+		if newETag := strings.TrimSpace(freshHeaders.Get("ETag")); newETag != "" {
+			cur.etag = newETag
+		}
+		cur.headers = merged.Clone()
+		cur.lastUsed = p.cacheSeq
+		p.etagCache[rawURL] = cur
+	}
+	return merged
+}
+
+func (p *Provider) storeETag(rawURL string, headers http.Header, body []byte) {
+	etag := strings.TrimSpace(headers.Get("ETag"))
+
+	p.cacheMu.Lock()
+	defer p.cacheMu.Unlock()
+	p.cacheMisses++
+	if p.etagCache == nil {
+		p.etagCache = make(map[string]etagCacheEntry)
+	}
+	if etag == "" {
+		delete(p.etagCache, rawURL)
+		return
+	}
+	p.cacheSeq++
+	p.etagCache[rawURL] = etagCacheEntry{
+		etag:     etag,
+		body:     body,
+		headers:  headers.Clone(),
+		lastUsed: p.cacheSeq,
+	}
+	for len(p.etagCache) > maxETagCacheEntries {
+		var oldestKey string
+		var oldestSeq uint64
+		first := true
+		for k, v := range p.etagCache {
+			if first || v.lastUsed < oldestSeq {
+				oldestKey = k
+				oldestSeq = v.lastUsed
+				first = false
+			}
+		}
+		if oldestKey == "" {
+			break
+		}
+		delete(p.etagCache, oldestKey)
+	}
 }
 
 func (p *Provider) doGETConditional(ctx context.Context, rawURL, ifNoneMatch string) ([]byte, http.Header, int, error) {
@@ -219,13 +308,21 @@ func (p *Provider) httpError(status int, hdr http.Header, body []byte) error {
 		}
 		return fmt.Errorf("GitHub authentication failed (HTTP 401): check token")
 	case http.StatusForbidden, http.StatusTooManyRequests:
-		if hdr.Get("X-RateLimit-Remaining") == "0" || status == http.StatusTooManyRequests {
-			resetHint := formatRateLimitReset(hdr.Get("X-RateLimit-Reset"))
+		retryHint := formatRetryAfter(hdr.Get("Retry-After"), p.now())
+		resetHint := formatRateLimitReset(hdr.Get("X-RateLimit-Reset"))
+		isPrimary := hdr.Get("X-RateLimit-Remaining") == "0"
+		lowerMsg := strings.ToLower(msg)
+		isSecondary := retryHint != "" || strings.Contains(lowerMsg, "secondary rate limit")
+		if isPrimary || isSecondary || status == http.StatusTooManyRequests || strings.Contains(lowerMsg, "rate limit") {
 			authHint := ""
 			if p.token == "" {
 				authHint = "; configure a GitHub token for higher limits"
 			}
-			return fmt.Errorf("GitHub API rate limit exceeded (HTTP %d%s)%s", status, resetHint, authHint)
+			kind := "rate limit exceeded"
+			if isSecondary && !isPrimary {
+				kind = "secondary rate limit exceeded"
+			}
+			return fmt.Errorf("GitHub API %s (HTTP %d%s%s)%s", kind, status, resetHint, retryHint, authHint)
 		}
 		if msg != "" {
 			return fmt.Errorf("GitHub API access denied (HTTP %d): %s", status, msg)
@@ -251,6 +348,38 @@ func formatRateLimitReset(raw string) string {
 		return ""
 	}
 	return ", resets at " + time.Unix(sec, 0).UTC().Format(time.RFC3339)
+}
+
+func formatRetryAfter(raw string, now time.Time) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if sec, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
+		if sec < 0 {
+			sec = 0
+		}
+		return fmt.Sprintf(", retry after %ds", sec)
+	}
+	if t, err := http.ParseTime(trimmed); err == nil {
+		secs := int64(t.Sub(now).Round(time.Second).Seconds())
+		if secs > 0 {
+			return fmt.Sprintf(", retry after %ds (at %s)", secs, t.UTC().Format(time.RFC3339))
+		}
+		return ", retry after " + t.UTC().Format(time.RFC3339)
+	}
+	return ", retry after " + core.Sanitize(trimmed)
+}
+
+func appendOrUpdateIssue(issues []core.TaskIssue, idxByID map[string]int, item core.TaskIssue) []core.TaskIssue {
+	if idx, exists := idxByID[item.ID]; exists {
+		if item.UpdatedAt.After(issues[idx].UpdatedAt) {
+			issues[idx] = item
+		}
+		return issues
+	}
+	idxByID[item.ID] = len(issues)
+	return append(issues, item)
 }
 
 // parseNextLink extracts the rel="next" target from an RFC 8288 Link header.
