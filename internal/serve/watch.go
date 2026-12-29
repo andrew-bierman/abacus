@@ -543,8 +543,8 @@ func (e *Engine) changedIDs(old, cur core.TaskSnapshot) ([]string, bool) {
 // snapshotFingerprint is an opaque token of a whole snapshot, for a tracker with no cheap fingerprint.
 func snapshotFingerprint(s core.TaskSnapshot) string {
 	lines := make([]string, len(s.Issues))
-	for i, is := range s.Issues {
-		lines[i] = is.ID + "\x00" + taskview.IssueHash(is)
+	for i, h := range taskview.IssueHashes(s.Issues) {
+		lines[i] = s.Issues[i].ID + "\x00" + h
 	}
 	return digestLines(lines)
 }
