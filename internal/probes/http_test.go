@@ -163,3 +163,51 @@ func TestHTTPFetcher_ErrorsAndPayloadCap(t *testing.T) {
 		}
 	})
 }
+
+func TestHTTPFetcher_TasksAndCardsWithHostServer(t *testing.T) {
+	t.Parallel()
+	srv := NewHostServer(HostServerConfig{
+		Host:       "nucbox",
+		DefaultTTL: 30 * time.Second,
+		TasksProducer: func(context.Context) (TasksPayload, error) {
+			return TasksPayload{
+				Schema:      SchemaTasksV1,
+				Host:        "nucbox",
+				Tracker:     "abacus",
+				CollectedAt: "2026-12-29T01:30:00Z",
+				Entries:     []TaskEntry{{ID: "t-1", Title: "Verify probes", Status: "open"}},
+			}, nil
+		},
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	tasksFetcher, err := NewHTTPFetcher(HTTPConfig{URL: ts.URL + "/tasks"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := tasksFetcher.FetchTaskSnapshot(context.Background(), "fallback")
+	if err != nil {
+		t.Fatalf("FetchTaskSnapshot: %v", err)
+	}
+	if snap.Tracker != "abacus" || len(snap.Issues) != 1 || snap.Issues[0].ID != "t-1" {
+		t.Fatalf("unexpected snapshot: %+v", snap)
+	}
+
+	cardsFetcher, err := NewHTTPFetcher(HTTPConfig{URL: ts.URL + "/cards"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, err := cardsFetcher.FetchCards(context.Background())
+	if err != nil {
+		t.Fatalf("FetchCards: %v", err)
+	}
+	if len(cards) != 1 || cards[0].Schema != SchemaCardV1 || cards[0].Host != "nucbox" {
+		t.Fatalf("unexpected cards: %+v", cards)
+	}
+	// Second FetchCards call hits TTL cache.
+	cards2, err := cardsFetcher.FetchCards(context.Background())
+	if err != nil || len(cards2) != 1 {
+		t.Fatalf("cached FetchCards failed: %v", err)
+	}
+}

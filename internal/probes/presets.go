@@ -2,6 +2,7 @@ package probes
 
 import (
 	"fmt"
+	"os/exec"
 	"sort"
 	"strings"
 
@@ -17,31 +18,52 @@ type Preset struct {
 	DefaultTTLSeconds int
 }
 
-var builtinPresets = map[string]Preset{
-	"cswap": {
-		Name:              "cswap",
-		Contract:          SchemaQuotaV1,
-		Cmd:               []string{"cswap", "status", "--json"},
-		DefaultTTLSeconds: 60,
-		Map: `{
+const ccswapMapExpr = `{
   schema: "abacus.quota.v1",
-  probe: "cswap",
-  source: "cswap status --json",
+  probe: "ccswap",
+  source: "ccswap list --json",
   host: $host,
   collected_at: $now,
   ttl_seconds: 60,
-  entries: [(.accounts // [])[] | {
-    provider: "claude",
-    account: (.alias // .email // ""),
+  entries: [(if type == "array" then . else (.accounts // .entries // []) end)[] | {
+    provider: ((.provider // .harness // "claude") | if . == "antigravity" then "agy" else . end),
+    account: (.alias // .email // .name // ""),
     plan: (.plan // ""),
     active: .active,
-    updated_at: (.usage_fetched_at // $now),
-    windows: [
-      (if .five_hour.pct != null then {name: "5h", window_minutes: 300, used_pct: .five_hour.pct, resets_at: (.five_hour.resets_at // "")} else empty end),
-      (if .seven_day.pct != null then {name: "7d", window_minutes: 10080, used_pct: .seven_day.pct, resets_at: (.seven_day.resets_at // "")} else empty end)
-    ]
+    updated_at: (.usage_fetched_at // .updated_at // $now),
+    windows: (
+      if (.windows | type) == "array" then
+        [.windows[] | {
+          name: (.name // .label),
+          window_minutes: (.window_minutes // 0),
+          used_pct: .used_pct,
+          remaining_pct: .remaining_pct,
+          resets_at: (.resets_at // "")
+        }]
+      else
+        [
+          (if .five_hour.pct != null then {name: "5h", window_minutes: 300, used_pct: .five_hour.pct, resets_at: (.five_hour.resets_at // "")} else empty end),
+          (if .seven_day.pct != null then {name: "7d", window_minutes: 10080, used_pct: .seven_day.pct, resets_at: (.seven_day.resets_at // "")} else empty end)
+        ]
+      end
+    )
   }]
-}`,
+}`
+
+var builtinPresets = map[string]Preset{
+	"ccswap": {
+		Name:              "ccswap",
+		Contract:          SchemaQuotaV1,
+		Cmd:               []string{"ccswap", "list", "--json"},
+		DefaultTTLSeconds: 60,
+		Map:               ccswapMapExpr,
+	},
+	"cswap": {
+		Name:              "cswap",
+		Contract:          SchemaQuotaV1,
+		Cmd:               []string{"cswap", "list", "--json"},
+		DefaultTTLSeconds: 60,
+		Map:               ccswapMapExpr,
 	},
 	"ccusage": {
 		Name:              "ccusage",
@@ -138,7 +160,15 @@ func ResolveProbePreset(cfg core.ProbeConfig) (core.ProbeConfig, error) {
 		cfg.Contract = preset.Contract
 	}
 	if len(cfg.Cmd) == 0 && strings.TrimSpace(cfg.URL) == "" {
-		cfg.Cmd = append([]string(nil), preset.Cmd...)
+		if strings.EqualFold(presetName, "cswap") {
+			if _, err := exec.LookPath("ccswap"); err == nil {
+				cfg.Cmd = []string{"ccswap", "list", "--json"}
+			} else {
+				cfg.Cmd = append([]string(nil), preset.Cmd...)
+			}
+		} else {
+			cfg.Cmd = append([]string(nil), preset.Cmd...)
+		}
 	}
 	if strings.TrimSpace(cfg.Map) == "" && strings.TrimSpace(cfg.URL) == "" {
 		cfg.Map = preset.Map
