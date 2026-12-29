@@ -39,6 +39,17 @@ func TestMultiHostFanOut_ResilientAndDeduplicated(t *testing.T) {
 				},
 			}, nil
 		},
+		SpendProducer: func(context.Context) (probes.SpendPayload, error) {
+			return probes.SpendPayload{
+				Schema:      probes.SchemaSpendV1,
+				Host:        "macmini",
+				Currency:    "USD",
+				CollectedAt: "2026-12-29T01:40:00Z",
+				Entries: []probes.SpendEntry{
+					{Provider: "claude", Period: "2026-12-29", CostUSD: ptrF(4.25), Tokens: &probes.TokenUsage{Total: ptrI64(42000)}},
+				},
+			}, nil
+		},
 	}).Handler())
 	defer srvA.Close()
 
@@ -135,7 +146,11 @@ func TestMultiHostFanOut_ResilientAndDeduplicated(t *testing.T) {
 	if gotCards := feeds.ReadCards(ctx); len(gotCards) != 1 || gotCards[0].Host != "macmini" {
 		t.Fatalf("unexpected HubFeeds.ReadCards: %+v", gotCards)
 	}
+	if gotSpend := feeds.ReadHostSpend(ctx); gotSpend["macmini"] == "" {
+		t.Fatalf("unexpected HubFeeds.ReadHostSpend: %+v", gotSpend)
+	}
 }
 
 func ptrF(v float64) *float64 { return &v }
 func ptrI(v int) *int         { return &v }
+func ptrI64(v int64) *int64   { return &v }
