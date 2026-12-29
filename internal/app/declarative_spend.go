@@ -301,3 +301,24 @@ func formatFleetTokens(n int64) string {
 		return fmt.Sprintf("%d", n)
 	}
 }
+
+// FormatHostSpendMap formats per-host spend summaries (e.g. "$12.50 · 150.0K tok")
+// suitable for core.FactoryInput.HostSpend.
+func FormatHostSpendMap(summary HubSpendSummary) map[string]string {
+	if len(summary.Hosts) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(summary.Hosts))
+	for _, h := range summary.Hosts {
+		host := strings.TrimSpace(core.Sanitize(h.Host))
+		if host == "" {
+			continue
+		}
+		label := fmt.Sprintf("$%.2f", h.CostUSD)
+		if h.TotalTokens > 0 {
+			label += " · " + formatFleetTokens(h.TotalTokens)
+		}
+		out[host] = label
+	}
+	return out
+}
