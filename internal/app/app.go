@@ -228,14 +228,30 @@ func Build(o cli.Options, e Env) *core.Registry {
 		ConfigPath: lambeCfg,
 		Selector:   lambe.Selector{ConfigPath: lambeCfg},
 	})
+	beadsFound := choice.Source != "none" && choice.Source != ""
+	beadsExplicit := o.Tracker != "" || e.Getenv("ABACUS_BD_DIR") != "" || choice.Missing != ""
+	vanillaMod, vanillaSrc, vanillaTrackerSource, vanillaWarn := resolveVanillaTaskSource(o, e, beadsFound, beadsExplicit)
+	if vanillaWarn != "" && e.Warn != nil {
+		e.Warn(vanillaWarn)
+	}
+	var taskMod, insightsMod core.Module
+	trackerSource := choice.Source
+	if vanillaMod != nil {
+		taskMod = vanillaMod
+		insightsMod = graph.NewModule(graph.Options{Source: taskSourceGraphAdapter{src: vanillaSrc}, Analyzer: graph.NewEngine()})
+		trackerSource = vanillaTrackerSource
+	} else {
+		taskMod = bdMod
+		insightsMod = insights(ref, bdMod.Export)
+	}
 	mods := []core.Module{
 		lambeMod,
 		beadslease.New(beadslease.Options{
 			Bin:   toolBin(e, cfg, "beads-lease", "ABACUS_BEADSLEASE_BIN"),
 			Actor: leaseActor(e),
 		}),
-		bdMod,
-		insights(ref, bdMod.Export),
+		taskMod,
+		insightsMod,
 		board.New(boardOpts),
 		// Rex is optional: ABACUS_REX_BIN overrides the lookup, and an absent Rex stays out of the
 		// tool list and Doctor. In --demo the demo Leases provider supplies the workspace instead.
@@ -249,7 +265,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		core.NewConfigCheck(e.Config),
 		core.NewInstallCheck(core.InstallOptions{Path: e.Getenv("PATH")}),
 	}
-	meta := core.RegistryMeta{ConfigErr: cfgErr, TrackerSource: choice.Source, BoardSource: boardOpts.URLSource}
+	meta := core.RegistryMeta{ConfigErr: cfgErr, TrackerSource: trackerSource, BoardSource: boardOpts.URLSource}
 	if meta.BoardSource == "" {
 		meta.BoardSource = "default"
 	}
