@@ -94,7 +94,7 @@ func checkProbeCompanions(lookPath func(string) (string, error)) core.Check {
 		return core.Check{
 			Name:   "companions",
 			Status: core.StatusSkip,
-			Detail: "none found on PATH (ccswap, cswap, ccusage, codexbar)",
+			Detail: "none installed (ccswap, cswap, ccusage, codexbar)",
 		}
 	}
 	detail := "found: " + strings.Join(found, ", ")
