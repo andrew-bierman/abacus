@@ -151,9 +151,10 @@ func (s *HostServer) now() time.Time {
 	return time.Now()
 }
 
-// Handler returns the HTTP handler for /healthz, /quota, /v1/quota, /spend, and /v1/spend.
+// Handler returns the HTTP handler for /, /healthz, /quota, /v1/quota, /spend, /v1/spend, /tasks, /v1/tasks, /cards, and /v1/cards.
 func (s *HostServer) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.handleWebIndex)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
