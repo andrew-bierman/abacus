@@ -658,6 +658,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Only the visible tab shows the notice: the other tab with a handoff would repeat it.
 		_, c := m.active().Update(msg)
 		return m, c
+	case factoryJumpMsg:
+		return m, m.jumpFromFactory(msg)
 	case wsChangedMsg: // the change feed: read again now, and wait for the next change
 		if msg.from != nil && msg.from != m.watch { // the feed of a session left behind: it has no reader any more
 			return m, nil
@@ -703,6 +705,52 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) activeHost() wsHost {
 	h, _ := inner(m.active()).(wsHost)
 	return h
+}
+
+// jumpFromFactory opens the domain tab that owns a Factory selection (trying preferred targets
+// in order, e.g. Tasks then Queues, or Agents) and focuses the matching row via jumper.
+func (m *Model) jumpFromFactory(msg factoryJumpMsg) tea.Cmd {
+	fallbackTab := -1
+	fallbackNote := ""
+	for _, target := range msg.targets {
+		wantName := target.Domain.Title()
+		for i, t := range m.tabs {
+			if t.name != wantName {
+				continue
+			}
+			j, ok := t.sec.(jumper)
+			if !ok {
+				if fallbackTab < 0 {
+					fallbackTab = i
+					fallbackNote = t.name + " is not connected."
+				}
+				break
+			}
+			res, note := j.jumpTo(target)
+			if res != jumpGone {
+				cmd := m.goTo(i)
+				switch res {
+				case jumpCleared:
+					m.note = "Cleared the filter in " + t.name + " so " + san(msg.label) + " shows."
+				default:
+					m.note = note
+				}
+				return cmd
+			}
+			if fallbackTab < 0 {
+				fallbackTab = i
+				fallbackNote = san(msg.label) + " is not yet loaded in " + t.name + ". Refresh with r."
+			}
+			break
+		}
+	}
+	if fallbackTab >= 0 {
+		cmd := m.goTo(fallbackTab)
+		m.note = fallbackNote
+		return cmd
+	}
+	m.note = "No connected tab for " + san(msg.label) + "."
+	return nil
 }
 
 // hostFor is the section whose layer carries tag.
