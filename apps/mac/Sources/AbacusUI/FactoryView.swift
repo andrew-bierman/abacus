@@ -3,6 +3,8 @@ import SwiftUI
 
 struct FactoryView: View {
     let model: AppModel
+    @State private var searchText = ""
+    @State private var attentionOnly = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
@@ -36,24 +38,86 @@ struct FactoryView: View {
             EmptyState(LocalizedStringKey(err.userMessage), symbol: "exclamationmark.triangle")
         } else {
             let snap = snapshot
+            let filtered = Self.filter(snapshot: snap, query: searchText, attentionOnly: attentionOnly)
             List {
                 summarySection(snap)
-                if !snap.attention.isEmpty {
-                    needsYouSection(snap.attention)
+                if !filtered.attention.isEmpty {
+                    needsYouSection(filtered.attention)
                 }
-                if !snap.lanes.isEmpty {
-                    lanesSection(snap.lanes)
+                if !filtered.lanes.isEmpty {
+                    lanesSection(filtered.lanes)
                 }
-                if !snap.events.isEmpty {
-                    eventsSection(snap.events)
+                if !filtered.events.isEmpty {
+                    eventsSection(filtered.events)
                 }
             }
+            .searchable(text: $searchText)
             .overlay {
                 if snap.attention.isEmpty && snap.lanes.isEmpty && snap.events.isEmpty {
                     EmptyState("Factory is idle", symbol: "gearshape.2")
+                } else if filtered.attention.isEmpty && filtered.lanes.isEmpty && filtered.events.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
                 }
             }
         }
+    }
+
+    static func filter(
+        snapshot: FactorySnapshot,
+        query: String,
+        attentionOnly: Bool
+    ) -> (attention: [FactoryAttentionItem], lanes: [FactoryHostLane], events: [FactoryEvent]) {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        let attention = snapshot.attention.filter { item in
+            guard !needle.isEmpty else { return true }
+            return [item.kind, item.id, item.host ?? "", item.reason, item.detail ?? ""]
+                .contains { $0.lowercased().contains(needle) }
+        }
+
+        let lanes: [FactoryHostLane] = snapshot.lanes.compactMap { lane in
+            let hostMatches = !needle.isEmpty && lane.host.lowercased().contains(needle)
+            let keptItems = lane.items.filter { item in
+                if attentionOnly && !isAttentionItem(item) {
+                    return false
+                }
+                if needle.isEmpty || hostMatches {
+                    return true
+                }
+                return [item.id, item.title ?? "", item.host, item.step ?? "", item.state, item.workflow ?? "", item.actor ?? ""]
+                    .contains { $0.lowercased().contains(needle) }
+            }
+            if keptItems.isEmpty {
+                return nil
+            }
+            return FactoryHostLane(
+                host: lane.host,
+                quotaSummary: lane.quotaSummary,
+                activeCount: lane.activeCount,
+                blockedCount: lane.blockedCount,
+                stalledCount: lane.stalledCount,
+                items: keptItems
+            )
+        }
+
+        let events = snapshot.events.filter { ev in
+            if attentionOnly && ev.tone != .fail && ev.tone != .warn {
+                return false
+            }
+            guard !needle.isEmpty else { return true }
+            return [ev.id, ev.title ?? "", ev.fromStage, ev.toStage, ev.host ?? "", ev.detail ?? ""]
+                .contains { $0.lowercased().contains(needle) }
+        }
+
+        return (attention, lanes, events)
+    }
+
+    private static func isAttentionItem(_ item: FactoryLaneItem) -> Bool {
+        if item.stalled || item.tone == .fail || item.tone == .warn {
+            return true
+        }
+        let st = item.state.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return st == "blocked" || st == "failed" || st == "waiting" || st == "error" || st == "deferred"
     }
 
     @ViewBuilder
@@ -76,6 +140,7 @@ struct FactoryView: View {
                 }
                 .padding(.vertical, Space.xxs)
             }
+            Toggle("Needs You", isOn: $attentionOnly)
         }
     }
 
