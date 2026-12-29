@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -36,20 +37,36 @@ func runFactory(rest []string, d Deps) int {
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
 	reg := d.detect(ctx, o)
-	q := core.ReadDomain(ctx, reg, core.DomainQueues).Queues
-	a := core.ReadDomain(ctx, reg, core.DomainAgents).Agents
-	var ts core.TaskSnapshot
-	type taskSnapshotReader interface {
-		Snapshot(context.Context) (core.TaskSnapshot, error)
-	}
-	for _, e := range reg {
-		if sp, ok := e.Module.(taskSnapshotReader); ok {
-			if got, err := sp.Snapshot(ctx); err == nil {
-				ts = got
-				break
+	var (
+		wg sync.WaitGroup
+		q  core.QueuesReport
+		a  core.AgentsReport
+		ts core.TaskSnapshot
+	)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		q = core.ReadDomain(ctx, reg, core.DomainQueues).Queues
+	}()
+	go func() {
+		defer wg.Done()
+		a = core.ReadDomain(ctx, reg, core.DomainAgents).Agents
+	}()
+	go func() {
+		defer wg.Done()
+		type taskSnapshotReader interface {
+			Snapshot(context.Context) (core.TaskSnapshot, error)
+		}
+		for _, e := range reg {
+			if sp, ok := e.Module.(taskSnapshotReader); ok {
+				if got, err := sp.Snapshot(ctx); err == nil {
+					ts = got
+					break
+				}
 			}
 		}
-	}
+	}()
+	wg.Wait()
 	snap := core.BuildFactorySnapshot(core.FactoryInput{
 		Queues: q,
 		Agents: a,

@@ -27,5 +27,8 @@ import Testing
         #expect(ProbeCardDeckView.filter(cards: cards, query: "macmini").map(\.id) == ["nvme-health"])
         #expect(ProbeCardDeckView.filter(cards: cards, query: "CONTAINERS").map(\.id) == ["docker-fleet"])
         #expect(ProbeCardDeckView.filter(cards: cards, query: "nonexistent").isEmpty)
+        #expect(ProbeCardDeckView.hosts(in: cards) == ["macmini", "nucbox"])
+        #expect(ProbeCardDeckView.filter(cards: cards, query: "", host: "nucbox").map(\.id) == ["docker-fleet"])
+        #expect(ProbeCardDeckView.filter(cards: cards, query: "disk", host: "nucbox").isEmpty)
     }
 }
