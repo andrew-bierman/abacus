@@ -354,7 +354,7 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
                 title: nonEmpty(a.task),
                 host: host,
                 step: step,
-                state: a.state.rawValue,
+                state: a.state.raw,
                 actor: nonEmpty(a.harness),
                 duration: formatAgentAge(a.lastActivity, now: now),
                 tone: tone,
