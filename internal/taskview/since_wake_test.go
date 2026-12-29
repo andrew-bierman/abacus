@@ -23,3 +23,35 @@ func TestNextWakeCountsTheDeferralOfAClosedParent(t *testing.T) {
 		t.Fatalf("a closed task nothing hangs under wakes at %v", got)
 	}
 }
+
+// A large view digests its rows on several cores; the result must equal the one-by-one digests.
+func TestStateParallelMatchesSerial(t *testing.T) {
+	s := scaleSnapshot(3 * parallelRows)
+	v := Build(s, s.ReadAt)
+	got := v.State()
+	for i, r := range v.rows {
+		if want := v.rowDigest(i); got.hashes[r.ID] != want {
+			t.Fatalf("row %s: parallel %q, serial %q", r.ID, got.hashes[r.ID], want)
+		}
+	}
+	if len(got.hashes) != len(v.rows) {
+		t.Fatalf("%d digests for %d rows", len(got.hashes), len(v.rows))
+	}
+}
+
+func TestIssueHashesMatchesIssueHash(t *testing.T) {
+	s := scaleSnapshot(3 * parallelRows)
+	for i, h := range IssueHashes(s.Issues) {
+		if want := IssueHash(s.Issues[i]); h != want {
+			t.Fatalf("issue %d: %q != %q", i, h, want)
+		}
+	}
+}
+
+func BenchmarkScale20kIssueHashes(b *testing.B) {
+	s := scaleSnapshot(20000)
+	b.ReportAllocs()
+	for b.Loop() {
+		IssueHashes(s.Issues)
+	}
+}
