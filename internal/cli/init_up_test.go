@@ -77,6 +77,53 @@ func TestInitCommand_DryRunAndYes(t *testing.T) {
 	}
 }
 
+func TestInitCommand_TailscaleAndMarkdownDiscovery(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "TASKS.md"), []byte("- [ ] [P1] Ship onboarding\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(dir, "config.toml")
+	opts := initOptions{
+		LookPath: func(name string) (string, error) {
+			if name == "tailscale" || name == "git" {
+				return "/usr/bin/" + name, nil
+			}
+			return "", os.ErrNotExist
+		},
+		Cwd: func() (string, error) { return dir, nil },
+		TailscaleStatus: func(context.Context) ([]byte, error) {
+			return []byte(`{
+				"Self": {"DNSName": "nucbox.tailnet.ts.net."},
+				"Peer": {
+					"p1": {"HostName": "macmini", "DNSName": "macmini.tailnet.ts.net.", "Online": true, "OS": "macOS"},
+					"p2": {"HostName": "offline-box", "DNSName": "offline.tailnet.ts.net.", "Online": false, "OS": "linux"},
+					"p3": {"HostName": "hetzner-5", "DNSName": "hetzner-5.tailnet.ts.net.", "Online": true, "OS": "linux"}
+				}
+			}`), nil
+		},
+	}
+
+	var out, errOut bytes.Buffer
+	code := runInitWith([]string{"--tailscale", "--yes", "--out", outPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts)
+	if code != core.ExitOK {
+		t.Fatalf("tailscale init code=%d err=%q", code, errOut.String())
+	}
+	cfg, err := core.LoadDeclarativeConfig(outPath)
+	if err != nil {
+		t.Fatalf("LoadDeclarativeConfig failed: %v", err)
+	}
+	if cfg.Hub.Mode != "hub" || cfg.Hub.Listen != "0.0.0.0:8443" {
+		t.Fatalf("expected hub mode/listen, got %+v", cfg.Hub)
+	}
+	if len(cfg.Hub.Hosts) != 2 || cfg.Hub.Hosts[0].Name != "hetzner-5" || cfg.Hub.Hosts[1].Name != "macmini" {
+		t.Fatalf("expected 2 online tailscale peers [hetzner-5, macmini], got %+v", cfg.Hub.Hosts)
+	}
+	if len(cfg.Tasks.LocalTasks) != 1 || cfg.Tasks.LocalTasks[0].Kind != "markdown" {
+		t.Fatalf("expected markdown localtasks entry, got %+v", cfg.Tasks.LocalTasks)
+	}
+}
+
 func TestUpCommand_OnceJSONAndQR(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")

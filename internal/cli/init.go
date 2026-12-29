@@ -2,18 +2,24 @@ package cli
 
 import (
 	"bufio"
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-const initUsage = "usage: init [--out PATH] [--yes] [--dry-run] [--force] [--json]\n\n" +
-	"Detects installed companion tools, optionally prompts for missing ones, and writes a version = 1 config.toml.\n"
+const initUsage = "usage: init [--out PATH] [--mode local|hub|client] [--listen ADDR] [--tailscale] [--yes] [--dry-run] [--force] [--json]\n\n" +
+	"Detects installed companion tools, local project tasks, and optional Tailscale peers, then writes a version = 1 config.toml.\n"
 
 type companionTool struct {
 	Name        string `json:"name"`
@@ -33,11 +39,24 @@ var companionCatalog = []companionTool{
 	{Name: "lambe", Role: "agent supervisor", InstallHint: "brew install andrew-bierman/tap/lambe"},
 	{Name: "pigeon", Role: "agent messaging & approval", InstallHint: "brew install andrew-bierman/tap/pigeon"},
 	{Name: "tk", Role: "local Markdown tickets", InstallHint: "brew install wedow/tools/ticket"},
+	{Name: "bd", Role: "Beads issue tracker", InstallHint: "brew install steveyegge/beads/bd"},
+	{Name: "tailscale", Role: "tailnet peer discovery", InstallHint: "https://tailscale.com/download"},
+	{Name: "claude", Role: "Claude Code CLI", InstallHint: "npm i -g @anthropic-ai/claude-code"},
+	{Name: "codex", Role: "Codex CLI", InstallHint: "npm i -g @openai/codex"},
+	{Name: "opencode", Role: "OpenCode CLI", InstallHint: "npm i -g opencode-ai"},
+}
+
+type tailscalePeer struct {
+	Name    string `json:"name"`
+	DNSName string `json:"dns_name"`
+	URL     string `json:"url"`
+	OS      string `json:"os,omitempty"`
 }
 
 type initOptions struct {
-	LookPath func(string) (string, error)
-	Cwd      func() (string, error)
+	LookPath        func(string) (string, error)
+	Cwd             func() (string, error)
+	TailscaleStatus func(context.Context) ([]byte, error)
 }
 
 func runInit(rest []string, d Deps) int {
@@ -49,6 +68,9 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON")
 	outPath := fs.String("out", "", "path to write config.toml (default: ~/.config/"+brand.Name+"/config.toml)")
+	modeFlag := fs.String("mode", "", "hub mode: local, hub, or client (default: local, or hub with --tailscale)")
+	listenFlag := fs.String("listen", "", "hub listen address (default: 127.0.0.1:8443, or 0.0.0.0:8443 in hub mode)")
+	withTailscale := fs.Bool("tailscale", false, "discover online Tailscale peers and populate [[hub.hosts]]")
 	yes := fs.Bool("yes", false, "write config.toml without prompting")
 	dryRun := fs.Bool("dry-run", false, "print detected tools and generated config.toml without writing")
 	force := fs.Bool("force", false, "overwrite an existing config.toml")
@@ -58,6 +80,30 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 	if fs.NArg() > 0 {
 		fmt.Fprint(d.Err, initUsage)
 		return core.ExitUsage
+	}
+
+	mode := strings.ToLower(strings.TrimSpace(*modeFlag))
+	if mode == "" {
+		if *withTailscale {
+			mode = "hub"
+		} else {
+			mode = "local"
+		}
+	}
+	switch mode {
+	case "local", "hub", "client":
+	default:
+		fmt.Fprintf(d.Err, "init: --mode %q must be local, hub, or client\n", mode)
+		return core.ExitUsage
+	}
+
+	listen := strings.TrimSpace(*listenFlag)
+	if listen == "" {
+		if mode == "hub" {
+			listen = "0.0.0.0:8443"
+		} else {
+			listen = "127.0.0.1:8443"
+		}
 	}
 
 	lookPath := opts.LookPath
@@ -81,7 +127,11 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 
 	detected, missing := detectCompanions(lookPath)
 	cwd, _ := cwdFn()
-	tomlText := renderDeclarativeConfigTOML(detected, cwd)
+	var peers []tailscalePeer
+	if *withTailscale {
+		peers = discoverTailscalePeers(opts, detected)
+	}
+	tomlText := renderDeclarativeConfigTOMLWith(detected, cwd, mode, listen, peers)
 
 	// Always validate our generated config.toml before writing.
 	cfg, err := core.ParseDeclarativeTOML([]byte(tomlText))
@@ -97,7 +147,7 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 	if !*dryRun {
 		if _, statErr := os.Stat(targetPath); statErr == nil && !*force {
 			if *asJSON {
-				jsonOut(d.Out, initReport(targetPath, detected, missing, false, tomlText))
+				jsonOut(d.Out, initReport(targetPath, detected, missing, peers, false, tomlText))
 				return core.ExitOK
 			}
 			fmt.Fprintf(d.Out, "init: %s already exists (pass --force to overwrite)\n", core.Sanitize(targetPath))
@@ -120,11 +170,18 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 	}
 
 	if *asJSON {
-		jsonOut(d.Out, initReport(targetPath, detected, missing, written, tomlText))
+		jsonOut(d.Out, initReport(targetPath, detected, missing, peers, written, tomlText))
 		return core.ExitOK
 	}
 
 	printCompanionSummary(d, detected, missing)
+	if len(peers) > 0 {
+		fmt.Fprintf(d.Out, "Tailscale peers (%d):", len(peers))
+		for _, p := range peers {
+			fmt.Fprintf(d.Out, " %s", p.Name)
+		}
+		fmt.Fprintln(d.Out)
+	}
 	if *dryRun {
 		fmt.Fprintf(d.Out, "\n# Dry run (%s)\n%s", core.Sanitize(targetPath), tomlText)
 	} else if written {
@@ -135,11 +192,23 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 }
 
 func detectCompanions(lookPath func(string) (string, error)) (detected []companionTool, missing []companionTool) {
-	for _, tool := range companionCatalog {
+	paths := make([]string, len(companionCatalog))
+	var wg sync.WaitGroup
+	for i, tool := range companionCatalog {
+		wg.Add(1)
+		go func(idx int, name string) {
+			defer wg.Done()
+			if p, err := lookPath(name); err == nil && p != "" {
+				paths[idx] = p
+			}
+		}(i, tool.Name)
+	}
+	wg.Wait()
+	for i, tool := range companionCatalog {
 		t := tool
-		if p, err := lookPath(tool.Name); err == nil && p != "" {
+		if paths[i] != "" {
 			t.Installed = true
-			t.Path = p
+			t.Path = paths[i]
 			detected = append(detected, t)
 		} else {
 			missing = append(missing, t)
@@ -148,7 +217,82 @@ func detectCompanions(lookPath func(string) (string, error)) (detected []compani
 	return detected, missing
 }
 
+func discoverTailscalePeers(opts initOptions, detected []companionTool) []tailscalePeer {
+	hasTS := false
+	for _, t := range detected {
+		if t.Name == "tailscale" {
+			hasTS = true
+			break
+		}
+	}
+	statusFn := opts.TailscaleStatus
+	if statusFn == nil {
+		if !hasTS {
+			return nil
+		}
+		statusFn = func(ctx context.Context) ([]byte, error) {
+			return exec.CommandContext(ctx, "tailscale", "status", "--json").Output()
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	raw, err := statusFn(ctx)
+	if err != nil || len(raw) == 0 {
+		return nil
+	}
+	return parseTailscalePeersJSON(raw)
+}
+
+func parseTailscalePeersJSON(raw []byte) []tailscalePeer {
+	var payload struct {
+		Self struct {
+			DNSName string `json:"DNSName"`
+		} `json:"Self"`
+		Peer map[string]struct {
+			HostName string `json:"HostName"`
+			DNSName  string `json:"DNSName"`
+			Online   bool   `json:"Online"`
+			OS       string `json:"OS"`
+		} `json:"Peer"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil
+	}
+	selfDNS := strings.TrimSuffix(strings.TrimSpace(payload.Self.DNSName), ".")
+	var peers []tailscalePeer
+	seen := make(map[string]bool)
+	for _, p := range payload.Peer {
+		if !p.Online {
+			continue
+		}
+		dns := strings.TrimSuffix(core.Sanitize(strings.TrimSpace(p.DNSName)), ".")
+		if dns == "" || strings.EqualFold(dns, selfDNS) {
+			continue
+		}
+		name := core.Sanitize(strings.TrimSpace(p.HostName))
+		if name == "" {
+			name, _, _ = strings.Cut(dns, ".")
+		}
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		peers = append(peers, tailscalePeer{
+			Name:    name,
+			DNSName: dns,
+			URL:     "https://" + dns + ":8443",
+			OS:      core.Sanitize(strings.TrimSpace(p.OS)),
+		})
+	}
+	sort.Slice(peers, func(i, j int) bool { return peers[i].Name < peers[j].Name })
+	return peers
+}
+
 func renderDeclarativeConfigTOML(detected []companionTool, cwd string) string {
+	return renderDeclarativeConfigTOMLWith(detected, cwd, "local", "127.0.0.1:8443", nil)
+}
+
+func renderDeclarativeConfigTOMLWith(detected []companionTool, cwd, mode, listen string, peers []tailscalePeer) string {
 	has := make(map[string]bool, len(detected))
 	for _, t := range detected {
 		has[t.Name] = true
@@ -159,21 +303,49 @@ func renderDeclarativeConfigTOML(detected []companionTool, cwd string) string {
 	b.WriteString("# Never store raw secrets here; reference environment variable names.\n\n")
 	b.WriteString("version = 1\n\n")
 	b.WriteString("[hub]\n")
-	b.WriteString("mode = \"local\"\n")
-	b.WriteString("listen = \"127.0.0.1:8443\"\n")
+	b.WriteString("mode = " + strconv.Quote(mode) + "\n")
+	b.WriteString("listen = " + strconv.Quote(listen) + "\n")
 	b.WriteString("token_env = \"ABACUS_HOST_TOKEN\"\n")
 
+	for _, p := range peers {
+		b.WriteString("\n[[hub.hosts]]\n")
+		b.WriteString("name = " + strconv.Quote(p.Name) + "\n")
+		b.WriteString("url = " + strconv.Quote(p.URL) + "\n")
+		b.WriteString("bearer_token_env = \"ABACUS_HOST_TOKEN\"\n")
+	}
+
 	if cwd != "" {
+		if _, err := os.Stat(filepath.Join(cwd, ".beads")); err == nil {
+			b.WriteString("\n[[tasks.beads]]\n")
+			b.WriteString("name = " + strconv.Quote(filepath.Base(cwd)) + "\n")
+			b.WriteString("path = " + strconv.Quote(cwd) + "\n")
+		}
 		if _, err := os.Stat(filepath.Join(cwd, ".tickets")); err == nil {
 			b.WriteString("\n[[tasks.localtasks]]\n")
-			b.WriteString("name = \"" + filepath.Base(cwd) + "\"\n")
-			b.WriteString("path = \"" + cwd + "\"\n")
+			b.WriteString("name = " + strconv.Quote(filepath.Base(cwd)) + "\n")
+			b.WriteString("path = " + strconv.Quote(cwd) + "\n")
 			b.WriteString("kind = \"tickets\"\n")
 		} else if _, err := os.Stat(filepath.Join(cwd, "tasks.json")); err == nil {
 			b.WriteString("\n[[tasks.localtasks]]\n")
-			b.WriteString("name = \"" + filepath.Base(cwd) + "\"\n")
-			b.WriteString("path = \"" + filepath.Join(cwd, "tasks.json") + "\"\n")
+			b.WriteString("name = " + strconv.Quote(filepath.Base(cwd)) + "\n")
+			b.WriteString("path = " + strconv.Quote(filepath.Join(cwd, "tasks.json")) + "\n")
 			b.WriteString("kind = \"json\"\n")
+		} else if _, err := os.Stat(filepath.Join(cwd, "tasks.jsonl")); err == nil {
+			b.WriteString("\n[[tasks.localtasks]]\n")
+			b.WriteString("name = " + strconv.Quote(filepath.Base(cwd)) + "\n")
+			b.WriteString("path = " + strconv.Quote(filepath.Join(cwd, "tasks.jsonl")) + "\n")
+			b.WriteString("kind = \"jsonl\"\n")
+		} else {
+			for _, md := range []string{"TASKS.md", "TODO.md"} {
+				mdPath := filepath.Join(cwd, md)
+				if _, err := os.Stat(mdPath); err == nil {
+					b.WriteString("\n[[tasks.localtasks]]\n")
+					b.WriteString("name = " + strconv.Quote(filepath.Base(cwd)) + "\n")
+					b.WriteString("path = " + strconv.Quote(mdPath) + "\n")
+					b.WriteString("kind = \"markdown\"\n")
+					break
+				}
+			}
 		}
 	}
 
@@ -233,19 +405,21 @@ func printCompanionSummary(d Deps, detected, missing []companionTool) {
 	}
 }
 
-func initReport(path string, detected, missing []companionTool, written bool, tomlText string) any {
+func initReport(path string, detected, missing []companionTool, peers []tailscalePeer, written bool, tomlText string) any {
 	return struct {
-		ConfigPath string          `json:"config_path"`
-		Written    bool            `json:"written"`
-		Detected   []companionTool `json:"detected"`
-		Missing    []companionTool `json:"missing"`
-		ConfigTOML string          `json:"config_toml"`
+		ConfigPath     string          `json:"config_path"`
+		Written        bool            `json:"written"`
+		Detected       []companionTool `json:"detected"`
+		Missing        []companionTool `json:"missing"`
+		TailscalePeers []tailscalePeer `json:"tailscale_peers,omitempty"`
+		ConfigTOML     string          `json:"config_toml"`
 	}{
-		ConfigPath: path,
-		Written:    written,
-		Detected:   detected,
-		Missing:    missing,
-		ConfigTOML: tomlText,
+		ConfigPath:     path,
+		Written:        written,
+		Detected:       detected,
+		Missing:        missing,
+		TailscalePeers: peers,
+		ConfigTOML:     tomlText,
 	}
 }
 
