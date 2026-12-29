@@ -174,6 +174,6 @@ import Testing
         let backend = AppStoreBackend(appVersion: "1.0.0", demo: false)
         let setup = try await backend.setupState()
         #expect(setup.schemaVersion == 1)
-        #expect(setup.steps.contains { $0.step == "workspace" && $0.state == "needed" })
+        #expect((setup.steps ?? []).contains { $0.step == "workspace" && $0.state == "needed" })
     }
 }
