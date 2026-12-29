@@ -81,7 +81,8 @@ public final class URLSessionRemoteHostTransport: RemoteHostHTTPTransport, @unch
     }
 
     public func send(_ request: URLRequest) async throws -> RemoteHostHTTPResponse {
-        let (data, response) = try await session.data(for: request)
+        // A redirect is not followed: it could carry the bearer token to another server.
+        let (data, response) = try await session.data(for: request, delegate: NoRedirects())
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }
@@ -93,6 +94,17 @@ public final class URLSessionRemoteHostTransport: RemoteHostHTTPTransport, @unch
             }
         }
         return RemoteHostHTTPResponse(statusCode: http.statusCode, headers: headers, body: data)
+    }
+}
+
+private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        nil
     }
 }
 
