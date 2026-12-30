@@ -33,12 +33,13 @@ struct AbacusMacApp: App {
     private(set) static var enginesMade = 0
 
     /// Builds the zero-subprocess backend used by Mac App Store sandboxed builds (`-DAPP_STORE`).
-    /// 1-click "Explore Demo" activates `DemoBackend` in-process; otherwise `AppStoreBackend` serves
-    /// the clean sandboxed onboarding state with zero `ProcessTransport` / child binaries.
+    /// 1-click "Explore Demo" activates `DemoBackend` in-process; otherwise `SandboxFleetBackend`
+    /// aggregates configured remote HTTPS probes, GitHub repositories, and security-scoped local
+    /// task folders (or clean onboarding guidance when none are configured yet) with zero child binaries.
     static func makeAppStoreEngine(_ s: AppSettings, version: String) -> (any AbacusAPI, @Sendable ([String]) async throws -> CommandResult) {
         let api: any AbacusAPI = s.demo
             ? DemoBackend()
-            : AppStoreBackend(appVersion: version, demo: false)
+            : SandboxFleetBackend(appVersion: version)
         return (api, { _ in
             throw AbacusError.tool(
                 code: .unsupported,
