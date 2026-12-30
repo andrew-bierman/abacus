@@ -171,11 +171,12 @@ func (v *View) Tree(o TreeOptions) core.TaskTreeReport {
 		order = append(order, &v.rows[v.byID[id]])
 	}
 	sortRows(order, o.Sort)
+	matcher := o.Query.Compile(v.now)
 	match := map[string]bool{}
 	kids := map[string][]string{}
 	var roots []string
 	for _, r := range order {
-		if o.Preset.keeps(r) && (o.Query.Empty() || o.Query.Match(r, v.now)) {
+		if o.Preset.keeps(r) && (matcher.Empty() || matcher.Match(r)) {
 			match[r.ID] = true
 		}
 		if p := f.tpar[r.ID]; p == "" {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -12,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/localtasks"
 	"github.com/andrew-bierman/abacus/internal/probes"
@@ -138,27 +140,33 @@ func runUp(rest []string, d Deps) int {
 	}()
 
 	pairURL := buildPairingURL(boundAddr)
+	joinCmd := buildJoinCommand(pairURL, hostname, resolvedTokenEnv)
 	if *asJSON {
 		jsonOut(d.Out, struct {
-			URL       string   `json:"url"`
-			Listen    string   `json:"listen"`
-			Host      string   `json:"host"`
-			TokenEnv  string   `json:"token_env,omitempty"`
-			AuthSet   bool     `json:"auth_set"`
-			Endpoints []string `json:"endpoints"`
+			URL         string   `json:"url"`
+			JoinCommand string   `json:"join_command,omitempty"`
+			Listen      string   `json:"listen"`
+			Host        string   `json:"host"`
+			TokenEnv    string   `json:"token_env,omitempty"`
+			AuthSet     bool     `json:"auth_set"`
+			Endpoints   []string `json:"endpoints"`
 		}{
-			URL:       pairURL,
-			Listen:    boundAddr,
-			Host:      hostname,
-			TokenEnv:  resolvedTokenEnv,
-			AuthSet:   bearer != "",
-			Endpoints: []string{"/healthz", "/quota", "/spend", "/tasks", "/cards"},
+			URL:         pairURL,
+			JoinCommand: joinCmd,
+			Listen:      boundAddr,
+			Host:        hostname,
+			TokenEnv:    resolvedTokenEnv,
+			AuthSet:     bearer != "",
+			Endpoints:   []string{"/healthz", "/quota", "/spend", "/tasks", "/cards"},
 		})
 	} else {
 		fmt.Fprintf(d.Out, "Serving probes on %s (pairing URL: %s)\n", boundAddr, pairURL)
 		fmt.Fprintf(d.Out, "  Endpoints: %s/quota  %s/spend  %s/tasks  %s/cards  %s/healthz\n", pairURL, pairURL, pairURL, pairURL, pairURL)
 		if bearer != "" {
 			fmt.Fprintf(d.Out, "  Auth: bearer token from $%s\n", resolvedTokenEnv)
+		}
+		if joinCmd != "" {
+			fmt.Fprintf(d.Out, "  Join from hub: %s\n", joinCmd)
 		}
 		if !*noQR {
 			fmt.Fprintf(d.Out, "\nScan to pair host:\n%s", probes.RenderPairingQR(pairURL))
@@ -171,6 +179,25 @@ func runUp(rest []string, d Deps) int {
 
 	<-ctx.Done()
 	return core.ExitOK
+}
+
+func buildJoinCommand(pairURL, host, tokenEnv string) string {
+	u, err := url.Parse(strings.TrimSpace(pairURL))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	q := u.Query()
+	if cleanHost := strings.TrimSpace(core.Sanitize(host)); cleanHost != "" {
+		q.Set("host", cleanHost)
+	}
+	flag := ""
+	if cleanEnv := strings.TrimSpace(core.Sanitize(tokenEnv)); pairingTokenEnv(cleanEnv) {
+		q.Set("token_env", cleanEnv)
+	} else if initEnvVarNameRE.MatchString(cleanEnv) {
+		flag = " --token-env " + cleanEnv // a URL may not choose this one
+	}
+	u.RawQuery = q.Encode()
+	return fmt.Sprintf("%s init --join '%s'%s --yes", brand.Name, u.String(), flag)
 }
 
 func buildPairingURL(boundAddr string) string {
