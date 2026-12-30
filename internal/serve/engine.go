@@ -515,9 +515,9 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 	}
 	e.reading.Store(&core.ReadingProgress{Total: len(disc.Projects)})
 	defer e.reading.Store(nil)
-	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()),
+	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, core.SlimReads(e.diskStore())),
 		func(done, total int) { e.reading.Store(&core.ReadingProgress{Done: done, Total: total}) })
-	for i := range reads { // a copy from disk is whole: nothing here shows the text, so none is kept
+	for i := range reads { // one just read from its tracker is whole: nothing here shows the text, so none is kept
 		reads[i].Snapshot = reads[i].Snapshot.Slim()
 	}
 	dirs := make([]string, len(disc.Projects))
@@ -568,7 +568,7 @@ func (e *Engine) lastGood() (core.TaskSnapshot, bool) {
 	if e.cfg.Demo {
 		return core.TaskSnapshot{}, false
 	}
-	snap, ok := core.LastGood(&e.snaps, e.diskStore(), e.stillWanted())
+	snap, ok := core.LastGood(&e.snaps, core.SlimReads(e.diskStore()), e.stillWanted())
 	if ok && snap.ReadAt.IsZero() {
 		snap.ReadAt = e.cfg.Now()
 	}
