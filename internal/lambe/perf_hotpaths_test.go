@@ -186,6 +186,13 @@ func TestReadBoundedStateBodyExactAndCapped(t *testing.T) {
 		if err != nil || len(got) != 1024 {
 			t.Fatalf("readBoundedStateBody(capped, hint=%d) = len %d err=%v", hint, len(got), err)
 		}
+		got, err = readBoundedStateBody(bytes.NewReader(data), hint, 100)
+		if err != nil || len(got) != 100 {
+			t.Fatalf("readBoundedStateBody(small cap, hint=%d) = len %d err=%v", hint, len(got), err)
+		}
+	}
+	if got, err := readBoundedStateBody(bytes.NewReader(data), -1, 0); err != nil || len(got) != 0 {
+		t.Fatalf("readBoundedStateBody(zero cap) = len %d err=%v", len(got), err)
 	}
 }
 

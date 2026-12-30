@@ -59,7 +59,10 @@ func newStateClient(addr, token string, timeout time.Duration) *Client {
 }
 
 func readBoundedStateBody(r io.Reader, contentLength int64, maxBytes int) ([]byte, error) {
-	initCap := 512
+	if maxBytes <= 0 {
+		return []byte{}, nil
+	}
+	initCap := min(512, maxBytes)
 	if contentLength > int64(initCap) {
 		if contentLength > int64(maxBytes) {
 			initCap = maxBytes
