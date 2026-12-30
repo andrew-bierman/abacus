@@ -171,3 +171,10 @@ jobs:
           xcodebuild -quiet -project apps/mac/AbacusMacApp.xcodeproj -scheme AbacusIOS \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios" \
             CODE_SIGNING_ALLOWED=NO build
+      # Code behind `#if compiler(>=6.2)` (Liquid Glass) is skipped by the pinned Xcode 16.4, yet
+      # TestFlight builds it, so compile the UI once with a newer toolchain.
+      - name: compile AbacusUI with Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          DEVELOPER_DIR="$xcode/Contents/Developer" swift build --package-path apps/mac \
+            --scratch-path "$RUNNER_TEMP/swift26" --target AbacusUI

@@ -483,6 +483,186 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
         )
     }
 
+    /// Merges remote `HostServer` probe telemetry (`RemoteFleetSnapshot`) into a local `FactorySnapshot`,
+    /// attaching per-host `quotaSummary`, `spendSummary`, remote task items, and `offline` / `unreachable`
+    /// attention entries matching `internal/core/factory.go`.
+    public static func mergeRemote(
+        local: FactorySnapshot,
+        fleet: RemoteFleetSnapshot
+    ) -> FactorySnapshot {
+        guard !fleet.hosts.isEmpty else { return local }
+
+        var attention = local.attention
+        var seenAttention = Set(attention.map { "\($0.kind)\u{0}\($0.id.lowercased())" })
+        func addAttention(_ item: FactoryAttentionItem) {
+            let key = "\(item.kind)\u{0}\(item.id.lowercased())"
+            guard seenAttention.insert(key).inserted else { return }
+            attention.append(item)
+        }
+
+        var laneByKey: [String: FactoryHostLane] = [:]
+        for lane in local.lanes {
+            laneByKey[lane.host.lowercased()] = lane
+        }
+
+        var offlineSet = Set((local.offlineHosts ?? []).map { clean($0) }.filter { !$0.isEmpty })
+
+        for result in fleet.hosts {
+            let hostName = nonEmpty(result.host.name) ?? clean(result.host.id)
+            guard !hostName.isEmpty else { continue }
+            let hostKey = hostName.lowercased()
+
+            let existing = laneByKey[hostKey]
+            var quotaSummary = existing?.quotaSummary
+            var spendSummary = existing?.spendSummary
+            var offline = existing?.offline ?? false
+            var activeCount = existing?.activeCount ?? 0
+            var blockedCount = existing?.blockedCount ?? 0
+            let stalledCount = existing?.stalledCount ?? 0
+            var items = existing?.items ?? []
+            var seenItemKeys = Set(items.map(\.key))
+
+            if result.reachable {
+                offline = false
+                offlineSet.remove(hostName)
+
+                if let remoteQuota = result.quota {
+                    if let summary = remoteQuota.compactSummary() {
+                        quotaSummary = summary
+                    }
+                    if remoteQuota.stale != true {
+                        for entry in remoteQuota.entries {
+                            let over = entry.windows.contains { ($0.effectiveUsedPct ?? 0) >= quotaWarnPct }
+                            if over {
+                                let provider = clean(entry.provider)
+                                addAttention(FactoryAttentionItem(
+                                    kind: "quota",
+                                    id: provider.isEmpty ? hostName : "\(hostName):\(provider)",
+                                    host: hostName,
+                                    reason: "quota 95%+",
+                                    detail: remoteQuota.compactSummary(),
+                                    since: nonEmpty(entry.updatedAt),
+                                    tone: .warn
+                                ))
+                            }
+                        }
+                    }
+                }
+
+                if let remoteSpend = result.spend, let summary = remoteSpend.compactSummary() {
+                    spendSummary = summary
+                }
+
+                if let remoteTasks = result.tasks {
+                    for task in remoteTasks.entries {
+                        let taskID = clean(task.id)
+                        guard !taskID.isEmpty else { continue }
+                        let stateRaw = nonEmpty(task.status) ?? "open"
+                        let stateLower = stateRaw.lowercased()
+                        if stateLower == "closed" || stateLower == "done" {
+                            continue
+                        }
+                        let itemKey = "remote-task:\(hostKey):\(taskID)"
+                        guard seenItemKeys.insert(itemKey).inserted else { continue }
+                        let isBlocked = stateLower == "blocked" || stateLower == "deferred"
+                        if isBlocked {
+                            blockedCount += 1
+                            addAttention(FactoryAttentionItem(
+                                kind: "blocked",
+                                id: taskID,
+                                host: hostName,
+                                reason: "blocked",
+                                detail: nonEmpty(task.title),
+                                tone: .warn
+                            ))
+                        } else {
+                            activeCount += 1
+                        }
+                        items.append(FactoryLaneItem(
+                            key: itemKey,
+                            kind: "run",
+                            id: taskID,
+                            title: nonEmpty(task.title),
+                            host: hostName,
+                            step: nonEmpty(task.type),
+                            state: stateRaw,
+                            actor: nonEmpty(task.assignee),
+                            tone: isBlocked ? .warn : (stateLower == "in_progress" ? .ok : .info)
+                        ))
+                    }
+                }
+            } else {
+                offline = true
+                offlineSet.insert(hostName)
+                addAttention(FactoryAttentionItem(
+                    kind: "unreachable",
+                    id: hostName,
+                    host: hostName,
+                    reason: "host unreachable",
+                    detail: nonEmpty(result.error?.userMessage) ?? "probe poll failed",
+                    tone: .fail
+                ))
+            }
+
+            laneByKey[hostKey] = FactoryHostLane(
+                host: existing?.host ?? hostName,
+                quotaSummary: quotaSummary,
+                spendSummary: spendSummary,
+                offline: offline,
+                activeCount: activeCount,
+                blockedCount: blockedCount,
+                stalledCount: stalledCount,
+                items: items
+            )
+        }
+
+        attention.sort { lhs, rhs in
+            let lp = attentionPriority(lhs.kind)
+            let rp = attentionPriority(rhs.kind)
+            if lp != rp { return lp < rp }
+            return lhs.id < rhs.id
+        }
+
+        let lanes = laneByKey.values
+            .map { lane -> FactoryHostLane in
+                var sorted = lane
+                sorted.items.sort { lhs, rhs in
+                    if lhs.stalled != rhs.stalled { return lhs.stalled }
+                    if lhs.kind != rhs.kind { return lhs.kind == "run" }
+                    return lhs.id < rhs.id
+                }
+                return sorted
+            }
+            .sorted { lhs, rhs in
+                if lhs.offline != rhs.offline { return lhs.offline }
+                if lhs.stalledCount != rhs.stalledCount { return lhs.stalledCount > rhs.stalledCount }
+                if lhs.blockedCount != rhs.blockedCount { return lhs.blockedCount > rhs.blockedCount }
+                if lhs.activeCount != rhs.activeCount { return lhs.activeCount > rhs.activeCount }
+                return lhs.host < rhs.host
+            }
+
+        let totalRuns = lanes.reduce(0) { sum, lane in
+            sum + lane.items.count { $0.kind == "run" }
+        }
+        let totalAgents = lanes.reduce(0) { sum, lane in
+            sum + lane.items.count { $0.kind == "agent" }
+        }
+        let sortedOffline = offlineSet.sorted()
+
+        return FactorySnapshot(
+            schemaVersion: local.schemaVersion,
+            collectedAt: local.collectedAt ?? ProbeRFC3339.format(fleet.collectedAt),
+            attention: attention,
+            lanes: lanes,
+            events: local.events,
+            offlineHosts: sortedOffline.isEmpty ? nil : sortedOffline,
+            totalRuns: totalRuns,
+            totalAgents: totalAgents,
+            needsYouCount: attention.count,
+            hostCount: lanes.count
+        )
+    }
+
     // MARK: - Helpers
 
     private static func clean(_ raw: String?) -> String {
@@ -500,9 +680,10 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
         case "needs-input": 0
         case "stalled": 1
         case "failed": 2
-        case "blocked": 3
-        case "quota": 4
-        default: 5
+        case "unreachable": 3
+        case "blocked": 4
+        case "quota": 5
+        default: 6
         }
     }
 
@@ -557,10 +738,7 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
 
     private static func formatAgentAge(_ raw: String?, now: Date) -> String? {
         guard let raw = nonEmpty(raw) else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
-        guard let date else { return nil }
+        guard let date = ProbeRFC3339.parse(raw) else { return nil }
         let seconds = max(0, Int(now.timeIntervalSince(date)))
         if seconds < 60 { return "\(seconds)s" }
         if seconds < 3600 { return "\(seconds / 60)m" }
