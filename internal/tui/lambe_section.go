@@ -337,12 +337,9 @@ func runStateGlyph(state core.RunState) string {
 }
 
 // listLines is the scrolling part of the list panel (the title carries the count) and the line the
-// cursor is on.
-func (s *lambeSection) listLines(iw int) ([]string, int) {
-	return s.listLinesWindow(iw, 0)
-}
-
-func (s *lambeSection) listLinesWindow(iw, winH int) ([]string, int) {
+// cursor is on. Only the rows of a winH-line window around the cursor are drawn (winH <= 0: all); the
+// others stay blank.
+func (s *lambeSection) listLines(iw, winH int) ([]string, int) {
 	th := s.th
 	runs := s.runs()
 	var out []string
@@ -561,8 +558,8 @@ func (s *lambeSection) View() string {
 			a := min(len(pinned), max(1, g.inner/3), max(g.inner-1, 0))
 			winH = g.inner - a
 		}
-		scrolling, cursorLine := s.listLinesWindow(g.listInner(), winH)
-		list := s.composePinned(scrolling, cursorLine, g.inner, pinned)
+		scrolling, cursorLine := s.listLines(g.listInner(), winH)
+		list := s.compose(scrolling, cursorLine, g.inner, pinned)
 		body = g.draw(s.th, s.listTitle(), list, "Run", s.detailLines(), s.drilled)
 	}
 	if s.notice != "" {
@@ -573,11 +570,7 @@ func (s *lambeSection) View() string {
 
 // compose stacks the scrolling list over the pinned attention block inside h rows (h <= 0:
 // unconstrained), marking clipped content with "+N more".
-func (s *lambeSection) compose(scrolling []string, cursorLine, h int) []string {
-	return s.composePinned(scrolling, cursorLine, h, s.attentionLines())
-}
-
-func (s *lambeSection) composePinned(scrolling []string, cursorLine, h int, pinned []string) []string {
+func (s *lambeSection) compose(scrolling []string, cursorLine, h int, pinned []string) []string {
 	if h <= 0 {
 		if len(pinned) > 0 {
 			return append(append(scrolling, ""), pinned...)
