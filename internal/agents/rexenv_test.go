@@ -43,15 +43,16 @@ func TestTermOfPrefersRex(t *testing.T) {
 	for name, tc := range map[string]struct {
 		parents []string // names of the ancestors of the agent (pid 500), nearest first; the second is pid 400
 		block   string
+		listed  bool // whether tmux lists pid 400 as a pane
 		want    string
 	}{
-		"rex block":                     {[]string{"bash", "rex", "systemd"}, testBlock, core.TermRex},
-		"rex server in a tmux pane":     {[]string{"bash", "rex", "bash", "tmux: server"}, testBlock, core.TermRex},
-		"tmux started from rex":         {[]string{"bash", "bash", "tmux: server"}, testBlock, core.TermTmux},
-		"tmux without rex":              {[]string{"bash", "bash", "tmux: server"}, "", core.TermTmux},
-		"inherited, pane not listed":    {[]string{"tmux", "init"}, testBlock, ""},
-		"inherited through screen":      {[]string{"bash", "screen"}, testBlock, ""},
-		"rex server under another name": {[]string{"zsh", "Rex Helper"}, testBlock, core.TermRex},
+		"rex block":                     {[]string{"bash", "rex", "systemd"}, testBlock, false, core.TermRex},
+		"rex server in a tmux pane":     {[]string{"bash", "rex", "bash", "tmux: server"}, testBlock, true, core.TermRex},
+		"tmux started from rex":         {[]string{"bash", "bash", "tmux: server"}, testBlock, true, core.TermTmux},
+		"tmux without rex":              {[]string{"bash", "bash", "tmux: server"}, "", true, core.TermTmux},
+		"inherited, pane not listed":    {[]string{"tmux", "init"}, testBlock, false, ""},
+		"inherited through screen":      {[]string{"bash", "screen"}, testBlock, false, ""},
+		"rex server under another name": {[]string{"zsh", "Rex Helper"}, testBlock, false, core.TermRex},
 	} {
 		procs := map[int]Proc{500: {PPID: 401, RexBlock: tc.block}}
 		pids := []int{401, 400, 399, 398}
@@ -62,7 +63,11 @@ func TestTermOfPrefersRex(t *testing.T) {
 			}
 			procs[pids[i]] = p
 		}
-		got := termOf(500, procs, panes)
+		var listed []Pane
+		if tc.listed {
+			listed = panes
+		}
+		got := termOf(500, procs, listed)
 		kind := ""
 		if got != nil {
 			kind = got.Kind
