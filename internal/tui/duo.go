@@ -64,13 +64,13 @@ func (g duoGeom) draw(th Theme, listTitle string, list []string, detailTitle str
 // sideBySide joins two panels row by row with one blank column between them. The panels are the
 // same height; a shorter right one is padded with nothing rather than panicking.
 func sideBySide(left, right []string) []string {
-	out := make([]string, 0, len(left))
+	out := make([]string, len(left))
 	for i := range left {
 		r := ""
 		if i < len(right) {
 			r = right[i]
 		}
-		out = append(out, left[i]+" "+r)
+		out[i] = left[i] + " " + r
 	}
 	return out
 }
@@ -95,11 +95,12 @@ func stackPanels(th Theme, w int, topTitle string, top []string, topRows int, bo
 	return append(out, panel(th, bottomTitle, padRows(bottom, bottomRows), w, bottomRows+panelChromeH, false)...)
 }
 
-// padRows is a copy of lines, extended with blank rows to n.
+// padRows extends lines with blank rows to at least n without copying when already long enough.
 func padRows(lines []string, n int) []string {
-	out := append([]string(nil), lines...)
-	for len(out) < n {
-		out = append(out, "")
+	if len(lines) >= n {
+		return lines
 	}
+	out := make([]string, n)
+	copy(out, lines)
 	return out
 }
