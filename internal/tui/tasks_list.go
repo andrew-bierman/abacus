@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,7 +105,8 @@ func (s *tasksSection) recompute() {
 	l.rep = l.view.List(taskview.ListOptions{Query: l.q, Preset: l.preset, Sort: l.sort})
 	s.recomputeTree()
 	s.climbToListed()
-	s.reanchor(s.ids(), true)
+	rows := s.rows()
+	s.reanchorFunc(len(rows), func(i int) string { return rows[i].ID }, true)
 	if s.kb.detail {
 		if _, ok := l.view.Row(s.kb.sel); !ok { // the open card is gone: back to the board, never on to another card
 			s.kb.detail = false
@@ -446,6 +448,58 @@ func (s *tasksSection) plainCells(buf []string, r core.TaskRow) []string {
 	return buf
 }
 
+// plainWidths appends to dst the display width of each cell plainCells would make for r, in the same
+// order, without building the cells: measuring every row is what a filter keystroke over 20,000 tasks
+// costs, and the cells themselves (child counts, priority, dependency marks, joined labels) were
+// allocated only to be measured and dropped.
+func (s *tasksSection) plainWidths(dst []int, r core.TaskRow) []int {
+	th := s.th
+	title := cellWidth(san(r.Title))
+	if r.ChildTotal > 0 {
+		title += 2 + intWidth(r.ChildDone) + intWidth(r.ChildTotal) // " done/total"
+	}
+	dep := 0
+	switch {
+	case r.BlockedBy > 0:
+		dep = cellWidth(th.G("⊘")) + intWidth(r.BlockedBy)
+	case r.HeldBy != "":
+		dep = cellWidth(th.G("⊘")) + cellWidth(th.G("↑"))
+	}
+	if r.Blocks > 0 {
+		dep += cellWidth(th.G("→")) + intWidth(r.Blocks)
+	}
+	dst = append(dst, cellWidth(san(r.ID)), title, cellWidth(th.G1(taskGlyph(r.Status))), 1+intWidth(r.Priority), dep,
+		cellWidth(s.typeLabel(orDash(r.Type))), cellWidth(orDash(r.Age)), cellWidth(orDash(r.Assignee)))
+	if s.width() >= bpUltra {
+		labels := 0
+		for i, l := range r.Labels {
+			if i > 0 {
+				labels++ // the comma
+			}
+			labels += cellWidth(san(l))
+		}
+		dst = append(dst, labels)
+	}
+	return dst
+}
+
+// intWidth is len(strconv.Itoa(n)) without making the string.
+func intWidth(n int) int {
+	w := 1
+	if n < 0 {
+		w++
+		if n == math.MinInt {
+			return len(strconv.Itoa(n))
+		}
+		n = -n
+	}
+	for n >= 10 {
+		n /= 10
+		w++
+	}
+	return w
+}
+
 // listCells are one row's cells, styled and plain (the selected row is drawn from the plain ones).
 func (s *tasksSection) listCells(r core.TaskRow) (styled, plain []string) {
 	th := s.th
@@ -517,14 +571,21 @@ func (s *tasksSection) measureRows(k listLayoutKey, rows []core.TaskRow) listLay
 		tb, hdr = s.treeTable(k.iw, tb, hdr)
 	}
 	widest := make([]int, len(hdr))
-	buf := make([]string, 0, len(hdr))
-	for i, r := range rows {
-		buf = s.plainCells(buf[:0], r)
-		if k.tree {
-			buf = s.treePlain(tb, s.list.tree.rep.Rows[i], buf)
+	if k.tree { // the tree's guides reshape the cells: measure what treePlain makes
+		buf := make([]string, 0, len(hdr))
+		for i, r := range rows {
+			buf = s.treePlain(tb, s.list.tree.rep.Rows[i], s.plainCells(buf[:0], r))
+			for c, cell := range buf {
+				widest[c] = max(widest[c], cellWidth(cell))
+			}
 		}
-		for c, cell := range buf {
-			widest[c] = max(widest[c], cellWidth(cell))
+	} else {
+		ws := make([]int, 0, len(hdr))
+		for _, r := range rows {
+			ws = s.plainWidths(ws[:0], r)
+			for c, w := range ws {
+				widest[c] = max(widest[c], w)
+			}
 		}
 	}
 	for c, h := range hdr {
