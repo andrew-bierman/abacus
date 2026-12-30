@@ -29,4 +29,11 @@ struct DesignTokenTests {
         // sidebar + inspector + the agents table's column minimums (70+90+60+70+90+70+70) with room for gaps.
         #expect(Layout.windowMinWidth >= Layout.sidebar.min + Layout.inspector.min + 520 + 3 * Space.xl)
     }
+
+    @Test func glassAndCompactProbeCardTokensStayWithinBounds() {
+        #expect(Fade.glassTint > 0 && Fade.glassTint < Fade.border)
+        #expect(Fade.rimHighlight > Fade.faint && Fade.rimHighlight <= Fade.border)
+        // Must fit compact iPhone widths without horizontal overflow while expanding on iPad/Mac.
+        #expect(Layout.probeCard.min <= 320 && Layout.probeCard.min < Layout.probeCard.max)
+    }
 }
