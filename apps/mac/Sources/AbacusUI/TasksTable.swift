@@ -32,9 +32,6 @@ enum TaskTableLayout {
         var arrowRoom: CGFloat { (self == .priority || self == .age) ? 10 : 0 }
         /// AppKit puts this much between columns by itself (what `ColumnFit.cellPadding` counts as the table's padding).
         static let columnGap: CGFloat = 2
-        /// Room left free per column: AppKit sometimes puts more than `columnGap` around one (seen: 3 pt), and a table wider
-        /// than its view by even that much scrolls sideways.
-        static let spare: CGFloat = 2
         var minWidth: CGFloat { bounds.min + ColumnFit.cellPadding - Self.columnGap + arrowRoom }
         var idealWidth: CGFloat { bounds.ideal + ColumnFit.cellPadding - Self.columnGap + arrowRoom }
         /// The columns whose header sorts the list (the ones that are one of the engine's keys).
@@ -271,7 +268,17 @@ final class TaskTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
     }
 
     private func applyWidths(_ table: NSTableView) {
-        for (c, w) in zip(table.tableColumns, TaskTableLayout.widths(cols, available: width - TaskTableLayout.Col.spare * CGFloat(cols.count))) { c.width = w }
+        for (c, w) in zip(table.tableColumns, TaskTableLayout.widths(cols, available: width)) { c.width = w }
+        // What AppKit puts around and between columns differs between macOS versions, so measure where the last one ends and
+        // take what is over off the columns with room to give.
+        guard table.numberOfColumns > 0 else { return }
+        table.tile()
+        var over = table.rect(ofColumn: table.numberOfColumns - 1).maxX + table.rect(ofColumn: 0).minX - width
+        for c in table.tableColumns.sorted(by: { $0.width - $0.minWidth > $1.width - $1.minWidth }) where over > 0 {
+            let cut = min(over, max(0, c.width - c.minWidth))
+            c.width -= cut
+            over -= cut
+        }
     }
 
     // MARK: data
