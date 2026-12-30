@@ -2,8 +2,10 @@ package tui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
@@ -26,6 +28,12 @@ var (
 	keyLayer       = key.NewBinding(key.WithKeys("h", "l"), key.WithHelp("h/l", "layer"))
 )
 
+type wholeLayerMeta struct {
+	start    int // heading line index in the whole-graph list
+	end      int // exclusive end line index (including optional "+N more" row)
+	hasCycle bool
+}
+
 // graphState is the Graph view's state: the index of the current snapshot, what is focused and
 // selected, and the laid-out view it last drew.
 type graphState struct {
@@ -39,6 +47,15 @@ type graphState struct {
 	gv     core.GraphView
 	have   bool
 	at     graphKey
+	// Cached indices derived from gv so j/k navigation and windowed draws are O(1).
+	byID        map[string]int
+	seqBoxes    []string
+	seqBoxesIdx map[string]int
+	seqOut      []string
+	seqOutIdx   map[string]int
+	wholeMeta   []wholeLayerMeta
+	wholeTotal  int
+	wholeLineOf map[string]int
 	// insStart is when the last insights read began and insAt when its report arrived: the report
 	// describes the tracker as of insStart, so it can mark a snapshot only if it began after it.
 	insStart, insAt time.Time
@@ -161,18 +178,79 @@ func (s *tasksSection) graphModel() core.GraphView {
 	if !gs.have || gs.at != k {
 		gs.gv = gs.idx.View(taskview.GraphOptions{Focus: k.focus, Depth: k.depth, Whole: k.whole, MaxPerLayer: k.cap, Insights: k.ins})
 		gs.at, gs.have = k, true
+		gs.rebuildGraphCache()
 	}
 	if gs.focus == "" || gs.focus != gs.gv.Focus {
 		gs.focus = gs.gv.Focus
 	}
-	seq := graphSeq(gs.gv, graphBoxes(w, gs.whole))
-	if len(seq) > 0 && indexOf(seq, gs.sel) < 0 {
-		gs.sel = seq[0]
-		if indexOf(seq, gs.gv.Focus) >= 0 {
-			gs.sel = gs.gv.Focus
+	seq, seqIdx := gs.cachedSeq(graphBoxes(w, gs.whole))
+	if len(seq) > 0 {
+		if _, ok := seqIdx[gs.sel]; !ok {
+			gs.sel = seq[0]
+			if _, ok := seqIdx[gs.gv.Focus]; ok {
+				gs.sel = gs.gv.Focus
+			}
 		}
 	}
 	return gs.gv
+}
+
+func (gs *graphState) rebuildGraphCache() {
+	gv := gs.gv
+	gs.byID = make(map[string]int, len(gv.Nodes))
+	gs.seqBoxes = make([]string, len(gv.Nodes))
+	gs.seqBoxesIdx = make(map[string]int, len(gv.Nodes))
+	for i := range gv.Nodes {
+		id := gv.Nodes[i].ID
+		gs.byID[id] = i
+		gs.seqBoxes[i] = id
+		gs.seqBoxesIdx[id] = i
+	}
+	if gv.Mode == core.GraphNeighborhood {
+		gs.seqOut = make([]string, 0, len(gv.Nodes))
+		gs.seqOutIdx = make(map[string]int, len(gv.Nodes))
+		for _, r := range gv.Outline {
+			if r.ID != "" && !r.Repeat {
+				if _, seen := gs.seqOutIdx[r.ID]; !seen {
+					gs.seqOutIdx[r.ID] = len(gs.seqOut)
+					gs.seqOut = append(gs.seqOut, r.ID)
+				}
+			}
+		}
+	} else {
+		gs.seqOut, gs.seqOutIdx = gs.seqBoxes, gs.seqBoxesIdx
+	}
+	if gv.Mode == core.GraphWhole {
+		gs.wholeMeta = make([]wholeLayerMeta, len(gv.Layers))
+		gs.wholeLineOf = make(map[string]int, len(gv.Nodes))
+		line := 0
+		for li, l := range gv.Layers {
+			start := line
+			line++ // layer heading
+			hasCycle := false
+			for _, id := range l.Nodes {
+				if idx, ok := gs.byID[id]; ok && gv.Nodes[idx].InCycle {
+					hasCycle = true
+				}
+				gs.wholeLineOf[id] = line
+				line++
+			}
+			if l.More > 0 {
+				line++
+			}
+			gs.wholeMeta[li] = wholeLayerMeta{start: start, end: line, hasCycle: hasCycle}
+		}
+		gs.wholeTotal = line
+	} else {
+		gs.wholeMeta, gs.wholeLineOf, gs.wholeTotal = nil, nil, 0
+	}
+}
+
+func (gs *graphState) cachedSeq(boxes bool) ([]string, map[string]int) {
+	if gs.gv.Mode == core.GraphNeighborhood && !boxes {
+		return gs.seqOut, gs.seqOutIdx
+	}
+	return gs.seqBoxes, gs.seqBoxesIdx
 }
 
 func indexOf(s []string, id string) int {
@@ -182,28 +260,6 @@ func indexOf(s []string, id string) int {
 		}
 	}
 	return -1
-}
-
-// graphSeq is the selectable nodes in the order j and k walk them: the boxes top to bottom and left
-// to right, the outline top to bottom, or the layers of the whole graph. Each is listed once: in a cycle the
-// outline shows a task on both sides of the focus, and the selection is an id, so a second entry would send
-// the walk back to the first.
-func graphSeq(gv core.GraphView, boxes bool) []string {
-	var seq []string
-	if gv.Mode == core.GraphNeighborhood && !boxes {
-		seen := map[string]bool{}
-		for _, r := range gv.Outline {
-			if r.ID != "" && !r.Repeat && !seen[r.ID] {
-				seen[r.ID] = true
-				seq = append(seq, r.ID)
-			}
-		}
-		return seq
-	}
-	for _, n := range gv.Nodes {
-		seq = append(seq, n.ID)
-	}
-	return seq
 }
 
 // openGraph shows the neighborhood of the list's selected task.
@@ -249,8 +305,11 @@ func (s *tasksSection) graphKeys(k tea.KeyMsg) (tea.Cmd, bool) {
 	gs := &s.graph
 	gv := s.graphModel()
 	boxes := graphBoxes(s.width(), gs.whole)
-	seq := graphSeq(gv, boxes)
-	at := indexOf(seq, gs.sel)
+	seq, seqIdx := gs.cachedSeq(boxes)
+	at, ok := seqIdx[gs.sel]
+	if !ok {
+		at = -1
+	}
 	switch {
 	case key.Matches(k, keyUp):
 		if at > 0 {
@@ -368,10 +427,10 @@ func graphFlags(n core.GraphNode) string {
 func graphDeps(th Theme, n core.GraphNode) string {
 	var p string
 	if n.BlockedBy > 0 {
-		p = th.G("⊘") + fmt.Sprint(n.BlockedBy)
+		p = th.G("⊘") + strconv.Itoa(n.BlockedBy)
 	}
 	if n.Blocks > 0 {
-		p += th.G("→") + fmt.Sprint(n.Blocks)
+		p += th.G("→") + strconv.Itoa(n.Blocks)
 	}
 	return p
 }
@@ -425,14 +484,19 @@ func (s *tasksSection) graphView() string {
 	case len(gv.Nodes) == 0:
 		list = wrap(th.Text(KindMuted, s.graphEmpty(gv)), iw)
 	case gv.Mode == core.GraphWhole:
-		var cur int
 		var head []string
 		if !g.wide { // the cycles and the chain stay pinned above the layers when there is no Chain panel
 			head = clipLines(th, append(s.cycleLines(gv, iw), s.chainSummary(gv, iw)), max(rows/2, 1))
 		}
 		room := max(rows-len(head), 1)
-		list, cur = s.wholeLines(gv, iw, room)
-		list = append(append([]string(nil), head...), windowLines(th, list, cur, room, &gs.top)...)
+		vis := s.wholeWindowLines(gv, iw, room)
+		if len(head) > 0 {
+			list = make([]string, 0, len(head)+len(vis))
+			list = append(list, head...)
+			list = append(list, vis...)
+		} else {
+			list = vis
+		}
 	case graphBoxes(w, false):
 		var y0, y1 int
 		list, y0, y1 = s.boxLines(gv, iw)
@@ -644,49 +708,59 @@ func (s *tasksSection) graphRow(n core.GraphNode, indent, iw int, deps bool) str
 	return s.th.Trunc("  "+pad+styled, iw)
 }
 
-// wholeLines is the layers of the whole graph and the line of the selected task. Only the tasks in the
-// room lines that will show are drawn; the lines of the others are left blank.
-func (s *tasksSection) wholeLines(gv core.GraphView, iw, room int) ([]string, int) {
+// wholeWindowLines draws only the visible [lo, hi) window of the whole graph using cached layer
+// offsets and node indices, avoiding O(N) per-frame slice and map allocations on large graphs.
+func (s *tasksSection) wholeWindowLines(gv core.GraphView, iw, room int) []string {
 	th := s.th
-	var lines []string
-	byID := make(map[string]*core.GraphNode, len(gv.Nodes))
-	for i := range gv.Nodes {
-		byID[gv.Nodes[i].ID] = &gv.Nodes[i]
+	gs := &s.graph
+	if len(gs.wholeMeta) != len(gv.Layers) || len(gs.byID) != len(gv.Nodes) {
+		gs.gv = gv
+		gs.rebuildGraphCache()
 	}
-	cur := 0
-	var nodeAt []*core.GraphNode // the task of each line, nil for a heading
-	for _, l := range gv.Layers {
-		what := ""
-		for _, id := range l.Nodes {
-			if byID[id].InCycle {
+	total := gs.wholeTotal
+	cur := gs.wholeLineOf[gs.sel]
+	lo, hi := windowSpan(total, cur, room, gs.top)
+	gs.top = lo
+	vis := make([]string, hi-lo, hi-lo+1)
+	for li, m := range gs.wholeMeta {
+		if m.start >= hi {
+			break
+		}
+		if m.end <= lo {
+			continue
+		}
+		l := gv.Layers[li]
+		if m.start >= lo && m.start < hi {
+			what := ""
+			if m.hasCycle {
 				what = " " + th.G("·") + " includes a cycle (~)"
-				break
 			}
-		}
-		n := len(l.Nodes) + l.More
-		noun := "tasks"
-		if n == 1 {
-			noun = "task"
-		}
-		lines = append(lines, th.Text(KindMuted, s.th.Trunc(th.GS(fmt.Sprintf("── layer %d · %d %s%s", l.Layer, n, noun, what)), iw)))
-		for _, id := range l.Nodes {
-			if id == s.graph.sel {
-				cur = len(lines)
+			n := len(l.Nodes) + l.More
+			noun := "tasks"
+			if n == 1 {
+				noun = "task"
 			}
-			nodeAt = append(nodeAt, make([]*core.GraphNode, len(lines)-len(nodeAt))...)
-			lines, nodeAt = append(lines, ""), append(nodeAt, byID[id])
+			vis[m.start-lo] = th.Text(KindMuted, s.th.Trunc(th.GS(fmt.Sprintf("── layer %d · %d %s%s", l.Layer, n, noun, what)), iw))
+		}
+		nodesStart := m.start + 1
+		j0 := max(lo-nodesStart, 0)
+		j1 := min(hi-nodesStart, len(l.Nodes))
+		for j := j0; j < j1; j++ {
+			if idx, ok := gs.byID[l.Nodes[j]]; ok {
+				vis[nodesStart+j-lo] = s.graphRow(gv.Nodes[idx], 0, iw, true)
+			}
 		}
 		if l.More > 0 {
-			lines = append(lines, th.Text(KindMuted, th.GS(fmt.Sprintf("    … +%d more in this layer", l.More))))
+			moreLine := nodesStart + len(l.Nodes)
+			if moreLine >= lo && moreLine < hi {
+				vis[moreLine-lo] = th.Text(KindMuted, th.GS(fmt.Sprintf("    … +%d more in this layer", l.More)))
+			}
 		}
 	}
-	lo, hi := windowSpan(len(lines), cur, room, s.graph.top)
-	for i := lo; i < min(hi, len(nodeAt)); i++ {
-		if nodeAt[i] != nil {
-			lines[i] = s.graphRow(*nodeAt[i], 0, iw, true)
-		}
+	if hidden := total - (hi - lo); hidden > 0 && room >= 2 {
+		vis = append(vis, th.moreMarker(hidden))
 	}
-	return lines, cur
+	return vis
 }
 
 // outlineLines is the neighborhood as an indented outline that never overflows: blockers nested
@@ -790,14 +864,34 @@ type gcanvas struct {
 }
 
 func newCanvas(w, h int) *gcanvas {
-	c := &gcanvas{w: w}
+	n := w * h
+	runeBuf := make([]rune, n)
+	for i := range runeBuf {
+		runeBuf[i] = ' '
+	}
+	maskBuf := make([]uint8, n)
+	kindBuf := make([]uint8, n)
+	c := &gcanvas{
+		w:     w,
+		runes: make([][]rune, h),
+		mask:  make([][]uint8, h),
+		kind:  make([][]uint8, h),
+		segs:  make([]map[int]gseg, h),
+	}
 	for y := 0; y < h; y++ {
-		c.runes = append(c.runes, []rune(strings.Repeat(" ", w)))
-		c.mask = append(c.mask, make([]uint8, w))
-		c.kind = append(c.kind, make([]uint8, w))
-		c.segs = append(c.segs, map[int]gseg{})
+		off := y * w
+		c.runes[y] = runeBuf[off : off+w : off+w]
+		c.mask[y] = maskBuf[off : off+w : off+w]
+		c.kind[y] = kindBuf[off : off+w : off+w]
 	}
 	return c
+}
+
+func (c *gcanvas) setSeg(y, x int, sg gseg) {
+	if c.segs[y] == nil {
+		c.segs[y] = map[int]gseg{}
+	}
+	c.segs[y][x] = sg
 }
 
 // Connector directions; a cell's mask says which neighbors a line joins.
@@ -975,7 +1069,7 @@ func (s *tasksSection) layoutBoxes(gv core.GraphView, iw int) boxLayout {
 		if l.More > 0 {
 			t := s.th.Trunc(fmt.Sprintf("+%d more", l.More), iw)
 			x0 := max(iw-lipgloss.Width(t), 0) // far right: clear of every box's center stem
-			c.segs[layerY[i]+boxRows][x0] = gseg{x0, lipgloss.Width(t), t, ckMuted}
+			c.setSeg(layerY[i]+boxRows, x0, gseg{x0, lipgloss.Width(t), t, ckMuted})
 		}
 	}
 	// edges leave and enter through the box edges
@@ -1069,7 +1163,7 @@ func (s *tasksSection) drawBox(c *gcanvas, n core.GraphNode, p boxPos) {
 	for x := p.x + 1; x < p.x+bw-1; x++ {
 		c.runes[p.y+1][x], c.kind[p.y+1][x] = ' ', k
 	}
-	c.segs[p.y+1][p.x+1] = gseg{p.x + 1, bw - 2, padTo(s.th.Trunc(text, bw-2), bw-2), k}
+	c.setSeg(p.y+1, p.x+1, gseg{p.x + 1, bw - 2, padTo(s.th.Trunc(text, bw-2), bw-2), k})
 }
 
 // pairComponents groups the tasks joined by drawn edges between layer i and i+1, left to right.
@@ -1139,11 +1233,38 @@ func (s *tasksSection) styleKind(k uint8, str string) string {
 	return str
 }
 
+func writeCanvasRune(b *strings.Builder, th Theme, r rune) {
+	if !th.ascii {
+		b.WriteRune(r)
+		return
+	}
+	if r < utf8.RuneSelf {
+		b.WriteByte(byte(r))
+		return
+	}
+	switch r {
+	case '─', '━':
+		b.WriteByte('-')
+	case '│', '┃', '║':
+		b.WriteByte('|')
+	case '═':
+		b.WriteByte('=')
+	case '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼',
+		'┏', '┓', '┗', '┛', '┳', '┻',
+		'╔', '╗', '╚', '╝', '╤', '╧':
+		b.WriteByte('+')
+	default:
+		b.WriteString(th.G(string(r)))
+	}
+}
+
 // renderCanvas turns the canvas into styled lines, grouping runs of one style.
 func (s *tasksSection) renderCanvas(c *gcanvas) []string {
 	out := make([]string, len(c.runes))
+	var sb, run strings.Builder
 	for y := range c.runes {
-		var sb, run strings.Builder
+		sb.Reset()
+		run.Reset()
 		var rk uint8
 		flush := func() {
 			if run.Len() > 0 {
@@ -1151,18 +1272,23 @@ func (s *tasksSection) renderCanvas(c *gcanvas) []string {
 				run.Reset()
 			}
 		}
+		segs := c.segs[y]
+		rowRunes := c.runes[y]
+		rowKind := c.kind[y]
 		for x := 0; x < c.w; {
-			if sg, ok := c.segs[y][x]; ok {
-				flush()
-				sb.WriteString(s.styleKind(sg.k, sg.text))
-				x += sg.w
-				continue
+			if segs != nil {
+				if sg, ok := segs[x]; ok {
+					flush()
+					sb.WriteString(s.styleKind(sg.k, sg.text))
+					x += sg.w
+					continue
+				}
 			}
-			if k := c.kind[y][x]; k != rk {
+			if k := rowKind[x]; k != rk {
 				flush()
 				rk = k
 			}
-			run.WriteString(s.th.G(string(c.runes[y][x])))
+			writeCanvasRune(&run, s.th, rowRunes[x])
 			x++
 		}
 		flush()
