@@ -60,6 +60,21 @@ func (m *Module) Fingerprint(ctx context.Context) (string, error) {
 	return fingerprintOf(ctx, m.TrackerDir())
 }
 
+// ExactFingerprint is Fingerprint with the tracker's folder: the manifest names the content of the store (its root
+// hashes), so the same one in the same folder is the same tasks. There is none where Snapshot would not read that
+// tracker: a configured one that is gone, and the all-projects view, which keeps each project's read by itself.
+func (m *Module) ExactFingerprint(ctx context.Context) (string, error) {
+	if m.configMissing() != nil {
+		return "", core.ErrNoFingerprint
+	}
+	dir := m.TrackerDir()
+	fp, err := fingerprintOf(ctx, dir)
+	if err != nil || fp == "" {
+		return "", err
+	}
+	return core.TrackerRoot(dir) + "\x00" + fp, nil
+}
+
 func fingerprintOf(ctx context.Context, dir string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)

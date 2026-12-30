@@ -262,17 +262,14 @@ func (e *Engine) watchTasks(ctx context.Context, pr core.Providers, ready func()
 		}
 		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		mark := e.memo.begin()
+		got, mark, err := e.readTracker(rctx, pr.Source) // kept: the client's refetch after the notice can reuse it
 		lastRead = mark
-		got, err := pr.Source.Snapshot(rctx)
 		var nc *core.NotConnectedError
 		_, needsSetup := core.AsNeedsSetup(err)
 		notConnected = errors.As(err, &nc) || needsSetup
 		if err != nil || rctx.Err() != nil { // a merged read cut off part way is no error, but it is not whole
 			return nil, false
 		}
-		e.memo.put("this", got, mark) // the client's refetch after the notice can reuse this read (max_age_ms)
-		e.tasks.Store(int64(len(got.Issues)))
 		return &got, len(got.Issues) > maxWatchTasks
 	}
 	// renew comes before a notice: what was kept from before that read, and any read in flight, may be from before the
