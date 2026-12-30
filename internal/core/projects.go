@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,6 +29,8 @@ const (
 	ProjectReaders  = 8    // trackers read at once
 	MaxScanNotes    = 20   // roots and trackers reported as unreadable or refused; the rest are counted
 	scanEntryBudget = 5000 // folders looked into below one folder
+	walkWorkers     = ProjectReaders
+	walkBatchSize   = walkWorkers * 4
 )
 
 // ProjectReadTimeout bounds one tracker's read (change check and export): a slow or hung tracker becomes
@@ -146,8 +150,7 @@ func cleanRoot(r string) (string, error) {
 func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 	d := ProjectDiscovery{Roots: roots}
 	seen := map[string]bool{}
-	add := func(dir, source string) bool {
-		dir = sharedTrackerDir(dir)
+	addResolved := func(dir, source string) bool {
 		if seen[dir] {
 			return true
 		}
@@ -159,14 +162,14 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 		d.Projects = append(d.Projects, Project{Dir: dir, Source: source})
 		return true
 	}
+	add := func(dir, source string) bool {
+		return addResolved(sharedTrackerDir(dir), source)
+	}
 	note := func(root string, err error) {
 		d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(root)), Sanitize(shortErr(err))))
 	}
-	if walkRoots(roots, MaxScanDirs, note, func(dir string) (enter, more bool) {
-		if HasOwnTracker(dir) {
-			return false, add(dir, "root") // a tracker's own subfolders are not scanned
-		}
-		return true, true
+	if discoverWalk(roots, MaxScanDirs, note, func(trackerDir string) bool {
+		return addResolved(trackerDir, "root") // a tracker's own subfolders are not scanned
 	}) {
 		d.Truncated = true
 	}
@@ -177,15 +180,58 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 			}
 		}
 	}
-	var ok []Project
-	for _, p := range d.Projects {
+	type validatedProject struct {
+		project Project
+		note    string
+		ok      bool
+	}
+	validateOne := func(p Project) validatedProject {
 		if _, err := ValidateTrackerDir(p.Dir); err != nil {
-			d.Notes = append(d.Notes, fmt.Sprintf("%s: %s", Sanitize(filepath.Base(p.Dir)), Sanitize(err.Error())))
-			continue
+			return validatedProject{
+				note: fmt.Sprintf("%s: %s", Sanitize(filepath.Base(p.Dir)), Sanitize(err.Error())),
+			}
 		}
 		p.LambeConfig = projectSidecar(p.Dir, ".lambe", "config.yaml")
 		p.LeaseConfig = projectSidecar(p.Dir, ".beads-lease", "config.json")
-		ok = append(ok, p)
+		return validatedProject{project: p, ok: true}
+	}
+	var ok []Project
+	if len(d.Projects) < ProjectReaders {
+		for _, p := range d.Projects {
+			v := validateOne(p)
+			if !v.ok {
+				d.Notes = append(d.Notes, v.note)
+				continue
+			}
+			ok = append(ok, v.project)
+		}
+	} else {
+		results := make([]validatedProject, len(d.Projects))
+		workers := min(len(d.Projects), ProjectReaders)
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for {
+					idx := int(next.Add(1) - 1)
+					if idx >= len(d.Projects) {
+						return
+					}
+					results[idx] = validateOne(d.Projects[idx])
+				}
+			}()
+		}
+		wg.Wait()
+		ok = make([]Project, 0, len(d.Projects))
+		for _, v := range results {
+			if !v.ok {
+				d.Notes = append(d.Notes, v.note)
+				continue
+			}
+			ok = append(ok, v.project)
+		}
 	}
 	d.Projects = nameProjects(ok)
 	if len(d.Notes) > MaxScanNotes { // a tree of thousands must not print thousands of lines
@@ -195,19 +241,30 @@ func DiscoverProjects(roots, extra []string) ProjectDiscovery {
 	return d
 }
 
-// walkRoots visits the folders of all roots together, breadth first, so the shallow folders of every root come
-// before the deep ones of any, at most maxDirs in all. visit says whether to look inside the folder and whether
-// to go on at all. A folder reached from two roots is visited once. note is told of a root that cannot be read.
-// The result says a limit left folders out.
-func walkRoots(roots []string, maxDirs int, note func(root string, err error), visit func(dir string) (enter, more bool)) (truncated bool) {
-	type item struct {
-		dir   string
-		depth int
-		root  string // the root as the user named it, on a root's own item
-	}
-	var queue []item // never longer than maxDirs, however wide the tree
+type walkItem struct {
+	dir   string
+	depth int
+	root  string // the root as the user named it, on a root's own item
+}
+
+type scanResult struct {
+	names []string
+	cut   bool
+	err   error
+}
+
+type probeScanResult struct {
+	isTracker  bool
+	trackerDir string
+	names      []string
+	cut        bool
+	err        error
+}
+
+func initWalkRoots(roots []string, note func(root string, err error)) ([]walkItem, map[string]bool) {
+	var level []walkItem
 	var infos []os.FileInfo
-	isRoot := map[string]bool{}
+	isRoot := make(map[string]bool, len(roots))
 	for _, root := range roots {
 		real, err := filepath.EvalSymlinks(root)
 		var fi os.FileInfo
@@ -224,36 +281,186 @@ func walkRoots(roots []string, maxDirs int, note func(root string, err error), v
 		}
 		infos = append(infos, fi)
 		isRoot[real] = true
-		queue = append(queue, item{real, 0, root})
+		level = append(level, walkItem{dir: real, depth: 0, root: root})
 	}
-	for i := 0; i < len(queue); i++ {
-		it := queue[i]
-		enter, more := visit(it.dir)
-		if !more {
-			return truncated
-		}
-		if !enter || it.depth >= MaxScanDepth {
-			continue
-		}
-		names, cut, err := scanFolders(it.dir, scanEntryBudget)
-		if err != nil {
-			if it.root != "" {
-				note(it.root, err)
+	return level, isRoot
+}
+
+func scanDirsBatch(items []walkItem) []scanResult {
+	res := make([]scanResult, len(items))
+	if len(items) == 0 {
+		return res
+	}
+	if len(items) == 1 {
+		res[0].names, res[0].cut, res[0].err = scanFolders(items[0].dir, scanEntryBudget)
+		return res
+	}
+	workers := min(len(items), walkWorkers)
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= len(items) {
+					return
+				}
+				res[idx].names, res[idx].cut, res[idx].err = scanFolders(items[idx].dir, scanEntryBudget)
 			}
-			continue
+		}()
+	}
+	wg.Wait()
+	return res
+}
+
+func probeAndScanBatch(items []walkItem, skipScan bool) []probeScanResult {
+	res := make([]probeScanResult, len(items))
+	if len(items) == 0 {
+		return res
+	}
+	runOne := func(idx int) {
+		it := items[idx]
+		if HasOwnTracker(it.dir) {
+			res[idx].isTracker = true
+			res[idx].trackerDir = sharedTrackerDir(it.dir)
+			return
 		}
-		truncated = truncated || cut
-		for _, n := range names {
-			p := filepath.Join(it.dir, n)
-			if isRoot[p] {
-				continue // queued already, from the top, so it is looked into at least as deep
-			}
-			if len(queue) >= maxDirs {
-				truncated = true
-				break
-			}
-			queue = append(queue, item{dir: p, depth: it.depth + 1})
+		if it.depth >= MaxScanDepth || (skipScan && it.root == "") {
+			return
 		}
+		res[idx].names, res[idx].cut, res[idx].err = scanFolders(it.dir, scanEntryBudget)
+	}
+	if len(items) == 1 {
+		runOne(0)
+		return res
+	}
+	workers := min(len(items), walkWorkers)
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= len(items) {
+					return
+				}
+				runOne(idx)
+			}
+		}()
+	}
+	wg.Wait()
+	return res
+}
+
+// discoverWalk is walkRoots specialized for DiscoverProjects: it checks HasOwnTracker, resolves linked
+// worktrees via sharedTrackerDir, and lists non-tracker directories concurrently in bounded BFS batches
+// while delivering trackers and notes in exact deterministic breadth-first order.
+func discoverWalk(roots []string, maxDirs int, note func(root string, err error), onTracker func(trackerDir string) bool) (truncated bool) {
+	level, isRoot := initWalkRoots(roots, note)
+	totalQueued := len(level)
+	for len(level) > 0 {
+		var nextLevel []walkItem
+		for start := 0; start < len(level); start += walkBatchSize {
+			batch := level[start:min(start+walkBatchSize, len(level))]
+			results := probeAndScanBatch(batch, truncated && totalQueued >= maxDirs)
+			for i, it := range batch {
+				r := results[i]
+				if r.isTracker {
+					if !onTracker(r.trackerDir) {
+						return truncated
+					}
+					continue
+				}
+				if it.depth >= MaxScanDepth {
+					continue
+				}
+				if r.err != nil {
+					if it.root != "" {
+						note(it.root, r.err)
+					}
+					continue
+				}
+				truncated = truncated || r.cut
+				for _, n := range r.names {
+					p := filepath.Join(it.dir, n)
+					if isRoot[p] {
+						continue // queued already, from the top, so it is looked into at least as deep
+					}
+					if totalQueued >= maxDirs {
+						truncated = true
+						break
+					}
+					totalQueued++
+					nextLevel = append(nextLevel, walkItem{dir: p, depth: it.depth + 1})
+				}
+			}
+		}
+		level = nextLevel
+	}
+	return truncated
+}
+
+// walkRoots visits the folders of all roots together, breadth first, so the shallow folders of every root come
+// before the deep ones of any, at most maxDirs in all. visit says whether to look inside the folder and whether
+// to go on at all. A folder reached from two roots is visited once. note is told of a root that cannot be read.
+// The result says a limit left folders out.
+func walkRoots(roots []string, maxDirs int, note func(root string, err error), visit func(dir string) (enter, more bool)) (truncated bool) {
+	level, isRoot := initWalkRoots(roots, note)
+	totalQueued := len(level)
+	for len(level) > 0 {
+		var nextLevel []walkItem
+		for start := 0; start < len(level); start += walkBatchSize {
+			batch := level[start:min(start+walkBatchSize, len(level))]
+			var toScan []walkItem
+			stopped := false
+			for _, it := range batch {
+				enter, more := visit(it.dir)
+				if !more {
+					stopped = true
+					break
+				}
+				if !enter || it.depth >= MaxScanDepth {
+					continue
+				}
+				if truncated && totalQueued >= maxDirs && it.root == "" {
+					continue
+				}
+				toScan = append(toScan, it)
+			}
+			results := scanDirsBatch(toScan)
+			for i, it := range toScan {
+				r := results[i]
+				if r.err != nil {
+					if it.root != "" {
+						note(it.root, r.err)
+					}
+					continue
+				}
+				truncated = truncated || r.cut
+				for _, n := range r.names {
+					p := filepath.Join(it.dir, n)
+					if isRoot[p] {
+						continue // queued already, from the top, so it is looked into at least as deep
+					}
+					if totalQueued >= maxDirs {
+						truncated = true
+						break
+					}
+					totalQueued++
+					if !stopped {
+						nextLevel = append(nextLevel, walkItem{dir: p, depth: it.depth + 1})
+					}
+				}
+			}
+			if stopped {
+				return truncated
+			}
+		}
+		level = nextLevel
 	}
 	return truncated
 }
@@ -406,29 +613,53 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 	snap.Tracker = "all workspaces"
 	snap.Root = "all workspaces" // not a directory: the key per-tracker state (tree folds) is kept under for the whole
 	late := 0
-	failed := Unreadable(reads)
 	total := 0
-	for _, r := range reads {
+	totalDeps := 0
+	failedCount := 0
+	var notSetUp []bool
+	for i := range reads {
+		r := &reads[i]
 		if r.Err == nil {
 			total += len(r.Snapshot.Issues)
+			for j := range r.Snapshot.Issues {
+				totalDeps += len(r.Snapshot.Issues[j].Deps)
+			}
+			continue
+		}
+		if errors.Is(r.Err, ErrNotRead) {
+			continue
+		}
+		if DiagnoseTracker(r.Project.Dir, nil).NoDatabase() {
+			if notSetUp == nil {
+				notSetUp = make([]bool, len(reads))
+			}
+			notSetUp[i] = true
+		} else {
+			failedCount++
 		}
 	}
 	if total > 0 {
 		snap.Issues = make([]TaskIssue, 0, total)
 	}
-	for _, r := range reads {
+	var depSlab []TaskDep
+	if totalDeps > 0 {
+		depSlab = make([]TaskDep, totalDeps)
+	}
+	depOff := 0
+	for i := range reads {
+		r := &reads[i]
 		name := r.Project.Name
 		if errors.Is(r.Err, ErrNotRead) { // counted once below, not one warning each
 			late++
 			snap.Unread = append(snap.Unread, name)
 			continue
 		}
-		if projectNotSetUp(r) {
+		if notSetUp != nil && notSetUp[i] {
 			continue
 		}
 		if r.Err != nil {
 			snap.Unread = append(snap.Unread, name)
-			if len(failed) <= maxFailureWarnings {
+			if failedCount <= maxFailureWarnings {
 				snap.Warnings = append(snap.Warnings, fmt.Sprintf("%s: %s", name, Sanitize(r.Err.Error())))
 			}
 			continue
@@ -436,24 +667,31 @@ func MergeProjects(reads []ProjectRead) TaskSnapshot {
 		if r.Snapshot.ReadAt.After(snap.ReadAt) {
 			snap.ReadAt = r.Snapshot.ReadAt
 		}
+		prefix := name + ":"
 		for _, w := range r.Snapshot.Warnings {
-			snap.Warnings = append(snap.Warnings, name+": "+w)
+			snap.Warnings = append(snap.Warnings, prefix+" "+w)
 		}
 		snap.DepsUnknown = snap.DepsUnknown || r.Snapshot.DepsUnknown
-		for _, it := range r.Snapshot.Issues {
+		for j := range r.Snapshot.Issues {
+			it := r.Snapshot.Issues[j]
 			it.Workspace = name
-			it.ID = QualifiedID(name, it.ID)
-			deps := make([]TaskDep, len(it.Deps))
-			for i, d := range it.Deps {
-				deps[i] = d
-				deps[i].DependsOn = QualifiedID(name, d.DependsOn)
+			it.ID = prefix + it.ID
+			if n := len(it.Deps); n > 0 {
+				deps := depSlab[depOff : depOff+n : depOff+n]
+				depOff += n
+				for k, d := range it.Deps {
+					d.DependsOn = prefix + d.DependsOn
+					deps[k] = d
+				}
+				it.Deps = deps
+			} else {
+				it.Deps = make([]TaskDep, 0)
 			}
-			it.Deps = deps
 			snap.Issues = append(snap.Issues, it)
 		}
 	}
-	if len(failed) > maxFailureWarnings { // a tree of broken folders is one line, not one per folder
-		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces could not be read: abacus workspaces --unreadable lists them", len(failed)))
+	if failedCount > maxFailureWarnings { // a tree of broken folders is one line, not one per folder
+		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces could not be read: abacus workspaces --unreadable lists them", failedCount))
 	}
 	if late > 0 {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf("%d workspaces not read yet (time limit); the rest is read on the next refresh", late))
