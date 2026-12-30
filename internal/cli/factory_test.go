@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/cli"
@@ -311,8 +312,8 @@ url = "` + downSrv.URL + `"
 		Build: func(cli.Options) *core.Registry { return core.NewRegistry() },
 	}
 
-	// 1. --config merges remote [[hub.hosts]], rewrites remote "local" -> "nucbox", skips 404, marks 503 offline.
-	code := cli.Run([]string{"factory", "--config", cfgPath, "--json"}, d)
+	// 1. --fleet loads [[hub.hosts]] from --config, rewrites remote "local" -> "nucbox", skips 404, marks 503 offline.
+	code := cli.Run([]string{"factory", "--fleet", "--config", cfgPath, "--json"}, d)
 	if code != core.ExitOK {
 		t.Fatalf("factory --config failed: code=%d err=%q", code, errBuf.String())
 	}
@@ -342,7 +343,7 @@ url = "` + downSrv.URL + `"
 	// 2. --offline-only filters merged fleet to hetzner-5 only.
 	out.Reset()
 	errBuf.Reset()
-	code = cli.Run([]string{"factory", "--config", cfgPath, "--offline-only", "--json"}, d)
+	code = cli.Run([]string{"factory", "--fleet", "--config", cfgPath, "--offline-only", "--json"}, d)
 	if code != core.ExitOK {
 		t.Fatalf("factory --offline-only failed: code=%d err=%q", code, errBuf.String())
 	}
@@ -374,6 +375,7 @@ url = "` + downSrv.URL + `"
 		{"factory", "--demo", "--fleet"},
 		{"factory", "--demo", "--remote", nucboxSrv.URL},
 		{"factory", "--remote", "ftp://nucbox:8420"},
+		{"factory", "--remote", "http://:8420"},
 		{"factory", "--remote", "http://user:pass@nucbox:8420"},
 	} {
 		out.Reset()
@@ -431,7 +433,7 @@ url = "` + srv.URL + `"
 		},
 		Build: func(cli.Options) *core.Registry { return core.NewRegistry() },
 	}
-	if code := cli.Run([]string{"factory", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
+	if code := cli.Run([]string{"factory", "--fleet", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
 		t.Fatalf("factory --config failed: code=%d err=%q", code, errBuf.String())
 	}
 	var snap core.FactorySnapshot
@@ -503,7 +505,7 @@ url = "` + srv.URL + `"
 		Getenv: func(string) string { return "" },
 		Build:  func(cli.Options) *core.Registry { return core.NewRegistry() },
 	}
-	if code := cli.Run([]string{"factory", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
+	if code := cli.Run([]string{"factory", "--fleet", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
 		t.Fatalf("factory --config failed: code=%d err=%q", code, errBuf.String())
 	}
 	var snap core.FactorySnapshot
@@ -567,5 +569,232 @@ url = "` + srv.URL + `"
 	}
 	if len(snap.OfflineHosts) != 2 || snap.OfflineHosts[0] != "other" || snap.OfflineHosts[1] != "peer" {
 		t.Fatalf("expected sorted offline hosts [other peer], got %+v", snap.OfflineHosts)
+	}
+}
+
+func TestFactoryConfigAloneDoesNotFetchRemotePeers(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		_ = json.NewEncoder(w).Encode(core.FactorySnapshot{
+			Lanes: []core.FactoryHostLane{
+				{Host: "local", Items: []core.FactoryLaneItem{
+					{Key: "agent:local:ag-1", Kind: "agent", ID: "abacus", Host: "local", State: "running", Tone: core.ToneOK},
+				}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := `version = 1
+
+[[hub.hosts]]
+name = "peer"
+url = "` + srv.URL + `"
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errBuf bytes.Buffer
+	d := cli.Deps{
+		Out:    &out,
+		Err:    &errBuf,
+		Getenv: func(string) string { return "" },
+		Build:  func(cli.Options) *core.Registry { return core.NewRegistry() },
+	}
+	if code := cli.Run([]string{"factory", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
+		t.Fatalf("factory --config failed: code=%d err=%q", code, errBuf.String())
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("factory --config contacted remote peers %d times, want 0", got)
+	}
+	var snap core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &snap); err != nil {
+		t.Fatalf("decode factory json: %v\n%s", err, out.String())
+	}
+	if snap.HostCount != 0 || snap.TotalAgents != 0 || snap.TotalRuns != 0 || snap.NeedsYouCount != 0 {
+		t.Fatalf("factory --config without --fleet should stay local, got %+v", snap)
+	}
+}
+
+func TestFactoryFleetUsesAbacusConfigAndHomeExpansion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/factory" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(core.FactorySnapshot{
+			Lanes: []core.FactoryHostLane{
+				{Host: "local", Items: []core.FactoryLaneItem{
+					{Key: "agent:local:ag-1", Kind: "agent", ID: "abacus", Host: "local", State: "running", Tone: core.ToneOK},
+				}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cfgDir := filepath.Join(home, "custom")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(cfgDir, "config.toml")
+	toml := `version = 1
+
+[[hub.hosts]]
+name = "peer"
+url = "` + srv.URL + `"
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	checkPeer := func(label string, d cli.Deps, args []string) {
+		t.Helper()
+		var out, errBuf bytes.Buffer
+		d.Out = &out
+		d.Err = &errBuf
+		if code := cli.Run(args, d); code != core.ExitOK {
+			t.Fatalf("%s failed: code=%d err=%q", label, code, errBuf.String())
+		}
+		var snap core.FactorySnapshot
+		if err := json.Unmarshal(out.Bytes(), &snap); err != nil {
+			t.Fatalf("%s decode: %v\n%s", label, err, out.String())
+		}
+		if snap.HostCount != 1 || snap.TotalAgents != 1 || snap.Lanes[0].Host != "peer" || snap.Lanes[0].Items[0].Host != "peer" {
+			t.Fatalf("%s expected merged peer lane, got %+v", label, snap)
+		}
+	}
+
+	newDeps := func(env map[string]string) cli.Deps {
+		return cli.Deps{
+			Getenv: func(k string) string { return env[k] },
+			Build:  func(cli.Options) *core.Registry { return core.NewRegistry() },
+		}
+	}
+
+	// --fleet reads ABACUS_CONFIG and expands ~ in it.
+	checkPeer("ABACUS_CONFIG with ~", newDeps(map[string]string{"ABACUS_CONFIG": "~/custom/config.toml"}), []string{"factory", "--fleet", "--json"})
+	// --fleet with explicit --config expands ~ too.
+	checkPeer("--config with ~", newDeps(nil), []string{"factory", "--fleet", "--config", "~/custom/config.toml", "--json"})
+}
+
+func TestFactoryRemotePeersOnDifferentPortsStayDistinct(t *testing.T) {
+	newServer := func(id string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/factory" {
+				http.NotFound(w, r)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(core.FactorySnapshot{
+				Lanes: []core.FactoryHostLane{
+					{Host: "local", Items: []core.FactoryLaneItem{
+						{Key: "agent:local:" + id, Kind: "agent", ID: id, Host: "local", State: "running", Tone: core.ToneOK},
+					}},
+				},
+			})
+		}))
+	}
+	srvA := newServer("a")
+	defer srvA.Close()
+	srvB := newServer("b")
+	defer srvB.Close()
+
+	var out, errBuf bytes.Buffer
+	d := cli.Deps{
+		Out:    &out,
+		Err:    &errBuf,
+		Getenv: func(string) string { return "" },
+		Build:  func(cli.Options) *core.Registry { return core.NewRegistry() },
+	}
+	if code := cli.Run([]string{"factory", "--remote", srvA.URL, "--remote", srvB.URL, "--json"}, d); code != core.ExitOK {
+		t.Fatalf("factory --remote failed: code=%d err=%q", code, errBuf.String())
+	}
+	var snap core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &snap); err != nil {
+		t.Fatalf("decode merged factory json: %v\n%s", err, out.String())
+	}
+	if snap.HostCount != 2 || snap.TotalAgents != 2 || len(snap.Lanes) != 2 {
+		t.Fatalf("expected two distinct peer lanes, got %+v", snap)
+	}
+	seenHosts := map[string]bool{}
+	seenIDs := map[string]bool{}
+	for _, lane := range snap.Lanes {
+		if seenHosts[strings.ToLower(lane.Host)] {
+			t.Fatalf("duplicate lane host %q in %+v", lane.Host, snap.Lanes)
+		}
+		seenHosts[strings.ToLower(lane.Host)] = true
+		for _, it := range lane.Items {
+			seenIDs[it.ID] = true
+		}
+	}
+	if !seenIDs["a"] || !seenIDs["b"] {
+		t.Fatalf("expected both peers' items, got ids=%v", seenIDs)
+	}
+}
+
+func TestFactoryRemoteFilteredTotalsIncludeTaskItems(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/factory" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(core.FactorySnapshot{
+			Lanes: []core.FactoryHostLane{
+				{Host: "local", Items: []core.FactoryLaneItem{
+					{Key: "task:local:t-1", Kind: "task", ID: "t-1", Title: "ship it", Host: "local", State: "in_progress", Tone: core.ToneInfo},
+				}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := `version = 1
+
+[[hub.hosts]]
+name = "peer"
+url = "` + srv.URL + `"
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deps := func() (cli.Deps, *bytes.Buffer, *bytes.Buffer) {
+		var out, errBuf bytes.Buffer
+		return cli.Deps{
+			Out:    &out,
+			Err:    &errBuf,
+			Getenv: func(string) string { return "" },
+			Build:  func(cli.Options) *core.Registry { return core.NewRegistry() },
+		}, &out, &errBuf
+	}
+
+	d, out, errBuf := deps()
+	if code := cli.Run([]string{"factory", "--fleet", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
+		t.Fatalf("unfiltered factory failed: code=%d err=%q", code, errBuf.String())
+	}
+	var unfiltered core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &unfiltered); err != nil {
+		t.Fatalf("decode unfiltered: %v\n%s", err, out.String())
+	}
+	if unfiltered.TotalRuns != 1 {
+		t.Fatalf("unfiltered TotalRuns = %d, want 1", unfiltered.TotalRuns)
+	}
+
+	d, out, errBuf = deps()
+	if code := cli.Run([]string{"factory", "--fleet", "--config", cfgPath, "--host", "peer", "--json"}, d); code != core.ExitOK {
+		t.Fatalf("filtered factory failed: code=%d err=%q", code, errBuf.String())
+	}
+	var filtered core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &filtered); err != nil {
+		t.Fatalf("decode filtered: %v\n%s", err, out.String())
+	}
+	if filtered.HostCount != 1 || filtered.TotalRuns != 1 {
+		t.Fatalf("filtered snapshot should keep task total: host=%d total_runs=%d snap=%+v", filtered.HostCount, filtered.TotalRuns, filtered)
 	}
 }

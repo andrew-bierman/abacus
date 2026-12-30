@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -180,36 +181,29 @@ func resolveRemoteFactoryTargets(o Options, fleet bool, remoteArgs []string, bea
 		return nil
 	}
 
-	if fleet || o.ConfigFile != "" {
-		cfgPath := o.ConfigFile
-		if cfgPath == "" {
-			var err error
-			cfgPath, err = core.DefaultDeclarativeConfigPath()
-			if err != nil {
-				fmt.Fprintf(d.Err, "factory: --fleet: %v\n", err)
-				return nil, core.ExitFail
-			}
+	if fleet {
+		cfgPath, err := resolveFactoryConfigPath(o, d)
+		if err != nil {
+			fmt.Fprintf(d.Err, "factory: --fleet: %v\n", err)
+			return nil, core.ExitFail
 		}
 		cfg, err := core.LoadDeclarativeConfig(cfgPath)
 		if err != nil {
-			if fleet {
-				fmt.Fprintf(d.Err, "factory: load %s: %v\n", core.Sanitize(cfgPath), err)
-				return nil, core.ExitFail
+			fmt.Fprintf(d.Err, "factory: load %s: %v\n", core.Sanitize(cfgPath), err)
+			return nil, core.ExitFail
+		}
+		for _, h := range cfg.Hub.Hosts {
+			tokenEnv := strings.TrimSpace(h.BearerTokenEnv)
+			if tokenEnv == "" {
+				tokenEnv = strings.TrimSpace(cfg.Hub.TokenEnv)
 			}
-		} else {
-			for _, h := range cfg.Hub.Hosts {
-				tokenEnv := strings.TrimSpace(h.BearerTokenEnv)
-				if tokenEnv == "" {
-					tokenEnv = strings.TrimSpace(cfg.Hub.TokenEnv)
-				}
-				var tok string
-				if tokenEnv != "" {
-					tok = strings.TrimSpace(d.getenv(tokenEnv))
-				}
-				if err := addTarget(h.Name, h.URL, tok); err != nil {
-					fmt.Fprintf(d.Err, "factory: invalid host %q in %s: %v\n", core.Sanitize(h.Name), core.Sanitize(cfgPath), err)
-					return nil, core.ExitFail
-				}
+			var tok string
+			if tokenEnv != "" {
+				tok = strings.TrimSpace(d.getenv(tokenEnv))
+			}
+			if err := addTarget(h.Name, h.URL, tok); err != nil {
+				fmt.Fprintf(d.Err, "factory: invalid host %q in %s: %v\n", core.Sanitize(h.Name), core.Sanitize(cfgPath), err)
+				return nil, core.ExitFail
 			}
 		}
 	}
@@ -227,6 +221,29 @@ func resolveRemoteFactoryTargets(o Options, fleet bool, remoteArgs []string, bea
 	return targets, core.ExitOK
 }
 
+// resolveFactoryConfigPath matches the rest of the CLI: --config wins, then ABACUS_CONFIG,
+// then the default ~/.config/abacus/config.toml (with ~ expansion for explicit paths).
+func resolveFactoryConfigPath(o Options, d Deps) (string, error) {
+	raw := strings.TrimSpace(o.ConfigFile)
+	if raw == "" {
+		raw = strings.TrimSpace(d.getenv("ABACUS_CONFIG"))
+	}
+	if raw == "" {
+		return core.DefaultDeclarativeConfigPath()
+	}
+	if raw == "~" || strings.HasPrefix(raw, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil || strings.TrimSpace(home) == "" {
+			return "", errors.New("cannot resolve home directory")
+		}
+		if raw == "~" {
+			return home, nil
+		}
+		return filepath.Join(home, raw[2:]), nil
+	}
+	return raw, nil
+}
+
 func resolveFactoryEndpointURL(raw string) (endpointURL, fallbackHost string, err error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -236,7 +253,7 @@ func resolveFactoryEndpointURL(raw string) (endpointURL, fallbackHost string, er
 	if scheme != "http" && scheme != "https" {
 		return "", "", fmt.Errorf("scheme must be http or https (got %q)", u.Scheme)
 	}
-	if u.Host == "" {
+	if u.Host == "" || strings.TrimSpace(u.Hostname()) == "" {
 		return "", "", errors.New("missing host")
 	}
 	if u.User != nil {
@@ -252,7 +269,8 @@ func resolveFactoryEndpointURL(raw string) (endpointURL, fallbackHost string, er
 	default:
 		u.Path = trimmedPath + "/v1/factory"
 	}
-	return u.String(), strings.TrimSpace(core.Sanitize(u.Hostname())), nil
+	// Keep the port in the fallback host name so two peers on one machine do not collide.
+	return u.String(), strings.TrimSpace(core.Sanitize(u.Host)), nil
 }
 
 func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []remoteFactoryTarget, host string, attentionOnly, offlineOnly, stampNow bool) core.FactorySnapshot {
@@ -792,10 +810,10 @@ func filterFactorySnapshotWith(snap core.FactorySnapshot, host string, attention
 	for _, l := range snap.Lanes {
 		for _, it := range l.Items {
 			switch it.Kind {
-			case "run":
-				runs++
 			case "agent":
 				agents++
+			default:
+				runs++
 			}
 		}
 	}
