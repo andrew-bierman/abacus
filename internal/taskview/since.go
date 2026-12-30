@@ -91,21 +91,57 @@ func (v *View) rowDigests() []string {
 
 // Fingerprint is an opaque token of the state: equal tokens mean nothing shown differs.
 func (s RowState) Fingerprint() string {
-	lines := make([]string, 0, len(s.hashes)+1)
-	lines = append(lines, "tracker\x00"+s.ident)
-	for id, h := range s.hashes {
-		lines = append(lines, id+"\x00"+h)
+	ids := make([]string, 0, len(s.hashes))
+	hasNul := false
+	for id := range s.hashes {
+		if !hasNul && strings.IndexByte(id, 0) >= 0 {
+			hasNul = true
+		}
+		ids = append(ids, id)
 	}
-	slices.Sort(lines)
-	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
-	return hex.EncodeToString(sum[:16])
+	if hasNul {
+		slices.SortFunc(ids, func(a, b string) int {
+			return cmpNullPair(a, s.hashes[a], b, s.hashes[b])
+		})
+	} else {
+		slices.Sort(ids)
+	}
+	h := sha256.New()
+	buf := make([]byte, 0, 128)
+	wroteAny := false
+	writeEntry := func(k, v string) {
+		buf = buf[:0]
+		if wroteAny {
+			buf = append(buf, '\n')
+		}
+		buf = append(buf, k...)
+		buf = append(buf, 0)
+		buf = append(buf, v...)
+		h.Write(buf)
+		wroteAny = true
+	}
+	trackerWritten := false
+	for _, id := range ids {
+		val := s.hashes[id]
+		if !trackerWritten && cmpNullPair("tracker", s.ident, id, val) <= 0 {
+			writeEntry("tracker", s.ident)
+			trackerWritten = true
+		}
+		writeEntry(id, val)
+	}
+	if !trackerWritten {
+		writeEntry("tracker", s.ident)
+	}
+	var sum [sha256.Size]byte
+	return hex.EncodeToString(h.Sum(sum[:0])[:16])
 }
 
 // Since is the rows of this view that are new or differ from prev, sorted by id, and the ids in prev that are
 // no longer here. now is v.State(), passed in so a caller that has it does not compute it twice.
 func (v *View) Since(prev, now RowState) (changed []core.TaskRow, removed []string) {
 	changed, removed = []core.TaskRow{}, []string{}
-	for _, r := range v.rows {
+	for i := range v.rows {
+		r := &v.rows[i]
 		if h, had := prev.hashes[r.ID]; !had || h != now.hashes[r.ID] {
 			changed = append(changed, r.TaskRow)
 		}
@@ -123,15 +159,42 @@ func (v *View) Since(prev, now RowState) (changed []core.TaskRow, removed []stri
 // KeepUnread is s with the tasks prev knew in projects (named as in a qualified id) that are missing from s: those
 // projects could not be read this time, so their tasks are unknown, not gone. kept is how many were carried over.
 func (s RowState) KeepUnread(prev RowState, projects []string) (out RowState, kept int) {
-	if len(projects) == 0 {
+	if len(projects) == 0 || len(prev.hashes) == 0 {
 		return s, 0
 	}
-	h := maps.Clone(s.hashes)
-	for id, was := range prev.hashes {
-		if _, here := h[id]; !here && slices.Contains(projects, ProjectOf(id)) {
-			h[id] = was
-			kept++
+	var projSet map[string]struct{}
+	if len(projects) > 2 {
+		projSet = make(map[string]struct{}, len(projects))
+		for _, p := range projects {
+			projSet[p] = struct{}{}
 		}
+	}
+	var h map[string]string
+	for id, was := range prev.hashes {
+		if _, here := s.hashes[id]; here {
+			continue
+		}
+		proj := ProjectOf(id)
+		var match bool
+		if projSet != nil {
+			_, match = projSet[proj]
+		} else {
+			match = slices.Contains(projects, proj)
+		}
+		if !match {
+			continue
+		}
+		if h == nil {
+			h = maps.Clone(s.hashes)
+			if h == nil {
+				h = make(map[string]string)
+			}
+		}
+		h[id] = was
+		kept++
+	}
+	if kept == 0 {
+		return s, 0
 	}
 	return RowState{h, s.ident, s.dup}, kept
 }
@@ -160,15 +223,39 @@ func (s RowState) Moved(prev RowState) []string {
 // NextWake is when the clock alone next changes a row (the earliest deferral still ahead), zero when nothing waits.
 func (v *View) NextWake() time.Time {
 	var at time.Time
-	parents := map[string]bool{} // a deferred parent holds its children back even when it is closed (deferredAbove)
-	for _, above := range v.above {
-		for _, p := range above {
-			parents[p] = true
+	var deferredClosed map[string]time.Time
+	for i := range v.rows {
+		r := &v.rows[i]
+		if !r.deferUntil.After(v.now) {
+			continue
+		}
+		if r.Status != "closed" {
+			if at.IsZero() || r.deferUntil.Before(at) {
+				at = r.deferUntil
+			}
+			continue
+		}
+		if deferredClosed == nil {
+			deferredClosed = make(map[string]time.Time)
+		}
+		if prev, ok := deferredClosed[r.ID]; !ok || r.deferUntil.Before(prev) {
+			deferredClosed[r.ID] = r.deferUntil
 		}
 	}
-	for _, r := range v.rows {
-		if (r.Status != "closed" || parents[r.ID]) && r.deferUntil.After(v.now) && (at.IsZero() || r.deferUntil.Before(at)) {
-			at = r.deferUntil
+	if len(deferredClosed) == 0 {
+		return at
+	}
+	for _, above := range v.above {
+		for _, p := range above {
+			if t, ok := deferredClosed[p]; ok {
+				if at.IsZero() || t.Before(at) {
+					at = t
+				}
+				delete(deferredClosed, p)
+				if len(deferredClosed) == 0 {
+					return at
+				}
+			}
 		}
 	}
 	return at

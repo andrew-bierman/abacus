@@ -71,10 +71,18 @@ type Module struct {
 	// exportWait is Export's own deadline (exportTimeout; shorter only in tests).
 	exportWait time.Duration
 
-	mu      sync.Mutex
-	found   core.ProjectDiscovery
-	foundAt time.Time
-	counts  map[string]countMemo // by project directory: see cachedCounts
+	mu             sync.Mutex
+	found          core.ProjectDiscovery
+	foundAt        time.Time
+	counts         map[string]countMemo  // by project directory: see cachedCounts
+	countsInflight map[string]*countCall // by dir + fingerprint key: coalesces concurrent status reads
+}
+
+type countCall struct {
+	done   chan struct{}
+	counts core.TaskCounts
+	err    error
+	cut    bool
 }
 
 // discoveryTTL is how long a scan for the guide is kept (Guide runs on every read).
@@ -446,17 +454,37 @@ func (m *Module) Tasks(ctx context.Context) (core.TasksReport, error) {
 	if noTrackerAt(dir) {
 		return m.allTasks(ctx)
 	}
+	if ctx.Err() != nil {
+		if _, err := m.statusCounts(ctx, dir); err != nil {
+			return core.TasksReport{}, err
+		}
+	}
+	listCtx, cancelList := context.WithCancel(ctx)
+	var (
+		out, errOut []byte
+		exit        int
+		listErr     error
+		wg          sync.WaitGroup
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		out, errOut, exit, listErr = m.readSplit(listCtx, dir, readList)
+	}()
 	counts, err := m.statusCounts(ctx, dir)
 	if err != nil {
+		cancelList()
+		wg.Wait()
 		return core.TasksReport{}, err
 	}
+	wg.Wait()
+	cancelList()
 	r := core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: counts}
 	// The counts are already read: a list that fails costs the recent tasks and says why, not the whole answer.
-	out, errOut, exit, err := m.readSplit(ctx, dir, readList)
 	var issues []issueJSON
 	switch {
-	case err != nil || exit != 0:
-		r.Reason = "the recent tasks could not be read: " + readFailed("bd list", out, errOut, exit, err).Error()
+	case listErr != nil || exit != 0:
+		r.Reason = "the recent tasks could not be read: " + readFailed("bd list", out, errOut, exit, listErr).Error()
 	case json.Unmarshal(out, &issues) != nil:
 		r.Reason, issues = "the recent tasks could not be read: bd list: unreadable output", nil
 	}
@@ -526,22 +554,53 @@ func (m *Module) cachedCounts(ctx context.Context, dir string, tracker *Module) 
 		return tracker.statusCounts(ctx, dir)
 	}
 	key := fp + "|" + core.FolderFingerprint(dir)
-	m.mu.Lock()
-	kept, ok := m.counts[dir]
-	m.mu.Unlock()
-	if ok && kept.key == key && time.Since(kept.at) < countsTTL {
-		return kept.counts, nil
-	}
-	c, err := tracker.statusCounts(ctx, dir)
-	if err == nil {
+	inflightKey := dir + "\x00" + key
+	for {
 		m.mu.Lock()
-		if m.counts == nil {
-			m.counts = map[string]countMemo{}
+		if kept, ok := m.counts[dir]; ok && kept.key == key && time.Since(kept.at) < countsTTL {
+			m.mu.Unlock()
+			return kept.counts, nil
 		}
-		m.counts[dir] = countMemo{key, c, time.Now()}
+		if call := m.countsInflight[inflightKey]; call != nil {
+			m.mu.Unlock()
+			select {
+			case <-call.done:
+				if !call.cut {
+					return call.counts, call.err
+				}
+				continue
+			case <-ctx.Done():
+				return core.TaskCounts{}, ctx.Err()
+			}
+		}
+		call := &countCall{done: make(chan struct{}), cut: true}
+		if m.countsInflight == nil {
+			m.countsInflight = map[string]*countCall{}
+		}
+		m.countsInflight[inflightKey] = call
 		m.mu.Unlock()
+
+		var c core.TaskCounts
+		var runErr error
+		func() {
+			defer func() {
+				m.mu.Lock()
+				if runErr == nil {
+					if m.counts == nil {
+						m.counts = map[string]countMemo{}
+					}
+					m.counts[dir] = countMemo{key, c, time.Now()}
+				}
+				delete(m.countsInflight, inflightKey)
+				m.mu.Unlock()
+				call.counts, call.err = c, runErr
+				call.cut = runErr != nil && ctx.Err() != nil
+				close(call.done)
+			}()
+			c, runErr = tracker.statusCounts(ctx, dir)
+		}()
+		return c, runErr
 	}
-	return c, err
 }
 
 // allCounts is allTasks for a caller that only needs counts (doctor): each tracker's own `bd status`, no export,

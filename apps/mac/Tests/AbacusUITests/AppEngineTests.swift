@@ -1,3 +1,4 @@
+import AbacusKit
 import Foundation
 import Testing
 import AbacusUI
@@ -12,5 +13,13 @@ import AbacusUI
         let app = AbacusMacApp()
         for _ in 0..<3 { app.apply(AppSettings(binaryPath: "/nonexistent/abacus")) } // what opening Settings does
         #expect(AbacusMacApp.enginesMade == 1)
+    }
+
+    @Test func appStoreEngineUsesSandboxFleetBackendAndDemoBackend() {
+        let (liveAPI, _) = AbacusMacApp.makeAppStoreEngine(AppSettings(binaryPath: "", demo: false), version: "0.26.0")
+        #expect(liveAPI is SandboxFleetBackend)
+
+        let (demoAPI, _) = AbacusMacApp.makeAppStoreEngine(AppSettings(binaryPath: "", demo: true), version: "0.26.0")
+        #expect(demoAPI is DemoBackend)
     }
 }

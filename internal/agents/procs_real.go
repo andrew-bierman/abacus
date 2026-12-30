@@ -44,6 +44,9 @@ func scanProcesses(ctx context.Context) ([]Proc, error) {
 		if u, err := p.UidsWithContext(ctx); err == nil && len(u) > 0 {
 			pr.UID, pr.UIDKnown = int(u[0]), true
 		}
+		if harnessOf(pr) != "" {
+			pr.RexBlock = rexBlock(pr.PID)
+		}
 		if ms, err := p.CreateTimeWithContext(ctx); err == nil {
 			pr.StartUnix = ms / 1000
 		}

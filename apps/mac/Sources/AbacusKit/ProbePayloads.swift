@@ -8,72 +8,237 @@ public enum ProbeSchema {
     public static let tasksV1 = "abacus.tasks.v1"
 }
 
-/// Concurrency-safe, zero-ObjC-formatter RFC 3339 timestamp parser and formatter backed by
-/// Swift's `Sendable` `Date.ISO8601FormatStyle`.
+/// Concurrency-safe, zero-formatter pure-Swift UTF-8 RFC 3339 timestamp parser, validator, and formatter.
 public enum ProbeRFC3339 {
     private static let utc = TimeZone(secondsFromGMT: 0)!
-    private static let wholeColon = Date.ISO8601FormatStyle(
+    private static let fallbackFormat = Date.ISO8601FormatStyle(
         dateSeparator: .dash,
         dateTimeSeparator: .standard,
         timeSeparator: .colon,
         timeZoneSeparator: .colon,
         includingFractionalSeconds: false,
-        timeZone: utc
-    )
-    private static let wholeOmitted = Date.ISO8601FormatStyle(
-        dateSeparator: .dash,
-        dateTimeSeparator: .standard,
-        timeSeparator: .colon,
-        timeZoneSeparator: .omitted,
-        includingFractionalSeconds: false,
-        timeZone: utc
-    )
-    private static let fractionalColon = Date.ISO8601FormatStyle(
-        dateSeparator: .dash,
-        dateTimeSeparator: .standard,
-        timeSeparator: .colon,
-        timeZoneSeparator: .colon,
-        includingFractionalSeconds: true,
-        timeZone: utc
-    )
-    private static let fractionalOmitted = Date.ISO8601FormatStyle(
-        dateSeparator: .dash,
-        dateTimeSeparator: .standard,
-        timeSeparator: .colon,
-        timeZoneSeparator: .omitted,
-        includingFractionalSeconds: true,
         timeZone: utc
     )
 
-    /// Parses an RFC 3339 / ISO 8601 timestamp string (with or without fractional seconds, `Z` or `±HH:MM`).
+    /// Parses an RFC 3339 / ISO 8601 timestamp string (with or without fractional seconds, `Z`, `±HH:MM`, or `±HHMM`).
     public static func parse(_ raw: String) -> Date? {
+        guard !raw.isEmpty else { return nil }
+        if let first = raw.utf8.first, let last = raw.utf8.last, first < 0x80, last < 0x80 {
+            return parseContiguous(raw, strict: false)
+        }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let normalized = trimmed.uppercased()
-        if normalized.contains(".") {
-            return (try? fractionalColon.parse(normalized))
-                ?? (try? fractionalOmitted.parse(normalized))
-        }
-        return (try? wholeColon.parse(normalized))
-            ?? (try? wholeOmitted.parse(normalized))
+        return parseContiguous(trimmed, strict: false)
+    }
+
+    /// Parses a strict RFC 3339 timestamp (`YYYY-MM-DD[Tt]HH:MM:SS(.frac)?([Zz]|[+-]HH:MM)`)
+    /// with no leading/trailing whitespace and exact calendar validation.
+    static func parseStrict(_ raw: String) -> Date? {
+        guard !raw.isEmpty else { return nil }
+        return parseContiguous(raw, strict: true)
     }
 
     /// Formats a `Date` as UTC RFC 3339 (`YYYY-MM-DDTHH:MM:SSZ`).
     public static func format(_ date: Date) -> String {
-        wholeColon.format(date)
+        let ts = date.timeIntervalSince1970
+        guard ts.isFinite, ts >= -62_135_596_800, ts <= 253_402_300_799 else {
+            return fallbackFormat.format(date)
+        }
+        let totalSeconds = Int64(ts.rounded(.down))
+        var days = totalSeconds / 86_400
+        var rem = totalSeconds % 86_400
+        if rem < 0 {
+            rem += 86_400
+            days -= 1
+        }
+        let hour = Int(rem / 3_600)
+        let remMin = Int(rem % 3_600)
+        let minute = remMin / 60
+        let second = remMin % 60
+
+        let z = days + 719_468
+        let era = (z >= 0 ? z : z - 146_096) / 146_097
+        let doe = z - era * 146_097
+        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
+        let y = yoe + era * 400
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let day = Int(doy - (153 * mp + 2) / 5 + 1)
+        let month = Int(mp + (mp < 10 ? 3 : -9))
+        let year = Int(y + (month <= 2 ? 1 : 0))
+        guard (0...9999).contains(year) else {
+            return fallbackFormat.format(date)
+        }
+
+        let zero: UInt8 = 0x30
+        return String(unsafeUninitializedCapacity: 20) { buf in
+            buf[0] = zero + UInt8((year / 1_000) % 10)
+            buf[1] = zero + UInt8((year / 100) % 10)
+            buf[2] = zero + UInt8((year / 10) % 10)
+            buf[3] = zero + UInt8(year % 10)
+            buf[4] = 0x2D // '-'
+            buf[5] = zero + UInt8(month / 10)
+            buf[6] = zero + UInt8(month % 10)
+            buf[7] = 0x2D // '-'
+            buf[8] = zero + UInt8(day / 10)
+            buf[9] = zero + UInt8(day % 10)
+            buf[10] = 0x54 // 'T'
+            buf[11] = zero + UInt8(hour / 10)
+            buf[12] = zero + UInt8(hour % 10)
+            buf[13] = 0x3A // ':'
+            buf[14] = zero + UInt8(minute / 10)
+            buf[15] = zero + UInt8(minute % 10)
+            buf[16] = 0x3A // ':'
+            buf[17] = zero + UInt8(second / 10)
+            buf[18] = zero + UInt8(second % 10)
+            buf[19] = 0x5A // 'Z'
+            return 20
+        }
     }
 
     /// Validates strict RFC 3339 grammar and calendar validity.
     static func validate(_ raw: String, path: String) throws {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        guard !isBlank(raw) else {
             throw ProbeCardValidationError.missingRequiredField(path: "probe", field: path)
         }
-        let pattern = #"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$"#
-        guard raw.range(of: pattern, options: .regularExpression) != nil,
-              parse(raw) != nil else {
+        guard parseStrict(raw) != nil else {
             throw ProbeCardValidationError.invalidTimestamp(path: path, value: raw)
         }
+    }
+
+    static func isBlank(_ s: String) -> Bool {
+        for b in s.utf8 {
+            if b >= 0x80 {
+                return s.unicodeScalars.allSatisfy { CharacterSet.whitespacesAndNewlines.contains($0) }
+            }
+            if !isASCIIWhitespace(b) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func isASCIIWhitespace(_ b: UInt8) -> Bool {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x0B || b == 0x0C
+    }
+
+    private static func parseContiguous(_ raw: String, strict: Bool) -> Date? {
+        if let result = raw.utf8.withContiguousStorageIfAvailable({ parseBuffer($0, strict: strict) }) {
+            return result
+        }
+        let copy = Array(raw.utf8)
+        return copy.withUnsafeBufferPointer { parseBuffer($0, strict: strict) }
+    }
+
+    private static func parseBuffer(_ bytes: UnsafeBufferPointer<UInt8>, strict: Bool) -> Date? {
+        var lo = 0
+        var hi = bytes.count
+        if !strict {
+            while lo < hi, isASCIIWhitespace(bytes[lo]) { lo += 1 }
+            while hi > lo, isASCIIWhitespace(bytes[hi - 1]) { hi -= 1 }
+        }
+        guard hi - lo >= 20 else { return nil }
+
+        @inline(__always)
+        func digit(_ b: UInt8) -> Int? {
+            guard b >= 0x30, b <= 0x39 else { return nil }
+            return Int(b - 0x30)
+        }
+        @inline(__always)
+        func digits2(_ idx: Int) -> Int? {
+            guard let a = digit(bytes[idx]), let b = digit(bytes[idx + 1]) else { return nil }
+            return a * 10 + b
+        }
+
+        guard let y0 = digit(bytes[lo]),
+              let y1 = digit(bytes[lo + 1]),
+              let y2 = digit(bytes[lo + 2]),
+              let y3 = digit(bytes[lo + 3]),
+              bytes[lo + 4] == 0x2D,
+              let month = digits2(lo + 5),
+              bytes[lo + 7] == 0x2D,
+              let day = digits2(lo + 8),
+              bytes[lo + 10] == 0x54 || bytes[lo + 10] == 0x74,
+              let hour = digits2(lo + 11),
+              bytes[lo + 13] == 0x3A,
+              let minute = digits2(lo + 14),
+              bytes[lo + 16] == 0x3A,
+              let second = digits2(lo + 17)
+        else { return nil }
+
+        let year = y0 * 1_000 + y1 * 100 + y2 * 10 + y3
+        guard (1...12).contains(month),
+              (1...daysInMonth(year: year, month: month)).contains(day),
+              (0...23).contains(hour),
+              (0...59).contains(minute),
+              (0...59).contains(second)
+        else { return nil }
+
+        var pos = lo + 19
+        var frac = 0.0
+        if pos < hi, bytes[pos] == 0x2E { // '.'
+            pos += 1
+            let fracStart = pos
+            var fracValue: Int64 = 0
+            var fracScale = 1.0
+            var kept = 0
+            while pos < hi, let d = digit(bytes[pos]) {
+                if kept < 9 {
+                    fracValue = fracValue * 10 + Int64(d)
+                    fracScale *= 10.0
+                    kept += 1
+                }
+                pos += 1
+            }
+            guard pos > fracStart else { return nil }
+            frac = Double(fracValue) / fracScale
+        }
+
+        guard pos < hi else { return nil }
+        let tzMarker = bytes[pos]
+        let tzOffsetSeconds: Int
+        if tzMarker == 0x5A || tzMarker == 0x7A { // 'Z' / 'z'
+            guard pos + 1 == hi else { return nil }
+            tzOffsetSeconds = 0
+        } else if tzMarker == 0x2B || tzMarker == 0x2D { // '+' / '-'
+            let sign = tzMarker == 0x2B ? 1 : -1
+            let rem = hi - (pos + 1)
+            if rem == 5, bytes[pos + 3] == 0x3A {
+                guard let tzH = digits2(pos + 1), let tzM = digits2(pos + 4),
+                      tzH <= 23, tzM <= 59 else { return nil }
+                tzOffsetSeconds = sign * (tzH * 3_600 + tzM * 60)
+            } else if !strict, rem == 4 {
+                guard let tzH = digits2(pos + 1), let tzM = digits2(pos + 3),
+                      tzH <= 23, tzM <= 59 else { return nil }
+                tzOffsetSeconds = sign * (tzH * 3_600 + tzM * 60)
+            } else {
+                return nil
+            }
+        } else {
+            return nil
+        }
+
+        let days = daysFromCivil(year: Int64(year), month: Int64(month), day: Int64(day))
+        let whole = days * 86_400 + Int64(hour) * 3_600 + Int64(minute) * 60 + Int64(second) - Int64(tzOffsetSeconds)
+        return Date(timeIntervalSince1970: Double(whole) + frac)
+    }
+
+    private static func daysInMonth(year: Int, month: Int) -> Int {
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: 31
+        case 4, 6, 9, 11: 30
+        case 2: ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)) ? 29 : 28
+        default: 0
+        }
+    }
+
+    private static func daysFromCivil(year: Int64, month: Int64, day: Int64) -> Int64 {
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
     }
 }
 
@@ -330,24 +495,37 @@ public struct ProbeQuotaPayload: Codable, Equatable, Sendable {
     /// Compact host-lane quota summary (for example `"5h 62% 7d 38%"`), favoring the active entry.
     public func compactSummary() -> String? {
         guard !entries.isEmpty else { return nil }
-        let ordered = entries.sorted { lhs, rhs in
-            let la = lhs.active == true
-            let ra = rhs.active == true
-            if la != ra { return la }
-            return lhs.windows.count > rhs.windows.count
-        }
-        for entry in ordered {
-            let parts = entry.windows.prefix(2).compactMap { window -> String? in
-                guard let pct = window.effectiveUsedPct else { return nil }
+        var bestActive = false
+        var bestWindowCount = -1
+        var bestSummary: String?
+        for entry in entries {
+            let isActive = entry.active == true
+            let winCount = entry.windows.count
+            if bestSummary != nil {
+                if bestActive && !isActive { continue }
+                if bestActive == isActive && winCount <= bestWindowCount { continue }
+            }
+            var firstPart: String?
+            var secondPart: String?
+            for window in entry.windows.prefix(2) {
+                guard let pct = window.effectiveUsedPct else { continue }
                 let label = Sanitize.line(window.name).trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !label.isEmpty else { return nil }
-                return "\(label) \(Int(pct.rounded()))%"
+                guard !label.isEmpty else { continue }
+                let formatted = "\(label) \(Int(pct.rounded()))%"
+                if firstPart == nil {
+                    firstPart = formatted
+                } else {
+                    secondPart = formatted
+                    break
+                }
             }
-            if !parts.isEmpty {
-                return parts.joined(separator: " ")
+            if let firstPart {
+                bestActive = isActive
+                bestWindowCount = winCount
+                bestSummary = secondPart.map { "\(firstPart) \($0)" } ?? firstPart
             }
         }
-        return nil
+        return bestSummary
     }
 }
 
@@ -577,8 +755,15 @@ public struct ProbeSpendPayload: Codable, Equatable, Sendable {
         if let explicit = totals?.costUSD, explicit.isFinite {
             totalUSD = max(0, explicit)
         } else {
-            let values = entries.compactMap(\.costUSD).filter { $0.isFinite && $0 >= 0 }
-            totalUSD = values.isEmpty ? nil : values.reduce(0, +)
+            var sum = 0.0
+            var hasValue = false
+            for entry in entries {
+                if let cost = entry.costUSD, cost.isFinite, cost >= 0 {
+                    sum += cost
+                    hasValue = true
+                }
+            }
+            totalUSD = hasValue ? sum : nil
         }
         guard let totalUSD else { return nil }
         let formattedTotal = String(format: "$%.2f", totalUSD)
