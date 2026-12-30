@@ -85,13 +85,23 @@ type rawDependency struct {
 }
 
 // UnmarshalJSON lets a dependency be a bare issue id (treated as a blocking one) as well as an
-// object.
+// object. Dispatching on the first non-whitespace byte avoids a failed string unmarshal on every
+// object dependency (the common export shape).
 func (d *rawDependency) UnmarshalJSON(b []byte) error {
-	var id string
-	if json.Unmarshal(b, &id) == nil {
+	i := 0
+	for i < len(b) && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n') {
+		i++
+	}
+	b = b[i:]
+	if len(b) > 0 && b[0] == '"' {
+		var id string
+		if err := json.Unmarshal(b, &id); err != nil {
+			return err
+		}
 		*d = rawDependency{DependsOnID: id}
 		return nil
 	}
+	*d = rawDependency{}
 	type plain rawDependency
 	return json.Unmarshal(b, (*plain)(d))
 }
@@ -105,38 +115,102 @@ func (r rawIssue) issue() Issue {
 		i.Priority = *r.Priority
 	}
 	// A missing or unparseable time is left zero: it only affects a staleness hint.
-	if t, err := time.Parse(time.RFC3339, r.UpdatedAt); err == nil {
-		i.UpdatedAt = t
+	if r.UpdatedAt != "" {
+		if t, err := time.Parse(time.RFC3339, r.UpdatedAt); err == nil {
+			i.UpdatedAt = t
+		}
 	}
-	for _, d := range r.Dependencies {
-		target := d.DependsOnID
-		if target == "" {
-			target = d.ID
+	if len(r.Dependencies) > 0 {
+		i.DependsOn = make([]Dependency, 0, len(r.Dependencies))
+		for _, d := range r.Dependencies {
+			target := d.DependsOnID
+			if target == "" {
+				target = d.ID
+			}
+			if target == "" {
+				continue
+			}
+			t := d.Type
+			if t == "" {
+				t = d.DependencyType
+			}
+			// The owner of the record is the dependent, whatever issue_id says: a record that names
+			// another issue_id would otherwise invert or lose the edge.
+			dep := Dependency{ID: target, Type: ParseDepType(t)}
+			if dep.Type == DepWaitsFor {
+				dep.Gate = core.GateOf(d.Metadata)
+			}
+			i.DependsOn = append(i.DependsOn, dep)
 		}
-		if target == "" {
-			continue
-		}
-		t := d.Type
-		if t == "" {
-			t = d.DependencyType
-		}
-		// The owner of the record is the dependent, whatever issue_id says: a record that names
-		// another issue_id would otherwise invert or lose the edge.
-		dep := Dependency{ID: target, Type: ParseDepType(t)}
-		if dep.Type == DepWaitsFor {
-			dep.Gate = core.GateOf(d.Metadata)
-		}
-		i.DependsOn = append(i.DependsOn, dep)
 	}
 	return i
+}
+
+// defaultParseBufSize sizes initial read/scan buffers cleanly without allocating 2 MiB for small
+// exports; bufio.Scanner still grows up to maxExport when a single line exceeds this.
+const (
+	minParseBufSize     = 4 << 10
+	defaultParseBufSize = 64 << 10
+)
+
+func appendIssue(out []Issue, idx map[string]int, ri *rawIssue) []Issue {
+	if ri.ID == "" || (ri.Kind != "" && ri.Kind != "issue") {
+		return out
+	}
+	i := ri.issue()
+	if at, dup := idx[i.ID]; dup {
+		out[at] = i
+		return out
+	}
+	idx[i.ID] = len(out)
+	return append(out, i)
+}
+
+func decodeIssueArray(r io.Reader) ([]Issue, error) {
+	var raws []rawIssue
+	dec := json.NewDecoder(r)
+	err := dec.Decode(&raws)
+	if err == nil {
+		if _, end := dec.Token(); tooLarge(end) {
+			err = end
+		} else if end != io.EOF {
+			err = errors.New("unexpected data after the list")
+		}
+	}
+	if tooLarge(err) {
+		return nil, errTooLarge
+	}
+	if err != nil {
+		return nil, fmt.Errorf("unreadable issue list: %w", err)
+	}
+	if len(raws) == 0 {
+		return nil, nil
+	}
+	idx := make(map[string]int, len(raws))
+	out := make([]Issue, 0, len(raws))
+	for k := range raws {
+		out = appendIssue(out, idx, &raws[k])
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
 }
 
 // ParseIssues reads a JSON array of issues or JSONL (one issue per line, blank lines skipped).
 // Records without an id are skipped; a repeated id keeps the last record in the first one's
 // position, as the tracker's own loader does. Malformed JSON is an error, never a partial graph.
 func ParseIssues(r io.Reader) ([]Issue, error) {
-	br := bufio.NewReaderSize(&capReader{r: r}, 1<<20)
-	var raws []rawIssue
+	return parseIssues(r, defaultParseBufSize)
+}
+
+func parseIssues(r io.Reader, bufSize int) ([]Issue, error) {
+	if bufSize < minParseBufSize {
+		bufSize = minParseBufSize
+	} else if bufSize > defaultParseBufSize {
+		bufSize = defaultParseBufSize
+	}
+	br := bufio.NewReaderSize(&capReader{r: r}, bufSize)
 	first, err := peekNonSpace(br)
 	switch {
 	case err == io.EOF:
@@ -146,24 +220,12 @@ func ParseIssues(r io.Reader) ([]Issue, error) {
 	case err != nil:
 		return nil, err
 	case first == '[':
-		dec := json.NewDecoder(br)
-		err := dec.Decode(&raws)
-		if err == nil {
-			if _, end := dec.Token(); tooLarge(end) {
-				err = end
-			} else if end != io.EOF {
-				err = errors.New("unexpected data after the list")
-			}
-		}
-		if tooLarge(err) {
-			return nil, errTooLarge
-		}
-		if err != nil {
-			return nil, fmt.Errorf("unreadable issue list: %w", err)
-		}
+		return decodeIssueArray(br)
 	default:
 		sc := bufio.NewScanner(br)
-		sc.Buffer(make([]byte, 0, 1<<20), maxExport)
+		sc.Buffer(make([]byte, 0, bufSize), maxExport)
+		idx := make(map[string]int)
+		var out []Issue
 		for n := 1; sc.Scan(); n++ {
 			line := bytes.TrimSpace(sc.Bytes())
 			if len(line) == 0 {
@@ -176,7 +238,7 @@ func ParseIssues(r io.Reader) ([]Issue, error) {
 				}
 				return nil, fmt.Errorf("unreadable issue on line %d", n)
 			}
-			raws = append(raws, ri)
+			out = appendIssue(out, idx, &ri)
 		}
 		if err := sc.Err(); err != nil {
 			if tooLarge(err) {
@@ -184,20 +246,41 @@ func ParseIssues(r io.Reader) ([]Issue, error) {
 			}
 			return nil, fmt.Errorf("unreadable issue export: %w", err)
 		}
+		return out, nil
 	}
-	idx := map[string]int{}
+}
+
+// parseIssueBytes parses an in-memory export slice (already checked against maxExport) without
+// allocating intermediate bufio reader/scanner buffers.
+func parseIssueBytes(b []byte) ([]Issue, error) {
+	trimmed := bytes.TrimSpace(b)
+	if len(trimmed) == 0 {
+		return nil, nil
+	}
+	if trimmed[0] == '[' {
+		return decodeIssueArray(bytes.NewReader(trimmed))
+	}
+	idx := make(map[string]int)
 	var out []Issue
-	for _, ri := range raws {
-		if ri.ID == "" || (ri.Kind != "" && ri.Kind != "issue") {
+	rem := b
+	for n := 1; len(rem) > 0; n++ {
+		var line []byte
+		if nl := bytes.IndexByte(rem, '\n'); nl >= 0 {
+			line = rem[:nl]
+			rem = rem[nl+1:]
+		} else {
+			line = rem
+			rem = nil
+		}
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
 			continue
 		}
-		i := ri.issue()
-		if at, dup := idx[i.ID]; dup {
-			out[at] = i
-			continue
+		var ri rawIssue
+		if err := json.Unmarshal(line, &ri); err != nil {
+			return nil, fmt.Errorf("unreadable issue on line %d", n)
 		}
-		idx[i.ID] = len(out)
-		out = append(out, i)
+		out = appendIssue(out, idx, &ri)
 	}
 	return out, nil
 }
@@ -260,14 +343,13 @@ func (s FileSource) bounded() bool { return s.Ref != nil && s.Ref.Dir() != "" }
 
 var errOutside = errors.New("the issue export resolves outside the tracker directory (a symlink), so it was not read")
 
-// locate finds the export. It returns "" and a nil error when there is none, and an error when
-// one was found but refused.
-func (s FileSource) locate() (string, error) {
+// locateStat finds the export along with its FileInfo so Freshness avoids a second os.Stat.
+func (s FileSource) locateStat() (string, os.FileInfo, error) {
 	dir := s.dir()
 	if dir == "" {
 		var err error
 		if dir, err = os.Getwd(); err != nil {
-			return "", nil
+			return "", nil, nil
 		}
 	}
 	dir, _ = filepath.Abs(dir)
@@ -275,16 +357,23 @@ func (s FileSource) locate() (string, error) {
 		p := filepath.Join(dir, ExportFile)
 		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
 			if !within(dir, p) {
-				return "", errOutside
+				return "", nil, errOutside
 			}
-			return p, nil
+			return p, fi, nil
 		}
 		parent := filepath.Dir(dir)
 		if s.bounded() || parent == dir {
-			return "", nil
+			return "", nil, nil
 		}
 		dir = parent
 	}
+}
+
+// locate finds the export. It returns "" and a nil error when there is none, and an error when
+// one was found but refused.
+func (s FileSource) locate() (string, error) {
+	p, _, err := s.locateStat()
+	return p, err
 }
 
 // within reports whether file, with every symlink resolved, is inside root, also resolved.
@@ -334,17 +423,26 @@ func (s FileSource) Issues(ctx context.Context) ([]Issue, error) {
 		if err != nil {
 			return nil, err
 		}
-		return ParseIssues(bytes.NewReader(out))
+		return parseIssueBytes(out)
 	}
 	f, err := os.Open(p)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the issue export: %w", err)
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err == nil && fi.Size() > maxExport {
-		return nil, errTooLarge
+	bufSize := defaultParseBufSize
+	if fi, err := f.Stat(); err == nil {
+		if fi.Size() > maxExport {
+			return nil, errTooLarge
+		}
+		if fi.Size() == 0 {
+			return nil, nil
+		}
+		if fi.Size()+1 < int64(bufSize) {
+			bufSize = int(fi.Size()) + 1
+		}
 	}
-	return ParseIssues(f)
+	return parseIssues(f, bufSize)
 }
 
 // staleSlack is how far the tracker data may be ahead of the export before the export counts
@@ -379,12 +477,8 @@ type FreshnessSource interface {
 // Freshness stats the export and the tracker data beside it. It reports false when there is no
 // export to judge.
 func (s FileSource) Freshness() (Freshness, bool) {
-	p := s.Path()
-	if p == "" {
-		return Freshness{}, false
-	}
-	fi, err := os.Stat(p)
-	if err != nil {
+	p, fi, err := s.locateStat()
+	if err != nil || p == "" || fi == nil {
 		return Freshness{}, false
 	}
 	return Freshness{Export: fi.ModTime(), Data: newestData(filepath.Dir(p))}, true
@@ -402,11 +496,16 @@ func newestData(beads string) time.Time {
 			newest = fi.ModTime()
 		}
 	}
-	for _, pat := range []string{"*.db", "*.db-wal"} {
-		names, _ := filepath.Glob(filepath.Join(beads, pat))
-		for _, n := range names {
-			if fi, err := os.Lstat(n); err == nil && fi.Mode().IsRegular() {
-				note(fi)
+	if entries, err := os.ReadDir(beads); err == nil {
+		for _, d := range entries {
+			name := d.Name()
+			if !strings.HasSuffix(name, ".db") && !strings.HasSuffix(name, ".db-wal") {
+				continue
+			}
+			if d.Type().IsRegular() {
+				if fi, err := d.Info(); err == nil {
+					note(fi)
+				}
 			}
 		}
 	}
