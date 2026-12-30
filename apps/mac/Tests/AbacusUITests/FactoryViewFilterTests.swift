@@ -87,4 +87,51 @@ import Testing
         let byOffline = FactoryView.filter(snapshot: snap, query: "offline", attentionOnly: false)
         #expect(byOffline.lanes.map(\.host) == ["hetzner-5"])
     }
+
+    @Test func hostsExtractionHostFilterAndCollapseState() {
+        let snap = sampleSnapshot()
+        #expect(FactoryView.hosts(in: snap) == ["nucbox", "macmini"])
+
+        let macOnly = FactoryView.filter(snapshot: snap, query: "", attentionOnly: false, host: "MACMINI")
+        #expect(macOnly.lanes.map(\.host) == ["macmini"])
+        #expect(macOnly.attention.isEmpty)
+        #expect(macOnly.events.map(\.id) == ["ag-1"])
+
+        let nucOnly = FactoryView.filter(snapshot: snap, query: "", attentionOnly: false, host: "nucbox")
+        #expect(nucOnly.lanes.map(\.host) == ["nucbox"])
+        #expect(nucOnly.attention.map(\.id) == ["ac-12"])
+        #expect(nucOnly.events.map(\.id) == ["ac-12"])
+
+        var collapsed: Set<String> = []
+        #expect(!FactoryView.isHostCollapsed("nucbox", in: collapsed))
+        FactoryView.toggleHostCollapsed("NucBox", in: &collapsed)
+        #expect(FactoryView.isHostCollapsed("nucbox", in: collapsed))
+        FactoryView.toggleHostCollapsed("nucbox", in: &collapsed)
+        #expect(!FactoryView.isHostCollapsed("nucbox", in: collapsed))
+    }
+
+    @Test func inspectorNavigationTargetAndClipboardSummary() {
+        let snap = sampleSnapshot()
+        let runItem = FactoryInspectorItem(laneItem: snap.lanes[0].items[0])
+        #expect(FactoryView.navigationTarget(for: runItem) == .tasks(id: "ac-12"))
+        #expect(runItem.clipboardSummary.contains("ac-12"))
+        #expect(runItem.clipboardSummary.contains("@nucbox"))
+
+        let agentItem = FactoryInspectorItem(laneItem: snap.lanes[1].items[0])
+        #expect(FactoryView.navigationTarget(for: agentItem) == .agents(id: "ag-1"))
+
+        let quotaAttn = FactoryInspectorItem(attention: FactoryAttentionItem(
+            kind: "quota", id: "claude-pro", host: "macmini", reason: "97% used", tone: .warn
+        ))
+        #expect(FactoryView.navigationTarget(for: quotaAttn) == .agents(id: nil))
+
+        let offlineAttn = FactoryInspectorItem(attention: FactoryAttentionItem(
+            kind: "unreachable", id: "hetzner-5", host: "hetzner-5", reason: "host unreachable", tone: .fail
+        ))
+        #expect(FactoryView.navigationTarget(for: offlineAttn) == .queues)
+
+        let eventItem = FactoryInspectorItem(event: snap.events[0])
+        #expect(FactoryView.navigationTarget(for: eventItem) == .tasks(id: "ac-12"))
+        #expect(eventItem.transition == "In progress → Stalled")
+    }
 }
