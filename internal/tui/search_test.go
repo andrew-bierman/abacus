@@ -928,3 +928,85 @@ func TestQueryLineKeepsTheTypedEndWithWideRunes(t *testing.T) {
 		t.Fatalf("width %d > 40", w)
 	}
 }
+
+func TestSearchOverlayCachesRegionAcrossCursorMovesAndNeverMutatesCache(t *testing.T) {
+	m := open(t, 100, 24, "e")
+	first := m.View()
+	o := m.(*Model).search
+	if !o.cache.valid || len(o.targets) < 3 {
+		t.Fatalf("expected cached region with >=3 targets, valid=%v targets=%d", o.cache.valid, len(o.targets))
+	}
+	cachedLines := o.cache.lines
+	cachedAt := o.cache.at
+	origRow0 := cachedLines[cachedAt[0]]
+	origRow1 := cachedLines[cachedAt[1]]
+
+	// Moving cursor reuses the exact cached lines slice and never overwrites cached rows with the highlight.
+	m = press(m, "down")
+	second := m.View()
+	if &o.cache.lines[0] != &cachedLines[0] {
+		t.Fatal("cursor movement rebuilt the cached region slice")
+	}
+	if o.cache.lines[cachedAt[0]] != origRow0 || o.cache.lines[cachedAt[1]] != origRow1 {
+		t.Fatal("cursor highlight mutated the cached region lines")
+	}
+	if second == first {
+		t.Fatal("expected view to change when moving cursor down")
+	}
+
+	// Moving back up produces the exact initial view byte-for-byte.
+	m = press(m, "up")
+	if got := m.View(); got != first {
+		t.Fatalf("moving down then up changed rendered frame:\ngot:\n%s\nwant:\n%s", got, first)
+	}
+
+	// Width change invalidates and rebuilds cache cleanly.
+	m = sized(m, 120, 24)
+	_ = m.View()
+	if o.cache.iw != innerW(120) {
+		t.Fatalf("cache width = %d, want %d", o.cache.iw, innerW(120))
+	}
+}
+
+func TestSearchOverlayPageHomeEndAndCtrlWNavigation(t *testing.T) {
+	m := open(t, 100, 18, "e")
+	_ = m.View()
+	o := m.(*Model).search
+	if len(o.targets) < 4 {
+		t.Fatalf("expected at least 4 search targets, got %d", len(o.targets))
+	}
+
+	// End jumps to last result; Home returns to first.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	if o.sel != len(o.targets)-1 {
+		t.Fatalf("End sel=%d, want %d", o.sel, len(o.targets)-1)
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyHome})
+	if o.sel != 0 {
+		t.Fatalf("Home sel=%d, want 0", o.sel)
+	}
+
+	// PgDown advances by pageStep (clamped to last); PgUp returns toward 0.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	if o.sel == 0 {
+		t.Fatalf("PgDown did not advance cursor (targets=%d)", len(o.targets))
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	if o.sel != 0 {
+		t.Fatalf("PgUp from first page sel=%d, want 0", o.sel)
+	}
+
+	// Ctrl+W deletes the previous word (including trailing spaces) without closing the overlay.
+	m = open(t, 100, 24, "status:open renewal  ")
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
+	if got := string(m.(*Model).search.text); got != "status:open " {
+		t.Fatalf("first ctrl+w = %q, want %q", got, "status:open ")
+	}
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
+	if got := string(m.(*Model).search.text); got != "" {
+		t.Fatalf("second ctrl+w = %q, want empty", got)
+	}
+	if !overlayOpen(m) {
+		t.Fatal("ctrl+w closed the overlay")
+	}
+}
