@@ -346,19 +346,23 @@ struct StatusBar: View {
     let model: AppModel
     @Environment(\.leaveDemo) private var leave
     var body: some View {
-        HStack(spacing: Space.md) {
-            if model.isDemo {
-                Label("Demo data", systemImage: "theatermasks").foregroundStyle(Tone.demo.color)
-                if let leave { Button("Use my own data") { leave() }.linkButtonStyle() }
+        ScrollView(.horizontal) {
+            HStack(spacing: Space.md) {
+                if model.isDemo {
+                    Label("Demo data", systemImage: "theatermasks").foregroundStyle(Tone.demo.color)
+                    if let leave { Button("Use my own data") { leave() }.linkButtonStyle() }
+                }
+                Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
+                    Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
+                }
+                if let n = model.engineNote { CopyableMessage(report: ErrorReport.text(message: n, app: model.versions.app, engine: model.versions.engine)) { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) } } }
+                if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.linkButtonStyle() }
+                if model.checkingSetup { Label("Checking your setup", systemImage: "hourglass") }
             }
-            Label { Text(LocalizedStringKey(StatusBar.liveText(mode: model.mode, state: model.connection))) } icon: {
-                Image(systemName: StatusBar.liveSymbol(mode: model.mode, state: model.connection))
-            }
-            if let n = model.engineNote { CopyableMessage(report: ErrorReport.text(message: n, app: model.versions.app, engine: model.versions.engine)) { Label { Text(verbatim: n) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tone.warning.color) } } }
-            if case .failed? = model.connection { Button("Reconnect") { Task { await model.reconnect() } }.linkButtonStyle() }
-            if model.checkingSetup { Label("Checking your setup", systemImage: "hourglass") }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollIndicators(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
         .hint()
         .windowFooterBar()
         .accessibilityElement(children: .combine)
@@ -509,7 +513,17 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: Layout.settingsWidth)
+        .modifier(PlatformSettingsSizing())
         .fileImporter(isPresented: $choosingBinary, allowedContentTypes: [.unixExecutable, .item]) { if case .success(let u) = $0 { settings.binaryPath = u.path } }
+    }
+}
+
+private struct PlatformSettingsSizing: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.frame(width: Layout.settingsWidth)
+        #else
+        content
+        #endif
     }
 }
