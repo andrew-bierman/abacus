@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Abacus</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f14;
+      --surface: #121821;
+      --surface-2: #18212d;
+      --border: #263244;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(11, 15, 20, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-family: var(--mono);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+    .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
+    .pill.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+    .pill.accent { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button, input, select {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+    }
+    button {
+      cursor: pointer;
+      background: var(--surface-2);
+    }
+    button:hover { border-color: var(--accent); }
+    input:focus, select:focus, button:focus {
+      outline: 2px solid rgba(56, 189, 248, 0.4);
+      outline-offset: 1px;
+    }
+    label.toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+    }
+    .auth-bar {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--warn);
+      border-radius: 8px;
+      padding: 10px 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .auth-bar.visible { display: flex; }
+    .auth-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    section.panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .rail-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+    }
+    .rail-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--warn);
+      border-radius: 6px;
+      padding: 10px;
+      display: grid;
+      gap: 4px;
+    }
+    .rail-item.danger { border-left-color: var(--danger); }
+    .rail-item.ok { border-left-color: var(--ok); }
+    .lanes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .lane {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      align-content: start;
+    }
+    .lane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .lane-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 12px;
+      display: grid;
+      gap: 4px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+    .card-title { font-weight: 600; font-size: 14px; }
+    .card-sub { font-size: 12px; color: var(--muted); }
+    .stat-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 0;
+    }
+    .stat-val { font-family: var(--mono); font-size: 16px; font-weight: 600; }
+    .progress-wrap { display: grid; gap: 4px; }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .progress-track {
+      height: 7px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+    }
+    .progress-fill.warn { background: var(--warn); }
+    .progress-fill.danger { background: var(--danger); }
+    .kv-list { display: grid; gap: 4px; font-size: 12px; }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px dashed rgba(38, 50, 68, 0.7);
+      padding-bottom: 3px;
+    }
+    .kv-key { color: var(--muted); }
+    .kv-val { font-family: var(--mono); text-align: right; word-break: break-word; }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .mono { font-family: var(--mono); }
+    .muted { color: var(--muted); }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .actions-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      display: none;
+      z-index: 20;
+    }
+    .toast.visible { display: block; }
+    .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+    kbd {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--bg);
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Abacus</h1>
+      <span id="host-pill" class="pill">host: -</span>
+      <span id="health-pill" class="pill">health: checking</span>
+      <span id="updated-pill" class="pill">updated: -</span>
+    </div>
+    <div class="controls">
+      <label class="toggle">
+        <input id="auto-refresh-toggle" type="checkbox" checked>
+        <span>Auto 30s</span>
+      </label>
+      <button id="refresh-btn" type="button" title="Refresh now (r)">Refresh <kbd>r</kbd></button>
+      <button id="token-toggle-btn" type="button">Token</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="auth-bar" class="auth-bar">
+      <div id="auth-message" class="muted">Optional bearer token (stored in sessionStorage for this tab)</div>
+      <form id="auth-form" class="auth-form">
+        <input id="token-input" type="password" placeholder="Bearer token" autocomplete="off">
+        <button type="submit">Save</button>
+        <button id="token-clear-btn" type="button">Clear</button>
+      </form>
+    </div>
+
+    <section class="panel" aria-labelledby="rail-heading">
+      <div class="panel-head">
+        <h2 id="rail-heading">Needs You / Blocked Rail</h2>
+        <span id="rail-count" class="pill">0</span>
+      </div>
+      <div id="rail-list" class="rail-list"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="lanes-heading">
+      <div class="panel-head">
+        <h2 id="lanes-heading">Factory Host &amp; Status Lanes</h2>
+        <span id="hosts-summary" class="pill">0 hosts</span>
+      </div>
+      <div id="lanes-grid" class="lanes-grid"></div>
+    </section>
+
+    <div class="two-col">
+      <section class="panel" aria-labelledby="quota-spend-heading">
+        <div class="panel-head">
+          <h2 id="quota-spend-heading">Quota &amp; Spend Summary</h2>
+          <span id="spend-total-pill" class="pill">$0.00</span>
+        </div>
+        <div id="quota-spend-body" class="cards-grid"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="cards-heading">
+        <div class="panel-head">
+          <h2 id="cards-heading">Probe Cards</h2>
+          <span id="cards-count" class="pill">0</span>
+        </div>
+        <div id="cards-grid" class="cards-grid"></div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="tasks-heading">
+      <div class="panel-head">
+        <h2 id="tasks-heading">Tasks</h2>
+        <div class="controls">
+          <input id="task-search" type="search" placeholder="Search tasks (/)" aria-label="Search tasks">
+          <select id="task-status-filter" aria-label="Filter by status">
+            <option value="all">All statuses</option>
+            <option value="open">open</option>
+            <option value="in_progress">in_progress</option>
+            <option value="blocked">blocked</option>
+            <option value="closed">closed</option>
+          </select>
+          <span id="tasks-count" class="pill">0</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Prio</th>
+              <th>ID</th>
+              <th>Title</th>
+              <th>Status</th>
+              <th>Type</th>
+              <th>Assignee</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody id="tasks-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const TOKEN_KEY = "abacus_bearer_token";
+      const AUTO_REFRESH_MS = 30000;
+
+      const state = {
+        health: null,
+        quota: null,
+        spend: null,
+        tasks: null,
+        cards: [],
+        errors: {},
+        authRequired: false,
+        timer: null,
+        loading: false
+      };
+
+      const el = {
+        hostPill: document.getElementById("host-pill"),
+        healthPill: document.getElementById("health-pill"),
+        updatedPill: document.getElementById("updated-pill"),
+        autoRefresh: document.getElementById("auto-refresh-toggle"),
+        refreshBtn: document.getElementById("refresh-btn"),
+        tokenToggleBtn: document.getElementById("token-toggle-btn"),
+        authBar: document.getElementById("auth-bar"),
+        authMessage: document.getElementById("auth-message"),
+        authForm: document.getElementById("auth-form"),
+        tokenInput: document.getElementById("token-input"),
+        tokenClearBtn: document.getElementById("token-clear-btn"),
+        railCount: document.getElementById("rail-count"),
+        railList: document.getElementById("rail-list"),
+        hostsSummary: document.getElementById("hosts-summary"),
+        lanesGrid: document.getElementById("lanes-grid"),
+        spendTotalPill: document.getElementById("spend-total-pill"),
+        quotaSpendBody: document.getElementById("quota-spend-body"),
+        cardsCount: document.getElementById("cards-count"),
+        cardsGrid: document.getElementById("cards-grid"),
+        taskSearch: document.getElementById("task-search"),
+        taskStatusFilter: document.getElementById("task-status-filter"),
+        tasksCount: document.getElementById("tasks-count"),
+        tasksTbody: document.getElementById("tasks-tbody"),
+        toast: document.getElementById("toast")
+      };
+
+      function clearNode(node) {
+        while (node.firstChild) {
+          node.removeChild(node.firstChild);
+        }
+      }
+
+      function node(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined && text !== null) n.textContent = String(text);
+        return n;
+      }
+
+      function showToast(msg) {
+        el.toast.textContent = String(msg);
+        el.toast.classList.add("visible");
+        setTimeout(function () {
+          el.toast.classList.remove("visible");
+        }, 2500);
+      }
+
+      function getToken() {
+        try {
+          return sessionStorage.getItem(TOKEN_KEY) || "";
+        } catch (_) {
+          return "";
+        }
+      }
+
+      function setToken(tok) {
+        try {
+          if (tok) {
+            sessionStorage.setItem(TOKEN_KEY, tok);
+          } else {
+            sessionStorage.removeItem(TOKEN_KEY);
+          }
+        } catch (_) {}
+      }
+
+      async function fetchEndpoint(path) {
+        const headers = { Accept: "application/json" };
+        const tok = getToken();
+        if (tok && path !== "/healthz") {
+          headers.Authorization = "Bearer " + tok;
+        }
+        const resp = await fetch(path, { headers: headers, cache: "no-store" });
+        if (resp.status === 401) {
+          const err = new Error("unauthorized");
+          err.status = 401;
+          throw err;
+        }
+        if (!resp.ok) {
+          throw new Error("HTTP " + resp.status);
+        }
+        return resp.json();
+      }
+
+      function formatTime(iso) {
+        if (!iso) return "-";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+
+      function formatMoney(v, currency) {
+        if (typeof v !== "number" || !Number.isFinite(v)) return "-";
+        const cur = currency || "USD";
+        return (cur === "USD" ? "$" : cur + " ") + v.toFixed(2);
+      }
+
+      function normalizeCards(raw) {
+        if (!raw) return [];
+        if (Array.isArray(raw)) return raw;
+        if (typeof raw === "object") return [raw];
+        return [];
+      }
+
+      function statusTone(status) {
+        const s = String(status || "").toLowerCase();
+        if (s === "blocked" || s === "error" || s === "danger") return "danger";
+        if (s === "in_progress" || s === "warn" || s === "warning") return "accent";
+        if (s === "closed" || s === "done" || s === "ok" || s === "online") return "ok";
+        return "";
+      }
+
+      function renderHeader() {
+        const hosts = collectHosts();
+        el.hostPill.textContent = "host: " + (hosts.length ? hosts.join(", ") : window.location.host);
+        if (state.health && state.health.ok) {
+          el.healthPill.textContent = "health: ok";
+          el.healthPill.className = "pill ok";
+        } else if (state.errors.healthz) {
+          el.healthPill.textContent = "health: " + state.errors.healthz;
+          el.healthPill.className = "pill danger";
+        } else {
+          el.healthPill.textContent = "health: unknown";
+          el.healthPill.className = "pill warn";
+        }
+        el.updatedPill.textContent = "updated: " + formatTime(new Date().toISOString());
+
+        if (state.authRequired) {
+          el.authBar.classList.add("visible");
+          el.authMessage.textContent = "Bearer token required by server (401 Unauthorized). Stored in sessionStorage.";
+        }
+      }
+
+      function collectHosts() {
+        const set = new Set();
+        if (state.quota && state.quota.host) set.add(state.quota.host);
+        if (state.spend && state.spend.host) set.add(state.spend.host);
+        if (state.tasks && state.tasks.host) set.add(state.tasks.host);
+        for (const c of state.cards) {
+          if (c && c.host) set.add(c.host);
+        }
+        return Array.from(set);
+      }
+
+      function renderRail() {
+        clearNode(el.railList);
+        const items = [];
+
+        for (const key of Object.keys(state.errors)) {
+          if (state.errors[key]) {
+            items.push({
+              tone: "danger",
+              title: "Endpoint error: /" + key,
+              detail: state.errors[key]
+            });
+          }
+        }
+
+        const payloads = [
+          ["quota", state.quota],
+          ["spend", state.spend],
+          ["tasks", state.tasks]
+        ];
+        for (const pair of payloads) {
+          const p = pair[1];
+          if (!p) continue;
+          if (p.error) {
+            items.push({ tone: "danger", title: pair[0] + " probe error", detail: p.error });
+          } else if (p.stale) {
+            items.push({ tone: "warn", title: pair[0] + " probe stale", detail: "Collected " + formatTime(p.collected_at) });
+          }
+        }
+
+        if (state.quota && Array.isArray(state.quota.entries)) {
+          for (const entry of state.quota.entries) {
+            for (const w of entry.windows || []) {
+              const used = effectiveUsedPct(w);
+              if (used !== null && used >= 85) {
+                items.push({
+                  tone: used >= 95 ? "danger" : "warn",
+                  title: "Quota high: " + entry.provider + " (" + w.name + ")",
+                  detail: used.toFixed(1) + "% used" + (w.resets_at ? " · resets " + formatTime(w.resets_at) : "")
+                });
+              } else if (w.pace && w.pace.will_last_to_reset === false) {
+                items.push({
+                  tone: "warn",
+                  title: "Pace warning: " + entry.provider + " (" + w.name + ")",
+                  detail: "Projected exhaustion before reset"
+                });
+              }
+            }
+          }
+        }
+
+        const tasks = (state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
+        for (const t of tasks) {
+          const st = String(t.status || "open").toLowerCase();
+          const labels = Array.isArray(t.labels) ? t.labels.map(function (x) { return String(x).toLowerCase(); }) : [];
+          const isNeedsYou = st === "blocked" || st === "needs_you" || st === "needs-you" ||
+            labels.includes("blocked") || labels.includes("needs-you") || labels.includes("needs_you");
+          if (isNeedsYou) {
+            items.push({
+              tone: "danger",
+              title: t.id + " · " + t.title,
+              detail: "status: " + st + (t.assignee ? " · @" + t.assignee : "")
+            });
+          }
+        }
+
+        el.railCount.textContent = String(items.length);
+        el.railCount.className = "pill " + (items.length > 0 ? "warn" : "ok");
+
+        if (items.length === 0) {
+          el.railList.appendChild(node("div", "empty", "All clear — no blocked tasks, stale probes, or quota alerts."));
+          return;
+        }
+
+        for (const item of items) {
+          const box = node("div", "rail-item " + (item.tone || ""));
+          box.appendChild(node("strong", "", item.title));
+          box.appendChild(node("span", "muted", item.detail));
+          el.railList.appendChild(box);
+        }
+      }
+
+      function renderLanes() {
+        clearNode(el.lanesGrid);
+        const hosts = collectHosts();
+        el.hostsSummary.textContent = hosts.length + (hosts.length === 1 ? " host" : " hosts");
+
+        const tasks = (state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
+        const laneDefs = [
+          { key: "in_progress", label: "In Progress" },
+          { key: "blocked", label: "Blocked" },
+          { key: "open", label: "Open" },
+          { key: "closed", label: "Closed" }
+        ];
+
+        for (const def of laneDefs) {
+          const matched = tasks.filter(function (t) {
+            return String(t.status || "open").toLowerCase() === def.key;
+          });
+          const lane = node("div", "lane");
+          const head = node("div", "lane-head");
+          head.appendChild(node("span", "", def.label));
+          head.appendChild(node("span", "pill " + statusTone(def.key), String(matched.length)));
+          lane.appendChild(head);
+
+          if (matched.length === 0) {
+            lane.appendChild(node("div", "empty", "No tasks"));
+          } else {
+            const cap = matched.slice(0, 6);
+            for (const t of cap) {
+              const card = node("div", "lane-card");
+              const top = node("div", "mono muted", t.id + (t.priority !== undefined ? " · P" + t.priority : ""));
+              card.appendChild(top);
+              card.appendChild(node("div", "", t.title));
+              if (t.assignee) {
+                card.appendChild(node("div", "muted", "@" + t.assignee));
+              }
+              lane.appendChild(card);
+            }
+            if (matched.length > cap.length) {
+              lane.appendChild(node("div", "muted", "+" + (matched.length - cap.length) + " more in table"));
+            }
+          }
+          el.lanesGrid.appendChild(lane);
+        }
+      }
+
+      function effectiveUsedPct(w) {
+        if (typeof w.used_pct === "number" && Number.isFinite(w.used_pct)) return w.used_pct;
+        if (typeof w.remaining_pct === "number" && Number.isFinite(w.remaining_pct)) return Math.max(0, 100 - w.remaining_pct);
+        if (typeof w.used === "number" && typeof w.limit === "number" && w.limit > 0) return (w.used / w.limit) * 100;
+        return null;
+      }
+
+      function renderProgress(label, pct, rightText) {
+        const wrap = node("div", "progress-wrap");
+        const meta = node("div", "progress-meta");
+        meta.appendChild(node("span", "", label));
+        meta.appendChild(node("span", "mono", rightText));
+        const track = node("div", "progress-track");
+        const fill = node("div", "progress-fill");
+        const clamped = Math.max(0, Math.min(100, pct));
+        if (clamped >= 90) fill.classList.add("danger");
+        else if (clamped >= 75) fill.classList.add("warn");
+        fill.style.width = clamped.toFixed(1) + "%";
+        track.appendChild(fill);
+        wrap.appendChild(meta);
+        wrap.appendChild(track);
+        return wrap;
+      }
+
+      function renderQuotaAndSpend() {
+        clearNode(el.quotaSpendBody);
+
+        const currency = (state.spend && state.spend.currency) || "USD";
+        let totalCost = 0;
+        let hasTotal = false;
+        if (state.spend && state.spend.totals && typeof state.spend.totals.cost_usd === "number") {
+          totalCost = state.spend.totals.cost_usd;
+          hasTotal = true;
+        } else if (state.spend && Array.isArray(state.spend.entries)) {
+          for (const e of state.spend.entries) {
+            if (typeof e.cost_usd === "number") {
+              totalCost += e.cost_usd;
+              hasTotal = true;
+            }
+          }
+        }
+        el.spendTotalPill.textContent = hasTotal ? formatMoney(totalCost, currency) : "$0.00";
+
+        const qEntries = (state.quota && Array.isArray(state.quota.entries)) ? state.quota.entries : [];
+        for (const entry of qEntries) {
+          const card = node("div", "card");
+          const head = node("div", "stat-row");
+          head.appendChild(node("div", "card-title", entry.provider + (entry.account ? " · " + entry.account : "")));
+          if (entry.plan || entry.status) {
+            head.appendChild(node("span", "pill " + statusTone(entry.status), entry.plan || entry.status));
+          }
+          card.appendChild(head);
+
+          for (const w of entry.windows || []) {
+            const pct = effectiveUsedPct(w);
+            if (pct !== null) {
+              card.appendChild(renderProgress(w.name, pct, pct.toFixed(1) + "%"));
+            } else {
+              const kv = node("div", "kv-row");
+              kv.appendChild(node("span", "kv-key", w.name));
+              kv.appendChild(node("span", "kv-val", w.used !== undefined ? String(w.used) : "-"));
+              card.appendChild(kv);
+            }
+          }
+          el.quotaSpendBody.appendChild(card);
+        }
+
+        const sEntries = (state.spend && Array.isArray(state.spend.entries)) ? state.spend.entries : [];
+        if (sEntries.length > 0 || (state.spend && state.spend.totals)) {
+          const card = node("div", "card");
+          card.appendChild(node("div", "card-title", "Spend Breakdown"));
+          const list = node("div", "kv-list");
+          if (state.spend.totals && typeof state.spend.totals.burn_rate_usd_per_hour === "number") {
+            const br = node("div", "kv-row");
+            br.appendChild(node("span", "kv-key", "Burn rate"));
+            br.appendChild(node("span", "kv-val", formatMoney(state.spend.totals.burn_rate_usd_per_hour, currency) + "/hr"));
+            list.appendChild(br);
+          }
+          for (const se of sEntries.slice(0, 12)) {
+            const row = node("div", "kv-row");
+            const label = [se.provider, se.model || se.project, se.period].filter(Boolean).join(" · ");
+            row.appendChild(node("span", "kv-key", label));
+            row.appendChild(node("span", "kv-val", formatMoney(se.cost_usd !== undefined ? se.cost_usd : se.amount, se.currency || currency)));
+            list.appendChild(row);
+          }
+          card.appendChild(list);
+          el.quotaSpendBody.appendChild(card);
+        }
+
+        if (!el.quotaSpendBody.firstChild) {
+          el.quotaSpendBody.appendChild(node("div", "empty", "No quota or spend entries reported."));
+        }
+      }
+
+      function renderSparkline(values) {
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("viewBox", "0 0 120 32");
+        svg.setAttribute("width", "120");
+        svg.setAttribute("height", "32");
+        svg.setAttribute("aria-hidden", "true");
+        if (!Array.isArray(values) || values.length === 0) return svg;
+
+        const nums = values.filter(function (v) { return typeof v === "number" && Number.isFinite(v); });
+        if (nums.length === 0) return svg;
+        const min = Math.min.apply(null, nums);
+        const max = Math.max.apply(null, nums);
+        const span = max - min || 1;
+        const pts = nums.map(function (v, idx) {
+          const x = nums.length === 1 ? 60 : (idx / (nums.length - 1)) * 116 + 2;
+          const y = 28 - ((v - min) / span) * 24;
+          return x.toFixed(1) + "," + y.toFixed(1);
+        }).join(" ");
+
+        const poly = document.createElementNS(svgNS, "polyline");
+        poly.setAttribute("fill", "none");
+        poly.setAttribute("stroke", "#38bdf8");
+        poly.setAttribute("stroke-width", "2");
+        poly.setAttribute("points", pts);
+        svg.appendChild(poly);
+        return svg;
+      }
+
+      function safeExternalURL(raw) {
+        try {
+          const u = new URL(String(raw), window.location.origin);
+          if (u.protocol === "http:" || u.protocol === "https:") return u.href;
+        } catch (_) {}
+        return null;
+      }
+
+      function renderActionButton(action) {
+        if (!action || !action.label) return null;
+        const btn = node("button", "", action.label);
+        btn.type = "button";
+        btn.addEventListener("click", function () {
+          if (action.confirm && !window.confirm(action.label + "?")) return;
+          if (action.kind === "refresh") {
+            refreshAll();
+          } else if (action.kind === "copy" && action.value) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(action.value).then(function () {
+                showToast("Copied to clipboard");
+              }, function () {
+                showToast("Clipboard unavailable");
+              });
+            }
+          } else if (action.kind === "open_url" && action.url) {
+            const safe = safeExternalURL(action.url);
+            if (safe) window.open(safe, "_blank", "noopener,noreferrer");
+            else showToast("Blocked unsafe URL");
+          } else {
+            showToast(action.kind + ": available in native/TUI client");
+          }
+        });
+        return btn;
+      }
+
+      function renderCardBlock(block, depth) {
+        if (!block || depth > 4) return null;
+        switch (block.type) {
+          case "section": {
+            const sec = block.collapsible ? document.createElement("details") : node("div", "card");
+            if (block.collapsible && !block.collapsed) sec.open = true;
+            if (block.title) {
+              sec.appendChild(node(block.collapsible ? "summary" : "div", "card-title", block.title));
+            }
+            for (const sub of block.blocks || []) {
+              const child = renderCardBlock(sub, depth + 1);
+              if (child) sec.appendChild(child);
+            }
+            return sec;
+          }
+          case "stat": {
+            const row = node("div", "stat-row");
+            row.appendChild(node("span", "muted", block.label || block.title || ""));
+            row.appendChild(node("span", "stat-val", (block.value || "") + (block.unit ? " " + block.unit : "")));
+            return row;
+          }
+          case "progress": {
+            const min = typeof block.min === "number" ? block.min : 0;
+            const max = typeof block.max === "number" ? block.max : 100;
+            const raw = typeof block.progress === "number" ? block.progress : 0;
+            const pct = max > min ? ((raw - min) / (max - min)) * 100 : raw;
+            return renderProgress(block.label || "", pct, block.display || pct.toFixed(0) + "%");
+          }
+          case "badge": {
+            const wrap = node("div", "stat-row");
+            if (block.label) wrap.appendChild(node("span", "muted", block.label));
+            wrap.appendChild(node("span", "pill " + statusTone(block.tone || block.value), block.value || block.text || ""));
+            return wrap;
+          }
+          case "kv_list": {
+            const list = node("div", "kv-list");
+            for (const item of block.items || []) {
+              const row = node("div", "kv-row");
+              row.appendChild(node("span", "kv-key", item.key));
+              row.appendChild(node("span", "kv-val", item.value));
+              list.appendChild(row);
+            }
+            return list;
+          }
+          case "table": {
+            const wrap = node("div", "table-wrap");
+            const tbl = document.createElement("table");
+            const thead = document.createElement("thead");
+            const htr = document.createElement("tr");
+            for (const col of block.columns || []) {
+              htr.appendChild(node("th", "", col.label || col.key || ""));
+            }
+            thead.appendChild(htr);
+            tbl.appendChild(thead);
+            const tbody = document.createElement("tbody");
+            for (const r of block.rows || []) {
+              const tr = document.createElement("tr");
+              for (const cell of r) {
+                tr.appendChild(node("td", "mono", cell));
+              }
+              tbody.appendChild(tr);
+            }
+            tbl.appendChild(tbody);
+            wrap.appendChild(tbl);
+            return wrap;
+          }
+          case "sparkline": {
+            const wrap = node("div", "stat-row");
+            wrap.appendChild(node("span", "muted", block.label || "trend"));
+            wrap.appendChild(renderSparkline(block.values || []));
+            return wrap;
+          }
+          case "action": {
+            return renderActionButton(block.action);
+          }
+          default:
+            return null;
+        }
+      }
+
+      function renderCards() {
+        clearNode(el.cardsGrid);
+        el.cardsCount.textContent = String(state.cards.length);
+        if (state.cards.length === 0) {
+          el.cardsGrid.appendChild(node("div", "empty", "No probe cards reported."));
+          return;
+        }
+
+        for (const c of state.cards) {
+          const card = node("div", "card");
+          const head = node("div", "stat-row");
+          const titles = node("div", "");
+          titles.appendChild(node("div", "card-title", c.title || c.id || "Card"));
+          if (c.subtitle) titles.appendChild(node("div", "card-sub", c.subtitle));
+          head.appendChild(titles);
+          if (c.host || c.tone) {
+            head.appendChild(node("span", "pill " + statusTone(c.tone), c.host || c.tone));
+          }
+          card.appendChild(head);
+          if (c.error) card.appendChild(node("div", "pill danger", c.error));
+          if (c.stale) card.appendChild(node("div", "pill warn", "stale · collected " + formatTime(c.collected_at)));
+
+          for (const b of c.blocks || []) {
+            const rendered = renderCardBlock(b, 0);
+            if (rendered) card.appendChild(rendered);
+          }
+
+          if (Array.isArray(c.actions) && c.actions.length > 0) {
+            const aRow = node("div", "actions-row");
+            for (const a of c.actions) {
+              const btn = renderActionButton(a);
+              if (btn) aRow.appendChild(btn);
+            }
+            card.appendChild(aRow);
+          }
+          el.cardsGrid.appendChild(card);
+        }
+      }
+
+      function renderTasks() {
+        clearNode(el.tasksTbody);
+        const query = el.taskSearch.value.trim().toLowerCase();
+        const statusFilter = el.taskStatusFilter.value;
+        const tasks = (state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
+
+        const filtered = tasks.filter(function (t) {
+          const st = String(t.status || "open").toLowerCase();
+          if (statusFilter !== "all" && st !== statusFilter) return false;
+          if (!query) return true;
+          const hay = [
+            t.id,
+            t.title,
+            t.assignee,
+            t.type,
+            Array.isArray(t.labels) ? t.labels.join(" ") : ""
+          ].join(" ").toLowerCase();
+          return hay.includes(query);
+        });
+
+        el.tasksCount.textContent = filtered.length + " / " + tasks.length;
+
+        if (filtered.length === 0) {
+          const tr = document.createElement("tr");
+          const td = node("td", "empty", tasks.length === 0 ? "No tasks reported." : "No tasks match current filter.");
+          td.colSpan = 7;
+          tr.appendChild(td);
+          el.tasksTbody.appendChild(tr);
+          return;
+        }
+
+        for (const t of filtered) {
+          const tr = document.createElement("tr");
+          tr.appendChild(node("td", "mono", t.priority !== undefined ? "P" + t.priority : "-"));
+          tr.appendChild(node("td", "mono", t.id));
+
+          const titleTd = document.createElement("td");
+          titleTd.appendChild(node("div", "", t.title));
+          if (Array.isArray(t.labels) && t.labels.length > 0) {
+            const tags = node("div", "tag-row");
+            for (const lbl of t.labels) {
+              tags.appendChild(node("span", "tag", lbl));
+            }
+            titleTd.appendChild(tags);
+          }
+          tr.appendChild(titleTd);
+
+          const st = String(t.status || "open").toLowerCase();
+          const stTd = document.createElement("td");
+          stTd.appendChild(node("span", "pill " + statusTone(st), st));
+          tr.appendChild(stTd);
+
+          tr.appendChild(node("td", "muted", t.type || "-"));
+          tr.appendChild(node("td", "mono", t.assignee || "-"));
+          tr.appendChild(node("td", "mono muted", formatTime(t.updated_at || t.created_at)));
+          el.tasksTbody.appendChild(tr);
+        }
+      }
+
+      function renderAll() {
+        renderHeader();
+        renderRail();
+        renderLanes();
+        renderQuotaAndSpend();
+        renderCards();
+        renderTasks();
+      }
+
+      async function refreshAll() {
+        if (state.loading) return;
+        state.loading = true;
+        state.errors = {};
+        state.authRequired = false;
+
+        const targets = [
+          ["healthz", "/healthz"],
+          ["quota", "/quota"],
+          ["spend", "/spend"],
+          ["tasks", "/tasks"],
+          ["cards", "/cards"]
+        ];
+
+        await Promise.all(targets.map(async function (pair) {
+          const key = pair[0];
+          const path = pair[1];
+          try {
+            const data = await fetchEndpoint(path);
+            if (key === "healthz") state.health = data;
+            else if (key === "quota") state.quota = data;
+            else if (key === "spend") state.spend = data;
+            else if (key === "tasks") state.tasks = data;
+            else if (key === "cards") state.cards = normalizeCards(data);
+          } catch (err) {
+            if (err && err.status === 401) {
+              state.authRequired = true;
+            }
+            state.errors[key] = err ? err.message : "fetch failed";
+          }
+        }));
+
+        state.loading = false;
+        renderAll();
+      }
+
+      function syncAutoRefresh() {
+        if (state.timer) {
+          clearInterval(state.timer);
+          state.timer = null;
+        }
+        if (el.autoRefresh.checked) {
+          state.timer = setInterval(refreshAll, AUTO_REFRESH_MS);
+        }
+      }
+
+      el.refreshBtn.addEventListener("click", refreshAll);
+      el.autoRefresh.addEventListener("change", syncAutoRefresh);
+      el.taskSearch.addEventListener("input", renderTasks);
+      el.taskStatusFilter.addEventListener("change", renderTasks);
+
+      el.tokenToggleBtn.addEventListener("click", function () {
+        el.authBar.classList.toggle("visible");
+        if (el.authBar.classList.contains("visible")) {
+          el.tokenInput.focus();
+        }
+      });
+
+      el.authForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        setToken(el.tokenInput.value.trim());
+        el.authBar.classList.remove("visible");
+        showToast("Token saved to sessionStorage");
+        refreshAll();
+      });
+
+      el.tokenClearBtn.addEventListener("click", function () {
+        el.tokenInput.value = "";
+        setToken("");
+        showToast("Token cleared");
+        refreshAll();
+      });
+
+      document.addEventListener("keydown", function (e) {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+        const typing = tag === "input" || tag === "textarea" || tag === "select";
+        if (e.key === "Escape" && e.target === el.taskSearch) {
+          el.taskSearch.blur();
+          return;
+        }
+        if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "/") {
+          e.preventDefault();
+          el.taskSearch.focus();
+        } else if (e.key === "r" || e.key === "R") {
+          e.preventDefault();
+          refreshAll();
+        }
+      });
+
+      el.tokenInput.value = getToken();
+      syncAutoRefresh();
+      refreshAll();
+    })();
+  </script>
+</body>
+</html>

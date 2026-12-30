@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -54,11 +55,14 @@ func TestAResumedSessionStaysWithTheProcessThatNamesIt(t *testing.T) {
 // openCounter counts how often each file is opened.
 type openCounter struct {
 	fstest.MapFS
+	mu    *sync.Mutex
 	opens map[string]int
 }
 
 func (o openCounter) Open(name string) (fs.File, error) {
+	o.mu.Lock()
 	o.opens[name]++
+	o.mu.Unlock()
 	return o.MapFS.Open(name)
 }
 
@@ -81,7 +85,7 @@ func TestAClaudeSessionFileIsReadOnceSoOthersAreNotStarved(t *testing.T) {
 	}
 	put("home/u/.claude/projects/-w-ended/ended.jsonl", "ended", "/w/ended")
 	fsys["home/u/.claude/projects/-w-ended/ended.jsonl"].ModTime = now.Add(-2 * time.Minute) // older than the others
-	o := openCounter{fsys, map[string]int{}}
+	o := openCounter{fsys, &sync.Mutex{}, map[string]int{}}
 	l := newLocal(fsys, procs, nil, nil)
 	l.o.FS = o
 	got, _, err := l.Agents(context.Background())

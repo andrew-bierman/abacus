@@ -60,10 +60,11 @@ func (v *View) Board(o BoardOptions) core.KanbanReport {
 	if !slices.Contains(Groups, o.Group) {
 		o.Group = GroupStatus
 	}
-	var kept []*row
+	matcher := o.Query.Compile(v.now)
+	kept := make([]*row, 0, len(v.rows))
 	for i := range v.rows {
 		r := &v.rows[i]
-		if o.Query.Empty() || o.Query.Match(r, v.now) {
+		if matcher.Empty() || matcher.Match(r) {
 			kept = append(kept, r)
 		}
 	}

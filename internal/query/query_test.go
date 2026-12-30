@@ -212,6 +212,11 @@ func TestMatchTable(t *testing.T) {
 		if want := [3]bool{tc.a, tc.b, tc.c}; got != want {
 			t.Errorf("%q matched (ac-41, ac-45, ac-12) = %v, want %v", tc.q, got, want)
 		}
+		m := q.Compile(now)
+		gotCompiled := [3]bool{m.Match(a), m.Match(b), m.Match(c)}
+		if gotCompiled != got {
+			t.Errorf("Compile(%q).Match = %v, want %v", tc.q, gotCompiled, got)
+		}
 	}
 }
 
