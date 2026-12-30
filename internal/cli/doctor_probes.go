@@ -79,11 +79,51 @@ func checkDeclarativeConfig(explicit string, getenv func(string) string) core.Ch
 	if err != nil {
 		return core.Check{Name: "config.toml", Status: core.StatusFail, Detail: fmt.Sprintf("%s: %v", core.Sanitize(path), err)}
 	}
+
+	detail := fmt.Sprintf("version=%d (%s): %d localtasks, %d github, %d hub.hosts, %d probes",
+		cfg.Version, core.Sanitize(path), len(cfg.Tasks.LocalTasks), len(cfg.Tasks.GitHub), len(cfg.Hub.Hosts), len(cfg.Probes))
+
+	var warnings []string
+	var missingEnvs []string
+	seenEnv := make(map[string]bool)
+	checkEnv := func(envName string) {
+		envName = strings.TrimSpace(envName)
+		if envName == "" || seenEnv[envName] {
+			return
+		}
+		seenEnv[envName] = true
+		if getenv(envName) == "" {
+			missingEnvs = append(missingEnvs, "$"+core.Sanitize(envName))
+		}
+	}
+	checkEnv(cfg.Hub.TokenEnv)
+	for _, h := range cfg.Hub.Hosts {
+		checkEnv(h.BearerTokenEnv)
+	}
+	var badProbes []string
+	for _, p := range cfg.Probes {
+		checkEnv(p.BearerTokenEnv)
+		if _, perr := probes.ResolveProbePreset(p); perr != nil {
+			badProbes = append(badProbes, fmt.Sprintf("%s (%v)", core.Sanitize(p.Name), perr))
+		}
+	}
+	if len(missingEnvs) > 0 {
+		warnings = append(warnings, "unset token env(s): "+strings.Join(missingEnvs, ", "))
+	}
+	if len(badProbes) > 0 {
+		warnings = append(warnings, "invalid probe preset(s): "+strings.Join(badProbes, "; "))
+	}
+	if len(warnings) > 0 {
+		return core.Check{
+			Name:   "config.toml",
+			Status: core.StatusWarn,
+			Detail: detail + " | " + strings.Join(warnings, " | "),
+		}
+	}
 	return core.Check{
 		Name:   "config.toml",
 		Status: core.StatusOK,
-		Detail: fmt.Sprintf("version=%d (%s): %d localtasks, %d github, %d hub.hosts, %d probes",
-			cfg.Version, core.Sanitize(path), len(cfg.Tasks.LocalTasks), len(cfg.Tasks.GitHub), len(cfg.Hub.Hosts), len(cfg.Probes)),
+		Detail: detail,
 	}
 }
 
