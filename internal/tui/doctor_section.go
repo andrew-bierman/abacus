@@ -45,6 +45,24 @@ type serviceReloadedMsg struct {
 	err  error
 }
 
+type doctorLinesKey struct {
+	rev        uint64
+	demo       bool
+	loaded     bool
+	pending    bool
+	advanced   bool
+	confirmSvc bool
+	svcNote    string
+	w          int
+	ascii      bool
+}
+
+type doctorLinesCache struct {
+	valid bool
+	key   doctorLinesKey
+	lines []string
+}
+
 // doctorSection is the Diagnostics pane of Settings (not a tab): core.DoctorReport for every detected module. It
 // loads each time the panel opens and on `r`, never on a timer, because doctor shells out to each tool.
 type doctorSection struct {
@@ -60,6 +78,8 @@ type doctorSection struct {
 	svcBusy    bool
 	svcNote    string
 	seq        int
+	rev        uint64
+	cache      doctorLinesCache
 	th         Theme
 	geom
 	off  int // scroll
@@ -82,9 +102,12 @@ func (s *doctorSection) Bindings() []key.Binding {
 	return b
 }
 
-func (s *doctorSection) Init() tea.Cmd    { return nil }
-func (s *doctorSection) Capturing() bool  { return s.confirmSvc }
-func (s *doctorSection) SetTheme(t Theme) { s.th = t }
+func (s *doctorSection) Init() tea.Cmd   { return nil }
+func (s *doctorSection) Capturing() bool { return s.confirmSvc }
+func (s *doctorSection) SetTheme(t Theme) {
+	s.th = t
+	s.rev++
+}
 
 func (s *doctorSection) fetch() tea.Cmd {
 	s.seq++
@@ -111,6 +134,7 @@ func (s *doctorSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case doctorMsg:
 		if m.seq == s.seq { // a report from an older fetch must not overwrite a newer one
 			s.report, s.loaded, s.pending = m.report, true, false
+			s.rev++
 		}
 	case serviceReloadedMsg:
 		if s.demo { // the reload was started before the switch to demo data, which runs nothing
@@ -169,7 +193,7 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 		return s.fetch()
 	}
 	if s.h > 0 { // clamp now, not at the next draw, so one k after hammering j moves
-		s.off = max(0, min(s.off, len(s.lines(max(innerW(s.width()), 1)))-max(s.h-panelChromeH, 1)))
+		s.off = max(0, min(s.off, len(s.cachedLines(max(innerW(s.width()), 1)))-max(s.h-panelChromeH, 1)))
 	}
 	return nil
 }
@@ -181,7 +205,7 @@ func (s *doctorSection) View() string {
 
 // view draws the panel in a body w wide and h tall (h <= 0: as tall as the content).
 func (s *doctorSection) view(w, h int) []string {
-	all := s.lines(max(innerW(w), 1))
+	all := s.cachedLines(max(innerW(w), 1))
 	rows := 0
 	if h > 0 {
 		rows = max(h-panelChromeH, 1)
@@ -190,6 +214,26 @@ func (s *doctorSection) view(w, h int) []string {
 	vis, off := scrollWindow(s.th, all, s.off, rows)
 	s.off = off
 	return panel(s.th, "Settings - Doctor", vis, w, h, true)
+}
+
+func (s *doctorSection) cachedLines(w int) []string {
+	k := doctorLinesKey{
+		rev:        s.rev,
+		demo:       s.demo,
+		loaded:     s.loaded,
+		pending:    s.pending,
+		advanced:   s.advanced,
+		confirmSvc: s.confirmSvc,
+		svcNote:    s.svcNote,
+		w:          w,
+		ascii:      s.th.ascii,
+	}
+	if s.cache.valid && s.cache.key == k {
+		return s.cache.lines
+	}
+	lines := s.lines(w)
+	s.cache = doctorLinesCache{valid: true, key: k, lines: lines}
+	return lines
 }
 
 func checkKind(c core.CheckStatus) Kind {
@@ -411,11 +455,14 @@ func tuiLine(l core.DomainLine) string {
 func hang(prefix, text string, w int) []string {
 	pw := lipgloss.Width(prefix)
 	parts := wrap(text, max(w-pw, 8))
-	for i := range parts {
-		if i == 0 {
-			parts[i] = prefix + parts[i]
-		} else {
-			parts[i] = strings.Repeat(" ", pw) + parts[i]
+	if len(parts) == 0 {
+		return parts
+	}
+	parts[0] = prefix + parts[0]
+	if len(parts) > 1 {
+		pad := strings.Repeat(" ", pw)
+		for i := 1; i < len(parts); i++ {
+			parts[i] = pad + parts[i]
 		}
 	}
 	return parts

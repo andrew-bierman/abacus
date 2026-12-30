@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itchyny/gojq"
+
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
 func configStore(d Deps) (core.ConfigStore, error) {
@@ -529,15 +533,25 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 	}
 
 	cfg, err := core.LoadDeclarativeConfig(path)
+	var warnings []string
+	if err == nil {
+		err = validateDeclarativeProbes(cfg)
+	}
+	if err == nil {
+		warnings = collectDeclarativeConfigWarnings(cfg, d.getenv)
+	}
+
 	if asJSON {
 		out := struct {
-			Path   string                  `json:"path"`
-			Valid  bool                    `json:"valid"`
-			Error  string                  `json:"error,omitempty"`
-			Config *core.DeclarativeConfig `json:"config,omitempty"`
+			Path     string                  `json:"path"`
+			Valid    bool                    `json:"valid"`
+			Error    string                  `json:"error,omitempty"`
+			Warnings []string                `json:"warnings,omitempty"`
+			Config   *core.DeclarativeConfig `json:"config,omitempty"`
 		}{
-			Path:  path,
-			Valid: err == nil,
+			Path:     path,
+			Valid:    err == nil,
+			Warnings: warnings,
 		}
 		if err != nil {
 			out.Error = err.Error()
@@ -563,5 +577,91 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 		len(cfg.Hub.Hosts),
 		len(cfg.Probes),
 	)
+	for _, w := range warnings {
+		fmt.Fprintf(d.Err, "config validate: warning: %s\n", core.Sanitize(w))
+	}
 	return core.ExitOK
+}
+
+// validateDeclarativeProbes verifies built-in preset resolution and compiles inline gojq
+// map expressions so syntax errors are caught before `abacus up` runs.
+func validateDeclarativeProbes(cfg core.DeclarativeConfig) error {
+	for i, p := range cfg.Probes {
+		resolved, err := probes.ResolveProbePreset(p)
+		if err != nil {
+			return fmt.Errorf("probes[%d] (%s): %w", i, p.Name, err)
+		}
+		if mapExpr := strings.TrimSpace(resolved.Map); mapExpr != "" {
+			query, err := gojq.Parse(mapExpr)
+			if err != nil {
+				return fmt.Errorf("probes[%d] (%s): invalid gojq map: %w", i, p.Name, err)
+			}
+			if _, err := gojq.Compile(query, gojq.WithVariables([]string{"$now", "$host"})); err != nil {
+				return fmt.Errorf("probes[%d] (%s): compile gojq map: %w", i, p.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// isLoopbackListenAddress reports whether a host:port listen address is bound only to loopback.
+// Empty and unspecified hosts bind all interfaces; non-localhost names are treated as exposed
+// because resolving them could point anywhere.
+func isLoopbackListenAddress(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	host = strings.TrimSpace(host)
+	if i := strings.IndexByte(host, '%'); i >= 0 {
+		host = host[:i]
+	}
+	if host == "" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	name := strings.TrimSuffix(strings.ToLower(host), ".")
+	return name == "localhost" || strings.HasSuffix(name, ".localhost")
+}
+
+// collectDeclarativeConfigWarnings reports non-fatal operational issues (unset secret env vars
+// or an unauthenticated non-loopback hub listener) without rejecting an otherwise valid schema.
+func collectDeclarativeConfigWarnings(cfg core.DeclarativeConfig, getenv func(string) string) []string {
+	var warnings []string
+	seenEnv := make(map[string]bool)
+	checkEnv := func(where, envName string) {
+		envName = strings.TrimSpace(envName)
+		if envName == "" || getenv == nil || strings.TrimSpace(getenv(envName)) != "" {
+			return
+		}
+		key := where + ":" + envName
+		if seenEnv[key] {
+			return
+		}
+		seenEnv[key] = true
+		warnings = append(warnings, fmt.Sprintf("%s references unset env %s (set with: export %s=...)", where, envName, envName))
+	}
+
+	checkEnv("hub.token_env", cfg.Hub.TokenEnv)
+	tokenEnv := strings.TrimSpace(cfg.Hub.TokenEnv)
+	hasToken := tokenEnv != "" && getenv != nil && strings.TrimSpace(getenv(tokenEnv)) != ""
+	if listen := strings.TrimSpace(cfg.Hub.Listen); listen != "" && !hasToken && !isLoopbackListenAddress(listen) {
+		warnings = append(warnings, fmt.Sprintf("hub.listen %q is non-loopback without an active bearer token; set token_env = \"ABACUS_HOST_TOKEN\" before exposing", listen))
+	}
+	for _, h := range cfg.Hub.Hosts {
+		checkEnv(fmt.Sprintf("hub.hosts (%s)", h.Name), h.BearerTokenEnv)
+	}
+	for _, p := range cfg.Probes {
+		checkEnv(fmt.Sprintf("probes (%s)", p.Name), p.BearerTokenEnv)
+	}
+	for _, g := range cfg.Tasks.GitHub {
+		label := g.Name
+		if label == "" {
+			label = g.Repo
+		}
+		checkEnv(fmt.Sprintf("tasks.github (%s)", label), g.TokenEnv)
+	}
+	return warnings
 }

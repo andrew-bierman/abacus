@@ -123,3 +123,41 @@ func TestApplyProbeMapCachesCompiledCodeAndEvictsWhenFull(t *testing.T) {
 		t.Fatalf("cache size %d exceeded cap %d", n, maxCompiledMapCache)
 	}
 }
+
+func TestApplyProbeMap_NDJSONStreamToCardV1(t *testing.T) {
+	t.Parallel()
+	// Simulates newline-delimited JSON output such as `docker ps --format '{{json .}}'` with CRLF & blank lines.
+	ndjson := []byte("{\"Names\":\"api\",\"State\":\"running\",\"Image\":\"abacus:latest\"}\r\n\r\n{\"Names\":\"worker\",\"State\":\"exited\",\"Image\":\"worker:v2\"}\n")
+	expr := `{
+  schema: "abacus.card.v1",
+  id: "containers-ndjson",
+  title: "Containers",
+  host: $host,
+  collected_at: $now,
+  blocks: [
+    {type: "stat", label: "Total", value: (length | tostring)},
+    {
+      type: "table",
+      columns: [{label: "Name"}, {label: "State"}],
+      rows: [.[] | [.Names, .State]]
+    }
+  ]
+}`
+	fixedNow := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	mapped, err := ApplyProbeMapWithVars(context.Background(), ndjson, expr, fixedNow, "nucbox")
+	if err != nil {
+		t.Fatalf("ApplyProbeMapWithVars NDJSON failed: %v", err)
+	}
+	card, err := DecodeCard(mapped)
+	if err != nil {
+		t.Fatalf("DecodeCard failed: %v (json=%s)", err, string(mapped))
+	}
+	if card.ID != "containers-ndjson" || len(card.Blocks) != 2 || len(card.Blocks[1].Rows) != 2 || card.Blocks[1].Rows[0][0] != "api" {
+		t.Fatalf("unexpected NDJSON card: %+v", card)
+	}
+
+	// Mixed invalid line still fails cleanly.
+	if _, err := ApplyProbeMapWithVars(context.Background(), []byte("{\"a\":1}\nnot-json\n"), `.`, fixedNow, "nucbox"); err == nil {
+		t.Fatal("expected error for malformed NDJSON line")
+	}
+}

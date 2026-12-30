@@ -60,11 +60,18 @@ struct KanbanView: View {
                     ForEach(col.cards ?? []) { card in
                         KanbanCardView(card: card, selected: model.selectedTaskID == card.id)
                             .draggable(draggable ? "\(col.key)\u{1F}\(card.id)" : "") // only a status column can be a source
-                            .onTapGesture(count: 2) { model.reveal(task: card.id) }
-                            .onTapGesture { model.selectedTaskIDs = [card.id] }
+                            .onTapGesture(count: 2) {
+                                PlatformHaptics.selection()
+                                model.reveal(task: card.id)
+                            }
+                            .onTapGesture {
+                                PlatformHaptics.selection()
+                                model.selectedTaskIDs = [card.id]
+                            }
                     }
                 }
             }
+            .refreshable { await model.refreshCurrent() }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .panel(.column, highlighted: targeted == col.key)
@@ -76,8 +83,12 @@ struct KanbanView: View {
             guard parts.count == 2 else { return false }
             switch KanbanMove.verdict(id: parts[1], from: parts[0], to: col.key) {
             case .same: return false
-            case .refused(let why): refusal = why; return false
+            case .refused(let why):
+                PlatformHaptics.warning()
+                refusal = why
+                return false
             case .change(let c):
+                PlatformHaptics.impact()
                 refusal = nil
                 Task { await model.write.start(c) } // a drop is a plan to review, never a write
                 return true
@@ -116,19 +127,96 @@ struct KanbanCardView: View, Equatable {
 
 // MARK: Graph
 
+/// Precomputed dependency graph layout, routed edges, and sanitized labels so selection changes
+/// or canvas redraws do not recompute `GraphLayout` or cubic edge routing on every SwiftUI body pass.
+struct GraphRenderPlan {
+    struct RoutedEdge {
+        let drawn: Bool
+        let points: [CGPoint]
+    }
+
+    struct RenderedNode {
+        let node: GraphNode
+        let rect: CGRect
+        let title: String
+        let subtitle: String
+    }
+
+    let nodes: [GraphNode]
+    let edges: [GraphEdge]
+    let layout: GraphLayout
+    let routedEdges: [RoutedEdge]
+    let renderedNodes: [RenderedNode]
+
+    init(nodes: [GraphNode], edges: [GraphEdge]) {
+        self.nodes = nodes
+        self.edges = edges
+        let layout = GraphLayout(nodes: nodes)
+        self.layout = layout
+
+        var validEdges: [GraphEdge] = []
+        validEdges.reserveCapacity(edges.count)
+        for edge in edges where layout.rects[edge.from] != nil && layout.rects[edge.to] != nil {
+            validEdges.append(edge)
+        }
+        let paths = layout.routes(validEdges)
+        var routed: [RoutedEdge] = []
+        routed.reserveCapacity(paths.count)
+        for (edge, points) in zip(validEdges, paths) where !points.isEmpty {
+            routed.append(RoutedEdge(drawn: edge.drawn, points: points))
+        }
+        self.routedEdges = routed
+
+        var rendered: [RenderedNode] = []
+        rendered.reserveCapacity(layout.nodes.count)
+        for n in layout.nodes {
+            guard let r = layout.rects[n.id] else { continue }
+            let cleanTitle = Sanitize.line(n.title)
+            let cleanID = Sanitize.line(n.id)
+            rendered.append(RenderedNode(
+                node: n,
+                rect: r,
+                title: cleanTitle,
+                subtitle: "\(cleanID)  P\(n.priority)  \(n.status.label)"
+            ))
+        }
+        self.renderedNodes = rendered
+    }
+}
+
+/// Per-view memoizer for `GraphRenderPlan` so tapping nodes or changing selection reuses the
+/// already computed layout and edge routes without rebuilding `GraphLayout`.
+@MainActor
+final class GraphRenderMemo {
+    private var cached: GraphRenderPlan?
+
+    func plan(nodes: [GraphNode], edges: [GraphEdge]) -> GraphRenderPlan {
+        if let cached, cached.nodes == nodes, cached.edges == edges {
+            return cached
+        }
+        let next = GraphRenderPlan(nodes: nodes, edges: edges)
+        cached = next
+        return next
+    }
+}
+
 struct GraphView: View {
     @Bindable var model: AppModel
+    @State private var renderMemo = GraphRenderMemo()
 
     var body: some View {
         DomainScreen(loader: model.graph, notice: { notice($0) }) { r in
-            let layout = GraphLayout(nodes: r.nodes ?? [])
+            let plan = renderMemo.plan(nodes: r.nodes ?? [], edges: r.edges ?? [])
             VStack(spacing: Space.none) {
-                if layout.nodes.isEmpty {
+                if plan.layout.nodes.isEmpty {
                     EmptyState("No dependencies to show", symbol: "point.3.connected.trianglepath.dotted", detail: "Tasks that wait for each other appear here.")
                 } else {
                     ScrollView([.horizontal, .vertical]) {
-                        GraphCanvas(layout: layout, edges: r.edges ?? [], selected: model.selectedTaskID) { model.selectedTaskIDs = [$0] }
-                            .frame(width: layout.size.width, height: layout.size.height)
+                        GraphCanvas(plan: plan, selected: model.selectedTaskID) {
+                            PlatformHaptics.selection()
+                            model.selectedTaskIDs = [$0]
+                        }
+                        .frame(width: plan.layout.size.width, height: plan.layout.size.height)
                     }
                 }
                 summary(r)
@@ -176,40 +264,40 @@ struct GraphView: View {
 }
 
 struct GraphCanvas: View {
-    let layout: GraphLayout
-    let edges: [GraphEdge]
+    let plan: GraphRenderPlan
     let selected: String?
     let onSelect: (String) -> Void
 
     var body: some View {
         Canvas { ctx, _ in
-            for (e, points) in zip(edges.filter { layout.rects[$0.from] != nil && layout.rects[$0.to] != nil }, layout.routes(edges)) {
-                guard let b = points.last else { continue }
+            let arrow = GraphMetrics.arrow
+            for e in plan.routedEdges {
+                guard let b = e.points.last else { continue }
                 var p = Path()
-                p.addLines(points)
+                p.addLines(e.points)
                 ctx.stroke(p, with: .color(e.drawn ? .secondary : .secondary.opacity(Fade.border)), style: StrokeStyle(lineWidth: Stroke.hairline, lineJoin: .round, dash: e.drawn ? [] : Stroke.dash))
-                let arrow = GraphMetrics.arrow
                 var head = Path()
                 head.move(to: b); head.addLine(to: CGPoint(x: b.x - arrow.width, y: b.y - arrow.height)); head.addLine(to: CGPoint(x: b.x - arrow.width, y: b.y + arrow.height)); head.closeSubpath()
                 ctx.fill(head, with: .color(.secondary))
             }
-            for n in layout.nodes {
-                guard let r = layout.rects[n.id] else { continue }
-                let inset = GraphMetrics.titleInset
+            let inset = GraphMetrics.titleInset
+            for item in plan.renderedNodes {
+                let n = item.node
+                let r = item.rect
                 let box = Path(roundedRect: r, cornerRadius: Radius.card)
                 ctx.fill(box, with: .color(n.status.tone.color.opacity(Fade.wash)))
                 let edge: Color = n.inCycle == true ? Tone.danger.color : (n.onChain == true ? Tone.warning.color : (n.id == selected ? Tone.accent.color : .secondary.opacity(Fade.quiet)))
                 ctx.stroke(box, with: .color(edge), lineWidth: (n.id == selected || n.focus == true || n.onChain == true) ? Stroke.emphasis : Stroke.hairline)
-                ctx.draw(Text(verbatim: Sanitize.line(n.title)).font(.canvasTitle),
+                ctx.draw(Text(verbatim: item.title).font(.canvasTitle),
                          in: CGRect(x: r.minX + inset.leading, y: r.minY + inset.top, width: r.width - inset.leading - inset.trailing, height: GraphMetrics.titleHeight))
-                ctx.draw(Text(verbatim: "\(Sanitize.line(n.id))  P\(n.priority)  \(n.status.label)").font(.canvasDetail).foregroundStyle(.secondary),
+                ctx.draw(Text(verbatim: item.subtitle).font(.canvasDetail).foregroundStyle(.secondary),
                          in: CGRect(x: r.minX + inset.leading, y: r.minY + GraphMetrics.subtitleTop, width: r.width - inset.leading - inset.trailing, height: GraphMetrics.subtitleHeight))
             }
         }
-        .onTapGesture { p in if let n = layout.node(at: p) { onSelect(n.id) } }
+        .onTapGesture { p in if let n = plan.layout.node(at: p) { onSelect(n.id) } }
         .accessibilityRepresentation {
             // The canvas is a picture: VoiceOver gets the same tasks as a list.
-            List(layout.nodes) { n in
+            List(plan.layout.nodes) { n in
                 Button { onSelect(n.id) } label: { Text(verbatim: A11y.node(n)) }
             }
             .accessibilityLabel("Dependency graph")
@@ -280,7 +368,18 @@ struct HistoryView: View {
         default: "circle.dotted"
         }
     }
-    static func title(_ kind: String) -> String { Sanitize.line(kind).replacingOccurrences(of: "_", with: " ").capitalized }
+    static func title(_ kind: String) -> String {
+        switch kind {
+        case "created": "Created"
+        case "commented": "Commented"
+        case "status_changed": "Status Changed"
+        case "assigned": "Assigned"
+        case "assignee_changed": "Assignee Changed"
+        case "closed": "Closed"
+        case "reopened": "Reopened"
+        default: Sanitize.line(kind).replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
 }
 
 // MARK: Insights
@@ -342,27 +441,18 @@ struct InsightsView: View {
                 spacing: Space.md
             ) {
                 ForEach(cells, id: \.0) { cell in
-                    countCell(cell)
+                    InsightCountCell(label: cell.0, value: cell.1)
                 }
             }
         } else {
             Grid(horizontalSpacing: Space.xl, verticalSpacing: Space.xs) {
                 GridRow {
                     ForEach(cells, id: \.0) { cell in
-                        countCell(cell)
+                        InsightCountCell(label: cell.0, value: cell.1)
                     }
                 }
             }
         }
-    }
-
-    private func countCell(_ cell: (String, Int)) -> some View {
-        VStack {
-            Text(cell.1, format: .number).font(.metric)
-            Text(LocalizedStringKey(cell.0)).rowDetail()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(cell.0), \(cell.1)")
     }
 
     nonisolated static func countCells(_ c: TasksCounts) -> [(String, Int)] {
@@ -456,5 +546,19 @@ struct SearchView: View {
         case "agents": model.selection = .agents
         default: break
         }
+    }
+}
+
+private struct InsightCountCell: View {
+    let label: String
+    let value: Int
+
+    var body: some View {
+        VStack {
+            Text(value, format: .number).font(.metric)
+            Text(LocalizedStringKey(label)).rowDetail()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label), \(value)")
     }
 }

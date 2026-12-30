@@ -99,7 +99,11 @@ func runSearch(rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	feeds := taskview.ReadSearchFeeds(ctx, d.detect(ctx, o), now, doms)
+	reg := d.Build(o)
+	if len(doms) > 0 {
+		reg = reg.ForDomains(doms...)
+	}
+	feeds := taskview.ReadSearchFeeds(ctx, d.detectRegistry(ctx, reg), now, doms)
 	rep, err := core.NewSearchIndex(feeds...).Search(text, core.SearchOptions{Now: now, Limit: limit, Domains: doms})
 	if err != nil {
 		fmt.Fprintf(d.Err, "search: bad query: %v\n", err)

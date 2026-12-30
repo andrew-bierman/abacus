@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -40,13 +41,33 @@ func runTaskGraph(rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	prov := core.ResolveProviders(d.detect(ctx, o))
+	prov := core.ResolveProviders(d.detectRegistry(ctx, d.Build(o).For(core.DomainTasks)))
 	src := prov.Source
 	if src == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
 	}
+	// Overlap optional graph-engine insights with the tracker snapshot read.
+	var (
+		insDone   chan struct{}
+		insReport core.InsightsReport
+		insCancel context.CancelFunc
+	)
+	if prov.Insights != nil {
+		var insCtx context.Context
+		insCtx, insCancel = context.WithCancel(ctx)
+		defer insCancel()
+		insDone = make(chan struct{})
+		go func() {
+			defer close(insDone)
+			insReport = core.ReadInsights(insCtx, prov.Insights, prov.InsightsWhy)
+		}()
+	}
 	snap, err := src.Snapshot(ctx)
 	if err != nil {
+		if insCancel != nil {
+			insCancel()
+			<-insDone
+		}
 		return failf(d, core.CodeFor(err), "tasks graph: %s\n", describeReadError(err))
 	}
 	now := time.Now()
@@ -55,9 +76,10 @@ func runTaskGraph(rest []string, d Deps) int {
 	}
 	// the same engine marks the TUI draws, when the engine is connected and read cleanly
 	var ins *core.InsightsReport
-	if prov.Insights != nil {
-		if rep := core.ReadInsights(ctx, prov.Insights, prov.InsightsWhy); rep.State == core.Connected && !rep.Empty {
-			ins = &rep
+	if insDone != nil {
+		<-insDone
+		if insReport.State == core.Connected && !insReport.Empty {
+			ins = &insReport
 		}
 	}
 	gv := taskview.NewGraphIndex(taskview.Build(snap, now)).View(taskview.GraphOptions{Focus: id, Depth: depth, Whole: whole, Insights: ins})
@@ -73,7 +95,7 @@ func runTaskGraph(rest []string, d Deps) int {
 }
 
 func renderTaskGraph(w io.Writer, g core.GraphView) {
-	byID := map[string]core.GraphNode{}
+	byID := make(map[string]core.GraphNode, len(g.Nodes)+len(g.Outline))
 	for _, n := range g.Nodes {
 		byID[n.ID] = n
 	}
