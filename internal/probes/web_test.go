@@ -68,6 +68,11 @@ func TestHostServer_WebIndexServedAtRoot(t *testing.T) {
 		"detail-drawer",
 		"blocksMatchQuery",
 		"openTaskDrawer",
+		"openFactoryItemDrawer",
+		"sortCardTableRows",
+		"cardSeverityRank",
+		"spark-svg",
+		"/factory",
 		"stat-grid",
 	} {
 		if !strings.Contains(body, want) {
