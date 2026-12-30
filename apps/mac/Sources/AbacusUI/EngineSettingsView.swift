@@ -5,6 +5,12 @@ import SwiftUI
 /// sheet as every other change, which shows exactly what the engine will do and asks first.
 struct EngineSettingsView: View {
     let model: AppModel
+    let syncStore: HostConfigSyncStore
+
+    init(model: AppModel, syncStore: HostConfigSyncStore = .shared) {
+        self.model = model
+        self.syncStore = syncStore
+    }
 
     var body: some View {
         ScrollView {
@@ -15,6 +21,7 @@ struct EngineSettingsView: View {
                     Label("Demo data has no settings of its own. You can open the review, but the engine refuses the change.", systemImage: "theatermasks")
                         .foregroundStyle(Tone.demo.color)
                 }
+                SyncedHostsSettingsSection(syncStore: syncStore, versions: model.versions)
                 GroupBox("Your name") {
                     SettingRow(model: model, key: "actor", title: "Name leases are held under", prompt: "your-name",
                                help: "Shown to other agents and people when you claim a task.")
@@ -38,6 +45,7 @@ struct EngineSettingsView: View {
             }
             .padding(Space.lg)
         }
+        .refreshable { await model.config.refresh() }
         .task { await model.config.refresh() }
     }
 }
