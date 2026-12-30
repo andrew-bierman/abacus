@@ -48,6 +48,10 @@ public enum Fade {
     public static let quiet: Double = 0.5
     /// Content that may be out of date.
     public static let stale: Double = 0.55
+    /// Subtle semantic tint layered onto Liquid Glass and frosted surfaces.
+    public static let glassTint: Double = 0.14
+    /// Specular rim hairline on translucent glass fallback surfaces.
+    public static let rimHighlight: Double = 0.22
 }
 
 /// Sizes of symbols and fixed-width icon slots.
@@ -99,6 +103,8 @@ public enum Layout {
     public static let treeDepthMax = 8
     /// Kanban column bounds.
     public static let kanbanColumn: (min: CGFloat, max: CGFloat) = (190, 320)
+    /// Adaptive `abacus.card.v1` deck column bounds (fits compact iPhone widths without overflow).
+    public static let probeCard: (min: CGFloat, max: CGFloat) = (300, 560)
 }
 
 /// Table column bounds, so the same kind of column has the same width in every table.

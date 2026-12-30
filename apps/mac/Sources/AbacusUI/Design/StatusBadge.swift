@@ -20,7 +20,7 @@ public struct StatusBadge: View {
     }
 }
 
-/// A small tinted capsule for a note beside a title ("out of date").
+/// A small tinted Liquid Glass capsule for a note beside a title ("out of date").
 public struct Pill: View {
     let title: LocalizedStringKey
     let tone: Tone
@@ -31,6 +31,6 @@ public struct Pill: View {
             .font(.rowDetail)
             .foregroundStyle(.primary) // not the tone: coloured text on a fill of the same colour is hard to read in either appearance
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)
-            .background(tone.color.opacity(Fade.wash), in: Capsule())
+            .liquidGlassCapsule(tone: tone, prominence: .subtle)
     }
 }
