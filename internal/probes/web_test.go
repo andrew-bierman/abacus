@@ -61,6 +61,14 @@ func TestHostServer_WebIndexServedAtRoot(t *testing.T) {
 		"/cards",
 		"sessionStorage",
 		"textContent",
+		"host-pills",
+		"attention-only-toggle",
+		"card-search",
+		"card-stale-toggle",
+		"detail-drawer",
+		"blocksMatchQuery",
+		"openTaskDrawer",
+		"stat-grid",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("GET / HTML missing %q", want)
@@ -68,6 +76,9 @@ func TestHostServer_WebIndexServedAtRoot(t *testing.T) {
 	}
 	if strings.Contains(body, "innerHTML") {
 		t.Fatalf("GET / HTML must not use innerHTML")
+	}
+	if strings.Contains(body, "onclick=") {
+		t.Fatalf("GET / HTML must not use inline onclick handlers")
 	}
 }
 
