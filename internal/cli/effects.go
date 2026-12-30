@@ -65,7 +65,7 @@ var (
 	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path", "add", "remove"}
 	rexVerbs    = []string{"layout"}
 	skillVerbs  = []string{"show", "path", "install"}
-	probeVerbs  = []string{"test", "presets", "list"} // probe is not in verbCommands: its rule reads the verb itself
+	probeVerbs  = []string{"test", "render", "presets", "list"} // probe is not in verbCommands: its rule reads the verb itself
 )
 
 // serve is long-lived and classified as reads here so that `serve --demo` starts: the server itself enforces
