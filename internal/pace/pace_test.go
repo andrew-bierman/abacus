@@ -517,11 +517,9 @@ func TestGitmojiRepairAndRevertDetection(t *testing.T) {
 		{"Über: non-ASCII letter prefix is not stripped", false, false},
 	}
 	for _, tc := range cases {
-		if got := isRepairSubject(tc.subject); got != tc.repair {
-			t.Errorf("isRepairSubject(%q) = %v, want %v", tc.subject, got, tc.repair)
-		}
-		if got := isRevertSubject(tc.subject); got != tc.revert {
-			t.Errorf("isRevertSubject(%q) = %v, want %v", tc.subject, got, tc.revert)
+		repair, revert := classifySubject(tc.subject)
+		if repair != tc.repair || revert != tc.revert {
+			t.Errorf("classifySubject(%q) = %v,%v; want %v,%v", tc.subject, repair, revert, tc.repair, tc.revert)
 		}
 	}
 

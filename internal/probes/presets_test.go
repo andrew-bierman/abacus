@@ -3,6 +3,7 @@ package probes
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,12 +151,149 @@ func TestPresets_SampleOutputsValidateThroughMapAndSchema(t *testing.T) {
 			t.Fatalf("unexpected providers: %+v", q.Entries)
 		}
 	})
+
+	t.Run("tailscale card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "tailscale", Preset: "tailscale"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 || len(resolved.Cmd) == 0 || resolved.TTLSeconds != 60 {
+			t.Fatalf("unexpected tailscale preset: %+v", resolved)
+		}
+		sample := []byte(`{
+  "BackendState": "Running",
+  "Version": "1.78.1",
+  "Self": {"HostName": "nucbox", "DNSName": "nucbox.tailnet.ts.net.", "TailscaleIPs": ["100.64.0.1"], "Online": true},
+  "Peer": {
+    "k1": {"HostName": "macmini", "DNSName": "macmini.tailnet.ts.net.", "OS": "macOS", "TailscaleIPs": ["100.64.0.2"], "Online": true},
+    "k2": {"HostName": "hetzner-5", "DNSName": "hetzner-5.tailnet.ts.net.", "OS": "linux", "TailscaleIPs": ["100.64.0.3"], "Online": false}
+  }
+}`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "tailscale-fleet" || card.Tone != "ok" || len(card.Blocks) != 5 || len(card.Actions) != 2 {
+			t.Fatalf("unexpected tailscale card: %+v", decoded)
+		}
+		table := card.Blocks[4]
+		if table.Type != BlockTable || len(table.Rows) != 2 || table.Rows[0][0] != "macmini" || table.Rows[0][3] != "online" || table.Rows[1][3] != "offline" {
+			t.Fatalf("unexpected tailscale peer table: %+v", table)
+		}
+
+		// Empty/degraded status still validates cleanly without copy action.
+		emptyMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`{"BackendState":"Stopped"}`), resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("empty tailscale map: %v", err)
+		}
+		emptyDecoded, err := DecodeEnvelope(emptyMapped)
+		if err != nil {
+			t.Fatalf("empty tailscale decode: %v", err)
+		}
+		emptyCard := emptyDecoded.(CardPayload)
+		if emptyCard.Tone != "warn" || len(emptyCard.Actions) != 1 {
+			t.Fatalf("unexpected empty tailscale card: %+v", emptyCard)
+		}
+	})
+
+	t.Run("docker card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "docker", Preset: "docker"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 {
+			t.Fatalf("unexpected docker contract: %+v", resolved)
+		}
+		sample := []byte(`{
+  "Name": "nucbox",
+  "ServerVersion": "27.4.1",
+  "Driver": "overlay2",
+  "NCPU": 16,
+  "MemTotal": 68719476736,
+  "Containers": 9,
+  "ContainersRunning": 6,
+  "ContainersPaused": 1,
+  "ContainersStopped": 2,
+  "Images": 14
+}`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "docker-engine" || len(card.Blocks) != 6 {
+			t.Fatalf("unexpected docker card: %+v", decoded)
+		}
+		if card.Blocks[4].Type != BlockProgress || card.Blocks[4].Display != "6 / 9" {
+			t.Fatalf("unexpected docker progress block: %+v", card.Blocks[4])
+		}
+
+		// Zero containers omits progress block cleanly.
+		zeroMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`{}`), resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("zero docker map: %v", err)
+		}
+		zeroDecoded, err := DecodeEnvelope(zeroMapped)
+		if err != nil {
+			t.Fatalf("zero docker decode: %v", err)
+		}
+		if len(zeroDecoded.(CardPayload).Blocks) != 5 {
+			t.Fatalf("expected 5 blocks when Containers == 0, got %+v", zeroDecoded)
+		}
+
+		down := []byte(`{"ContainersRunning":0,"ServerErrors":["Cannot connect to the Docker daemon"]}`)
+		if _, err := ApplyProbeMapWithVars(context.Background(), down, resolved.Map, fixedNow, "nucbox"); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
+			t.Fatalf("unreachable daemon must not render as an idle engine, got err=%v", err)
+		}
+	})
+
+	t.Run("gh-runs card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "gh-runs", Preset: "gh-runs"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 {
+			t.Fatalf("unexpected gh-runs contract: %+v", resolved)
+		}
+		sample := []byte(`[
+  {"databaseId": 101, "displayTitle": "feat: factory", "status": "completed", "conclusion": "success", "headBranch": "main", "workflowName": "CI"},
+  {"databaseId": 102, "displayTitle": "fix: qr", "status": "in_progress", "conclusion": "", "headBranch": "feat/qr", "workflowName": "CI"},
+  {"databaseId": 103, "displayTitle": "refactor: parse", "status": "completed", "conclusion": "failure", "headBranch": "feat/parse", "workflowName": "CI"}
+]`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "gh-actions-runs" || card.Tone != "fail" || len(card.Blocks) != 5 {
+			t.Fatalf("unexpected gh-runs card: %+v", decoded)
+		}
+		if card.Blocks[4].Type != BlockTable || len(card.Blocks[4].Rows) != 3 {
+			t.Fatalf("unexpected gh-runs table: %+v", card.Blocks[4])
+		}
+	})
 }
 
 func TestPresets_ListAndFallback(t *testing.T) {
 	all := Presets()
-	if len(all) != 4 {
-		t.Fatalf("expected 4 built-in presets, got %d", len(all))
+	if len(all) != 7 {
+		t.Fatalf("expected 7 built-in presets, got %d", len(all))
 	}
 	for _, p := range all {
 		if p.Name == "" || p.Contract == "" || p.Description == "" || len(p.Cmd) == 0 || p.DefaultTTLSeconds <= 0 {

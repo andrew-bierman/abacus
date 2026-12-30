@@ -43,3 +43,30 @@ func TestCachedListLeavesOutExcludedAndRemovedWorkspaces(t *testing.T) {
 		t.Fatalf("painted %v", titles)
 	}
 }
+
+// The first paint of a new process comes from the disk copies without their free text, which it does not show; the
+// copy itself stays whole, so a detail opened from that list still has its text with no read of the tracker.
+func TestCachedListReadsTheDiskCopySlimAndLeavesItWhole(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("ABACUS_SNAPSHOT_CACHE", "")
+	dir := filepath.Join(t.TempDir(), "p")
+	if err := os.MkdirAll(filepath.Join(dir, ".beads"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := core.ConfigStore{Path: filepath.Join(t.TempDir(), "config.json")}
+	e := newEngine(Config{Config: cfg, Now: time.Now}, func(core.ServeNotice) bool { return true })
+	src := &countedSource{fp: "a"}
+	proj := core.Project{Name: "p", Dir: dir}
+	if _, err := snapshotKept(context.Background(), e.diskStore(), proj, src); err != nil {
+		t.Fatal(err)
+	}
+	snap, ok := e.lastGood()
+	if !ok || len(snap.Issues) != 1 || snap.Issues[0].Description != "" || !snap.Issues[0].HasDescription {
+		t.Fatalf("ok %v, painted %+v", ok, snap)
+	}
+	whole, err := snapshotKept(context.Background(), e.diskStore(), proj, src)
+	if err != nil || src.reads != 1 || whole.Issues[0].Description != "the text" {
+		t.Errorf("err %v, %d reads, %+v", err, src.reads, whole)
+	}
+}

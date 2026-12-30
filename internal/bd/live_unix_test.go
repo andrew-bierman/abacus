@@ -164,3 +164,34 @@ func TestCountsAreReadAgainOnlyWhenTheTrackerChanged(t *testing.T) {
 		t.Fatalf("after a write: %d bd runs, want 2", n)
 	}
 }
+
+// The proof a long-running process reuses a read under: the same while nothing is written, another after a write and
+// for another tracker that holds the same, and none where the store has no manifest to go by.
+func TestExactFingerprintNamesTheTrackerAndItsContent(t *testing.T) {
+	ctx := context.Background()
+	root, mp := trackerWithManifest(t, "manifest-before.txt", embeddedMeta)
+	m := New(Options{Dir: root})
+	a, err := m.ExactFingerprint(ctx)
+	if err != nil || a == "" {
+		t.Fatalf("%q %v", a, err)
+	}
+	if b, _ := m.ExactFingerprint(ctx); b != a {
+		t.Errorf("moved with nothing written: %q, %q", a, b)
+	}
+	copied, _ := trackerWithManifest(t, "manifest-before.txt", embeddedMeta)
+	if b, err := New(Options{Dir: copied}).ExactFingerprint(ctx); err != nil || b == a {
+		t.Errorf("a copy of the tracker elsewhere has the same proof (%v)", err)
+	}
+	after, _ := os.ReadFile(filepath.Join("testdata", "manifest-after.txt"))
+	if err := os.WriteFile(mp, after, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := m.ExactFingerprint(ctx); b == a || b == "" {
+		t.Errorf("a write left the proof at %q", b)
+	}
+	server, _ := trackerWithManifest(t, "manifest-before.txt", `{"dolt_mode":"server","dolt_database":"hs"}`)
+	if b, err := New(Options{Dir: server}).ExactFingerprint(ctx); b != "" || !errors.Is(err, core.ErrNoFingerprint) {
+		t.Errorf("server mode: %q %v", b, err)
+	}
+	var _ core.ExactFingerprinter = m
+}

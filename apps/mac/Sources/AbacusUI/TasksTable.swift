@@ -176,6 +176,7 @@ struct TasksTable: NSViewRepresentable {
     let columns: TaskColumns
     let width: CGFloat
     let actions: TaskTableActions
+    var onRefresh: (@MainActor () async -> Void)? = nil
 
     func makeCoordinator() -> TaskTableCoordinator { host.coordinator }
 
@@ -472,25 +473,56 @@ struct TasksTable: View {
     let columns: TaskColumns
     let width: CGFloat
     let actions: TaskTableActions
+    var onRefresh: (@MainActor () async -> Void)? = nil
 
     var body: some View {
         List(rows, selection: $selection) { row in
+            let isMarked = marks.contains(row.id)
             HStack(spacing: Space.sm) {
-                if marks.contains(row.id) {
+                if isMarked {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(Tone.accent.color)
                 }
                 RowContainer {
                     Safe(row.title, selectable: false)
                         .font(.rowTitle)
+                        .lineLimit(2)
                     HStack(spacing: Space.sm) {
                         Safe(TaskColumns.displayID(row.id, project: row.workspace), selectable: false)
                             .font(.codeCaption)
                             .foregroundStyle(.secondary)
                         StatusBadge(verbatim: row.status.label, symbol: row.status.symbol, tone: row.status.tone)
                             .font(.rowDetail)
+                        Text("P\(row.priority)")
+                            .rowDetail()
+                            .foregroundStyle(.secondary)
+                        if let assignee = row.assignee, !assignee.isEmpty {
+                            Safe(assignee, selectable: false)
+                                .rowDetail()
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: Space.xs)
+                        if let age = row.age, !age.isEmpty {
+                            Safe(age, selectable: false)
+                                .rowDetail()
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
                     }
                 }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button {
+                    actions.toggleMarks([row.id])
+                } label: {
+                    if isMarked {
+                        Label("Unmark", systemImage: "checkmark.circle.badge.xmark")
+                    } else {
+                        Label("Mark", systemImage: "checkmark.circle")
+                    }
+                }
+                .tint(Tone.accent.color)
             }
             .contextMenu {
                 let ids: Set<String> = selection.contains(row.id) ? selection : [row.id]
@@ -507,6 +539,11 @@ struct TasksTable: View {
                         }
                     }
                 }
+            }
+        }
+        .refreshable {
+            if let onRefresh {
+                await onRefresh()
             }
         }
     }

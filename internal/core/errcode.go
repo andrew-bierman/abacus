@@ -89,10 +89,13 @@ func CodeFor(err error) ErrorCode {
 	var (
 		ae *AuditError
 		nc *NotConnectedError
+		ac *ActionError
 	)
 	switch {
 	case err == nil:
 		return CodeFailed
+	case errors.As(err, &ac):
+		return ac.ErrorCode()
 	case errors.Is(err, ErrOutcomeUnknown):
 		return CodeUnknownOutcome
 	case errors.Is(err, ErrAppliedMismatch):

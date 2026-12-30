@@ -2,6 +2,23 @@ import Foundation
 import Testing
 @testable import AbacusKit
 
+private final class MutableTestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+
+    init(_ initial: Date) {
+        self.current = initial
+    }
+
+    func now() -> Date {
+        lock.withLock { current }
+    }
+
+    func set(_ next: Date) {
+        lock.withLock { current = next }
+    }
+}
+
 @Suite struct HostConfigSyncStoreTests {
     private func makeStore(
         kvs: InMemoryKeyValueBacking = InMemoryKeyValueBacking(),
@@ -175,5 +192,119 @@ import Testing
         let setup = try await backend.setupState()
         #expect(setup.schemaVersion == 1)
         #expect((setup.steps ?? []).contains { $0.step == "workspace" && $0.state == "needed" })
+    }
+
+    @Test func tombstoneMergePropagatesDeletesAndAllowsLaterReAdd() throws {
+        let kvs = InMemoryKeyValueBacking()
+        let t1 = Date(timeIntervalSince1970: 1_750_000_100)
+        let t2 = Date(timeIntervalSince1970: 1_750_000_200)
+        let t3 = Date(timeIntervalSince1970: 1_750_000_300)
+
+        let clock = MutableTestClock(t1)
+
+        let macA = HostConfigSyncStore(kvs: kvs, secrets: InMemorySecretBacking(), bookmarks: InMemoryBookmarkBacking(), now: { clock.now() })
+        try macA.addHost(name: "Studio", url: "https://studio.tail1.ts.net:7337")
+        try macA.addGitHubRepo("andrew-bierman/abacus")
+
+        // Device B starts with the same synced config and deletes both at t2.
+        let macB = HostConfigSyncStore(kvs: kvs, secrets: InMemorySecretBacking(), bookmarks: InMemoryBookmarkBacking(), now: { clock.now() })
+        #expect(macB.currentConfig().hosts.count == 1)
+
+        clock.set(t2)
+        macB.removeHost(id: "studio")
+        macB.removeGitHubRepo(id: "andrew-bierman/abacus")
+
+        // Device A merges the remote deletion instead of resurrecting the removed items.
+        let afterDelete = macA.mergeRemotePayload()
+        #expect(afterDelete.hosts.isEmpty)
+        #expect(afterDelete.githubRepos.isEmpty)
+
+        // Re-adding at t3 clears the older tombstone cleanly.
+        clock.set(t3)
+        try macA.addHost(name: "Studio", url: "https://studio.tail1.ts.net:7337")
+        let afterReAdd = macB.mergeRemotePayload()
+        #expect(afterReAdd.hosts.map(\.name) == ["Studio"])
+    }
+
+    @Test func skipsRedundantKVSDecodingWhenBytesAreUnchanged() throws {
+        let (store, _, _, _) = makeStore()
+        try store.addHost(name: "Mini", url: "https://mini.tail1.ts.net:7337")
+        let before = store.kvsDecodeCount
+
+        _ = store.currentConfig()
+        _ = store.currentConfig()
+        _ = store.mergeRemotePayload()
+        #expect(store.kvsDecodeCount == before)
+    }
+
+    @Test func supportsHostUpdateToggleKeychainPresenceAndRedactedSummary() throws {
+        let (store, _, _, _) = makeStore()
+        let host = try store.addHost(name: "Mini", url: "https://mini.tail1.ts.net:7337", bearerToken: "super-secret-value")
+        #expect(store.hasHostBearerToken(forHostID: host.id) == true)
+        #expect(store.hasGitHubPAT() == false)
+
+        let paused = store.setHostEnabled(id: host.id, enabled: false)
+        #expect(paused?.enabled == false)
+
+        let updated = try store.updateHost(
+            id: host.id,
+            name: "Mac Mini M4",
+            url: "https://mini-m4.tail1.ts.net:7337",
+            enabled: true,
+            bearerToken: "rotated-secret-value"
+        )
+        #expect(updated.name == "Mac Mini M4")
+        #expect(updated.url == "https://mini-m4.tail1.ts.net:7337")
+        #expect(updated.enabled == true)
+        #expect(try store.hostBearerToken(forHostID: host.id) == "rotated-secret-value")
+
+        let repo = try store.addGitHubRepo("andrew-bierman/abacus")
+        let pausedRepo = store.setGitHubRepoEnabled(id: repo.id, enabled: false)
+        #expect(pausedRepo?.enabled == false)
+
+        let summary = store.exportRedactedSummary()
+        #expect(summary.contains("Mac Mini M4"))
+        #expect(summary.contains("token:keychain"))
+        #expect(!summary.contains("rotated-secret-value"))
+        #expect(!summary.contains("super-secret-value"))
+
+        #expect(throws: HostConfigSyncError.hostNotFound("missing")) {
+            try store.updateHost(id: "missing", name: "X", url: "https://x.ts.net")
+        }
+    }
+
+    @Test func unmergedRemoteDeletionSurvivesLocalWrites() throws {
+        let kvs = InMemoryKeyValueBacking()
+        let clock = MutableTestClock(Date(timeIntervalSince1970: 1_750_000_100))
+        func device() -> HostConfigSyncStore {
+            HostConfigSyncStore(kvs: kvs, secrets: InMemorySecretBacking(), bookmarks: InMemoryBookmarkBacking(), now: { clock.now() })
+        }
+        let macA = device()
+        try macA.addHost(name: "Studio", url: "https://studio.tail1.ts.net:7337")
+        let macB = device()
+
+        clock.set(Date(timeIntervalSince1970: 1_750_000_200))
+        macB.removeHost(id: "studio")
+
+        // A has not seen the deletion yet and writes something unrelated.
+        clock.set(Date(timeIntervalSince1970: 1_750_000_300))
+        try macA.addHost(name: "Mini", url: "https://mini.tail1.ts.net:7337")
+        #expect(macA.currentConfig().hosts.map(\.name) == ["Mini"])
+        #expect(macB.currentConfig().hosts.map(\.name) == ["Mini"])
+
+        // Re-adding within the same second as the delete still sticks on the other device.
+        macA.removeHost(id: "mini")
+        _ = macB.currentConfig()
+        try macA.addHost(name: "Mini", url: "https://mini.tail1.ts.net:7337")
+        #expect(macB.currentConfig().hosts.map(\.name) == ["Mini"])
+    }
+
+    @Test func updateHostRejectsAnotherHostsURL() throws {
+        let (store, _, _, _) = makeStore()
+        try store.addHost(name: "Mini", url: "https://mini.tail1.ts.net")
+        let other = try store.addHost(name: "Studio", url: "https://studio.tail1.ts.net")
+        #expect(throws: HostConfigSyncError.duplicateHostURL("https://mini.tail1.ts.net")) {
+            try store.updateHost(id: other.id, name: "Studio", url: "https://mini.tail1.ts.net")
+        }
     }
 }

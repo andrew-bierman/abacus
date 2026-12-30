@@ -591,13 +591,19 @@ func fileSHA256(path string) (string, error) {
 
 // writeAtomic writes data to a temp file in the same directory, syncs it and renames it into place.
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	return replaceFile(path, data, mode, true)
+}
+
+// replaceFile is writeAtomic, with the sync left to the caller: without it a power cut may leave the new file short
+// or blank, so only a file whose reader can tell may go without.
+func replaceFile(path string, data []byte, mode os.FileMode, sync bool) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-")
 	if err != nil {
 		return err
 	}
 	tmp := f.Name()
 	_, err = f.Write(data)
-	if err == nil {
+	if err == nil && sync {
 		err = f.Sync()
 	}
 	if ce := f.Close(); err == nil {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/lambe"
@@ -46,6 +47,7 @@ type factoryMsg struct {
 	err     error
 	session uint64
 	seq     int
+	canAct  bool
 }
 
 type factoryTickMsg struct {
@@ -98,6 +100,13 @@ type factorySection struct {
 	typing         bool
 	attentionOnly  bool
 	notice         string
+
+	// actor adds, retries and stops; nil when there is no backend. canAct is the last read's answer.
+	actor   core.QueueActor
+	audit   core.Audit
+	canAct  bool
+	act     *factoryAction
+	actions int
 }
 
 func newFactorySection(
@@ -115,6 +124,7 @@ func newFactorySection(
 	}
 	if lm != nil {
 		s.rexArgv = lm.RexArgv
+		s.actor = lm
 	}
 	s.read = func(ctx context.Context) (core.FactorySnapshot, error) {
 		return readFactorySnapshot(ctx, lm, readAgents, readTasks, s.readHostSpend, demo)
@@ -145,7 +155,7 @@ func readFactorySnapshot(
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			v, lmErr = lm.Read(ctx)
+			v, lmErr = lm.ReadFleet(ctx)
 		}()
 	}
 	if readAgents != nil {
@@ -219,7 +229,7 @@ func readFactorySnapshot(
 func (s *factorySection) SetTheme(t Theme)     { s.th = t }
 func (s *factorySection) setSession(id uint64) { s.session = id }
 func (s *factorySection) setGen(gen int)       { s.gen, s.seq = gen, gen }
-func (s *factorySection) Capturing() bool      { return s.typing }
+func (s *factorySection) Capturing() bool      { return s.typing || s.act != nil }
 func (s *factorySection) typesText() bool      { return s.typing }
 
 func (s *factorySection) Init() tea.Cmd { return nil }
@@ -250,18 +260,22 @@ func (s *factorySection) tick() tea.Cmd {
 func (s *factorySection) fetch() tea.Cmd {
 	s.busy = true
 	s.seq++
-	session, seq, read := s.session, s.seq, s.read
+	session, seq, read, actor := s.session, s.seq, s.read, s.actor
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
 		snap, err := read(ctx)
-		return factoryMsg{snap: snap, err: err, session: session, seq: seq}
+		canAct := actor != nil && actor.ActionsSupported(ctx) == nil
+		return factoryMsg{snap: snap, err: err, session: session, seq: seq, canAct: canAct}
 	}
 }
 
 func (s *factorySection) refresh() tea.Cmd { return s.fetch() }
 
 func (s *factorySection) Bindings() []key.Binding {
+	if s.act != nil {
+		return s.actionBindings()
+	}
 	rows := s.laneRows()
 	attn := s.filteredAttention()
 	events := s.filteredEvents()
@@ -280,6 +294,8 @@ func (s *factorySection) Bindings() []key.Binding {
 		enter = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "focus lane"))
 	} else if s.pane == factoryPaneLanes && s.cursor >= 0 && s.cursor < len(rows) && rows[s.cursor].isHeader {
 		enter = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "expand lane"))
+	} else if s.pane == factoryPaneLanes && count > 0 && !s.drilled {
+		enter.SetEnabled(true) // the run's own page, at every width
 	}
 	back.SetEnabled(s.drilled || s.pane != factoryPaneLanes || s.filter != "" || s.hostFilter != "" || s.attentionOnly)
 
@@ -298,6 +314,11 @@ func (s *factorySection) Bindings() []key.Binding {
 	}
 	if s.activeCopyID() != "" {
 		out = append(out, keyFactoryCopy)
+	}
+	if s.canAct {
+		if _, _, why := s.actionTarget(); why == "" {
+			out = append(out, keyFactoryStop, keyFactoryRetry, keyFactoryAdd)
+		}
 	}
 	out = append(out, keyReload)
 	if s.rexArgv != nil && (len(rows) > 0 || s.activeHost() != "") {
@@ -608,9 +629,14 @@ func (s *factorySection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		s.busy = false
-		s.snap, s.err, s.loaded = msg.snap, msg.err, true
+		s.snap, s.err, s.loaded, s.canAct = msg.snap, msg.err, true, msg.canAct
 		s.reanchorAll()
 		return s, nil
+	case factoryPlanMsg:
+		s.planned(msg)
+		return s, nil
+	case factoryAppliedMsg:
+		return s, s.applied(msg)
 	case factoryCopyDoneMsg:
 		s.notice = san(msg.notice)
 		return s, nil
@@ -624,9 +650,11 @@ func (s *factorySection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, tea.Batch(s.fetch(), s.tick())
 	case tea.WindowSizeMsg:
 		s.resize(msg)
-		s.fit(s.width())
 	case tea.KeyMsg:
 		s.notice = ""
+		if s.act != nil {
+			return s, s.actionKey(msg)
+		}
 		if s.typing {
 			s.typeKey(msg)
 			return s, nil
@@ -711,6 +739,12 @@ func (s *factorySection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, s.copySelectedID()
 		case key.Matches(msg, keyReload):
 			return s, s.fetch()
+		case key.Matches(msg, keyFactoryStop):
+			return s, s.startAction(core.ActionStop)
+		case key.Matches(msg, keyFactoryRetry):
+			return s, s.startAction(core.ActionRetry)
+		case key.Matches(msg, keyFactoryAdd):
+			return s, s.startAction(core.ActionAdd)
 		case key.Matches(msg, keyOpen):
 			return s, s.openSelectedHost()
 		}
@@ -748,7 +782,7 @@ func (s *factorySection) handleEnter() {
 			s.toggleSelectedLaneCollapse()
 			return
 		}
-		s.enter(s.width(), len(rows))
+		s.drilled = len(rows) > 0
 	}
 }
 
@@ -1105,6 +1139,9 @@ func (s *factorySection) describeSelected() (describeItem, string) {
 
 func (s *factorySection) View() string {
 	w := s.width()
+	if s.act != nil {
+		s.act.whole = false // set again only by a draw that fits
+	}
 	if !s.loaded {
 		return joinLines(panel(s.th, "Factory", []string{s.th.Text(KindMuted, "Loading factory lanes...")}, w, s.h, true))
 	}
@@ -1128,6 +1165,18 @@ func (s *factorySection) View() string {
 	}
 	if s.h > 0 && len(topLines) >= s.h {
 		return joinLines(topLines[:s.h])
+	}
+
+	if s.act != nil {
+		room := 0 // unlimited
+		if s.h > 0 {
+			room = s.h - len(topLines) // at least one line: returned above otherwise
+		}
+		out := append(topLines, s.renderAction(w, room)...)
+		if s.h > 0 && len(out) > s.h {
+			out = out[:s.h]
+		}
+		return joinLines(out)
 	}
 
 	// 1. Needs You / Blocked rail pinned at the top.
@@ -1174,7 +1223,26 @@ func (s *factorySection) View() string {
 	}
 	rightBody := s.renderRightPane(rows, attn, events, max(g.detail-panelChromeW, 1), g.inner)
 
-	body := g.draw(s.th, laneTitle, laneBody, rightTitle, rightBody, s.drilled)
+	var body []string
+	if s.drilled && s.pane == factoryPaneLanes && s.cursor >= 0 && s.cursor < len(rows) && !rows[s.cursor].isHeader {
+		// Drilled into a run: its whole detail across the screen, wrapped rather than cut.
+		it := rows[s.cursor].item
+		inner := max(w-panelChromeW, 1)
+		detail := s.detailLines(it, inner)
+		detail = append(detail, "", s.th.Header.Render("Card Stream"))
+		for _, ev := range events {
+			if ev.ID == it.ID {
+				detail = append(detail, s.wrapRows([]string{san(ev.FromStage) + " " + s.th.G("→") + " " + san(ev.ToStage) + "  " + san(ev.Detail)}, inner)...)
+			}
+		}
+		height := len(detail) + panelChromeH
+		if remH > 0 {
+			height = remH
+		}
+		body = panel(s.th, "Run "+san(it.ID), detail, w, height, true)
+	} else {
+		body = g.draw(s.th, laneTitle, laneBody, rightTitle, rightBody, s.drilled)
+	}
 	out = append(out, body...)
 	if s.h > 0 && len(out) > s.h {
 		out = out[:s.h]
@@ -1311,6 +1379,13 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 	var all []string
 	cursorLine := 0
 	rowIdx := 0
+	idW := 0
+	for _, lane := range lanes {
+		for _, it := range lane.Items {
+			idW = max(idW, lipgloss.Width(san(it.ID)))
+		}
+	}
+	idW = min(idW, max(innerW/3, 8))
 	for _, lane := range lanes {
 		collapsed := s.collapsedHosts[lane.Host]
 		hdr := fmt.Sprintf("%s (%d active", san(lane.Host), lane.ActiveCount)
@@ -1370,12 +1445,19 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 			if it.Stalled {
 				badge = s.th.Badge(KindFail, "stalled")
 			}
-			parts := []string{prefix + san(it.ID), badge}
+			id := s.th.Trunc(san(it.ID), idW)
+			parts := []string{prefix + id + strings.Repeat(" ", max(idW-lipgloss.Width(id), 0)), badge}
 			if it.Step != "" {
 				parts = append(parts, san(it.Step))
 			}
 			if it.Duration != "" {
 				parts = append(parts, s.th.Text(KindMuted, san(it.Duration)))
+			}
+			if it.ReadOnly != "" {
+				parts = append(parts, s.th.Text(KindMuted, "read-only"))
+			}
+			if it.Title != "" {
+				parts = append(parts, s.th.Text(KindMuted, san(it.Title)))
 			}
 			row := strings.Join(parts, "  ")
 			if focused && rowIdx == s.cursor {
@@ -1492,11 +1574,8 @@ func (s *factorySection) detailLines(it core.FactoryLaneItem, w int) []string {
 	if it.Detail != "" {
 		rows = append(rows, "path: "+san(it.Detail))
 	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = s.th.Trunc(r, w)
-	}
-	return out
+	rows = append(rows, originRows(it.Origin)...)
+	return s.wrapRows(rows, w)
 }
 
 func (s *factorySection) hostDetailLines(l core.FactoryHostLane, w int) []string {
@@ -1525,11 +1604,7 @@ func (s *factorySection) hostDetailLines(l core.FactoryHostLane, w int) []string
 		}
 		rows = append(rows, "hidden: "+strings.Join(ids, ", ")+more)
 	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = s.th.Trunc(r, w)
-	}
-	return out
+	return s.wrapRows(rows, w)
 }
 
 func (s *factorySection) attentionDetailLines(a core.FactoryAttentionItem, w int) []string {
@@ -1543,11 +1618,8 @@ func (s *factorySection) attentionDetailLines(a core.FactoryAttentionItem, w int
 	if a.Since != "" {
 		rows = append(rows, "since: "+san(a.Since))
 	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = s.th.Trunc(r, w)
-	}
-	return out
+	rows = append(rows, originRows(a.Origin)...)
+	return s.wrapRows(rows, w)
 }
 
 func (s *factorySection) eventDetailLines(ev core.FactoryEvent, w int) []string {
@@ -1561,9 +1633,31 @@ func (s *factorySection) eventDetailLines(ev core.FactoryEvent, w int) []string 
 	if ev.Detail != "" {
 		rows = append(rows, "detail: "+san(ev.Detail))
 	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = s.th.Trunc(r, w)
+	return s.wrapRows(rows, w)
+}
+
+// originRows says where an item was read, when that is not simply here.
+func originRows(o core.Origin) []string {
+	var rows []string
+	if o.SSHHost != "" {
+		rows = append(rows, "lambe host: "+san(o.SSHHost))
+	}
+	if o.Instance != "" {
+		rows = append(rows, "instance: "+san(o.Instance))
+	}
+	if o.ReadOnly != "" {
+		rows = append(rows, "read-only: "+san(o.ReadOnly))
+	}
+	return rows
+}
+
+// wrapRows wraps each row to the width, so a long reason or path is read rather than cut.
+func (s *factorySection) wrapRows(rows []string, w int) []string {
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		for _, l := range wrap(r, w) {
+			out = append(out, s.th.Trunc(l, w))
+		}
 	}
 	return out
 }

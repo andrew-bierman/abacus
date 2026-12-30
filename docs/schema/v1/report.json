@@ -251,10 +251,22 @@
         "detail": {
           "type": "string"
         },
+        "instance": {
+          "type": "string"
+        },
         "issue": {
           "type": "string"
         },
+        "machine": {
+          "type": "string"
+        },
+        "read_only": {
+          "type": "string"
+        },
         "reason": {
+          "type": "string"
+        },
+        "ssh_host": {
           "type": "string"
         }
       },
@@ -1099,6 +1111,18 @@
         "id": {
           "type": "string"
         },
+        "instance": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "read_only": {
+          "type": "string"
+        },
+        "ssh_host": {
+          "type": "string"
+        },
         "title": {
           "type": "string"
         }
@@ -1110,6 +1134,9 @@
     },
     "QueueRun": {
       "properties": {
+        "instance": {
+          "type": "string"
+        },
         "issue": {
           "type": "string"
         },
@@ -1117,6 +1144,12 @@
           "type": "string"
         },
         "phase": {
+          "type": "string"
+        },
+        "read_only": {
+          "type": "string"
+        },
+        "ssh_host": {
           "type": "string"
         },
         "stalled": {
@@ -1153,6 +1186,12 @@
         },
         "how_to_connect": {
           "type": "string"
+        },
+        "offline_hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "queue": {
           "items": {

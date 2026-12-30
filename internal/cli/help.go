@@ -38,6 +38,7 @@ var subHelp = map[string]string{
 	"tasks dep":      "usage: abacus " + editVerbs["dep"] + " " + writeFlags,
 	"tasks comment":  "usage: abacus " + editVerbs["comment"] + " " + writeFlags,
 	"tasks bulk":     "usage: abacus " + bulkUsage + "\n\nChanges up to 25 tasks with one confirmation; a task that changed since it was read is skipped and reported.",
+	"queues":         "usage: abacus queues [--json]\n       abacus queues add|retry|stop ID [--workflow NAME] [--reason TEXT] [--host NAME] [--instance NAME] " + writeFlags,
 	"board":          "usage: abacus board [--json]\n       abacus board post CHANNEL TEXT " + writeFlags + "\n       abacus board reply ID TEXT " + writeFlags,
 	"board post":     "usage: abacus board post CHANNEL TEXT [--text TEXT] " + writeFlags,
 	"board reply":    "usage: abacus board reply ID TEXT [--text TEXT] " + writeFlags,

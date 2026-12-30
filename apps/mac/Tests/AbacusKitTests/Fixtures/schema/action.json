@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "ActionError": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "not_applied",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        "schema": {
+          "enum": [
+            "abacus.action.v1"
+          ],
+          "type": "string"
+        },
+        "workflows": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "error",
+        "message",
+        "outcome",
+        "schema"
+      ],
+      "type": "object"
+    },
+    "ActionRequest": {
+      "properties": {
+        "action": {
+          "enum": [
+            "add",
+            "retry",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "expect_state": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "schema": {
+          "enum": [
+            "abacus.action.v1"
+          ],
+          "type": "string"
+        },
+        "via": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "dry_run",
+        "expect_state",
+        "issue",
+        "reason",
+        "schema",
+        "via",
+        "workflow"
+      ],
+      "type": "object"
+    },
+    "ActionResult": {
+      "properties": {
+        "action": {
+          "enum": [
+            "add",
+            "retry",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "effects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "instance": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "receipt_id": {
+          "type": "string"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "schema": {
+          "enum": [
+            "abacus.action.v1"
+          ],
+          "type": "string"
+        },
+        "state_after": {
+          "type": "string"
+        },
+        "state_before": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "applied",
+        "at",
+        "dry_run",
+        "effects",
+        "instance",
+        "issue",
+        "machine",
+        "replayed",
+        "schema",
+        "state_after",
+        "state_before"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The documents of: queues add, retry and stop: the abacus.action.v1 request, result and error",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ActionRequest"
+    },
+    {
+      "$ref": "#/$defs/ActionResult"
+    },
+    {
+      "$ref": "#/$defs/ActionError"
+    }
+  ],
+  "title": "action",
+  "x-abacus-schema": 1
+}

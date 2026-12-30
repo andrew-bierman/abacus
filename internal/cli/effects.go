@@ -57,7 +57,7 @@ func anyFlag(names ...string) func([]string) bool {
 }
 
 // verbCommands are the commands whose first word is a verb. An unlisted verb of one of them is unclassified.
-var verbCommands = map[string]bool{"tasks": true, "board": true, "config": true, "rex": true, "skill": true}
+var verbCommands = map[string]bool{"queues": true, "tasks": true, "board": true, "config": true, "rex": true, "skill": true}
 
 // boardVerbs, configVerbs and rexVerbs are the verbs of those commands, besides the tasks verbs (taskVerbs).
 var (
@@ -65,7 +65,7 @@ var (
 	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path", "add", "remove"}
 	rexVerbs    = []string{"layout"}
 	skillVerbs  = []string{"show", "path", "install"}
-	probeVerbs  = []string{"test", "presets", "list"} // probe is not in verbCommands: its rule reads the verb itself
+	probeVerbs  = []string{"test", "render", "presets", "list"} // probe is not in verbCommands: its rule reads the verb itself
 )
 
 // serve is long-lived and classified as reads here so that `serve --demo` starts: the server itself enforces
@@ -98,6 +98,9 @@ var effects = func() map[string]effectRule {
 	}
 	for _, v := range configVerbs {
 		m["config "+v] = effectRule{reads, nil}
+	}
+	for _, v := range queueVerbs {
+		m["queues "+v] = effectRule{planned, nil}
 	}
 	m["config set"] = effectRule{changes, nil}
 	m["config unset"] = effectRule{changes, nil}

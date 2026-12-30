@@ -28,7 +28,7 @@ func TestSnapshotFileSchemaDecidesTrustNotTheBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := strings.Replace(string(b), `"v":2,`, `"v":3,`, 1)
+	next := strings.Replace(string(b), `"v":3,`, `"v":4,`, 1)
 	if next == string(b) {
 		t.Fatalf("file has no schema field: %.60s", b)
 	}

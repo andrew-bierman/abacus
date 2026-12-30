@@ -43,6 +43,7 @@ type GraphOptions struct {
 type GraphIndex struct {
 	v        *View
 	ids      []string // sorted: node n is ids[n]
+	rowIdx   []int    // parallel to ids: index into v.rows
 	at       map[string]int
 	in, out  [][]int // in: blockers of n, out: tasks n blocks, both ascending
 	self     []bool
@@ -69,8 +70,10 @@ func NewGraphIndex(v *View) *GraphIndex {
 	sort.Strings(g.ids)
 	g.ids = slices.Compact(g.ids)
 	n = len(g.ids)
+	g.rowIdx = make([]int, n)
 	for i, id := range g.ids {
 		g.at[id] = i
+		g.rowIdx[i] = v.byID[id]
 	}
 	g.in, g.out = make([][]int, n), make([][]int, n)
 	g.self, g.missing = make([]bool, n), make([][]string, n)
@@ -114,8 +117,8 @@ func (g *GraphIndex) layers() {
 	for i := range index {
 		index[i], comp[i] = -1, -1
 	}
-	var stack []int
-	var members [][]int // in emission order: a component comes after everything it blocks
+	stack := make([]int, 0, n)
+	members := make([][]int, 0, n) // in emission order: a component comes after everything it blocks
 	next := 0
 	var visit func(int)
 	visit = func(u int) {
@@ -180,7 +183,7 @@ func (g *GraphIndex) layers() {
 
 // eligible is whether a task can be on a chain: unfinished and not part of a cycle (a cycle has no order).
 func (g *GraphIndex) eligible(n int) bool {
-	return g.v.rows[g.v.byID[g.ids[n]]].Status != "closed" && !g.inCycle[n]
+	return g.v.rows[g.rowIdx[n]].Status != "closed" && !g.inCycle[n]
 }
 
 // chains computes, for every eligible task, the longest chain of eligible tasks that ends at it and
@@ -271,15 +274,20 @@ func (g *GraphIndex) components() {
 			parent[find(u)] = find(w)
 		}
 	}
-	roots := map[int]bool{}
+	seen := make([]bool, n)
+	comps := 0
 	for u := 0; u < n; u++ {
 		if g.linked[u] {
-			roots[find(u)] = true
+			r := find(u)
+			if !seen[r] {
+				seen[r] = true
+				comps++
+			}
 		} else {
 			g.isolated++
 		}
 	}
-	g.comps = len(roots)
+	g.comps = comps
 }
 
 // MaxIDWidth is the widest task id in the tracker, in characters (ids are plain ASCII), so a view can size its boxes to show
@@ -362,7 +370,7 @@ func (g *GraphIndex) engineMarks(r *core.InsightsReport) nodeMarks {
 		return m
 	}
 	for _, b := range r.Bottlenecks[:min(len(r.Bottlenecks), engineMarks)] {
-		if i, ok := g.at[b.ID]; ok && b.Value > 0 && g.v.rows[g.v.byID[b.ID]].Status != "closed" { // a closed task is no bottleneck
+		if i, ok := g.at[b.ID]; ok && b.Value > 0 && g.v.rows[g.rowIdx[i]].Status != "closed" { // a closed task is no bottleneck
 			m.bottleneck[i] = true
 		}
 	}
@@ -370,10 +378,10 @@ func (g *GraphIndex) engineMarks(r *core.InsightsReport) nodeMarks {
 }
 
 func (g *GraphIndex) node(u, layer, order int, onChain map[int]bool, m nodeMarks) core.GraphNode {
-	r := g.v.rows[g.v.byID[g.ids[u]]]
+	r := g.v.rows[g.rowIdx[u]]
 	open := func(s []int) (n int) { // unfinished neighbors in the deduplicated graph: parallel records are one link
 		for _, w := range s {
-			if g.v.rows[g.v.byID[g.ids[w]]].Status != "closed" {
+			if g.v.rows[g.rowIdx[w]].Status != "closed" {
 				n++
 			}
 		}
@@ -482,7 +490,7 @@ func (g *GraphIndex) less(onChain map[int]bool) func(a, b int) bool {
 		if onChain[a] != onChain[b] {
 			return onChain[a]
 		}
-		ra, rb := g.v.rows[g.v.byID[g.ids[a]]], g.v.rows[g.v.byID[g.ids[b]]]
+		ra, rb := g.v.rows[g.rowIdx[a]], g.v.rows[g.rowIdx[b]]
 		if (ra.Status == "closed") != (rb.Status == "closed") {
 			return rb.Status == "closed"
 		}
@@ -578,11 +586,11 @@ func (g *GraphIndex) neighborhood(gv *core.GraphView, focus int, o GraphOptions,
 		return ea.To < eb.To
 	})
 	g.unclutter(gv, layerOf)
-	r := g.v.rows[g.v.byID[g.ids[focus]]]
+	r := g.v.rows[g.rowIdx[focus]]
 	if r.Status != "closed" {
 		gv.OpenBlockers = r.BlockedBy
 		for _, w := range g.out[focus] {
-			if g.v.rows[g.v.byID[g.ids[w]]].Status != "closed" && g.v.openBlockers(g.ids[w]) == 1 && !g.v.gated[[2]string{g.ids[w], g.ids[focus]}] {
+			if g.v.rows[g.rowIdx[w]].Status != "closed" && g.v.open[g.rowIdx[w]] == 1 && !g.v.gated[[2]string{g.ids[w], g.ids[focus]}] {
 				gv.Unblocks++
 			}
 		}

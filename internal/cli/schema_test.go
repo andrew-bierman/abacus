@@ -98,6 +98,9 @@ func TestContractGoldensValidateAgainstTheSchemas(t *testing.T) {
 		"tasks-graph": "tasks-graph", "tasks-graph-whole": "tasks-graph", "search": "search", "search-excerpt": "search", "search-limit": "search", "status-no-workspace": "report"} {
 		files[filepath.Join("testdata", g+".golden.json")] = s
 	}
+	for _, n := range []string{"request", "preview", "applied", "error"} {
+		files[filepath.Join("..", "core", "testdata", "action", n+".json")] = "action"
+	}
 	covered := map[string]bool{}
 	var names []string
 	for f := range files {
