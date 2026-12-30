@@ -50,6 +50,19 @@ func TestDisplayWidthMatchesLipglossAcrossRunesAndANSI(t *testing.T) {
 	}
 }
 
+func TestTreeGuideWidthMatchesRenderedGuideAcrossThemes(t *testing.T) {
+	guides := []string{"▾ ", "▹ ", "├── ", "└─▾ ", "│ └─▹ ", "… ", "… ├── ", "◇ ", "  "}
+	for _, th := range []Theme{Theme{}, Theme{}.WithASCII(true)} {
+		for _, g := range guides {
+			got := treeGuideWidth(th, g)
+			want := cellWidth(treeGuide(th, core.TaskTreeRow{Guide: g}))
+			if got != want {
+				t.Errorf("ascii=%v guide %q: treeGuideWidth=%d, rendered=%d", th.ascii, g, got, want)
+			}
+		}
+	}
+}
+
 func TestTableRowTAndFitToAllocations(t *testing.T) {
 	th := DefaultTheme()
 	tb := table{

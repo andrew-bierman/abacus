@@ -336,6 +336,13 @@ func treeGuideWidth(th Theme, guide string) int {
 		if !oneCellStrict(r) {
 			return cellWidth(treeGuide(th, core.TaskTreeRow{Guide: guide}))
 		}
+		if th.ascii && r != '…' {
+			if a, ok := asciiGlyphs[string(r)]; ok {
+				n += len(a)
+				i += sz
+				continue
+			}
+		}
 		n++
 		i += sz
 	}
@@ -408,11 +415,18 @@ func (s *tasksSection) treeCells(tb table, r core.TaskTreeRow, styled, plain []s
 	return slices.Insert(styled, 2, bar), plain
 }
 
+func barStrings(glyph string) (out [treeBarW + 1]string) {
+	for i := 1; i <= treeBarW; i++ {
+		out[i] = out[i-1] + glyph
+	}
+	return out
+}
+
 var (
-	treeBarDoneUni   = [treeBarW + 1]string{"", "▰", "▰▰", "▰▰▰", "▰▰▰▰"}
-	treeBarOpenUni   = [treeBarW + 1]string{"", "▱", "▱▱", "▱▱▱", "▱▱▱▱"}
-	treeBarDoneASCII = [treeBarW + 1]string{"", "#", "##", "###", "####"}
-	treeBarOpenASCII = [treeBarW + 1]string{"", "-", "--", "---", "----"}
+	treeBarDoneUni   = barStrings("▰")
+	treeBarOpenUni   = barStrings("▱")
+	treeBarDoneASCII = barStrings(asciiGlyphs["▰"])
+	treeBarOpenASCII = barStrings(asciiGlyphs["▱"])
 )
 
 // treeBar is the filled and the empty part of an epic row's progress bar, both empty for other rows.
