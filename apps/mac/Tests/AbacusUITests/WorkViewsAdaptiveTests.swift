@@ -1,4 +1,4 @@
-import AbacusKit
+@testable import AbacusKit
 import Foundation
 import Testing
 @testable import AbacusUI
