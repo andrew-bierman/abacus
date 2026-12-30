@@ -193,9 +193,9 @@ func (s *leasesSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			it, ok := s.selectedItem()
 			return s, s.ws.jump(it, ok)
 		case key.Matches(m, keyUp):
-			s.up(s.ids())
+			s.step(-1, len(s.leases()), s.idAt)
 		case key.Matches(m, keyDown):
-			s.down(s.ids())
+			s.step(1, len(s.leases()), s.idAt)
 		case key.Matches(m, keyPage):
 			s.step(pageStep(m, s.h-panelChromeH-2), len(s.leases()), s.idAt)
 		case key.Matches(m, keyEnter):
@@ -229,36 +229,62 @@ func (s *leasesSection) listLines(g duoGeom) []string {
 	if len(ls) == 0 {
 		return centerBody([]string{th.Text(KindMuted, "no leases held")}, g.listInner(), 0)
 	}
-	rows := make([][]string, len(ls))
-	for i, l := range ls {
+	tb := leaseCols
+	inner := max(g.listInner()-2, 1) // two cells for the selection marker
+	raw := func(i, c int) (string, int) {
+		l := &ls[i]
+		switch c {
+		case 0:
+			return string(l.State), 2 // Badge adds 2 cells of padding/parens
+		case 1:
+			return l.Resource, 0
+		case 2:
+			return l.Holder, 0
+		case 3:
+			return l.Expiry(), 0
+		default:
+			it, ok := leaseItem(*l)
+			return s.ws.place(th, it, ok, true), 0
+		}
+	}
+	widths := lazyRows{tb: tb, raw: raw}.fit(inner, len(ls))
+	hasWhere := false
+	if s.ws.has() && s.width() >= bpUltra {
+		withTB := table{cols: append(append([]column(nil), tb.cols...), whereColumn), gap: tb.gap}
+		after := lazyRows{tb: withTB, raw: raw}.fit(inner, len(ls))
+		fits := after[len(after)-1] > 0
+		for i, c := range tb.cols {
+			if c.prio <= 1 && after[i] != widths[i] {
+				fits = false
+				break
+			}
+		}
+		if fits {
+			tb, widths, hasWhere = withTB, after, true
+		}
+	}
+	lines := make([]string, len(ls))
+	lo, hi := windowSpan(len(ls), s.cursor, g.inner, s.top)
+	for i := lo; i < hi; i++ {
+		l := ls[i]
 		resource := san(l.Resource)
 		if i == s.cursor {
 			resource = th.Header.Render(resource)
 		}
-		rows[i] = []string{th.Badge(toneKind(l.Tone()), san(string(l.State))), resource, th.Tint(l.Holder, san(l.Holder)), san(l.Expiry())}
-	}
-	tb := leaseCols
-	if s.ws.has() {
-		cells := make([]string, len(ls))
-		for i, l := range ls {
+		row := make([]string, 4, 5)
+		row[0] = th.Badge(toneKind(l.Tone()), san(string(l.State)))
+		row[1] = resource
+		row[2] = th.Tint(l.Holder, san(l.Holder))
+		row[3] = san(l.Expiry())
+		if hasWhere {
 			it, ok := leaseItem(l)
-			cells[i] = s.ws.place(th, it, ok, i == s.cursor)
+			row = append(row, s.ws.place(th, it, ok, i == s.cursor))
 		}
-		if wtb, ok := s.ws.whereCol(tb, s.width(), g.listInner(), rows, cells); ok {
-			tb = wtb
-			for i := range rows {
-				rows[i] = append(rows[i], cells[i])
-			}
-		}
-	}
-	widths := tb.fitRows(max(g.listInner()-2, 1), rows) // two cells for the selection marker
-	lines := make([]string, len(rows))
-	for i, r := range rows {
 		marker := "  "
 		if i == s.cursor {
 			marker = s.th.GS("▸ ")
 		}
-		lines[i] = marker + tb.rowT(s.th, widths, r)
+		lines[i] = marker + tb.rowT(s.th, widths, row)
 	}
 	return windowLines(th, lines, s.cursor, g.inner, &s.top)
 }

@@ -191,9 +191,9 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		runs := s.runs()
 		switch {
 		case key.Matches(msg, keyUp):
-			s.up(s.ids())
+			s.step(-1, len(runs), s.idAt)
 		case key.Matches(msg, keyDown):
-			s.down(s.ids())
+			s.step(1, len(runs), s.idAt)
 		case key.Matches(msg, keyPage): // half the body: the queue and what needs attention share the panel
 			s.step(pageStep(msg, s.h/2), len(runs), s.idAt)
 		case key.Matches(msg, keyEnter):
@@ -339,6 +339,10 @@ func runStateGlyph(state core.RunState) string {
 // listLines is the scrolling part of the list panel (the title carries the count) and the line the
 // cursor is on.
 func (s *lambeSection) listLines(iw int) ([]string, int) {
+	return s.listLinesWindow(iw, 0)
+}
+
+func (s *lambeSection) listLinesWindow(iw, winH int) ([]string, int) {
 	th := s.th
 	runs := s.runs()
 	var out []string
@@ -360,65 +364,149 @@ func (s *lambeSection) listLines(iw int) ([]string, int) {
 		}
 		out = append(out, wrap(th.Text(KindMuted, msg), iw)...)
 	}
-	stalled := false
-	for _, r := range runs {
-		stalled = stalled || r.Stalled
-	}
-	tb := table{cols: runCols(stalled), gap: 2}
-	var styled, plain [][]string // the selected row is drawn without per-cell color
-	for _, r := range runs {
-		state := orDash(r.State)
-		flag, plainFlag := "", ""
-		if r.Stalled {
-			flag, plainFlag = th.Badge(KindWarn, "stalled"), "(stalled)"
-		}
-		mk := func(state, flag, machine string) []string {
-			cells := []string{san(r.Issue), state}
-			if stalled {
-				cells = append(cells, flag)
-			}
-			return append(cells, orDash(r.Phase), machine, orDash(r.Workflow), orDash(r.LastEventAge))
-		}
-		kind := stateKind(r.RunState())
-		glyph := th.G(runStateGlyph(r.RunState()))
-		styled = append(styled, mk(th.Text(kind, glyph)+" "+th.Text(kind, state), flag, th.Tint(r.Machine, orDash(r.Machine))))
-		plain = append(plain, mk(glyph+" "+state, plainFlag, orDash(r.Machine)))
-	}
-	if s.ws.has() {
-		cells := make([]string, len(runs))
-		plainCells := make([]string, len(runs))
-		for i, r := range runs {
-			it, ok := runItem(r)
-			cells[i], plainCells[i] = s.ws.place(th, it, ok, false), s.ws.place(th, it, ok, true)
-		}
-		if wtb, ok := s.ws.whereCol(tb, s.width(), iw, styled, cells); ok {
-			tb = wtb
-			for i := range styled {
-				styled[i], plain[i] = append(styled[i], cells[i]), append(plain[i], plainCells[i])
-			}
-		}
-	}
-	out = append(out, renderRows(th, tb, iw, styled, plain, s.cursor)...)
+	firstRun := len(out)
+	out = append(out, make([]string, len(runs))...)
 	if s.view.Skipped > 0 { // runs are missing from this list: never shown as the whole of it
 		out = append(out, "", th.Text(KindWarn, fmt.Sprintf("%d of %d run daemons could not be read: %s", s.view.Skipped, s.view.Skipped+s.view.Daemons, san(s.view.SkippedErr))))
 	}
 	if s.view.QueueErr != "" { // not an empty queue: an unread one
 		out = append(out, "", th.Text(KindWarn, "queue unavailable: "+san(s.view.QueueErr)))
 	}
-	if s.view.Source != lambe.SourceTracker && (s.view.QueueErr == "" || len(s.view.Queue.Rows) > 0) {
+	showQueue := s.view.Source != lambe.SourceTracker && (s.view.QueueErr == "" || len(s.view.Queue.Rows) > 0)
+	firstQ := len(out)
+	if showQueue {
 		out = append(out, "", s.countLabel("Queue", len(s.view.Queue.Rows)))
-		qt := table{cols: []column{{min: 14, max: 14, prio: 0}, {min: 9, max: 9, prio: 0}, {min: 4, prio: 1}}, gap: 2}
-		var qrows [][]string
-		for _, q := range s.view.Queue.Rows {
-			state := th.Text(KindOK, "ready")
-			if q.Blocked {
-				state = th.Badge(KindWarn, "blocked")
+		firstQ = len(out)
+		out = append(out, make([]string, len(s.view.Queue.Rows))...)
+	}
+
+	lo, hi := windowSpan(len(out), cursorLine+s.cursor, winH, s.top)
+	runLo, runHi := max(0, lo-firstRun), min(len(runs), hi-firstRun)
+	if runLo < runHi {
+		stalled := false
+		for i := range runs {
+			if runs[i].Stalled {
+				stalled = true
+				break
 			}
-			qrows = append(qrows, []string{san(q.ID), state, san(q.Title)})
 		}
-		qw := qt.fitRows(max(iw-2, 1), qrows)
-		for _, r := range qrows {
-			out = append(out, "  "+qt.rowT(s.th, qw, r))
+		tb := table{cols: runCols(stalled), gap: 2}
+		inner := max(iw-2, 1)
+		off := 0
+		if stalled {
+			off = 1
+		}
+		raw := func(i, c int) (string, int) {
+			r := &runs[i]
+			if c == 0 {
+				return r.Issue, 0
+			}
+			if c == 1 {
+				if r.State == "" {
+					return "-", 2
+				}
+				return r.State, 2
+			}
+			if stalled && c == 2 {
+				if r.Stalled {
+					return "stalled", 2
+				}
+				return "", 0
+			}
+			switch c - off {
+			case 2:
+				return r.Phase, 0
+			case 3:
+				return r.Machine, 0
+			case 4:
+				return r.Workflow, 0
+			case 5:
+				return r.LastEventAge, 0
+			default:
+				it, ok := runItem(*r)
+				return s.ws.place(th, it, ok, true), 0
+			}
+		}
+		widths := lazyRows{tb: tb, raw: raw}.fit(inner, len(runs))
+		hasWhere := false
+		if s.ws.has() && s.width() >= bpUltra {
+			withTB := table{cols: append(append([]column(nil), tb.cols...), whereColumn), gap: tb.gap}
+			after := lazyRows{tb: withTB, raw: raw}.fit(inner, len(runs))
+			fits := after[len(after)-1] > 0
+			for i, c := range tb.cols {
+				if c.prio <= 1 && after[i] != widths[i] {
+					fits = false
+					break
+				}
+			}
+			if fits {
+				tb, widths, hasWhere = withTB, after, true
+			}
+		}
+		for i := runLo; i < runHi; i++ {
+			r := runs[i]
+			selected := i == s.cursor
+			state := orDash(r.State)
+			flag := ""
+			if r.Stalled {
+				if selected {
+					flag = "(stalled)"
+				} else {
+					flag = th.Badge(KindWarn, "stalled")
+				}
+			}
+			glyph := th.G(runStateGlyph(r.RunState()))
+			stCell := glyph + " " + state
+			machine := orDash(r.Machine)
+			if !selected {
+				kind := stateKind(r.RunState())
+				stCell = th.Text(kind, glyph) + " " + th.Text(kind, state)
+				machine = th.Tint(r.Machine, machine)
+			}
+			cells := make([]string, 0, len(tb.cols))
+			cells = append(cells, san(r.Issue), stCell)
+			if stalled {
+				cells = append(cells, flag)
+			}
+			cells = append(cells, orDash(r.Phase), machine, orDash(r.Workflow), orDash(r.LastEventAge))
+			if hasWhere {
+				it, ok := runItem(r)
+				cells = append(cells, s.ws.place(th, it, ok, selected))
+			}
+			if selected {
+				out[firstRun+i] = th.Selected.Render(padTo(th.Trunc(th.GS("▸ ")+tb.rowT(th, widths, cells), iw), iw))
+			} else {
+				out[firstRun+i] = "  " + tb.rowT(th, widths, cells)
+			}
+		}
+	}
+	if showQueue {
+		qRows := s.view.Queue.Rows
+		qLo, qHi := max(0, lo-firstQ), min(len(qRows), hi-firstQ)
+		if qLo < qHi {
+			qt := table{cols: []column{{min: 14, max: 14, prio: 0}, {min: 9, max: 9, prio: 0}, {min: 4, prio: 1}}, gap: 2}
+			qw := lazyRows{tb: qt, raw: func(i, c int) (string, int) {
+				q := &qRows[i]
+				switch c {
+				case 0:
+					return q.ID, 0
+				case 1:
+					if q.Blocked {
+						return "blocked", 2
+					}
+					return "ready", 0
+				default:
+					return q.Title, 0
+				}
+			}}.fit(max(iw-2, 1), len(qRows))
+			for i := qLo; i < qHi; i++ {
+				q := qRows[i]
+				state := th.Text(KindOK, "ready")
+				if q.Blocked {
+					state = th.Badge(KindWarn, "blocked")
+				}
+				out[firstQ+i] = "  " + qt.rowT(s.th, qw, []string{san(q.ID), state, san(q.Title)})
+			}
 		}
 	}
 	return out, cursorLine + s.cursor
@@ -467,8 +555,14 @@ func (s *lambeSection) View() string {
 			return joinLines(box)
 		}
 		g := duoLayout(w, s.bodyH(s.notice))
-		scrolling, cursorLine := s.listLines(g.listInner())
-		list := s.compose(scrolling, cursorLine, g.inner)
+		pinned := s.attentionLines()
+		winH := 0
+		if g.inner > 0 {
+			a := min(len(pinned), max(1, g.inner/3), max(g.inner-1, 0))
+			winH = g.inner - a
+		}
+		scrolling, cursorLine := s.listLinesWindow(g.listInner(), winH)
+		list := s.composePinned(scrolling, cursorLine, g.inner, pinned)
 		body = g.draw(s.th, s.listTitle(), list, "Run", s.detailLines(), s.drilled)
 	}
 	if s.notice != "" {
@@ -480,7 +574,10 @@ func (s *lambeSection) View() string {
 // compose stacks the scrolling list over the pinned attention block inside h rows (h <= 0:
 // unconstrained), marking clipped content with "+N more".
 func (s *lambeSection) compose(scrolling []string, cursorLine, h int) []string {
-	pinned := s.attentionLines()
+	return s.composePinned(scrolling, cursorLine, h, s.attentionLines())
+}
+
+func (s *lambeSection) composePinned(scrolling []string, cursorLine, h int, pinned []string) []string {
 	if h <= 0 {
 		if len(pinned) > 0 {
 			return append(append(scrolling, ""), pinned...)

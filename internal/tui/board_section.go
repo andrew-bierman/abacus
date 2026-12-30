@@ -218,9 +218,16 @@ func (s *boardSection) rowAt(i int) boardRow {
 // ids is one stable id per row, in cursor order.
 func (s *boardSection) ids() []string { return boardRowIDs(s.visibleReport()) }
 
+func (s *boardSection) rowIDAt(i int) string {
+	r := s.visibleReport()
+	if i < len(r.Threads) {
+		return "t:" + r.Threads[i].Root.ID
+	}
+	return "k:" + r.Tasks[i-len(r.Threads)].ID
+}
+
 func (s *boardSection) selectRow(d int) {
-	ids := s.ids()
-	if s.listNav.selectRow(d, len(ids), func(i int) string { return ids[i] }) {
+	if s.listNav.selectRow(d, s.rowCount(), s.rowIDAt) {
 		s.detailOff = 0
 	}
 }
@@ -329,21 +336,21 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.filterKey(m)
 			return s, nil
 		}
-		ids := s.ids()
+		count := s.rowCount()
 		before := s.cursor
 		switch {
 		case s.drilled && (key.Matches(m, keyUp) || key.Matches(m, keyDown)): // only the message is on screen: the arrows read it
 			s.scrollDetail(m)
 		case key.Matches(m, keyUp):
-			s.up(ids)
+			s.step(-1, count, s.rowIDAt)
 		case key.Matches(m, keyDown):
-			s.down(ids)
+			s.step(1, count, s.rowIDAt)
 		case !s.drilled && (m.Type == tea.KeyHome || m.Type == tea.KeyEnd): // the page keys scroll the message
-			s.step(pageStep(m, 0), len(ids), func(i int) string { return ids[i] })
+			s.step(pageStep(m, 0), count, s.rowIDAt)
 		case m.Type == tea.KeyPgUp || m.Type == tea.KeyPgDown:
 			s.scrollDetail(m)
 		case key.Matches(m, keyEnter):
-			s.enter(s.width(), len(ids))
+			s.enter(s.width(), count)
 			s.detailOff = 0
 		case s.loaded && s.err == nil && key.Matches(m, keyFilter):
 			s.filter.before = s.filter.text
@@ -355,7 +362,7 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(m, keyBack):
 			if !s.back() && s.filter.text != "" {
 				s.setFilter("", query.Query{})
-				ids = s.ids()
+				count = s.rowCount()
 			}
 			s.detailOff = 0
 		case key.Matches(m, keyReload):
@@ -369,7 +376,9 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(m, keyBrowser) && s.canInspect():
 			return s, tea.ExecProcess(s.inspect(), func(err error) tea.Msg { return boardInspectDoneMsg{err} })
 		}
-		s.remember(ids)
+		if s.cursor < count {
+			s.selected = s.rowIDAt(s.cursor)
+		}
 		if s.cursor != before {
 			s.detailOff = 0
 		}
