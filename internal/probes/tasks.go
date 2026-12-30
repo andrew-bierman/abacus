@@ -52,6 +52,10 @@ func DecodeTasks(data []byte) (TasksPayload, error) {
 	if err := checkPayloadSize(data); err != nil {
 		return TasksPayload{}, err
 	}
+	return decodeTasksUnchecked(data)
+}
+
+func decodeTasksUnchecked(data []byte) (TasksPayload, error) {
 	var p TasksPayload
 	if err := json.Unmarshal(data, &p); err != nil {
 		return TasksPayload{}, fmt.Errorf("decode tasks probe: %w", err)
@@ -67,8 +71,10 @@ func (p TasksPayload) Validate() error {
 	if p.Schema != SchemaTasksV1 {
 		return fmt.Errorf("tasks probe schema must be %q, got %q", SchemaTasksV1, p.Schema)
 	}
-	if err := validateRFC3339("collected_at", p.CollectedAt, true); err != nil {
-		return err
+	if !isValidRFC3339(p.CollectedAt) {
+		if err := validateRFC3339("collected_at", p.CollectedAt, true); err != nil {
+			return err
+		}
 	}
 	if p.TTLSeconds != nil && *p.TTLSeconds < 0 {
 		return fmt.Errorf("ttl_seconds must be >= 0, got %d", *p.TTLSeconds)
@@ -76,24 +82,31 @@ func (p TasksPayload) Validate() error {
 	if p.Entries == nil {
 		return errors.New("tasks probe missing required entries array")
 	}
-	for i, e := range p.Entries {
-		if strings.TrimSpace(e.ID) == "" {
+	for i := range p.Entries {
+		e := &p.Entries[i]
+		if isBlank(e.ID) {
 			return fmt.Errorf("entries[%d]: missing required id", i)
 		}
-		if strings.TrimSpace(e.Title) == "" {
+		if isBlank(e.Title) {
 			return fmt.Errorf("entries[%d]: missing required title", i)
 		}
 		if e.Priority != nil && (*e.Priority < 0 || *e.Priority > 4) {
 			return fmt.Errorf("entries[%d].priority must be 0..4, got %d", i, *e.Priority)
 		}
-		if err := validateRFC3339(fmt.Sprintf("entries[%d].created_at", i), e.CreatedAt, false); err != nil {
-			return err
+		if e.CreatedAt != "" && !isValidRFC3339(e.CreatedAt) {
+			if err := validateRFC3339(fmt.Sprintf("entries[%d].created_at", i), e.CreatedAt, false); err != nil {
+				return err
+			}
 		}
-		if err := validateRFC3339(fmt.Sprintf("entries[%d].updated_at", i), e.UpdatedAt, false); err != nil {
-			return err
+		if e.UpdatedAt != "" && !isValidRFC3339(e.UpdatedAt) {
+			if err := validateRFC3339(fmt.Sprintf("entries[%d].updated_at", i), e.UpdatedAt, false); err != nil {
+				return err
+			}
 		}
-		if err := validateRFC3339(fmt.Sprintf("entries[%d].closed_at", i), e.ClosedAt, false); err != nil {
-			return err
+		if e.ClosedAt != "" && !isValidRFC3339(e.ClosedAt) {
+			if err := validateRFC3339(fmt.Sprintf("entries[%d].closed_at", i), e.ClosedAt, false); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -113,12 +126,13 @@ func TasksToSnapshot(p TasksPayload, fallbackHost string, now time.Time) core.Ta
 	}
 
 	readAt := now
-	if t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(p.CollectedAt)); err == nil {
+	if t := parseOptionalRFC3339(p.CollectedAt); !t.IsZero() {
 		readAt = t
 	}
 
 	issues := make([]core.TaskIssue, 0, len(p.Entries))
-	for _, e := range p.Entries {
+	for i := range p.Entries {
+		e := &p.Entries[i]
 		prio := 2
 		if e.Priority != nil {
 			prio = *e.Priority
@@ -130,12 +144,18 @@ func TasksToSnapshot(p TasksPayload, fallbackHost string, now time.Time) core.Ta
 		var labels []string
 		for _, l := range e.Labels {
 			if clean := strings.TrimSpace(core.Sanitize(l)); clean != "" {
+				if labels == nil {
+					labels = make([]string, 0, len(e.Labels))
+				}
 				labels = append(labels, clean)
 			}
 		}
 		var deps []core.TaskDep
 		for _, d := range e.DependsOn {
 			if clean := strings.TrimSpace(core.Sanitize(d)); clean != "" {
+				if deps == nil {
+					deps = make([]core.TaskDep, 0, len(e.DependsOn))
+				}
 				deps = append(deps, core.TaskDep{DependsOn: clean, Type: "blocks"})
 			}
 		}
@@ -165,9 +185,15 @@ func TasksToSnapshot(p TasksPayload, fallbackHost string, now time.Time) core.Ta
 }
 
 func parseOptionalRFC3339(raw string) time.Time {
+	if raw == "" {
+		return time.Time{}
+	}
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return time.Time{}
+	}
+	if t, ok := parseRFC3339Fast(raw); ok {
+		return t
 	}
 	t, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
