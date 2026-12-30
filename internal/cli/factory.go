@@ -627,7 +627,7 @@ func mergeRemoteFactorySnapshots(base core.FactorySnapshot, remotes []remoteFact
 				stalled++
 			} else if isAttentionLaneItem(it) {
 				blocked++
-			} else {
+			} else if it.State != string(core.RunSettled) && it.State != string(core.RunCanceled) {
 				active++
 			}
 		}
