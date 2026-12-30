@@ -303,7 +303,8 @@ struct AddHostSheet: View {
         validationError = nil
         checkStatus = nil
         checkingHost = true
-        let rawInput = hostURL
+        // Save accepts a bare host name, so the check does too.
+        let rawInput = (try? HostConfigSyncStore.normalizeHostURL(hostURL).url) ?? hostURL
         let token = bearerToken.trimmingCharacters(in: .whitespacesAndNewlines)
         checkTask = Task { @MainActor in
             defer { checkingHost = false }
