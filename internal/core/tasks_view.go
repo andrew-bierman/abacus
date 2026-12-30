@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -24,9 +25,20 @@ type TaskDep struct {
 // GateAnyChildren is the waits-for gate that opens when the first child is closed.
 const GateAnyChildren = "any-children"
 
+var (
+	gateAnyChildrenBytes = []byte(GateAnyChildren)
+	unicodeEscapePrefix  = []byte(`\u`)
+)
+
 // GateOf is the gate named in a waits-for dependency's metadata, which bd writes as JSON inside a string
 // (a plain object is read too): GateAnyChildren, or "" for anything else, bd's default.
 func GateOf(metadata json.RawMessage) string {
+	if len(metadata) == 0 {
+		return ""
+	}
+	if !bytes.Contains(metadata, gateAnyChildrenBytes) && !bytes.Contains(metadata, unicodeEscapePrefix) {
+		return ""
+	}
 	var inner string
 	if json.Unmarshal(metadata, &inner) == nil {
 		metadata = json.RawMessage(inner)
