@@ -15,6 +15,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Local tasks: `TASKS.md` and `TODO.md` with frontmatter now list their checklist items instead of one ticket.
 - Library only, not yet in any screen or command: a Swift GitHub Issues/Projects client in AbacusKit and a Go Markdown checklist writer (#491).
 - Library only: AbacusKit can read local `.tickets/`, `tasks.json`, `tasks.jsonl` and Markdown task folders without any external tool (#402).
+- `abacus tasks bulk --query Q` changes the tasks `abacus tasks list --query Q` shows, instead of listing them with `--ids`. More than 25 matches are refused with the count; `--limit 25 [--offset N]` takes one part.
 
 ### Fixed
 

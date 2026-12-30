@@ -1,14 +1,19 @@
 package cli
 
 import (
+	"context"
+	"flag"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/query"
+	"github.com/andrew-bierman/abacus/internal/taskview"
 )
 
-const bulkUsage = "tasks bulk --ids ID,ID,... --op close|status|priority|label-add|label-remove|assign [--value V | --clear] [--yes] [--dry-run] [--json]"
+const bulkUsage = "tasks bulk (--ids ID,ID,... | --query Q [--preset P] [--limit N] [--offset N]) --op close|status|priority|label-add|label-remove|assign [--value V | --clear] [--yes] [--dry-run] [--json]"
 
 // bulkOps maps the --op words to the task verbs a batch may use.
 var bulkOps = map[string]core.TaskOp{
@@ -19,13 +24,16 @@ var bulkOps = map[string]core.TaskOp{
 // runTaskBulk handles `tasks bulk`: one verb on up to 25 tasks. Every task is read first, the plan lists
 // every task with its exact command, one confirm covers the batch, and each task is read again and
 // guarded right before its own write, so a task that changed is skipped and reported, never written.
+// The tasks are named with --ids, or are the rows `tasks list --query Q` prints; a query that matches more
+// than a batch is refused with the count unless --limit takes one part of it.
 func runTaskBulk(rest []string, d Deps) int {
 	fs := newFlagSet("tasks bulk")
 	fs.SetOutput(d.Err)
 	var o Options
 	o.bind(fs, true, true)
 	var yes, dry, asJSON, clear bool
-	var ids, op, value, project string
+	var ids, op, value, project, q, preset string
+	var limit, offset int
 	fs.StringVar(&project, "project", "", "the project, as `abacus workspaces` names it, whose tracker the changes are made in")
 	expectRaw := expectFlag(fs)
 	fs.BoolVar(&yes, "yes", false, "skip the confirmation prompt")
@@ -33,6 +41,11 @@ func runTaskBulk(rest []string, d Deps) int {
 	jsonVar(d, fs, &asJSON, "print JSON")
 	fs.BoolVar(&clear, "clear", false, "with --op assign: unassign")
 	fs.StringVar(&ids, "ids", "", fmt.Sprintf("comma-separated task ids (at most %d)", core.MaxBulk))
+	fs.StringVar(&q, "query", "", "change the tasks that tasks list shows for this filter, for example: status:open label:ui (also -q)")
+	fs.StringVar(&q, "q", "", "short for --query")
+	fs.StringVar(&preset, "preset", "", "with --query: open (default), ready, blocked, closed or all")
+	fs.IntVar(&limit, "limit", 0, fmt.Sprintf("with --query: take at most `N` of the matches (1 to %d); needed when more than %d match", core.MaxBulk, core.MaxBulk))
+	fs.IntVar(&offset, "offset", 0, "with --query: skip the first `N` matches")
 	fs.StringVar(&op, "op", "", "close, status, priority, label-add, label-remove or assign")
 	fs.StringVar(&value, "value", "", "the status, priority, label or assignee")
 	if fs.Parse(rest) != nil {
@@ -94,18 +107,50 @@ func runTaskBulk(rest []string, d Deps) int {
 	if err := spec.Validate(); err != nil {
 		return bad("%v", err)
 	}
+	given := map[string]bool{} // which flags were typed: an empty or zero value is not the same as no flag
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	byQuery := given["query"] || given["q"]
+	if byQuery == given["ids"] {
+		return bad("name the tasks with exactly one of --ids and --query")
+	}
 	var list []string
-	for _, id := range strings.Split(ids, ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			list = append(list, id)
+	var pick taskview.ListOptions
+	if byQuery {
+		pq, err := query.Parse(q)
+		if err != nil {
+			return bad("bad query: %v", err)
 		}
-	}
-	if err := core.CheckBulkSize(len(list)); err != nil {
-		return bad("%v", err)
-	}
-	for _, id := range list {
-		if !core.TaskIDRE.MatchString(id) {
-			return bad("invalid issue id %q", id)
+		if pq.Empty() { // an unset shell variable must not mean "every task"
+			return bad("--query is empty: say which tasks, for example status:open")
+		}
+		pick = taskview.ListOptions{Query: pq, Preset: taskview.Preset(strings.ToLower(preset)), Sort: taskview.DefaultSort()}
+		if given["preset"] && !pick.Preset.Valid() {
+			return bad("unknown preset %q (open, ready, blocked, closed, all)", preset)
+		}
+		if given["limit"] && (limit < 1 || limit > core.MaxBulk) {
+			return bad("--limit must be 1 to %d", core.MaxBulk)
+		}
+		if offset < 0 {
+			return bad("--offset is at least 0")
+		}
+	} else {
+		for _, name := range []string{"preset", "limit", "offset"} {
+			if given[name] {
+				return bad("--%s is for --query", name)
+			}
+		}
+		for _, id := range strings.Split(ids, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				list = append(list, id)
+			}
+		}
+		if err := core.CheckBulkSize(len(list)); err != nil {
+			return bad("%v", err)
+		}
+		for _, id := range list {
+			if !core.TaskIDRE.MatchString(id) {
+				return bad("invalid issue id %q", id)
+			}
 		}
 	}
 	ctx, cancel := d.withTimeout(cliTimeout) // planning only: the batch gets its own time after the confirm
@@ -121,6 +166,14 @@ func runTaskBulk(rest []string, d Deps) int {
 	}
 	if r == nil {
 		return failf(d, core.CodeUnsupported, "tasks bulk: cannot read the tasks' current state, so they cannot be changed safely\n")
+	}
+	picked := ""
+	if byQuery {
+		var code int
+		var ok bool
+		if list, picked, code, ok = bulkMatches(ctx, d, pr.Source, pick, offset, limit, expect); !ok {
+			return code
+		}
 	}
 	targets := make([]core.Task, 0, len(list))
 	for _, id := range list {
@@ -151,6 +204,9 @@ func runTaskBulk(rest []string, d Deps) int {
 		return core.ExitOK
 	}
 	if !asJSON {
+		if picked != "" {
+			fmt.Fprintln(d.Out, picked)
+		}
 		fmt.Fprintf(d.Out, "%s %s\n", plan.Spec.Summary(), core.Plural(len(plan.Items), "task"))
 		for _, it := range plan.Items {
 			fmt.Fprintf(d.Out, "  %s\n    command: %s\n", core.Sanitize(core.BulkItemText(it.Change)), core.DisplayArgv(it.Argv))
@@ -205,4 +261,57 @@ func runTaskBulk(rest []string, d Deps) int {
 		return core.ExitFail
 	}
 	return core.ExitOK
+}
+
+// bulkMatches is the ids of the tasks a bulk query covers: the rows `tasks list` prints for the same query and
+// preset, cut to the asked window. It reads one snapshot and no single task, so a query that is too broad costs
+// nothing more. line tells a person what was picked. When ok is false it has printed why and code is the exit code.
+func bulkMatches(ctx context.Context, d Deps, src core.TaskSource, o taskview.ListOptions, offset, limit int, expect string) (ids []string, line string, code int, ok bool) {
+	// The listing must come from what the change is written to: ids listed by anything else could name other tasks
+	// in the tracker. (A read-only source on its own, GitHub issues or a local file, has no writer and never gets here.)
+	if _, writes := src.(core.TaskWriter); !writes {
+		return nil, "", failf(d, core.CodeUnsupported, "tasks bulk: --query needs a task list from the tracker that is changed, and there is none here: name the tasks with --ids\n"), false
+	}
+	snap, err := src.Snapshot(ctx)
+	if err != nil {
+		return nil, "", failf(d, core.CodeFor(err), "tasks bulk: %s\n", describeReadError(err)), false
+	}
+	now := time.Now()
+	if d.Now != nil {
+		now = d.Now()
+	}
+	all := taskview.Build(snap, now).List(o)
+	refuse := func(format string, a ...any) ([]string, string, int, bool) {
+		why := fmt.Errorf(format, a...)
+		if expect != "" { // the reviewed plan had tasks: the matches changed since
+			return nil, "", planFailed(d, "tasks bulk", expect, why), false
+		}
+		return nil, "", failf(d, core.CodeRefused, "tasks bulk: %v: nothing was written\n", why), false
+	}
+	for _, t := range all.Rows {
+		// With no tracker in reach the list is every project's, each id qualified with its project. A batch changes
+		// one tracker, so say that before any count: --limit would not help.
+		if t.Workspace != "" {
+			return nil, "", failf(d, core.CodeRefused, "tasks bulk: no single tracker is in reach here, so the query lists the tasks of every project, and a batch changes one tracker: say which with --project NAME: nothing was written\n"), false
+		}
+	}
+	name := core.Sanitize(all.Query)
+	if all.Matched == 0 {
+		return refuse("no task matches the query %s (preset %s)", name, all.Preset)
+	}
+	if limit == 0 && all.Matched > core.MaxBulk {
+		return refuse("the query %s matches %d tasks and a batch is at most %d (narrow the query, or take one part with --limit %d [--offset N])", name, all.Matched, core.MaxBulk, core.MaxBulk)
+	}
+	win := all.Window(offset, limit)
+	if len(win.Rows) == 0 {
+		return refuse("--offset %d is past the last of the %s the query %s matches", offset, core.Plural(all.Matched, "task"), name)
+	}
+	for _, t := range win.Rows {
+		if !core.TaskIDRE.MatchString(t.ID) {
+			return refuse("the query matches a task whose id cannot be used in a command (%q)", t.ID)
+		}
+		ids = append(ids, t.ID)
+	}
+	line = fmt.Sprintf("query: %s  (%s), %s matched, taking %d-%d", name, all.Preset, core.Plural(all.Matched, "task"), win.Offset+1, win.Offset+len(win.Rows))
+	return ids, line, 0, true
 }
