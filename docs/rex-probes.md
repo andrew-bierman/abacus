@@ -50,6 +50,38 @@ abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tail
 - **SwiftBar-style `probes.d/` drop-ins**: executable scripts in `~/.config/abacus/probes.d/` are discovered automatically and served by `abacus up` (including `/tasks` and `/cards`).
 - **Multi-host fan-out**: add `[[hub.hosts]]` entries in `config.toml` to poll peers concurrently over HTTP/HTTPS into `Factory` and `Cards`.
 
+### Multi-Host Tailscale Onboarding
+
+1. **Choose one shared host token** on your hub machine and export it there (for example in your shell profile, never in `config.toml`):
+
+   ```sh
+   export ABACUS_HOST_TOKEN="$(openssl rand -hex 24)"
+   ```
+
+   Use the same value on every worker: `abacus init --mode hub` and `abacus init --tailscale` both default to `token_env = "ABACUS_HOST_TOKEN"`. For a separate token per host instead, give each worker its own env name (`abacus up --token-env ABACUS_MACMINI_TOKEN`), let `abacus init --join` record it as that host's `bearer_token_env` (or set it in `config.toml`), and export the matching variable on the hub too.
+
+2. **On each worker host** (`nucbox`, `macmini`, Linux VPS):
+
+   ```sh
+   abacus init --mode hub --yes
+   export ABACUS_HOST_TOKEN="<the shared token from your hub>"
+   abacus up
+   ```
+
+   `abacus init --mode hub` writes `listen = "0.0.0.0:8443"` and `token_env = "ABACUS_HOST_TOKEN"`. `abacus up` binds to all interfaces, displays a terminal pairing QR code, and prints a ready-to-paste `Join from hub:` command using the Tailscale address.
+
+3. **On your hub machine** (laptop or primary workstation):
+
+   ```sh
+   # Join one host non-destructively (probes its pairing URL and merges into config.toml):
+   abacus init --join 'http://macmini.tailnet.ts.net:8443?host=macmini&token_env=ABACUS_HOST_TOKEN' --yes
+
+   # Or discover all online Tailscale peers in parallel and keep only reachable Abacus hosts:
+   abacus init --tailscale --probe-peers --reachable-only --merge --yes
+   ```
+
+   The hub reads each host's `bearer_token_env` variable (by default `$ABACUS_HOST_TOKEN`) when polling it, so keep the matching token(s) exported in the shell that runs `abacus factory --fleet` or `abacus tui`. Mobile/appliance Tailscale devices (phones, tablets, TVs) are skipped automatically during peer discovery, and existing `config.toml` entries are preserved when merging.
+
 ## Rex tool presets
 
 Four opt-in presets emit `abacus.card.v1` cards for companion Rex tools. Nothing runs unless you add the corresponding `[[probes]]` block to `~/.config/abacus/config.toml`. All four only read: the three `rex` presets always pass `--autostart=false`, so a probe never starts a Rex server, and with no server running they report an error instead of a card. A missing binary or plugin is reported the same way (`command failed: ...`).
@@ -115,22 +147,44 @@ Drop-in scripts may also encode their cache TTL in the filename SwiftBar-style (
 
 ## 10-Line Adapter Recipes
 
-### 1. `cswap` (`abacus.quota.v1`)
+### 1. `ccswap` / `cswap` (`abacus.quota.v1`)
 
 ```sh
 #!/usr/bin/env bash
 set -euo pipefail
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-cswap status --json | jq --arg now "$now" --arg host "$(hostname -s)" '{
-  schema: "abacus.quota.v1", probe: "cswap", source: "cswap status --json",
+host="$(hostname -s)"
+if command -v ccswap >/dev/null 2>&1; then
+  cmd=(ccswap list --json)
+elif command -v cswap >/dev/null 2>&1; then
+  cmd=(cswap list --json)
+else
+  echo "ccswap or cswap is required" >&2
+  exit 127
+fi
+"${cmd[@]}" | jq --arg now "$now" --arg host "$host" --arg probe "${cmd[0]}" --arg source "${cmd[*]}" '{
+  schema: "abacus.quota.v1", probe: $probe, source: $source,
   host: $host, collected_at: $now, ttl_seconds: 60,
-  entries: [.accounts[] | {
-    provider: "claude", account: (.alias // .email), plan: .plan, active: .active,
-    updated_at: (.usage_fetched_at // $now),
-    windows: [
-      {name:"5h", window_minutes:300, used_pct:.five_hour.pct, resets_at:.five_hour.resets_at},
-      {name:"7d", window_minutes:10080, used_pct:.seven_day.pct, resets_at:.seven_day.resets_at}
-    ] | map(select(.used_pct != null))
+  entries: [(if type == "array" then . else (.accounts // .entries // []) end)[] | {
+    provider: ((.provider // .harness // "claude") | if . == "antigravity" then "agy" else . end),
+    account: (.alias // .email // .name // ""), plan: (.plan // ""), active: .active,
+    updated_at: (.usage_fetched_at // .updated_at // $now),
+    windows: (
+      if (.windows | type) == "array" then
+        [.windows[] | {
+          name: (.name // .label),
+          window_minutes: (.window_minutes // 0),
+          used_pct: .used_pct,
+          remaining_pct: .remaining_pct,
+          resets_at: (.resets_at // "")
+        }]
+      else
+        [
+          (if .five_hour.pct != null then {name:"5h", window_minutes:300, used_pct:.five_hour.pct, resets_at:(.five_hour.resets_at // "")} else empty end),
+          (if .seven_day.pct != null then {name:"7d", window_minutes:10080, used_pct:.seven_day.pct, resets_at:(.seven_day.resets_at // "")} else empty end)
+        ]
+      end
+    )
   }]
 }'
 ```
@@ -183,3 +237,37 @@ jq -n --arg now "$now" --arg host "$(hostname -s)" --argjson usd "$used_usd" '{
   entries: [{provider: "openai", period: "today", cost_usd: $usd, budget_usd: 50, meta: {gateway: "corp-proxy"}}]
 }'
 ```
+
+### 5. Custom UI Card (`abacus.card.v1`)
+
+Drop-in scripts and `gojq` maps can emit `abacus.card.v1` cards composed from 8 constrained primitives (`section`, `stat`, `progress`, `badge`, `kv_list`, `table`, `sparkline`, `action`) and 5 sandbox-safe action kinds (`open_url`, `copy`, `refresh`, `pigeon_call`, `rex_focus` — raw shell actions are rejected):
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+host="$(hostname -s)"
+jq -n --arg now "$now" --arg host "$host" '{
+  schema: "abacus.card.v1",
+  id: "host-health",
+  title: "Host Health",
+  subtitle: "NVMe & memory",
+  tone: "ok",
+  probe: "host-health",
+  host: $host,
+  collected_at: $now,
+  ttl_seconds: 60,
+  blocks: [
+    {type: "badge", label: "Status", value: "nominal", tone: "ok"},
+    {type: "stat", label: "Load 1m", value: "1.42", tone: "ok"},
+    {type: "progress", label: "NVMe /", progress: 48, max: 100, display: "48%"},
+    {type: "sparkline", label: "CPU %", unit: "%", values: [18, 22, 19, 25, 21]},
+    {type: "kv_list", title: "Runtime", items: [{key: "Host", value: $host, copyable: true}]}
+  ],
+  actions: [
+    {kind: "refresh", label: "Refresh", target: "host-health"}
+  ]
+}'
+```
+
+Limits enforced by both the Go core and Apple `AbacusKit` validators: max payload `1 MiB`, nesting depth `4`, `128` total blocks, `16` actions, `64` `kv_list` items, `16` table columns, `200` table rows, and `256` sparkline points.
