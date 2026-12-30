@@ -309,8 +309,18 @@ public final class AppModel {
     /// A different view of the tasks starts again at the first page.
     public func viewChanged() async { taskPages = 1; await refreshTasks(reuse: true) }
     public func showMoreTasks() async { taskPages += 1; await refreshTasks(reuse: true) }
-    /// A project name the filter language takes as one word.
-    static func filterable(_ name: String) -> Bool { name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil }
+    /// A project name the filter language takes as one word (`^[A-Za-z0-9][A-Za-z0-9._-]*$`).
+    nonisolated static func filterable(_ name: String) -> Bool {
+        let bytes = name.utf8
+        guard let first = bytes.first, Self.isASCIIAlnum(first) else { return false }
+        return bytes.dropFirst().allSatisfy { b in
+            Self.isASCIIAlnum(b) || b == 0x2E || b == 0x5F || b == 0x2D
+        }
+    }
+
+    private nonisolated static func isASCIIAlnum(_ b: UInt8) -> Bool {
+        (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A)
+    }
     /// The projects the picker offers (names that cannot be written as one filter word are left out).
     public var projectChoices: [String] { (projects.value?.workspaces ?? []).map(\.name).filter(Self.filterable) }
     /// File > New Task. In All workspaces the person picks the project (a readable one: the selection's, the filter's, else
@@ -633,9 +643,16 @@ public final class AppModel {
     // MARK: marks (feed the bulk change)
 
     public func toggleMarks(_ ids: some Collection<String>) {
-        let allMarked = !ids.isEmpty && ids.allSatisfy(marks.contains)
-        if allMarked { marks.removeAll { ids.contains($0) } }
-        else { for i in ids where !marks.contains(i) { marks.append(i) } }
+        guard !ids.isEmpty else { return }
+        var marked = Set(marks)
+        if ids.allSatisfy(marked.contains) {
+            let drop = Set(ids)
+            marks.removeAll { drop.contains($0) }
+        } else {
+            for id in ids where marked.insert(id).inserted {
+                marks.append(id)
+            }
+        }
     }
     public func clearMarks() { marks = [] }
     /// All workspaces went on or off: a selection or mark from the other scope names no task here (All workspaces ids are
@@ -685,10 +702,13 @@ public final class AppModel {
     public var windowTitle: String { selection.title }
     public var windowSubtitle: String { allWorkspaces && Self.filterable(projectFilter) ? projectFilter : "" }
 
+    private static let restorationEncoder = JSONEncoder()
+    private static let restorationDecoder = JSONDecoder()
+
     public var restorationJSON: String {
-        get { (try? String(decoding: JSONEncoder().encode(restoration), as: UTF8.self)) ?? "" }
+        get { (try? String(decoding: Self.restorationEncoder.encode(restoration), as: UTF8.self)) ?? "" }
         set {
-            guard !newValue.isEmpty, let r = try? JSONDecoder().decode(Restoration.self, from: Data(newValue.utf8)) else { return }
+            guard !newValue.isEmpty, let r = try? Self.restorationDecoder.decode(Restoration.self, from: Data(newValue.utf8)) else { return }
             restoration = r
         }
     }
