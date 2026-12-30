@@ -726,9 +726,20 @@ func ReadDomain(ctx context.Context, entries []Entry, id DomainID) DomainsReport
 // returned as not-connected with how to connect; it never disappears.
 func ReadDomains(ctx context.Context, entries []Entry) DomainsReport {
 	var r DomainsReport
-	var waitWorkspace func() *WorkspaceReport
-	r.readIndependent(ctx, entries, func() { waitWorkspace = startWorkspaceRead(ctx, entries, WorkspaceItems(r)) }) // overlaps the board
-	ins := readInsightsFor(ctx, entries, r.Tasks)
+	var (
+		waitWorkspace func() *WorkspaceReport
+		ins           InsightsReport
+		insWG         sync.WaitGroup
+	)
+	r.readIndependent(ctx, entries, func() {
+		waitWorkspace = startWorkspaceRead(ctx, entries, WorkspaceItems(r)) // overlaps the board
+		insWG.Add(1)
+		go func() {
+			defer insWG.Done()
+			ins = readInsightsFor(ctx, entries, r.Tasks) // overlaps board and workspace reads
+		}()
+	})
+	insWG.Wait()
 	r.Tasks.Insights = &ins
 	r.Workspace = waitWorkspace()
 	return r
