@@ -383,3 +383,189 @@ url = "` + downSrv.URL + `"
 		}
 	}
 }
+
+func TestFactoryRemoteUsesHubTokenEnvFallback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/factory" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer hub-secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(core.FactorySnapshot{
+			Lanes: []core.FactoryHostLane{
+				{Host: "local", Items: []core.FactoryLaneItem{
+					{Key: "agent:local:ag-1", Kind: "agent", ID: "abacus", Host: "local", State: "running", Tone: core.ToneOK},
+				}},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := `version = 1
+
+[hub]
+mode = "hub"
+token_env = "HUB_TOKEN"
+
+[[hub.hosts]]
+name = "peer"
+url = "` + srv.URL + `"
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	d := cli.Deps{
+		Out: &out,
+		Err: &errBuf,
+		Getenv: func(k string) string {
+			if k == "HUB_TOKEN" {
+				return "  hub-secret\n"
+			}
+			return ""
+		},
+		Build: func(cli.Options) *core.Registry { return core.NewRegistry() },
+	}
+	if code := cli.Run([]string{"factory", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
+		t.Fatalf("factory --config failed: code=%d err=%q", code, errBuf.String())
+	}
+	var snap core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &snap); err != nil {
+		t.Fatalf("decode merged factory json: %v\n%s", err, out.String())
+	}
+	if snap.HostCount != 1 || len(snap.OfflineHosts) != 0 || snap.TotalAgents != 1 {
+		t.Fatalf("expected authorized peer lane using hub.token_env fallback, got %+v", snap)
+	}
+	if snap.Lanes[0].Host != "peer" || snap.Lanes[0].Items[0].Host != "peer" {
+		t.Fatalf("expected local host rewritten to peer, got %+v", snap.Lanes[0])
+	}
+}
+
+func TestFactoryRemoteSanitizesHostileSnapshotAndOfflineLanes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/factory" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(core.FactorySnapshot{
+			Attention: []core.FactoryAttentionItem{
+				{
+					Kind: "needs-input", ID: "ab-\x1b[31m9", Host: "local\x07",
+					Reason: "approve\nnow", Detail: "ok\x1b[2J", Since: "today\t",
+					Tone: core.ToneFail, Origin: core.Origin{Instance: "i\x07", SSHHost: "s\x07", ReadOnly: "r\x07"},
+				},
+			},
+			Lanes: []core.FactoryHostLane{
+				{
+					Host: "local\x07", QuotaSummary: "q\x07", SpendSummary: "s\x07", Offline: true,
+					Items: []core.FactoryLaneItem{
+						{
+							Key: "agent:local:ag-1", Kind: "agent", ID: "ag\x1b[1m", Title: "ship\x07",
+							Host: "local", Step: "build\n", State: "running", Workflow: "wf\x07",
+							Actor: "me\x07", Duration: "1m\x07", Tone: core.ToneOK, Detail: "d\x07",
+							Origin: core.Origin{Instance: "i\x07", SSHHost: "s\x07", ReadOnly: "r\x07"},
+						},
+					},
+				},
+			},
+			Events: []core.FactoryEvent{
+				{
+					ID: "ev\x1b", Title: "t\x07", FromStage: "a\n", ToStage: "b\x07",
+					Host: "local\x07", Detail: "d\x07", At: "now\t", Tone: core.ToneFail,
+					Origin: core.Origin{Instance: "i\x07", SSHHost: "s\x07", ReadOnly: "r\x07"},
+				},
+			},
+			OfflineHosts: []string{"other\x07"},
+		})
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := `version = 1
+
+[[hub.hosts]]
+name = "peer"
+url = "` + srv.URL + `"
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	d := cli.Deps{
+		Out:    &out,
+		Err:    &errBuf,
+		Getenv: func(string) string { return "" },
+		Build:  func(cli.Options) *core.Registry { return core.NewRegistry() },
+	}
+	if code := cli.Run([]string{"factory", "--config", cfgPath, "--json"}, d); code != core.ExitOK {
+		t.Fatalf("factory --config failed: code=%d err=%q", code, errBuf.String())
+	}
+	var snap core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &snap); err != nil {
+		t.Fatalf("decode merged factory json: %v\n%s", err, out.String())
+	}
+	checkClean := func(label, s string) {
+		if strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+			t.Errorf("%s leaked control characters: %q", label, s)
+		}
+	}
+	if len(snap.Attention) != 1 || len(snap.Lanes) != 2 || len(snap.Events) != 1 {
+		t.Fatalf("unexpected merged shape: %+v", snap)
+	}
+	a := snap.Attention[0]
+	for label, s := range map[string]string{
+		"attention.kind": a.Kind, "attention.id": a.ID, "attention.host": a.Host,
+		"attention.reason": a.Reason, "attention.detail": a.Detail, "attention.since": a.Since,
+		"attention.instance": a.Instance, "attention.ssh_host": a.SSHHost, "attention.read_only": a.ReadOnly,
+	} {
+		checkClean(label, s)
+	}
+	if a.Host != "peer" {
+		t.Fatalf("expected rewritten attention host peer, got %q", a.Host)
+	}
+	var l core.FactoryHostLane
+	for _, lane := range snap.Lanes {
+		if lane.Host == "peer" {
+			l = lane
+			break
+		}
+	}
+	checkClean("lane.host", l.Host)
+	checkClean("lane.quota", l.QuotaSummary)
+	checkClean("lane.spend", l.SpendSummary)
+	if l.Host != "peer" || !l.Offline || len(l.Items) != 1 {
+		t.Fatalf("expected offline peer lane with one item, got %+v", l)
+	}
+	it := l.Items[0]
+	for label, s := range map[string]string{
+		"item.id": it.ID, "item.title": it.Title, "item.host": it.Host, "item.step": it.Step,
+		"item.state": it.State, "item.workflow": it.Workflow, "item.actor": it.Actor,
+		"item.duration": it.Duration, "item.detail": it.Detail,
+		"item.instance": it.Instance, "item.ssh_host": it.SSHHost, "item.read_only": it.ReadOnly,
+	} {
+		checkClean(label, s)
+	}
+	if it.Host != "peer" {
+		t.Fatalf("expected rewritten item host peer, got %q", it.Host)
+	}
+	ev := snap.Events[0]
+	for label, s := range map[string]string{
+		"event.id": ev.ID, "event.title": ev.Title, "event.from": ev.FromStage, "event.to": ev.ToStage,
+		"event.host": ev.Host, "event.detail": ev.Detail, "event.at": ev.At,
+		"event.instance": ev.Instance, "event.ssh_host": ev.SSHHost, "event.read_only": ev.ReadOnly,
+	} {
+		checkClean(label, s)
+	}
+	if ev.Host != "peer" {
+		t.Fatalf("expected rewritten event host peer, got %q", ev.Host)
+	}
+	if len(snap.OfflineHosts) != 2 || snap.OfflineHosts[0] != "other" || snap.OfflineHosts[1] != "peer" {
+		t.Fatalf("expected sorted offline hosts [other peer], got %+v", snap.OfflineHosts)
+	}
+}

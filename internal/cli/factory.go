@@ -198,9 +198,13 @@ func resolveRemoteFactoryTargets(o Options, fleet bool, remoteArgs []string, bea
 			}
 		} else {
 			for _, h := range cfg.Hub.Hosts {
+				tokenEnv := strings.TrimSpace(h.BearerTokenEnv)
+				if tokenEnv == "" {
+					tokenEnv = strings.TrimSpace(cfg.Hub.TokenEnv)
+				}
 				var tok string
-				if h.BearerTokenEnv != "" {
-					tok = d.getenv(h.BearerTokenEnv)
+				if tokenEnv != "" {
+					tok = strings.TrimSpace(d.getenv(tokenEnv))
 				}
 				if err := addTarget(h.Name, h.URL, tok); err != nil {
 					fmt.Fprintf(d.Err, "factory: invalid host %q in %s: %v\n", core.Sanitize(h.Name), core.Sanitize(cfgPath), err)
@@ -212,7 +216,7 @@ func resolveRemoteFactoryTargets(o Options, fleet bool, remoteArgs []string, bea
 
 	var remoteToken string
 	if bearerEnv != "" {
-		remoteToken = d.getenv(bearerEnv)
+		remoteToken = strings.TrimSpace(d.getenv(bearerEnv))
 	}
 	for _, raw := range remoteArgs {
 		if err := addTarget("", raw, remoteToken); err != nil {
@@ -367,7 +371,75 @@ func fetchOneRemoteFactory(ctx context.Context, client *http.Client, target remo
 	if err := json.Unmarshal(body, &snap); err != nil {
 		return remoteFactoryResult{target: target, err: fmt.Errorf("invalid factory JSON: %w", err)}
 	}
-	return remoteFactoryResult{target: target, snap: snap}
+	return remoteFactoryResult{target: target, snap: sanitizeRemoteFactorySnapshot(snap)}
+}
+
+// sanitizeRemoteFactorySnapshot treats a peer's /v1/factory response as untrusted data,
+// matching the sanitization core.BuildFactorySnapshot applies to local inputs.
+func sanitizeRemoteFactorySnapshot(snap core.FactorySnapshot) core.FactorySnapshot {
+	clean := func(s string) string { return strings.TrimSpace(core.Sanitize(s)) }
+	cleanOrigin := func(o core.Origin) core.Origin {
+		return core.Origin{
+			Instance: clean(o.Instance),
+			SSHHost:  clean(o.SSHHost),
+			ReadOnly: clean(o.ReadOnly),
+		}
+	}
+	for i := range snap.Attention {
+		a := &snap.Attention[i]
+		a.Kind = clean(a.Kind)
+		a.ID = clean(a.ID)
+		a.Host = clean(a.Host)
+		a.Reason = clean(a.Reason)
+		a.Detail = clean(a.Detail)
+		a.Since = clean(a.Since)
+		a.Tone = core.Tone(clean(string(a.Tone)))
+		a.Origin = cleanOrigin(a.Origin)
+	}
+	for i := range snap.Lanes {
+		l := &snap.Lanes[i]
+		l.Host = clean(l.Host)
+		l.QuotaSummary = clean(l.QuotaSummary)
+		l.SpendSummary = clean(l.SpendSummary)
+		for j := range l.Items {
+			it := &l.Items[j]
+			it.Key = clean(it.Key)
+			it.Kind = clean(it.Kind)
+			it.ID = clean(it.ID)
+			it.Title = clean(it.Title)
+			it.Host = clean(it.Host)
+			it.Step = clean(it.Step)
+			it.State = clean(it.State)
+			it.Workflow = clean(it.Workflow)
+			it.Actor = clean(it.Actor)
+			it.Duration = clean(it.Duration)
+			it.Tone = core.Tone(clean(string(it.Tone)))
+			it.Detail = clean(it.Detail)
+			it.Origin = cleanOrigin(it.Origin)
+		}
+	}
+	for i := range snap.Events {
+		ev := &snap.Events[i]
+		ev.ID = clean(ev.ID)
+		ev.Title = clean(ev.Title)
+		ev.FromStage = clean(ev.FromStage)
+		ev.ToStage = clean(ev.ToStage)
+		ev.Host = clean(ev.Host)
+		ev.Detail = clean(ev.Detail)
+		ev.At = clean(ev.At)
+		ev.Tone = core.Tone(clean(string(ev.Tone)))
+		ev.Origin = cleanOrigin(ev.Origin)
+	}
+	if snap.OfflineHosts != nil {
+		cleaned := make([]string, 0, len(snap.OfflineHosts))
+		for _, h := range snap.OfflineHosts {
+			if h = clean(h); h != "" {
+				cleaned = append(cleaned, h)
+			}
+		}
+		snap.OfflineHosts = cleaned
+	}
+	return snap
 }
 
 func rewriteRemoteFactoryHost(raw, peerName string) string {
@@ -488,7 +560,7 @@ func mergeRemoteFactorySnapshots(base core.FactorySnapshot, remotes []remoteFact
 				lane.SpendSummary = strings.TrimSpace(core.Sanitize(l.SpendSummary))
 			}
 			if l.Offline {
-				lane.Offline = true
+				addOffline(host)
 			}
 			for _, it := range l.Items {
 				it.Host = rewriteRemoteFactoryHost(it.Host, host)
