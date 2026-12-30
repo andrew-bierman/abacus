@@ -332,8 +332,22 @@ func TestProbeCardsSectionInteractiveActionsCollapseAndFilter(t *testing.T) {
 		t.Fatalf("initial fetches = %d, want 1", fetches)
 	}
 
-	// Initially focused target is the first collapsible section ("Quick Triggers").
-	// Move focus to "Open Logs" (rex_focus) and trigger it.
+	// Initially focused target is the first interactive item: copyable KV item "Socket".
+	if got := ps.focusedTarget(); got == nil || got.kind != cardTargetKVItem || got.action == nil || got.action.Label != "Socket" {
+		t.Fatalf("initial focused target = %+v, want copyable KV item Socket", got)
+	}
+	if cmd := func() tea.Cmd { _, c := ps.Update(tea.KeyMsg{Type: tea.KeyEnter}); return c }(); cmd != nil {
+		ps.Update(cmd())
+	}
+	if len(copied) != 1 || copied[0] != "/var/run/docker.sock" {
+		t.Fatalf("copied after KV enter = %v, want [/var/run/docker.sock]", copied)
+	}
+
+	// Next target is collapsible section ("Quick Triggers"), then "Open Logs" (rex_focus).
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	if got := ps.focusedTarget(); got == nil || got.kind != cardTargetSection || got.sectionTitle != "Quick Triggers" {
+		t.Fatalf("focused target = %+v, want Quick Triggers", got)
+	}
 	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
 	if got := ps.focusedTarget(); got == nil || got.action == nil || got.action.Label != "Open Logs" {
 		t.Fatalf("focused target = %+v, want Open Logs", got)
@@ -396,8 +410,8 @@ func TestProbeCardsSectionInteractiveActionsCollapseAndFilter(t *testing.T) {
 	if cmd := func() tea.Cmd { _, c := ps.Update(tea.KeyMsg{Type: tea.KeyEnter}); return c }(); cmd != nil {
 		ps.Update(cmd())
 	}
-	if len(copied) != 1 || copied[0] != "nucbox" {
-		t.Fatalf("copied = %v, want [nucbox]", copied)
+	if len(copied) != 2 || copied[1] != "nucbox" {
+		t.Fatalf("copied = %v, want [/var/run/docker.sock nucbox]", copied)
 	}
 
 	// Filter by "macmini" hides Docker Fleet and shows NVMe Health.
@@ -482,5 +496,147 @@ func TestProbeCardsSectionCachesRenderedLinesOnScroll(t *testing.T) {
 	_ = ps.View()
 	if ps.deckRenderCt != 3 {
 		t.Fatalf("expected cache invalidation on section toggle, got render count %d", ps.deckRenderCt)
+	}
+}
+
+func TestProbeCardsSectionHostFilterPillsAndAutoReset(t *testing.T) {
+	c1 := &probes.CardPayload{
+		Schema:      probes.SchemaCardV1,
+		ID:          "docker",
+		Title:       "Docker Fleet",
+		Host:        "nucbox",
+		Probe:       "docker-ps",
+		Source:      "rex-docker",
+		CollectedAt: "2026-12-28T23:55:00Z",
+		Blocks:      []probes.CardBlock{{Type: probes.BlockStat, Label: "Running", Value: "6"}},
+	}
+	c2 := &probes.CardPayload{
+		Schema:      probes.SchemaCardV1,
+		ID:          "nvme",
+		Title:       "NVMe Health",
+		Host:        "macmini",
+		Probe:       "smartctl",
+		CollectedAt: "2026-12-28T23:55:00Z",
+		Blocks:      []probes.CardBlock{{Type: probes.BlockStat, Label: "Temp", Value: "38", Unit: "C"}},
+	}
+	c3 := &probes.CardPayload{
+		Schema:      probes.SchemaCardV1,
+		ID:          "gpu",
+		Title:       "GPU Load",
+		Host:        "NucBox", // case-insensitive duplicate of nucbox
+		CollectedAt: "2026-12-28T23:55:00Z",
+		Blocks:      []probes.CardBlock{{Type: probes.BlockStat, Label: "Util", Value: "44%"}},
+	}
+
+	ps := newProbeCardsSection(nil)
+	ps.th = asciiTheme()
+	ps.resize(tea.WindowSizeMsg{Width: 100, Height: 30})
+	ps.Update(probeCardsMsg{cards: []*probes.CardPayload{c1, c2, c3}})
+
+	hosts := ps.hosts()
+	if len(hosts) != 2 || hosts[0] != "macmini" || hosts[1] != "nucbox" {
+		t.Fatalf("hosts = %v, want [macmini nucbox]", hosts)
+	}
+
+	viewAll := ps.View()
+	assertNoLineOverflow(t, strings.TrimSuffix(viewAll, "\n"), 100)
+	if !strings.Contains(viewAll, "[All]") || !strings.Contains(viewAll, "[macmini]") || !strings.Contains(viewAll, "[nucbox]") {
+		t.Fatalf("expected host filter pill strip in view:\n%s", viewAll)
+	}
+	if !strings.Contains(viewAll, "docker-ps") || !strings.Contains(viewAll, "rex-docker") {
+		t.Fatalf("expected probe/source metadata line in view:\n%s", viewAll)
+	}
+
+	// Press 'h' -> filters to first sorted host ("macmini").
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	viewMac := ps.View()
+	assertNoLineOverflow(t, strings.TrimSuffix(viewMac, "\n"), 100)
+	if !strings.Contains(viewMac, "NVMe Health") || strings.Contains(viewMac, "Docker Fleet") {
+		t.Fatalf("expected only macmini cards after 1st h:\n%s", viewMac)
+	}
+
+	// Press 'h' again -> filters to "nucbox" (matches both "nucbox" and "NucBox").
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	viewNuc := ps.View()
+	assertNoLineOverflow(t, strings.TrimSuffix(viewNuc, "\n"), 100)
+	if !strings.Contains(viewNuc, "Docker Fleet") || !strings.Contains(viewNuc, "GPU Load") || strings.Contains(viewNuc, "NVMe Health") {
+		t.Fatalf("expected nucbox cards after 2nd h:\n%s", viewNuc)
+	}
+
+	// Refresh dropping "nucbox" auto-resets active host back to All.
+	ps.Update(probeCardsMsg{cards: []*probes.CardPayload{c2}})
+	if got := ps.activeHostFilter(); got != "" {
+		t.Fatalf("activeHostFilter after host vanished = %q, want empty", got)
+	}
+	if !strings.Contains(ps.View(), "NVMe Health") {
+		t.Fatalf("expected NVMe Health after auto-reset:\n%s", ps.View())
+	}
+
+	// Restore multi-host, filter to macmini, then Esc clears host filter.
+	ps.Update(probeCardsMsg{cards: []*probes.CardPayload{c1, c2}})
+	if ps.hostFilter != "" {
+		t.Fatalf("hostFilter should stay cleared after host returns, got %q", ps.hostFilter)
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+	if ps.activeHostFilter() != "macmini" {
+		t.Fatalf("activeHostFilter = %q, want macmini", ps.activeHostFilter())
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if ps.activeHostFilter() != "" {
+		t.Fatalf("activeHostFilter after Esc = %q, want empty", ps.activeHostFilter())
+	}
+
+	// Deep block-content search matches nested KV/table/stat values (SwiftUI parity).
+	cDeep := sampleFullCard()
+	ps.Update(probeCardsMsg{cards: []*probes.CardPayload{cDeep, c2}})
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	for _, r := range "postgres-primary" {
+		ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	deepView := ps.View()
+	if !strings.Contains(deepView, "Docker Fleet") || strings.Contains(deepView, "NVMe Health") {
+		t.Fatalf("expected deep block search for table cell to match only Docker Fleet:\n%s", deepView)
+	}
+}
+
+func TestRenderProbeCardStatGridParityAndZeroOverflow(t *testing.T) {
+	th := asciiTheme()
+	card := &probes.CardPayload{
+		Schema:      probes.SchemaCardV1,
+		ID:          "metrics",
+		Title:       "Cluster KPIs",
+		Host:        "nucbox",
+		Probe:       "prom-summary",
+		Source:      "prometheus",
+		CollectedAt: "2026-12-28T23:55:00Z",
+		Blocks: []probes.CardBlock{
+			{Type: probes.BlockStat, Label: "CPU", Value: "42", Unit: "%", Delta: "+3%", Tone: "ok", Hint: "12 cores"},
+			{Type: probes.BlockStat, Label: "Memory", Value: "18.4", Unit: "GiB", Delta: "-0.5", Tone: "info", Hint: "of 32 GiB"},
+			{Type: probes.BlockStat, Label: "Queue", Value: "7", Unit: "jobs", Tone: "warn"},
+		},
+	}
+
+	for _, w := range []int{36, 60, 100, 120} {
+		out := RenderProbeCardWithTheme(th, card, w)
+		assertNoLineOverflow(t, out, w)
+		for _, want := range []string{"Cluster KPIs", "CPU", "42 %", "Memory", "18.4 GiB", "Queue", "7 jobs", "prom-summary"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("width=%d: missing %q in:\n%s", w, want, out)
+			}
+		}
+		if w >= 100 {
+			// On wide terminals (>= 84 inner), all 3 consecutive stats sit side-by-side on one row.
+			foundRow := false
+			for _, ln := range strings.Split(out, "\n") {
+				if strings.Contains(ln, "CPU") && strings.Contains(ln, "Memory") && strings.Contains(ln, "Queue") {
+					foundRow = true
+					break
+				}
+			}
+			if !foundRow {
+				t.Errorf("width=%d: expected 3-column stat grid row containing CPU, Memory, Queue:\n%s", w, out)
+			}
+		}
 	}
 }

@@ -335,3 +335,53 @@ func TestAPanickingDirtyCounterLeavesTheCountsUnknown(t *testing.T) {
 		t.Fatalf("the poll after the panic: %d calls, git %+v; want the count to be tried again", calls.Load(), got[0].Git)
 	}
 }
+
+func TestAgentsScanRunsProcsPanesHostAndHarnessesConcurrently(t *testing.T) {
+	t.Parallel()
+	const delay = 60 * time.Millisecond
+	fsys := fstest.MapFS{"work/orchard/.git/HEAD": {Data: []byte("ref: refs/heads/main\n")}}
+	l := NewLocal(Options{
+		FS:   fsys,
+		Home: "/home/u",
+		Now:  func() time.Time { return now },
+		Procs: func(context.Context) ([]Proc, error) {
+			time.Sleep(delay)
+			return []Proc{
+				{PID: 100, PPID: 1, Name: "claude", Cwd: "/work/orchard", StartUnix: now.Add(-time.Minute).Unix()},
+				{PID: 101, PPID: 1, Name: "codex", Cwd: "/work/orchard", StartUnix: now.Add(-time.Minute).Unix()},
+			}, nil
+		},
+		Panes: func(context.Context) ([]Pane, error) {
+			time.Sleep(delay)
+			return nil, nil
+		},
+		Host: func(context.Context) core.HostVitals {
+			time.Sleep(delay)
+			return fixtureHost(context.Background())
+		},
+		Hermes: func(context.Context, string, time.Time, int) ([]hermesSession, error) {
+			time.Sleep(delay)
+			return nil, nil
+		},
+		OpenCode: func(context.Context, string, time.Time, int) ([]opencodeSession, error) {
+			time.Sleep(delay)
+			return nil, nil
+		},
+		Dirty: func(context.Context, string) (core.AgentGit, bool) {
+			return core.AgentGit{}, true
+		},
+	})
+	start := time.Now()
+	got, _, err := l.Agents(context.Background())
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("Agents failed: %v", err)
+	}
+	if len(got) != 2 || got[0].Repo != "orchard" || got[1].Repo != "orchard" {
+		t.Fatalf("unexpected agents: %+v", got)
+	}
+	// 5 sequential 60ms stages would take >=300ms; running concurrently should finish well under 220ms.
+	if elapsed >= 220*time.Millisecond {
+		t.Fatalf("expected concurrent agent scan (<220ms), took %v", elapsed)
+	}
+}

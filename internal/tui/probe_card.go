@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -22,9 +23,11 @@ import (
 )
 
 const (
-	probeCardPollEvery = 15 * time.Second
-	probeCardMinCols   = 2
-	probeCardGridMinW  = bpWide // 100 cols -> 2-column grid when >= 2 cards
+	probeCardPollEvery  = 15 * time.Second
+	probeCardMinCols    = 2
+	probeCardGridMinW   = bpWide // 100 cols -> 2-column grid when >= 2 cards
+	probeCardStatGrid2W = 52     // >= 52 inner cols -> 2-column stat tile grid
+	probeCardStatGrid3W = 84     // >= 84 inner cols -> 3-column stat tile grid
 )
 
 var sparkGlyphs = [8]string{"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"}
@@ -143,7 +146,8 @@ func renderProbeCardLinesWithState(th Theme, card *probes.CardPayload, width int
 	if title == "" {
 		title = san(card.ID)
 	}
-	if card.Host != "" && inner >= 24 {
+	hostInTitle := card.Host != "" && inner >= 24
+	if hostInTitle {
 		title = title + " " + th.G("·") + " " + san(card.Host)
 	}
 	if card.Stale {
@@ -153,6 +157,9 @@ func renderProbeCardLinesWithState(th Theme, card *probes.CardPayload, width int
 	var body []string
 	if sub := san(card.Subtitle); sub != "" {
 		body = append(body, th.Text(KindMuted, th.Trunc(sub, inner)))
+	}
+	if meta := probeCardMetadataLine(th, card, !hostInTitle); meta != "" {
+		body = append(body, th.Text(KindMuted, th.Trunc(meta, inner)))
 	}
 	if errMsg := san(card.Error); errMsg != "" {
 		body = append(body, th.Text(KindFail, th.Trunc("! "+errMsg, inner)))
@@ -179,15 +186,49 @@ func renderProbeCardLinesWithState(th Theme, card *probes.CardPayload, width int
 	return out
 }
 
+func probeCardMetadataLine(th Theme, card *probes.CardPayload, includeHost bool) string {
+	if card == nil {
+		return ""
+	}
+	var parts []string
+	if includeHost {
+		if h := strings.TrimSpace(san(card.Host)); h != "" {
+			parts = append(parts, h)
+		}
+	}
+	if p := strings.TrimSpace(san(card.Probe)); p != "" {
+		parts = append(parts, p)
+	}
+	if src := strings.TrimSpace(san(card.Source)); src != "" {
+		parts = append(parts, src)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " "+th.G("·")+" ")
+}
+
 func renderCardBlocksWithState(th Theme, blocks []probes.CardBlock, width, depth int, scope, prefix string, st *cardRenderState) []string {
 	if width <= 0 || depth > probes.MaxCardDepth {
 		return nil
 	}
 	var out []string
-	for i, b := range blocks {
+	for i := 0; i < len(blocks); {
+		if blocks[i].Type == probes.BlockStat && width >= probeCardStatGrid2W {
+			j := i + 1
+			for j < len(blocks) && blocks[j].Type == probes.BlockStat {
+				j++
+			}
+			if j-i >= 2 {
+				out = append(out, renderStatGrid(th, blocks[i:j], width)...)
+				i = j
+				continue
+			}
+		}
 		path := fmt.Sprintf("%s%d", prefix, i)
-		lines := renderCardBlockWithState(th, b, width, depth, scope, path, st)
+		lines := renderCardBlockWithState(th, blocks[i], width, depth, scope, path, st)
 		out = append(out, lines...)
+		i++
 	}
 	return out
 }
@@ -203,7 +244,7 @@ func renderCardBlockWithState(th Theme, b probes.CardBlock, width, depth int, sc
 	case probes.BlockBadge:
 		return renderBadgeBlock(th, b, width)
 	case probes.BlockKVList:
-		return renderKVListBlock(th, b, width)
+		return renderKVListBlockWithState(th, b, width, scope, path, st)
 	case probes.BlockTable:
 		return renderTableBlock(th, b, width)
 	case probes.BlockSparkline:
@@ -264,14 +305,12 @@ func renderSectionBlockWithState(th Theme, b probes.CardBlock, width, depth int,
 	return out
 }
 
-func renderStatBlock(th Theme, b probes.CardBlock, width int) []string {
-	label := san(b.Label)
+func renderStatMetric(th Theme, b probes.CardBlock) string {
 	val := san(b.Value)
 	if unit := san(b.Unit); unit != "" {
 		val += " " + unit
 	}
 	valStyled := th.BoldText(cardToneKindOrDefault(b.Tone, KindAccent), val)
-	deltaStyled := ""
 	if delta := san(b.Delta); delta != "" {
 		dk := KindMuted
 		switch {
@@ -282,9 +321,66 @@ func renderStatBlock(th Theme, b probes.CardBlock, width int) []string {
 		case b.Tone != "":
 			dk = cardToneKind(b.Tone)
 		}
-		deltaStyled = " " + th.Text(dk, delta)
+		return valStyled + " " + th.Text(dk, delta)
 	}
-	metric := valStyled + deltaStyled
+	return valStyled
+}
+
+// renderStatGrid groups consecutive stat blocks into a compact 2- or 3-column KPI grid,
+// matching SwiftUI ProbeCardStatGrid while guaranteeing zero horizontal line overflow.
+func renderStatGrid(th Theme, stats []probes.CardBlock, width int) []string {
+	cols := 2
+	if len(stats) >= 3 && width >= probeCardStatGrid3W {
+		cols = 3
+	}
+	sep := " " + th.Divider.Render(th.G("│")) + " "
+	sepW := 3
+	colW := (width - sepW*(cols-1)) / cols
+	if colW < 14 {
+		var out []string
+		for _, b := range stats {
+			out = append(out, renderStatBlock(th, b, width)...)
+		}
+		return out
+	}
+
+	var out []string
+	for start := 0; start < len(stats); start += cols {
+		end := min(start+cols, len(stats))
+		rowBlocks := stats[start:end]
+		hasHint := false
+		for _, b := range rowBlocks {
+			if san(b.Hint) != "" {
+				hasHint = true
+				break
+			}
+		}
+		labelCells := make([]string, len(rowBlocks))
+		valueCells := make([]string, len(rowBlocks))
+		hintCells := make([]string, len(rowBlocks))
+		for i, b := range rowBlocks {
+			labelCells[i] = th.fitTo(th.Label.Render(th.Trunc(san(b.Label), colW)), colW)
+			valueCells[i] = th.fitTo(th.Trunc(renderStatMetric(th, b), colW), colW)
+			if hasHint {
+				if hint := san(b.Hint); hint != "" {
+					hintCells[i] = th.fitTo(th.Text(KindMuted, th.Trunc(hint, colW)), colW)
+				} else {
+					hintCells[i] = strings.Repeat(" ", colW)
+				}
+			}
+		}
+		out = append(out, th.Trunc(strings.Join(labelCells, sep), width))
+		out = append(out, th.Trunc(strings.Join(valueCells, sep), width))
+		if hasHint {
+			out = append(out, th.Trunc(strings.Join(hintCells, sep), width))
+		}
+	}
+	return out
+}
+
+func renderStatBlock(th Theme, b probes.CardBlock, width int) []string {
+	label := san(b.Label)
+	metric := renderStatMetric(th, b)
 	hint := san(b.Hint)
 
 	var out []string
@@ -375,7 +471,7 @@ func renderBadgeBlock(th Theme, b probes.CardBlock, width int) []string {
 	return []string{th.Trunc(pill, width)}
 }
 
-func renderKVListBlock(th Theme, b probes.CardBlock, width int) []string {
+func renderKVListBlockWithState(th Theme, b probes.CardBlock, width int, scope, path string, st *cardRenderState) []string {
 	if len(b.Items) == 0 {
 		return nil
 	}
@@ -390,8 +486,17 @@ func renderKVListBlock(th Theme, b probes.CardBlock, width int) []string {
 	if valW < 6 {
 		// Ultra-narrow fallback: "key: val"
 		out := make([]string, 0, len(b.Items))
-		for _, it := range b.Items {
+		for idx, it := range b.Items {
+			focused := isKVItemFocused(scope, path, idx, it, st)
 			val := san(it.Value)
+			if focused {
+				plain := san(it.Key) + ": " + val
+				if it.Copyable {
+					plain += " " + th.G("·") + "c"
+				}
+				out = append(out, th.Trunc(th.Selected.Render(th.Trunc(plain, width)), width))
+				continue
+			}
 			if it.Tone != "" {
 				val = th.Text(cardToneKind(it.Tone), val)
 			}
@@ -401,19 +506,34 @@ func renderKVListBlock(th Theme, b probes.CardBlock, width int) []string {
 	}
 
 	out := make([]string, 0, len(b.Items))
-	for _, it := range b.Items {
-		k := th.Label.Render(th.fitTo(san(it.Key), keyW))
-		v := san(it.Value)
-		if it.Copyable && lipgloss.Width(v)+3 <= valW {
-			v += " " + th.G("·") + "c"
+	for idx, it := range b.Items {
+		focused := isKVItemFocused(scope, path, idx, it, st)
+		kRaw := th.fitTo(san(it.Key), keyW)
+		vRaw := san(it.Value)
+		if it.Copyable && lipgloss.Width(vRaw)+3 <= valW {
+			vRaw += " " + th.G("·") + "c"
 		}
-		v = th.Trunc(v, valW)
+		vRaw = th.Trunc(vRaw, valW)
+		if focused {
+			out = append(out, th.Trunc(th.Selected.Render(kRaw+"  "+vRaw), width))
+			continue
+		}
+		k := th.Label.Render(kRaw)
+		v := vRaw
 		if it.Tone != "" {
 			v = th.Text(cardToneKind(it.Tone), v)
 		}
 		out = append(out, th.Trunc(k+"  "+v, width))
 	}
 	return out
+}
+
+func kvItemFocusKey(scope, path string, idx int) string {
+	return fmt.Sprintf("%s\x00kv:%s:%d", scope, path, idx)
+}
+
+func isKVItemFocused(scope, path string, idx int, it probes.KVItem, st *cardRenderState) bool {
+	return it.Copyable && it.Value != "" && st != nil && st.focusedKey != "" && st.focusedKey == kvItemFocusKey(scope, path, idx)
 }
 
 func renderTableBlock(th Theme, b probes.CardBlock, width int) []string {
@@ -763,6 +883,7 @@ var (
 	keyCardNextFocus = key.NewBinding(key.WithKeys("]", "n"), key.WithHelp("]/n", "next action"))
 	keyCardPrevFocus = key.NewBinding(key.WithKeys("[", "p"), key.WithHelp("[/p", "prev action"))
 	keyCardActivate  = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "run / toggle"))
+	keyCardHost      = key.NewBinding(key.WithKeys("h"), key.WithHelp("h", "host"))
 )
 
 type probeCardsMsg struct {
@@ -784,6 +905,7 @@ type cardInteractiveKind int
 const (
 	cardTargetSection cardInteractiveKind = iota
 	cardTargetAction
+	cardTargetKVItem
 )
 
 type cardInteractiveTarget struct {
@@ -809,6 +931,7 @@ type probeCardsSection struct {
 	gen     int
 
 	filter         string
+	hostFilter     string
 	typing         bool
 	focusKey       string
 	collapsed      map[string]bool
@@ -816,14 +939,31 @@ type probeCardsSection struct {
 	notice         string
 
 	dataRev      uint64
+	indexCache   probeCardsIndexCache
 	renderCache  probeCardsRenderCache
 	deckRenderCt int
+}
+
+type probeCardsIndexKey struct {
+	dataRev uint64
+	filter  string
+	host    string
+}
+
+type probeCardsIndexCache struct {
+	valid    bool
+	key      probeCardsIndexKey
+	hosts    []string
+	active   string
+	filtered []*probes.CardPayload
+	targets  []cardInteractiveTarget
 }
 
 type probeCardsRenderKey struct {
 	dataRev uint64
 	width   int
 	filter  string
+	host    string
 	focus   string
 }
 
@@ -888,56 +1028,192 @@ func (s *probeCardsSection) Bindings() []key.Binding {
 	if s.pendingConfirm != nil {
 		return []key.Binding{keyYes, keyNo}
 	}
+	idx := s.index()
 	out := append(moveBindings(), keyFilter, keyReload)
-	if len(s.interactiveTargets()) > 0 {
+	if len(idx.hosts) > 1 {
+		out = append(out, keyCardHost)
+	}
+	if len(idx.targets) > 0 {
 		out = append(out, keyCardNextFocus, keyCardPrevFocus, keyCardActivate)
 	}
-	if s.filter != "" {
+	if s.filter != "" || idx.active != "" {
 		out = append(out, keyBack)
 	}
 	return out
 }
 
-func (s *probeCardsSection) filteredCards() []*probes.CardPayload {
-	if s.filter == "" {
-		var out []*probes.CardPayload
-		for _, c := range s.cards {
-			if c != nil {
-				out = append(out, c)
+// probeCardHosts returns the deduplicated, case-insensitively sorted host names
+// present across cards, matching SwiftUI ProbeCardDeckView.hosts(in:).
+func probeCardHosts(cards []*probes.CardPayload) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	for _, c := range cards {
+		if c == nil {
+			continue
+		}
+		raw := strings.TrimSpace(san(c.Host))
+		if raw == "" {
+			continue
+		}
+		k := strings.ToLower(raw)
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, raw)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		li, lj := strings.ToLower(out[i]), strings.ToLower(out[j])
+		if li != lj {
+			return li < lj
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+func (s *probeCardsSection) index() *probeCardsIndexCache {
+	k := probeCardsIndexKey{dataRev: s.dataRev, filter: s.filter, host: s.hostFilter}
+	if s.indexCache.valid && s.indexCache.key == k {
+		return &s.indexCache
+	}
+	hosts := probeCardHosts(s.cards)
+	activeHost := ""
+	if s.hostFilter != "" {
+		for _, h := range hosts {
+			if strings.EqualFold(h, s.hostFilter) {
+				activeHost = h
+				break
 			}
 		}
-		return out
 	}
-	needle := strings.ToLower(s.filter)
-	var out []*probes.CardPayload
+	needle := strings.ToLower(strings.TrimSpace(s.filter))
+	filtered := make([]*probes.CardPayload, 0, len(s.cards))
 	for _, c := range s.cards {
 		if c == nil {
 			continue
 		}
-		hay := strings.ToLower(strings.Join([]string{c.ID, c.Title, c.Subtitle, c.Host, c.Probe, c.Source}, " "))
-		if strings.Contains(hay, needle) {
-			out = append(out, c)
+		if activeHost != "" && !strings.EqualFold(strings.TrimSpace(san(c.Host)), activeHost) {
+			continue
 		}
+		if needle != "" && !probeCardMatchesQuery(c, needle) {
+			continue
+		}
+		filtered = append(filtered, c)
 	}
-	return out
-}
-
-func (s *probeCardsSection) interactiveTargets() []cardInteractiveTarget {
-	cards := s.filteredCards()
-	var out []cardInteractiveTarget
-	for _, c := range cards {
+	var targets []cardInteractiveTarget
+	for _, c := range filtered {
 		scope := cardScopeKey(c)
-		s.collectBlockTargets(c.Blocks, 0, scope, "", &out)
+		s.collectBlockTargets(c.Blocks, 0, scope, "", &targets)
 		for i := range c.Actions {
 			act := c.Actions[i]
-			out = append(out, cardInteractiveTarget{
+			targets = append(targets, cardInteractiveTarget{
 				kind:   cardTargetAction,
 				key:    fmt.Sprintf("%s\x00act:footer:%d", scope, i),
 				action: &act,
 			})
 		}
 	}
-	return out
+	s.indexCache = probeCardsIndexCache{
+		valid:    true,
+		key:      k,
+		hosts:    hosts,
+		active:   activeHost,
+		filtered: filtered,
+		targets:  targets,
+	}
+	return &s.indexCache
+}
+
+func (s *probeCardsSection) hosts() []string { return s.index().hosts }
+
+func probeCardMatchesQuery(c *probes.CardPayload, needleLower string) bool {
+	for _, field := range []string{c.ID, c.Title, c.Subtitle, c.Host, c.Probe, c.Source, c.Error} {
+		if field != "" && strings.Contains(strings.ToLower(field), needleLower) {
+			return true
+		}
+	}
+	for _, act := range c.Actions {
+		if act.Label != "" && strings.Contains(strings.ToLower(act.Label), needleLower) {
+			return true
+		}
+	}
+	return probeBlocksMatchQuery(c.Blocks, 0, needleLower)
+}
+
+func probeBlocksMatchQuery(blocks []probes.CardBlock, depth int, needleLower string) bool {
+	if depth > probes.MaxCardDepth {
+		return false
+	}
+	for _, b := range blocks {
+		for _, field := range []string{b.Title, b.Subtitle, b.Label, b.Value, b.Text, b.Unit, b.Delta, b.Display, b.Hint} {
+			if field != "" && strings.Contains(strings.ToLower(field), needleLower) {
+				return true
+			}
+		}
+		for _, it := range b.Items {
+			if (it.Key != "" && strings.Contains(strings.ToLower(it.Key), needleLower)) ||
+				(it.Value != "" && strings.Contains(strings.ToLower(it.Value), needleLower)) {
+				return true
+			}
+		}
+		for _, col := range b.Columns {
+			if col.Label != "" && strings.Contains(strings.ToLower(col.Label), needleLower) {
+				return true
+			}
+		}
+		for _, row := range b.Rows {
+			for _, cell := range row {
+				if cell != "" && strings.Contains(strings.ToLower(cell), needleLower) {
+					return true
+				}
+			}
+		}
+		if b.Action != nil && b.Action.Label != "" && strings.Contains(strings.ToLower(b.Action.Label), needleLower) {
+			return true
+		}
+		if len(b.Blocks) > 0 && probeBlocksMatchQuery(b.Blocks, depth+1, needleLower) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *probeCardsSection) activeHostFilter() string { return s.index().active }
+
+func (s *probeCardsSection) cycleHostFilter() {
+	hosts := s.hosts()
+	if len(hosts) <= 1 {
+		s.hostFilter = ""
+		return
+	}
+	cur := s.activeHostFilter()
+	if cur == "" {
+		s.hostFilter = hosts[0]
+		s.ensureFocus()
+		return
+	}
+	for i, h := range hosts {
+		if strings.EqualFold(h, cur) {
+			if i+1 < len(hosts) {
+				s.hostFilter = hosts[i+1]
+			} else {
+				s.hostFilter = ""
+			}
+			s.ensureFocus()
+			return
+		}
+	}
+	s.hostFilter = ""
+	s.ensureFocus()
+}
+
+func (s *probeCardsSection) filteredCards() []*probes.CardPayload {
+	return s.index().filtered
+}
+
+func (s *probeCardsSection) interactiveTargets() []cardInteractiveTarget {
+	return s.index().targets
 }
 
 func (s *probeCardsSection) collectBlockTargets(blocks []probes.CardBlock, depth int, scope, prefix string, out *[]cardInteractiveTarget) {
@@ -962,6 +1238,22 @@ func (s *probeCardsSection) collectBlockTargets(blocks []probes.CardBlock, depth
 			}
 			if !(b.Collapsible && collapsed) {
 				s.collectBlockTargets(b.Blocks, depth+1, scope, path+".", out)
+			}
+		case probes.BlockKVList:
+			for idx, it := range b.Items {
+				if !it.Copyable || it.Value == "" {
+					continue
+				}
+				act := probes.CardAction{
+					Kind:  probes.ActionCopy,
+					Label: it.Key,
+					Value: it.Value,
+				}
+				*out = append(*out, cardInteractiveTarget{
+					kind:   cardTargetKVItem,
+					key:    kvItemFocusKey(scope, path, idx),
+					action: &act,
+				})
 			}
 		case probes.BlockAction:
 			if b.Action != nil {
@@ -1042,6 +1334,7 @@ func (s *probeCardsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.loaded = true
 		s.busy = false
 		s.dataRev++
+		s.hostFilter = s.activeHostFilter()
 		s.ensureFocus()
 	case cardActionDoneMsg:
 		s.notice = san(m.notice)
@@ -1074,9 +1367,14 @@ func (s *probeCardsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case key.Matches(m, keyFilter):
 			s.typing = true
+		case key.Matches(m, keyCardHost):
+			s.cycleHostFilter()
 		case key.Matches(m, keyBack):
 			if s.filter != "" {
 				s.filter = ""
+				s.ensureFocus()
+			} else if s.hostFilter != "" {
+				s.hostFilter = ""
 				s.ensureFocus()
 			}
 		case key.Matches(m, keyReload):
@@ -1290,12 +1588,38 @@ func openValidatedBrowserURL(raw string) error {
 	return cmd.Start()
 }
 
+func renderHostPills(th Theme, hosts []string, activeHost string, width int) string {
+	if len(hosts) <= 1 || width <= 0 {
+		return ""
+	}
+	pill := func(label string, active bool) string {
+		text := "[" + label + "]"
+		if active {
+			return th.Selected.Render(text)
+		}
+		return th.Text(KindMuted, text)
+	}
+	parts := make([]string, 0, len(hosts)+2)
+	parts = append(parts, th.Label.Render("host:"))
+	parts = append(parts, pill("All", activeHost == ""))
+	for _, h := range hosts {
+		parts = append(parts, pill(h, strings.EqualFold(h, activeHost)))
+	}
+	return th.Trunc(strings.Join(parts, " "), width)
+}
+
 func (s *probeCardsSection) renderedLines() []string {
 	w := s.width()
 	if !s.loaded && s.busy {
 		return panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, "Loading probe cards...")}, w, 0, true)
 	}
+	idx := s.index()
 	var header []string
+	if len(idx.hosts) > 1 {
+		if pills := renderHostPills(s.th, idx.hosts, idx.active, w); pills != "" {
+			header = append(header, pills)
+		}
+	}
 	if s.typing || s.filter != "" {
 		prompt := "/" + s.filter
 		if s.typing {
@@ -1314,18 +1638,24 @@ func (s *probeCardsSection) renderedLines() []string {
 		dataRev: s.dataRev,
 		width:   w,
 		filter:  s.filter,
+		host:    idx.active,
 		focus:   s.focusKey,
 	}
 	var lines []string
 	if s.renderCache.valid && s.renderCache.key == key {
 		lines = s.renderCache.lines
 	} else {
-		cards := s.filteredCards()
+		cards := idx.filtered
 		st := &cardRenderState{focusedKey: s.focusKey, collapsed: s.collapsed}
 		lines = renderProbeCardDeckLinesWithState(s.th, cards, w, st)
 		if len(lines) == 0 {
 			msg := "No custom probe cards reported."
-			if s.filter != "" {
+			switch {
+			case idx.active != "" && s.filter != "":
+				msg = fmt.Sprintf("No probe cards on %q match %q.", san(idx.active), san(s.filter))
+			case idx.active != "":
+				msg = fmt.Sprintf("No probe cards reported for host %q.", san(idx.active))
+			case s.filter != "":
 				msg = fmt.Sprintf("No probe cards match %q.", san(s.filter))
 			}
 			lines = panel(s.th, "Probe Cards", []string{s.th.Text(KindMuted, msg)}, w, 0, true)
