@@ -55,6 +55,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Large trackers and many projects cost less: `tasks.since` on an unchanged tracker over 5,000 tasks answers an empty delta without a read, requests waiting together share one tracker read, a changed tracker is noticed without decoding its saved copy, insights on large blocked epics take a fraction of a second instead of many, and reading, merging and sorting tasks allocates much less.
 - `abacus serve` counts `max_age_ms` from when a read began, keeps no read longer than 60 seconds, and limits the bytes it queues for a client that stops reading.
 - Finding projects walks all roots together, shallow folders first, so one very large root no longer hides the others.
+- `abacus --help` lists `init`, `up`, `probe` and `where`, and the help of `init`, `up` and `probe` names the program. `abacus completion bash|zsh|fish` now also completes every command's verbs and flags, config keys, and the values of `--format`, `--preset`, `--group`, `--op` and `--theme`; see [Shell completion](docs/install.md#shell-completion). In demo mode `probe presets` is allowed; `init`, `up`, `probe test` and `probe list` are still refused, because they read or change this machine.
 
 ### Fixed
 

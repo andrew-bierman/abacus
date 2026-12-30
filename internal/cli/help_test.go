@@ -118,6 +118,20 @@ func TestVersionFlagsMatchVersionCommand(t *testing.T) {
 	}
 }
 
+// init, up and probe are listed like every other command, and their usage names the program.
+func TestHostCommandsAreInTheHelp(t *testing.T) {
+	_, usage, _ := run(t, nil, "--help")
+	for _, c := range []string{"init", "up", "probe"} {
+		if !regexp.MustCompile(`(?m)^  ` + c + ` {2,}\S`).MatchString(usage) {
+			t.Errorf("abacus --help does not list %s", c)
+		}
+		_, out, _ := run(t, nil, c, "--help")
+		if !strings.HasPrefix(out, "usage: abacus "+c+" ") || strings.HasSuffix(out, "\n\n") {
+			t.Errorf("%s --help: %q", c, out)
+		}
+	}
+}
+
 func TestCompletionScripts(t *testing.T) {
 	for _, sh := range []string{"bash", "zsh", "fish"} {
 		code, out, _ := run(t, nil, "completion", sh)
