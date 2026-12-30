@@ -151,8 +151,17 @@ func parseJSONLines(data []byte) ([]rawJSONIssue, bool) {
 func ParseMarkdown(path string, data []byte, fallbackTime time.Time) ([]core.TaskIssue, []string, error) {
 	text := strings.ReplaceAll(strings.ReplaceAll(string(data), "\r\n", "\n"), "\r", "\n")
 	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	text = strings.TrimPrefix(text, "\ufeff")
 
-	if fm, body, ok := splitFrontmatter(text); ok {
+	fm, body, ok := splitFrontmatter(text)
+	// TASKS.md and TODO.md are checklists even with frontmatter, which would
+	// otherwise turn the whole file into one ticket.
+	if ok && (strings.EqualFold(stem, "tasks") || strings.EqualFold(stem, "todo")) {
+		if issues := parseChecklistMarkdown(stem, body, fallbackTime); len(issues) > 0 {
+			return issues, nil, nil
+		}
+	}
+	if ok {
 		issue, warnings := parseFrontmatterTicket(stem, fm, body, fallbackTime)
 		return []core.TaskIssue{issue}, warnings, nil
 	}
@@ -305,33 +314,19 @@ func unquoteYAML(s string) string {
 
 func parseChecklistMarkdown(stem, text string, fallbackTime time.Time) []core.TaskIssue {
 	var issues []core.TaskIssue
-	idx := 0
-	for _, rawLine := range strings.Split(text, "\n") {
-		trimmed := strings.TrimSpace(rawLine)
-		var status, title string
-		switch {
-		case strings.HasPrefix(trimmed, "- [ ] "):
-			status = "open"
-			title = strings.TrimSpace(strings.TrimPrefix(trimmed, "- [ ] "))
-		case strings.HasPrefix(trimmed, "- [x] "), strings.HasPrefix(trimmed, "- [X] "):
-			status = "closed"
-			title = strings.TrimSpace(trimmed[6:])
-		case strings.HasPrefix(trimmed, "* [ ] "):
-			status = "open"
-			title = strings.TrimSpace(strings.TrimPrefix(trimmed, "* [ ] "))
-		case strings.HasPrefix(trimmed, "* [x] "), strings.HasPrefix(trimmed, "* [X] "):
-			status = "closed"
-			title = strings.TrimSpace(trimmed[6:])
-		default:
+	for _, line := range strings.Split(text, "\n") {
+		// The writer uses the same grammar, so its item IDs match these.
+		parsed, ok := parseChecklistLine(line)
+		if !ok {
 			continue
 		}
-		if title == "" {
-			continue
+		status := "open"
+		if parsed.item.Done {
+			status = "closed"
 		}
-		idx++
 		issues = append(issues, core.TaskIssue{
-			ID:        fmt.Sprintf("%s-%d", core.Sanitize(stem), idx),
-			Title:     core.Sanitize(title),
+			ID:        fmt.Sprintf("%s-%d", core.Sanitize(stem), len(issues)+1),
+			Title:     parsed.item.Title,
 			Status:    status,
 			Priority:  defaultPriority,
 			Type:      "task",
