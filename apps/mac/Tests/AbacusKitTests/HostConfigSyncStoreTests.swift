@@ -272,4 +272,39 @@ private final class MutableTestClock: @unchecked Sendable {
             try store.updateHost(id: "missing", name: "X", url: "https://x.ts.net")
         }
     }
+
+    @Test func unmergedRemoteDeletionSurvivesLocalWrites() throws {
+        let kvs = InMemoryKeyValueBacking()
+        let clock = MutableTestClock(Date(timeIntervalSince1970: 1_750_000_100))
+        func device() -> HostConfigSyncStore {
+            HostConfigSyncStore(kvs: kvs, secrets: InMemorySecretBacking(), bookmarks: InMemoryBookmarkBacking(), now: { clock.now() })
+        }
+        let macA = device()
+        try macA.addHost(name: "Studio", url: "https://studio.tail1.ts.net:7337")
+        let macB = device()
+
+        clock.set(Date(timeIntervalSince1970: 1_750_000_200))
+        macB.removeHost(id: "studio")
+
+        // A has not seen the deletion yet and writes something unrelated.
+        clock.set(Date(timeIntervalSince1970: 1_750_000_300))
+        try macA.addHost(name: "Mini", url: "https://mini.tail1.ts.net:7337")
+        #expect(macA.currentConfig().hosts.map(\.name) == ["Mini"])
+        #expect(macB.currentConfig().hosts.map(\.name) == ["Mini"])
+
+        // Re-adding within the same second as the delete still sticks on the other device.
+        macA.removeHost(id: "mini")
+        _ = macB.currentConfig()
+        try macA.addHost(name: "Mini", url: "https://mini.tail1.ts.net:7337")
+        #expect(macB.currentConfig().hosts.map(\.name) == ["Mini"])
+    }
+
+    @Test func updateHostRejectsAnotherHostsURL() throws {
+        let (store, _, _, _) = makeStore()
+        try store.addHost(name: "Mini", url: "https://mini.tail1.ts.net")
+        let other = try store.addHost(name: "Studio", url: "https://studio.tail1.ts.net")
+        #expect(throws: HostConfigSyncError.duplicateHostURL("https://mini.tail1.ts.net")) {
+            try store.updateHost(id: other.id, name: "Studio", url: "https://mini.tail1.ts.net")
+        }
+    }
 }

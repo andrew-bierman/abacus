@@ -7,6 +7,7 @@ public enum HostConfigSyncError: Error, Equatable, Sendable {
     case credentialsInURL
     case invalidGitHubRepo(String)
     case hostNotFound(String)
+    case duplicateHostURL(String)
     case keychainError(Int32)
     case bookmarkUnavailable(String)
 
@@ -22,6 +23,8 @@ public enum HostConfigSyncError: Error, Equatable, Sendable {
             return "GitHub repository \"\(Sanitize.line(raw))\" must use owner/repo format."
         case .hostNotFound(let id):
             return "Host \"\(Sanitize.line(id))\" was not found."
+        case .duplicateHostURL(let url):
+            return "Another host already uses \"\(Sanitize.line(url))\"."
         case .keychainError(let status):
             return "Keychain operation failed (OSStatus \(status))."
         case .bookmarkUnavailable(let path):
@@ -38,19 +41,23 @@ public struct SyncedHost: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var url: String
     public var tailscaleHost: String?
     public var enabled: Bool
+    /// When this URL was last explicitly added; a newer value than its deletion tombstone revives it.
+    public var addedAt: Date?
 
     public init(
         id: String,
         name: String,
         url: String,
         tailscaleHost: String? = nil,
-        enabled: Bool = true
+        enabled: Bool = true,
+        addedAt: Date? = nil
     ) {
         self.id = id
         self.name = name
         self.url = url
         self.tailscaleHost = tailscaleHost
         self.enabled = enabled
+        self.addedAt = addedAt
     }
 }
 
@@ -60,12 +67,15 @@ public struct SyncedGitHubRepo: Codable, Equatable, Hashable, Identifiable, Send
     public var owner: String
     public var name: String
     public var enabled: Bool
+    /// When this repo was last explicitly added; see `SyncedHost.addedAt`.
+    public var addedAt: Date?
 
-    public init(owner: String, name: String, enabled: Bool = true) {
+    public init(owner: String, name: String, enabled: Bool = true, addedAt: Date? = nil) {
         self.owner = owner
         self.name = name
         self.id = "\(owner)/\(name)"
         self.enabled = enabled
+        self.addedAt = addedAt
     }
 }
 
@@ -205,7 +215,8 @@ public final class HostConfigSyncStore: @unchecked Sendable {
             self.lastDecodedKVSData = rawData
             self.kvsDecodeCountStorage = 1
         } else {
-            self.cachedPayload = SyncedConfigPayload(updatedAt: now())
+            // An untouched default must never outrank a real payload that arrives later.
+            self.cachedPayload = SyncedConfigPayload(updatedAt: .distantPast)
         }
     }
 
@@ -214,17 +225,22 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         lock.withLock { kvsDecodeCountStorage }
     }
 
-    private func decodeRemoteLocked() -> SyncedConfigPayload? {
-        guard let data = kvs.data(forKey: Self.kvsConfigKey) else { return nil }
-        if data == lastDecodedKVSData {
-            return nil
-        }
-        guard let decoded = try? decoder.decode(SyncedConfigPayload.self, from: data) else {
-            return nil
+    /// Folds any unseen KVS bytes into the cache. Every read and mutation goes through this so a
+    /// local write never overwrites another device's additions or deletions.
+    private func syncLocked() {
+        guard let data = kvs.data(forKey: Self.kvsConfigKey),
+              data != lastDecodedKVSData,
+              let remote = try? decoder.decode(SyncedConfigPayload.self, from: data) else {
+            return
         }
         lastDecodedKVSData = data
         kvsDecodeCountStorage += 1
-        return decoded
+        cachedPayload = Self.merge(local: cachedPayload, remote: remote)
+    }
+
+    /// Stamp for an explicit add, strictly after any tombstone even at ISO-8601 second precision.
+    private func addStamp(after tombstone: Date?) -> Date {
+        max(now(), tombstone?.addingTimeInterval(1) ?? .distantPast)
     }
 
     private func persistLocked(_ payload: SyncedConfigPayload) {
@@ -245,9 +261,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     /// Skips JSON decoding when the underlying iCloud KVS payload bytes are unchanged.
     public func currentConfig() -> SyncedConfigPayload {
         lock.withLock {
-            if let remote = decodeRemoteLocked(), remote.updatedAt > cachedPayload.updatedAt {
-                cachedPayload = Self.merge(local: cachedPayload, remote: remote)
-            }
+            syncLocked()
             return cachedPayload
         }
     }
@@ -256,20 +270,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     /// into the local state while honoring deletion tombstones and preserving concurrent additions.
     @discardableResult
     public func mergeRemotePayload() -> SyncedConfigPayload {
-        lock.withLock {
-            guard let data = kvs.data(forKey: Self.kvsConfigKey) else { return cachedPayload }
-            if data == lastDecodedKVSData {
-                return cachedPayload
-            }
-            guard let remote = try? decoder.decode(SyncedConfigPayload.self, from: data) else {
-                return cachedPayload
-            }
-            lastDecodedKVSData = data
-            kvsDecodeCountStorage += 1
-            let merged = Self.merge(local: cachedPayload, remote: remote)
-            cachedPayload = merged
-            return merged
-        }
+        currentConfig()
     }
 
     static func merge(local: SyncedConfigPayload, remote: SyncedConfigPayload) -> SyncedConfigPayload {
@@ -296,19 +297,14 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         for host in primaryHosts + secondaryHosts {
             let key = host.url.lowercased()
             guard seenHostURLs.insert(key).inserted else { continue }
-            let inLocal = localHostMap[key] != nil
-            let inRemote = remoteHostMap[key] != nil
+            let addedAt = [localHostMap[key]?.addedAt, remoteHostMap[key]?.addedAt].compactMap { $0 }.max()
             if let deletedAt = activeHostTombstones[key] {
-                let newestPresence: Date = {
-                    if inLocal && inRemote { return max(local.updatedAt, remote.updatedAt) }
-                    return inLocal ? local.updatedAt : remote.updatedAt
-                }()
-                if deletedAt >= newestPresence {
-                    continue
-                }
+                guard let addedAt, addedAt > deletedAt else { continue }
                 activeHostTombstones.removeValue(forKey: key)
             }
-            mergedHosts.append(host)
+            var kept = host
+            kept.addedAt = addedAt
+            mergedHosts.append(kept)
         }
 
         let localRepoMap = Dictionary(
@@ -329,19 +325,14 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         for repo in primaryRepos + secondaryRepos {
             let key = repo.id.lowercased()
             guard seenRepos.insert(key).inserted else { continue }
-            let inLocal = localRepoMap[key] != nil
-            let inRemote = remoteRepoMap[key] != nil
+            let addedAt = [localRepoMap[key]?.addedAt, remoteRepoMap[key]?.addedAt].compactMap { $0 }.max()
             if let deletedAt = activeRepoTombstones[key] {
-                let newestPresence: Date = {
-                    if inLocal && inRemote { return max(local.updatedAt, remote.updatedAt) }
-                    return inLocal ? local.updatedAt : remote.updatedAt
-                }()
-                if deletedAt >= newestPresence {
-                    continue
-                }
+                guard let addedAt, addedAt > deletedAt else { continue }
                 activeRepoTombstones.removeValue(forKey: key)
             }
-            mergedRepos.append(repo)
+            var kept = repo
+            kept.addedAt = addedAt
+            mergedRepos.append(kept)
         }
 
         return SyncedConfigPayload(
@@ -434,14 +425,16 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         let ts = explicitTailscale?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? normalized.tailscaleHost
 
         let (host, syncSecrets): (SyncedHost, Bool) = lock.withLock {
+            syncLocked()
             var payload = cachedPayload
-            payload.deletedHostURLs?.removeValue(forKey: normalized.url.lowercased())
+            let tombstone = payload.deletedHostURLs?.removeValue(forKey: normalized.url.lowercased())
             if let idx = payload.hosts.firstIndex(where: { $0.url.caseInsensitiveCompare(normalized.url) == .orderedSame }) {
                 var updated = payload.hosts[idx]
                 updated.name = cleanName
                 updated.url = normalized.url
                 updated.tailscaleHost = ts
                 updated.enabled = true
+                updated.addedAt = addStamp(after: tombstone)
                 payload.hosts[idx] = updated
                 persistLocked(payload)
                 return (updated, payload.uiPrefs.syncSecretsViaICloudKeychain)
@@ -453,7 +446,12 @@ public final class HostConfigSyncStore: @unchecked Sendable {
                 candidateID = "\(Self.slugify(cleanName))-\(suffix)"
                 suffix += 1
             }
-            let created = SyncedHost(id: candidateID, name: cleanName, url: normalized.url, tailscaleHost: ts, enabled: true)
+            let created = SyncedHost(id: candidateID, name: cleanName, url: normalized.url, tailscaleHost: ts, enabled: true,
+                                     addedAt: addStamp(after: tombstone))
+            // A host deleted on another device can leave its token behind under a reused id.
+            if !payload.uiPrefs.syncSecretsViaICloudKeychain {
+                try? secrets.deleteSecret(for: .hostBearerToken(hostID: candidateID))
+            }
             payload.hosts.append(created)
             persistLocked(payload)
             return (created, payload.uiPrefs.syncSecretsViaICloudKeychain)
@@ -482,22 +480,26 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         let ts = explicitTailscale?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? normalized.tailscaleHost
 
         let (updated, syncSecrets): (SyncedHost, Bool) = try lock.withLock {
+            syncLocked()
             var payload = cachedPayload
             guard let idx = payload.hosts.firstIndex(where: { $0.id == id }) else {
                 throw HostConfigSyncError.hostNotFound(id)
             }
             let previousURLKey = payload.hosts[idx].url.lowercased()
             let nextURLKey = normalized.url.lowercased()
+            var next = payload.hosts[idx]
             if previousURLKey != nextURLKey {
+                guard !payload.hosts.contains(where: { $0.id != id && $0.url.lowercased() == nextURLKey }) else {
+                    throw HostConfigSyncError.duplicateHostURL(normalized.url)
+                }
                 var tombstones = payload.deletedHostURLs ?? [:]
                 tombstones[previousURLKey] = now()
-                tombstones.removeValue(forKey: nextURLKey)
+                next.addedAt = addStamp(after: tombstones.removeValue(forKey: nextURLKey))
                 payload.deletedHostURLs = tombstones
             } else {
                 payload.deletedHostURLs?.removeValue(forKey: nextURLKey)
             }
 
-            var next = payload.hosts[idx]
             next.name = cleanName
             next.url = normalized.url
             next.tailscaleHost = ts
@@ -524,6 +526,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     @discardableResult
     public func setHostEnabled(id: String, enabled: Bool) -> SyncedHost? {
         lock.withLock {
+            syncLocked()
             var payload = cachedPayload
             guard let idx = payload.hosts.firstIndex(where: { $0.id == id }) else { return nil }
             payload.hosts[idx].enabled = enabled
@@ -535,6 +538,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
 
     public func removeHost(id: String) {
         lock.withLock {
+            syncLocked()
             var payload = cachedPayload
             let removedURLs = payload.hosts.filter { $0.id == id }.map { $0.url.lowercased() }
             guard !removedURLs.isEmpty else { return }
@@ -565,10 +569,11 @@ public final class HostConfigSyncStore: @unchecked Sendable {
             throw HostConfigSyncError.invalidGitHubRepo(slug)
         }
 
-        let repo = SyncedGitHubRepo(owner: owner, name: name, enabled: true)
+        var repo = SyncedGitHubRepo(owner: owner, name: name, enabled: true)
         return lock.withLock {
+            syncLocked()
             var payload = cachedPayload
-            payload.deletedRepoIDs?.removeValue(forKey: repo.id.lowercased())
+            repo.addedAt = addStamp(after: payload.deletedRepoIDs?.removeValue(forKey: repo.id.lowercased()))
             if let idx = payload.githubRepos.firstIndex(where: { $0.id.caseInsensitiveCompare(repo.id) == .orderedSame }) {
                 payload.githubRepos[idx] = repo
             } else {
@@ -582,6 +587,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     @discardableResult
     public func setGitHubRepoEnabled(id: String, enabled: Bool) -> SyncedGitHubRepo? {
         lock.withLock {
+            syncLocked()
             var payload = cachedPayload
             guard let idx = payload.githubRepos.firstIndex(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) else {
                 return nil
@@ -595,6 +601,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
 
     public func removeGitHubRepo(id: String) {
         lock.withLock {
+            syncLocked()
             var payload = cachedPayload
             let removedKeys = payload.githubRepos
                 .filter { $0.id.caseInsensitiveCompare(id) == .orderedSame }
@@ -616,6 +623,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     @discardableResult
     public func updateUIPrefs(_ mutate: (inout SyncedUIPrefs) -> Void) -> SyncedUIPrefs {
         lock.withLock {
+            syncLocked()
             var payload = cachedPayload
             mutate(&payload.uiPrefs)
             persistLocked(payload)
@@ -627,6 +635,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     /// stored secrets (host bearer tokens and GitHub PAT) to the requested synchronization mode.
     public func setICloudKeychainSyncEnabled(_ enabled: Bool) throws {
         let hostIDs: [String] = lock.withLock {
+            syncLocked()
             var payload = cachedPayload
             payload.uiPrefs.syncSecretsViaICloudKeychain = enabled
             persistLocked(payload)
