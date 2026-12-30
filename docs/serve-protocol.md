@@ -269,6 +269,7 @@ that is not one of the verb's own is refused.
 | `plan.board.post` | `channel`, `text`, `again` | `board post` |
 | `plan.board.reply` | `id`, `text`, `again` | `board reply` |
 | `plan.setup` | `step` (`workspace`, `queues`, `actor`, `repair`) | one `setup` step, only when `setup.state` offers it (needed, or repair for a half-made workspace); else `refused` |
+| `plan.queue.add`, `plan.queue.retry`, `plan.queue.stop` | `id`, `workflow` (add), `reason` (stop), `host`, `instance`, and to resend `idempotency_key` with `expect_state` | `queues add|retry|stop`: the plan is Lambe's own dry run. The plan carries `idempotency_key`; after an `unknown` outcome, plan again with it, never without |
 | `plan.config.set` | `key`, `value` (text; for `agent_command` also a list of strings) | `config set KEY VALUE` (same validation; a demo plan in demo mode, never applied) |
 | `plan.cancel` | `plan_id` | discards a held plan: `{plan_id, cancelled: true}` |
 

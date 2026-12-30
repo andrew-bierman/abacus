@@ -262,6 +262,17 @@ func (s RunState) Tone() Tone {
 	return ToneMuted
 }
 
+// Origin says where a queue item was read, so an action can be sent back there (additive).
+type Origin struct {
+	// Instance is the run daemon's instance name, when it is known.
+	Instance string `json:"instance,omitempty"`
+	// SSHHost is the backend's configured name of the other machine it was read from; empty for this one.
+	// It is not the machine name, which can differ.
+	SSHHost string `json:"ssh_host,omitempty"`
+	// ReadOnly says why the item cannot be acted on; empty when it can.
+	ReadOnly string `json:"read_only,omitempty"`
+}
+
 // QueueRun is one supervised run in the Queues domain.
 type QueueRun struct {
 	Issue   string   `json:"issue"`
@@ -271,6 +282,7 @@ type QueueRun struct {
 	Stalled bool     `json:"stalled,omitempty"`
 	// Workflow names what the run is doing (additive; global search matches it).
 	Workflow string `json:"workflow,omitempty"`
+	Origin
 }
 
 // QueueItem is one task waiting in a queue.
@@ -278,13 +290,17 @@ type QueueItem struct {
 	ID      string `json:"id"`
 	Title   string `json:"title,omitempty"`
 	Blocked bool   `json:"blocked,omitempty"`
+	Machine string `json:"machine,omitempty"`
+	Origin
 }
 
 // Attention is one task a person needs to look at, with the reason.
 type Attention struct {
-	Issue  string `json:"issue"`
-	Reason string `json:"reason,omitempty"`
-	Detail string `json:"detail,omitempty"`
+	Issue   string `json:"issue"`
+	Reason  string `json:"reason,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+	Machine string `json:"machine,omitempty"`
+	Origin
 }
 
 // HistoryItem is one finished run in the Queues history.
@@ -302,6 +318,8 @@ type QueuesReport struct {
 	Queue     []QueueItem   `json:"queue,omitempty"`
 	Attention []Attention   `json:"attention,omitempty"`
 	History   []HistoryItem `json:"history,omitempty"`
+	// OfflineHosts is the configured other machines that could not be read (additive).
+	OfflineHosts []string `json:"offline_hosts,omitempty"`
 	// Merged is how many run daemons were read into this report, when more than one; Summary says so.
 	Merged int `json:"-"`
 }

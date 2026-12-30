@@ -146,6 +146,10 @@ it says the terminal is too small. `j`/`k` move, `g`/`G` jump, `r` refreshes, `t
 `mono`; `NO_COLOR` makes all of them plain), `q` quits. A refresh that fails keeps the last good frame and says why in
 the header. See `docs/agents.md`.
 
+### Stop, retry and add
+
+On a run, a Needs You row or a card: `s` stops, `t` retries, `n` adds to a workflow. Each opens a preview (host, issue, state change, effects) from `lambe act`'s dry run; `y` applies it and `n` cancels. If the outcome is unknown, `r` resends the same request with the same key. `enter` on a run opens its detail across the screen. The keys are absent when Lambe is missing or has no `act`, and items seen only through HTTP peers are read-only and say why. The same actions are `abacus queues add|retry|stop ID [--host NAME] [--dry-run] [--yes] [--json]`.
+
 ## Tasks
 
 Every task in the tracker, read as one snapshot (`bd --readonly export`, a fixed read that never

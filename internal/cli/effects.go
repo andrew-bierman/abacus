@@ -57,7 +57,7 @@ func anyFlag(names ...string) func([]string) bool {
 }
 
 // verbCommands are the commands whose first word is a verb. An unlisted verb of one of them is unclassified.
-var verbCommands = map[string]bool{"tasks": true, "board": true, "config": true, "rex": true, "skill": true}
+var verbCommands = map[string]bool{"queues": true, "tasks": true, "board": true, "config": true, "rex": true, "skill": true}
 
 // boardVerbs, configVerbs and rexVerbs are the verbs of those commands, besides the tasks verbs (taskVerbs).
 var (
@@ -98,6 +98,9 @@ var effects = func() map[string]effectRule {
 	}
 	for _, v := range configVerbs {
 		m["config "+v] = effectRule{reads, nil}
+	}
+	for _, v := range queueVerbs {
+		m["queues "+v] = effectRule{planned, nil}
 	}
 	m["config set"] = effectRule{changes, nil}
 	m["config unset"] = effectRule{changes, nil}
