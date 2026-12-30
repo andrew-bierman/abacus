@@ -1,28 +1,64 @@
 package abtop
 
 import (
-	"fmt"
 	"io"
-	"strings"
+	"strconv"
+	"sync"
 
 	"github.com/andrew-bierman/abacus/internal/rex"
 )
 
+const maxPooledRenderBuf = 64 << 10 // 64 KiB cap so outlier reports do not pin heap memory
+
+var renderBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 0, 1024)
+		return &b
+	},
+}
+
 // RenderSessionsText prints the Sessions view as plain, bounded text: three attention buckets
 // (NEEDS YOU, WORKING, QUIET), the away note and delta, and any triage health warnings.
+// Output is assembled into a pooled buffer and flushed in a single Write call to minimize
+// heap allocations and syscalls.
 func RenderSessionsText(w io.Writer, rep SessionsReport) {
-	if !rep.Available {
-		fmt.Fprintln(w, "Sessions  unavailable  (rex-status triage)")
-		fmt.Fprintf(w, "  %s\n", rep.Note)
+	if w == nil {
 		return
 	}
-	fmt.Fprintln(w, "Sessions  connected  (rex-status triage)")
-	fmt.Fprintf(w, "  %d needs you, %d working, %d quiet\n", len(rep.NeedsYou), len(rep.Working), len(rep.Quiet))
+	bp := renderBufPool.Get().(*[]byte)
+	buf := appendSessionsText((*bp)[:0], rep)
+	_, _ = w.Write(buf)
+	if cap(buf) <= maxPooledRenderBuf {
+		*bp = buf[:0]
+		renderBufPool.Put(bp)
+	}
+}
+
+func appendSessionsText(buf []byte, rep SessionsReport) []byte {
+	if !rep.Available {
+		buf = append(buf, "Sessions  unavailable  (rex-status triage)\n  "...)
+		buf = append(buf, rep.Note...)
+		return append(buf, '\n')
+	}
+	buf = append(buf, "Sessions  connected  (rex-status triage)\n  "...)
+	buf = strconv.AppendInt(buf, int64(len(rep.NeedsYou)), 10)
+	buf = append(buf, " needs you, "...)
+	buf = strconv.AppendInt(buf, int64(len(rep.Working)), 10)
+	buf = append(buf, " working, "...)
+	buf = strconv.AppendInt(buf, int64(len(rep.Quiet)), 10)
+	buf = append(buf, " quiet\n"...)
+
 	if note := rep.AwayNote; note != nil && note.Text != "" {
 		if note.AwayFor != "" {
-			fmt.Fprintf(w, "  While away (%s): %s\n", note.AwayFor, note.Text)
+			buf = append(buf, "  While away ("...)
+			buf = append(buf, note.AwayFor...)
+			buf = append(buf, "): "...)
+			buf = append(buf, note.Text...)
+			buf = append(buf, '\n')
 		} else {
-			fmt.Fprintf(w, "  While away: %s\n", note.Text)
+			buf = append(buf, "  While away: "...)
+			buf = append(buf, note.Text...)
+			buf = append(buf, '\n')
 		}
 	}
 	if d := rep.Delta; d != nil && (len(d.Finished) > 0 || len(d.NeedsYou) > 0) {
@@ -30,148 +66,237 @@ func RenderSessionsText(w io.Writer, rep SessionsReport) {
 		if since == "" {
 			since = "the last view"
 		}
-		fmt.Fprintf(w, "  Away delta since %s:\n", since)
+		buf = append(buf, "  Away delta since "...)
+		buf = append(buf, since...)
+		buf = append(buf, ":\n"...)
 		for _, p := range d.Finished {
-			fmt.Fprintf(w, "    finished  %s\n", deltaLine(p))
+			buf = append(buf, "    finished  "...)
+			buf = appendDeltaLine(buf, p)
+			buf = append(buf, '\n')
 		}
 		for _, p := range d.NeedsYou {
-			fmt.Fprintf(w, "    needs you  %s\n", deltaLine(p))
+			buf = append(buf, "    needs you  "...)
+			buf = appendDeltaLine(buf, p)
+			buf = append(buf, '\n')
 		}
 	}
 	if h := rep.Health; h != nil {
 		if h.BoardStarved || len(h.StarvedRepos) > 0 {
 			if len(h.StarvedRepos) > 0 {
-				fmt.Fprintf(w, "  Health: board starved (%s)\n", strings.Join(h.StarvedRepos, ", "))
+				buf = append(buf, "  Health: board starved ("...)
+				buf = appendJoined(buf, h.StarvedRepos, ", ")
+				buf = append(buf, ")\n"...)
 			} else {
-				fmt.Fprintln(w, "  Health: board starved")
+				buf = append(buf, "  Health: board starved\n"...)
 			}
 		}
 		if h.PluginsUnhealthy || len(h.FailingPlugins) > 0 {
 			if len(h.FailingPlugins) > 0 {
-				fmt.Fprintf(w, "  Health: plugins unhealthy (%s)\n", strings.Join(h.FailingPlugins, ", "))
+				buf = append(buf, "  Health: plugins unhealthy ("...)
+				buf = appendJoined(buf, h.FailingPlugins, ", ")
+				buf = append(buf, ")\n"...)
 			} else {
-				fmt.Fprintln(w, "  Health: plugins unhealthy")
+				buf = append(buf, "  Health: plugins unhealthy\n"...)
 			}
 		}
 	}
-	renderBucket(w, "NEEDS YOU", rep.NeedsYou)
-	renderBucket(w, "WORKING", rep.Working)
-	renderBucket(w, "QUIET", rep.Quiet)
+	buf = appendBucket(buf, "NEEDS YOU", rep.NeedsYou)
+	buf = appendBucket(buf, "WORKING", rep.Working)
+	buf = appendBucket(buf, "QUIET", rep.Quiet)
+	return buf
 }
 
-func renderBucket(w io.Writer, title string, panes []rex.TriagePane) {
-	fmt.Fprintf(w, "\n%s (%d)\n", title, len(panes))
+func appendBucket(buf []byte, title string, panes []rex.TriagePane) []byte {
+	buf = append(buf, '\n')
+	buf = append(buf, title...)
+	buf = append(buf, " ("...)
+	buf = strconv.AppendInt(buf, int64(len(panes)), 10)
+	buf = append(buf, ")\n"...)
 	if len(panes) == 0 {
-		fmt.Fprintln(w, "  -")
-		return
+		return append(buf, "  -\n"...)
 	}
 	for _, p := range panes {
-		fmt.Fprintf(w, "  %s\n", paneHeadline(p))
-		if detail := paneDetail(p); detail != "" {
-			fmt.Fprintf(w, "    %s\n", detail)
+		buf = append(buf, "  "...)
+		buf = appendPaneHeadline(buf, p)
+		buf = append(buf, '\n')
+
+		detailLineStart := len(buf)
+		buf = append(buf, "    "...)
+		detailStart := len(buf)
+		buf = appendPaneDetail(buf, p)
+		if len(buf) > detailStart {
+			buf = append(buf, '\n')
+		} else {
+			buf = buf[:detailLineStart]
 		}
-		label := p.SessionLabel
-		if label == "" {
-			label = p.SessionID
+
+		buf = append(buf, "    "...)
+		if p.SessionLabel != "" {
+			buf = append(buf, p.SessionLabel...)
+		} else {
+			buf = append(buf, p.SessionID...)
 		}
 		if p.BlockLabel != "" {
-			label += " / " + p.BlockLabel
+			buf = append(buf, " / "...)
+			buf = append(buf, p.BlockLabel...)
 		}
 		if p.BlockID != "" {
-			label += " [" + p.BlockID + "]"
+			buf = append(buf, " ["...)
+			buf = append(buf, p.BlockID...)
+			buf = append(buf, ']')
 		}
-		fmt.Fprintf(w, "    %s\n", label)
+		buf = append(buf, '\n')
 	}
+	return buf
 }
 
 func paneHeadline(p rex.TriagePane) string {
-	name := p.Harness
-	if name == "" {
-		name = "unknown"
+	return string(appendPaneHeadline(make([]byte, 0, 64), p))
+}
+
+func appendPaneHeadline(buf []byte, p rex.TriagePane) []byte {
+	if p.Harness != "" {
+		buf = append(buf, p.Harness...)
+	} else {
+		buf = append(buf, "unknown"...)
 	}
 	if p.Title != "" {
-		name += "  " + p.Title
+		buf = append(buf, "  "...)
+		buf = append(buf, p.Title...)
 	}
-	tag := repoTag(p.Repo, p.Branch)
-	if p.IsWorktree {
-		tag += " (worktree)"
+	if p.Repo != "" || p.Branch != "" || p.IsWorktree {
+		buf = append(buf, "  "...)
+		buf = appendRepoTag(buf, p.Repo, p.Branch)
+		if p.IsWorktree {
+			buf = append(buf, " (worktree)"...)
+		}
 	}
-	if tag != "" {
-		name += "  " + tag
-	}
-	return name
+	return buf
 }
 
 // repoTag mirrors rex-status's format_repo_tag: the branch is shown only when it is not a
 // default branch, so main work reads as just the repo name.
 func repoTag(repo, branch string) string {
+	return string(appendRepoTag(make([]byte, 0, len(repo)+len(branch)+1), repo, branch))
+}
+
+func appendRepoTag(buf []byte, repo, branch string) []byte {
 	switch {
 	case repo != "" && branch != "" && branch != "main" && branch != "master" && branch != "develop":
-		return repo + "@" + branch
+		buf = append(buf, repo...)
+		buf = append(buf, '@')
+		return append(buf, branch...)
 	case repo != "":
-		return repo
+		return append(buf, repo...)
 	case branch != "":
-		return branch
+		return append(buf, branch...)
 	}
-	return ""
+	return buf
 }
 
 func deltaLine(p rex.TriageDeltaPane) string {
-	var parts []string
+	return string(appendDeltaLine(make([]byte, 0, 64), p))
+}
+
+func appendDeltaLine(buf []byte, p rex.TriageDeltaPane) []byte {
+	wrote := false
 	if p.Harness != "" {
-		parts = append(parts, p.Harness)
+		buf = append(buf, p.Harness...)
+		wrote = true
 	}
-	if tag := repoTag(p.Repo, p.Branch); tag != "" {
-		parts = append(parts, tag)
+	if p.Repo != "" || p.Branch != "" {
+		if wrote {
+			buf = append(buf, "  "...)
+		}
+		buf = appendRepoTag(buf, p.Repo, p.Branch)
+		wrote = true
 	}
-	where := p.SessionID
-	if p.BlockID != "" {
-		where += " " + p.BlockID
-	}
-	if where != "" {
-		parts = append(parts, where)
+	if p.SessionID != "" || p.BlockID != "" {
+		if wrote {
+			buf = append(buf, "  "...)
+		}
+		buf = append(buf, p.SessionID...)
+		if p.BlockID != "" {
+			buf = append(buf, ' ')
+			buf = append(buf, p.BlockID...)
+		}
+		wrote = true
 	}
 	if p.Reason != "" {
-		parts = append(parts, "("+p.Reason+")")
+		if wrote {
+			buf = append(buf, "  "...)
+		}
+		buf = append(buf, '(')
+		buf = append(buf, p.Reason...)
+		buf = append(buf, ')')
 	}
-	return strings.Join(parts, "  ")
+	return buf
 }
 
 func paneDetail(p rex.TriagePane) string {
+	return string(appendPaneDetail(make([]byte, 0, 64), p))
+}
+
+func appendPaneDetail(buf []byte, p rex.TriagePane) []byte {
 	// Priority mirrors rex-status's text formatter: a reset time, then a choice prompt, then
 	// background work while running, then the ask/reason/state.
 	if p.ResetAt != "" {
 		if p.Reason != "" {
-			return fmt.Sprintf("%s (resets %s)", p.Reason, p.ResetAt)
+			buf = append(buf, p.Reason...)
+			buf = append(buf, " (resets "...)
+			buf = append(buf, p.ResetAt...)
+			return append(buf, ')')
 		}
-		return "resets " + p.ResetAt
+		buf = append(buf, "resets "...)
+		return append(buf, p.ResetAt...)
 	}
-	if c := p.Choice; c != nil {
-		var opts []string
-		for _, o := range c.Options {
-			label := o.Label
-			if label == "" {
-				label = o.What
-			}
-			opts = append(opts, fmt.Sprintf("%d:%s", o.N, label))
-		}
-		if c.Question != "" && len(opts) > 0 {
-			return c.Question + " [" + strings.Join(opts, ", ") + "]"
-		}
+	if c := p.Choice; c != nil && (c.Question != "" || len(c.Options) > 0) {
 		if c.Question != "" {
-			return c.Question
+			buf = append(buf, c.Question...)
+			if len(c.Options) > 0 {
+				buf = append(buf, ' ')
+			}
 		}
-		if len(opts) > 0 {
-			return "[" + strings.Join(opts, ", ") + "]"
+		if len(c.Options) > 0 {
+			buf = append(buf, '[')
+			for i, o := range c.Options {
+				if i > 0 {
+					buf = append(buf, ", "...)
+				}
+				buf = strconv.AppendInt(buf, int64(o.N), 10)
+				buf = append(buf, ':')
+				if o.Label != "" {
+					buf = append(buf, o.Label...)
+				} else {
+					buf = append(buf, o.What...)
+				}
+			}
+			buf = append(buf, ']')
 		}
+		return buf
 	}
 	if p.Bucket == string(rex.BucketWorking) && len(p.BackgroundTasks) > 0 {
-		return "background: " + strings.Join(p.BackgroundTasks, ", ")
+		buf = append(buf, "background: "...)
+		return appendJoined(buf, p.BackgroundTasks, ", ")
 	}
-	for _, s := range []string{p.Ask, p.Reason, p.State} {
-		if s != "" {
-			return s
+	if p.Ask != "" {
+		return append(buf, p.Ask...)
+	}
+	if p.Reason != "" {
+		return append(buf, p.Reason...)
+	}
+	if p.State != "" {
+		return append(buf, p.State...)
+	}
+	return buf
+}
+
+func appendJoined(buf []byte, items []string, sep string) []byte {
+	for i, s := range items {
+		if i > 0 {
+			buf = append(buf, sep...)
 		}
+		buf = append(buf, s...)
 	}
-	return ""
+	return buf
 }
