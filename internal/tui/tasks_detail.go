@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,14 +38,27 @@ func (s *tasksSection) glyph(status string) string {
 	return s.th.G1(taskGlyph(status))
 }
 
+var (
+	detailBarDoneUni   = [11]string{"", "▰", "▰▰", "▰▰▰", "▰▰▰▰", "▰▰▰▰▰", "▰▰▰▰▰▰", "▰▰▰▰▰▰▰", "▰▰▰▰▰▰▰▰", "▰▰▰▰▰▰▰▰▰", "▰▰▰▰▰▰▰▰▰▰"}
+	detailBarOpenUni   = [11]string{"", "▱", "▱▱", "▱▱▱", "▱▱▱▱", "▱▱▱▱▱", "▱▱▱▱▱▱", "▱▱▱▱▱▱▱", "▱▱▱▱▱▱▱▱", "▱▱▱▱▱▱▱▱▱", "▱▱▱▱▱▱▱▱▱▱"}
+	detailBarDoneASCII = [11]string{"", "#", "##", "###", "####", "#####", "######", "#######", "########", "#########", "##########"}
+	detailBarOpenASCII = [11]string{"", "-", "--", "---", "----", "-----", "------", "-------", "--------", "---------", "----------"}
+)
+
 // progressBar is a fixed-width bar of done of total, with the count after it.
 func progressBar(th Theme, done, total int) string {
 	const w = 10
 	if total <= 0 {
 		return ""
 	}
-	n := min(done*w/total, w)
-	return strings.Repeat(th.G("▰"), n) + strings.Repeat(th.G("▱"), w-n) + fmt.Sprintf(" %d/%d", done, total)
+	n := max(0, min(done*w/total, w))
+	var fill, empty string
+	if th.ascii {
+		fill, empty = detailBarDoneASCII[n], detailBarOpenASCII[w-n]
+	} else {
+		fill, empty = detailBarDoneUni[n], detailBarOpenUni[w-n]
+	}
+	return fill + empty + " " + strconv.Itoa(done) + "/" + strconv.Itoa(total)
 }
 
 var (
@@ -56,8 +70,31 @@ var (
 
 // inlineMD styles **bold** and `code` in one already-sanitized line.
 func (s *tasksSection) inlineMD(line string) string {
-	line = mdBold.ReplaceAllStringFunc(line, func(m string) string { return s.th.Header.Render(mdBold.FindStringSubmatch(m)[1]) })
-	return mdCode.ReplaceAllStringFunc(line, func(m string) string { return s.th.Text(KindAccent, mdCode.FindStringSubmatch(m)[1]) })
+	if strings.Contains(line, "**") {
+		line = mdBold.ReplaceAllStringFunc(line, func(m string) string {
+			return s.th.Header.Render(m[2 : len(m)-2])
+		})
+	}
+	if strings.IndexByte(line, '`') >= 0 {
+		line = mdCode.ReplaceAllStringFunc(line, func(m string) string {
+			return s.th.Text(KindAccent, m[1:len(m)-1])
+		})
+	}
+	return line
+}
+
+func maybeMarkdownBullet(line string) bool {
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == ' ' || c == '\t':
+			continue
+		case c == '-' || c == '*' || c == '+' || (c >= '0' && c <= '9'):
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // mdLines renders text as plain wrapped lines with light markdown: headings, bullets and
@@ -67,37 +104,50 @@ func (s *tasksSection) inlineMD(line string) string {
 func (s *tasksSection) mdLines(text string, w int) []string {
 	var out []string
 	code, blank := false, false
-	for _, raw := range strings.Split(text, "\n") {
+	rest := text
+	for {
+		raw, after, more := strings.Cut(rest, "\n")
 		line := strings.TrimRight(san(raw), " ")
+		trimmed := strings.TrimSpace(line)
 		switch {
-		case strings.HasPrefix(strings.TrimSpace(line), "```"):
+		case strings.HasPrefix(trimmed, "```"):
 			code = !code
-			continue
 		case code:
-			for _, l := range wrap(s.th.Text(KindAccent, "  "+line), w) {
-				out = append(out, l)
-			}
+			out = append(out, wrap(s.th.Text(KindAccent, "  "+line), w)...)
 			blank = false
-		case strings.TrimSpace(line) == "":
+		case trimmed == "":
 			if !blank && len(out) > 0 {
 				out = append(out, "")
 			}
 			blank = true
-		case mdHead.MatchString(line):
-			out = append(out, wrap(s.th.Section(mdHead.FindStringSubmatch(line)[1]), w)...)
-			blank = false
-		case mdBul.MatchString(line):
-			m := mdBul.FindStringSubmatch(line)
-			mark := s.th.G("•") + " "
-			if m[2][0] >= '0' && m[2][0] <= '9' {
-				mark = m[2] + " "
+		case len(line) > 1 && line[0] == '#':
+			if m := mdHead.FindStringSubmatch(line); m != nil {
+				out = append(out, wrap(s.th.Section(m[1]), w)...)
+				blank = false
+				break
 			}
-			out = append(out, hang(strings.Repeat(" ", min(len(m[1]), 8))+mark, s.inlineMD(m[3]), w)...)
+			out = append(out, wrap(s.inlineMD(line), w)...)
+			blank = false
+		case maybeMarkdownBullet(line):
+			if m := mdBul.FindStringSubmatch(line); m != nil {
+				mark := s.th.G("•") + " "
+				if m[2][0] >= '0' && m[2][0] <= '9' {
+					mark = m[2] + " "
+				}
+				out = append(out, hang(strings.Repeat(" ", min(len(m[1]), 8))+mark, s.inlineMD(m[3]), w)...)
+				blank = false
+				break
+			}
+			out = append(out, wrap(s.inlineMD(line), w)...)
 			blank = false
 		default:
 			out = append(out, wrap(s.inlineMD(line), w)...)
 			blank = false
 		}
+		if !more {
+			break
+		}
+		rest = after
 	}
 	for len(out) > 0 && out[len(out)-1] == "" {
 		out = out[:len(out)-1]
