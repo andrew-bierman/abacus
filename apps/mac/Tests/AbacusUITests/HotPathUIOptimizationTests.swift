@@ -128,8 +128,8 @@ import Testing
         #expect(layout.node(at: CGPoint(x: sparseGapX, y: GraphLayout.margin + 10)) == nil)
         #expect(layout.node(at: CGPoint(x: 0, y: 0)) == nil)
         #expect(layout.node(at: CGPoint(x: -50, y: -50)) == nil)
-        #expect(layout.node(at: CGPoint(x: .infinity, y: 10)) == nil)
-        #expect(layout.node(at: CGPoint(x: .nan, y: 10)) == nil)
+        #expect(layout.node(at: CGPoint(x: CGFloat.infinity, y: 10)) == nil)
+        #expect(layout.node(at: CGPoint(x: CGFloat.nan, y: 10)) == nil)
     }
 
     @Test func graphLayoutRoutesForwardBlockedAndBackEdgesWithoutCrossingObstacles() throws {
