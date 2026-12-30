@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/brand"
@@ -132,6 +133,160 @@ func RunDropin(ctx context.Context, d Dropin) (any, error) {
 		return nil, ErrPayloadTooLarge
 	}
 	return DecodeEnvelope(stdout.Bytes())
+}
+
+const maxDropinWorkers = 4
+
+type cachedDropin struct {
+	payload   any
+	expiresAt time.Time
+}
+
+type inflightDropin struct {
+	done    chan struct{}
+	payload any
+	err     error
+	gen     uint64
+}
+
+// DropinResult holds the outcome of running one Dropin in DropinRunner.RunAll.
+type DropinResult struct {
+	Dropin  Dropin
+	Payload any
+	Err     error
+}
+
+// DropinRunner executes probes.d drop-ins with per-dropin TTL caching (honoring Dropin.TTL)
+// and in-flight singleflight coalescing so concurrent callers share one subprocess execution.
+type DropinRunner struct {
+	Now func() time.Time
+	Run func(context.Context, Dropin) (any, error)
+
+	mu       sync.Mutex
+	cached   map[string]cachedDropin
+	inflight map[string]*inflightDropin
+	cacheGen uint64
+}
+
+// NewDropinRunner constructs a DropinRunner with default clock and RunDropin executor.
+func NewDropinRunner() *DropinRunner {
+	return &DropinRunner{Now: time.Now, Run: RunDropin}
+}
+
+func (r *DropinRunner) now() time.Time {
+	if r != nil && r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+func (r *DropinRunner) exec(ctx context.Context, d Dropin) (any, error) {
+	if r != nil && r.Run != nil {
+		return r.Run(ctx, d)
+	}
+	return RunDropin(ctx, d)
+}
+
+// Invalidate clears the cached result for path (or all entries when path is empty).
+func (r *DropinRunner) Invalidate(path string) {
+	r.mu.Lock()
+	r.cacheGen++
+	if path == "" {
+		clear(r.cached)
+	} else {
+		delete(r.cached, path)
+	}
+	r.mu.Unlock()
+}
+
+// Fetch returns a cached payload when within d.TTL, coalesces concurrent misses onto a
+// single subprocess execution, or runs d and caches its decoded payload.
+func (r *DropinRunner) Fetch(ctx context.Context, d Dropin) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	now := r.now()
+	r.mu.Lock()
+	if c, ok := r.cached[d.Path]; ok && now.Before(c.expiresAt) {
+		r.mu.Unlock()
+		return c.payload, nil
+	}
+	if call, ok := r.inflight[d.Path]; ok {
+		r.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.payload, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if r.inflight == nil {
+		r.inflight = make(map[string]*inflightDropin)
+	}
+	call := &inflightDropin{done: make(chan struct{}), gen: r.cacheGen}
+	r.inflight[d.Path] = call
+	r.mu.Unlock()
+
+	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultDropinTimeout)
+	go func() {
+		defer cancel()
+		payload, err := r.exec(runCtx, d)
+		call.payload = payload
+		call.err = err
+
+		ttl := d.TTL
+		if ttl == 0 {
+			ttl = defaultDropinTTL
+		}
+		r.mu.Lock()
+		if err == nil && ttl > 0 && r.cacheGen == call.gen {
+			if r.cached == nil {
+				r.cached = make(map[string]cachedDropin)
+			}
+			r.cached[d.Path] = cachedDropin{payload: payload, expiresAt: r.now().Add(ttl)}
+		}
+		if r.inflight[d.Path] == call {
+			delete(r.inflight, d.Path)
+		}
+		r.mu.Unlock()
+		close(call.done)
+	}()
+
+	select {
+	case <-call.done:
+		return call.payload, call.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// RunAll executes dropins concurrently (bounded to maxDropinWorkers) while preserving order.
+func (r *DropinRunner) RunAll(ctx context.Context, dropins []Dropin) []DropinResult {
+	results := make([]DropinResult, len(dropins))
+	if len(dropins) == 0 {
+		return results
+	}
+	workers := min(maxDropinWorkers, len(dropins))
+	jobs := make(chan int, len(dropins))
+	for i := range dropins {
+		jobs <- i
+	}
+	close(jobs)
+
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				d := dropins[idx]
+				payload, err := r.Fetch(ctx, d)
+				results[idx] = DropinResult{Dropin: d, Payload: payload, Err: err}
+			}
+		}()
+	}
+	wg.Wait()
+	return results
 }
 
 type dropinLimitWriter struct {
