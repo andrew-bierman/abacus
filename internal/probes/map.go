@@ -1,6 +1,7 @@
 package probes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 const (
 	defaultMapTimeout   = 2 * time.Second
 	maxCompiledMapCache = 128
+	maxNDJSONLines      = 10000
 )
 
 var (
@@ -75,9 +77,9 @@ func ApplyProbeMapWithVars(ctx context.Context, rawJSON []byte, mapExpr string, 
 		defer cancel()
 	}
 
-	var input any
-	if err := json.Unmarshal(rawJSON, &input); err != nil {
-		return nil, fmt.Errorf("decode probe input JSON: %w", err)
+	input, err := decodeProbeMapInput(rawJSON)
+	if err != nil {
+		return nil, err
 	}
 
 	code, err := compileProbeMap(mapExpr)
@@ -103,4 +105,41 @@ func ApplyProbeMapWithVars(ctx context.Context, rawJSON []byte, mapExpr string, 
 		return nil, fmt.Errorf("mapped probe payload exceeds %d bytes", MaxPayloadBytes)
 	}
 	return out, nil
+}
+
+// decodeProbeMapInput parses either a single JSON value or a newline-delimited JSON
+// (NDJSON / JSON Lines) stream into a Go value consumable by gojq. NDJSON streams
+// (such as `docker ps --format '{{json .}}'` or `bd export`) are presented as a JSON array.
+func decodeProbeMapInput(rawJSON []byte) (any, error) {
+	var single any
+	firstErr := json.Unmarshal(rawJSON, &single)
+	if firstErr == nil {
+		return single, nil
+	}
+
+	trimmed := bytes.TrimSpace(rawJSON)
+	if len(trimmed) == 0 || !bytes.ContainsRune(trimmed, '\n') {
+		return nil, fmt.Errorf("decode probe input JSON: %w", firstErr)
+	}
+
+	rawLines := bytes.Split(trimmed, []byte("\n"))
+	items := make([]any, 0, len(rawLines))
+	for _, line := range rawLines {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			continue
+		}
+		if len(items) >= maxNDJSONLines {
+			return nil, fmt.Errorf("probe NDJSON input exceeds max %d lines", maxNDJSONLines)
+		}
+		var elem any
+		if err := json.Unmarshal(line, &elem); err != nil {
+			return nil, fmt.Errorf("decode probe input JSON: %w", err)
+		}
+		items = append(items, elem)
+	}
+	if len(items) < 2 {
+		return nil, fmt.Errorf("decode probe input JSON: %w", firstErr)
+	}
+	return items, nil
 }
