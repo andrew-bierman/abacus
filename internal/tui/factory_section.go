@@ -96,10 +96,15 @@ type factorySection struct {
 	pane           factoryPane
 	hostFilter     string
 	collapsedHosts map[string]bool
+	collapseGen    uint64
 	filter         string
 	typing         bool
 	attentionOnly  bool
 	notice         string
+
+	cacheValid bool
+	cacheKey   factoryCacheKey
+	cache      factoryDerived
 
 	// actor adds, retries and stops; nil when there is no backend. canAct is the last read's answer.
 	actor   core.QueueActor
@@ -107,6 +112,31 @@ type factorySection struct {
 	canAct  bool
 	act     *factoryAction
 	actions int
+}
+
+type factoryCacheKey struct {
+	collectedAt    string
+	lanesLen       int
+	lanesPtr       *core.FactoryHostLane
+	attnLen        int
+	attnPtr        *core.FactoryAttentionItem
+	eventsLen      int
+	eventsPtr      *core.FactoryEvent
+	hostFilter     string
+	filter         string
+	attentionOnly  bool
+	collapseGen    uint64
+	collapsedCount int
+}
+
+type factoryDerived struct {
+	hosts  []string
+	lanes  []core.FactoryHostLane
+	items  []core.FactoryLaneItem
+	rows   []factoryLaneRow
+	attn   []core.FactoryAttentionItem
+	events []core.FactoryEvent
+	maxIDW int
 }
 
 func newFactorySection(
@@ -347,8 +377,233 @@ func laneHasAttention(l core.FactoryHostLane) bool {
 	return false
 }
 
-// availableHosts returns unique non-empty host names in snapshot order.
-func (s *factorySection) availableHosts() []string {
+func (s *factorySection) currentCacheKey() factoryCacheKey {
+	var lanesPtr *core.FactoryHostLane
+	if len(s.snap.Lanes) > 0 {
+		lanesPtr = &s.snap.Lanes[0]
+	}
+	var attnPtr *core.FactoryAttentionItem
+	if len(s.snap.Attention) > 0 {
+		attnPtr = &s.snap.Attention[0]
+	}
+	var eventsPtr *core.FactoryEvent
+	if len(s.snap.Events) > 0 {
+		eventsPtr = &s.snap.Events[0]
+	}
+	return factoryCacheKey{
+		collectedAt:    s.snap.CollectedAt,
+		lanesLen:       len(s.snap.Lanes),
+		lanesPtr:       lanesPtr,
+		attnLen:        len(s.snap.Attention),
+		attnPtr:        attnPtr,
+		eventsLen:      len(s.snap.Events),
+		eventsPtr:      eventsPtr,
+		hostFilter:     s.hostFilter,
+		filter:         s.filter,
+		attentionOnly:  s.attentionOnly,
+		collapseGen:    s.collapseGen,
+		collapsedCount: len(s.collapsedHosts),
+	}
+}
+
+func (s *factorySection) derived() *factoryDerived {
+	k := s.currentCacheKey()
+	if s.cacheValid && s.cacheKey == k {
+		return &s.cache
+	}
+	d := factoryDerived{
+		hosts: s.computeAvailableHosts(),
+	}
+	needle := strings.ToLower(s.filter)
+	hasSpace := strings.IndexByte(needle, ' ') >= 0
+
+	// Filter lanes, flatten items/rows, and measure max ID width in a single pass.
+	if len(s.snap.Lanes) > 0 {
+		d.lanes = make([]core.FactoryHostLane, 0, len(s.snap.Lanes))
+		for _, l := range s.snap.Lanes {
+			if s.hostFilter != "" && !strings.EqualFold(l.Host, s.hostFilter) {
+				continue
+			}
+			if s.attentionOnly && !laneHasAttention(l) {
+				continue
+			}
+			if needle == "" && !s.attentionOnly {
+				d.lanes = append(d.lanes, l)
+				continue
+			}
+			hostMatches := needle != "" && containsFoldFactory(l.Host, needle)
+			if hostMatches && !s.attentionOnly {
+				d.lanes = append(d.lanes, l)
+				continue
+			}
+			var kept []core.FactoryLaneItem
+			for _, it := range l.Items {
+				if s.attentionOnly && !isAttentionLaneItem(it) {
+					continue
+				}
+				if needle != "" && !hostMatches && !matchesFactoryFields(needle, hasSpace, it.ID, it.Title, it.Host, it.Step, it.State, it.Workflow, it.Actor) {
+					continue
+				}
+				kept = append(kept, it)
+			}
+			if len(kept) > 0 || (l.Offline && (needle == "" || hostMatches)) {
+				cp := l
+				cp.Items = kept
+				d.lanes = append(d.lanes, cp)
+			}
+		}
+	}
+
+	totalItems := 0
+	totalRows := 0
+	for _, l := range d.lanes {
+		totalItems += len(l.Items)
+		if s.collapsedHosts[l.Host] {
+			totalRows++
+		} else {
+			totalRows += len(l.Items)
+		}
+	}
+	if totalItems > 0 {
+		d.items = make([]core.FactoryLaneItem, 0, totalItems)
+	}
+	if totalRows > 0 {
+		d.rows = make([]factoryLaneRow, 0, totalRows)
+	}
+	for _, l := range d.lanes {
+		d.items = append(d.items, l.Items...)
+		for _, it := range l.Items {
+			d.maxIDW = max(d.maxIDW, factoryIDWidth(it.ID))
+		}
+		if s.collapsedHosts[l.Host] {
+			d.rows = append(d.rows, factoryLaneRow{
+				key:      "host:" + l.Host,
+				isHeader: true,
+				lane:     l,
+			})
+			continue
+		}
+		for _, it := range l.Items {
+			d.rows = append(d.rows, factoryLaneRow{
+				key:  it.Key,
+				lane: l,
+				item: it,
+			})
+		}
+	}
+
+	// Filter attention rail.
+	if s.hostFilter == "" && needle == "" {
+		d.attn = s.snap.Attention
+	} else if len(s.snap.Attention) > 0 {
+		d.attn = make([]core.FactoryAttentionItem, 0, len(s.snap.Attention))
+		for _, a := range s.snap.Attention {
+			if s.hostFilter != "" && !strings.EqualFold(a.Host, s.hostFilter) && !strings.EqualFold(a.ID, s.hostFilter) {
+				continue
+			}
+			if needle != "" && !matchesFactoryFields(needle, hasSpace, a.Kind, a.ID, a.Host, a.Reason, a.Detail) {
+				continue
+			}
+			d.attn = append(d.attn, a)
+		}
+	}
+
+	// Filter event stream.
+	if s.hostFilter == "" && needle == "" {
+		d.events = s.snap.Events
+	} else if len(s.snap.Events) > 0 {
+		d.events = make([]core.FactoryEvent, 0, len(s.snap.Events))
+		for _, ev := range s.snap.Events {
+			if s.hostFilter != "" && !strings.EqualFold(ev.Host, s.hostFilter) {
+				continue
+			}
+			if needle != "" && !matchesFactoryFields(needle, hasSpace, ev.ID, ev.Title, ev.FromStage, ev.ToStage, ev.Host, ev.Detail) {
+				continue
+			}
+			d.events = append(d.events, ev)
+		}
+	}
+
+	s.cacheValid, s.cacheKey, s.cache = true, k, d
+	return &s.cache
+}
+
+func factoryIDWidth(id string) int {
+	for i := 0; i < len(id); i++ {
+		if id[i] < ' ' || id[i] > '~' {
+			return lipgloss.Width(san(id))
+		}
+	}
+	return len(id)
+}
+
+func containsFoldFactory(hay, lowerNeedle string) bool {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return true
+	}
+	if len(hay) < n {
+		return false
+	}
+	for i := 0; i < n; i++ {
+		if lowerNeedle[i] >= 0x80 {
+			return strings.Contains(strings.ToLower(hay), lowerNeedle)
+		}
+	}
+	for i := 0; i < len(hay); i++ {
+		if hay[i] >= 0x80 {
+			return strings.Contains(strings.ToLower(hay), lowerNeedle)
+		}
+	}
+	first := lowerNeedle[0]
+	limit := len(hay) - n
+	for i := 0; i <= limit; i++ {
+		c := hay[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != first {
+			continue
+		}
+		matched := true
+		for j := 1; j < n; j++ {
+			hc := hay[i+j]
+			if hc >= 'A' && hc <= 'Z' {
+				hc += 'a' - 'A'
+			}
+			if hc != lowerNeedle[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesFactoryFields(lowerNeedle string, hasSpace bool, fields ...string) bool {
+	if !hasSpace {
+		for _, f := range fields {
+			if containsFoldFactory(f, lowerNeedle) {
+				return true
+			}
+		}
+		return false
+	}
+	var b strings.Builder
+	for i, f := range fields {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(f)
+	}
+	return containsFoldFactory(b.String(), lowerNeedle)
+}
+
+// computeAvailableHosts returns unique non-empty host names in snapshot order.
+func (s *factorySection) computeAvailableHosts() []string {
 	seen := make(map[string]bool, len(s.snap.Lanes))
 	out := make([]string, 0, len(s.snap.Lanes))
 	for _, l := range s.snap.Lanes {
@@ -365,6 +620,9 @@ func (s *factorySection) availableHosts() []string {
 	}
 	return out
 }
+
+// availableHosts returns unique non-empty host names in snapshot order.
+func (s *factorySection) availableHosts() []string { return s.derived().hosts }
 
 func (s *factorySection) cycleHost(delta int) {
 	hosts := s.availableHosts()
@@ -437,166 +695,34 @@ func (s *factorySection) cyclePane(delta int) {
 }
 
 // filteredLanes returns host lanes matching the active host pill, `/` filter, and `!` attention toggle.
-func (s *factorySection) filteredLanes() []core.FactoryHostLane {
-	needle := strings.ToLower(s.filter)
-	var out []core.FactoryHostLane
-	for _, l := range s.snap.Lanes {
-		if s.hostFilter != "" && !strings.EqualFold(l.Host, s.hostFilter) {
-			continue
-		}
-		if s.attentionOnly && !laneHasAttention(l) {
-			continue
-		}
-		if needle == "" && !s.attentionOnly {
-			out = append(out, l)
-			continue
-		}
-		hostMatches := needle != "" && strings.Contains(strings.ToLower(l.Host), needle)
-		if hostMatches && !s.attentionOnly {
-			out = append(out, l)
-			continue
-		}
-		var kept []core.FactoryLaneItem
-		for _, it := range l.Items {
-			if s.attentionOnly && !isAttentionLaneItem(it) {
-				continue
-			}
-			if needle != "" && !hostMatches {
-				hay := strings.ToLower(strings.Join([]string{it.ID, it.Title, it.Host, it.Step, it.State, it.Workflow, it.Actor}, " "))
-				if !strings.Contains(hay, needle) {
-					continue
-				}
-			}
-			kept = append(kept, it)
-		}
-		if len(kept) > 0 || (l.Offline && (needle == "" || hostMatches)) {
-			cp := l
-			cp.Items = kept
-			out = append(out, cp)
-		}
-	}
-	return out
-}
+func (s *factorySection) filteredLanes() []core.FactoryHostLane { return s.derived().lanes }
 
-func (s *factorySection) visibleItems() []core.FactoryLaneItem {
-	lanes := s.filteredLanes()
-	var out []core.FactoryLaneItem
-	for _, l := range lanes {
-		out = append(out, l.Items...)
-	}
-	return out
-}
+func (s *factorySection) visibleItems() []core.FactoryLaneItem { return s.derived().items }
 
-func (s *factorySection) laneRows() []factoryLaneRow {
-	lanes := s.filteredLanes()
-	var out []factoryLaneRow
-	for _, l := range lanes {
-		if s.collapsedHosts[l.Host] {
-			out = append(out, factoryLaneRow{
-				key:      "host:" + l.Host,
-				isHeader: true,
-				lane:     l,
-			})
-			continue
-		}
-		for _, it := range l.Items {
-			out = append(out, factoryLaneRow{
-				key:  it.Key,
-				lane: l,
-				item: it,
-			})
-		}
-	}
-	return out
-}
+func (s *factorySection) laneRows() []factoryLaneRow { return s.derived().rows }
 
-func (s *factorySection) filteredAttention() []core.FactoryAttentionItem {
-	needle := strings.ToLower(s.filter)
-	if s.hostFilter == "" && needle == "" {
-		return s.snap.Attention
-	}
-	var out []core.FactoryAttentionItem
-	for _, a := range s.snap.Attention {
-		if s.hostFilter != "" && !strings.EqualFold(a.Host, s.hostFilter) && !strings.EqualFold(a.ID, s.hostFilter) {
-			continue
-		}
-		if needle != "" {
-			hay := strings.ToLower(strings.Join([]string{a.Kind, a.ID, a.Host, a.Reason, a.Detail}, " "))
-			if !strings.Contains(hay, needle) {
-				continue
-			}
-		}
-		out = append(out, a)
-	}
-	return out
-}
+func (s *factorySection) filteredAttention() []core.FactoryAttentionItem { return s.derived().attn }
 
-func (s *factorySection) filteredEvents() []core.FactoryEvent {
-	needle := strings.ToLower(s.filter)
-	if s.hostFilter == "" && needle == "" {
-		return s.snap.Events
-	}
-	var out []core.FactoryEvent
-	for _, ev := range s.snap.Events {
-		if s.hostFilter != "" && !strings.EqualFold(ev.Host, s.hostFilter) {
-			continue
-		}
-		if needle != "" {
-			hay := strings.ToLower(strings.Join([]string{ev.ID, ev.Title, ev.FromStage, ev.ToStage, ev.Host, ev.Detail}, " "))
-			if !strings.Contains(hay, needle) {
-				continue
-			}
-		}
-		out = append(out, ev)
-	}
-	return out
-}
-
-func (s *factorySection) ids() []string {
-	rows := s.laneRows()
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = r.key
-	}
-	return out
-}
+func (s *factorySection) filteredEvents() []core.FactoryEvent { return s.derived().events }
 
 func (s *factorySection) idAt(i int) string {
-	rows := s.laneRows()
+	rows := s.derived().rows
 	if i < 0 || i >= len(rows) {
 		return ""
 	}
 	return rows[i].key
 }
 
-func (s *factorySection) attnIDs() []string {
-	attn := s.filteredAttention()
-	out := make([]string, len(attn))
-	for i, a := range attn {
-		out[i] = a.Kind + "\x00" + a.ID
-	}
-	return out
-}
-
 func (s *factorySection) attnIDAt(i int) string {
-	attn := s.filteredAttention()
+	attn := s.derived().attn
 	if i < 0 || i >= len(attn) {
 		return ""
 	}
 	return attn[i].Kind + "\x00" + attn[i].ID
 }
 
-func (s *factorySection) eventIDs() []string {
-	evs := s.filteredEvents()
-	out := make([]string, len(evs))
-	for i, ev := range evs {
-		out[i] = ev.ID + "\x00" + ev.FromStage + "\x00" + ev.ToStage + "\x00" + ev.Host + "\x00" + ev.At
-	}
-	return out
-}
-
 func (s *factorySection) eventIDAt(i int) string {
-	evs := s.filteredEvents()
+	evs := s.derived().events
 	if i < 0 || i >= len(evs) {
 		return ""
 	}
@@ -605,17 +731,18 @@ func (s *factorySection) eventIDAt(i int) string {
 }
 
 func (s *factorySection) reanchorAll() {
-	s.reanchor(s.ids(), false)
-	s.attnNav.reanchor(s.attnIDs(), false)
-	s.eventNav.reanchor(s.eventIDs(), false)
+	d := s.derived()
+	s.reanchorFunc(len(d.rows), s.idAt, false)
+	s.attnNav.reanchorFunc(len(d.attn), s.attnIDAt, false)
+	s.eventNav.reanchorFunc(len(d.events), s.eventIDAt, false)
 	s.ensurePane()
 	switch s.pane {
 	case factoryPaneEvents:
-		s.settle(len(s.filteredEvents()))
+		s.settle(len(d.events))
 	case factoryPaneAttention:
-		s.settle(len(s.filteredAttention()))
+		s.settle(len(d.attn))
 	default:
-		s.settle(len(s.laneRows()))
+		s.settle(len(d.rows))
 	}
 }
 
@@ -661,32 +788,35 @@ func (s *factorySection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch {
 		case key.Matches(msg, keyUp):
+			d := s.derived()
 			switch s.pane {
 			case factoryPaneAttention:
-				s.attnNav.up(s.attnIDs())
+				s.attnNav.step(-1, len(d.attn), s.attnIDAt)
 			case factoryPaneEvents:
-				s.eventNav.up(s.eventIDs())
+				s.eventNav.step(-1, len(d.events), s.eventIDAt)
 			default:
-				s.up(s.ids())
+				s.step(-1, len(d.rows), s.idAt)
 			}
 		case key.Matches(msg, keyDown):
+			d := s.derived()
 			switch s.pane {
 			case factoryPaneAttention:
-				s.attnNav.down(s.attnIDs())
+				s.attnNav.step(1, len(d.attn), s.attnIDAt)
 			case factoryPaneEvents:
-				s.eventNav.down(s.eventIDs())
+				s.eventNav.step(1, len(d.events), s.eventIDAt)
 			default:
-				s.down(s.ids())
+				s.step(1, len(d.rows), s.idAt)
 			}
 		case key.Matches(msg, keyPage):
+			d := s.derived()
 			step := pageStep(msg, s.h/2)
 			switch s.pane {
 			case factoryPaneAttention:
-				s.attnNav.step(step, len(s.filteredAttention()), s.attnIDAt)
+				s.attnNav.step(step, len(d.attn), s.attnIDAt)
 			case factoryPaneEvents:
-				s.eventNav.step(step, len(s.filteredEvents()), s.eventIDAt)
+				s.eventNav.step(step, len(d.events), s.eventIDAt)
 			default:
-				s.step(step, len(s.laneRows()), s.idAt)
+				s.step(step, len(d.rows), s.idAt)
 			}
 		case key.Matches(msg, keyEnter):
 			s.handleEnter()
@@ -810,6 +940,7 @@ func (s *factorySection) focusLaneByID(id string) bool {
 	// Expand collapsed lane and relax filters only if needed to reveal the item.
 	if s.collapsedHosts[foundHost] {
 		delete(s.collapsedHosts, foundHost)
+		s.collapseGen++
 	}
 	if s.hostFilter != "" && !strings.EqualFold(s.hostFilter, foundHost) {
 		s.hostFilter = ""
@@ -862,16 +993,18 @@ func (s *factorySection) toggleSelectedLaneCollapse() {
 	}
 	if s.collapsedHosts[host] {
 		delete(s.collapsedHosts, host)
+		s.collapseGen++
 		if len(row.lane.Items) > 0 {
 			s.selected = row.lane.Items[0].Key
 		}
 		s.notice = "expanded " + san(host)
 	} else {
 		s.collapsedHosts[host] = true
+		s.collapseGen++
 		s.selected = "host:" + host
 		s.notice = "collapsed " + san(host)
 	}
-	s.reanchor(s.ids(), false)
+	s.reanchorFunc(len(s.derived().rows), s.idAt, false)
 }
 
 func (s *factorySection) activeHost() string {
@@ -1073,10 +1206,22 @@ func (s *factorySection) typeKey(msg tea.KeyMsg) {
 		s.typing, s.filter = false, ""
 	case tea.KeyBackspace:
 		s.filter = dropLast(s.filter)
+	case tea.KeyCtrlU:
+		s.filter = ""
+	case tea.KeyCtrlW:
+		s.filter = dropLastFactoryWord(s.filter)
 	case tea.KeyRunes, tea.KeySpace:
 		s.filter = typedQuery(s.filter, msg)
 	}
 	s.reanchorAll()
+}
+
+func dropLastFactoryWord(s string) string {
+	s = strings.TrimRight(s, " \t")
+	if i := strings.LastIndexAny(s, " \t"); i >= 0 {
+		return s[:i+1]
+	}
+	return ""
 }
 
 func (s *factorySection) describeSelected() (describeItem, string) {
@@ -1203,10 +1348,11 @@ func (s *factorySection) View() string {
 	}
 
 	g := duoLayout(w, remH)
-	lanes := s.filteredLanes()
-	rows := s.laneRows()
+	d := s.derived()
+	lanes := d.lanes
+	rows := d.rows
 	items := s.visibleItems()
-	events := s.filteredEvents()
+	events := d.events
 
 	laneTitle := fmt.Sprintf("Live Lanes %d %s %d hosts", len(items), s.th.G("·"), len(lanes))
 	if s.hostFilter != "" {
@@ -1215,7 +1361,7 @@ func (s *factorySection) View() string {
 	if s.demo {
 		laneTitle += " " + s.th.G("·") + " demo data"
 	}
-	laneBody := s.renderLanesBody(lanes, g.listInner(), g.inner)
+	laneBody := s.renderLanesBody(lanes, d.maxIDW, g.listInner(), g.inner)
 
 	rightTitle := fmt.Sprintf("Moving Cards %d", len(events))
 	if s.pane == factoryPaneEvents {
@@ -1315,8 +1461,18 @@ func (s *factorySection) renderNeedsYouRail(attn []core.FactoryAttentionItem, w 
 		maxRows = min(len(attn), 2)
 	}
 	inner := max(w-panelChromeW, 1)
-	allRows := make([]string, 0, len(attn))
-	for i, a := range attn {
+	lo, hi, hidden := 0, len(attn), 0
+	if len(attn) > maxRows {
+		anchor := 0
+		if focused {
+			anchor = s.attnNav.cursor
+		}
+		lo, hi = windowSpan(len(attn), anchor, maxRows+1, 0)
+		hidden = len(attn) - (hi - lo)
+	}
+	rows := make([]string, 0, (hi-lo)+1)
+	for i := lo; i < hi; i++ {
+		a := attn[i]
 		prefix := ""
 		if focused {
 			if i == s.attnNav.cursor {
@@ -1340,21 +1496,10 @@ func (s *factorySection) renderNeedsYouRail(attn []core.FactoryAttentionItem, w 
 		} else {
 			line = s.th.Trunc(line, inner)
 		}
-		allRows = append(allRows, line)
+		rows = append(rows, line)
 	}
-	var rows []string
-	if len(allRows) > maxRows {
-		anchor := 0
-		if focused {
-			anchor = s.attnNav.cursor
-		}
-		vis, _, hidden := windowMore(allRows, anchor, maxRows+1, 0)
-		rows = vis
-		if hidden > 0 {
-			rows = append(rows, s.th.moreMarker(hidden))
-		}
-	} else {
-		rows = allRows
+	if hidden > 0 {
+		rows = append(rows, s.th.moreMarker(hidden))
 	}
 	title := fmt.Sprintf("Needs You / Blocked (%d)", len(attn))
 	if focused {
@@ -1363,7 +1508,7 @@ func (s *factorySection) renderNeedsYouRail(attn []core.FactoryAttentionItem, w 
 	return panel(s.th, title, rows, w, len(rows)+panelChromeH, focused)
 }
 
-func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, innerH int) []string {
+func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, maxIDW, innerW, innerH int) []string {
 	if len(lanes) == 0 {
 		msg := "no active host lanes"
 		if s.hostFilter != "" {
@@ -1376,107 +1521,164 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 		return []string{s.th.Text(KindMuted, s.th.Trunc(msg, innerW))}
 	}
 	focused := s.pane == factoryPaneLanes
-	var all []string
+	idW := min(maxIDW, max(innerW/3, 8))
+
+	// First pass: pure arithmetic to find totalLines and cursorLine without formatting any row.
+	totalLines := 0
 	cursorLine := 0
 	rowIdx := 0
-	idW := 0
 	for _, lane := range lanes {
-		for _, it := range lane.Items {
-			idW = max(idW, lipgloss.Width(san(it.ID)))
-		}
-	}
-	idW = min(idW, max(innerW/3, 8))
-	for _, lane := range lanes {
-		collapsed := s.collapsedHosts[lane.Host]
-		hdr := fmt.Sprintf("%s (%d active", san(lane.Host), lane.ActiveCount)
-		if lane.StalledCount > 0 {
-			hdr += fmt.Sprintf(", %d stalled", lane.StalledCount)
-		}
-		if lane.BlockedCount > 0 {
-			hdr += fmt.Sprintf(", %d blocked", lane.BlockedCount)
-		}
-		if lane.Offline {
-			hdr += ", offline"
-		}
-		hdr += ")"
-		if lane.QuotaSummary != "" {
-			hdr += "  " + s.th.G("·") + "  " + san(lane.QuotaSummary)
-		}
-		if lane.SpendSummary != "" {
-			hdr += "  " + s.th.G("·") + "  " + san(lane.SpendSummary)
-		}
-		if collapsed {
-			prefix := "  "
+		if s.collapsedHosts[lane.Host] {
 			if rowIdx == s.cursor {
-				if focused {
-					prefix = s.th.G("▸") + " "
-				} else {
-					prefix = s.th.G("·") + " "
-				}
-				cursorLine = len(all)
+				cursorLine = totalLines
 			}
-			line := fmt.Sprintf("%s[+%d] %s", prefix, len(lane.Items), hdr)
-			if focused && rowIdx == s.cursor {
-				all = append(all, s.th.Selected.Render(s.th.fitTo(line, innerW)))
-			} else if lane.Offline {
-				all = append(all, s.th.Text(KindFail, s.th.Trunc(line, innerW)))
-			} else {
-				all = append(all, s.th.Header.Render(s.th.Trunc(line, innerW)))
-			}
+			totalLines++
 			rowIdx++
 			continue
 		}
-		if lane.Offline {
-			all = append(all, s.th.Text(KindFail, s.th.Trunc(hdr, innerW)))
-		} else {
-			all = append(all, s.th.Header.Render(s.th.Trunc(hdr, innerW)))
+		n := len(lane.Items)
+		if s.cursor >= rowIdx && s.cursor < rowIdx+n {
+			cursorLine = totalLines + 1 + (s.cursor - rowIdx)
 		}
-		for _, it := range lane.Items {
+		totalLines += 1 + n
+		rowIdx += n
+	}
+
+	lo, hi, hidden := 0, totalLines, 0
+	if innerH > 0 && totalLines > innerH {
+		lo, hi = windowSpan(totalLines, cursorLine, innerH, 0)
+		hidden = totalLines - (hi - lo)
+	}
+
+	// Second pass: format and style ONLY lines in the visible window [lo, hi).
+	out := make([]string, 0, (hi-lo)+1)
+	lineIdx := 0
+	rowIdx = 0
+	for _, lane := range lanes {
+		if lineIdx >= hi {
+			break
+		}
+		collapsed := s.collapsedHosts[lane.Host]
+		laneLines := 1 + len(lane.Items)
+		laneRows := len(lane.Items)
+		if collapsed {
+			laneLines = 1
+			laneRows = 1
+		}
+		if lineIdx+laneLines <= lo {
+			lineIdx += laneLines
+			rowIdx += laneRows
+			continue
+		}
+		if collapsed || lineIdx >= lo {
+			hdr := fmt.Sprintf("%s (%d active", san(lane.Host), lane.ActiveCount)
+			if lane.StalledCount > 0 {
+				hdr += fmt.Sprintf(", %d stalled", lane.StalledCount)
+			}
+			if lane.BlockedCount > 0 {
+				hdr += fmt.Sprintf(", %d blocked", lane.BlockedCount)
+			}
+			if lane.Offline {
+				hdr += ", offline"
+			}
+			hdr += ")"
+			if lane.QuotaSummary != "" {
+				hdr += "  " + s.th.G("·") + "  " + san(lane.QuotaSummary)
+			}
+			if lane.SpendSummary != "" {
+				hdr += "  " + s.th.G("·") + "  " + san(lane.SpendSummary)
+			}
+			if collapsed {
+				prefix := "  "
+				if rowIdx == s.cursor {
+					if focused {
+						prefix = s.th.G("▸") + " "
+					} else {
+						prefix = s.th.G("·") + " "
+					}
+				}
+				line := fmt.Sprintf("%s[+%d] %s", prefix, len(lane.Items), hdr)
+				if focused && rowIdx == s.cursor {
+					out = append(out, s.th.Selected.Render(s.th.fitTo(line, innerW)))
+				} else if lane.Offline {
+					out = append(out, s.th.Text(KindFail, s.th.Trunc(line, innerW)))
+				} else {
+					out = append(out, s.th.Header.Render(s.th.Trunc(line, innerW)))
+				}
+				lineIdx++
+				rowIdx++
+				continue
+			}
+			if lane.Offline {
+				out = append(out, s.th.Text(KindFail, s.th.Trunc(hdr, innerW)))
+			} else {
+				out = append(out, s.th.Header.Render(s.th.Trunc(hdr, innerW)))
+			}
+		}
+		lineIdx++ // past lane header
+		itemStart := 0
+		if lo > lineIdx {
+			itemStart = lo - lineIdx
+		}
+		itemEnd := len(lane.Items)
+		if lineIdx+itemEnd > hi {
+			itemEnd = hi - lineIdx
+		}
+		for idx := itemStart; idx < itemEnd; idx++ {
+			it := lane.Items[idx]
+			rIdx := rowIdx + idx
 			prefix := "  "
-			if rowIdx == s.cursor {
+			if rIdx == s.cursor {
 				if focused {
 					prefix = s.th.G("▸") + " "
 				} else {
 					prefix = s.th.G("·") + " "
 				}
-				cursorLine = len(all)
 			}
 			badge := s.th.Badge(toneKind(it.Tone), it.State)
 			if it.Stalled {
 				badge = s.th.Badge(KindFail, "stalled")
 			}
 			id := s.th.Trunc(san(it.ID), idW)
-			parts := []string{prefix + id + strings.Repeat(" ", max(idW-lipgloss.Width(id), 0)), badge}
+			var b strings.Builder
+			b.WriteString(prefix)
+			b.WriteString(id)
+			if pad := idW - lipgloss.Width(id); pad > 0 {
+				b.WriteString(strings.Repeat(" ", pad))
+			}
+			b.WriteString("  ")
+			b.WriteString(badge)
 			if it.Step != "" {
-				parts = append(parts, san(it.Step))
+				b.WriteString("  ")
+				b.WriteString(san(it.Step))
 			}
 			if it.Duration != "" {
-				parts = append(parts, s.th.Text(KindMuted, san(it.Duration)))
+				b.WriteString("  ")
+				b.WriteString(s.th.Text(KindMuted, san(it.Duration)))
 			}
 			if it.ReadOnly != "" {
-				parts = append(parts, s.th.Text(KindMuted, "read-only"))
+				b.WriteString("  ")
+				b.WriteString(s.th.Text(KindMuted, "read-only"))
 			}
 			if it.Title != "" {
-				parts = append(parts, s.th.Text(KindMuted, san(it.Title)))
+				b.WriteString("  ")
+				b.WriteString(s.th.Text(KindMuted, san(it.Title)))
 			}
-			row := strings.Join(parts, "  ")
-			if focused && rowIdx == s.cursor {
+			row := b.String()
+			if focused && rIdx == s.cursor {
 				row = s.th.Selected.Render(s.th.fitTo(row, innerW))
 			} else {
 				row = s.th.Trunc(row, innerW)
 			}
-			all = append(all, row)
-			rowIdx++
+			out = append(out, row)
 		}
+		lineIdx += len(lane.Items)
+		rowIdx += len(lane.Items)
 	}
-	if innerH > 0 && len(all) > innerH {
-		vis, _, hidden := windowMore(all, cursorLine, innerH, 0)
-		if hidden > 0 {
-			vis = append(vis, s.th.moreMarker(hidden))
-		}
-		return vis
+	if hidden > 0 {
+		out = append(out, s.th.moreMarker(hidden))
 	}
-	return all
+	return out
 }
 
 func (s *factorySection) renderRightPane(rows []factoryLaneRow, attn []core.FactoryAttentionItem, events []core.FactoryEvent, innerW, innerH int) []string {
@@ -1512,49 +1714,69 @@ func (s *factorySection) renderRightPane(rows []factoryLaneRow, attn []core.Fact
 	}
 
 	lines = append(lines, s.th.Header.Render(s.th.Trunc("Card Stream", innerW)))
-	eventCursorLine := 0
-	eventFocused := s.pane == factoryPaneEvents
 	if len(events) == 0 {
 		lines = append(lines, s.th.Text(KindMuted, s.th.Trunc("no recent card transitions", innerW)))
-	} else {
-		arrow := s.th.G("→")
-		for i, ev := range events {
-			prefix := ""
-			if eventFocused {
-				if i == s.eventNav.cursor {
-					prefix = s.th.G("▸") + " "
-					eventCursorLine = len(lines)
-				} else {
-					prefix = "  "
-				}
+		if innerH > 0 && len(lines) > innerH {
+			vis, _, hidden := windowMore(lines, 0, innerH, 0)
+			if hidden > 0 {
+				vis = append(vis, s.th.moreMarker(hidden))
 			}
-			stage := fmt.Sprintf("%s %s %s", san(ev.FromStage), arrow, san(ev.ToStage))
-			row := fmt.Sprintf("%s%s  %s", prefix, san(ev.ID), s.th.Text(toneKind(ev.Tone), stage))
-			if ev.Host != "" {
-				row += "  " + s.th.Text(KindMuted, "@"+san(ev.Host))
-			}
-			if ev.At != "" {
-				row += "  " + s.th.Text(KindMuted, san(ev.At))
-			}
-			if eventFocused && i == s.eventNav.cursor {
-				lines = append(lines, s.th.Selected.Render(s.th.fitTo(row, innerW)))
-			} else {
-				lines = append(lines, s.th.Trunc(row, innerW))
-			}
+			return vis
 		}
+		return lines
 	}
-	if innerH > 0 && len(lines) > innerH {
-		anchor := 0
+
+	headCount := len(lines)
+	totalLines := headCount + len(events)
+	eventFocused := s.pane == factoryPaneEvents
+	anchor := 0
+	if eventFocused && s.eventNav.cursor >= 0 && s.eventNav.cursor < len(events) {
+		anchor = headCount + s.eventNav.cursor
+	}
+	lo, hi, hidden := 0, totalLines, 0
+	if innerH > 0 && totalLines > innerH {
+		lo, hi = windowSpan(totalLines, anchor, innerH, 0)
+		hidden = totalLines - (hi - lo)
+	}
+
+	out := make([]string, 0, (hi-lo)+1)
+	if lo < headCount {
+		out = append(out, lines[lo:min(hi, headCount)]...)
+	}
+	evStart := max(lo-headCount, 0)
+	evEnd := max(hi-headCount, 0)
+	if evEnd > len(events) {
+		evEnd = len(events)
+	}
+	arrow := s.th.G("→")
+	for i := evStart; i < evEnd; i++ {
+		ev := events[i]
+		prefix := ""
 		if eventFocused {
-			anchor = eventCursorLine
+			if i == s.eventNav.cursor {
+				prefix = s.th.G("▸") + " "
+			} else {
+				prefix = "  "
+			}
 		}
-		vis, _, hidden := windowMore(lines, anchor, innerH, 0)
-		if hidden > 0 {
-			vis = append(vis, s.th.moreMarker(hidden))
+		stage := fmt.Sprintf("%s %s %s", san(ev.FromStage), arrow, san(ev.ToStage))
+		row := fmt.Sprintf("%s%s  %s", prefix, san(ev.ID), s.th.Text(toneKind(ev.Tone), stage))
+		if ev.Host != "" {
+			row += "  " + s.th.Text(KindMuted, "@"+san(ev.Host))
 		}
-		return vis
+		if ev.At != "" {
+			row += "  " + s.th.Text(KindMuted, san(ev.At))
+		}
+		if eventFocused && i == s.eventNav.cursor {
+			out = append(out, s.th.Selected.Render(s.th.fitTo(row, innerW)))
+		} else {
+			out = append(out, s.th.Trunc(row, innerW))
+		}
 	}
-	return lines
+	if hidden > 0 {
+		out = append(out, s.th.moreMarker(hidden))
+	}
+	return out
 }
 
 func (s *factorySection) detailLines(it core.FactoryLaneItem, w int) []string {
