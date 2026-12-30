@@ -1,12 +1,14 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
-	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // FactoryInput collects the typed snapshots that feed the Factory tab
@@ -107,15 +109,19 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 
 	// Build host -> quota summary map and collect quota warnings (>= 95%).
 	hostQuota := map[string]string{}
-	seenAttn := map[string]bool{}
-	addAttn := func(it FactoryAttentionItem) {
-		k := it.Kind + "\x00" + strings.ToLower(it.ID) + "\x00" + it.Instance
+	// An alert is listed once per kind, id and daemon. Agents are shown by repository, which several can
+	// share, so an agent's alert is told apart by the agent's own id as well.
+	type attnKey struct{ kind, id, instance, agent string }
+	seenAttn := map[attnKey]bool{}
+	addAgentAttn := func(it FactoryAttentionItem, agent string) {
+		k := attnKey{it.Kind, strings.ToLower(it.ID), it.Instance, agent}
 		if seenAttn[k] {
 			return
 		}
 		seenAttn[k] = true
 		snap.Attention = append(snap.Attention, it)
 	}
+	addAttn := func(it FactoryAttentionItem) { addAgentAttn(it, "") }
 
 	for _, rl := range in.Agents.RateLimits {
 		host := factoryHost(rl.SourceHost)
@@ -147,7 +153,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 	// 1. Needs You / Blocked rail: needs_human first, then stalled/failed runs, then blocked queue rows.
 	runHostByIssue := map[string]string{}
 	for _, r := range in.Queues.Runs {
-		if h := factoryHost(r.Machine); h != "" {
+		if h := itemHost(r.Machine, r.Origin); h != "" {
 			runHostByIssue[strings.TrimSpace(Sanitize(r.Issue))] = h
 		}
 	}
@@ -172,7 +178,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 
 	for _, r := range in.Queues.Runs {
 		id := strings.TrimSpace(Sanitize(r.Issue))
-		host := factoryHost(r.Machine)
+		host := itemHost(r.Machine, r.Origin)
 		if r.Stalled {
 			addAttn(FactoryAttentionItem{
 				Kind:   "stalled",
@@ -218,7 +224,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		addAttn(FactoryAttentionItem{
 			Kind:   "blocked",
 			ID:     id,
-			Host:   factoryHost(q.Machine),
+			Host:   itemHost(q.Machine, q.Origin),
 			Origin: cleanOrigin(q.Origin),
 			Reason: "blocked",
 			Detail: detail,
@@ -236,14 +242,14 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			if a.State == AgentError {
 				kind, reason, tone = "failed", "agent error", ToneFail
 			}
-			addAttn(FactoryAttentionItem{
+			addAgentAttn(FactoryAttentionItem{
 				Kind:   kind,
 				ID:     id,
 				Host:   "local",
 				Reason: reason,
 				Detail: strings.TrimSpace(Sanitize(a.Task)),
 				Tone:   tone,
-			})
+			}, a.ID)
 		}
 	}
 
@@ -283,14 +289,10 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			Tone:   ToneFail,
 		})
 	}
-	sort.Strings(snap.OfflineHosts)
+	slices.Sort(snap.OfflineHosts)
 
-	sort.SliceStable(snap.Attention, func(i, j int) bool {
-		pi, pj := attentionPriority(snap.Attention[i].Kind), attentionPriority(snap.Attention[j].Kind)
-		if pi != pj {
-			return pi < pj
-		}
-		return snap.Attention[i].ID < snap.Attention[j].ID
+	slices.SortStableFunc(snap.Attention, func(a, b FactoryAttentionItem) int {
+		return cmp.Or(cmp.Compare(attentionPriority(a.Kind), attentionPriority(b.Kind)), strings.Compare(a.ID, b.ID))
 	})
 
 	// 2. Live Host Lanes: group supervised runs and running coding agents by host.
@@ -316,13 +318,10 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		return l
 	}
 
+	usedKeys := make(map[string]int, len(in.Queues.Runs)) // a key names its lane's host, so one map serves every lane
 	for _, r := range in.Queues.Runs {
 		id := strings.TrimSpace(Sanitize(r.Issue))
-		machine := r.Machine
-		if machine == "" {
-			machine = r.SSHHost
-		}
-		lane := getLane(machine)
+		lane := getLane(itemHost(r.Machine, r.Origin))
 		step := strings.TrimSpace(Sanitize(r.Phase))
 		if step == "" {
 			step = strings.TrimSpace(Sanitize(r.Workflow))
@@ -337,7 +336,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			lane.StalledCount++
 		} else if r.State == RunFailed || r.State == RunDeferred {
 			lane.BlockedCount++
-		} else {
+		} else if r.State != RunSettled && r.State != RunCanceled { // an ended run is listed, but nothing is active
 			lane.ActiveCount++
 		}
 		item := FactoryLaneItem{
@@ -354,8 +353,12 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			Tone:     tone,
 			Origin:   cleanOrigin(r.Origin),
 		}
-		if slices.ContainsFunc(lane.Items, func(o FactoryLaneItem) bool { return o.Key == item.Key }) {
+		if usedKeys[item.Key] > 0 && item.Instance != "" {
 			item.Key += ":" + item.Instance // the same issue id under two daemons of one machine
+		}
+		usedKeys[item.Key]++
+		if n := usedKeys[item.Key]; n > 1 { // still not told apart: a front end selects a row by its key
+			item.Key += "#" + strconv.Itoa(n)
 		}
 		lane.Items = append(lane.Items, item)
 		snap.TotalRuns++
@@ -434,32 +437,27 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 
 	lanes := make([]FactoryHostLane, 0, len(laneMap))
 	for _, l := range laneMap {
-		sort.SliceStable(l.Items, func(i, j int) bool {
-			if l.Items[i].Stalled != l.Items[j].Stalled {
-				return l.Items[i].Stalled
+		slices.SortStableFunc(l.Items, func(a, b FactoryLaneItem) int {
+			if a.Stalled != b.Stalled {
+				if a.Stalled {
+					return -1
+				}
+				return 1
 			}
-			if l.Items[i].Kind != l.Items[j].Kind {
-				return l.Items[i].Kind == "run"
-			}
-			return l.Items[i].ID < l.Items[j].ID
+			return cmp.Or(cmp.Compare(laneKindOrder(a.Kind), laneKindOrder(b.Kind)), strings.Compare(a.ID, b.ID))
 		})
 		lanes = append(lanes, *l)
 	}
-	sort.Slice(lanes, func(i, j int) bool {
-		if lanes[i].StalledCount != lanes[j].StalledCount {
-			return lanes[i].StalledCount > lanes[j].StalledCount
-		}
-		if lanes[i].BlockedCount != lanes[j].BlockedCount {
-			return lanes[i].BlockedCount > lanes[j].BlockedCount
-		}
-		if lanes[i].ActiveCount != lanes[j].ActiveCount {
-			return lanes[i].ActiveCount > lanes[j].ActiveCount
-		}
-		return lanes[i].Host < lanes[j].Host
+	slices.SortFunc(lanes, func(a, b FactoryHostLane) int {
+		return cmp.Or(cmp.Compare(b.StalledCount, a.StalledCount), cmp.Compare(b.BlockedCount, a.BlockedCount),
+			cmp.Compare(b.ActiveCount, a.ActiveCount), strings.Compare(a.Host, b.Host))
 	})
 	snap.Lanes = lanes
 
 	// 3. Moving Cards / Event Stream: needs-input escalations, active runs, recent history, queued.
+	if n := len(in.Queues.Attention) + len(in.Queues.Runs) + len(in.Queues.History) + len(in.Queues.Queue) + len(in.Tasks.Issues); n > 0 {
+		snap.Events = make([]FactoryEvent, 0, n)
+	}
 	for _, nh := range in.Queues.Attention {
 		id := strings.TrimSpace(Sanitize(nh.Issue))
 		snap.Events = append(snap.Events, FactoryEvent{
@@ -484,7 +482,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			ID:        id,
 			FromStage: from,
 			ToStage:   to,
-			Host:      factoryHost(r.Machine),
+			Host:      itemHost(r.Machine, r.Origin),
 			Origin:    cleanOrigin(r.Origin),
 			Detail:    strings.TrimSpace(Sanitize(r.Phase)),
 			At:        strings.TrimSpace(Sanitize(in.RunAge[r.Issue])),
@@ -514,7 +512,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			Title:     strings.TrimSpace(Sanitize(q.Title)),
 			FromStage: "Backlog",
 			ToStage:   to,
-			Host:      factoryHost(q.Machine),
+			Host:      itemHost(q.Machine, q.Origin),
 			Origin:    cleanOrigin(q.Origin),
 			Tone:      tone,
 		})
@@ -565,14 +563,42 @@ func attentionPriority(kind string) int {
 	}
 }
 
+// laneKindOrder is the order of the kinds inside a lane: supervised runs, agents, then tasks.
+func laneKindOrder(kind string) int {
+	switch kind {
+	case "run":
+		return 0
+	case "agent":
+		return 1
+	}
+	return 2
+}
+
+// prPhase reports whether a run's phase says it has a pull request: a word "pr" (or "prs", "pr12"), or one
+// about a review or a merge. Words are compared, because "prepare", "in_progress" and "preview" are none of these.
+func prPhase(phase string) bool {
+	words := strings.FieldsFuncSeq(strings.ToLower(phase), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for w := range words {
+		if rest, ok := strings.CutPrefix(w, "pr"); ok && (rest == "s" || strings.Trim(rest, "0123456789") == "") {
+			return true
+		}
+		if strings.Contains(w, "merge") || strings.Contains(w, "review") && !strings.Contains(w, "preview") {
+			return true
+		}
+	}
+	return false
+}
+
 func runTransition(r QueueRun) (string, string) {
-	phase := strings.ToLower(strings.TrimSpace(r.Phase))
 	switch {
 	case r.Stalled:
 		return "In progress", "Stalled"
 	case r.State == RunFailed:
 		return "In progress", "Failed"
-	case strings.Contains(phase, "pr") || strings.Contains(phase, "review") || strings.Contains(phase, "merge"):
+	case r.State == RunSettled || r.State == RunCanceled: // over, whatever phase it ended in
+		to, _ := historyOutcomeStage(string(r.State))
+		return "In progress", to
+	case prPhase(r.Phase):
 		return "In progress", "PR"
 	case r.State == RunPending:
 		return "Backlog", "Queued"
@@ -614,6 +640,15 @@ func attentionHost(a Attention, runHost string) string {
 		}
 	}
 	return ""
+}
+
+// itemHost is the host a queue item belongs to: its machine, else the configured name it was read from.
+// Lanes, alerts and events all use it, so filtering by a host keeps the three together.
+func itemHost(machine string, o Origin) string {
+	if h := factoryHost(machine); h != "" {
+		return h
+	}
+	return factoryHost(o.SSHHost)
 }
 
 func cleanOrigin(o Origin) Origin {
