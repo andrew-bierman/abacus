@@ -12,10 +12,13 @@ func (r BoardReport) Filter(q query.Query, now time.Time) BoardReport {
 	if q.Empty() {
 		return r
 	}
-	matches := make(map[string]bool)
-	for _, doc := range BoardSearchDocs(r) {
+	m := q.Compile(now)
+	docs := BoardSearchDocs(r)
+	matches := make(map[string]bool, len(docs))
+	for i := range docs {
+		doc := &docs[i]
 		doc.prepare()
-		if q.Match(&doc, now) {
+		if m.Match(doc) {
 			id := doc.ID
 			if doc.Target != "" {
 				id = doc.Target

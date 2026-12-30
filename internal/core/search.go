@@ -58,28 +58,96 @@ const (
 	KindAgent     SearchKind = "agent"
 )
 
-// searchFields is the set of grammar fields each kind has (the field table in the plan). A
-// predicate on a field a kind lacks excludes that kind.
-var searchFields = func() map[SearchKind]map[string]bool {
-	set := func(names ...string) map[string]bool {
-		m := map[string]bool{"in": true, "id": true, "title": true}
-		for _, n := range names {
-			m[n] = true
+// SearchKind bitmasks for fast, map-free field eligibility checks and feed-level pruning.
+const (
+	kBitTask uint16 = 1 << iota
+	kBitThread
+	kBitMessage
+	kBitBoardTask
+	kBitLease
+	kBitRun
+	kBitQueued
+	kBitAttention
+	kBitHistory
+	kBitAgent
+	kBitAll = kBitTask | kBitThread | kBitMessage | kBitBoardTask | kBitLease | kBitRun | kBitQueued | kBitAttention | kBitHistory | kBitAgent
+)
+
+func kindBit(k SearchKind) uint16 {
+	switch k {
+	case KindTask:
+		return kBitTask
+	case KindThread:
+		return kBitThread
+	case KindMessage:
+		return kBitMessage
+	case KindBoardTask:
+		return kBitBoardTask
+	case KindLease:
+		return kBitLease
+	case KindRun:
+		return kBitRun
+	case KindQueued:
+		return kBitQueued
+	case KindAttention:
+		return kBitAttention
+	case KindHistory:
+		return kBitHistory
+	case KindAgent:
+		return kBitAgent
+	default:
+		return 0
+	}
+}
+
+// fieldKindMask returns the bitmask of SearchKinds that expose canonical grammar field name.
+// A predicate on a field a kind lacks excludes that kind.
+func fieldKindMask(name string) uint16 {
+	switch name {
+	case "in", "id", "title":
+		return kBitAll
+	case "status":
+		return kBitTask | kBitBoardTask | kBitLease | kBitRun | kBitQueued | kBitHistory | kBitAgent
+	case "who":
+		return kBitTask | kBitThread | kBitMessage | kBitBoardTask | kBitLease | kBitRun | kBitAgent
+	case "label", "type", "priority", "parent", "has", "blocked", "ready", "created":
+		return kBitTask
+	case "channel":
+		return kBitThread | kBitMessage | kBitBoardTask
+	case "phase", "workflow":
+		return kBitRun
+	case "is":
+		return kBitTask | kBitLease | kBitRun
+	case "updated":
+		return kBitTask | kBitThread | kBitMessage | kBitHistory | kBitAgent
+	case "expires":
+		return kBitLease
+	default:
+		return 0
+	}
+}
+
+const (
+	prepRefLower uint8 = 1 << iota
+	prepTitleLower
+	prepBodyLower
+	prepLabelsLower
+	prepReady
+)
+
+var searchIsValues = func() [8][]string {
+	names := [3]string{"blocked", "ready", "stale"}
+	var out [8][]string
+	for mask := 1; mask < 8; mask++ {
+		var s []string
+		for bit, name := range names {
+			if mask&(1<<bit) != 0 {
+				s = append(s, name)
+			}
 		}
-		return m
+		out[mask] = s
 	}
-	return map[SearchKind]map[string]bool{
-		KindTask:      set("status", "who", "label", "type", "priority", "parent", "is", "has", "blocked", "ready", "updated", "created"),
-		KindThread:    set("who", "channel", "updated"),
-		KindMessage:   set("who", "channel", "updated"),
-		KindBoardTask: set("status", "who", "channel"),
-		KindLease:     set("status", "who", "is", "expires"),
-		KindRun:       set("status", "who", "phase", "workflow", "is"),
-		KindQueued:    set("status"),
-		KindAttention: set(),
-		KindHistory:   set("status", "updated"),
-		KindAgent:     set("status", "who", "updated"),
-	}
+	return out
 }()
 
 // SearchDoc is one searchable item. ID is what the owning section selects on a jump (Target, when
@@ -104,7 +172,13 @@ type SearchDoc struct {
 	Has                                                 []string
 	Updated, Created, Expires                           time.Time
 
-	lower []string // id, title, labels, body: lower-cased once, what free words search
+	// Prepared searchable text fields (cut to MaxSearchTitle / MaxSearchBody). Non-ASCII
+	// strings are pre-lowercased once; pure ASCII strings stay zero-alloc and fold on the fly.
+	refText    string
+	titleText  string
+	bodyText   string
+	labelTexts []string // nil when every label fits MaxSearchTitle and is pure ASCII
+	prepFlags  uint8
 }
 
 // cutRunes is s cut to at most n characters (a string no longer than n bytes needs no counting).
@@ -122,36 +196,122 @@ func cutRunes(s string, n int) string {
 	return s
 }
 
-// prepare lower-cases the free-text fields once, so a scan does not allocate per word. Every
-// field is cut first: a multi-megabyte one-line message is not lower-cased or scanned whole.
-func (d *SearchDoc) prepare() {
-	d.lower = append(d.lower[:0], strings.ToLower(cutRunes(d.Ref, MaxSearchTitle)), strings.ToLower(cutRunes(d.Title, MaxSearchTitle)))
-	for _, l := range d.Labels {
-		d.lower = append(d.lower, strings.ToLower(cutRunes(l, MaxSearchTitle)))
+// prepText cuts s to maxRunes and reports whether the returned string is already lower-cased.
+// Pure ASCII strings never allocate; non-ASCII strings are lower-cased once during prepare.
+func prepText(s string, maxRunes int) (string, bool) {
+	s = cutRunes(s, maxRunes)
+	hasUpper := false
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if b >= utf8.RuneSelf {
+			return strings.ToLower(s), true
+		}
+		if b >= 'A' && b <= 'Z' {
+			hasUpper = true
+		}
 	}
-	d.lower = append(d.lower, strings.ToLower(cutRunes(d.Body, MaxSearchBody)))
+	return s, !hasUpper
+}
+
+// prepare cuts the free-text fields once and pre-lowercases any non-ASCII text so scans do not
+// allocate per document or word. Every field is cut first: a multi-megabyte one-line message is
+// never lower-cased or scanned whole.
+func (d *SearchDoc) prepare() {
+	var flags uint8 = prepReady
+	var lower bool
+	d.refText, lower = prepText(d.Ref, MaxSearchTitle)
+	if lower {
+		flags |= prepRefLower
+	}
+	d.titleText, lower = prepText(d.Title, MaxSearchTitle)
+	if lower {
+		flags |= prepTitleLower
+	}
+	d.bodyText, lower = prepText(d.Body, MaxSearchBody)
+	if lower {
+		flags |= prepBodyLower
+	}
+	labelsLower := true
+	var customLabels []string
+	for i, l := range d.Labels {
+		lt, lLower := prepText(l, MaxSearchTitle)
+		if !lLower {
+			labelsLower = false
+		}
+		if lt != l && customLabels == nil {
+			customLabels = make([]string, len(d.Labels))
+			copy(customLabels, d.Labels[:i])
+		}
+		if customLabels != nil {
+			customLabels[i] = lt
+		}
+	}
+	d.labelTexts = customLabels
+	if labelsLower {
+		flags |= prepLabelsLower
+	}
+	d.prepFlags = flags
+}
+
+func (d *SearchDoc) labelAt(i int) string {
+	if d.labelTexts != nil {
+		return d.labelTexts[i]
+	}
+	return d.Labels[i]
+}
+
+// TextCount and TextAt implement query.TextFields so query.Matcher scans id, title, labels, and
+// body without allocating a []string per document.
+func (d *SearchDoc) TextCount() int {
+	if d.prepFlags&prepReady == 0 {
+		return 0
+	}
+	return 3 + len(d.Labels)
+}
+
+func (d *SearchDoc) TextAt(i int) string {
+	switch i {
+	case 0:
+		return d.refText
+	case 1:
+		return d.titleText
+	}
+	if n := len(d.Labels); i < 2+n {
+		return d.labelAt(i - 2)
+	}
+	return d.bodyText
 }
 
 // Text is what free words search: id, title, labels and body.
-func (d *SearchDoc) Text() []string { return d.lower }
+func (d *SearchDoc) Text() []string {
+	if d.prepFlags&prepReady == 0 {
+		return nil
+	}
+	out := make([]string, 0, 3+len(d.Labels))
+	out = append(out, d.refText, d.titleText)
+	for i := range d.Labels {
+		out = append(out, d.labelAt(i))
+	}
+	return append(out, d.bodyText)
+}
 
 func strs(s string) query.Value {
 	if s == "" {
 		return query.Value{}
 	}
-	return query.Value{Strs: []string{s}}
+	return query.Value{Str: s}
 }
 
 func tval(t time.Time) query.Value { return query.Value{Time: t, HasTime: !t.IsZero()} }
 
 // Field maps the grammar's canonical fields onto the document.
 func (d *SearchDoc) Field(name string) (query.Value, bool) {
-	if !searchFields[d.Kind][name] {
+	if kindBit(d.Kind)&fieldKindMask(name) == 0 {
 		return query.Value{}, false
 	}
 	switch name {
 	case "in":
-		return query.Value{Strs: []string{string(d.Domain)}}, true
+		return query.Value{Str: string(d.Domain)}, true
 	case "id":
 		return strs(d.Ref), true
 	case "title":
@@ -182,17 +342,17 @@ func (d *SearchDoc) Field(name string) (query.Value, bool) {
 	case "ready":
 		return query.Value{Bool: d.Ready, HasBool: d.HasDerived}, true
 	case "is":
-		var s []string
+		mask := 0
 		if d.Blocked && d.HasDerived {
-			s = append(s, "blocked")
+			mask |= 1
 		}
 		if d.Ready && d.HasDerived {
-			s = append(s, "ready")
+			mask |= 2
 		}
 		if d.Stale {
-			s = append(s, "stale")
+			mask |= 4
 		}
-		return query.Value{Strs: s}, true
+		return query.Value{Strs: searchIsValues[mask]}, true
 	case "has":
 		return query.Value{Strs: d.Has}, true
 	case "updated":
@@ -298,12 +458,18 @@ type SearchReport struct {
 	Domains       []SearchDomain `json:"domains"`
 }
 
+type preparedFeed struct {
+	feed      SearchFeed
+	kindMask  uint16
+	singleDom bool // true when every doc in feed has doc.Domain == feed.Domain
+}
+
 // SearchIndex is the documents of every domain, ready to scan.
-type SearchIndex struct{ feeds map[DomainID]SearchFeed }
+type SearchIndex struct{ feeds map[DomainID]preparedFeed }
 
 // NewSearchIndex indexes the feeds (a later feed of the same domain replaces an earlier one).
 func NewSearchIndex(feeds ...SearchFeed) *SearchIndex {
-	ix := &SearchIndex{feeds: map[DomainID]SearchFeed{}}
+	ix := &SearchIndex{feeds: make(map[DomainID]preparedFeed, len(feeds))}
 	for _, f := range feeds {
 		ix.Replace(f)
 	}
@@ -320,10 +486,17 @@ func (ix *SearchIndex) Replace(f SearchFeed) {
 	}
 	f.Docs = make([]SearchDoc, len(docs))
 	copy(f.Docs, docs)
+	var kindMask uint16
+	singleDom := true
 	for i := range f.Docs {
-		f.Docs[i].prepare()
+		d := &f.Docs[i]
+		d.prepare()
+		kindMask |= kindBit(d.Kind)
+		if d.Domain != f.Domain {
+			singleDom = false
+		}
 	}
-	ix.feeds[f.Domain] = f
+	ix.feeds[f.Domain] = preparedFeed{feed: f, kindMask: kindMask, singleDom: singleDom}
 }
 
 // JoinSearchReasons joins two reasons for one domain.
@@ -353,10 +526,21 @@ func SearchAge(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
 }
 
+type domainProbe DomainID
+
+func (d domainProbe) Field(name string) (query.Value, bool) {
+	if name == "in" {
+		return query.Value{Str: string(d)}, true
+	}
+	return query.Value{}, false
+}
+
+func (domainProbe) Text() []string { return nil }
+
 // Search runs text against the index. A query that does not parse returns the typed
 // *query.Error (with its column). An empty query matches nothing.
 func (ix *SearchIndex) Search(text string, o SearchOptions) (SearchReport, error) {
-	rep := SearchReport{SchemaVersion: SchemaVersion, Groups: []SearchGroup{}, Domains: []SearchDomain{}}
+	rep := SearchReport{SchemaVersion: SchemaVersion, Groups: []SearchGroup{}, Domains: make([]SearchDomain, 0, len(SearchOrder))}
 	q, err := query.Parse(text)
 	if err != nil {
 		return rep, err
@@ -367,12 +551,37 @@ func (ix *SearchIndex) Search(text string, o SearchOptions) (SearchReport, error
 		limit = DefaultSearchLimit
 	}
 	limit = min(limit, MaxSearchLimit)
+
+	var (
+		matcher      query.Matcher
+		rankWords    []compiledRankWord
+		allPredKinds uint16 = kBitAll
+		inMatcher    query.Matcher
+		hasInPred    bool
+	)
+	if !q.Empty() {
+		matcher = q.Compile(o.Now)
+		rankWords = compileRankWords(q.Words)
+		var inPreds []query.Pred
+		for _, p := range q.Preds {
+			allPredKinds &= fieldKindMask(p.Field)
+			if p.Field == "in" {
+				inPreds = append(inPreds, p)
+			}
+		}
+		if len(inPreds) > 0 {
+			hasInPred = true
+			inMatcher = (query.Query{Preds: inPreds}).Compile(o.Now)
+		}
+	}
+
 	wanted := func(d DomainID) bool { return len(o.Domains) == 0 || slices.Contains(o.Domains, d) }
 	for _, d := range SearchOrder {
 		if !wanted(d) {
 			continue
 		}
-		f, ok := ix.feeds[d]
+		pf, ok := ix.feeds[d]
+		f := pf.feed
 		st := SearchDomain{Domain: d, Title: d.Title(), State: f.State, Reason: Sanitize(f.Reason), Docs: len(f.Docs)}
 		if !ok {
 			st.State = SearchLoading
@@ -389,7 +598,13 @@ func (ix *SearchIndex) Search(text string, o SearchOptions) (SearchReport, error
 		if q.Empty() || len(f.Docs) == 0 {
 			continue
 		}
-		g := scan(q, f, st, o.Now, limit)
+		if len(q.Preds) > 0 && pf.kindMask&allPredKinds == 0 {
+			continue
+		}
+		if hasInPred && pf.singleDom && !inMatcher.Match(domainProbe(d)) {
+			continue
+		}
+		g := scan(matcher, q, rankWords, f, st, limit)
 		if g.Total > 0 {
 			rep.Total += g.Total
 			rep.Groups = append(rep.Groups, g)
@@ -404,23 +619,27 @@ type hit struct {
 	idx  int
 }
 
+func compareHitTie(a *SearchDoc, aIdx int, b *SearchDoc, bIdx int) int {
+	if c := cmp.Compare(boolInt(a.Updated.IsZero()), boolInt(b.Updated.IsZero())); c != 0 { // undated last
+		return c
+	}
+	if c := b.Updated.Compare(a.Updated); c != 0 { // newest first
+		return c
+	}
+	if c := strings.Compare(a.ID, b.ID); c != 0 {
+		return c
+	}
+	if c := strings.Compare(string(a.Kind), string(b.Kind)); c != 0 {
+		return c
+	}
+	return cmp.Compare(aIdx, bIdx)
+}
+
 func compareHit(a, b hit) int {
 	if c := cmp.Compare(a.rank, b.rank); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(boolInt(a.doc.Updated.IsZero()), boolInt(b.doc.Updated.IsZero())); c != 0 { // undated last
-		return c
-	}
-	if c := b.doc.Updated.Compare(a.doc.Updated); c != 0 { // newest first
-		return c
-	}
-	if c := strings.Compare(a.doc.ID, b.doc.ID); c != 0 {
-		return c
-	}
-	if c := strings.Compare(string(a.doc.Kind), string(b.doc.Kind)); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.idx, b.idx)
+	return compareHitTie(a.doc, a.idx, b.doc, b.idx)
 }
 
 func hitHeapSiftUp(h []hit, i int) {
@@ -453,32 +672,49 @@ func hitHeapSiftDown(h []hit, i int) {
 	}
 }
 
-func scan(q query.Query, f SearchFeed, st SearchDomain, now time.Time, limit int) SearchGroup {
+func scan(m query.Matcher, q query.Query, rankWords []compiledRankWord, f SearchFeed, st SearchDomain, limit int) SearchGroup {
 	capTop := min(len(f.Docs), limit)
 	top := make([]hit, 0, capTop)
 	total := 0
 	for i := range f.Docs {
 		d := &f.Docs[i]
-		if !q.Match(d, now) {
+		if !m.Match(d) {
 			continue
 		}
 		total++
 		if limit <= 0 {
 			continue
 		}
-		h := hit{doc: d, rank: rankOf(q, d), idx: i}
 		if len(top) < limit {
+			h := hit{doc: d, rank: rankOfBound(rankWords, d, tierOther), idx: i}
 			top = append(top, h)
 			hitHeapSiftUp(top, len(top)-1)
-		} else if compareHit(h, top[0]) < 0 {
-			top[0] = h
+			continue
+		}
+		worst := top[0]
+		maxRank := worst.rank
+		if compareHitTie(d, i, worst.doc, worst.idx) >= 0 {
+			maxRank--
+		}
+		if len(rankWords) == 0 {
+			if tierNone <= maxRank {
+				top[0] = hit{doc: d, rank: tierNone, idx: i}
+				hitHeapSiftDown(top, 0)
+			}
+			continue
+		}
+		if maxRank < 0 {
+			continue
+		}
+		if rank := rankOfBound(rankWords, d, maxRank); rank <= maxRank {
+			top[0] = hit{doc: d, rank: rank, idx: i}
 			hitHeapSiftDown(top, 0)
 		}
 	}
 	slices.SortFunc(top, compareHit)
 	g := SearchGroup{Domain: f.Domain, Title: f.Domain.Title(), Total: total, Results: make([]SearchResult, 0, len(top))}
 	for _, h := range top {
-		g.Results = append(g.Results, resultOf(q, h, st))
+		g.Results = append(g.Results, resultOf(q, rankWords, h, st))
 	}
 	g.Truncated = total - len(g.Results)
 	return g
@@ -504,26 +740,165 @@ const (
 	tierNone // no free words: ordered by recency alone
 )
 
-func wordTier(w query.Word, d *SearchDoc) int {
-	id, title := d.lower[0], d.lower[1]
-	switch {
-	case id == w.Text:
+type compiledRankWord struct {
+	text       string
+	lowerASCII bool
+	wordOnly   bool
+}
+
+func compileRankWords(words []query.Word) []compiledRankWord {
+	if len(words) == 0 {
+		return nil
+	}
+	out := make([]compiledRankWord, len(words))
+	for i, w := range words {
+		lowerASCII := true
+		for j := 0; j < len(w.Text); j++ {
+			b := w.Text[j]
+			if b >= utf8.RuneSelf || (b >= 'A' && b <= 'Z') {
+				lowerASCII = false
+				break
+			}
+		}
+		wordOnly := w.Text != ""
+		if lowerASCII {
+			for j := 0; j < len(w.Text); j++ {
+				if !isASCIIWordByte(w.Text[j]) {
+					wordOnly = false
+					break
+				}
+			}
+		} else {
+			for _, r := range w.Text {
+				if !isWordRune(r) {
+					wordOnly = false
+					break
+				}
+			}
+		}
+		out[i] = compiledRankWord{text: w.Text, lowerASCII: lowerASCII, wordOnly: wordOnly}
+	}
+	return out
+}
+
+func toLowerASCII(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
+func isASCIIWordByte(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+func equalFoldStr(s string, sLower bool, w compiledRankWord) bool {
+	if sLower {
+		return s == w.text
+	}
+	if !w.lowerASCII || len(s) != len(w.text) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if toLowerASCII(s[i]) != w.text[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func hasPrefixFoldStr(s string, sLower bool, w compiledRankWord) bool {
+	if sLower {
+		return strings.HasPrefix(s, w.text)
+	}
+	if !w.lowerASCII || len(s) < len(w.text) {
+		return false
+	}
+	for i := 0; i < len(w.text); i++ {
+		if toLowerASCII(s[i]) != w.text[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func indexFoldASCII(hay, needle string) int {
+	nLen := len(needle)
+	if nLen == 0 {
+		return 0
+	}
+	if nLen > len(hay) {
+		return -1
+	}
+	c0 := needle[0]
+	c0Upper := c0
+	if c0 >= 'a' && c0 <= 'z' {
+		c0Upper = c0 - ('a' - 'A')
+	}
+	last := len(hay) - nLen
+	for i := 0; i <= last; i++ {
+		b := hay[i]
+		if b != c0 && b != c0Upper {
+			continue
+		}
+		j := 1
+		for ; j < nLen; j++ {
+			if toLowerASCII(hay[i+j]) != needle[j] {
+				break
+			}
+		}
+		if j == nLen {
+			return i
+		}
+	}
+	return -1
+}
+
+func containsFoldStr(s string, sLower bool, w compiledRankWord) bool {
+	if sLower {
+		return strings.Contains(s, w.text)
+	}
+	if !w.lowerASCII {
+		return false
+	}
+	return indexFoldASCII(s, w.text) >= 0
+}
+
+func wordTierBound(w compiledRankWord, d *SearchDoc, maxRank int) int {
+	refLower := d.prepFlags&prepRefLower != 0
+	if equalFoldStr(d.refText, refLower, w) {
 		return tierID
-	case strings.HasPrefix(id, w.Text):
+	}
+	if maxRank <= tierID {
+		return tierOther
+	}
+	if hasPrefixFoldStr(d.refText, refLower, w) {
 		return tierIDPrefix
-	case strings.Contains(title, w.Text):
-		if hasWholeWord(title, w.Text) {
+	}
+	if maxRank <= tierIDPrefix {
+		return tierOther
+	}
+	titleLower := d.prepFlags&prepTitleLower != 0
+	if containsFoldStr(d.titleText, titleLower, w) {
+		if hasWholeWordFold(d.titleText, titleLower, w) {
 			return tierTitleWord
 		}
 		return tierTitle
 	}
-	nl := len(d.lower) - 1
-	for _, l := range d.lower[2:nl] {
-		if strings.Contains(l, w.Text) {
+	if maxRank <= tierTitle {
+		return tierOther
+	}
+	labelsLower := d.prepFlags&prepLabelsLower != 0
+	for i := range d.Labels {
+		if containsFoldStr(d.labelAt(i), labelsLower, w) {
 			return tierLabel
 		}
 	}
-	if strings.Contains(d.lower[nl], w.Text) {
+	if maxRank <= tierLabel {
+		return tierOther
+	}
+	bodyLower := d.prepFlags&prepBodyLower != 0
+	if containsFoldStr(d.bodyText, bodyLower, w) {
 		return tierBody
 	}
 	return tierOther
@@ -531,14 +906,9 @@ func wordTier(w query.Word, d *SearchDoc) int {
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-func hasWholeWord(s, w string) bool {
-	if w == "" || len(w) > len(s) {
+func hasWholeWord(s, w string, wordOnly bool) bool {
+	if !wordOnly || w == "" || len(w) > len(s) {
 		return false
-	}
-	for _, r := range w {
-		if !isWordRune(r) {
-			return false
-		}
 	}
 	for off := 0; off <= len(s)-len(w); {
 		idx := strings.Index(s[off:], w)
@@ -548,55 +918,98 @@ func hasWholeWord(s, w string) bool {
 		pos := off + idx
 		beforeOK := pos == 0
 		if !beforeOK {
-			r, _ := utf8.DecodeLastRuneInString(s[:pos])
-			beforeOK = !isWordRune(r)
+			if b := s[pos-1]; b < utf8.RuneSelf {
+				beforeOK = !isASCIIWordByte(b)
+			} else {
+				r, _ := utf8.DecodeLastRuneInString(s[:pos])
+				beforeOK = !isWordRune(r)
+			}
 		}
 		end := pos + len(w)
 		afterOK := end == len(s)
 		if !afterOK {
-			r, _ := utf8.DecodeRuneInString(s[end:])
-			afterOK = !isWordRune(r)
+			if b := s[end]; b < utf8.RuneSelf {
+				afterOK = !isASCIIWordByte(b)
+			} else {
+				r, _ := utf8.DecodeRuneInString(s[end:])
+				afterOK = !isWordRune(r)
+			}
 		}
 		if beforeOK && afterOK {
 			return true
 		}
-		_, sz := utf8.DecodeRuneInString(s[pos:])
-		off = pos + sz
+		if s[pos] < utf8.RuneSelf {
+			off = pos + 1
+		} else {
+			_, sz := utf8.DecodeRuneInString(s[pos:])
+			off = pos + sz
+		}
 	}
 	return false
 }
 
-func rankOf(q query.Query, d *SearchDoc) int {
-	if len(q.Words) == 0 {
+func hasWholeWordFold(s string, sLower bool, w compiledRankWord) bool {
+	if !w.wordOnly || w.text == "" || len(w.text) > len(s) {
+		return false
+	}
+	if sLower {
+		return hasWholeWord(s, w.text, w.wordOnly)
+	}
+	if !w.lowerASCII {
+		return false
+	}
+	for off := 0; off <= len(s)-len(w.text); {
+		idx := indexFoldASCII(s[off:], w.text)
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx
+		beforeOK := pos == 0 || !isASCIIWordByte(s[pos-1])
+		end := pos + len(w.text)
+		afterOK := end == len(s) || !isASCIIWordByte(s[end])
+		if beforeOK && afterOK {
+			return true
+		}
+		off = pos + 1
+	}
+	return false
+}
+
+func rankOfBound(words []compiledRankWord, d *SearchDoc, maxRank int) int {
+	if len(words) == 0 {
 		return tierNone
 	}
 	worst := 0
-	for _, w := range q.Words {
-		worst = max(worst, wordTier(w, d))
+	for i := range words {
+		t := wordTierBound(words[i], d, maxRank)
+		if t > maxRank {
+			return t
+		}
+		if t > worst {
+			worst = t
+		}
 	}
 	return worst
 }
 
-func resultOf(q query.Query, h hit, st SearchDomain) SearchResult {
+func resultOf(q query.Query, rankWords []compiledRankWord, h hit, st SearchDomain) SearchResult {
 	d := h.doc
 	r := SearchResult{Domain: d.Domain, Kind: d.Kind, ID: d.ID, Label: d.Label(), Title: Sanitize(cutRunes(d.Title, MaxSearchTitle)), Meta: Sanitize(cutRunes(d.Meta, MaxSearchTitle)),
-		Status: Sanitize(d.Status), Rank: h.rank, Stale: st.Stale, Age: ""}
+		Status: Sanitize(d.Status), Matched: make([]string, 0, len(q.Words)+len(q.Preds)), Rank: h.rank, Stale: st.Stale, Age: ""}
 	if d.Target != "" && d.Target != d.ID {
 		r.Target = d.Target
 	}
 	if st.Stale {
 		r.Age = st.Age
 	}
-	seen := map[string]bool{}
 	add := func(f string) {
-		if !seen[f] {
-			seen[f] = true
+		if !slices.Contains(r.Matched, f) {
 			r.Matched = append(r.Matched, f)
 		}
 	}
 	var snippetWord string
-	for _, w := range q.Words {
-		switch wordTier(w, d) {
+	for i, w := range q.Words {
+		switch wordTierBound(rankWords[i], d, tierOther) {
 		case tierID, tierIDPrefix:
 			add("id")
 		case tierTitleWord, tierTitle:
@@ -615,7 +1028,7 @@ func resultOf(q query.Query, h hit, st SearchDomain) SearchResult {
 	for _, p := range q.Preds {
 		add(p.Field)
 	}
-	if snippetWord != "" && !seen["title"] && !seen["id"] {
+	if snippetWord != "" && !slices.Contains(r.Matched, "title") && !slices.Contains(r.Matched, "id") {
 		r.Snippet = snippetAround(d.Body, snippetWord)
 	}
 	return r
@@ -710,7 +1123,7 @@ func joinMeta(parts ...string) string {
 
 // BoardSearchDocs are the threads, their latest replies and the open tasks of a board read.
 func BoardSearchDocs(r BoardReport) []SearchDoc {
-	var out []SearchDoc
+	out := make([]SearchDoc, 0, len(r.Threads)*2+len(r.Tasks))
 	for _, t := range r.Threads {
 		upd := parseWhen(t.Root.At)
 		reps := ""
@@ -765,7 +1178,7 @@ func orDashStr(s string) string {
 
 // QueuesSearchDocs are the runs, queued items, attention items and history of a queues read.
 func QueuesSearchDocs(r QueuesReport) []SearchDoc {
-	var out []SearchDoc
+	out := make([]SearchDoc, 0, len(r.Runs)+len(r.Queue)+len(r.Attention)+len(r.History))
 	for _, x := range r.Runs {
 		title := cmp.Or(x.Workflow, x.Phase, "run")
 		out = append(out, SearchDoc{Domain: DomainQueues, Kind: KindRun, ID: x.Issue, Ref: x.Issue, Title: title, Status: string(x.State),

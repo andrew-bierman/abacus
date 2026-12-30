@@ -139,6 +139,15 @@ func (m Matcher) Empty() bool { return len(m.words) == 0 && len(m.groups) == 0 }
 
 // Match reports whether d satisfies m.
 func (m Matcher) Match(d Doc) bool {
+	// Evaluate structured field predicates first: they are O(1) comparisons and
+	// prune non-matching documents before scanning titles, labels, and bodies.
+	for i := range m.groups {
+		g := &m.groups[i]
+		v, ok := d.Field(g.field)
+		if !ok || !g.matches(v) {
+			return false
+		}
+	}
 	if len(m.words) > 0 {
 		if tf, ok := d.(TextFields); ok {
 			n := tf.TextCount()
@@ -170,13 +179,6 @@ func (m Matcher) Match(d Doc) bool {
 					return false
 				}
 			}
-		}
-	}
-	for i := range m.groups {
-		g := &m.groups[i]
-		v, ok := d.Field(g.field)
-		if !ok || !g.matches(v) {
-			return false
 		}
 	}
 	return true
