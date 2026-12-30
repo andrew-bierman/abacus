@@ -270,13 +270,94 @@ func surelyFits(s string, w int) bool {
 	return n <= w
 }
 
+const spacePad = "                                                                                                                                                                                                                                                                " // 256 spaces
+
+func spaces(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if n <= len(spacePad) {
+		return spacePad[:n]
+	}
+	return strings.Repeat(" ", n)
+}
+
+func writeSpaces(b *strings.Builder, n int) {
+	for n > len(spacePad) {
+		b.WriteString(spacePad)
+		n -= len(spacePad)
+	}
+	if n > 0 {
+		b.WriteString(spacePad[:n])
+	}
+}
+
+// oneCellStrict is the verified allowlist of 1-cell TUI graphic glyphs (no combining marks,
+// zero-width joiners, variation selectors, or East Asian wide runes).
+func oneCellStrict(r rune) bool {
+	switch {
+	case r >= '─' && r <= '▟': // Box Drawing + Block Elements (U+2500..U+259F)
+		return true
+	case r == '·' || r == '×' || r == '…' || r == '•' || r == '—' || r == '“' || r == '”' || r == '‹' || r == '›':
+		return true
+	case r == '○' || r == '◐' || r == '●' || r == '◇' || r == '■' || r == '◆' || r == '◌' || r == '▰' || r == '▱' || r == '▸' || r == '▾' || r == '▹':
+		return true
+	case r == '⊘' || r == '→' || r == '↑' || r == '↓' || r == '←' || r == '↕' || r == '↻':
+		return true
+	}
+	return false
+}
+
+// displayWidth returns lipgloss.Width(s) with a zero-allocation fast path for single-line strings
+// composed of printable ASCII, SGR color sequences (\x1b[...m), and verified 1-cell TUI glyphs.
+// Any control rune, newline, non-SGR escape, combining mark, wide rune, or emoji falls back to
+// lipgloss.Width.
+func displayWidth(s string) int {
+	n := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c >= ' ' && c <= '~' {
+			n++
+			i++
+			continue
+		}
+		if c == '\x1b' {
+			if i+1 >= len(s) || s[i+1] != '[' {
+				return lipgloss.Width(s)
+			}
+			j := i + 2
+			for j < len(s) && ((s[j] >= '0' && s[j] <= '9') || s[j] == ';' || s[j] == ':') {
+				j++
+			}
+			if j >= len(s) || s[j] != 'm' {
+				return lipgloss.Width(s)
+			}
+			i = j + 1
+			continue
+		}
+		if c < utf8.RuneSelf {
+			return lipgloss.Width(s)
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if !oneCellStrict(r) {
+			return lipgloss.Width(s)
+		}
+		n++
+		i += size
+	}
+	return n
+}
+
 // oneCell is the box, block and circle glyphs the panels and lists are drawn with.
 func oneCell(r rune) bool { return r >= '─' && r <= '▟' || r >= '○' && r <= '◓' }
 
 // fitTo is Trunc and then padTo, measuring a line that already fits once instead of twice.
 func (t Theme) fitTo(s string, w int) string {
-	if n := lipgloss.Width(s); n <= w {
-		return s + strings.Repeat(" ", w-n)
+	if n := displayWidth(s); n <= w {
+		if n == w {
+			return s
+		}
+		return s + spaces(w-n)
 	}
 	return padTo(t.Trunc(s, w), w)
 }
@@ -286,8 +367,23 @@ func (t Theme) GS(s string) string {
 	if !t.ascii {
 		return s
 	}
+	hasNonASCII := false
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			hasNonASCII = true
+			break
+		}
+	}
+	if !hasNonASCII {
+		return s
+	}
 	var b strings.Builder
+	b.Grow(len(s))
 	for _, r := range s {
+		if r < utf8.RuneSelf {
+			b.WriteByte(byte(r))
+			continue
+		}
 		if a, ok := asciiGlyphs[string(r)]; ok {
 			b.WriteString(a)
 		} else {
