@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -20,9 +21,13 @@ type fakeRun struct {
 	calls []string
 }
 
+var fakeRunMu sync.Mutex
+
 func (f *fakeRun) Run(_ context.Context, _ string, args ...string) ([]byte, int, error) {
 	k := strings.Join(args, " ")
+	fakeRunMu.Lock()
 	f.calls = append(f.calls, k)
+	fakeRunMu.Unlock()
 	if err := f.errs[k]; err != nil {
 		return nil, -1, err
 	}
