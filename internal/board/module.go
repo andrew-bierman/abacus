@@ -545,32 +545,60 @@ func (m *Module) Board(ctx context.Context) (core.BoardReport, error) {
 		r.Channels = append(r.Channels, core.BoardChannel{Path: m.clean(c.Path), Threads: c.Threads, Messages: c.Messages})
 	}
 	var why []string
-	for i, c := range chans {
-		if i == readChannels {
-			break
-		}
-		var td threadsDoc
-		err := m.run(ctx, m.argv("read", c.Path, "--json", "--limit", strconv.Itoa(threadsPerChannel)), &td, allowedRead)
-		switch {
-		case err != nil && strings.Contains(err.Error(), "too large"):
-			why = append(why, "channel "+m.clean(c.Path)+": the answer was too large and was cut off")
-			continue
-		case err != nil || td.Threads == nil || !threadsValid(*td.Threads):
-			why = append(why, "channel "+m.clean(c.Path)+" could not be read")
-			continue
-		}
-		for _, t := range *td.Threads {
-			bt := core.BoardThread{Root: m.message(t.Message), Replies: t.Replies}
-			if t.Last != nil {
-				l := m.message(*t.Last)
-				bt.Last = &l
+	nRead := min(len(chans), readChannels)
+	type chanReadResult struct {
+		threads []core.BoardThread
+		why     string
+	}
+	chanRes := make([]chanReadResult, nRead)
+	var (
+		tk     threadsDocTasks
+		tkErr  error
+		readWG sync.WaitGroup
+	)
+	for i := 0; i < nRead; i++ {
+		c := chans[i]
+		readWG.Add(1)
+		go func(idx int, ch channelJSON) {
+			defer readWG.Done()
+			var td threadsDoc
+			err := m.run(ctx, m.argv("read", ch.Path, "--json", "--limit", strconv.Itoa(threadsPerChannel)), &td, allowedRead)
+			switch {
+			case err != nil && strings.Contains(err.Error(), "too large"):
+				chanRes[idx].why = "channel " + m.clean(ch.Path) + ": the answer was too large and was cut off"
+				return
+			case err != nil || td.Threads == nil || !threadsValid(*td.Threads):
+				chanRes[idx].why = "channel " + m.clean(ch.Path) + " could not be read"
+				return
 			}
-			r.Threads = append(r.Threads, bt)
+			threads := make([]core.BoardThread, 0, len(*td.Threads))
+			for _, t := range *td.Threads {
+				bt := core.BoardThread{Root: m.message(t.Message), Replies: t.Replies}
+				if t.Last != nil {
+					l := m.message(*t.Last)
+					bt.Last = &l
+				}
+				threads = append(threads, bt)
+			}
+			chanRes[idx].threads = threads
+		}(i, c)
+	}
+	readWG.Add(1)
+	go func() {
+		defer readWG.Done()
+		tkErr = m.run(ctx, m.argv("tasks", "--json", "--limit", strconv.Itoa(maxTasks)), &tk, allowedRead)
+	}()
+	readWG.Wait()
+
+	for _, cr := range chanRes {
+		if cr.why != "" {
+			why = append(why, cr.why)
+			continue
 		}
+		r.Threads = append(r.Threads, cr.threads...)
 	}
 	sort.SliceStable(r.Threads, func(i, j int) bool { return activity(r.Threads[i]) > activity(r.Threads[j]) })
-	var tk threadsDocTasks
-	if err := m.run(ctx, m.argv("tasks", "--json", "--limit", strconv.Itoa(maxTasks)), &tk, allowedRead); err != nil || tk.Tasks == nil || !threadsValid(*tk.Tasks) {
+	if tkErr != nil || tk.Tasks == nil || !threadsValid(*tk.Tasks) {
 		why = append(why, "tasks could not be read")
 	} else {
 		for _, t := range *tk.Tasks {
