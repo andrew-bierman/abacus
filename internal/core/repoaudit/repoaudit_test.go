@@ -814,15 +814,43 @@ func TestVaultCachesRepeatedReadsAndExists(t *testing.T) {
 	if !v.exists("AGENTS.md") {
 		t.Fatal("exists(AGENTS.md) = false after read")
 	}
-	// Cached hit returns identical slice without re-reading disk.
+	// A cached read must not touch disk again: removing the file leaves the cached data intact.
+	if err := os.Remove(filepath.Join(dir, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
 	data2, issue2 := v.read("AGENTS.md")
 	if issue2 != nil || string(data2) != string(data1) {
 		t.Fatalf("cached read mismatch: issue=%v", issue2)
 	}
+	if !v.exists("AGENTS.md") {
+		t.Fatal("exists(AGENTS.md) did not use the cache after removal")
+	}
+
+	// exists caches hits and misses independently of read.
+	writeFile(t, dir, "only-exists.txt", "x")
+	if !v.exists("only-exists.txt") {
+		t.Fatal("exists(only-exists.txt) = false before removal")
+	}
+	if err := os.Remove(filepath.Join(dir, "only-exists.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if !v.exists("only-exists.txt") {
+		t.Fatal("cached exists hit was lost after removal")
+	}
+	if v.exists("later.txt") {
+		t.Fatal("exists(later.txt) = true before creation")
+	}
+	writeFile(t, dir, "later.txt", "x")
+	if v.exists("later.txt") {
+		t.Fatal("cached exists miss was not preserved after creation")
+	}
+
+	// Missing reads are cached too.
 	if _, miss := v.read("does-not-exist.md"); miss == nil || miss.Code != "missing" {
 		t.Fatalf("missing read = %v", miss)
 	}
-	if v.exists("does-not-exist.md") {
-		t.Fatal("exists(missing) = true")
+	writeFile(t, dir, "does-not-exist.md", "now present")
+	if _, miss := v.read("does-not-exist.md"); miss == nil || miss.Code != "missing" {
+		t.Fatalf("cached missing read = %v", miss)
 	}
 }
