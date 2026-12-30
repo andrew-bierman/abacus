@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Tool text is untrusted: every string passes through `Sanitize` and is shown verbatim (no markdown,
 /// no links, no attributed text).
-struct Safe: View {
+struct Safe: View, Equatable {
     let text: String
     var multiline = false
     /// A table cell is not selectable text: it truncates with an ellipsis and a click selects the row.
@@ -97,7 +97,7 @@ struct DomainScreen<Value: Sendable, Content: View>: View {
     }
 }
 
-struct StatusLabel: View {
+struct StatusLabel: View, Equatable {
     let status: TaskStatus
     var body: some View { StatusBadge(LocalizedStringKey(status.label), symbol: status.symbol, tone: status.tone) }
 }

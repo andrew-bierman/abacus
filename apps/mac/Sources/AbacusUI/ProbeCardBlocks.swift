@@ -226,16 +226,22 @@ private struct ProbeCardBadgeBlock: View, Equatable {
     var body: some View {
         let tone = ProbeCardStyle.tone(block.tone)
         let symbol = ProbeCardStyle.symbol(block.icon) ?? ProbeCardStyle.defaultBadgeSymbol(tone)
-        let label = Sanitize.line(block.label ?? "")
-        HStack(spacing: Space.sm) {
-            StatusBadge(verbatim: label, symbol: symbol, tone: tone)
-                .font(.rowDetail)
-                .padding(.horizontal, Space.sm)
-                .padding(.vertical, Space.xxs)
-                .liquidGlassCapsule(tone: tone, prominence: .subtle)
-            if let text = block.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Safe(text)
-                    .rowDetail()
+        let headline = ProbeCardStyle.badgeHeadline(label: block.label, value: block.value)
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            HStack(spacing: Space.sm) {
+                StatusBadge(verbatim: headline, symbol: symbol, tone: tone)
+                    .font(.rowDetail)
+                    .padding(.horizontal, Space.sm)
+                    .padding(.vertical, Space.xxs)
+                    .liquidGlassCapsule(tone: tone, prominence: .subtle)
+                if let text = block.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Safe(text)
+                        .rowDetail()
+                }
+            }
+            if let hint = block.hint, !hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Safe(hint)
+                    .hint()
             }
         }
     }
@@ -247,6 +253,11 @@ private struct ProbeCardKVListBlock: View, Equatable {
     var body: some View {
         let items = block.items ?? []
         VStack(alignment: .leading, spacing: Space.xs) {
+            if let title = block.title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: Sanitize.line(title))
+                    .font(.rowTitle)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 let tone = ProbeCardStyle.tone(item.tone)
                 LabeledContent {
@@ -263,89 +274,165 @@ private struct ProbeCardKVListBlock: View, Equatable {
                         .foregroundStyle(.secondary)
                 }
             }
-        }
-    }
-}
-
-private struct ProbeCardTableBlock: View, Equatable {
-    let block: ProbeCardBlock
-
-    var body: some View {
-        let columns = block.columns ?? []
-        let rows = block.rows ?? []
-        if !columns.isEmpty {
-            ScrollView(.horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: Space.md, verticalSpacing: Space.xs) {
-                    GridRow {
-                        ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                            Safe(column.label, selectable: false)
-                                .font(.rowDetail.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .gridColumnAlignment(ProbeCardStyle.horizontalAlignment(column.align))
-                        }
-                    }
-                    Divider()
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        GridRow {
-                            ForEach(Array(row.enumerated()), id: \.offset) { colIndex, cell in
-                                let align = colIndex < columns.count ? columns[colIndex].align : nil
-                                Safe(cell, selectable: false)
-                                    .font(.codeCaption)
-                                    .gridColumnAlignment(ProbeCardStyle.horizontalAlignment(align))
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, Space.xs)
-            }
-        }
-    }
-}
-
-private struct ProbeCardSparklineBlock: View, Equatable {
-    let block: ProbeCardBlock
-
-    var body: some View {
-        let values = block.values ?? []
-        let tone = ProbeCardStyle.tone(block.tone)
-        let latestText = ProbeCardStyle.latestSparklineText(values: values, unit: block.unit)
-        let a11yText = ProbeCardStyle.sparklineAccessibility(label: block.label, values: values, unit: block.unit)
-
-        VStack(alignment: .leading, spacing: Space.xs) {
-            if let label = block.label, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                    Safe(label)
-                        .font(.rowTitle)
-                    Spacer(minLength: Space.sm)
-                    if !latestText.isEmpty {
-                        Text(verbatim: latestText)
-                            .font(.counter)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            if !values.isEmpty {
-                sparklineChart(values: values, tone: tone)
-                    .frame(height: RowMetrics.sparkline)
-                    .accessibilityLabel(a11yText)
-            }
             if let hint = block.hint, !hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Safe(hint)
                     .hint()
             }
         }
     }
+}
+
+private struct ProbeCardTableBlock: View {
+    let block: ProbeCardBlock
+    @State private var sortColumn: Int?
+    @State private var sortAscending = true
+
+    var body: some View {
+        let columns = block.columns ?? []
+        let rows = block.rows ?? []
+        let sortedRows = ProbeCardStyle.sortedTableRows(rows, column: sortColumn, ascending: sortAscending)
+        if !columns.isEmpty {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                if let title = block.title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(verbatim: Sanitize.line(title))
+                        .font(.rowTitle)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                ScrollView(.horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: Space.md, verticalSpacing: Space.xs) {
+                        GridRow {
+                            ForEach(Array(columns.enumerated()), id: \.offset) { colIndex, column in
+                                Button {
+                                    toggleSort(colIndex)
+                                } label: {
+                                    HStack(spacing: Space.xxs) {
+                                        Safe(column.label, selectable: false)
+                                            .font(.rowDetail.weight(.semibold))
+                                            .foregroundStyle(sortColumn == colIndex ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                                        if sortColumn == colIndex {
+                                            Image(systemName: sortAscending ? "chevron.up" : "chevron.down")
+                                                .font(.canvasDetail)
+                                                .foregroundStyle(Tone.accent.color)
+                                                .accessibilityHidden(true)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .gridColumnAlignment(ProbeCardStyle.horizontalAlignment(column.align))
+                            }
+                        }
+                        Divider()
+                        ForEach(Array(sortedRows.enumerated()), id: \.offset) { _, row in
+                            GridRow {
+                                ForEach(Array(row.enumerated()), id: \.offset) { colIndex, cell in
+                                    let align = colIndex < columns.count ? columns[colIndex].align : nil
+                                    Safe(cell, selectable: false)
+                                        .font(.codeCaption)
+                                        .gridColumnAlignment(ProbeCardStyle.horizontalAlignment(align))
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, Space.xs)
+                }
+                if let hint = block.hint, !hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Safe(hint)
+                        .hint()
+                }
+            }
+        }
+    }
+
+    private func toggleSort(_ colIndex: Int) {
+        PlatformHaptics.selection()
+        if sortColumn != colIndex {
+            sortColumn = colIndex
+            sortAscending = true
+        } else if sortAscending {
+            sortAscending = false
+        } else {
+            sortColumn = nil
+            sortAscending = true
+        }
+    }
+}
+
+private struct ProbeCardSparklineBlock: View {
+    let block: ProbeCardBlock
+    @State private var selectedIndex: Int?
+
+    var body: some View {
+        let values = block.values ?? []
+        let tone = ProbeCardStyle.tone(block.tone)
+        let activeIndex = ProbeCardStyle.clampedSparklineIndex(selectedIndex, count: values.count)
+        let readoutText = ProbeCardStyle.sparklineReadout(values: values, selectedIndex: activeIndex, unit: block.unit)
+        let rangeText = ProbeCardStyle.sparklineRangeText(values: values, unit: block.unit)
+        let a11yText = ProbeCardStyle.sparklineAccessibility(label: block.label, values: values, unit: block.unit)
+        let hasLabel = !(block.label?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let hasHint = !(block.hint?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+
+        VStack(alignment: .leading, spacing: Space.xs) {
+            if hasLabel || !readoutText.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    if let label = block.label, hasLabel {
+                        Safe(label)
+                            .font(.rowTitle)
+                    }
+                    Spacer(minLength: Space.sm)
+                    if !readoutText.isEmpty {
+                        Text(verbatim: readoutText)
+                            .font(.counter)
+                            .foregroundStyle(activeIndex == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(tone.color))
+                    }
+                }
+            }
+            if !values.isEmpty {
+                sparklineChart(values: values, tone: tone, activeIndex: activeIndex)
+                    .frame(height: RowMetrics.sparkline)
+                    .accessibilityLabel(a11yText)
+                    .onChange(of: activeIndex) { oldValue, newValue in
+                        if newValue != nil, oldValue != newValue {
+                            PlatformHaptics.selection()
+                        }
+                    }
+            }
+            if hasHint || !rangeText.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    if let hint = block.hint, hasHint {
+                        Safe(hint)
+                            .hint()
+                    }
+                    Spacer(minLength: Space.sm)
+                    if !rangeText.isEmpty {
+                        Text(verbatim: rangeText)
+                            .font(.canvasDetail)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
 
     @ViewBuilder
-    private func sparklineChart(values: [Double], tone: Tone) -> some View {
-        let chart = Chart(Array(values.enumerated()), id: \.offset) { index, value in
-            AreaMark(x: .value("Index", index), y: .value("Value", value))
-                .foregroundStyle(tone.color.opacity(Fade.border))
-            LineMark(x: .value("Index", index), y: .value("Value", value))
-                .foregroundStyle(tone.color)
+    private func sparklineChart(values: [Double], tone: Tone, activeIndex: Int?) -> some View {
+        let chart = Chart {
+            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                AreaMark(x: .value("Index", index), y: .value("Value", value))
+                    .foregroundStyle(tone.color.opacity(Fade.border))
+                LineMark(x: .value("Index", index), y: .value("Value", value))
+                    .foregroundStyle(tone.color)
+            }
+            if let activeIndex {
+                RuleMark(x: .value("Index", activeIndex))
+                    .foregroundStyle(tone.color.opacity(Fade.quiet))
+                    .lineStyle(StrokeStyle(lineWidth: Stroke.hairline))
+                PointMark(x: .value("Index", activeIndex), y: .value("Value", values[activeIndex]))
+                    .foregroundStyle(tone.color)
+            }
         }
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
+        .chartXSelection(value: $selectedIndex)
 
         if let domain = ProbeCardStyle.sparklineDomain(min: block.min, max: block.max, values: values) {
             chart.chartYScale(domain: domain)

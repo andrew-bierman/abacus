@@ -2,6 +2,7 @@ package probes
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 func TestHostServer_TTLCachingAndBearerAuth(t *testing.T) {
@@ -363,5 +366,105 @@ func TestHostServer_SingleflightLeaderCancelDoesNotAbortWaiters(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Fatalf("producer calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestHostServer_FactoryEndpointCachingETagAuthAndPairDiscovery(t *testing.T) {
+	t.Parallel()
+	var factoryCalls atomic.Int32
+	now := time.Date(2026, 12, 29, 14, 0, 0, 0, time.UTC)
+
+	srv := NewHostServer(HostServerConfig{
+		Host:        "nucbox",
+		BearerToken: "secret-tok",
+		DefaultTTL:  30 * time.Second,
+		Now:         func() time.Time { return now },
+		FactoryProducer: func(context.Context) (core.FactorySnapshot, error) {
+			factoryCalls.Add(1)
+			return core.FactorySnapshot{
+				HostCount: 1,
+				TotalRuns: 2,
+				Lanes: []core.FactoryHostLane{
+					{Host: "nucbox", ActiveCount: 2, Items: []core.FactoryLaneItem{{Key: "run:1", Kind: "run", ID: "ab-1", Host: "nucbox", State: "running"}}},
+				},
+			}, nil
+		},
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// 1. /pair and /v1/pair are unauthenticated and advertise capabilities without leaking secrets.
+	for _, path := range []string{"/pair", "/v1/pair"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		var info PairInfo
+		decErr := json.NewDecoder(resp.Body).Decode(&info)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || decErr != nil {
+			t.Fatalf("GET %s status=%d err=%v", path, resp.StatusCode, decErr)
+		}
+		if info.Host != "nucbox" || !info.AuthRequired || info.TTLSeconds != 30 {
+			t.Fatalf("unexpected pair info: %+v", info)
+		}
+		if !strings.Contains(strings.Join(info.Endpoints, ","), "/factory") {
+			t.Fatalf("expected /factory in pair endpoints, got %v", info.Endpoints)
+		}
+	}
+
+	// 2. /factory rejects unauthenticated requests.
+	unauth, err := http.Get(ts.URL + "/factory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unauth.Body.Close()
+	if unauth.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated /factory = %d, want 401", unauth.StatusCode)
+	}
+
+	// 3. Authorized GET /v1/factory returns snapshot with ETag and non-nil slices.
+	req1, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/factory", nil)
+	req1.Header.Set("Authorization", "Bearer secret-tok")
+	resp1, err := http.DefaultClient.Do(req1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snap core.FactorySnapshot
+	decErr := json.NewDecoder(resp1.Body).Decode(&snap)
+	resp1.Body.Close()
+	etag := resp1.Header.Get("ETag")
+	if resp1.StatusCode != http.StatusOK || decErr != nil || etag == "" {
+		t.Fatalf("authorized /v1/factory status=%d err=%v etag=%q", resp1.StatusCode, decErr, etag)
+	}
+	if snap.HostCount != 1 || snap.TotalRuns != 2 || snap.CollectedAt == "" || snap.Attention == nil || snap.Events == nil {
+		t.Fatalf("unexpected factory snapshot: %+v", snap)
+	}
+
+	// 4. Matching If-None-Match hits cache and returns 304 without re-invoking producer.
+	req2, _ := http.NewRequest(http.MethodGet, ts.URL+"/factory", nil)
+	req2.Header.Set("Authorization", "Bearer secret-tok")
+	req2.Header.Set("If-None-Match", etag)
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if resp2.StatusCode != http.StatusNotModified || factoryCalls.Load() != 1 {
+		t.Fatalf("conditional /factory status=%d calls=%d, want 304 / 1", resp2.StatusCode, factoryCalls.Load())
+	}
+
+	// 5. Default HostServer without FactoryProducer serves empty valid JSON arrays.
+	defaultSrv := httptest.NewServer(NewHostServer(HostServerConfig{Host: "idle"}).Handler())
+	defer defaultSrv.Close()
+	defResp, err := http.Get(defaultSrv.URL + "/factory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defSnap core.FactorySnapshot
+	defErr := json.NewDecoder(defResp.Body).Decode(&defSnap)
+	defResp.Body.Close()
+	if defResp.StatusCode != http.StatusOK || defErr != nil || defSnap.Attention == nil || defSnap.Lanes == nil || defSnap.Events == nil {
+		t.Fatalf("default /factory status=%d err=%v snap=%+v", defResp.StatusCode, defErr, defSnap)
 	}
 }

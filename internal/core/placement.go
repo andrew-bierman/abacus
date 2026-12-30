@@ -58,7 +58,19 @@ func VisibleLayoutTabs(cwd string) []LayoutTab {
 // ValidTab reports whether name is a value `tui --tab` accepts: a fleet domain, cards, or diagnostics
 // (the old name doctor still works), which opens Settings > Diagnostics (not a tab, and so not a LayoutTab).
 func ValidTab(name string) bool {
+	switch name {
+	case "doctor", "diagnostics", "cards":
+		return true
+	}
+	for _, d := range DomainOrder {
+		if string(d) == name {
+			return true
+		}
+	}
 	n := strings.ToLower(name)
+	if n == name {
+		return false
+	}
 	if n == "doctor" || n == "diagnostics" || n == "cards" {
 		return true
 	}
@@ -267,17 +279,25 @@ func CleanCapture(raw []byte, cut bool) WorkspaceCapture {
 			text = rest
 		}
 	}
-	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n")
+	if strings.IndexByte(text, '\r') >= 0 {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	}
+	lines := strings.Split(text, "\n")
 	for len(lines) > 0 && strings.TrimSpace(Sanitize(lines[len(lines)-1])) == "" {
 		lines = lines[:len(lines)-1]
 	}
-	out := WorkspaceCapture{Truncated: cut, Lines: []string{}}
+	out := WorkspaceCapture{Truncated: cut}
 	if len(lines) > CaptureMaxLines {
 		lines, out.Truncated = lines[len(lines)-CaptureMaxLines:], true
 	}
+	if len(lines) == 0 {
+		out.Lines = []string{}
+		return out
+	}
+	out.Lines = make([]string, 0, len(lines))
 	for _, l := range lines {
 		l = strings.TrimRight(Sanitize(l), " ")
-		if utf8.RuneCountInString(l) > CaptureMaxLineRunes {
+		if len(l) > CaptureMaxLineRunes && utf8.RuneCountInString(l) > CaptureMaxLineRunes {
 			l, out.Truncated = ClipRunes(l, CaptureMaxLineRunes), true
 		}
 		out.Lines = append(out.Lines, l)

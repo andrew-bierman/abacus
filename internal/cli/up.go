@@ -20,7 +20,7 @@ import (
 )
 
 const upUsage = "usage: up [--config PATH] [--listen ADDR] [--token-env VAR] [--ttl DURATION] [--tasks-dir PATH] [--no-qr] [--once] [--json]\n\n" +
-	"Starts the host HTTP probe server serving TTL-cached abacus.quota.v1, abacus.spend.v1, and abacus.tasks.v1 JSON, and prints the pairing URL + QR code.\n"
+	"Starts the host HTTP probe server serving TTL-cached abacus.*.v1 probe contracts (/quota, /spend, /tasks, /cards), live /factory snapshots, and /pair discovery metadata, and prints the pairing URL + QR code.\n"
 
 func runUp(rest []string, d Deps) int {
 	fs := newFlagSet("up")
@@ -123,6 +123,7 @@ func runUp(rest []string, d Deps) int {
 		SpendProducer:     buildSpendProducer(hostname, resolvedProbes, dropins, d.getenv),
 		TasksProducer:     buildTasksProducer(hostname, resolvedProbes, dropins, localTaskSources, d.getenv),
 		CardsDeckProducer: buildCardsDeckProducer(hostname, resolvedProbes, dropins, d.getenv),
+		FactoryProducer:   buildFactoryProducer(d),
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -157,11 +158,11 @@ func runUp(rest []string, d Deps) int {
 			Host:        hostname,
 			TokenEnv:    resolvedTokenEnv,
 			AuthSet:     bearer != "",
-			Endpoints:   []string{"/healthz", "/quota", "/spend", "/tasks", "/cards"},
+			Endpoints:   []string{"/healthz", "/pair", "/quota", "/spend", "/tasks", "/cards", "/factory"},
 		})
 	} else {
 		fmt.Fprintf(d.Out, "Serving probes on %s (pairing URL: %s)\n", boundAddr, pairURL)
-		fmt.Fprintf(d.Out, "  Endpoints: %s/quota  %s/spend  %s/tasks  %s/cards  %s/healthz\n", pairURL, pairURL, pairURL, pairURL, pairURL)
+		fmt.Fprintf(d.Out, "  Endpoints: %s/quota  %s/spend  %s/tasks  %s/cards  %s/factory  %s/pair  %s/healthz\n", pairURL, pairURL, pairURL, pairURL, pairURL, pairURL, pairURL)
 		if bearer != "" {
 			fmt.Fprintf(d.Out, "  Auth: bearer token from $%s\n", resolvedTokenEnv)
 		}
@@ -562,5 +563,54 @@ func buildCardsProducer(hostname string, list []core.ProbeConfig, dropins []prob
 				{Type: probes.BlockBadge, Label: "status", Value: "online"},
 			},
 		}, nil
+	}
+}
+
+func buildFactoryProducer(d Deps) func(context.Context) (core.FactorySnapshot, error) {
+	if d.Build == nil {
+		return nil
+	}
+	return func(ctx context.Context) (core.FactorySnapshot, error) {
+		reg := d.detect(ctx, Options{LongLived: true})
+		var (
+			wg sync.WaitGroup
+			q  core.QueuesReport
+			a  core.AgentsReport
+			ts core.TaskSnapshot
+		)
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			q = core.ReadDomain(ctx, reg, core.DomainQueues).Queues
+		}()
+		go func() {
+			defer wg.Done()
+			a = core.ReadDomain(ctx, reg, core.DomainAgents).Agents
+		}()
+		go func() {
+			defer wg.Done()
+			type taskSnapshotReader interface {
+				Snapshot(context.Context) (core.TaskSnapshot, error)
+			}
+			for _, e := range reg {
+				if sp, ok := e.Module.(taskSnapshotReader); ok {
+					if got, err := sp.Snapshot(ctx); err == nil {
+						ts = got
+						break
+					}
+				}
+			}
+		}()
+		wg.Wait()
+		now := time.Now()
+		if d.Now != nil {
+			now = d.Now()
+		}
+		return core.BuildFactorySnapshot(core.FactoryInput{
+			Queues: q,
+			Agents: a,
+			Tasks:  ts,
+			Now:    now,
+		}), nil
 	}
 }
