@@ -35,20 +35,24 @@ struct DiagnosticsView: View {
 
     var body: some View {
         VStack(spacing: Space.none) {
-            HStack(spacing: Space.md) {
-                Button { Task { await model.doctor.refresh(); await model.setup.refresh() } } label: { Label("Run checks again", systemImage: "arrow.clockwise") }
-                    .disabled(model.doctor.isLoading)
-                Button { if let r = model.doctor.value { copy(DiagnosticsText.report(r, problems: model.readProblems.map { ($0.screen, $0.error) }, app: model.versions.app)) } } label: { Label("Copy report", systemImage: "doc.on.doc") }
-                    .disabled(model.doctor.value == nil)
-                    .help("Copy these results as plain text, to paste into a message")
-                if let r = model.doctor.value, ServiceReloader.offered(r.modules) {
-                    Button { confirmReload = true } label: { Label("Reload background service", systemImage: "arrow.triangle.2.circlepath") }
-                        .disabled(reloader.state == .running)
-                        .help("Reinstall the Queues background service so it picks up the current PATH")
+            ScrollView(.horizontal) {
+                HStack(spacing: Space.md) {
+                    Button { Task { await model.doctor.refresh(); await model.setup.refresh() } } label: { Label("Run checks again", systemImage: "arrow.clockwise") }
+                        .disabled(model.doctor.isLoading)
+                    Button { if let r = model.doctor.value { copy(DiagnosticsText.report(r, problems: model.readProblems.map { ($0.screen, $0.error) }, app: model.versions.app)) } } label: { Label("Copy report", systemImage: "doc.on.doc") }
+                        .disabled(model.doctor.value == nil)
+                        .help("Copy these results as plain text, to paste into a message")
+                    if let r = model.doctor.value, ServiceReloader.offered(r.modules) {
+                        Button { confirmReload = true } label: { Label("Reload background service", systemImage: "arrow.triangle.2.circlepath") }
+                            .disabled(reloader.state == .running)
+                            .help("Reinstall the Queues background service so it picks up the current PATH")
+                    }
                 }
-                Spacer()
+                .screenInset().padding(.vertical, Space.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .screenInset().padding(.vertical, Space.sm)
+            .scrollIndicators(.hidden)
+            .fixedSize(horizontal: false, vertical: true)
             .confirmationDialog("Reload the background service?", isPresented: $confirmReload, titleVisibility: .visible) {
                 Button("Reload background service") { Task { await reloader.run(model.runEngine); await model.doctor.refresh() } }
                 Button("Cancel", role: .cancel) {}
@@ -108,6 +112,10 @@ struct DiagnosticsView: View {
                             }
                         }
                     }
+                }
+                .refreshable {
+                    await model.doctor.refresh()
+                    await model.setup.refresh()
                 }
             }
         }

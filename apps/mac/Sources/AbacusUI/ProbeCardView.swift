@@ -13,6 +13,7 @@ public struct ProbeCardView: View {
     @Environment(\.appVersions) private var versions
     @State private var pendingConfirmation: ProbeCardAction?
     @State private var feedback: (text: String, tone: Tone)?
+    @State private var feedbackTask: Task<Void, Never>?
 
     public init(card: ProbeCardPayload, onAction: (@MainActor (ProbeCardAction) -> Void)? = nil) {
         self.card = card
@@ -23,7 +24,7 @@ public struct ProbeCardView: View {
         let confirmTitle = pendingConfirmation.map { Sanitize.line($0.label) } ?? ""
         VStack(alignment: .leading, spacing: Space.md) {
             header
-            if let err = card.error, !err.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let err = card.error, !Self.isBlank(err) {
                 CopyableMessage(
                     report: ErrorReport.text(
                         message: Sanitize.line(err),
@@ -70,6 +71,10 @@ public struct ProbeCardView: View {
                 Text("Cancel")
             }
         }
+        .onDisappear {
+            feedbackTask?.cancel()
+            feedbackTask = nil
+        }
     }
 
     private var header: some View {
@@ -84,14 +89,14 @@ public struct ProbeCardView: View {
                     Safe(card.title)
                         .font(.cardTitle)
                         .accessibilityAddTraits(.isHeader)
-                    if let subtitle = card.subtitle, !subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if let subtitle = card.subtitle, !Self.isBlank(subtitle) {
                         Safe(subtitle)
                             .rowDetail()
                     }
                 }
                 Spacer(minLength: Space.sm)
                 if let feedback {
-                    Pill(LocalizedStringKey(feedback.text), tone: feedback.tone)
+                    Pill(verbatim: feedback.text, tone: feedback.tone)
                 }
                 if card.stale == true {
                     Pill("out of date", tone: .warning)
@@ -145,13 +150,29 @@ public struct ProbeCardView: View {
     }
 
     private func showFeedback(_ text: String, tone: Tone) {
+        feedbackTask?.cancel()
         feedback = (text, tone)
-        Task { @MainActor in
+        feedbackTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
             if feedback?.text == text {
                 feedback = nil
             }
+            feedbackTask = nil
         }
+    }
+
+    fileprivate static func isBlank(_ raw: String?) -> Bool {
+        guard let raw else { return true }
+        for b in raw.utf8 {
+            if b >= 0x80 {
+                return raw.unicodeScalars.allSatisfy { CharacterSet.whitespacesAndNewlines.contains($0) }
+            }
+            if b != 0x20 && b != 0x09 && b != 0x0A && b != 0x0D && b != 0x0B && b != 0x0C {
+                return false
+            }
+        }
+        return true
     }
 }
 
@@ -206,12 +227,17 @@ public struct ProbeCardDeckView: View {
         host: String?,
         attentionOnly: Bool
     ) -> [ProbeCardPayload] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let hostNeedle = host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        let needle = ProbeCardView.isBlank(query) ? "" : query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let hostNeedle = ProbeCardView.isBlank(host) ? "" : (host ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if needle.isEmpty && hostNeedle.isEmpty && !attentionOnly {
+            return cards
+        }
         return cards.filter { card in
             if !hostNeedle.isEmpty {
-                let cardHost = card.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-                if cardHost != hostNeedle {
+                guard let cardHost = card.host, !ProbeCardView.isBlank(cardHost) else {
+                    return false
+                }
+                if cardHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != hostNeedle {
                     return false
                 }
             }

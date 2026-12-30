@@ -135,7 +135,8 @@ func (m *Module) Act(ctx context.Context, r core.ActionRequest) (core.ActionResu
 		return none, unclear("unreadable answer from lambe act")
 	}
 	if doc.Code != "" {
-		e := &core.ActionError{Schema: core.ActionSchema, Code: core.Sanitize(doc.Code), Message: core.Sanitize(doc.Message), Outcome: core.OutcomeUnknown}
+		code := core.Sanitize(doc.Code)
+		e := &core.ActionError{Schema: core.ActionSchema, Code: code, Message: actionMessage(code, core.Sanitize(doc.Message)), Outcome: core.OutcomeUnknown}
 		if r.DryRun || (doc.Outcome == core.OutcomeNotApplied && e.Code != "unknown_outcome") {
 			e.Outcome = core.OutcomeNotApplied
 		}
@@ -155,6 +156,18 @@ func (m *Module) Act(ctx context.Context, r core.ActionRequest) (core.ActionResu
 		res.Effects[i] = core.Sanitize(res.Effects[i])
 	}
 	return res, nil
+}
+
+// actionMessage keeps lambe's refusal, but if a lambe says operator actions are off without naming
+// its setting (older or reworded output), tells the operator to set stateapi.actions: true.
+func actionMessage(code, message string) string {
+	low := strings.ToLower(message)
+	if code != "unsupported" || !strings.Contains(low, "operator actions") ||
+		(!strings.Contains(low, "off") && !strings.Contains(low, "disabled")) ||
+		strings.Contains(message, "stateapi.actions") {
+		return message
+	}
+	return strings.TrimSuffix(strings.TrimSpace(message), ".") + "; set stateapi.actions: true"
 }
 
 // listWorkflows is a workflow name nothing has. `lambe act add` needs one, and previewing with this

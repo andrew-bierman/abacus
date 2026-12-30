@@ -63,6 +63,16 @@ func hostsArgv(config string) []string {
 	return argv
 }
 
+func isHostsArgv(a []string) bool {
+	if len(a) != 5 && len(a) != 7 {
+		return false
+	}
+	if a[0] != "global" || a[1] != "--json" || a[2] != "--all-hosts" || a[3] != "--timeout" || a[4] != hostsHostTimeout {
+		return false
+	}
+	return len(a) == 5 || (a[5] == "--config" && a[6] != "")
+}
+
 // readHosts asks for every configured host, at most once per hostsTTL. No hosts, or a lambe without
 // them, is simply nothing.
 func (m *Module) readHosts(ctx context.Context) []hostQueue {
@@ -96,17 +106,37 @@ func (m *Module) readHosts(ctx context.Context) []hostQueue {
 	return got
 }
 
+type hostMatchEntry struct {
+	machine  string
+	instance string
+	sshHost  string
+}
+
+func matchesHostEntry(entries []hostMatchEntry, q *hostQueue) bool {
+	for _, e := range entries {
+		if strings.EqualFold(e.machine, q.Machine) &&
+			(e.instance == "" || q.Instance == "" || e.instance == q.Instance) &&
+			(e.sshHost == "" || e.sshHost == q.Host) {
+			return true
+		}
+	}
+	return false
+}
+
 // mergeHosts folds what the hosts reported into the view of local daemons and HTTP peers: one item per
 // machine, instance and issue. An item of this machine stays local; a peer's item on a configured host
 // becomes actionable through that host.
 func mergeHosts(v *View, qs []hostQueue) {
 	type at struct{ host, instance string }
-	machines := map[string][]at{}
-	for _, q := range qs {
+	machines := make(map[string][]at, len(qs))
+	var addRuns, addRows, addNeedsHuman int
+	for i := range qs {
+		q := &qs[i]
 		if q.Error != "" {
-			v.Notes = append(v.Notes, "host "+core.Sanitize(q.Host)+": "+core.Sanitize(q.Error))
-			if q.ErrorKind != "" && !slices.Contains(v.Offline, q.Host) {
-				v.Offline = append(v.Offline, core.Sanitize(q.Host))
+			cleanHost := core.Sanitize(q.Host)
+			v.Notes = append(v.Notes, "host "+cleanHost+": "+core.Sanitize(q.Error))
+			if q.ErrorKind != "" && !slices.Contains(v.Offline, cleanHost) {
+				v.Offline = append(v.Offline, cleanHost)
 			}
 			continue
 		}
@@ -114,6 +144,9 @@ func mergeHosts(v *View, qs []hostQueue) {
 			k := strings.ToLower(q.Machine)
 			machines[k] = append(machines[k], at{q.Host, q.Instance})
 		}
+		addRuns += len(q.Runs)
+		addRows += len(q.Rows)
+		addNeedsHuman += len(q.NeedsHuman)
 	}
 	// A peer's items on a configured host are sent through that host.
 	claim := func(machine string, o *core.Origin) {
@@ -136,11 +169,32 @@ func mergeHosts(v *View, qs []hostQueue) {
 	for i := range v.Queue.Rows {
 		claim(v.Queue.Rows[i].Machine, &v.Queue.Rows[i].Origin)
 	}
-	same := func(machine, instance string, o core.Origin, q hostQueue) bool {
-		return strings.EqualFold(machine, q.Machine) && (instance == "" || q.Instance == "" || instance == q.Instance) &&
-			(o.SSHHost == "" || o.SSHHost == q.Host)
+
+	var runIdx, rowIdx, nhIdx map[string][]hostMatchEntry
+	if addRuns > 0 {
+		runIdx = make(map[string][]hostMatchEntry, len(v.Snapshot.Runs)+addRuns)
+		for i := range v.Snapshot.Runs {
+			x := &v.Snapshot.Runs[i]
+			runIdx[x.Issue] = append(runIdx[x.Issue], hostMatchEntry{x.Machine, x.Instance, x.Origin.SSHHost})
+		}
 	}
-	for _, q := range qs {
+	if addRows > 0 {
+		rowIdx = make(map[string][]hostMatchEntry, len(v.Queue.Rows)+addRows)
+		for i := range v.Queue.Rows {
+			x := &v.Queue.Rows[i]
+			rowIdx[x.ID] = append(rowIdx[x.ID], hostMatchEntry{x.Machine, x.Instance, x.Origin.SSHHost})
+		}
+	}
+	if addNeedsHuman > 0 {
+		nhIdx = make(map[string][]hostMatchEntry, len(v.Snapshot.NeedsHuman)+addNeedsHuman)
+		for i := range v.Snapshot.NeedsHuman {
+			x := &v.Snapshot.NeedsHuman[i]
+			nhIdx[x.Issue] = append(nhIdx[x.Issue], hostMatchEntry{x.Machine, x.Instance, x.Origin.SSHHost})
+		}
+	}
+
+	for i := range qs {
+		q := &qs[i]
 		if q.Error != "" {
 			continue
 		}
@@ -150,18 +204,21 @@ func mergeHosts(v *View, qs []hostQueue) {
 		}
 		origin := core.Origin{Instance: q.Instance, SSHHost: q.Host}
 		for _, r := range q.Runs {
-			if !slices.ContainsFunc(v.Snapshot.Runs, func(x Run) bool { return x.Issue == r.ID && same(x.Machine, x.Instance, x.Origin, q) }) {
+			if !matchesHostEntry(runIdx[r.ID], q) {
 				v.Snapshot.Runs = append(v.Snapshot.Runs, Run{Issue: r.ID, State: string(core.RunRunning), Phase: r.Phase, Workflow: r.Workflow, Machine: machine, Origin: origin})
+				runIdx[r.ID] = append(runIdx[r.ID], hostMatchEntry{machine, origin.Instance, origin.SSHHost})
 			}
 		}
 		for _, r := range q.Rows {
-			if !slices.ContainsFunc(v.Queue.Rows, func(x QueueRow) bool { return x.ID == r.ID && same(x.Machine, x.Instance, x.Origin, q) }) {
+			if !matchesHostEntry(rowIdx[r.ID], q) {
 				v.Queue.Rows = append(v.Queue.Rows, QueueRow{ID: r.ID, Title: r.Title, Reason: r.Reason, Blocked: r.Blocked, Machine: machine, Origin: origin})
+				rowIdx[r.ID] = append(rowIdx[r.ID], hostMatchEntry{machine, origin.Instance, origin.SSHHost})
 			}
 		}
 		for _, n := range q.NeedsHuman {
-			if !slices.ContainsFunc(v.Snapshot.NeedsHuman, func(x NeedsHuman) bool { return x.Issue == n.ID && same(x.Machine, x.Instance, x.Origin, q) }) {
+			if !matchesHostEntry(nhIdx[n.ID], q) {
 				v.Snapshot.NeedsHuman = append(v.Snapshot.NeedsHuman, NeedsHuman{Issue: n.ID, Reason: n.Reason, Since: n.Since, Machine: machine, Origin: origin})
+				nhIdx[n.ID] = append(nhIdx[n.ID], hostMatchEntry{machine, origin.Instance, origin.SSHHost})
 			}
 		}
 	}

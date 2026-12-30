@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,7 +24,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-const initUsage = "usage: init [--out PATH] [--mode local|hub|client] [--listen ADDR] [--tailscale] [--probe-peers] [--reachable-only] [--include-mobile] [--join URL] [--host NAME] [--token-env VAR] [--merge] [--yes] [--dry-run] [--force] [--json]\n\n" +
+const initUsage = "usage: init [--out PATH] [--mode local|hub|client] [--listen ADDR] [--tailscale] [--probe-peers] [--reachable-only] [--include-mobile] [--join URL] [--host NAME] [--token-env VAR] [--merge] [--yes] [--dry-run] [--force] [--json] [--demo]\n\n" +
 	"Detects installed companion tools, local project tasks, and optional Tailscale peers, or joins a remote host URL into config.toml.\n"
 
 const (
@@ -44,6 +45,7 @@ type companionTool struct {
 var companionCatalog = []companionTool{
 	{Name: "git", Role: "git repositories", InstallHint: "Install git via your package manager"},
 	{Name: "gh", Role: "GitHub Issues & Projects", InstallHint: "brew install gh"},
+	{Name: "ccswap", Role: "multi-harness AI quota probe (preferred)", InstallHint: "brew install andrew-bierman/tap/ccswap"},
 	{Name: "cswap", Role: "AI quota probe", InstallHint: "brew install andrew-bierman/tap/cswap"},
 	{Name: "ccusage", Role: "Claude Code spend probe", InstallHint: "npm i -g ccusage"},
 	{Name: "codexbar", Role: "Codex/Claude quota probe", InstallHint: "brew install steipete/tap/codexbar"},
@@ -68,11 +70,20 @@ type tailscalePeer struct {
 }
 
 type joinedHostSummary struct {
-	Name           string `json:"name"`
-	URL            string `json:"url"`
-	BearerTokenEnv string `json:"bearer_token_env,omitempty"`
-	Reachable      bool   `json:"reachable"`
-	LatencyMS      int64  `json:"latency_ms,omitempty"`
+	Name           string   `json:"name"`
+	URL            string   `json:"url"`
+	BearerTokenEnv string   `json:"bearer_token_env,omitempty"`
+	Reachable      bool     `json:"reachable"`
+	AuthRequired   bool     `json:"auth_required,omitempty"`
+	Endpoints      []string `json:"endpoints,omitempty"`
+	LatencyMS      int64    `json:"latency_ms,omitempty"`
+}
+
+type pairDiscoveryInfo struct {
+	Host         string   `json:"host"`
+	AuthRequired bool     `json:"auth_required"`
+	TTLSeconds   int      `json:"ttl_seconds"`
+	Endpoints    []string `json:"endpoints"`
 }
 
 type initReportMeta struct {
@@ -113,12 +124,37 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 	yes := fs.Bool("yes", false, "write config.toml without prompting")
 	dryRun := fs.Bool("dry-run", false, "print detected tools and generated config.toml without writing")
 	force := fs.Bool("force", false, "overwrite an existing config.toml")
+	var o Options
+	o.bind(fs, false, true)
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprint(d.Err, initUsage)
 		return core.ExitUsage
+	}
+	if code, ok := o.resolve(d); !ok {
+		return code
+	}
+	if o.Demo {
+		// A demo plans against an invented machine: nothing here is looked up, opened or contacted.
+		if code, refused := refuseDemoWrite(d, "init", *dryRun); refused {
+			return code
+		}
+		for _, f := range []struct {
+			name string
+			set  bool
+		}{{"tailscale", *withTailscale}, {"probe-peers", *probePeers}, {"reachable-only", *reachableOnly}, {"join", strings.TrimSpace(*joinURL) != ""},
+			{"merge", *mergeFlag}, {"force", *force}, {"out", strings.TrimSpace(*outPath) != ""}} {
+			if f.set {
+				return failf(d, core.CodeRefused, "init: --%s is not available in demo mode: it contacts the network or names a real file\n", f.name)
+			}
+		}
+		opts = initOptions{
+			LookPath: func(name string) (string, error) { return "/demo/bin/" + name, nil },
+			Cwd:      func() (string, error) { return "", nil },
+		}
+		*outPath = core.DemoDeclarativeConfigPath
 	}
 
 	rawJoin := strings.TrimSpace(*joinURL)
@@ -187,13 +223,43 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 			return core.ExitUsage
 		}
 		probeCtx, cancel := context.WithTimeout(context.Background(), peerHealthProbeTimeout)
-		ok, lat := probeFn(probeCtx, joined.URL)
+		var (
+			ok           bool
+			lat          time.Duration
+			authRequired bool
+			endpoints    []string
+		)
+		if opts.ProbeHealth == nil {
+			if pairInfo, pairOK, pairLat := probeHostPairInfo(probeCtx, joined.URL); pairOK {
+				ok = true
+				lat = pairLat
+				authRequired = pairInfo.AuthRequired
+				endpoints = pairInfo.Endpoints
+				// Auto-adopt the remote host's advertised name when --join was given a bare IP without --host or ?host=.
+				explicitAlias := strings.TrimSpace(*hostAlias) != ""
+				if !explicitAlias {
+					if u, uerr := url.Parse(rawJoin); uerr == nil && strings.TrimSpace(u.Query().Get("host")) != "" {
+						explicitAlias = true
+					}
+				}
+				if !explicitAlias && net.ParseIP(joined.Name) != nil {
+					if discovered := strings.TrimSpace(core.Sanitize(pairInfo.Host)); discovered != "" {
+						joined.Name = discovered
+					}
+				}
+			}
+		}
+		if !ok {
+			ok, lat = probeFn(probeCtx, joined.URL)
+		}
 		cancel()
 		meta.JoinedHost = &joinedHostSummary{
 			Name:           joined.Name,
 			URL:            joined.URL,
 			BearerTokenEnv: joined.BearerTokenEnv,
 			Reachable:      ok,
+			AuthRequired:   authRequired,
+			Endpoints:      endpoints,
 			LatencyMS:      lat.Milliseconds(),
 		}
 		incomingHosts = append(incomingHosts, joined)
@@ -220,8 +286,11 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 		meta.BootstrapCommands = buildBootstrapCommands(peers)
 	}
 
-	_, statErr := os.Stat(targetPath)
-	exists := statErr == nil
+	exists := false
+	if !o.Demo {
+		_, statErr := os.Stat(targetPath)
+		exists = statErr == nil
+	}
 	wantMerge := exists && !*force && (*mergeFlag || rawJoin != "")
 
 	var tomlText string
@@ -321,6 +390,15 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 			status = fmt.Sprintf("reachable (%dms)", meta.JoinedHost.LatencyMS)
 		}
 		fmt.Fprintf(d.Out, "Host %s (%s): %s\n", meta.JoinedHost.Name, meta.JoinedHost.URL, status)
+		if meta.JoinedHost.AuthRequired {
+			envVar := meta.JoinedHost.BearerTokenEnv
+			if envVar == "" {
+				envVar = defaultHostTokenEnv
+			}
+			if d.getenv(envVar) == "" {
+				fmt.Fprintf(d.Out, "  Auth required: export %s=<token> before running %s factory/tui\n", core.Sanitize(envVar), brand.Name)
+			}
+		}
 	}
 	printCompanionSummary(d, detected, missing)
 	if len(peers) > 0 {
@@ -568,6 +646,34 @@ func probeHostHealthz(ctx context.Context, baseURL string) (bool, time.Duration)
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusOK, time.Since(start)
+}
+
+func probeHostPairInfo(ctx context.Context, baseURL string) (pairDiscoveryInfo, bool, time.Duration) {
+	endpoint := strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/v1/pair"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return pairDiscoveryInfo{}, false, 0
+	}
+	req.Header.Set("Accept", "application/json")
+	start := time.Now()
+	client := &http.Client{Timeout: peerHealthProbeTimeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return pairDiscoveryInfo{}, false, 0
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return pairDiscoveryInfo{}, false, 0
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<10))
+	if err != nil {
+		return pairDiscoveryInfo{}, false, 0
+	}
+	var info pairDiscoveryInfo
+	if err := json.Unmarshal(body, &info); err != nil {
+		return pairDiscoveryInfo{}, false, 0
+	}
+	return info, true, time.Since(start)
 }
 
 // tokenEnvPrefix bounds the variable names a pairing URL may choose.
@@ -872,7 +978,14 @@ func renderDeclarativeConfigTOMLWith(detected []companionTool, cwd, mode, listen
 		}
 	}
 
-	if has["cswap"] {
+	if has["ccswap"] {
+		b.WriteString("\n[[probes]]\n")
+		b.WriteString("name = \"ccswap-quota\"\n")
+		b.WriteString("preset = \"ccswap\"\n")
+		b.WriteString("contract = \"abacus.quota.v1\"\n")
+		b.WriteString("cmd = [\"ccswap\", \"list\", \"--json\"]\n")
+		b.WriteString("ttl = 60\n")
+	} else if has["cswap"] {
 		b.WriteString("\n[[probes]]\n")
 		b.WriteString("name = \"cswap-quota\"\n")
 		b.WriteString("preset = \"cswap\"\n")

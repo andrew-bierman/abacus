@@ -77,10 +77,11 @@ func (v *View) List(o ListOptions) core.TaskListReport {
 		o.Sort = DefaultSort()
 	}
 	matcher := o.Query.Compile(v.now)
+	empty := matcher.Empty()
 	rows := make([]*row, 0, len(v.rows))
 	for i := range v.rows {
 		r := &v.rows[i]
-		if o.Preset.keeps(r) && (matcher.Empty() || matcher.Match(r)) {
+		if o.Preset.keeps(r) && (empty || matcher.Match(r)) {
 			rows = append(rows, r)
 		}
 	}
@@ -142,9 +143,12 @@ func (v *View) ref(id string) core.TaskRef {
 
 // refs names ids in id order, so a detail reads the same whatever order the export came in.
 func (v *View) refs(ids []string) []core.TaskRef {
-	var out []core.TaskRef
-	for _, id := range ids {
-		out = append(out, v.ref(id))
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]core.TaskRef, len(ids))
+	for i, id := range ids {
+		out[i] = v.ref(id)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

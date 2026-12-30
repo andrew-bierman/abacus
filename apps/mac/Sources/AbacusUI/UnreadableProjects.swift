@@ -72,7 +72,10 @@ struct UnreadableProjectsSheet: View {
             }
             HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
         }
-        .padding(Space.xl).frame(minWidth: Layout.sheetMinWidth, minHeight: Layout.sheetMinHeight)
+        .padding(Space.xl)
+        #if os(macOS)
+        .frame(minWidth: Layout.sheetMinWidth, minHeight: Layout.sheetMinHeight)
+        #endif
     }
 
     private func row(_ r: WorkspaceRow) -> some View {

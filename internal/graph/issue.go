@@ -26,6 +26,18 @@ const (
 // ParseStatus normalizes a tracker status. An empty status reads as open (the tracker's default
 // for a new issue); "tombstone" (a soft-deleted issue) reads as closed.
 func ParseStatus(raw string) Status {
+	switch raw {
+	case "", "open":
+		return StatusOpen
+	case "in_progress":
+		return StatusInProgress
+	case "blocked":
+		return StatusBlocked
+	case "deferred":
+		return StatusDeferred
+	case "closed", "tombstone":
+		return StatusClosed
+	}
 	s := Status(strings.ToLower(strings.TrimSpace(raw)))
 	switch s {
 	case "":
@@ -54,6 +66,20 @@ const (
 // ParseDepType normalizes a tracker dependency type. An empty type reads as DepBlocks, which is
 // the tracker's default for `bd dep add`.
 func ParseDepType(raw string) DepType {
+	switch raw {
+	case "", "blocks":
+		return DepBlocks
+	case "conditional-blocks":
+		return DepConditionalBlocks
+	case "waits-for":
+		return DepWaitsFor
+	case "parent-child":
+		return DepParentChild
+	case "related":
+		return DepRelated
+	case "discovered-from":
+		return DepDiscoveredFrom
+	}
 	t := DepType(strings.ToLower(strings.TrimSpace(raw)))
 	if t == "" {
 		return DepBlocks
@@ -94,26 +120,45 @@ type Issue struct {
 // DependsOn and Blocks spellings, dropping exact duplicates and edges that name an issue that
 // is not in the set (the tracker may hold links to deleted or out-of-scope issues).
 func Edges(issues []Issue) []Edge {
-	known := make(map[string]bool, len(issues))
+	total := 0
 	for _, i := range issues {
-		known[i.ID] = true
+		total += len(i.DependsOn) + len(i.Blocks)
 	}
-	seen := map[Edge]bool{}
-	var out []Edge
-	add := func(e Edge) {
-		if !known[e.Dependent] || !known[e.DependsOn] || seen[e] {
-			return
-		}
-		seen[e] = true
-		out = append(out, e)
+	if total == 0 {
+		return nil
 	}
+	known := make(map[string]struct{}, len(issues))
+	for _, i := range issues {
+		known[i.ID] = struct{}{}
+	}
+	seen := make(map[Edge]struct{}, total)
+	out := make([]Edge, 0, total)
 	for _, i := range issues {
 		for _, d := range i.DependsOn {
-			add(Edge{Dependent: i.ID, DependsOn: d.ID, Type: d.Type})
+			if _, ok := known[d.ID]; !ok {
+				continue
+			}
+			e := Edge{Dependent: i.ID, DependsOn: d.ID, Type: d.Type}
+			if _, dup := seen[e]; dup {
+				continue
+			}
+			seen[e] = struct{}{}
+			out = append(out, e)
 		}
 		for _, b := range i.Blocks {
-			add(Edge{Dependent: b, DependsOn: i.ID, Type: DepBlocks})
+			if _, ok := known[b]; !ok {
+				continue
+			}
+			e := Edge{Dependent: b, DependsOn: i.ID, Type: DepBlocks}
+			if _, dup := seen[e]; dup {
+				continue
+			}
+			seen[e] = struct{}{}
+			out = append(out, e)
 		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }

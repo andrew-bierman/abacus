@@ -34,6 +34,9 @@ func TestHomeKeepsFoldersAnEarlierVersionMade(t *testing.T) {
 	if err := os.MkdirAll(old, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(old, "config.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	i, _ := core.ResolveHome()
 	if i.Mode != core.HomeLegacyXDG || i.ConfigDir != old || i.DataDir != filepath.Join(h, ".local", "share", "abacus") {
 		t.Fatalf("%+v", i)
@@ -154,5 +157,54 @@ func TestWhereListsEachProjectsFilesReadOnly(t *testing.T) {
 	}
 	if !tracker || !queues {
 		t.Fatalf("tracker %v queues %v: %+v", tracker, queues, rep.Entries)
+	}
+}
+
+// config.toml and probes.d live in ~/.config/abacus whatever the app home: writing them (abacus init)
+// must not turn a ~/.abacus install into an "earlier version" one and orphan its settings.
+func TestHomeIsNotMovedByTheDeclarativeConfigFolder(t *testing.T) {
+	for _, withHome := range []bool{true, false} {
+		h := cleanEnv(t)
+		cfg := filepath.Join(h, ".config", "abacus")
+		if err := os.MkdirAll(filepath.Join(cfg, "probes.d"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range []string{"config.toml", ".config-123.toml.tmp"} {
+			if err := os.WriteFile(filepath.Join(cfg, n), []byte("version = 1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if withHome {
+			if err := os.MkdirAll(filepath.Join(h, ".abacus"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		i, err := core.ResolveHome()
+		if err != nil || i.Mode != core.HomeDefault || i.ConfigDir != filepath.Join(h, ".abacus") || len(i.Unused) != 0 {
+			t.Fatalf("withHome=%v: %+v %v", withHome, i, err)
+		}
+		if p, _ := core.DefaultConfigPath(); p != filepath.Join(h, ".abacus", "config.json") {
+			t.Fatalf("settings file moved to %s", p)
+		}
+	}
+}
+
+// An empty config folder holds nothing to keep; a ~/.abacus that the XDG folders shadow is reported.
+func TestHomeIgnoresAnEmptyConfigFolderAndReportsAShadowedDotFolder(t *testing.T) {
+	h := cleanEnv(t)
+	if err := os.MkdirAll(filepath.Join(h, ".config", "abacus"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if i, _ := core.ResolveHome(); i.Mode != core.HomeDefault {
+		t.Fatalf("%+v", i)
+	}
+	dot := filepath.Join(h, ".abacus")
+	for _, d := range []string{dot, filepath.Join(h, ".local", "state", "abacus")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if i, _ := core.ResolveHome(); i.Mode != core.HomeLegacyXDG || len(i.Unused) != 1 || i.Unused[0] != dot {
+		t.Fatalf("%+v", i)
 	}
 }

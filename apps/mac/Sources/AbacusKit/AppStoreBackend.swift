@@ -8,6 +8,19 @@ public actor AppStoreBackend: AbacusAPI {
     public nonisolated let events: AsyncStream<ServeEvent> = AsyncStream { _ in }
     private let appVersion: String
     private let demo: Bool
+    private let encoder = JSONEncoder()
+
+    private var cachedVersion: Report?
+    private var cachedDoctor: Report?
+    private var cachedStatus: Report?
+    private var cachedBoard: BoardReport?
+    private var cachedLeases: LeasesReport?
+    private var cachedQueues: QueuesReport?
+    private var cachedAgents: AgentsReport?
+    private var cachedTasksSummary: TasksReport?
+    private var cachedSetupState: SetupReport?
+    private var cachedConfigShow: ConfigShow?
+    private var cachedWorkspaces: WorkspacesReport?
 
     public init(appVersion: String = "0.0.0", demo: Bool = false) {
         self.appVersion = appVersion
@@ -25,45 +38,69 @@ public actor AppStoreBackend: AbacusAPI {
     }
 
     private func escaped(_ s: String) -> String {
-        guard let data = try? JSONEncoder().encode(s), let str = String(data: data, encoding: .utf8) else {
+        guard let data = try? encoder.encode(s), let str = String(data: data, encoding: .utf8) else {
             return "\"\""
         }
         return str
     }
 
     public func version() async throws -> Report {
-        try decode(Report.self, json: #"{"schema_version":1,"version":\#(escaped(appVersion)),"modules":[]}"#)
+        if let cachedVersion { return cachedVersion }
+        let report = try decode(Report.self, json: #"{"schema_version":1,"version":\#(escaped(appVersion)),"modules":[]}"#)
+        cachedVersion = report
+        return report
     }
 
     public func doctor() async throws -> Report {
-        try decode(Report.self, json: #"{"schema_version":1,"version":\#(escaped(appVersion)),"demo":\#(demo ? "true" : "false"),"modules":[]}"#)
+        if let cachedDoctor { return cachedDoctor }
+        let report = try decode(Report.self, json: #"{"schema_version":1,"version":\#(escaped(appVersion)),"demo":\#(demo ? "true" : "false"),"modules":[]}"#)
+        cachedDoctor = report
+        return report
     }
 
     public func status() async throws -> Report {
-        try decode(Report.self, json: #"{"schema_version":1,"version":\#(escaped(appVersion)),"demo":\#(demo ? "true" : "false"),"modules":[]}"#)
+        if let cachedStatus { return cachedStatus }
+        let report = try decode(Report.self, json: #"{"schema_version":1,"version":\#(escaped(appVersion)),"demo":\#(demo ? "true" : "false"),"modules":[]}"#)
+        cachedStatus = report
+        return report
     }
 
     public func board() async throws -> BoardReport {
-        try decode(BoardReport.self, json: #"{"domain":"board","title":"Board","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint))}"#)
+        if let cachedBoard { return cachedBoard }
+        let report = try decode(BoardReport.self, json: #"{"domain":"board","title":"Board","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint))}"#)
+        cachedBoard = report
+        return report
     }
 
     public func leases() async throws -> LeasesReport {
-        try decode(LeasesReport.self, json: #"{"domain":"leases","title":"Leases","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint)),"leases":[]}"#)
+        if let cachedLeases { return cachedLeases }
+        let report = try decode(LeasesReport.self, json: #"{"domain":"leases","title":"Leases","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint)),"leases":[]}"#)
+        cachedLeases = report
+        return report
     }
 
     public func queues() async throws -> QueuesReport {
-        try decode(QueuesReport.self, json: #"{"domain":"queues","title":"Queues","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint))}"#)
+        if let cachedQueues { return cachedQueues }
+        let report = try decode(QueuesReport.self, json: #"{"domain":"queues","title":"Queues","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint))}"#)
+        cachedQueues = report
+        return report
     }
 
     public func agents() async throws -> AgentsReport {
-        try decode(AgentsReport.self, json: #"{"domain":"agents","title":"Agents","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint)),"agents":[]}"#)
+        if let cachedAgents { return cachedAgents }
+        let report = try decode(AgentsReport.self, json: #"{"domain":"agents","title":"Agents","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint)),"agents":[]}"#)
+        cachedAgents = report
+        return report
     }
 
     public func tasksSummary() async throws -> TasksReport {
-        try decode(
+        if let cachedTasksSummary { return cachedTasksSummary }
+        let report = try decode(
             TasksReport.self,
             json: #"{"domain":"tasks","title":"Tasks","state":"not-connected","how_to_connect":\#(escaped(Self.connectHint)),"counts":{"blocked":0,"closed":0,"deferred":0,"in_progress":0,"open":0,"ready":0,"total":0}}"#
         )
+        cachedTasksSummary = report
+        return report
     }
 
     public func taskList(_ q: TaskQuery) async throws -> TaskListReport {
@@ -113,21 +150,30 @@ public actor AppStoreBackend: AbacusAPI {
     }
 
     public func setupState() async throws -> SetupReport {
-        try decode(
+        if let cachedSetupState { return cachedSetupState }
+        let report = try decode(
             SetupReport.self,
             json: #"{"schema_version":1,"plan_digest":"","steps":[{"step":"workspace","domain":"tasks","state":"needed","message":"Choose a local folder, connect a host, or explore demo data."}]}"#
         )
+        cachedSetupState = report
+        return report
     }
 
     public func configShow() async throws -> ConfigShow {
-        try decode(ConfigShow.self, json: #"{"schema_version":1,"path":""}"#)
+        if let cachedConfigShow { return cachedConfigShow }
+        let report = try decode(ConfigShow.self, json: #"{"schema_version":1,"path":""}"#)
+        cachedConfigShow = report
+        return report
     }
 
     public func workspaces() async throws -> WorkspacesReport {
-        try decode(
+        if let cachedWorkspaces { return cachedWorkspaces }
+        let report = try decode(
             WorkspacesReport.self,
             json: #"{"roots":[],"workspaces":[],"totals":{"blocked":0,"closed":0,"deferred":0,"in_progress":0,"open":0,"ready":0,"total":0}}"#
         )
+        cachedWorkspaces = report
+        return report
     }
 
     public func suggestedWorkspaces() async throws -> WorkspacesReport {

@@ -49,8 +49,13 @@ public struct Onboarding: Equatable, Sendable {
     /// `roots` are the project folders already saved in the settings: with one, the projects are known even when no
     /// single tracker is selected (the all-workspaces view reads them).
     public init(setup: SetupReport?, setupError: AbacusError?, overview: Overview?, roots: [String] = []) {
-        let steps = Dictionary((setup?.steps ?? []).map { ($0.step, $0) }, uniquingKeysWith: { a, _ in a })
+        let rawSteps = setup?.steps ?? []
+        var steps: [String: SetupStep] = Dictionary(minimumCapacity: rawSteps.count)
+        for s in rawSteps where steps[s.step] == nil {
+            steps[s.step] = s
+        }
         var rows: [Row] = []
+        rows.reserveCapacity(6)
         if setup == nil, let e = setupError, !Self.isUnsupported(e) {
             problem = Self.explain(e)
             rows.append(Row(id: "engine", title: "Engine", detail: "Not running.", status: .todo))
@@ -63,10 +68,21 @@ public struct Onboarding: Equatable, Sendable {
         let wsNeedsWork = ws.map { $0.state != "done" && !known } ?? false
         let wantsProjects = wsNeedsWork && ws.map { $0.state != "repair" && $0.state != "unavailable" } == true
         if let ws {
-            let where_ = roots.map { Sanitize.line($0) }.joined(separator: ", ")
+            let detail: String
+            if known && ws.state != "done" {
+                let where_ = roots.count == 1 ? Sanitize.line(roots[0]) : roots.map(Sanitize.line).joined(separator: ", ")
+                detail = "Your projects are found in \(where_)."
+            } else if wantsProjects {
+                detail = Self.projectsNeeded
+            } else {
+                detail = Self.detail(
+                    ws,
+                    done: ws.message.contains("found") ? Sanitize.line(ws.message) : "Your project trackers are found.",
+                    needed: Self.projectsNeeded
+                )
+            }
             rows.append(Row(id: "workspace", title: "Projects",
-                detail: known && ws.state != "done" ? "Your projects are found in \(where_)." : wantsProjects ? Self.projectsNeeded : Self.detail(ws, done: ws.message.contains("found") ? Sanitize.line(ws.message) : "Your project trackers are found.",
-                needed: Self.projectsNeeded),
+                detail: detail,
                 status: known ? .done : (ws.state == "blocked" ? .todo : Self.status(ws))))
         }
         if let a = steps["actor"] {
@@ -77,11 +93,20 @@ public struct Onboarding: Equatable, Sendable {
             rows.append(Row(id: "queues", title: "Queues", detail: Self.detail(q, done: "Queues can run work.", needed: "Optional. Lets Abacus run queued work."),
                 status: q.state == "done" ? .done : .optional))
         }
-        if let b = overview?.domainLines.first(where: { $0.domain == "board" }) {
+        var boardLine: DomainLine?
+        var agentsLine: DomainLine?
+        if let lines = overview?.domainLines {
+            for line in lines {
+                if boardLine == nil, line.domain == "board" { boardLine = line }
+                else if agentsLine == nil, line.domain == "agents" { agentsLine = line }
+                if boardLine != nil, agentsLine != nil { break }
+            }
+        }
+        if let b = boardLine {
             let ok: Bool = { if case .connected = b.state { true } else { false } }()
             rows.append(Row(id: "board", title: "Board", detail: ok ? "Connected." : "Optional. Add your team board's address under Settings.", status: ok ? .done : .optional))
         }
-        if let a = overview?.domainLines.first(where: { $0.domain == "agents" }) {
+        if let a = agentsLine {
             let ok: Bool = { if case .connected = a.state { true } else { false } }()
             rows.append(Row(id: "agents", title: "Agents", detail: ok ? Sanitize.line(a.line) : "None found yet. They show up here once a coding agent is running.", status: ok ? .done : .optional))
         }

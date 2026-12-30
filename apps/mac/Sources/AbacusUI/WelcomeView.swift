@@ -111,11 +111,20 @@ struct WelcomeView: View {
             savedFolders = syncStore.savedFolderBookmarks()
         } catch let err as HostConfigSyncError {
             bookmarkError = err.userMessage
+            return
         } catch {
             bookmarkError = HostConfigSyncError.bookmarkUnavailable(url.path).userMessage
+            return
         }
 
-        if model.api is AppStoreBackend {
+        if let sandbox = model.api as? SandboxFleetBackend {
+            model.welcomeDismissed = true
+            Task {
+                await sandbox.invalidateCache()
+                await model.refreshSetup()
+                await model.refreshCurrent()
+            }
+        } else if model.api is AppStoreBackend {
             model.welcomeDismissed = true
         } else if model.onboarding?.problem == nil {
             let key = pickingKind == .oneProject ? "tracker_dir" : "roots"

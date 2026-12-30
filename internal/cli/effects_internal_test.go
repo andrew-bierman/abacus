@@ -55,8 +55,9 @@ func TestEveryRegisteredCommandIsClassified(t *testing.T) {
 	}
 }
 
-// init and up read and change this machine, so demo mode refuses them even as a --dry-run; of the probe verbs
-// only presets answers from what is built in (list reads the real config.toml, test runs the probes).
+// up reads and changes this machine, so demo mode refuses it even as a --dry-run. init is refused unless it
+// is a --dry-run plan (init then refuses --tailscale and the like itself). Of the probe verbs presets and
+// list answer from what is built in; test and render run the probes.
 func TestHostCommandsInDemoMode(t *testing.T) {
 	for _, tc := range []struct {
 		args    []string
@@ -64,8 +65,9 @@ func TestHostCommandsInDemoMode(t *testing.T) {
 	}{
 		{[]string{"init"}, true},
 		{[]string{"init", "--yes"}, true},
-		{[]string{"init", "--dry-run"}, true},
-		{[]string{"init", "--dry-run", "--tailscale"}, true},
+		{[]string{"init", "--dry-run"}, false},
+		{[]string{"init", "--dry-run", "--json"}, false},
+		{[]string{"init", "--tailscale"}, true},
 		{[]string{"up"}, true},
 		{[]string{"up", "--once"}, true},
 		{[]string{"up", "--dry-run"}, true},
@@ -73,8 +75,9 @@ func TestHostCommandsInDemoMode(t *testing.T) {
 		{[]string{"probe", "test", "cswap"}, true},
 		{[]string{"probe", "test", "--all"}, true},
 		{[]string{"probe", "newverb"}, true},
-		{[]string{"probe", "list"}, true},
-		{[]string{"probe", "list", "--json"}, true},
+		{[]string{"probe", "render", "cswap"}, true},
+		{[]string{"probe", "list"}, false},
+		{[]string{"probe", "list", "--json"}, false},
 		{[]string{"probe", "--json", "presets"}, true},
 		{[]string{"probe", "presets"}, false},
 		{[]string{"probe", "presets", "--json"}, false},

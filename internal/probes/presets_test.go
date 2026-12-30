@@ -3,6 +3,7 @@ package probes
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -288,12 +289,149 @@ func TestPresets_SampleOutputsValidateThroughMapAndSchema(t *testing.T) {
 			t.Fatalf("unexpected gh-runs table: %+v", card.Blocks[4])
 		}
 	})
+
+	t.Run("gh-prs card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "gh-prs", Preset: "gh-prs"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 || resolved.TTLSeconds != 60 {
+			t.Fatalf("unexpected gh-prs preset: %+v", resolved)
+		}
+		sample := []byte(`[
+  {"number": 544, "title": "feat: pair discovery", "headRefName": "feat/pair", "isDraft": false, "reviewDecision": "APPROVED", "mergeStateStatus": "CLEAN", "statusCheckRollup": [{"conclusion": "SUCCESS", "status": "COMPLETED"}]},
+  {"number": 545, "title": "feat: card blocks", "headRefName": "feat/blocks", "isDraft": false, "reviewDecision": "", "mergeStateStatus": "BLOCKED", "statusCheckRollup": [{"conclusion": "", "status": "QUEUED"}]},
+  {"number": 546, "title": "fix: conflict", "headRefName": "fix/c", "isDraft": false, "reviewDecision": "", "mergeStateStatus": "DIRTY", "statusCheckRollup": []},
+  {"number": 547, "title": "wip: draft", "headRefName": "wip/d", "isDraft": true, "reviewDecision": "", "mergeStateStatus": "CLEAN", "statusCheckRollup": []}
+]`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "gh-open-prs" || card.Tone != "fail" || len(card.Blocks) != 6 {
+			t.Fatalf("unexpected gh-prs card: %+v", decoded)
+		}
+		table := card.Blocks[5]
+		if table.Type != BlockTable || len(table.Rows) != 4 {
+			t.Fatalf("unexpected gh-prs table: %+v", table)
+		}
+		if table.Rows[0][3] != "passing" || table.Rows[1][3] != "pending" || table.Rows[2][3] != "conflict" || table.Rows[3][3] != "draft" {
+			t.Fatalf("unexpected gh-prs status classifications: %+v", table.Rows)
+		}
+
+		// Empty PR list stays muted/clear and valid.
+		emptyMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`[]`), resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("empty gh-prs map: %v", err)
+		}
+		emptyDecoded, err := DecodeEnvelope(emptyMapped)
+		if err != nil {
+			t.Fatalf("empty gh-prs decode: %v", err)
+		}
+		if emptyDecoded.(CardPayload).Tone != "muted" {
+			t.Fatalf("expected muted tone for empty gh-prs, got %+v", emptyDecoded)
+		}
+	})
+
+	t.Run("brew-outdated card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "brew-outdated", Preset: "brew-outdated"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 || resolved.TTLSeconds != 300 {
+			t.Fatalf("unexpected brew-outdated preset: %+v", resolved)
+		}
+		sample := []byte(`{
+  "formulae": [{"name": "gh", "installed_versions": ["2.60.0"], "current_version": "2.63.0"}],
+  "casks": [{"name": "ghostty", "installed_versions": ["1.0.0"], "current_version": "1.1.0"}]
+}`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "macmini")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "brew-outdated" || card.Tone != "warn" || len(card.Blocks) != 4 {
+			t.Fatalf("unexpected brew-outdated card: %+v", decoded)
+		}
+		table := card.Blocks[3]
+		if table.Type != BlockTable || len(table.Rows) != 2 || table.Rows[0][1] != "formula" || table.Rows[1][1] != "cask" {
+			t.Fatalf("unexpected brew-outdated table: %+v", table)
+		}
+
+		// Up-to-date output omits table cleanly with tone=ok.
+		cleanMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`{"formulae":[],"casks":[]}`), resolved.Map, fixedNow, "macmini")
+		if err != nil {
+			t.Fatalf("clean brew map: %v", err)
+		}
+		cleanDecoded, err := DecodeEnvelope(cleanMapped)
+		if err != nil {
+			t.Fatalf("clean brew decode: %v", err)
+		}
+		cleanCard := cleanDecoded.(CardPayload)
+		if cleanCard.Tone != "ok" || len(cleanCard.Blocks) != 3 {
+			t.Fatalf("expected ok tone and 3 blocks when up to date, got %+v", cleanCard)
+		}
+	})
+
+	t.Run("systemd-failed card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "systemd-failed", Preset: "systemd-failed"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 || resolved.TTLSeconds != 60 {
+			t.Fatalf("unexpected systemd-failed preset: %+v", resolved)
+		}
+		sample := []byte(`[
+  {"unit": "caddy.service", "load": "loaded", "active": "failed", "sub": "failed", "description": "Caddy web server"}
+]`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "systemd-failed" || card.Tone != "fail" || len(card.Blocks) != 3 {
+			t.Fatalf("unexpected systemd-failed card: %+v", decoded)
+		}
+		if card.Blocks[2].Type != BlockTable || len(card.Blocks[2].Rows) != 1 || card.Blocks[2].Rows[0][0] != "caddy.service" {
+			t.Fatalf("unexpected systemd-failed table: %+v", card.Blocks[2])
+		}
+
+		// Zero failed units yields healthy ok card without empty table.
+		okMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`[]`), resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("healthy systemd map: %v", err)
+		}
+		okDecoded, err := DecodeEnvelope(okMapped)
+		if err != nil {
+			t.Fatalf("healthy systemd decode: %v", err)
+		}
+		okCard := okDecoded.(CardPayload)
+		if okCard.Tone != "ok" || len(okCard.Blocks) != 2 {
+			t.Fatalf("expected healthy ok card with 2 blocks, got %+v", okCard)
+		}
+	})
 }
 
 func TestPresets_ListAndFallback(t *testing.T) {
 	all := Presets()
-	if len(all) != 7 {
-		t.Fatalf("expected 7 built-in presets, got %d", len(all))
+	if len(all) != 14 {
+		t.Fatalf("expected 14 built-in presets, got %d", len(all))
 	}
 	for _, p := range all {
 		if p.Name == "" || p.Contract == "" || p.Description == "" || len(p.Cmd) == 0 || p.DefaultTTLSeconds <= 0 {
@@ -328,4 +466,125 @@ func TestPresets_ListAndFallback(t *testing.T) {
 
 func writeTestExec(path string) error {
 	return os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+}
+
+func TestRexToolPresets_FixturesAndEmpty(t *testing.T) {
+	t.Parallel()
+	fixedNow := time.Date(2026, 12, 29, 0, 10, 0, 0, time.UTC)
+
+	cases := []struct {
+		name      string
+		fixture   string
+		wantBin   string
+		autostart bool
+		wantTone  string
+		wantRows  int
+		wantCell  string
+	}{
+		{
+			name:     "rex-fleet",
+			fixture:  "rex-fleet-health.json",
+			wantBin:  "fleet",
+			wantTone: "fail",
+			wantRows: 2,
+			wantCell: "hetzner-5",
+		},
+		{
+			name:      "rex-ledger",
+			fixture:   "rex-ledger-list.json",
+			wantBin:   "rex",
+			autostart: true,
+			wantTone:  "warn",
+			wantRows:  2,
+			wantCell:  "go test ./internal/probes/",
+		},
+		{
+			name:      "rex-status",
+			fixture:   "rex-status-triage.json",
+			wantBin:   "rex",
+			autostart: true,
+			wantTone:  "warn",
+			wantRows:  3,
+			wantCell:  "abacus",
+		},
+		{
+			name:      "rex-worktree-ops",
+			fixture:   "rex-worktree-ops-ports.json",
+			wantBin:   "rex",
+			autostart: true,
+			wantTone:  "warn",
+			wantRows:  2,
+			wantCell:  "feat-x",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			resolved, err := ResolveProbePreset(core.ProbeConfig{Preset: tc.name})
+			if err != nil {
+				t.Fatalf("ResolveProbePreset(%s): %v", tc.name, err)
+			}
+			if resolved.Contract != SchemaCardV1 || resolved.TTLSeconds != 60 || len(resolved.Cmd) == 0 {
+				t.Fatalf("unexpected resolved preset: %+v", resolved)
+			}
+			if resolved.Cmd[0] != tc.wantBin {
+				t.Fatalf("expected binary %q, got %q (cmd=%v)", tc.wantBin, resolved.Cmd[0], resolved.Cmd)
+			}
+			if tc.autostart && (len(resolved.Cmd) < 2 || resolved.Cmd[1] != "--autostart=false") {
+				t.Fatalf("expected --autostart=false as first arg to rex, got %v", resolved.Cmd)
+			}
+
+			raw, err := os.ReadFile(filepath.Join("testdata", tc.fixture))
+			if err != nil {
+				t.Fatalf("read fixture %s: %v", tc.fixture, err)
+			}
+			mapped, err := ApplyProbeMapWithVars(context.Background(), raw, resolved.Map, fixedNow, "nucbox")
+			if err != nil {
+				t.Fatalf("ApplyProbeMapWithVars: %v", err)
+			}
+			decoded, err := DecodeEnvelope(mapped)
+			if err != nil {
+				t.Fatalf("DecodeEnvelope: %v", err)
+			}
+			card, ok := decoded.(CardPayload)
+			if !ok {
+				t.Fatalf("expected CardPayload, got %T", decoded)
+			}
+			if card.ID != tc.name || card.Title != tc.name || card.Tone != tc.wantTone {
+				t.Fatalf("unexpected card header: id=%q title=%q tone=%q", card.ID, card.Title, card.Tone)
+			}
+			if len(card.Blocks) != 2 || card.Blocks[0].Type != BlockKVList || card.Blocks[1].Type != BlockTable {
+				t.Fatalf("expected [kv_list, table], got %+v", card.Blocks)
+			}
+			if got := len(card.Blocks[1].Rows); got != tc.wantRows || got > 20 {
+				t.Fatalf("expected %d rows (max 20), got %d", tc.wantRows, got)
+			}
+			if card.Blocks[1].Rows[0][0] != tc.wantCell {
+				t.Fatalf("expected first cell %q, got %q", tc.wantCell, card.Blocks[1].Rows[0][0])
+			}
+
+			// No results must still give a valid muted card with zero rows. Rex prints an empty
+			// Lua table as {} and not [], so each *-empty.json fixture is the tool's real
+			// zero-result document; a bare {} covers a document with every field missing.
+			emptyRaw, err := os.ReadFile(filepath.Join("testdata", strings.TrimSuffix(tc.fixture, ".json")+"-empty.json"))
+			if err != nil {
+				t.Fatalf("read empty fixture: %v", err)
+			}
+			for label, in := range map[string][]byte{"empty fixture": emptyRaw, "bare object": []byte(`{}`)} {
+				emptyMapped, err := ApplyProbeMapWithVars(context.Background(), in, resolved.Map, fixedNow, "nucbox")
+				if err != nil {
+					t.Fatalf("%s: ApplyProbeMapWithVars: %v", label, err)
+				}
+				emptyDecoded, err := DecodeEnvelope(emptyMapped)
+				if err != nil {
+					t.Fatalf("%s: DecodeEnvelope: %v", label, err)
+				}
+				emptyCard, ok := emptyDecoded.(CardPayload)
+				if !ok || emptyCard.Tone != "muted" || len(emptyCard.Blocks) != 2 || len(emptyCard.Blocks[1].Rows) != 0 {
+					t.Fatalf("%s: unexpected empty card: %+v", label, emptyDecoded)
+				}
+			}
+		})
+	}
 }

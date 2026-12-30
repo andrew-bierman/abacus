@@ -10,7 +10,8 @@ this page puts them side by side. To report a problem, see [SECURITY.md](../SECU
 - The audit log of those changes.
 - Your credentials (tracker, Board token): Abacus does not store them, scrubs the environment child tools run
   with, and never logs task text, tokens or argv values. The probe commands and scripts that `abacus up` and
-  `abacus probe test` run are the exception to the scrubbing: they get your whole environment.
+  `abacus probe test` run are your own programs and keep your environment, except the variables `config.toml` names
+  as Abacus's own bearer tokens and the loader variables (see below).
 - The built-in tool cache: the programs Abacus starts on your behalf.
 
 ## Trust boundaries
@@ -51,8 +52,11 @@ this page puts them side by side. To report a problem, see [SECURITY.md](../SECU
 
 - **What it runs.** To answer a request it runs the `cmd` (or fetches the `url`) of the matching `[[probes]]` entries
   and runs the scripts in `probes.d/`. With no `config.toml` it runs the presets whose tools are on your `PATH`. A request cannot choose the
-  command or its arguments. These programs run with your rights and your **unscrubbed** environment, unlike the tools in
-  the first row above, so they can read every token in it. Each run has a deadline and a 1 MiB output limit, at most four
+  command or its arguments. These programs run with your rights and your environment, unlike the tools in
+  the first row above, so they can read the tokens in it. Three things are removed first: the variables that hold
+  Abacus's own bearer tokens (`token_env` under `[hub]` or `--token-env`, every `bearer_token_env` under `[[hub.hosts]]`
+  and `[[probes]]`, and `ABACUS_HOST_TOKEN`), so a probe script cannot answer as this host or call the others;
+  `DYLD_*` and `LD_*`; and `BASH_ENV` and `ENV`. Everything else stays, including the token `[[tasks.github]]` names. Each run has a deadline and a 1 MiB output limit, at most four
   run at once for an endpoint, and answers are cached (60 seconds unless you set `--ttl`). Which scripts in `probes.d/`
   qualify is in [where abacus writes](where-abacus-writes.md).
 

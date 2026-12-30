@@ -101,9 +101,28 @@ public final class UpdateModel {
 
     /// Dotted numbers compared one by one (0.20.10 is newer than 0.20.9); a part that is not a number counts as 0.
     public static func isNewer(_ a: String, than b: String) -> Bool {
-        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
-        for i in 0..<max(x.count, y.count) {
-            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+        let aBytes = a.utf8
+        let bBytes = b.utf8
+        var ai = aBytes.startIndex
+        var bi = bBytes.startIndex
+        let aEnd = aBytes.endIndex
+        let bEnd = bBytes.endIndex
+
+        func nextSegment(_ s: String, _ bytes: String.UTF8View, _ idx: inout String.UTF8View.Index, end: String.UTF8View.Index) -> Int {
+            while idx < end, bytes[idx] == 0x2E { // '.'
+                bytes.formIndex(after: &idx)
+            }
+            guard idx < end else { return 0 }
+            let segStart = idx
+            while idx < end, bytes[idx] != 0x2E {
+                bytes.formIndex(after: &idx)
+            }
+            return Int(s[segStart..<idx]) ?? 0
+        }
+
+        while ai < aEnd || bi < bEnd {
+            let l = nextSegment(a, aBytes, &ai, end: aEnd)
+            let r = nextSegment(b, bBytes, &bi, end: bEnd)
             if l != r { return l > r }
         }
         return false

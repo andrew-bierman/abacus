@@ -32,7 +32,7 @@ These two live in `$XDG_CONFIG_HOME/abacus` or, when that is not set, `~/.config
   `abacus init` writes it. Abacus reads it at start, and `abacus up`, `probe`, `doctor` and `config validate` read it
   too. It names the environment variables that hold tokens, never the tokens. See [config](config.md).
 - `probes.d/` holds probe scripts of your own. Abacus never writes there. `abacus up` runs the scripts to answer
-  requests, with your rights and your whole environment; `abacus doctor` only lists them. A file counts only when it is a
+  requests, with your rights and your environment (without the variables that hold Abacus's own bearer tokens); `abacus doctor` only lists them. A file counts only when it is a
   regular file (not a symlink), its owner can execute it, its group and others cannot write to it, and its name does
   not start with a dot.
 
