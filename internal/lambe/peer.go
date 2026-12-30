@@ -146,8 +146,8 @@ func peerHost(addr string) string {
 }
 
 func hasControlOrSpace(s string) bool {
-	for _, r := range s {
-		if r <= 0x20 || r == 0x7f {
+	for i := 0; i < len(s); i++ {
+		if s[i] <= 0x20 || s[i] == 0x7f {
 			return true
 		}
 	}
@@ -185,6 +185,9 @@ func tailscaleEndpoint(addr string) bool {
 	return tailscaleHost(host)
 }
 
+// tailscaleV6Prefix is the 48-bit Tailscale ULA prefix fd7a:115c:a1e0::/48.
+var tailscaleV6Prefix = []byte{0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0}
+
 func tailscaleHost(host string) bool {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if ip := net.ParseIP(host); ip != nil {
@@ -192,25 +195,33 @@ func tailscaleHost(host string) bool {
 			return v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127
 		}
 		v6 := ip.To16()
-		prefix := net.ParseIP("fd7a:115c:a1e0::").To16()
-		return v6 != nil && prefix != nil && bytes.Equal(v6[:6], prefix[:6])
+		return v6 != nil && bytes.Equal(v6[:6], tailscaleV6Prefix)
 	}
 	if !strings.HasSuffix(host, ".ts.net") || len(host) > 253 || hasControlOrSpace(host) {
 		return false
 	}
-	labels := strings.Split(host, ".")
-	if len(labels) < 3 { // must have a name before ts.net
-		return false
-	}
-	for _, label := range labels {
+	labelCount := 0
+	for rest := host; ; {
+		var label string
+		var more bool
+		if dot := strings.IndexByte(rest, '.'); dot >= 0 {
+			label, rest, more = rest[:dot], rest[dot+1:], true
+		} else {
+			label = rest
+		}
+		labelCount++
 		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
 		}
-		for _, r := range label {
-			if !(r >= 'a' && r <= 'z') && !(r >= '0' && r <= '9') && r != '-' {
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-' {
 				return false
 			}
 		}
+		if !more {
+			break
+		}
 	}
-	return true
+	return labelCount >= 3 // must have a name before ts.net
 }

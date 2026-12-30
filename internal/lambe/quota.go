@@ -76,16 +76,20 @@ func (m *Module) QuotaRateLimits(ctx context.Context) ([]core.RateLimit, error) 
 	if err != nil || len(resps) == 0 {
 		return nil, err
 	}
+	type acctKey struct {
+		harness string
+		account string
+	}
 	type keyed struct {
 		limit core.RateLimit
 		ts    time.Time
 		order int
 	}
-	byAccount := map[string]keyed{}
+	byAccount := make(map[acctKey]keyed, len(resps))
 	seq := 0
 	for _, q := range resps {
 		for _, rl := range QuotaToRateLimits(q, "") {
-			key := strings.ToLower(rl.Harness + "\x00" + rl.Account)
+			key := acctKey{harness: strings.ToLower(rl.Harness), account: strings.ToLower(rl.Account)}
 			ts, _ := time.Parse(time.RFC3339, rl.UpdatedAt)
 			prev, exists := byAccount[key]
 			if !exists || ts.After(prev.ts) {
@@ -126,9 +130,7 @@ func (m *Module) quotaSources(ctx context.Context) []stateSource {
 			Identity: m.o.Identity,
 			PidAlive: m.o.PidAlive,
 		}
-		if d, err := Discover(opts); err == nil {
-			descs = []Descriptor{d}
-		} else if all := DiscoverAll(opts); len(all) > 0 {
+		if all := DiscoverAll(opts); len(all) > 0 {
 			descs = all
 		}
 	}

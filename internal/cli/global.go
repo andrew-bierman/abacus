@@ -56,6 +56,10 @@ type globalRead struct {
 // readGlobal scans the roots and reads every project (a few at a time). A project that cannot be read is
 // reported, not fatal; the call fails only when there is nothing to scan or nothing was found.
 func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (globalRead, int, bool) {
+	return readGlobalWith(ctx, d, o, entries, nil)
+}
+
+func readGlobalWith(ctx context.Context, d Deps, o Options, entries []core.Entry, afterValidate func()) (globalRead, int, bool) {
 	ps := core.ResolveProviders(entries).Projects
 	if ps == nil {
 		return globalRead{}, failf(d, core.CodeNotConnected, "workspaces: not connected. %s\n", core.HowToConnectFor(core.DomainTasks)), false
@@ -63,6 +67,9 @@ func readGlobal(ctx context.Context, d Deps, o Options, entries []core.Entry) (g
 	roots, extra, rules, code, ok := scanRoots(d, o)
 	if !ok {
 		return globalRead{}, code, false
+	}
+	if afterValidate != nil {
+		afterValidate()
 	}
 	g := globalRead{Disc: rules.Apply(ps.DiscoverProjects(roots, append(extra, rules.IncludedDirs()...)))}
 	var store core.SnapshotStore
@@ -178,13 +185,31 @@ func runWorkspaces(rest []string, d Deps) int {
 	defer cancel()
 	o.All = true
 	entries := d.detect(ctx, o)
-	g, code, ok := readGlobal(ctx, d, o, entries)
+	var queuesDone chan []core.GlobalQueue
+	var afterValidate func()
+	if src, ok := core.ResolveProviders(entries).Queues.(core.GlobalQueueSource); ok {
+		afterValidate = func() {
+			queuesDone = make(chan []core.GlobalQueue, 1)
+			go func() {
+				var qs []core.GlobalQueue
+				if core.Recovered(func() {
+					if got, err := src.GlobalQueues(ctx); err == nil {
+						qs = got
+					}
+				}) != nil {
+					qs = nil
+				}
+				queuesDone <- qs
+			}()
+		}
+	}
+	g, code, ok := readGlobalWith(ctx, d, o, entries, afterValidate)
 	if !ok {
 		return code
 	}
 	rep := g.report(d.now(), o.Demo)
-	if src, ok := core.ResolveProviders(entries).Queues.(core.GlobalQueueSource); ok {
-		if qs, err := src.GlobalQueues(ctx); err == nil {
+	if queuesDone != nil {
+		if qs := <-queuesDone; len(qs) > 0 {
 			core.MatchQueues(rep.Workspaces, qs)
 		}
 	}

@@ -26,7 +26,11 @@ func sanitizeStrings(v reflect.Value) {
 		}
 	case reflect.String:
 		if v.CanSet() {
-			v.SetString(core.Sanitize(v.String()))
+			if s := v.String(); s != "" {
+				if clean := core.Sanitize(s); clean != s {
+					v.SetString(clean)
+				}
+			}
 		}
 	}
 }

@@ -3,6 +3,7 @@ package lambe
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -218,5 +219,57 @@ func TestQuotaToRateLimitsIgnoresUnavailableAndSanitizes(t *testing.T) {
 	}, "")
 	if len(got) != 1 || got[0].Account != "personal[0m" || got[0].SourceHost != "nucbox[31m" {
 		t.Fatalf("sanitized = %+v", got)
+	}
+}
+
+func TestTailscaleHostValidationAndQuotaSingleDiscover(t *testing.T) {
+	for _, tc := range []struct {
+		host string
+		want bool
+	}{
+		{"100.64.0.1", true},
+		{"100.127.255.254", true},
+		{"100.63.0.1", false},
+		{"fd7a:115c:a1e0::1", true},
+		{"fd7a:115c:a1e1::1", false},
+		{"nucbox.tail1234.ts.net", true},
+		{"nucbox.tail1234.ts.net.", true},
+		{"ts.net", false},
+		{"foo..ts.net", false},
+		{"-bad.tail.ts.net", false},
+		{"bad-.tail.ts.net", false},
+		{"bad_host.tail.ts.net", false},
+	} {
+		if got := tailscaleHost(tc.host); got != tc.want {
+			t.Errorf("tailscaleHost(%q) = %v, want %v", tc.host, got, tc.want)
+		}
+	}
+
+	// Verify quotaSources discovers descriptors in a single pass even when multiple daemons exist.
+	stateDir := t.TempDir()
+	liveDir := filepath.Join(stateDir, "live")
+	if err := os.MkdirAll(liveDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"a", "b"} {
+		desc := fmt.Sprintf(`{"schema_version":1,"instance":%q,"pid":%d,"addr":"127.0.0.1:%d","bearer_token":"tok-%s"}`, name, 1000+i, 9100+i, name)
+		if err := os.WriteFile(filepath.Join(liveDir, "stateapi-"+name+".json"), []byte(desc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aliveChecks := 0
+	m := New(Options{
+		StateDir: stateDir,
+		PidAlive: func(int) bool {
+			aliveChecks++
+			return true
+		},
+	})
+	srcs := m.quotaSources(context.Background())
+	if len(srcs) != 2 {
+		t.Fatalf("quotaSources len = %d, want 2", len(srcs))
+	}
+	if aliveChecks != 2 {
+		t.Fatalf("PidAlive called %d times across 2 daemons, want 2 (single DiscoverAll pass)", aliveChecks)
 	}
 }
