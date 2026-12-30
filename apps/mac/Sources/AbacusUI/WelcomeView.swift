@@ -18,9 +18,6 @@ struct WelcomeView: View {
     let syncStore: HostConfigSyncStore
     @Environment(\.tryDemo) private var tryDemo
     @Environment(\.openURL) private var openURL
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    #endif
     private enum Picking { case none, localFolder, projectsFolder, oneProject }
     @State private var picking = false
     @State private var pickingKind = Picking.none
@@ -28,14 +25,6 @@ struct WelcomeView: View {
     @State private var bookmarkError: String?
     @State private var syncedConfig: SyncedConfigPayload
     @State private var savedFolders: [LocalFolderBookmark]
-
-    private var isCompactWidth: Bool {
-        #if os(iOS)
-        horizontalSizeClass == .compact
-        #else
-        false
-        #endif
-    }
 
     static let docs = URL(string: "https://github.com/andrew-bierman/abacus#readme")!
     static let listed = 6
@@ -85,7 +74,7 @@ struct WelcomeView: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(isCompactWidth ? Space.lg : Space.xxl).frame(maxWidth: Layout.readableWidth, alignment: .leading).frame(maxWidth: .infinity)
+                .padding(Space.xxl).frame(maxWidth: Layout.readableWidth, alignment: .leading).frame(maxWidth: .infinity)
             }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
                 handlePickedFolder(result)
@@ -94,10 +83,6 @@ struct WelcomeView: View {
                 AddHostSheet(syncStore: syncStore, versions: model.versions) {
                     reloadSyncState()
                 }
-                #if os(iOS)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                #endif
             }
             .onReceive(NotificationCenter.default.publisher(for: NSUbiquitousKeyValueStore.didChangeExternallyNotification).receive(on: DispatchQueue.main)) { _ in
                 syncedConfig = syncStore.mergeRemotePayload()
@@ -116,16 +101,6 @@ struct WelcomeView: View {
         picking = true
     }
 
-    /// Sandboxed builds (iOS/iPadOS and Mac App Store, whether using `AppStoreBackend` or a sandbox
-    /// fleet backend) do not spawn a local CLI helper to persist `roots`, so saving the security-scoped
-    /// folder bookmark dismisses onboarding directly.
-    static func shouldDismissWelcomeOnLocalFolder(
-        api: any AbacusAPI,
-        supportsSubprocesses: Bool = PlatformCapabilities.supportsSubprocesses
-    ) -> Bool {
-        !supportsSubprocesses || api is AppStoreBackend
-    }
-
     private func handlePickedFolder(_ result: Result<URL, any Error>) {
         guard case .success(let url) = result else { return }
         bookmarkError = nil
@@ -134,16 +109,22 @@ struct WelcomeView: View {
         do {
             try syncStore.saveFolderBookmark(for: url)
             savedFolders = syncStore.savedFolderBookmarks()
-            PlatformHaptics.success()
         } catch let err as HostConfigSyncError {
             bookmarkError = err.userMessage
-            PlatformHaptics.warning()
+            return
         } catch {
             bookmarkError = HostConfigSyncError.bookmarkUnavailable(url.path).userMessage
-            PlatformHaptics.warning()
+            return
         }
 
-        if Self.shouldDismissWelcomeOnLocalFolder(api: model.api) {
+        if let sandbox = model.api as? SandboxFleetBackend {
+            model.welcomeDismissed = true
+            Task {
+                await sandbox.invalidateCache()
+                await model.refreshSetup()
+                await model.refreshCurrent()
+            }
+        } else if model.api is AppStoreBackend {
             model.welcomeDismissed = true
         } else if model.onboarding?.problem == nil {
             let key = pickingKind == .oneProject ? "tracker_dir" : "roots"
@@ -161,10 +142,7 @@ struct WelcomeView: View {
                     Text("Tour live Factory lanes, agent heartbeats, and quota pace bars with zero setup.")
                         .font(.rowDetail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } action: {
-                    Button("Explore Demo") {
-                        PlatformHaptics.selection()
-                        tryDemo()
-                    }
+                    Button("Explore Demo") { tryDemo() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .keyboardShortcut(.defaultAction)
@@ -234,32 +212,16 @@ struct WelcomeView: View {
         @ViewBuilder content: () -> Content,
         @ViewBuilder action: () -> Action
     ) -> some View {
-        if isCompactWidth {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                HStack(alignment: .top, spacing: Space.md) {
-                    Image(systemName: systemImage)
-                        .font(.sectionTitle)
-                        .foregroundStyle(Tone.neutral.color)
-                        .frame(width: IconSize.slot)
-                    VStack(alignment: .leading, spacing: Space.xxs) {
-                        content()
-                    }
-                }
-                action()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .center, spacing: Space.md) {
+            Image(systemName: systemImage)
+                .font(.sectionTitle)
+                .foregroundStyle(Tone.neutral.color)
+                .frame(width: IconSize.slot)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                content()
             }
-        } else {
-            HStack(alignment: .center, spacing: Space.md) {
-                Image(systemName: systemImage)
-                    .font(.sectionTitle)
-                    .foregroundStyle(Tone.neutral.color)
-                    .frame(width: IconSize.slot)
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    content()
-                }
-                Spacer()
-                action()
-            }
+            Spacer()
+            action()
         }
     }
 
@@ -309,28 +271,18 @@ struct WelcomeView: View {
                     .accessibilityHint("Nothing is written until you review and confirm it.")
             }
         }
-        if isCompactWidth {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                secondaryActionLinks(o)
+        HStack(spacing: Space.lg) {
+            if o.problem == nil {
+                if o.needsProjects, !(model.suggestions.value?.workspaces ?? []).isEmpty {
+                    Button("Choose another folder...") { choose(.projectsFolder) }.linkButtonStyle()
+                }
+                Button("Open just one project...") { choose(.oneProject) }.linkButtonStyle()
+                    .help("Use a single project's tasks instead of all of them")
             }
-        } else {
-            HStack(spacing: Space.lg) {
-                secondaryActionLinks(o)
-            }
+            if o.problem != nil { Button("Check the details") { model.showDiagnostics() }.linkButtonStyle().help("Open Settings > Doctor") }
+            Button("Read the guide") { openURL(Self.docs) }.linkButtonStyle()
+            Button("Skip for now") { model.welcomeDismissed = true }.linkButtonStyle()
         }
-    }
-
-    @ViewBuilder private func secondaryActionLinks(_ o: Onboarding) -> some View {
-        if o.problem == nil {
-            if o.needsProjects, !(model.suggestions.value?.workspaces ?? []).isEmpty {
-                Button("Choose another folder...") { choose(.projectsFolder) }.linkButtonStyle()
-            }
-            Button("Open just one project...") { choose(.oneProject) }.linkButtonStyle()
-                .help("Use a single project's tasks instead of all of them")
-        }
-        if o.problem != nil { Button("Check the details") { model.showDiagnostics() }.linkButtonStyle().help("Open Settings > Doctor") }
-        Button("Read the guide") { openURL(Self.docs) }.linkButtonStyle()
-        Button("Skip for now") { model.welcomeDismissed = true }.linkButtonStyle()
     }
 
     static func symbol(_ s: Onboarding.Status) -> String {

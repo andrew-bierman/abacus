@@ -4,16 +4,6 @@ import Testing
 @testable import AbacusUI
 
 @MainActor @Suite struct WelcomeAndSectionsHotPathTests {
-    @Test func welcomeFolderDismissalCoversSandboxedAndAppStoreBackends() {
-        let appStore = AppStoreBackend(appVersion: "1.0.0", demo: false)
-        let demo = DemoBackend()
-
-        #expect(WelcomeView.shouldDismissWelcomeOnLocalFolder(api: appStore, supportsSubprocesses: true))
-        #expect(WelcomeView.shouldDismissWelcomeOnLocalFolder(api: appStore, supportsSubprocesses: false))
-        #expect(WelcomeView.shouldDismissWelcomeOnLocalFolder(api: demo, supportsSubprocesses: false))
-        #expect(!WelcomeView.shouldDismissWelcomeOnLocalFolder(api: demo, supportsSubprocesses: true))
-    }
-
     @Test func sectionAndEnumLabelsMatchCapitalizedRawValues() {
         for section in AppSection.allCases {
             #expect(section.title == section.rawValue.capitalized)
