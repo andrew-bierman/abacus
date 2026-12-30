@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // DefaultLabelConventions are the session or tab labels that name an item exactly, as templates
@@ -37,12 +38,41 @@ func alnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 // dot does not. Label and id are compared case-insensitively and trimmed; the label is whatever
 // the caller has, so match on the full text and clip only what is shown.
 func MatchSessionLabel(label, id string, conventions []string) (PlacementMatch, bool) {
-	l, want := strings.ToLower(strings.TrimSpace(label)), strings.ToLower(strings.TrimSpace(id))
-	if len([]rune(want)) < 2 {
+	return NewLabelMatcher(id, conventions).MatchLower(strings.ToLower(strings.TrimSpace(label)))
+}
+
+// LabelMatcher is MatchSessionLabel for one id and one set of conventions, prepared once so a
+// caller that tests the id against many labels (every pane of every session) lowercases the id and
+// expands the conventions a single time. Pair it with labels the caller has already trimmed and
+// lowercased once, since the labels are the repeated side.
+type LabelMatcher struct {
+	want  string
+	exact []string
+}
+
+// NewLabelMatcher prepares id against conventions (nil or empty means DefaultLabelConventions). An
+// id shorter than two characters gives a matcher that matches nothing.
+func NewLabelMatcher(id string, conventions []string) LabelMatcher {
+	want := strings.ToLower(strings.TrimSpace(id))
+	if utf8.RuneCountInString(want) < 2 {
+		return LabelMatcher{}
+	}
+	conv := ValidConventions(conventions)
+	exact := make([]string, len(conv))
+	for i, c := range conv {
+		exact[i] = strings.ReplaceAll(strings.ToLower(c), "{id}", want)
+	}
+	return LabelMatcher{want: want, exact: exact}
+}
+
+// MatchLower is MatchSessionLabel for a label that is already trimmed and lower-cased.
+func (m LabelMatcher) MatchLower(l string) (PlacementMatch, bool) {
+	want := m.want
+	if want == "" {
 		return "", false
 	}
-	for _, c := range ValidConventions(conventions) {
-		if l == strings.ReplaceAll(strings.ToLower(c), "{id}", want) {
+	for _, e := range m.exact {
+		if l == e {
 			return MatchExact, true
 		}
 	}
@@ -55,14 +85,16 @@ func MatchSessionLabel(label, id string, conventions []string) (PlacementMatch, 
 		end := i + len(want)
 		before, after := true, true
 		if i > 0 {
-			r := []rune(l[:i])
-			before = !isIDRune(r[len(r)-1])
+			r, _ := utf8.DecodeLastRuneInString(l[:i])
+			before = !isIDRune(r)
 		}
 		if end < len(l) {
-			r := []rune(l[end:])
-			after = !isIDRune(r[0])
-			if r[0] == '.' && len(r) > 1 && alnum(r[1]) {
-				after = false
+			r, size := utf8.DecodeRuneInString(l[end:])
+			after = !isIDRune(r)
+			if r == '.' && end+size < len(l) {
+				if r2, _ := utf8.DecodeRuneInString(l[end+size:]); alnum(r2) {
+					after = false
+				}
 			}
 		}
 		if before && after {

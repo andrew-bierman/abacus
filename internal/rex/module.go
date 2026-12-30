@@ -773,8 +773,9 @@ func (m *Module) Workspace(ctx context.Context, items []core.WorkspaceItem) (cor
 		rep.State, rep.Reason, rep.HowToConnect = core.Connected, "", ""
 		rep.Stale = rep.Stale || r.stale
 		rep.Truncated = rep.Truncated || r.res.truncated
+		pl := newPlacer(r.res.ss, r.blocks, r.wins, m.o.LabelConventions)
 		for _, it := range r.items {
-			p, amb := placeIn(it, r.res.ss, r.blocks, r.wins, m.o.LabelConventions)
+			p, amb := pl.place(it)
 			if p != nil {
 				rep.Placements = append(rep.Placements, *p)
 			}

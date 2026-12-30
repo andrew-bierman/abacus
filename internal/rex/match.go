@@ -41,15 +41,23 @@ type window struct {
 // (`bd-7` for slug `bd-7`, not `bd-7-fix`). The dev and tests panes of a worktree claim nothing, so
 // one worktree never makes an item ambiguous. The prefix `wt` is the tool's default.
 func matchLabel(text, id string, conventions []string) (core.PlacementMatch, bool) {
-	if m, ok := core.MatchSessionLabel(text, id, conventions); ok {
+	return matchLabelWith(text, strings.ToLower(strings.TrimSpace(text)), core.NewLabelMatcher(id, conventions))
+}
+
+// matchLabelWith is matchLabel with the id's matcher prepared and the label lower-cased once, so
+// placing many items over many panes does not redo either per pair. low is the lower-cased, trimmed text.
+func matchLabelWith(text, low string, lm core.LabelMatcher) (core.PlacementMatch, bool) {
+	if m, ok := lm.MatchLower(low); ok {
 		return m, true
 	}
+	// Lower-casing works rune by rune, so the lower-cased inner label is the slice of low between
+	// the (ASCII, case-sensitive) wrapper, and no new string is built for it.
 	l := strings.TrimSpace(text)
 	switch {
 	case strings.HasPrefix(l, "wt.") && strings.HasSuffix(l, ".agent") && len(l) > len("wt..agent"):
-		return core.MatchSessionLabel(l[len("wt."):len(l)-len(".agent")], id, conventions)
+		return lm.MatchLower(strings.TrimSpace(low[len("wt.") : len(low)-len(".agent")]))
 	case strings.HasPrefix(l, "fm-") && len(l) > len("fm-"):
-		return core.MatchSessionLabel(l[len("fm-"):], id, conventions)
+		return lm.MatchLower(strings.TrimSpace(low[len("fm-"):]))
 	}
 	return "", false
 }
@@ -73,11 +81,54 @@ func place(it core.WorkspaceItem, sessions []session, blocks map[string][]block,
 // placeIn is place that also looks at window (tab) labels: after the panes, before the session's own
 // name, a window named for the item is the claim, and a jump goes to the pane it focuses.
 func placeIn(it core.WorkspaceItem, sessions []session, blocks map[string][]block, windows map[string][]window, conventions []string) (*core.Placement, *core.Ambiguity) {
+	return newPlacer(sessions, blocks, windows, conventions).place(it)
+}
+
+// placer places many items among one host's sessions. It lower-cases every label once, where
+// placing item by item would lower-case each of the host's (up to maxBlockSessions x maxBlocks)
+// pane labels again for every item.
+type placer struct {
+	sessions    []session
+	blocks      map[string][]block
+	windows     map[string][]window
+	conventions []string
+	sessLow     []string
+	blockLow    map[string][]string
+	winLow      map[string][]string
+}
+
+func lowerLabel(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+func newPlacer(sessions []session, blocks map[string][]block, windows map[string][]window, conventions []string) *placer {
+	p := &placer{sessions: sessions, blocks: blocks, windows: windows, conventions: conventions,
+		sessLow: make([]string, len(sessions)), blockLow: make(map[string][]string, len(blocks)), winLow: make(map[string][]string, len(windows))}
+	for i, s := range sessions {
+		p.sessLow[i] = lowerLabel(s.text)
+		if _, done := p.blockLow[s.ID]; done {
+			continue
+		}
+		bl := make([]string, len(blocks[s.ID]))
+		for j, b := range blocks[s.ID] {
+			bl[j] = lowerLabel(b.text)
+		}
+		p.blockLow[s.ID] = bl
+		wl := make([]string, len(windows[s.ID]))
+		for j, w := range windows[s.ID] {
+			wl[j] = lowerLabel(w.text)
+		}
+		p.winLow[s.ID] = wl
+	}
+	return p
+}
+
+func (p *placer) place(it core.WorkspaceItem) (*core.Placement, *core.Ambiguity) {
+	lm := core.NewLabelMatcher(it.ID, p.conventions)
 	var cands []core.Placement
-	for _, s := range sessions {
+	for si, s := range p.sessions {
 		found := false
-		for _, b := range blocks[s.ID] {
-			m, ok := matchLabel(b.text, it.ID, conventions)
+		bl := p.blockLow[s.ID]
+		for bi, b := range p.blocks[s.ID] {
+			m, ok := matchLabelWith(b.text, bl[bi], lm)
 			if !ok {
 				continue
 			}
@@ -87,8 +138,9 @@ func placeIn(it core.WorkspaceItem, sessions []session, blocks map[string][]bloc
 		if found {
 			continue
 		}
-		for _, w := range windows[s.ID] {
-			if m, ok := matchLabel(w.text, it.ID, conventions); ok {
+		wl := p.winLow[s.ID]
+		for wi, w := range p.windows[s.ID] {
+			if m, ok := matchLabelWith(w.text, wl[wi], lm); ok {
 				found = true
 				cands = append(cands, core.Placement{ID: core.PlacementID(it, it.Host, s.ID+"/"+w.Focused), Item: it, Host: it.Host, Session: s.ID, Tab: core.ClipRunes(w.text, core.MaxLabelRunes), Label: s.Label, Block: w.Focused, Match: m})
 			}
@@ -96,7 +148,7 @@ func placeIn(it core.WorkspaceItem, sessions []session, blocks map[string][]bloc
 		if found {
 			continue
 		}
-		if m, ok := matchLabel(s.text, it.ID, conventions); ok {
+		if m, ok := matchLabelWith(s.text, p.sessLow[si], lm); ok {
 			cands = append(cands, core.Placement{ID: core.PlacementID(it, it.Host, s.ID), Item: it, Host: it.Host, Session: s.ID, Label: s.Label, Match: m})
 		}
 	}
