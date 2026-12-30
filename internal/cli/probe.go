@@ -164,7 +164,8 @@ func runProbeTest(subRest []string, d Deps) int {
 		return writeProbeTestResult(d, probeName, *asJSON, nil, err)
 	}
 
-	decoded, err := executeAndValidateProbe(context.Background(), resolved, d.getenv)
+	ctx := probes.WithoutEnv(context.Background(), probeTokenEnvAt(resolvedPath)...)
+	decoded, err := executeAndValidateProbe(ctx, resolved, d.getenv)
 	return writeProbeTestResult(d, probeName, *asJSON, decoded, err)
 }
 
@@ -174,6 +175,7 @@ func runProbeTestAll(d Deps, cfgPath string, asJSON bool) int {
 		fmt.Fprintf(d.Err, "probe test: load %s: %v\n", core.Sanitize(cfgPath), err)
 		return core.ExitFail
 	}
+	ctx := probes.WithoutEnv(context.Background(), probeTokenEnv(cfg)...)
 	results := make([]probeTestResult, len(cfg.Probes))
 	if len(cfg.Probes) > 0 {
 		sem := make(chan struct{}, 4)
@@ -189,7 +191,7 @@ func runProbeTestAll(d Deps, cfgPath string, asJSON bool) int {
 					results[idx] = buildProbeTestResult(pc.Name, nil, rerr)
 					return
 				}
-				decoded, perr := executeAndValidateProbe(context.Background(), resolved, d.getenv)
+				decoded, perr := executeAndValidateProbe(ctx, resolved, d.getenv)
 				results[idx] = buildProbeTestResult(pc.Name, decoded, perr)
 			}(i, p)
 		}
@@ -325,8 +327,31 @@ func fetchRawProbeHTTP(ctx context.Context, url, bearer string) ([]byte, error) 
 	return body, nil
 }
 
+// probeTokenEnv lists the variables config.toml names as bearer tokens for abacus's own HTTP layers
+// (the hub's, each host's, each probe's) with the default host token and any extra names. Probe
+// commands and drop-ins run without them (probes.WithoutEnv). The tokens of other tools, such as
+// the one [[tasks.github]] names, stay: probes call those tools.
+func probeTokenEnv(cfg core.DeclarativeConfig, extra ...string) []string {
+	names := append([]string{defaultHostTokenEnv, cfg.Hub.TokenEnv}, extra...)
+	for _, h := range cfg.Hub.Hosts {
+		names = append(names, h.BearerTokenEnv)
+	}
+	for _, p := range cfg.Probes {
+		names = append(names, p.BearerTokenEnv)
+	}
+	return names
+}
+
+// probeTokenEnvAt is probeTokenEnv for the config file at path; a file that does not load names
+// only the default.
+func probeTokenEnvAt(path string) []string {
+	cfg, _ := core.LoadDeclarativeConfig(path)
+	return probeTokenEnv(cfg)
+}
+
 func runProbeCommand(ctx context.Context, argv []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Env = probes.CommandEnv(ctx, os.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &limitedWriter{buf: &stdout, max: probes.MaxPayloadBytes + 1}
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: 4096}
@@ -502,7 +527,7 @@ func loadCardsForRender(target, cfgPath, bearerEnv string, d Deps) ([]*probes.Ca
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := executeAndValidateProbe(ctx, resolved, d.getenv)
+	decoded, err := executeAndValidateProbe(probes.WithoutEnv(ctx, probeTokenEnvAt(resolvedPath)...), resolved, d.getenv)
 	if err != nil {
 		return nil, err
 	}

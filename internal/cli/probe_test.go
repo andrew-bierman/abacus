@@ -2,11 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -349,5 +351,61 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	})
 	if code != core.ExitUsage {
 		t.Fatalf("expected ExitUsage for --width 10, got %d", code)
+	}
+}
+
+// A probe command is the user's own program and keeps its environment, except the variables
+// config.toml names as abacus's own bearer tokens and the loader variables.
+func TestProbeCommandRunsWithoutAbacusTokens(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	for k, v := range map[string]string{"T_HUB": "hub-secret", "T_HOST": "host-secret", "T_PROBE": "probe-secret",
+		"ABACUS_HOST_TOKEN": "default-secret", "LD_PRELOAD_T": "kept-not-loader", "BASH_ENV": "/nonexistent-rc", "T_OTHER": "kept"} {
+		t.Setenv(k, v)
+	}
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	script := `printf '{"schema":"abacus.quota.v1","collected_at":"2026-12-30T00:00:00Z","entries":[{"provider":"p","account":"%s","windows":[]}]}' "$T_HUB|$T_HOST|$T_PROBE|$ABACUS_HOST_TOKEN|$BASH_ENV|$T_OTHER|${HOME:+home}|${PATH:+path}"`
+	toml := `version = 1
+
+[hub]
+mode = "hub"
+token_env = "T_HUB"
+
+[[hub.hosts]]
+name = "other"
+url = "https://other.example:8443"
+bearer_token_env = "T_HOST"
+
+[[probes]]
+name = "remote"
+contract = "abacus.quota.v1"
+url = "https://probe.example/quota"
+bearer_token_env = "T_PROBE"
+
+[[probes]]
+name = "env"
+contract = "abacus.quota.v1"
+cmd = ["/bin/sh", "-c", ` + strconv.Quote(script) + `]
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const want = `"account": "|||||kept|home|path"`
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"probe", "test", "env", "--config", cfgPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitOK || !strings.Contains(out.String(), want) {
+		t.Fatalf("probe test: code=%d out=%s err=%s", code, out.String(), errOut.String())
+	}
+
+	// The same through the producer `abacus up` serves from.
+	cfg, err := core.LoadDeclarativeConfig(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	produce := withoutProbeEnv(buildQuotaProducer("h", cfg.Probes[1:], nil, os.Getenv), probeTokenEnv(cfg, "T_HUB"))
+	payload, err := produce(context.Background())
+	if err != nil || len(payload.Entries) != 1 || payload.Entries[0].Account != "|||||kept|home|path" {
+		t.Fatalf("up producer: %+v %v", payload, err)
 	}
 }

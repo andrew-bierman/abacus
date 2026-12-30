@@ -53,8 +53,10 @@ func runUp(rest []string, d Deps) int {
 	}
 	var configuredProbes []core.ProbeConfig
 	var localTaskSources []core.LocalTaskSourceConfig
+	var cfg core.DeclarativeConfig
 	if resolvedPath != "" {
-		cfg, err := core.LoadDeclarativeConfig(resolvedPath)
+		var err error
+		cfg, err = core.LoadDeclarativeConfig(resolvedPath)
 		if err != nil {
 			fmt.Fprintf(d.Err, "up: load %s: %v\n", core.Sanitize(resolvedPath), err)
 			return core.ExitFail
@@ -113,16 +115,18 @@ func runUp(rest []string, d Deps) int {
 		}
 	}
 
+	// The commands and scripts that answer a request run without the tokens abacus itself uses.
+	dropEnv := probeTokenEnv(cfg, resolvedTokenEnv)
 	hostname, _ := os.Hostname()
 	srv := probes.NewHostServer(probes.HostServerConfig{
 		Host:              hostname,
 		ListenAddr:        resolvedListen,
 		BearerToken:       bearer,
 		DefaultTTL:        *ttl,
-		QuotaProducer:     buildQuotaProducer(hostname, resolvedProbes, dropins, d.getenv),
-		SpendProducer:     buildSpendProducer(hostname, resolvedProbes, dropins, d.getenv),
-		TasksProducer:     buildTasksProducer(hostname, resolvedProbes, dropins, localTaskSources, d.getenv),
-		CardsDeckProducer: buildCardsDeckProducer(hostname, resolvedProbes, dropins, d.getenv),
+		QuotaProducer:     withoutProbeEnv(buildQuotaProducer(hostname, resolvedProbes, dropins, d.getenv), dropEnv),
+		SpendProducer:     withoutProbeEnv(buildSpendProducer(hostname, resolvedProbes, dropins, d.getenv), dropEnv),
+		TasksProducer:     withoutProbeEnv(buildTasksProducer(hostname, resolvedProbes, dropins, localTaskSources, d.getenv), dropEnv),
+		CardsDeckProducer: withoutProbeEnv(buildCardsDeckProducer(hostname, resolvedProbes, dropins, d.getenv), dropEnv),
 		FactoryProducer:   buildFactoryProducer(d),
 	})
 
@@ -253,6 +257,14 @@ func firstLANIPv4() string {
 }
 
 const maxConcurrentUpProbes = 4
+
+// withoutProbeEnv runs a producer with names kept from the probe commands and drop-ins it starts.
+func withoutProbeEnv[T any](produce func(context.Context) (T, error), names []string) func(context.Context) (T, error) {
+	if produce == nil {
+		return nil
+	}
+	return func(ctx context.Context) (T, error) { return produce(probes.WithoutEnv(ctx, names...)) }
+}
 
 func collectProbePayloads[T any](ctx context.Context, list []core.ProbeConfig, dropins []probes.Dropin, getenv func(string) string) []T {
 	total := len(list) + len(dropins)
