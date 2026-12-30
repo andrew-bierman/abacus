@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"math"
 	"net/url"
 	"os"
@@ -61,6 +62,15 @@ func RenderProbeCards(th Theme, cards []*probes.CardPayload, width int) string {
 		return ""
 	}
 	return strings.Join(lines, "\n")
+}
+
+// RenderProbeCardsFor renders cards styled for w: no color when w is not a terminal, ASCII glyphs on request.
+func RenderProbeCardsFor(w io.Writer, cards []*probes.CardPayload, width int, ascii bool) string {
+	th := NewTheme(lipgloss.NewRenderer(w))
+	if ascii {
+		th = th.WithASCII(true)
+	}
+	return RenderProbeCards(th, cards, width)
 }
 
 type cardRenderState struct {

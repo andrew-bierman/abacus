@@ -15,8 +15,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
-	"github.com/andrew-bierman/abacus/internal/tui"
-	"github.com/charmbracelet/lipgloss"
 )
 
 const probeUsage = "usage: probe <test|render|presets|list> ...\n\n" +
@@ -437,12 +435,11 @@ func runProbeRender(subRest []string, d Deps) int {
 		return core.ExitOK
 	}
 
-	// The same renderer as the TUI's probe cards; the theme drops color when d.Out is not a terminal.
-	th := tui.NewTheme(lipgloss.NewRenderer(d.Out))
-	if *ascii {
-		th = th.WithASCII(true)
+	if d.RenderCards == nil {
+		fmt.Fprintln(d.Err, "probe render: no card renderer in this build")
+		return core.ExitFail
 	}
-	if rendered := tui.RenderProbeCards(th, cards, *width); rendered != "" {
+	if rendered := d.RenderCards(d.Out, cards, *width, *ascii); rendered != "" {
 		fmt.Fprintln(d.Out, rendered)
 	}
 	return core.ExitOK

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/tui"
 )
 
 func TestProbeTestCommand_HTTPWithGojqMapAndValidation(t *testing.T) {
@@ -228,6 +229,7 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := Run([]string{"probe", "render", "-", "--width", "70", "--ascii"}, Deps{
 		In:      strings.NewReader(cardJSON),
+		RenderCards: tui.RenderProbeCardsFor,
 		Out:     &out,
 		Err:     &errOut,
 		Version: "t",
@@ -248,7 +250,7 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	}
 	out.Reset()
 	errOut.Reset()
-	code = Run([]string{"probe", "render", deckPath, "--width", "110", "--ascii"}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	code = Run([]string{"probe", "render", deckPath, "--width", "110", "--ascii"}, Deps{RenderCards: tui.RenderProbeCardsFor, Out: &out, Err: &errOut, Version: "t"})
 	if code != core.ExitOK || !strings.Contains(out.String(), "Docker Fleet") || !strings.Contains(out.String(), "NVMe Health") {
 		t.Fatalf("probe render file deck failed: code=%d err=%q out:\n%s", code, errOut.String(), out.String())
 	}
@@ -266,6 +268,7 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	code = Run([]string{"probe", "render", srv.URL + "/cards", "--bearer-env", "CARD_TOK", "--ascii"}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
 		Out:     &out,
 		Err:     &errOut,
 		Version: "t",
@@ -289,6 +292,7 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	code = Run([]string{"probe", "render", "docker-card", "--config", cfgPath, "--ascii"}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
 		Out:     &out,
 		Err:     &errOut,
 		Version: "t",
@@ -305,6 +309,7 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	code = Run([]string{"probe", "test", "docker-card", "--config", cfgPath}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
 		Out:     &out,
 		Err:     &errOut,
 		Version: "t",
@@ -324,6 +329,7 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	errOut.Reset()
 	code = Run([]string{"probe", "render", "-"}, Deps{
 		In:      strings.NewReader(`{"schema":"wrong.v1","id":"x","title":"bad"}`),
+		RenderCards: tui.RenderProbeCardsFor,
 		Out:     &out,
 		Err:     &errOut,
 		Version: "t",
@@ -336,6 +342,7 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	errOut.Reset()
 	code = Run([]string{"probe", "render", "-", "--width", "10"}, Deps{
 		In:      strings.NewReader(cardJSON),
+		RenderCards: tui.RenderProbeCardsFor,
 		Out:     &out,
 		Err:     &errOut,
 		Version: "t",
