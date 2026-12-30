@@ -228,11 +228,11 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	// 1. Stdin rendering with --ascii and --width.
 	var out, errOut bytes.Buffer
 	code := Run([]string{"probe", "render", "-", "--width", "70", "--ascii"}, Deps{
-		In:      strings.NewReader(cardJSON),
+		In:          strings.NewReader(cardJSON),
 		RenderCards: tui.RenderProbeCardsFor,
-		Out:     &out,
-		Err:     &errOut,
-		Version: "t",
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
 	})
 	if code != core.ExitOK {
 		t.Fatalf("probe render stdin code=%d err=%q", code, errOut.String())
@@ -269,9 +269,9 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	errOut.Reset()
 	code = Run([]string{"probe", "render", srv.URL + "/cards", "--bearer-env", "CARD_TOK", "--ascii"}, Deps{
 		RenderCards: tui.RenderProbeCardsFor,
-		Out:     &out,
-		Err:     &errOut,
-		Version: "t",
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
 		Getenv: func(k string) string {
 			if k == "CARD_TOK" {
 				return "tok-xyz"
@@ -293,9 +293,9 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	errOut.Reset()
 	code = Run([]string{"probe", "render", "docker-card", "--config", cfgPath, "--ascii"}, Deps{
 		RenderCards: tui.RenderProbeCardsFor,
-		Out:     &out,
-		Err:     &errOut,
-		Version: "t",
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
 		Getenv: func(k string) string {
 			if k == "CARD_TOK" {
 				return "tok-xyz"
@@ -310,9 +310,9 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	errOut.Reset()
 	code = Run([]string{"probe", "test", "docker-card", "--config", cfgPath}, Deps{
 		RenderCards: tui.RenderProbeCardsFor,
-		Out:     &out,
-		Err:     &errOut,
-		Version: "t",
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
 		Getenv: func(k string) string {
 			if k == "CARD_TOK" {
 				return "tok-xyz"
@@ -328,11 +328,11 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	code = Run([]string{"probe", "render", "-"}, Deps{
-		In:      strings.NewReader(`{"schema":"wrong.v1","id":"x","title":"bad"}`),
+		In:          strings.NewReader(`{"schema":"wrong.v1","id":"x","title":"bad"}`),
 		RenderCards: tui.RenderProbeCardsFor,
-		Out:     &out,
-		Err:     &errOut,
-		Version: "t",
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
 	})
 	if code != core.ExitFail {
 		t.Fatalf("expected ExitFail for invalid card schema, got %d", code)
@@ -341,11 +341,11 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	out.Reset()
 	errOut.Reset()
 	code = Run([]string{"probe", "render", "-", "--width", "10"}, Deps{
-		In:      strings.NewReader(cardJSON),
+		In:          strings.NewReader(cardJSON),
 		RenderCards: tui.RenderProbeCardsFor,
-		Out:     &out,
-		Err:     &errOut,
-		Version: "t",
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
 	})
 	if code != core.ExitUsage {
 		t.Fatalf("expected ExitUsage for --width 10, got %d", code)
