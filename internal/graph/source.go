@@ -142,6 +142,9 @@ func (r rawIssue) issue() Issue {
 			}
 			i.DependsOn = append(i.DependsOn, dep)
 		}
+		if len(i.DependsOn) == 0 {
+			i.DependsOn = nil
+		}
 	}
 	return i
 }
@@ -502,10 +505,8 @@ func newestData(beads string) time.Time {
 			if !strings.HasSuffix(name, ".db") && !strings.HasSuffix(name, ".db-wal") {
 				continue
 			}
-			if d.Type().IsRegular() {
-				if fi, err := d.Info(); err == nil {
-					note(fi)
-				}
+			if fi, err := d.Info(); err == nil && fi.Mode().IsRegular() {
+				note(fi)
 			}
 		}
 	}

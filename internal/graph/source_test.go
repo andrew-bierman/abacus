@@ -525,6 +525,17 @@ func TestFallbackArrayAndDependencyNullAndWhitespace(t *testing.T) {
 		t.Fatalf("deps = %+v, want %+v", got[1].DependsOn, wantDeps)
 	}
 
+	// Fallback JSONL: CRLF, blank lines, duplicate ids, and a null-only dependency list.
+	const jsonl = "{\"id\":\"a\",\"title\":\"first\"}\r\n\r\n{\"id\":\"b\",\"dependencies\":[null]}\r\n{\"id\":\"a\",\"title\":\"second\",\"status\":\"closed\"}\r\n"
+	srcL := graph.FileSource{Ref: core.NewTrackerRef(t.TempDir()), Fallback: func(context.Context) ([]byte, error) { return []byte(jsonl), nil }}
+	gotL, err := srcL.Issues(context.Background())
+	if err != nil || len(gotL) != 2 || gotL[0].ID != "a" || gotL[0].Title != "second" || gotL[0].Status != graph.StatusClosed {
+		t.Fatalf("jsonl fallback: %+v %v", gotL, err)
+	}
+	if gotL[1].DependsOn != nil {
+		t.Fatalf("null-only dependencies must stay nil: %#v", gotL[1].DependsOn)
+	}
+
 	// Bad dependency value in either path is still an error.
 	if _, err := graph.ParseIssues(strings.NewReader(`{"id":"x","dependencies":[123]}`)); err == nil {
 		t.Fatal("numeric dependency must error")
