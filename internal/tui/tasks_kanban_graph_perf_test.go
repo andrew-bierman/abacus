@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/query"
+	"github.com/andrew-bierman/abacus/internal/taskview"
 )
 
 // allocBytesPerRun measures the stack-independent heap bytes allocated by one call.
@@ -64,7 +68,7 @@ func TestKanbanLargeColumnWindowsWithoutAllocatingFullSlice(t *testing.T) {
 	}
 }
 
-func TestKanbanCacheAndPlacementAvoidO_NScans(t *testing.T) {
+func TestKanbanCacheHitDoesNotAllocate(t *testing.T) {
 	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
 	snap := core.TaskSnapshot{ReadAt: now, Issues: make([]core.TaskIssue, 1000)}
 	for i := range snap.Issues {
@@ -207,5 +211,72 @@ func TestGraphKeysIgnoreStaleCacheWhenDependenciesAreUnknown(t *testing.T) {
 	s.graphKeys(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
 	if s.graph.sel != before {
 		t.Fatalf("a graph without dependency data moved the selection from %q to %q", before, s.graph.sel)
+	}
+}
+
+// A windowed draw must be what cutting the full draw (rows 0) would give, at every scroll position.
+func TestWindowedDrawsMatchCuttingTheFullDraw(t *testing.T) {
+	s := newTasksSection(core.Providers{}, &config{audit: &memAudit{}})
+	s.SetTheme(asciiTheme())
+
+	col := core.KanbanColumn{Key: "open", Title: "Open", Count: 5, P0P1: 2}
+	for i := 0; i < 5; i++ {
+		col.Cards = append(col.Cards, core.KanbanCard{ID: fmt.Sprintf("ac-%d", i), Title: "Card", Status: "open", Priority: i})
+	}
+	for sel, card := range col.Cards {
+		for rows := 1; rows <= 18; rows++ {
+			for top := 0; top <= 16; top++ {
+				for _, active := range []bool{true, false} {
+					s.kb.sel, s.kb.row, s.kb.top = card.ID, sel, 0
+					full := slices.Clone(s.columnBody(col, true, active, 30, 0))
+					want, wantTop := clipLines(s.th, full, rows), top
+					if active {
+						cursor := 1 + 3*sel + 1 // the summary line, then three rows a card
+						want = windowLines(s.th, full, cursor, rows, &wantTop)
+					}
+					s.kb.top = top
+					got := s.columnBody(col, true, active, 30, rows)
+					if !slices.Equal(got, want) || (active && s.kb.top != wantTop) {
+						t.Fatalf("column sel=%d rows=%d top=%d active=%v:\ngot  %q (top %d)\nwant %q (top %d)", sel, rows, top, active, got, s.kb.top, want, wantTop)
+					}
+				}
+			}
+		}
+	}
+
+	gv := core.GraphView{Mode: core.GraphWhole, Layers: []core.GraphLayer{
+		{Layer: 0, Nodes: []string{"a", "b"}, More: 3},
+		{Layer: 1, Nodes: []string{"c", "d", "e"}},
+	}}
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		gv.Nodes = append(gv.Nodes, core.GraphNode{ID: id, Title: "Node", Status: "open", InCycle: id == "d"})
+	}
+	s.graph.gv = gv
+	s.graph.rebuildGraphCache()
+	for _, n := range gv.Nodes {
+		for room := 1; room <= 10; room++ {
+			for top := 0; top <= 9; top++ {
+				s.graph.sel, s.graph.top = n.ID, 0
+				full := s.wholeWindowLines(gv, 40, 0)
+				wantTop := top
+				want := windowLines(s.th, full, s.graph.wholeLineOf[n.ID], room, &wantTop)
+				s.graph.top = top
+				if got := s.wholeWindowLines(gv, 40, room); !slices.Equal(got, want) || s.graph.top != wantTop {
+					t.Fatalf("graph sel=%s room=%d top=%d:\ngot  %q\nwant %q", n.ID, room, top, got, want)
+				}
+			}
+		}
+	}
+}
+
+// boardOptsEqual lists fields by hand, so a new one must be added there before this count is raised.
+func TestBoardCacheKeyKnowsEveryQueryField(t *testing.T) {
+	for _, c := range []struct {
+		v      any
+		fields int
+	}{{taskview.BoardOptions{}, 3}, {query.Query{}, 2}, {query.Word{}, 2}, {query.Pred{}, 5}} {
+		if typ := reflect.TypeOf(c.v); typ.NumField() != c.fields {
+			t.Errorf("%s has %d fields, boardOptsEqual compares %d", typ, typ.NumField(), c.fields)
+		}
 	}
 }

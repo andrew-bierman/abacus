@@ -50,7 +50,6 @@ type graphState struct {
 	// Cached indices derived from gv so j/k navigation and windowed draws are O(1).
 	byID        map[string]int
 	seqBoxes    []string
-	seqBoxesIdx map[string]int
 	seqOut      []string
 	seqOutIdx   map[string]int
 	wholeMeta   []wholeLayerMeta
@@ -199,12 +198,10 @@ func (gs *graphState) rebuildGraphCache() {
 	gv := gs.gv
 	gs.byID = make(map[string]int, len(gv.Nodes))
 	gs.seqBoxes = make([]string, len(gv.Nodes))
-	gs.seqBoxesIdx = make(map[string]int, len(gv.Nodes))
 	for i := range gv.Nodes {
 		id := gv.Nodes[i].ID
 		gs.byID[id] = i
 		gs.seqBoxes[i] = id
-		gs.seqBoxesIdx[id] = i
 	}
 	if gv.Mode == core.GraphNeighborhood {
 		gs.seqOut = make([]string, 0, len(gv.Nodes))
@@ -218,7 +215,7 @@ func (gs *graphState) rebuildGraphCache() {
 			}
 		}
 	} else {
-		gs.seqOut, gs.seqOutIdx = gs.seqBoxes, gs.seqBoxesIdx
+		gs.seqOut, gs.seqOutIdx = gs.seqBoxes, gs.byID
 	}
 	if gv.Mode == core.GraphWhole {
 		gs.wholeMeta = make([]wholeLayerMeta, len(gv.Layers))
@@ -253,7 +250,7 @@ func (gs *graphState) cachedSeq(gv core.GraphView, boxes bool) ([]string, map[st
 	if gv.Mode == core.GraphNeighborhood && !boxes {
 		return gs.seqOut, gs.seqOutIdx
 	}
-	return gs.seqBoxes, gs.seqBoxesIdx
+	return gs.seqBoxes, gs.byID
 }
 
 func indexOf(s []string, id string) int {
@@ -716,10 +713,6 @@ func (s *tasksSection) graphRow(n core.GraphNode, indent, iw int, deps bool) str
 func (s *tasksSection) wholeWindowLines(gv core.GraphView, iw, room int) []string {
 	th := s.th
 	gs := &s.graph
-	if len(gs.wholeMeta) != len(gv.Layers) || len(gs.byID) != len(gv.Nodes) {
-		gs.gv = gv
-		gs.rebuildGraphCache()
-	}
 	total := gs.wholeTotal
 	cur := gs.wholeLineOf[gs.sel]
 	lo, hi := windowSpan(total, cur, room, gs.top)
@@ -1236,29 +1229,13 @@ func (s *tasksSection) styleKind(k uint8, str string) string {
 	return str
 }
 
+// writeCanvasRune is th.G for one canvas cell, skipping the glyph table for plain ASCII (most cells).
 func writeCanvasRune(b *strings.Builder, th Theme, r rune) {
-	if !th.ascii {
+	if !th.ascii || r < utf8.RuneSelf {
 		b.WriteRune(r)
 		return
 	}
-	if r < utf8.RuneSelf {
-		b.WriteByte(byte(r))
-		return
-	}
-	switch r {
-	case '─', '━':
-		b.WriteByte('-')
-	case '│', '┃', '║':
-		b.WriteByte('|')
-	case '═':
-		b.WriteByte('=')
-	case '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼',
-		'┏', '┓', '┗', '┛', '┳', '┻',
-		'╔', '╗', '╚', '╝', '╤', '╧':
-		b.WriteByte('+')
-	default:
-		b.WriteString(th.G(string(r)))
-	}
+	b.WriteString(th.G(string(r)))
 }
 
 // renderCanvas turns the canvas into styled lines, grouping runs of one style.
