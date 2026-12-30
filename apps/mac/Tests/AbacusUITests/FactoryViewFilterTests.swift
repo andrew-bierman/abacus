@@ -134,4 +134,13 @@ import Testing
         #expect(FactoryView.navigationTarget(for: eventItem) == .tasks(id: "ac-12"))
         #expect(eventItem.transition == "In progress → Stalled")
     }
+
+    @Test func agentRowsOpenTheAgentNotItsRepoName() {
+        let item = FactoryLaneItem(key: "agent:local:a-7", kind: "agent", id: "abacus", host: "local", state: "waiting", tone: .warn)
+        #expect(FactoryView.navigationTarget(for: FactoryInspectorItem(laneItem: item)) == .agents(id: "a-7"))
+
+        let attention = FactoryAttentionItem(kind: "needs-input", id: "abacus", host: "local", reason: "waiting for input", tone: .warn)
+        let lanes = [FactoryHostLane(host: "local", items: [item])]
+        #expect(FactoryView.navigationTarget(for: FactoryInspectorItem(attention: attention, lanes: lanes)) == .agents(id: "a-7"))
+    }
 }

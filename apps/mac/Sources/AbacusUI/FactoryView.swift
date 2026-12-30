@@ -36,8 +36,15 @@ struct FactoryInspectorItem: Identifiable, Equatable, Sendable {
     let transition: String?
     let timestamp: String?
     let tone: FactoryTone
+    /// The coding agent behind this row. Lane and attention ids are the agent's repo, not its id.
+    let agentID: String?
 
-    init(attention: FactoryAttentionItem) {
+    init(attention: FactoryAttentionItem, lanes: [FactoryHostLane] = []) {
+        // Agent attention carries only the repo name; find its lane item, unless a run owns that id.
+        let matches = lanes.flatMap(\.items).filter { $0.id == attention.id }
+        let agent = attention.host == "local" && !matches.contains { $0.kind == "run" }
+            ? matches.first { $0.kind == "agent" && $0.tone == attention.tone } : nil
+        self.agentID = agent.flatMap(Self.agentID(of:))
         self.id = attention.id
         self.sourceKind = .attention
         self.kind = attention.kind
@@ -54,7 +61,14 @@ struct FactoryInspectorItem: Identifiable, Equatable, Sendable {
         self.tone = attention.tone
     }
 
+    /// Lane keys are `agent:<host>:<agent id>`.
+    private static func agentID(of item: FactoryLaneItem) -> String? {
+        guard item.kind == "agent" else { return nil }
+        return item.key.split(separator: ":", maxSplits: 2).dropFirst(2).first.map(String.init)
+    }
+
     init(laneItem: FactoryLaneItem) {
+        self.agentID = Self.agentID(of: laneItem)
         self.id = laneItem.id
         self.sourceKind = .laneItem
         self.kind = laneItem.kind
@@ -72,6 +86,7 @@ struct FactoryInspectorItem: Identifiable, Equatable, Sendable {
     }
 
     init(event: FactoryEvent) {
+        self.agentID = nil
         self.id = event.id
         self.sourceKind = .event
         self.kind = "event"
@@ -132,6 +147,7 @@ struct FactoryView: View {
             .sheet(item: $inspectedItem) { item in
                 FactoryInspectorSheet(
                     item: item,
+                    canOpen: !model.hides(Self.navigationTarget(for: item).section),
                     onOpenTarget: { target in
                         inspectedItem = nil
                         navigate(to: target)
@@ -139,9 +155,6 @@ struct FactoryView: View {
                     onFilterHost: { host in
                         inspectedItem = nil
                         selectedHost = host
-                    },
-                    onRefresh: {
-                        Task { await model.refreshCurrent() }
                     }
                 )
             }
@@ -162,7 +175,7 @@ struct FactoryView: View {
             List {
                 summarySection(snap, allHosts: allHosts, activeHost: activeHost)
                 if !filtered.attention.isEmpty {
-                    needsYouSection(filtered.attention)
+                    needsYouSection(filtered.attention, lanes: snap.lanes)
                 }
                 if !filtered.lanes.isEmpty {
                     lanesSection(filtered.lanes)
@@ -221,10 +234,11 @@ struct FactoryView: View {
     }
 
     static func navigationTarget(for item: FactoryInspectorItem) -> FactoryNavigationTarget {
+        if let agentID = item.agentID { return .agents(id: agentID) }
         switch item.sourceKind {
         case .laneItem:
             if item.kind.lowercased() == "agent" {
-                return .agents(id: item.id)
+                return .agents(id: nil)
             }
             return .tasks(id: item.id)
         case .attention:
@@ -335,8 +349,7 @@ struct FactoryView: View {
     private func navigate(to target: FactoryNavigationTarget) {
         switch target {
         case .tasks(let id):
-            model.selectedTaskIDs = [id]
-            model.selection = .tasks
+            model.reveal(task: id)
         case .agents(let id):
             if let id { model.selectedAgentID = id }
             model.selection = .agents
@@ -366,7 +379,7 @@ struct FactoryView: View {
                 .padding(.vertical, Space.xxs)
             }
             Toggle("Needs You", isOn: $attentionOnly)
-            if allHosts.count > 1 {
+            if allHosts.count > 1 || activeHost != nil {
                 hostFilterBar(snap: snap, allHosts: allHosts, activeHost: activeHost)
             }
         }
@@ -433,10 +446,10 @@ struct FactoryView: View {
     }
 
     @ViewBuilder
-    private func needsYouSection(_ items: [FactoryAttentionItem]) -> some View {
+    private func needsYouSection(_ items: [FactoryAttentionItem], lanes: [FactoryHostLane]) -> some View {
         Section("Needs You / Blocked") {
             ForEach(items, id: \.stableID) { item in
-                let inspected = FactoryInspectorItem(attention: item)
+                let inspected = FactoryInspectorItem(attention: item, lanes: lanes)
                 Button {
                     inspectedItem = inspected
                 } label: {
@@ -511,11 +524,11 @@ struct FactoryView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button("Show \(lane.host)") {
+                        Button("Show \(Sanitize.line(lane.host))") {
                             selectedHost = lane.host
                         }
                         Button("Copy Details") {
-                            Pasteboard.copy(lane.host)
+                            Pasteboard.copy(Sanitize.line(lane.host))
                         }
                     }
 
@@ -607,11 +620,13 @@ struct FactoryView: View {
     @ViewBuilder
     private func itemContextMenu(for item: FactoryInspectorItem) -> some View {
         let target = Self.navigationTarget(for: item)
-        Button("Open \(target.section.title)") {
-            navigate(to: target)
+        if !model.hides(target.section) {
+            Button("Open \(target.section.title)") {
+                navigate(to: target)
+            }
         }
         if let host = item.host, !host.isEmpty {
-            Button("Show \(host)") {
+            Button("Show \(Sanitize.line(host))") {
                 selectedHost = host
             }
         }
@@ -623,9 +638,9 @@ struct FactoryView: View {
 
 private struct FactoryInspectorSheet: View {
     let item: FactoryInspectorItem
+    let canOpen: Bool
     let onOpenTarget: @MainActor (FactoryNavigationTarget) -> Void
     let onFilterHost: @MainActor (String) -> Void
-    let onRefresh: @MainActor () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -673,13 +688,15 @@ private struct FactoryInspectorSheet: View {
 
                 Section {
                     HStack(spacing: Space.sm) {
-                        Button("Open \(target.section.title)") {
-                            onOpenTarget(target)
+                        if canOpen {
+                            Button("Open \(target.section.title)") {
+                                onOpenTarget(target)
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
-                        .buttonStyle(.borderedProminent)
 
                         if let host = item.host, !host.isEmpty {
-                            Button("Show \(host)") {
+                            Button("Show \(Sanitize.line(host))") {
                                 onFilterHost(host)
                             }
                             .buttonStyle(.bordered)
@@ -687,11 +704,6 @@ private struct FactoryInspectorSheet: View {
 
                         Button("Copy Details") {
                             Pasteboard.copy(item.clipboardSummary)
-                        }
-                        .buttonStyle(.bordered)
-
-                        Button("Refresh") {
-                            onRefresh()
                         }
                         .buttonStyle(.bordered)
                     }
