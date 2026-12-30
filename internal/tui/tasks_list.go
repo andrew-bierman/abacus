@@ -453,22 +453,24 @@ func (s *tasksSection) plainCells(buf []string, r core.TaskRow) []string {
 // costs, and the cells themselves (child counts, priority, dependency marks, joined labels) were
 // allocated only to be measured and dropped.
 func (s *tasksSection) plainWidths(dst []int, r core.TaskRow) []int {
-	th := s.th
 	title := cellWidth(san(r.Title))
 	if r.ChildTotal > 0 {
 		title += 2 + intWidth(r.ChildDone) + intWidth(r.ChildTotal) // " done/total"
 	}
+	// The status glyph (G1(taskGlyph)) and dep glyphs (⊘, ↑, →) are all one display cell in both
+	// Unicode and ASCII modes, so counting them directly avoids calling lipgloss.Width on non-ASCII
+	// runes once per task.
 	dep := 0
 	switch {
 	case r.BlockedBy > 0:
-		dep = cellWidth(th.G("⊘")) + intWidth(r.BlockedBy)
+		dep = 1 + intWidth(r.BlockedBy)
 	case r.HeldBy != "":
-		dep = cellWidth(th.G("⊘")) + cellWidth(th.G("↑"))
+		dep = 2
 	}
 	if r.Blocks > 0 {
-		dep += cellWidth(th.G("→")) + intWidth(r.Blocks)
+		dep += 1 + intWidth(r.Blocks)
 	}
-	dst = append(dst, cellWidth(san(r.ID)), title, cellWidth(th.G1(taskGlyph(r.Status))), 1+intWidth(r.Priority), dep,
+	dst = append(dst, cellWidth(san(r.ID)), title, 1, 1+intWidth(r.Priority), dep,
 		cellWidth(s.typeLabel(orDash(r.Type))), cellWidth(orDash(r.Age)), cellWidth(orDash(r.Assignee)))
 	if s.width() >= bpUltra {
 		labels := 0
