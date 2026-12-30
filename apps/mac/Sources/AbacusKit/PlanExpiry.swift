@@ -2,13 +2,15 @@ import Foundation
 
 /// The plan's time to live, read from `expires_at` (the server's clock, shown against this Mac's).
 public enum PlanExpiry {
+    /// Parses an RFC 3339 plan expiration timestamp without allocating `ISO8601DateFormatter` on each tick.
     public static func date(_ s: String?) -> Date? {
-        guard let s else { return nil }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        if let d = f.date(from: s) { return d }
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: s)
+        guard let s, !s.isEmpty else { return nil }
+        // Match ISO8601DateFormatter: reject leading/trailing whitespace.
+        guard let first = s.utf8.first, let last = s.utf8.last,
+              first != 0x20, first != 0x09, first != 0x0A, first != 0x0D,
+              last != 0x20, last != 0x09, last != 0x0A, last != 0x0D
+        else { return nil }
+        return ProbeRFC3339.parse(s)
     }
 
     /// Seconds left, never negative; nil when the plan has no usable `expires_at`.
