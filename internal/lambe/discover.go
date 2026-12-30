@@ -3,10 +3,9 @@ package lambe
 import (
 	"encoding/json"
 	"errors"
-	"net"
+	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -58,6 +57,9 @@ func DiscoverAll(o DiscoverOptions) []Descriptor {
 	}
 	var live []Descriptor
 	for _, e := range entries {
+		if typ := e.Type(); typ != 0 && !typ.IsRegular() {
+			continue
+		}
 		if !strings.HasPrefix(e.Name(), "stateapi-") || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
@@ -104,11 +106,35 @@ func readDescriptor(path string) ([]byte, bool) {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxDescriptor {
 		return nil, false
 	}
-	b, err := os.ReadFile(path) // #nosec G304 -- a descriptor under the state dir
-	if err != nil || len(b) > maxDescriptor {
+	f, err := os.Open(path) // #nosec G304 -- a descriptor under the state dir
+	if err != nil {
 		return nil, false
 	}
-	return b, true
+	defer f.Close()
+	fi2, err := f.Stat()
+	if err != nil || !os.SameFile(fi, fi2) || !fi2.Mode().IsRegular() || fi2.Size() > maxDescriptor {
+		return nil, false
+	}
+	size := int(fi2.Size())
+	buf := make([]byte, size+1)
+	n := 0
+	for n < len(buf) {
+		k, rerr := f.Read(buf[n:])
+		n += k
+		if rerr != nil {
+			if errors.Is(rerr, io.EOF) {
+				break
+			}
+			return nil, false
+		}
+		if n > maxDescriptor {
+			return nil, false
+		}
+	}
+	if n > maxDescriptor {
+		return nil, false
+	}
+	return buf[:n], true
 }
 
 // normPath makes a config path comparable: absolute, clean, and through symlinks when it resolves.
@@ -125,11 +151,24 @@ func normPath(p string) string {
 
 // loopback reports whether addr is host:port with the literal host 127.0.0.1.
 func loopback(addr string) bool {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil || host != "127.0.0.1" {
+	const prefix = "127.0.0.1:"
+	if !strings.HasPrefix(addr, prefix) {
 		return false
 	}
-	// A numeric port keeps userinfo or path tricks (127.0.0.1:80@evil) out of the base URL.
-	n, err := strconv.ParseUint(port, 10, 16)
-	return err == nil && n > 0
+	port := addr[len(prefix):]
+	if len(port) == 0 {
+		return false
+	}
+	var n uint32
+	for i := 0; i < len(port); i++ {
+		d := port[i] - '0'
+		if d > 9 {
+			return false
+		}
+		n = n*10 + uint32(d)
+		if n > 65535 {
+			return false
+		}
+	}
+	return n > 0
 }

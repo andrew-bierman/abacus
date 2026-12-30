@@ -112,7 +112,7 @@ func allowedArgv(a []string) bool {
 	case "help":
 		return len(a) == 2 && a[1] == "act"
 	case "global":
-		if slices.Equal(a, hostsArgv("")) || (len(a) == 7 && a[6] != "" && slices.Equal(a, hostsArgv(a[6]))) {
+		if isHostsArgv(a) {
 			return true
 		}
 		return a[1] == "--json" && (len(a) == 2 || len(a) == 4 && a[2] == "--state-dir" && a[3] != "")
@@ -287,25 +287,8 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 		return v, nil
 	}
 	opts := DiscoverOptions{StateDir: m.stateDir(ctx), Selector: m.selector(), Identity: m.o.Identity, PidAlive: m.o.PidAlive}
-	var descs []Descriptor
-	noLocal := false
-	d, err := Discover(opts)
-	switch {
-	case err == nil:
-		descs = []Descriptor{d}
-	case errors.Is(err, ErrAmbiguous):
-		// Several daemons (one per project) with nothing chosen: the machine-wide view is all of them.
-		descs = DiscoverAll(opts)
-		if len(descs) == 0 { // they all went away between the two looks: the same as none, tracker fallback included
-			noLocal = true
-		}
-	default:
-		if errors.Is(err, ErrNoDaemon) {
-			noLocal = true
-		} else {
-			return View{}, err
-		}
-	}
+	descs := DiscoverAll(opts)
+	noLocal := len(descs) == 0
 
 	peers, peerCfgErr := m.loadPeers()
 	srcs := make([]stateSource, 0, len(descs)+len(peers))
@@ -323,9 +306,8 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 					tv.Notes = append(tv.Notes, peerCfgNote(peerCfgErr))
 				}
 				if len(peers) > 0 && firstErr != nil {
-					tv.Skipped, tv.SkippedErr = len(peers), firstErr.Error()
+					tv.Skipped, tv.SkippedErr = len(peers), core.Sanitize(firstErr.Error())
 				}
-				sanitizeView(&tv)
 				return tv, nil
 			}
 		}
@@ -340,7 +322,6 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 	}
 	if peerCfgErr != "" {
 		v.Notes = append(v.Notes, peerCfgNote(peerCfgErr))
-		sanitizeView(&v)
 	}
 	return v, nil
 }
@@ -379,12 +360,21 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 	if len(srcs) == 0 {
 		return View{}, nil
 	}
+	if len(srcs) == 1 {
+		v, err := m.readSource(ctx, srcs[0])
+		if err != nil {
+			return View{}, err
+		}
+		v.Daemons = 1
+		sanitizeView(&v)
+		return v, nil
+	}
 	type result struct {
 		v   View
 		err error
 	}
 	results := make([]result, len(srcs))
-	sem := make(chan struct{}, maxConcurrentSources)
+	sem := make(chan struct{}, min(len(srcs), maxConcurrentSources))
 	var wg sync.WaitGroup
 	for i := range srcs {
 		sem <- struct{}{}
@@ -399,9 +389,20 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 	}
 	wg.Wait()
 
+	var totalRuns, totalNeedsHuman, totalRows, totalHistory int
+	for i := range results {
+		if results[i].err == nil {
+			totalRuns += len(results[i].v.Snapshot.Runs)
+			totalNeedsHuman += len(results[i].v.Snapshot.NeedsHuman)
+			totalRows += len(results[i].v.Queue.Rows)
+			totalHistory += len(results[i].v.History.Runs)
+		}
+	}
+
 	var out View
 	var firstErr error
-	for _, r := range results {
+	for i := range results {
+		r := &results[i]
 		if r.err != nil {
 			out.Skipped++
 			if firstErr == nil {
@@ -409,13 +410,25 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 			}
 			continue
 		}
-		v := r.v
+		v := &r.v
 		if out.Daemons == 0 {
 			out.Snapshot = v.Snapshot
 			out.Queue = v.Queue
 			out.History = v.History
 			out.Snapshot.Runs, out.Snapshot.NeedsHuman = nil, nil
 			out.Queue.Rows, out.History.Runs = nil, nil
+			if totalRuns > 0 {
+				out.Snapshot.Runs = make([]Run, 0, totalRuns)
+			}
+			if totalNeedsHuman > 0 {
+				out.Snapshot.NeedsHuman = make([]NeedsHuman, 0, totalNeedsHuman)
+			}
+			if totalRows > 0 {
+				out.Queue.Rows = make([]QueueRow, 0, totalRows)
+			}
+			if totalHistory > 0 {
+				out.History.Runs = make([]HistoryRun, 0, totalHistory)
+			}
 		}
 		if out.Queue.AsOf == "" && v.Queue.AsOf != "" {
 			out.Queue.AsOf = v.Queue.AsOf
@@ -664,8 +677,11 @@ func (m *Module) Status(ctx context.Context) core.Status {
 	if v.Source == SourceTracker {
 		st.Source = SourceTracker
 	}
-	for _, x := range r.Runs {
-		st.Lines = append(st.Lines, x.Line())
+	if len(r.Runs) > 0 {
+		st.Lines = make([]string, 0, len(r.Runs))
+		for _, x := range r.Runs {
+			st.Lines = append(st.Lines, x.Line())
+		}
 	}
 	return st
 }
@@ -736,22 +752,34 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	r.Merged = v.Daemons // several healthy daemons are normal: the summary says so, and nothing is degraded
 	r.Reason = strings.Join(why, "; ")
 	r.OfflineHosts = v.Offline
-	for _, x := range v.Snapshot.Runs {
-		r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow, Origin: x.Origin})
-	}
-	for _, x := range v.Queue.Rows {
-		r.Queue = append(r.Queue, core.QueueItem{ID: x.ID, Title: x.Title, Blocked: x.Blocked, Machine: x.Machine, Origin: x.Origin})
-	}
-	for _, x := range v.Snapshot.NeedsHuman {
-		r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail, Machine: x.Machine, Origin: x.Origin})
-	}
-	for _, x := range v.History.Runs {
-		// A row from Lambe's projection (stopped, interrupted) carries its result as the phase, with no outcome.
-		outcome := x.Outcome
-		if outcome == "" {
-			outcome = x.Phase
+	if len(v.Snapshot.Runs) > 0 {
+		r.Runs = make([]core.QueueRun, 0, len(v.Snapshot.Runs))
+		for _, x := range v.Snapshot.Runs {
+			r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow, Origin: x.Origin})
 		}
-		r.History = append(r.History, core.HistoryItem{Issue: x.Issue, Title: x.Title, Outcome: outcome, UpdatedAt: x.UpdatedAt})
+	}
+	if len(v.Queue.Rows) > 0 {
+		r.Queue = make([]core.QueueItem, 0, len(v.Queue.Rows))
+		for _, x := range v.Queue.Rows {
+			r.Queue = append(r.Queue, core.QueueItem{ID: x.ID, Title: x.Title, Blocked: x.Blocked, Machine: x.Machine, Origin: x.Origin})
+		}
+	}
+	if len(v.Snapshot.NeedsHuman) > 0 {
+		r.Attention = make([]core.Attention, 0, len(v.Snapshot.NeedsHuman))
+		for _, x := range v.Snapshot.NeedsHuman {
+			r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail, Machine: x.Machine, Origin: x.Origin})
+		}
+	}
+	if len(v.History.Runs) > 0 {
+		r.History = make([]core.HistoryItem, 0, len(v.History.Runs))
+		for _, x := range v.History.Runs {
+			// A row from Lambe's projection (stopped, interrupted) carries its result as the phase, with no outcome.
+			outcome := x.Outcome
+			if outcome == "" {
+				outcome = x.Phase
+			}
+			r.History = append(r.History, core.HistoryItem{Issue: x.Issue, Title: x.Title, Outcome: outcome, UpdatedAt: x.UpdatedAt})
+		}
 	}
 	return r
 }
