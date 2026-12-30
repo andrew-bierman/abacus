@@ -6,8 +6,10 @@ import (
 	"math"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -33,10 +35,9 @@ var AgentStates = []AgentState{AgentWaiting, AgentError, AgentRunning, AgentIdle
 
 // Valid reports whether s is one of the closed set.
 func (s AgentState) Valid() bool {
-	for _, v := range AgentStates {
-		if v == s {
-			return true
-		}
+	switch s {
+	case AgentWaiting, AgentError, AgentRunning, AgentIdle, AgentUnknown, AgentStopped:
+		return true
 	}
 	return false
 }
@@ -64,10 +65,19 @@ func (s AgentState) Tone() Tone {
 
 // rank orders states for the default sort: what needs a person first.
 func (s AgentState) rank() int {
-	for i, v := range AgentStates {
-		if v == s {
-			return i
-		}
+	switch s {
+	case AgentWaiting:
+		return 0
+	case AgentError:
+		return 1
+	case AgentRunning:
+		return 2
+	case AgentIdle:
+		return 3
+	case AgentUnknown:
+		return 4
+	case AgentStopped:
+		return 5
 	}
 	return len(AgentStates)
 }
@@ -347,17 +357,24 @@ func rateLimitKey(l RateLimit) string {
 // mergeRateLimits keeps one entry per harness account (two feeds may both see one account): the one
 // updated most recently wins, an entry with a known time beating one without, then the earlier feed.
 func mergeRateLimits(in []RateLimit) []RateLimit {
-	var out []RateLimit
-	at := map[string]int{}
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]RateLimit, 0, len(in))
+	times := make([]time.Time, 0, len(in))
+	at := make(map[string]int, len(in))
 	for _, l := range in {
-		i, ok := at[rateLimitKey(l)]
+		k := rateLimitKey(l)
+		i, ok := at[k]
 		if !ok {
-			at[rateLimitKey(l)] = len(out)
+			at[k] = len(out)
 			out = append(out, l)
+			times = append(times, l.updated())
 			continue
 		}
-		if l.updated().After(out[i].updated()) {
+		if t := l.updated(); t.After(times[i]) {
 			out[i] = l
+			times[i] = t
 		}
 	}
 	return out
@@ -456,18 +473,173 @@ var (
 	secretURLRE  = regexp.MustCompile(`(://[^/\s:@]+:)[^@\s]+@`)
 )
 
+// collapseSingleLine matches strings.Join(strings.Fields(s), " ") with zero allocations when s is
+// already trimmed, single-spaced text.
+func collapseSingleLine(s string) string {
+	if s == "" {
+		return ""
+	}
+	clean := true
+	prevSpace := true // true at start so leading space fails fast
+	for i := 0; i < len(s); {
+		b := s[i]
+		if b < utf8.RuneSelf {
+			if b == ' ' {
+				if prevSpace {
+					clean = false
+					break
+				}
+				prevSpace = true
+			} else if b == '\t' || b == '\n' || b == '\v' || b == '\f' || b == '\r' {
+				clean = false
+				break
+			} else {
+				prevSpace = false
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if unicode.IsSpace(r) {
+			clean = false
+			break
+		}
+		prevSpace = false
+		i += size
+	}
+	if clean && !prevSpace {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	inWord := false
+	needSpace := false
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			if c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r' {
+				if inWord {
+					needSpace = true
+					inWord = false
+				}
+				i++
+				continue
+			}
+			if needSpace {
+				b.WriteByte(' ')
+				needSpace = false
+			}
+			b.WriteByte(c)
+			inWord = true
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if unicode.IsSpace(r) {
+			if inWord {
+				needSpace = true
+				inWord = false
+			}
+			i += size
+			continue
+		}
+		if needSpace {
+			b.WriteByte(' ')
+			needSpace = false
+		}
+		b.WriteString(s[i : i+size])
+		inWord = true
+		i += size
+	}
+	return b.String()
+}
+
+// mayHaveSecretToken is a sound ASCII pre-filter for secretRE on single-line collapsed text.
+func mayHaveSecretToken(s string) bool {
+	if len(s) < 15 {
+		return false
+	}
+	for i := 0; i <= len(s)-15; i++ {
+		switch s[i] | 0x20 {
+		case 's':
+			if s[i+1]|0x20 == 'k' && s[i+2] == '-' {
+				return true
+			}
+		case 'g':
+			if i+20 <= len(s) && s[i+1]|0x20 == 'h' && s[i+3] == '_' {
+				return true
+			}
+		case 'x':
+			if s[i+1]|0x20 == 'o' && s[i+2]|0x20 == 'x' && s[i+4] == '-' {
+				return true
+			}
+		case 'b':
+			if i+23 <= len(s) && s[i+1]|0x20 == 'e' && s[i+2]|0x20 == 'a' &&
+				s[i+3]|0x20 == 'r' && s[i+4]|0x20 == 'e' && s[i+5]|0x20 == 'r' && s[i+6] == ' ' {
+				return true
+			}
+		case 'a':
+			if i+20 <= len(s) && s[i+1]|0x20 == 'k' && s[i+2]|0x20 == 'i' && s[i+3]|0x20 == 'a' {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// mayHaveSecretFlag is a sound ASCII pre-filter for secretFlagRE on single-line collapsed text.
+func mayHaveSecretFlag(s string) bool {
+	if len(s) < 7 || (strings.IndexByte(s, '=') < 0 && strings.IndexByte(s, ' ') < 0) {
+		return false
+	}
+	for i := 0; i <= len(s)-7; i++ {
+		if s[i] != '-' {
+			continue
+		}
+		j := i + 1
+		if j < len(s) && s[j] == '-' {
+			j++
+		}
+		if j >= len(s) {
+			break
+		}
+		switch s[j] | 0x20 {
+		case 'a', 'b', 'c', 'p', 's', 't':
+			return true
+		}
+	}
+	return false
+}
+
 // CleanAgentText makes text from a transcript, a process list or a monitor safe to show: control
 // characters removed, one line, obvious credentials masked, at most max runes.
 func CleanAgentText(s string, max int) string {
-	s = Sanitize(s)
-	s = strings.Join(strings.Fields(strings.ReplaceAll(s, "\n", " ")), " ")
-	s = secretRE.ReplaceAllString(s, "[redacted]")
-	s = secretFlagRE.ReplaceAllString(s, "${1}[redacted]")
-	s = secretEnvRE.ReplaceAllString(s, "${1}[redacted]")
-	s = secretURLRE.ReplaceAllString(s, "${1}[redacted]@")
-	if max > 0 && utf8.RuneCountInString(s) > max {
-		r := []rune(s)
-		s = string(r[:max-1]) + "…"
+	if s == "" {
+		return ""
+	}
+	s = collapseSingleLine(Sanitize(s))
+	if s == "" {
+		return ""
+	}
+	if mayHaveSecretToken(s) {
+		s = secretRE.ReplaceAllString(s, "[redacted]")
+	}
+	if mayHaveSecretFlag(s) {
+		s = secretFlagRE.ReplaceAllString(s, "${1}[redacted]")
+	}
+	if len(s) >= 5 && strings.IndexByte(s, '=') >= 0 {
+		s = secretEnvRE.ReplaceAllString(s, "${1}[redacted]")
+	}
+	if strings.IndexByte(s, '@') >= 0 && strings.Contains(s, "://") {
+		s = secretURLRE.ReplaceAllString(s, "${1}[redacted]@")
+	}
+	if max > 0 && len(s) > max && utf8.RuneCountInString(s) > max {
+		cut := 0
+		for count := 0; count < max-1; count++ {
+			_, size := utf8.DecodeRuneInString(s[cut:])
+			cut += size
+		}
+		s = s[:cut] + "…"
 	}
 	return s
 }
@@ -583,7 +755,7 @@ func CleanExtra(x AgentsExtra) AgentsExtra {
 func AgentID(a Agent) string {
 	switch {
 	case a.PID > 0:
-		return fmt.Sprintf("%s:%d", a.Harness, a.PID)
+		return a.Harness + ":" + strconv.Itoa(a.PID)
 	case a.SessionID != "":
 		return a.Harness + ":" + a.SessionID
 	}
@@ -594,7 +766,14 @@ func AgentID(a Agent) string {
 // or a session id (the same harness only). Fields are filled from the strongest evidence first;
 // State and Source come from the strongest feed that knew the state. The result is sorted.
 func MergeAgents(lists ...[]Agent) []Agent {
-	var all []Agent
+	total := 0
+	for _, l := range lists {
+		total += len(l)
+	}
+	if total == 0 {
+		return []Agent{}
+	}
+	all := make([]Agent, 0, total)
 	for _, l := range lists {
 		for _, a := range l {
 			a = a.Clean()
@@ -609,8 +788,7 @@ func MergeAgents(lists ...[]Agent) []Agent {
 	for i := range parent {
 		parent[i] = i
 	}
-	var find func(int) int
-	find = func(i int) int {
+	find := func(i int) int {
 		for parent[i] != i {
 			parent[i] = parent[parent[i]]
 			i = parent[i]
@@ -620,11 +798,19 @@ func MergeAgents(lists ...[]Agent) []Agent {
 	// Same harness and pid is the same agent. A shared session id joins records too, unless the two
 	// groups hold different pids: a resumed session id can sit in two live processes, and they stay two
 	// agents.
-	pidOf := map[int]int{} // group root -> its pid (0: none yet)
-	seen := map[string]int{}
+	type pidKey struct {
+		harness string
+		pid     int
+	}
+	type sessKey struct {
+		harness string
+		session string
+	}
+	pidOf := make(map[int]int, len(all)) // group root -> its pid (0: none yet)
+	seen := make(map[pidKey]int, len(all))
 	for i, a := range all {
 		if a.PID > 0 {
-			key := fmt.Sprintf("%s|pid|%d", a.Harness, a.PID)
+			key := pidKey{harness: a.Harness, pid: a.PID}
 			if j, ok := seen[key]; ok {
 				parent[find(i)] = find(j)
 			} else {
@@ -637,12 +823,12 @@ func MergeAgents(lists ...[]Agent) []Agent {
 			pidOf[r] = a.PID
 		}
 	}
-	sess := map[string]int{}
+	sess := make(map[sessKey]int, len(all))
 	for i, a := range all {
 		if a.SessionID == "" {
 			continue
 		}
-		key := a.Harness + "|sess|" + a.SessionID
+		key := sessKey{harness: a.Harness, session: a.SessionID}
 		j, ok := sess[key]
 		if !ok {
 			sess[key] = i
@@ -660,28 +846,42 @@ func MergeAgents(lists ...[]Agent) []Agent {
 			pidOf[rj] = pidOf[ri]
 		}
 	}
-	groups := map[int][]Agent{}
-	var order []int
+	groupAt := make(map[int]int, len(all))
+	groups := make([][]Agent, 0, len(all))
 	for i, a := range all {
 		r := find(i)
-		if _, ok := groups[r]; !ok {
-			order = append(order, r)
+		idx, ok := groupAt[r]
+		if !ok {
+			idx = len(groups)
+			groupAt[r] = idx
+			groups = append(groups, []Agent{a})
+		} else {
+			groups[idx] = append(groups[idx], a)
 		}
-		groups[r] = append(groups[r], a)
 	}
-	out := make([]Agent, 0, len(groups))
-	for _, r := range order {
-		out = append(out, mergeOne(groups[r]))
+	out := make([]Agent, len(groups))
+	for i, g := range groups {
+		out[i] = mergeOne(g)
 	}
 	SortAgents(out)
 	return out
 }
 
 func mergeOne(g []Agent) Agent {
+	if len(g) == 1 {
+		m := g[0]
+		if m.Last().IsZero() {
+			m.LastActivity = ""
+		}
+		m.Sources = []AgentEvidence{m.Source}
+		m.ID = AgentID(m)
+		return m
+	}
 	sort.SliceStable(g, func(i, j int) bool { return g[i].Source.priority() > g[j].Source.priority() })
 	var m Agent
 	m.State = AgentUnknown
 	stateSet := false
+	var mLast time.Time
 	for _, a := range g {
 		if m.Harness == "" {
 			m.Harness = a.Harness
@@ -689,21 +889,32 @@ func mergeOne(g []Agent) Agent {
 		if m.PID == 0 {
 			m.PID = a.PID
 		}
-		for _, p := range []struct {
-			dst *string
-			src string
-		}{
-			{&m.SessionID, a.SessionID}, {&m.Repo, a.Repo}, {&m.Branch, a.Branch}, {&m.Worktree, a.Worktree},
-			{&m.Cwd, a.Cwd}, {&m.Model, a.Model}, {&m.Task, a.Task},
-		} {
-			if *p.dst == "" {
-				*p.dst = p.src
-			}
+		if m.SessionID == "" {
+			m.SessionID = a.SessionID
+		}
+		if m.Repo == "" {
+			m.Repo = a.Repo
+		}
+		if m.Branch == "" {
+			m.Branch = a.Branch
+		}
+		if m.Worktree == "" {
+			m.Worktree = a.Worktree
+		}
+		if m.Cwd == "" {
+			m.Cwd = a.Cwd
+		}
+		if m.Model == "" {
+			m.Model = a.Model
+		}
+		if m.Task == "" {
+			m.Task = a.Task
 		}
 		if !stateSet && a.State != AgentUnknown {
 			m.State, m.Source, stateSet = a.State, a.Source, true
 		}
-		if a.Last().After(m.Last()) {
+		if t := a.Last(); t.After(mLast) {
+			mLast = t
 			m.LastActivity = a.LastActivity
 		}
 		if m.Tokens == nil {
@@ -759,16 +970,30 @@ func appendEvidence(l []AgentEvidence, e AgentEvidence) []AgentEvidence {
 
 // SortAgents orders by what needs a person first, then the most recent, then id.
 func SortAgents(l []Agent) {
-	sort.SliceStable(l, func(i, j int) bool {
-		a, b := l[i], l[j]
-		if ra, rb := a.State.rank(), b.State.rank(); ra != rb {
-			return ra < rb
+	if len(l) <= 1 {
+		return
+	}
+	type sortKey struct {
+		agent Agent
+		rank  int
+		last  time.Time
+	}
+	ks := make([]sortKey, len(l))
+	for i := range l {
+		ks[i] = sortKey{agent: l[i], rank: l[i].State.rank(), last: l[i].Last()}
+	}
+	sort.SliceStable(ks, func(i, j int) bool {
+		if ks[i].rank != ks[j].rank {
+			return ks[i].rank < ks[j].rank
 		}
-		if ta, tb := a.Last(), b.Last(); !ta.Equal(tb) {
-			return ta.After(tb)
+		if !ks[i].last.Equal(ks[j].last) {
+			return ks[i].last.After(ks[j].last)
 		}
-		return a.ID < b.ID
+		return ks[i].agent.ID < ks[j].agent.ID
 	})
+	for i := range ks {
+		l[i] = ks[i].agent
+	}
 }
 
 // AgentFilter narrows the list. Empty fields match everything; Query matches the task, repo,
@@ -780,8 +1005,14 @@ type AgentFilter struct {
 	Query   string
 }
 
-// Match reports whether a passes the filter.
-func (f AgentFilter) Match(a Agent) bool {
+func queryWords(q string) []string {
+	if q == "" {
+		return nil
+	}
+	return strings.Fields(strings.ToLower(q))
+}
+
+func (f AgentFilter) matchWithWords(a Agent, words []string) bool {
 	if f.Harness != "" && !strings.EqualFold(f.Harness, a.Harness) && !strings.EqualFold(f.Harness, a.Title()) {
 		return false
 	}
@@ -791,8 +1022,29 @@ func (f AgentFilter) Match(a Agent) bool {
 	if f.Repo != "" && !strings.EqualFold(f.Repo, a.Repo) {
 		return false
 	}
-	hay := strings.ToLower(strings.Join([]string{a.ID, a.Title(), a.Harness, a.Repo, a.Branch, a.Task, a.Model, a.Cwd}, " "))
-	for _, w := range strings.Fields(strings.ToLower(f.Query)) {
+	if len(words) == 0 {
+		return true
+	}
+	var b strings.Builder
+	title := a.Title()
+	b.Grow(len(a.ID) + len(title) + len(a.Harness) + len(a.Repo) + len(a.Branch) + len(a.Task) + len(a.Model) + len(a.Cwd) + 7)
+	b.WriteString(a.ID)
+	b.WriteByte(' ')
+	b.WriteString(title)
+	b.WriteByte(' ')
+	b.WriteString(a.Harness)
+	b.WriteByte(' ')
+	b.WriteString(a.Repo)
+	b.WriteByte(' ')
+	b.WriteString(a.Branch)
+	b.WriteByte(' ')
+	b.WriteString(a.Task)
+	b.WriteByte(' ')
+	b.WriteString(a.Model)
+	b.WriteByte(' ')
+	b.WriteString(a.Cwd)
+	hay := strings.ToLower(b.String())
+	for _, w := range words {
 		if !strings.Contains(hay, w) {
 			return false
 		}
@@ -800,11 +1052,17 @@ func (f AgentFilter) Match(a Agent) bool {
 	return true
 }
 
+// Match reports whether a passes the filter.
+func (f AgentFilter) Match(a Agent) bool {
+	return f.matchWithWords(a, queryWords(f.Query))
+}
+
 // FilterAgents returns the agents that pass f, in order.
 func FilterAgents(l []Agent, f AgentFilter) []Agent {
+	words := queryWords(f.Query)
 	out := make([]Agent, 0, len(l))
 	for _, a := range l {
-		if f.Match(a) {
+		if f.matchWithWords(a, words) {
 			out = append(out, a)
 		}
 	}
@@ -898,15 +1156,27 @@ func ReadAgents(ctx context.Context, entries []Entry) AgentsReport {
 	}
 	var lists [][]Agent
 	giveUp := time.Now().Add(deadline + 2*time.Second) // one limit for all: they run side by side
+	timer := time.NewTimer(time.Until(giveUp))
+	defer timer.Stop()
+	timedOut := false
 	for i, ch := range chans {
 		var a answer
-		select {
-		case a = <-ch:
-		case <-time.After(time.Until(giveUp)): // a feed that ignores its deadline
+		if timedOut {
 			select {
-			case a = <-ch: // it had answered while an earlier one was waited for
+			case a = <-ch:
 			default:
 				a = answer{name: names[i], err: fmt.Errorf("%s: timed out", names[i])}
+			}
+		} else {
+			select {
+			case a = <-ch:
+			case <-timer.C: // a feed that ignores its deadline
+				timedOut = true
+				select {
+				case a = <-ch: // it had answered while an earlier one was waited for
+				default:
+					a = answer{name: names[i], err: fmt.Errorf("%s: timed out", names[i])}
+				}
 			}
 		}
 		if a.err != nil {
