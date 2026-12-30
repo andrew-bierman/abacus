@@ -144,8 +144,39 @@ type gqlItemContent struct {
 	IssueType *restIssueType `json:"issueType"`
 }
 
+var (
+	projectV2UserQuery = fmt.Sprintf(projectV2QueryTemplate, "user")
+	projectV2OrgQuery  = fmt.Sprintf(projectV2QueryTemplate, "organization")
+)
+
+func projectQueryFor(ownerKind string) string {
+	if ownerKind == "organization" {
+		return projectV2OrgQuery
+	}
+	return projectV2UserQuery
+}
+
+func (p *Provider) cachedOwnerKind() string {
+	p.ownerKindMu.Lock()
+	kind := p.ownerKind
+	p.ownerKindMu.Unlock()
+	if kind == "" {
+		return "user"
+	}
+	return kind
+}
+
+func (p *Provider) setOwnerKind(kind string) {
+	if kind != "user" && kind != "organization" {
+		return
+	}
+	p.ownerKindMu.Lock()
+	p.ownerKind = kind
+	p.ownerKindMu.Unlock()
+}
+
 func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, error) {
-	ownerKind := "user"
+	ownerKind := p.cachedOwnerKind()
 	projectTitle := ""
 	var issues []core.TaskIssue
 	var warnings []string
@@ -162,6 +193,7 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 		if proj == nil {
 			return core.TaskSnapshot{}, fmt.Errorf("GitHub project %s/#%d not found", p.owner, p.projectNumber)
 		}
+		p.setOwnerKind(resolvedKind)
 		if projectTitle == "" && proj.Title != "" {
 			projectTitle = core.Sanitize(proj.Title)
 		}
@@ -209,14 +241,18 @@ func (p *Provider) fetchProjectPage(ctx context.Context, ownerKind, cursor strin
 	if err == nil && proj != nil {
 		return proj, ownerKind, nil
 	}
-	// If "user" did not resolve on page 1, fall back to "organization".
-	if ownerKind == "user" && cursor == "" && (notFoundOwner || proj == nil) {
-		orgProj, _, orgErr := p.queryProjectOwner(ctx, "organization", cursor)
-		if orgErr == nil && orgProj != nil {
-			return orgProj, "organization", nil
+	// If the initial owner kind did not resolve on page 1, fall back to the alternate kind.
+	if cursor == "" && (notFoundOwner || proj == nil) {
+		altKind := "organization"
+		if ownerKind == "organization" {
+			altKind = "user"
+		}
+		altProj, _, altErr := p.queryProjectOwner(ctx, altKind, cursor)
+		if altErr == nil && altProj != nil {
+			return altProj, altKind, nil
 		}
 		if err == nil {
-			return orgProj, "organization", orgErr
+			return altProj, altKind, altErr
 		}
 	}
 	return proj, ownerKind, err
@@ -233,7 +269,7 @@ func (p *Provider) queryProjectOwner(ctx context.Context, ownerKind, cursor stri
 		vars["cursor"] = nil
 	}
 	payload, err := json.Marshal(gqlRequest{
-		Query:     fmt.Sprintf(projectV2QueryTemplate, ownerKind),
+		Query:     projectQueryFor(ownerKind),
 		Variables: vars,
 	})
 	if err != nil {
