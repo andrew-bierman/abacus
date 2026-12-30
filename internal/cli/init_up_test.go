@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/demo"
+	"github.com/andrew-bierman/abacus/internal/lambe"
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
@@ -477,5 +479,58 @@ func TestUpCommand_EmitsJoinCommandRoundTrip(t *testing.T) {
 	code = Run([]string{"up", "--config", cfgPath, "--once", "--no-qr"}, Deps{Out: &out, Err: &errOut, Version: "t"})
 	if code != core.ExitOK || !strings.Contains(out.String(), "Join from hub:") {
 		t.Fatalf("expected Join from hub hint in text mode, got code=%d out=%q", code, out.String())
+	}
+}
+
+func TestUpCommand_FactoryProducerAndEndpoints(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := "version = 1\n[hub]\nmode = \"hub\"\nlisten = \"127.0.0.1:0\"\n"
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	code := Run([]string{"up", "--config", cfgPath, "--once", "--json"}, Deps{
+		Out:     &out,
+		Err:     &errOut,
+		Version: "t",
+	})
+	if code != core.ExitOK {
+		t.Fatalf("up --once --json code=%d err=%q", code, errOut.String())
+	}
+	var payload struct {
+		Endpoints []string `json:"endpoints"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("decode up json: %v", err)
+	}
+	joined := strings.Join(payload.Endpoints, ",")
+	if !strings.Contains(joined, "/factory") || !strings.Contains(joined, "/pair") {
+		t.Fatalf("expected /factory and /pair in endpoints, got %v", payload.Endpoints)
+	}
+
+	// Nil Build yields nil producer (HostServer falls back cleanly to empty snapshot).
+	if prod := buildFactoryProducer(Deps{}); prod != nil {
+		t.Fatalf("expected nil factory producer when Build is nil")
+	}
+
+	// Wired Build produces live FactorySnapshot from Queues, Agents, and Tasks.
+	fixedNow := time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC)
+	prod := buildFactoryProducer(Deps{
+		Now: func() time.Time { return fixedNow },
+		Build: func(Options) *core.Registry {
+			return core.NewRegistry(lambe.NewDemo(), demo.NewTasks(), demo.NewAgents())
+		},
+	})
+	if prod == nil {
+		t.Fatal("expected non-nil factory producer")
+	}
+	snap, err := prod(context.Background())
+	if err != nil {
+		t.Fatalf("factory producer error: %v", err)
+	}
+	if snap.HostCount == 0 || snap.CollectedAt != "2026-12-29T15:00:00Z" {
+		t.Fatalf("unexpected factory snapshot: %+v", snap)
 	}
 }
