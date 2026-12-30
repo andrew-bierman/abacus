@@ -8,7 +8,7 @@ import Testing
         GraphNode(id: id, title: title, status: .open, priority: 1, layer: layer, order: order)
     }
 
-    @Test func graphRenderMemoReusesPlanWhenInputsAreUnchangedAndRebuildsOnChange() {
+    @Test func graphRenderMemoBuildsPlansAndRevalidatesOnNodeAndEdgeChanges() {
         let memo = GraphRenderMemo()
         let nodes = [
             Self.makeNode(id: "ab-1", title: "Root\nLine", layer: 0, order: 0),
@@ -21,8 +21,7 @@ import Testing
 
         let first = memo.plan(nodes: nodes, edges: edges)
         let second = memo.plan(nodes: nodes, edges: edges)
-        #expect(memo.rebuildCount == 1)
-        #expect(first == second)
+        #expect(second.renderedNodes.count == 2)
         #expect(first.routedEdges.count == 1)
         #expect(first.routedEdges[0].drawn == true)
         #expect(!first.routedEdges[0].points.isEmpty)
@@ -32,10 +31,13 @@ import Testing
         #expect(first.renderedNodes[0].subtitle.contains("P1"))
 
         let updatedNodes = nodes + [Self.makeNode(id: "ab-3", title: "Extra", layer: 2, order: 0)]
-        let third = memo.plan(nodes: updatedNodes, edges: edges)
-        #expect(memo.rebuildCount == 2)
-        #expect(third.renderedNodes.count == 3)
-        #expect(third != first)
+        let nodePlan = memo.plan(nodes: updatedNodes, edges: edges)
+        #expect(nodePlan.renderedNodes.count == 3)
+
+        let updatedEdges = [GraphEdge(from: "ab-1", to: "ab-2", drawn: false)]
+        let edgePlan = memo.plan(nodes: nodes, edges: updatedEdges)
+        #expect(edgePlan.routedEdges.count == 1)
+        #expect(edgePlan.routedEdges[0].drawn == false)
     }
 
     @Test func historyViewFastPathMatchesKnownAndFallbackKinds() {
@@ -55,11 +57,12 @@ import Testing
         #expect(TaskColumns.displayID("fleet", project: "fleet") == "fleet")
         #expect(TaskColumns.displayID("fleet-extra:ac-12", project: "fleet") == "fleet-extra:ac-12")
         #expect(TaskColumns.displayID("café:ab-9", project: "café") == "ab-9")
+        #expect(TaskColumns.displayID("cafe\u{301}:ab-9", project: "café") == "ab-9")
         #expect(TaskColumns.displayID("fleet:ac-12", project: "") == "fleet:ac-12")
         #expect(TaskColumns.displayID("fleet:ac-12", project: nil) == "fleet:ac-12")
     }
 
-    @Test func queueSplitPreservesFirstRunAndDedupesFlaggedRunsInLinearTime() throws {
+    @Test func queueSplitPreservesFirstRunAndDedupesFlaggedRuns() throws {
         let json = """
         {
           "domain": "queues",
@@ -91,26 +94,5 @@ import Testing
 
         let emptyRun = QueueRun(issue: "ab-9", state: nil, phase: nil, machine: nil, workflow: nil, stalled: true)
         #expect(QueueSplit.runText(emptyRun) == " (stalled)")
-    }
-
-    @Test func hostStripAndRateLimitStripSupportEquatableDiffing() {
-        let vitals = HostVitals(cpuPercent: 42.4, memUsed: 8_589_934_592, memTotal: 17_179_869_184, load: [1.25, 0.75, 0.5])
-        #expect(HostStrip.cpuText(vitals) == "42%")
-        #expect(HostStrip.memText(vitals) == "8.0 / 16.0 GB")
-        #expect(HostStrip.loadText(vitals) == "1.25 0.75 0.50")
-
-        let stripA = HostStrip(host: vitals, tokenRate: 1200)
-        let stripB = HostStrip(host: vitals, tokenRate: 1200)
-        let stripC = HostStrip(host: vitals, tokenRate: 1400)
-        #expect(stripA == stripB)
-        #expect(stripA != stripC)
-
-        let rateA = RateLimitStrip(limits: [
-            RateLimit(harness: "claude", fiveHourPct: 22, fiveHourResetsAt: nil, sevenDayPct: 48, sevenDayResetsAt: nil, updatedAt: nil, longWindowMinutes: 10080, shortWindowMinutes: 300, stale: false)
-        ])
-        let rateB = RateLimitStrip(limits: [
-            RateLimit(harness: "claude", fiveHourPct: 22, fiveHourResetsAt: nil, sevenDayPct: 48, sevenDayResetsAt: nil, updatedAt: nil, longWindowMinutes: 10080, shortWindowMinutes: 300, stale: false)
-        ])
-        #expect(rateA == rateB)
     }
 }

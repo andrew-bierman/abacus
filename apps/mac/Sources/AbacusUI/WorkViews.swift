@@ -129,13 +129,13 @@ struct KanbanCardView: View, Equatable {
 
 /// Precomputed dependency graph layout, routed edges, and sanitized labels so selection changes
 /// or canvas redraws do not recompute `GraphLayout` or cubic edge routing on every SwiftUI body pass.
-struct GraphRenderPlan: Equatable {
-    struct RoutedEdge: Equatable {
+struct GraphRenderPlan {
+    struct RoutedEdge {
         let drawn: Bool
         let points: [CGPoint]
     }
 
-    struct RenderedNode: Equatable {
+    struct RenderedNode {
         let node: GraphNode
         let rect: CGRect
         let title: String
@@ -182,10 +182,6 @@ struct GraphRenderPlan: Equatable {
         }
         self.renderedNodes = rendered
     }
-
-    static func == (lhs: GraphRenderPlan, rhs: GraphRenderPlan) -> Bool {
-        lhs.nodes == rhs.nodes && lhs.edges == rhs.edges
-    }
 }
 
 /// Per-view memoizer for `GraphRenderPlan` so tapping nodes or changing selection reuses the
@@ -193,7 +189,6 @@ struct GraphRenderPlan: Equatable {
 @MainActor
 final class GraphRenderMemo {
     private var cached: GraphRenderPlan?
-    private(set) var rebuildCount = 0
 
     func plan(nodes: [GraphNode], edges: [GraphEdge]) -> GraphRenderPlan {
         if let cached, cached.nodes == nodes, cached.edges == edges {
@@ -201,7 +196,6 @@ final class GraphRenderMemo {
         }
         let next = GraphRenderPlan(nodes: nodes, edges: edges)
         cached = next
-        rebuildCount += 1
         return next
     }
 }
@@ -555,7 +549,7 @@ struct SearchView: View {
     }
 }
 
-private struct InsightCountCell: View, Equatable {
+private struct InsightCountCell: View {
     let label: String
     let value: Int
 

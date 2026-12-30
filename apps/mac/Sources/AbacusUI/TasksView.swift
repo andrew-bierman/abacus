@@ -40,13 +40,8 @@ struct TaskColumns: Equatable {
 
     /// `fleet:ac-12` in a table that has a Project column reads `ac-12`.
     static func displayID(_ id: String, project: String?) -> String {
-        guard let project, !project.isEmpty else { return id }
-        let utf8 = id.utf8
-        let pUtf8 = project.utf8
-        guard utf8.count > pUtf8.count else { return id }
-        let colonIndex = utf8.index(utf8.startIndex, offsetBy: pUtf8.count)
-        guard utf8[..<colonIndex].elementsEqual(pUtf8), utf8[colonIndex] == UInt8(ascii: ":") else { return id }
-        return String(id[utf8.index(after: colonIndex)...])
+        guard let project, !project.isEmpty, id.hasPrefix(project + ":") else { return id }
+        return String(id.dropFirst(project.count + 1))
     }
 }
 
@@ -319,7 +314,7 @@ extension A11y {
     }
 }
 
-private struct TaskTreeRowView: View, Equatable {
+private struct TaskTreeRowView: View {
     let row: TaskTreeRow
     let marked: Bool
 

@@ -310,7 +310,7 @@ struct AgentsView: View {
 
 /// Multi-line adaptive card row rendered for each coding agent on compact iPhone/iPad widths
 /// where SwiftUI `Table` would collapse to a single column.
-private struct CompactAgentCardRow: View, Equatable {
+private struct CompactAgentCardRow: View {
     let agent: Agent
 
     var body: some View {
@@ -355,7 +355,7 @@ private struct CompactAgentCardRow: View, Equatable {
 
 /// A compact strip of the machine's CPU, memory and load. Scrolls horizontally on compact iOS widths
 /// instead of clipping, and hides automatically when no vitals are available.
-struct HostStrip: View, Equatable {
+struct HostStrip: View {
     let host: HostVitals?
     let tokenRate: Double?
     static func hasAny(_ h: HostVitals?, tokenRate: Double?) -> Bool {
@@ -395,7 +395,7 @@ struct HostStrip: View, Equatable {
 }
 
 /// One line of gauges per harness: how much of its 5-hour and 7-day allowance is used.
-struct RateLimitStrip: View, Equatable {
+struct RateLimitStrip: View {
     let limits: [RateLimit]
     var body: some View {
         ScrollView(.horizontal) {
