@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
 func cleanEnv(t *testing.T) string {
@@ -80,6 +81,54 @@ func TestWhereWritesNothing(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(h); len(es) != 0 {
 		t.Fatalf("where created %d entries in HOME", len(es))
+	}
+}
+
+func TestWhereDisclosesWhatUpReadsAndRuns(t *testing.T) {
+	for name, xdg := range map[string]string{"home folder": "", "XDG_CONFIG_HOME": t.TempDir()} {
+		t.Run(name, func(t *testing.T) {
+			cleanEnv(t)
+			t.Setenv("XDG_CONFIG_HOME", xdg)
+			cfgPath, err := core.DefaultDeclarativeConfigPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dropins, err := probes.DefaultDropinsDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			find := func(path string) core.WhereEntry {
+				t.Helper()
+				rep, err := core.Where(core.Config{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, e := range rep.Entries {
+					if e.Path == path {
+						return e
+					}
+				}
+				t.Fatalf("where does not list %s: %+v", path, rep.Entries)
+				return core.WhereEntry{}
+			}
+
+			if e := find(cfgPath); e.Access != "read-write" || e.Exists || !strings.Contains(e.When, "abacus init") {
+				t.Errorf("config.toml: %+v", e)
+			}
+			if e := find(dropins); e.Access != "read" || e.Exists || !strings.Contains(e.What, "run") || !strings.Contains(e.When, "abacus up") {
+				t.Errorf("probes.d: %+v", e)
+			}
+
+			if err := os.MkdirAll(dropins, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(cfgPath, []byte("version = 1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if !find(cfgPath).Exists || !find(dropins).Exists {
+				t.Error("existing files are not marked as existing")
+			}
+		})
 	}
 }
 
