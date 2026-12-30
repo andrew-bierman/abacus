@@ -519,7 +519,8 @@ closed set and `source` says how it was learned.
 
 - Native feed (`internal/agents`, module `agents`): process list, session-file tails (Claude Code, Codex,
   pi), OpenCode's session database (read-only, immutable), per-repository uncommitted-file counts (one
-  fixed read-only `git status`) and tmux panes, every source injected, nothing written. It also reports
+  fixed read-only `git status`), tmux panes and each agent process's `REX_BLOCK` (no other variable of its
+  environment is kept), every source injected, nothing written. It also reports
   rate limits (`rate_limits[]`, one per harness, each marked `stale` by the feed that read it). The optional `host` object is the machine's own load (`cpu_percent`, `mem_used`, `mem_total`, `load[3]`; absent parts are unknown). See `docs/agents.md` for limits and state inference.
 - Live monitor (module `abtop`, built in, optional): argv allowlist is exactly `--json`; deadline 15 s;
   output capped at 8 MiB; environment reduced to HOME, PATH, USER/LOGNAME, TMUX*, XDG_*, TMPDIR, LANG,
