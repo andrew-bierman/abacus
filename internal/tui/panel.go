@@ -55,15 +55,58 @@ func panel(th Theme, title string, body []string, w, h int, focused bool) []stri
 	if title != "" && span >= 5 {
 		t := th.Trunc(title, span-4)           // "─ " + title + " " + at least one "─"
 		dashes := span - 3 - lipgloss.Width(t) // "─", two spaces and the title are already placed
-		top = border.Render(th.G("─")) + " " + titleStyle.Render(t) + " " + border.Render(strings.Repeat(th.G("─"), max(dashes, 0)))
+		top = border.Render(th.G("─")) + " " + titleStyle.Render(t) + " " + border.Render(panelDashes(th, dashes))
 	} else {
-		top = border.Render(strings.Repeat(th.G("─"), span))
+		top = border.Render(panelDashes(th, span))
 	}
 	out := make([]string, 0, len(body)+2)
 	out = append(out, border.Render(th.G("╭"))+top+border.Render(th.G("╮")))
 	side := border.Render(th.G("│"))
+	sideL, sideR := side+" ", " "+side
+	var emptyLine string
 	for _, l := range body {
-		out = append(out, side+" "+th.fitTo(l, inner)+" "+side)
+		if l == "" {
+			if emptyLine == "" {
+				emptyLine = sideL + panelSpaces(inner) + sideR
+			}
+			out = append(out, emptyLine)
+			continue
+		}
+		out = append(out, sideL+th.fitTo(l, inner)+sideR)
 	}
-	return append(out, border.Render(th.G("╰")+strings.Repeat(th.G("─"), span)+th.G("╯")))
+	return append(out, border.Render(th.G("╰")+panelDashes(th, span)+th.G("╯")))
+}
+
+const panelStaticCap = 256
+
+var (
+	panelDashUni   = strings.Repeat("─", panelStaticCap)
+	panelDashASCII = strings.Repeat("-", panelStaticCap)
+	panelSpaceBuf  = strings.Repeat(" ", panelStaticCap)
+)
+
+func panelDashes(th Theme, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if th.ascii {
+		if n <= panelStaticCap {
+			return panelDashASCII[:n]
+		}
+		return strings.Repeat("-", n)
+	}
+	if n <= panelStaticCap {
+		return panelDashUni[:n*len("─")]
+	}
+	return strings.Repeat("─", n)
+}
+
+func panelSpaces(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if n <= panelStaticCap {
+		return panelSpaceBuf[:n]
+	}
+	return strings.Repeat(" ", n)
 }
