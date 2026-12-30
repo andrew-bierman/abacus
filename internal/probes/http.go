@@ -19,6 +19,12 @@ const (
 	defaultHTTPTimeout = 10 * time.Second
 	defaultHTTPTTL     = 60 * time.Second
 	defaultUserAgent   = "abacus-probes/1.0"
+
+	// maxRemoteTTL is the longest a peer's own answer (Cache-Control max-age or ttl_seconds) can keep a
+	// response cached. The cache lives as long as the TUI, serve or Mac helper process, so without a limit
+	// one response could pin an old quota or spend reading until that process ends. A longer DefaultTTL is
+	// your own setting and is not capped.
+	maxRemoteTTL = time.Hour
 )
 
 // ErrPayloadTooLarge is returned when an HTTP probe response exceeds MaxPayloadBytes.
@@ -377,11 +383,11 @@ func resolveTTL(cacheControl string, decoded any, defaultTTL time.Duration) time
 	switch v := decoded.(type) {
 	case QuotaPayload:
 		if v.TTLSeconds != nil {
-			return time.Duration(*v.TTLSeconds) * time.Second
+			return clampRemoteTTL(int64(*v.TTLSeconds))
 		}
 	case SpendPayload:
 		if v.TTLSeconds != nil {
-			return time.Duration(*v.TTLSeconds) * time.Second
+			return clampRemoteTTL(int64(*v.TTLSeconds))
 		}
 	}
 	if defaultTTL < 0 {
@@ -390,6 +396,20 @@ func resolveTTL(cacheControl string, decoded any, defaultTTL time.Duration) time
 	return defaultTTL
 }
 
+// clampRemoteTTL turns a peer's seconds into a duration from 0 to maxRemoteTTL. The limit is applied before
+// the multiplication, so a huge value cannot overflow time.Duration.
+func clampRemoteTTL(secs int64) time.Duration {
+	switch {
+	case secs <= 0:
+		return 0
+	case secs >= int64(maxRemoteTTL/time.Second):
+		return maxRemoteTTL
+	}
+	return time.Duration(secs) * time.Second
+}
+
+// parseCacheControlTTL reads how long a Cache-Control header allows a response to be kept, at most
+// maxRemoteTTL. It is false when the header does not say.
 func parseCacheControlTTL(header string) (time.Duration, bool) {
 	if strings.TrimSpace(header) == "" {
 		return 0, false
@@ -401,14 +421,12 @@ func parseCacheControlTTL(header string) (time.Duration, bool) {
 			return 0, true
 		case strings.HasPrefix(directive, "max-age="):
 			raw := strings.Trim(strings.TrimPrefix(directive, "max-age="), "\"")
-			secs, err := strconv.Atoi(raw)
-			if err != nil {
+			// Out of range, ParseInt returns the nearest int64, which the clamp turns into the limit (or 0).
+			secs, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil && !errors.Is(err, strconv.ErrRange) {
 				continue
 			}
-			if secs <= 0 {
-				return 0, true
-			}
-			return time.Duration(secs) * time.Second, true
+			return clampRemoteTTL(secs), true
 		}
 	}
 	return 0, false

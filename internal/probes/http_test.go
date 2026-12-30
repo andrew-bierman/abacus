@@ -3,6 +3,7 @@ package probes
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -286,5 +287,97 @@ func TestHTTPFetcherCanceledWaiterDoesNotAbortSharedFetch(t *testing.T) {
 	close(release)
 	if ferr := <-followerErr; ferr != nil {
 		t.Fatalf("expected follower to succeed despite canceled leader, got %v", ferr)
+	}
+}
+
+func TestResolveTTLCapsWhatAPeerAsksFor(t *testing.T) {
+	t.Parallel()
+	quota := func(secs int) QuotaPayload { return QuotaPayload{TTLSeconds: &secs} }
+	spend := func(secs int) SpendPayload { return SpendPayload{TTLSeconds: &secs} }
+
+	cases := []struct {
+		name         string
+		cacheControl string
+		decoded      any
+		defaultTTL   time.Duration
+		want         time.Duration
+	}{
+		{"max-age under the cap", "max-age=30", nil, time.Minute, 30 * time.Second},
+		{"max-age at the cap", "max-age=3600", nil, time.Minute, maxRemoteTTL},
+		{"max-age of one year", "max-age=31536000", nil, time.Minute, maxRemoteTTL},
+		{"quoted max-age of one year", `public, max-age="31536000"`, nil, time.Minute, maxRemoteTTL},
+		{"max-age overflows time.Duration", "max-age=9223372037", nil, time.Minute, maxRemoteTTL},
+		{"max-age wraps time.Duration to a small positive value", "max-age=18446744074", nil, time.Minute, maxRemoteTTL},
+		{"max-age is the largest int64", "max-age=9223372036854775807", nil, time.Minute, maxRemoteTTL},
+		{"max-age overflows int64", "max-age=99999999999999999999999", nil, time.Minute, maxRemoteTTL},
+		{"negative max-age overflows int64", "max-age=-99999999999999999999999", nil, time.Minute, 0},
+		{"negative max-age", "max-age=-1", nil, time.Minute, 0},
+		{"max-age=0", "max-age=0", quota(120), time.Minute, 0},
+		{"no-store", "no-store", quota(120), time.Minute, 0},
+		{"no-cache", "no-cache", spend(120), time.Minute, 0},
+		{"unreadable max-age falls back to ttl_seconds", "max-age=soon", quota(120), time.Minute, 2 * time.Minute},
+		{"max-age wins over ttl_seconds", "max-age=30", quota(120), time.Minute, 30 * time.Second},
+		{"quota ttl_seconds under the cap", "", quota(120), time.Minute, 2 * time.Minute},
+		{"quota ttl_seconds huge", "", quota(math.MaxInt), time.Minute, maxRemoteTTL},
+		{"quota ttl_seconds zero", "", quota(0), time.Minute, 0},
+		{"spend ttl_seconds under the cap", "", spend(120), time.Minute, 2 * time.Minute},
+		{"spend ttl_seconds huge", "", spend(math.MaxInt), time.Minute, maxRemoteTTL},
+		{"no hint uses the default", "", QuotaPayload{}, time.Minute, time.Minute},
+		{"your own default is not capped", "", QuotaPayload{}, 2 * time.Hour, 2 * time.Hour},
+		{"a negative default means no caching", "", QuotaPayload{}, -1, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := resolveTTL(tc.cacheControl, tc.decoded, tc.defaultTTL); got != tc.want {
+				t.Fatalf("resolveTTL(%q, %+v, %s) = %s, want %s", tc.cacheControl, tc.decoded, tc.defaultTTL, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestHTTPFetcher_PeerCannotPinAResponsePastTheCap(t *testing.T) {
+	t.Parallel()
+	const body = `{"schema":"abacus.quota.v1","collected_at":"2026-12-28T23:00:00Z","entries":[]%s}`
+
+	for name, tc := range map[string]struct{ cacheControl, ttlField string }{
+		"max-age of one year":          {"max-age=31536000", ""},
+		"max-age overflows a duration": {"max-age=9223372036854775807", ""},
+		"huge ttl_seconds":             {"", `,"ttl_seconds":2147483647`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var hits atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				hits.Add(1)
+				if tc.cacheControl != "" {
+					w.Header().Set("Cache-Control", tc.cacheControl)
+				}
+				_, _ = w.Write([]byte(strings.Replace(body, "%s", tc.ttlField, 1)))
+			}))
+			defer srv.Close()
+
+			now := time.Date(2026, 12, 28, 23, 0, 5, 0, time.UTC)
+			f, err := NewHTTPFetcher(HTTPConfig{URL: srv.URL, Now: func() time.Time { return now }})
+			if err != nil {
+				t.Fatalf("NewHTTPFetcher: %v", err)
+			}
+			first, err := f.Fetch(context.Background())
+			if err != nil {
+				t.Fatalf("Fetch 1: %v", err)
+			}
+			if got := first.ExpiresAt.Sub(first.FetchedAt); got != maxRemoteTTL {
+				t.Fatalf("cached for %s, want %s", got, maxRemoteTTL)
+			}
+
+			now = now.Add(maxRemoteTTL - time.Second)
+			if r, err := f.Fetch(context.Background()); err != nil || !r.FromCache || hits.Load() != 1 {
+				t.Fatalf("inside the cap: cached=%v hits=%d err=%v", r.FromCache, hits.Load(), err)
+			}
+			now = now.Add(time.Second)
+			if r, err := f.Fetch(context.Background()); err != nil || r.FromCache || hits.Load() != 2 {
+				t.Fatalf("at the cap: cached=%v hits=%d err=%v", r.FromCache, hits.Load(), err)
+			}
+		})
 	}
 }
