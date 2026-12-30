@@ -10,7 +10,22 @@ public enum AppSection: String, CaseIterable, Identifiable, Sendable {
     case tasks, kanban, graph, history, insights, search
     case factory, board, agents, leases, queues, settings
     public var id: String { rawValue }
-    public var title: String { rawValue.capitalized }
+    public var title: String {
+        switch self {
+        case .tasks: "Tasks"
+        case .kanban: "Kanban"
+        case .graph: "Graph"
+        case .history: "History"
+        case .insights: "Insights"
+        case .search: "Search"
+        case .factory: "Factory"
+        case .board: "Board"
+        case .agents: "Agents"
+        case .leases: "Leases"
+        case .queues: "Queues"
+        case .settings: "Settings"
+        }
+    }
     /// Sections fed by the tracker: a `tasks.changed` notification refreshes them.
     public static let taskDomain: Set<AppSection> = [.tasks, .kanban, .graph, .history, .insights]
     public static let workspaceDomain: Set<AppSection> = [.factory, .agents, .settings]
@@ -110,12 +125,27 @@ public enum HealthLevel: Sendable, Equatable {
     /// `attention` is the engine's overview list ("Queues: ..." lines); `count` stands in when it is not known.
     public static func footerText(_ level: HealthLevel, attention: [String], count: Int) -> String {
         let verb = level == .blocked ? "Fix" : "Set up"
-        let areas = attention.compactMap(area(of:)).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        guard !attention.isEmpty, areas.count == Set(attention.map { area(of: $0) ?? $0 }).count, let first = areas.first else {
+        guard !attention.isEmpty else {
             let n = HealthLevel.count(level, attention: count)
             return level == .blocked ? "\(n) to fix" : "\(n) to set up"
         }
-        return areas.count == 1 ? "\(verb) \(first)" : "\(verb) \(first) +\(areas.count - 1)"
+        var seenAreas: Set<String> = Set(minimumCapacity: attention.count)
+        var firstArea: String?
+        var unmapped: [String] = []
+        for item in attention {
+            if let areaName = area(of: item) {
+                if seenAreas.insert(areaName).inserted, firstArea == nil {
+                    firstArea = areaName
+                }
+            } else {
+                unmapped.append(item)
+            }
+        }
+        guard let first = firstArea, unmapped.allSatisfy({ seenAreas.contains($0) }) else {
+            let n = HealthLevel.count(level, attention: count)
+            return level == .blocked ? "\(n) to fix" : "\(n) to set up"
+        }
+        return seenAreas.count == 1 ? "\(verb) \(first)" : "\(verb) \(first) +\(seenAreas.count - 1)"
     }
 }
 
@@ -152,7 +182,15 @@ public extension CheckStatus {
         case .unknown: "questionmark.circle"
         }
     }
-    var label: String { raw.capitalized }
+    var label: String {
+        switch self {
+        case .ok: "Ok"
+        case .warn: "Warn"
+        case .fail: "Fail"
+        case .skip: "Skip"
+        case .unknown(let s): s.capitalized
+        }
+    }
 }
 
 public extension LeaseState {
@@ -164,7 +202,14 @@ public extension LeaseState {
         case .unknown: "questionmark.circle"
         }
     }
-    var label: String { raw.capitalized }
+    var label: String {
+        switch self {
+        case .held: "Held"
+        case .stale: "Stale"
+        case .free: "Free"
+        case .unknown(let s): s.capitalized
+        }
+    }
 }
 
 extension AgentState {
@@ -189,7 +234,16 @@ public extension AgentState {
         case .unknown: "questionmark.circle"
         }
     }
-    var label: String { raw.capitalized }
+    var label: String {
+        switch self {
+        case .running: "Running"
+        case .idle: "Idle"
+        case .waiting: "Waiting"
+        case .error: "Error"
+        case .stopped: "Stopped"
+        case .unknown(let s): s.capitalized
+        }
+    }
 }
 
 /// What a non-connected domain shows instead of an error: its reason and how to connect. Never raw text.
@@ -206,7 +260,22 @@ public struct DomainNotice: Equatable, Sendable {
         case .needsSetup: headline = "Needs setup"
         case .unknown(let s): headline = Sanitize.line(s).capitalized
         }
-        detail = [reason, setup?.message].compactMap { $0 }.map(Sanitize.line).filter { !$0.isEmpty }.first
+        if let reason {
+            let cleaned = Sanitize.line(reason)
+            if !cleaned.isEmpty {
+                detail = cleaned
+            } else if let msg = setup?.message {
+                let fallback = Sanitize.line(msg)
+                detail = fallback.isEmpty ? nil : fallback
+            } else {
+                detail = nil
+            }
+        } else if let msg = setup?.message {
+            let fallback = Sanitize.line(msg)
+            detail = fallback.isEmpty ? nil : fallback
+        } else {
+            detail = nil
+        }
         self.howToConnect = (howToConnect ?? setup?.detail).map(Sanitize.line).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
