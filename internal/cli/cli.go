@@ -109,6 +109,9 @@ fleet:
 
 first run:
   setup       report and (with --yes) perform first-run setup; --dry-run, --repair fixes a half-created workspace
+  init        detect companion tools and write config.toml; --dry-run, --mode local|hub|client, --tailscale
+  up          serve this host's quota, spend and tasks over HTTP and print the pairing URL; --listen ADDR, --once
+  probe       test NAME runs a configured probe or preset (test --all: every one); presets | list show them
   tool        run a bundled tool as it is: list | NAME [--project NAME] ARGS... (bd, beads-lease, lambe, board, abtop, rex); for agents
   skill       the agent skill: show | path | install
   rex         layout: open the cockpit tabs in a terminal workspace (optional); --new NAME
@@ -121,6 +124,7 @@ diagnostics:
   doctor      health checks across providers; --repo audits plain-file repo contracts
   pace        repository metrics, limits and week-over-week alerts (read only); --repo DIR, --limits FILE
   status      state summary across providers and fleet domains
+  where       every path abacus reads and writes on this machine; --json for agents
   licenses    print the third-party notices and license texts carried in this file
   completion  print a shell completion script (bash, zsh or fish)
   update      install the latest release over this binary, after checking its sha256; --check, --version vX.Y.Z
@@ -158,6 +162,7 @@ func Run(args []string, d Deps) int {
 	if d.Out == nil {
 		d.Out = io.Discard
 	}
+	defer bufferOutputs(&d, args)()
 	s, o := &sink{w: d.Err}, &counter{w: d.Out}
 	d.Err, d.Out = s, o
 	d.base, d.interrupt = context.WithCancel(context.Background())

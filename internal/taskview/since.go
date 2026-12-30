@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -29,17 +31,14 @@ func (s RowState) Duplicates() bool { return s.dup }
 
 // State is the state of this view.
 func (v *View) State() RowState {
+	sums := v.rowDigests()
 	h := make(map[string]string, len(v.rows))
 	dup := false
 	for i, r := range v.rows {
 		if _, seen := h[r.ID]; seen {
 			dup = true
 		}
-		row := r.TaskRow
-		row.Age = "" // the age moves with the clock, not with the task
-		b, _ := json.Marshal(row)
-		sum := sha256.Sum256(b)
-		h[r.ID] = IssueHash(v.snap.Issues[i]) + hex.EncodeToString(sum[:6])
+		h[r.ID] = sums[i]
 	}
 	who := v.snap.Root
 	if who == "" {
@@ -47,6 +46,47 @@ func (v *View) State() RowState {
 	}
 	id := sha256.Sum256([]byte(who))
 	return RowState{h, hex.EncodeToString(id[:6]), dup}
+}
+
+// parallelRows is the row count from which the digests are computed on several cores: below it the
+// goroutine start-up costs more than it saves.
+const parallelRows = 512
+
+// rowDigest is the state digest of row i: the stored issue's hash and the displayed row's.
+func (v *View) rowDigest(i int) string {
+	row := v.rows[i].TaskRow
+	row.Age = "" // the age moves with the clock, not with the task
+	b, _ := json.Marshal(row)
+	sum := sha256.Sum256(b)
+	return IssueHash(v.snap.Issues[i]) + hex.EncodeToString(sum[:6])
+}
+
+// rowDigests is rowDigest of every row. Each is independent and the hashing (a JSON encode and a
+// SHA-256 per task) is the whole cost of State, so a large view is split over the available cores.
+func (v *View) rowDigests() []string {
+	n := len(v.rows)
+	out := make([]string, n)
+	workers := min(runtime.GOMAXPROCS(0), 8, n/parallelRows)
+	if workers < 2 {
+		for i := range out {
+			out[i] = v.rowDigest(i)
+		}
+		return out
+	}
+	var wg sync.WaitGroup
+	chunk := (n + workers - 1) / workers
+	for lo := 0; lo < n; lo += chunk {
+		hi := min(lo+chunk, n)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := lo; i < hi; i++ {
+				out[i] = v.rowDigest(i)
+			}
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // Fingerprint is an opaque token of the state: equal tokens mean nothing shown differs.
