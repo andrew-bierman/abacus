@@ -73,11 +73,15 @@ func (m *Module) readHosts(ctx context.Context) []hostQueue {
 	cfg, _ := m.config()
 	m.hostsMu.Lock() // one probe at a time; a second caller waits and shares the answer
 	defer m.hostsMu.Unlock()
-	if stale := m.hostsStale.Swap(false); !stale && !m.hostsAt.IsZero() && m.now().Sub(m.hostsAt) < hostsTTL {
+	stale := m.hostsStale.Swap(false)
+	if !stale && !m.hostsAt.IsZero() && m.now().Sub(m.hostsAt) < hostsTTL {
 		return m.hosts
 	}
 	out, exit, err := m.o.Runner.Run(core.WithExecTimeout(ctx, hostsExecTimeout), bin, hostsArgv(cfg)...)
 	if unsettled(ctx, err) && ctx.Err() != nil {
+		if stale { // the post-apply re-read has not happened yet
+			m.hostsStale.Store(true)
+		}
 		return m.hosts
 	}
 	var all, got []hostQueue

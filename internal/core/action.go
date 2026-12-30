@@ -222,8 +222,8 @@ func (p ActionPlan) Digest() string {
 
 // PlanAction previews req with the backend and returns the plan that applies it.
 func PlanAction(ctx context.Context, a QueueActor, req ActionRequest) (ActionPlan, error) {
-	req.Schema, req.DryRun, req.Key = ActionSchema, true, ""
 	req.Reason = strings.TrimSpace(req.Reason)
+	req.Schema, req.DryRun, req.Key = ActionSchema, true, ""
 	if err := req.Validate(); err != nil {
 		return ActionPlan{}, err
 	}
@@ -248,6 +248,7 @@ func PlanAction(ctx context.Context, a QueueActor, req ActionRequest) (ActionPla
 // may already have moved). The backend answers a repeated key with the original result.
 func PlanActionResend(a QueueActor, req ActionRequest, key string) (ActionPlan, error) {
 	req.Schema = ActionSchema
+	req.Reason = strings.TrimSpace(req.Reason) // as the first send did, or the same key carries another request
 	p, err := actionPlan(a, req, key)
 	if err != nil {
 		return ActionPlan{}, err

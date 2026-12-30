@@ -288,6 +288,10 @@ func refuseUnreadableConfigWrite(d Deps, reg *core.Registry, label string, domai
 	if reg == nil || !reg.ConfigUnreadable() {
 		return 0, false
 	}
+	if domain == core.DomainQueues { // the settings say which lambe writes, and nothing on the command line replaces them
+		return failf(d, core.CodeRefused, "%s: the global settings file could not be read (%s); fix it first (nothing was written)\n",
+			label, core.Sanitize(reg.ConfigError().Error())), true
+	}
 	var what, explicit string
 	switch domain {
 	case core.DomainBoard:

@@ -156,3 +156,20 @@ func TestResendThatCannotReachTheBackendStaysUnknown(t *testing.T) {
 		t.Fatalf("want unknown, got %v", err)
 	}
 }
+
+// A resend is typed again by hand: it must carry the same request as the first send.
+func TestResendTrimsTheReasonLikeThePreview(t *testing.T) {
+	req := ActionRequest{Action: ActionStop, Issue: "proj-42", Reason: "  wrong branch "}
+	first, err := PlanAction(context.Background(), &fakeActor{}, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ExpectState = first.Request.ExpectState
+	again, err := PlanActionResend(&fakeActor{}, req, first.Request.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Request.Reason != first.Request.Reason || again.Digest() != first.Digest() {
+		t.Errorf("resend %+v differs from %+v", again.Request, first.Request)
+	}
+}
