@@ -1,7 +1,6 @@
 package pace
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"math"
@@ -344,14 +343,15 @@ func (g gitCLI) resolveBranch(ctx context.Context, asked string) (ref, sha strin
 	return "", "", fmt.Errorf("git has no history to read here")
 }
 
+// gitCommit is one record of git log. Parents are indexes into the commit slice (-1 when git did not
+// return that parent), kept as a range of the shared parents arena so a record costs no allocation.
 type gitCommit struct {
-	id      string
-	parents []string
-	ct      int64
-	at      int64
-	subject string
-	landed  time.Time
-	made    time.Time
+	id        string
+	parentOff int32
+	parentLen int32
+	at        int64
+	ct        int64
+	subject   string
 }
 
 type change struct {
@@ -377,112 +377,88 @@ func (g gitCLI) readChanges(ctx context.Context, ref, tip string, now time.Time)
 	if exit != 0 {
 		return nil, false, nil, fmt.Errorf("git log failed (exit %d)", exit)
 	}
-	all := map[string]gitCommit{}
-	order := make([]gitCommit, 0, 128)
-	for _, rec := range bytes.Split(out, []byte{0}) {
-		if len(rec) == 0 {
-			continue
-		}
-		fields := strings.SplitN(string(rec), "\x1f", 5)
-		if len(fields) < 5 {
-			continue
-		}
-		ct, cerr := strconv.ParseInt(fields[2], 10, 64)
-		at, aerr := strconv.ParseInt(fields[3], 10, 64)
-		if cerr != nil || aerr != nil {
-			continue
-		}
-		parents := strings.Fields(fields[1])
-		c := gitCommit{
-			id:      fields[0],
-			parents: parents,
-			ct:      ct,
-			at:      at,
-			subject: fields[4],
-			landed:  time.Unix(ct, 0).UTC(),
-			made:    time.Unix(at, 0).UTC(),
-		}
-		if _, dup := all[c.id]; !dup {
-			all[c.id] = c
-			order = append(order, c)
-		}
-	}
-	partial := len(order) >= MaxHistory
+	commits, parents := parseGitLog(out)
+	partial := len(commits) >= MaxHistory
 	if sout, sexit, serr := g.runGit(ctx, "rev-parse", "--is-shallow-repository"); serr == nil && sexit == 0 {
 		if strings.TrimSpace(string(sout)) == "true" {
 			partial = true
 		}
 	}
-	if len(order) == 0 {
+	if len(commits) == 0 {
 		return nil, partial, nil, nil
 	}
-	startID := tip
-	if _, ok := all[startID]; !ok {
-		startID = order[0].id
+	parentsOf := func(i int32) []int32 {
+		c := &commits[i]
+		return parents[c.parentOff : c.parentOff+c.parentLen]
+	}
+	startIdx := int32(-1)
+	for i := range commits {
+		if commits[i].id == tip {
+			startIdx = int32(i)
+			break
+		}
+	}
+	if startIdx < 0 {
+		startIdx = 0
 	}
 	// The main line is the first-parent chain. Commits brought in by merges are attributed to the
 	// merge that landed them, oldest first, so an earlier change owns what it brought in.
-	line := make([]gitCommit, 0, len(order))
-	seenLine := map[string]bool{}
-	for id := startID; id != "" && !seenLine[id]; {
-		c, ok := all[id]
-		if !ok {
+	line := make([]int32, 0, len(commits))
+	seen := make([]bool, len(commits))
+	for id := startIdx; id >= 0 && !seen[id]; {
+		seen[id] = true
+		line = append(line, id)
+		ps := parentsOf(id)
+		if len(ps) == 0 {
 			break
 		}
-		seenLine[id] = true
-		line = append(line, c)
-		if len(c.parents) == 0 {
-			break
-		}
-		id = c.parents[0]
+		id = ps[0]
 	}
+	// seen doubled as the main-line marker above; the walk below needs it empty again, and marks the
+	// line oldest-first as it goes, exactly as the map-based version did.
+	clear(seen)
 	var newest *time.Time
 	if len(line) > 0 {
-		t := line[0].landed
+		t := time.Unix(commits[line[0]].ct, 0).UTC()
 		newest = &t
 	}
-	seen := map[string]bool{}
-	bring := func(fromID string) float64 {
+	var stack []int32
+	bring := func(from int32) float64 {
 		first := math.Inf(1)
-		stack := []string{fromID}
+		stack = append(stack[:0], from)
 		for len(stack) > 0 {
 			id := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
-			c, ok := all[id]
-			if !ok || seen[id] {
+			if id < 0 || seen[id] {
 				continue
 			}
 			seen[id] = true
-			if len(c.parents) < 2 {
-				if made := float64(c.made.UnixNano()) / 1e6; made < first {
+			ps := parentsOf(id)
+			if len(ps) < 2 {
+				if made := float64(time.Unix(commits[id].at, 0).UnixNano()) / 1e6; made < first {
 					first = made
 				}
 			}
-			stack = append(stack, c.parents...)
+			stack = append(stack, ps...)
 		}
 		return first
 	}
 	nowMs := float64(now.UnixNano()) / 1e6
-	changes := []change{}
+	changes := make([]change, 0, len(line))
 	for i := len(line) - 1; i >= 0; i-- {
-		c := line[i]
-		seen[c.id] = true
-		firsts := make([]float64, 0, max(0, len(c.parents)-1))
-		if len(c.parents) > 1 {
-			for _, p := range c.parents[1:] {
-				firsts = append(firsts, bring(p))
-			}
-		}
+		idx := line[i]
+		c := &commits[idx]
+		seen[idx] = true
 		var took *float64
-		if len(firsts) > 0 {
+		if ps := parentsOf(idx); len(ps) > 1 {
 			minMade := math.Inf(1)
-			for _, f := range firsts {
-				if f < minMade {
+			for _, p := range ps[1:] {
+				if f := bring(p); f < minMade {
 					minMade = f
 				}
 			}
 			if !math.IsInf(minMade, 1) {
-				landedMs := float64(c.landed.UnixNano()) / 1e6
+				landedMs := float64(time.Unix(c.ct, 0).UnixNano()) / 1e6
 				h := (landedMs - minMade) / 3.6e6
 				if h < 0 {
 					h = 0
@@ -490,23 +466,134 @@ func (g gitCLI) readChanges(ctx context.Context, ref, tip string, now time.Time)
 				took = &h
 			}
 		}
-		ago := (nowMs - float64(c.landed.UnixNano())/1e6) / 8.64e7
+		ago := (nowMs - float64(time.Unix(c.ct, 0).UnixNano())/1e6) / 8.64e7
 		if ago < 0 {
 			ago = 0
 		}
 		if ago >= Days {
 			continue
 		}
-		isRevert := isRevertSubject(c.subject)
+		repair, revert := classifySubject(c.subject)
 		changes = append(changes, change{
 			ago:    ago,
 			took:   took,
-			repair: isRepairSubject(c.subject),
-			revert: isRevert,
-			pr:     prRE.MatchString(c.subject),
+			repair: repair,
+			revert: revert,
+			pr:     isPRSubject(c.subject),
 		})
 	}
 	return changes, partial, newest, nil
+}
+
+// parseGitLog reads the -z records of readChanges' git log without copying them: ids and subjects
+// are substrings of one string. Malformed records are skipped and a repeated id keeps its first
+// record. The returned parent indexes point into the commit slice, -1 for a commit git omitted.
+func parseGitLog(out []byte) ([]gitCommit, []int32) {
+	text := string(out)
+	commits := make([]gitCommit, 0, strings.Count(text, "\x00")+1)
+	index := make(map[string]int32, cap(commits))
+	var rawParents []string
+	type span struct{ off, n int32 }
+	var spans []span
+	for len(text) > 0 {
+		var rec string
+		if i := strings.IndexByte(text, 0); i >= 0 {
+			rec, text = text[:i], text[i+1:]
+		} else {
+			rec, text = text, ""
+		}
+		if rec == "" {
+			continue
+		}
+		id, rest, ok := strings.Cut(rec, "\x1f")
+		if !ok {
+			continue
+		}
+		par, rest, ok := strings.Cut(rest, "\x1f")
+		if !ok {
+			continue
+		}
+		cts, rest, ok := strings.Cut(rest, "\x1f")
+		if !ok {
+			continue
+		}
+		ats, subject, ok := strings.Cut(rest, "\x1f")
+		if !ok {
+			continue
+		}
+		ct, cerr := strconv.ParseInt(cts, 10, 64)
+		at, aerr := strconv.ParseInt(ats, 10, 64)
+		if cerr != nil || aerr != nil {
+			continue
+		}
+		if _, dup := index[id]; dup {
+			continue
+		}
+		index[id] = int32(len(commits))
+		off := int32(len(rawParents))
+		for par != "" { // ids are hex, so splitting on single spaces is what strings.Fields did
+			var p string
+			if j := strings.IndexByte(par, ' '); j >= 0 {
+				p, par = par[:j], par[j+1:]
+			} else {
+				p, par = par, ""
+			}
+			if p != "" {
+				rawParents = append(rawParents, p)
+			}
+		}
+		spans = append(spans, span{off, int32(len(rawParents)) - off})
+		commits = append(commits, gitCommit{id: id, ct: ct, at: at, subject: subject})
+	}
+	parents := make([]int32, len(rawParents))
+	for i, p := range rawParents {
+		if j, ok := index[p]; ok {
+			parents[i] = j
+		} else {
+			parents[i] = -1
+		}
+	}
+	for i := range commits {
+		commits[i].parentOff, commits[i].parentLen = spans[i].off, spans[i].n
+	}
+	return commits, parents
+}
+
+// isPRSubject is prRE.MatchString behind a check that skips the regexp for the vast majority of
+// subjects: both of its alternatives need a '#'.
+func isPRSubject(subject string) bool {
+	return strings.IndexByte(subject, '#') >= 0 && prRE.MatchString(subject)
+}
+
+// classifySubject reports isRepairSubject and isRevertSubject from one Gitmoji strip.
+func classifySubject(subject string) (repair, revert bool) {
+	tokens, rest := stripLeadingGitmoji(subject)
+	for _, tok := range tokens {
+		switch tok {
+		case "⏪", ":rewind:":
+			return true, true
+		}
+	}
+	for _, tok := range tokens {
+		switch tok {
+		case "🐛", "🩹", "🚑", ":bug:", ":adhesive_bandage:", ":ambulance:":
+			return true, revertRE.MatchString(rest)
+		}
+	}
+	if len(rest) == 0 {
+		return false, false
+	}
+	// Every repairRE and revertRE alternative starts with one of these (case-insensitively; none of
+	// the letters has a non-ASCII fold), so any other subject skips the regexps entirely.
+	switch rest[0] {
+	case 'm', 'M', 'b', 'B', 'h', 'H', 'f', 'F', 'r', 'R', '\'', '"':
+	default:
+		return false, false
+	}
+	if revertRE.MatchString(rest) {
+		return true, true
+	}
+	return repairRE.MatchString(rest), false
 }
 
 func weekOf(changes []change, keep func(ago float64) bool) Week {
