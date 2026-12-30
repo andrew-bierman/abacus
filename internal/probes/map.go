@@ -134,7 +134,7 @@ func decodeProbeMapInput(rawJSON []byte) (any, error) {
 		}
 		var elem any
 		if err := json.Unmarshal(line, &elem); err != nil {
-			return nil, fmt.Errorf("decode probe input JSON: %w", firstErr)
+			return nil, fmt.Errorf("decode probe input JSON: %w", err)
 		}
 		items = append(items, elem)
 	}
