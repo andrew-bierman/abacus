@@ -11,8 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -77,45 +79,37 @@ const defaultPriority = 2
 func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, error) {
 	snap := core.TaskSnapshot{ReadAt: readAt, Tracker: core.Sanitize(tracker)}
 	br := bufio.NewReaderSize(io.LimitReader(r, MaxExport+1), 64<<10)
-	var total int64
+	rd := lineBatcher{br: br}
 	seen := map[string]int{}
 	var badTimes, dups int
-	var line []byte  // reused: a record is decoded (and its strings copied) before the next is read
-	var raw rawIssue // reused: issueOf keeps none of its slices
 	var issues issueList
-	for n := 1; ; n++ {
-		var err error
-		line, err = readLine(br, line[:0])
-		total += int64(len(line))
-		if total > MaxExport || len(line) > maxLine {
-			return core.TaskSnapshot{}, ErrTooLarge
-		}
-		if t := bytes.TrimSpace(line); len(t) > 0 {
-			raw = rawIssue{}
-			if jerr := json.Unmarshal(t, &raw); jerr != nil {
-				return core.TaskSnapshot{}, fmt.Errorf("%w (line %d)", ErrUnreadable, n)
-			}
-			if raw.Type == "" || raw.Type == "issue" {
-				iss, bad, ierr := issueOf(raw)
-				if ierr != nil {
-					return core.TaskSnapshot{}, fmt.Errorf("%w (line %d: %v)", ErrUnreadable, n, ierr)
-				}
-				badTimes += bad
-				if at, dup := seen[iss.ID]; dup { // the later record is the newer
-					dups++
-					*issues.at(at) = iss
-				} else {
-					seen[iss.ID] = issues.n
-					issues.add(iss)
-				}
+	merge := func(res batchResult) error {
+		for i := range res.items {
+			it := &res.items[i]
+			badTimes += it.bad
+			if at, dup := seen[it.issue.ID]; dup { // the later record is the newer
+				dups++
+				*issues.at(at) = it.issue
+			} else {
+				seen[it.issue.ID] = issues.n
+				issues.add(it.issue)
 			}
 		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			return core.TaskSnapshot{}, err
-		}
+		err := res.err
+		clear(res.items)
+		*res.pool = res.items[:0]
+		itemsPool.Put(res.pool)
+		return err
+	}
+	first := rd.next()
+	var err error
+	if first.last { // a small export: decoded here, without goroutines
+		err = merge(first.decode(new(rawIssue)))
+	} else {
+		err = parseConcurrently(&rd, first, merge)
+	}
+	if err != nil {
+		return core.TaskSnapshot{}, err
 	}
 	snap.Issues = issues.join()
 	if badTimes > 0 {
@@ -126,6 +120,161 @@ func Parse(r io.Reader, readAt time.Time, tracker string) (core.TaskSnapshot, er
 	}
 	snap.Warnings = append(snap.Warnings, Consistency(snap)...)
 	return snap, nil
+}
+
+// Records are decoded in batches, in parallel, and merged in file order: the result, and which error
+// is reported when several records are bad, are those of reading one line at a time.
+const (
+	batchLines = 64
+	batchBytes = 1 << 20
+)
+
+// Batch buffers are recycled: a decoded record copies its strings, so a batch's text is dead once decoded,
+// and its issues are dead once merged.
+var (
+	arenaPool = sync.Pool{New: func() any { b := make([]byte, 0, batchBytes/4); return &b }}
+	itemsPool = sync.Pool{New: func() any { b := make([]issueRec, 0, batchLines); return &b }}
+)
+
+type lineRec struct {
+	n    int // 1-based line number
+	text []byte
+}
+
+type issueRec struct {
+	issue core.TaskIssue
+	bad   int
+}
+
+type batchResult struct {
+	items []issueRec
+	pool  *[]issueRec // items' backing array, returned once merged
+	err   error
+}
+
+// batch is a run of lines. last is set on the final batch; tail is then what ended the read (nil at a clean end).
+type batch struct {
+	buf  *[]byte // the arena the records' text lives in
+	recs []lineRec
+	last bool
+	tail error
+}
+
+// lineBatcher reads an export a batch of lines at a time, enforcing the size limits as it goes.
+type lineBatcher struct {
+	br    *bufio.Reader
+	total int64
+	n     int
+	line  []byte
+}
+
+func (b *lineBatcher) next() batch {
+	var out batch
+	ap := arenaPool.Get().(*[]byte)
+	arena := (*ap)[:0]
+	out.buf = ap
+	size := 0
+	for len(out.recs) < batchLines && size < batchBytes {
+		b.n++
+		var err error
+		b.line, err = readLine(b.br, b.line[:0])
+		b.total += int64(len(b.line))
+		if b.total > MaxExport || len(b.line) > maxLine {
+			out.last, out.tail = true, ErrTooLarge
+			return out
+		}
+		if t := bytes.TrimSpace(b.line); len(t) > 0 {
+			start := len(arena)
+			arena = append(arena, t...)
+			out.recs = append(out.recs, lineRec{n: b.n, text: arena[start:len(arena):len(arena)]})
+			*out.buf = arena
+			size += len(t)
+		}
+		if err != nil {
+			out.last = true
+			if !errors.Is(err, io.EOF) {
+				out.tail = err
+			}
+			return out
+		}
+	}
+	return out
+}
+
+// decode turns a batch into issues. The first bad record ends it, and with it the whole read.
+func (b batch) decode(raw *rawIssue) batchResult {
+	ip := itemsPool.Get().(*[]issueRec)
+	res := batchResult{items: (*ip)[:0], pool: ip}
+	defer func() {
+		if b.buf != nil {
+			arenaPool.Put(b.buf)
+		}
+	}()
+	for _, rec := range b.recs {
+		*raw = rawIssue{}
+		if err := json.Unmarshal(rec.text, raw); err != nil {
+			res.err = fmt.Errorf("%w (line %d)", ErrUnreadable, rec.n)
+			return res
+		}
+		if raw.Type != "" && raw.Type != "issue" {
+			continue
+		}
+		iss, bad, err := issueOf(*raw)
+		if err != nil {
+			res.err = fmt.Errorf("%w (line %d: %v)", ErrUnreadable, rec.n, err)
+			return res
+		}
+		res.items = append(res.items, issueRec{iss, bad})
+	}
+	res.err = b.tail
+	return res
+}
+
+// parseConcurrently decodes first and every batch after it on all cores, handing results to merge in order.
+func parseConcurrently(rd *lineBatcher, first batch, merge func(batchResult) error) error {
+	workers := max(2, runtime.GOMAXPROCS(0))
+	type job struct {
+		b   batch
+		out chan batchResult
+	}
+	jobs := make(chan job)
+	order := make(chan chan batchResult, workers*2)
+	stop := make(chan struct{})
+	defer close(stop)
+	for range workers {
+		go func() {
+			var raw rawIssue // reused: issueOf keeps none of its slices
+			for j := range jobs {
+				j.out <- j.b.decode(&raw)
+			}
+		}()
+	}
+	go func() {
+		defer close(order)
+		defer close(jobs)
+		for b := first; ; b = rd.next() {
+			j := job{b, make(chan batchResult, 1)}
+			select {
+			case jobs <- j:
+			case <-stop:
+				return
+			}
+			select {
+			case order <- j.out:
+			case <-stop:
+				return
+			}
+			if b.last {
+				return
+			}
+		}
+	}()
+	for out := range order {
+		if err := merge(<-out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // issuePage is how many issues an issueList holds in one piece.
