@@ -404,15 +404,53 @@ func noticeKey(n core.ServeNotice) string {
 }
 
 func mergeIDs(a, b []string) []string {
-	out := slices.Clone(a)
-	for _, id := range b {
-		if !slices.Contains(out, id) {
+	total := len(a) + len(b)
+	if total <= 8 {
+		out := make([]string, 0, total)
+		for _, id := range a {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+		for _, id := range b {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	seen := make(map[string]struct{}, min(total, maxNoticeIDs+1))
+	out := make([]string, 0, min(total, maxNoticeIDs+1))
+	for _, id := range a {
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
 			out = append(out, id)
+			if len(out) > maxNoticeIDs {
+				return out
+			}
+		}
+	}
+	for _, id := range b {
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			out = append(out, id)
+			if len(out) > maxNoticeIDs {
+				return out
+			}
 		}
 	}
 	slices.Sort(out)
 	return out
 }
+
+var (
+	replyPrefix      = []byte(`{"jsonrpc":"2.0","id":`)
+	replyResultField = []byte(`,"result":`)
+	replyErrorField  = []byte(`,"error":`)
+	nullIDBytes      = []byte("null")
+	trueBytes        = []byte("true")
+)
 
 func noticeBytes(n core.ServeNotice) []byte {
 	b, _ := json.Marshal(struct {
@@ -436,13 +474,15 @@ func (s *Server) reply(id json.RawMessage, result []byte) {
 		s.replyError(id, failErr(core.CodeFailed, "the result is larger than %d bytes: narrow the request (a query or a smaller limit)", s.lim.MaxResponseBytes))
 		return
 	}
-	var b bytes.Buffer
-	b.WriteString(`{"jsonrpc":"2.0","id":`)
-	b.Write(idOrNull(id))
-	b.WriteString(`,"result":`)
-	b.Write(result)
-	b.WriteByte('}')
-	s.send(b.Bytes())
+	idBytes := idOrNull(id)
+	// Reserve 1 spare byte past '}' so writer's append(m.b, '\n') writes in place without copying large payloads.
+	b := make([]byte, 0, len(replyPrefix)+len(idBytes)+len(replyResultField)+len(result)+2)
+	b = append(b, replyPrefix...)
+	b = append(b, idBytes...)
+	b = append(b, replyResultField...)
+	b = append(b, result...)
+	b = append(b, '}')
+	s.send(b)
 }
 
 func (s *Server) replyError(id json.RawMessage, e *apiError) {
@@ -451,18 +491,19 @@ func (s *Server) replyError(id json.RawMessage, e *apiError) {
 		Message string              `json:"message"`
 		Data    core.ServeErrorData `json:"data"`
 	}{e.rpc, core.Sanitize(e.msg), e.data()})
-	var b bytes.Buffer
-	b.WriteString(`{"jsonrpc":"2.0","id":`)
-	b.Write(idOrNull(id))
-	b.WriteString(`,"error":`)
-	b.Write(body)
-	b.WriteByte('}')
-	s.send(b.Bytes())
+	idBytes := idOrNull(id)
+	b := make([]byte, 0, len(replyPrefix)+len(idBytes)+len(replyErrorField)+len(body)+2)
+	b = append(b, replyPrefix...)
+	b = append(b, idBytes...)
+	b = append(b, replyErrorField...)
+	b = append(b, body...)
+	b = append(b, '}')
+	s.send(b)
 }
 
 func idOrNull(id json.RawMessage) []byte {
 	if len(id) == 0 {
-		return []byte("null")
+		return nullIDBytes
 	}
 	return id
 }
@@ -477,6 +518,14 @@ func (s *Server) readLoop(in io.Reader) {
 	discarding := false
 	for {
 		chunk, err := br.ReadSlice('\n')
+		if err == nil && len(buf) == 0 && !discarding {
+			if len(chunk) > s.lim.MaxRequestBytes+1 { // +1: the newline
+				s.replyError(nil, &apiError{rpc: rpcInvalidRequest, code: core.CodeUsage, msg: fmt.Sprintf("the request is larger than %d bytes", s.lim.MaxRequestBytes)})
+			} else {
+				s.handleLine(chunk)
+			}
+			continue
+		}
 		if len(chunk) > 0 && !discarding {
 			if len(buf)+len(chunk) > s.lim.MaxRequestBytes+1 { // +1: the newline
 				discarding, buf = true, nil
@@ -535,6 +584,9 @@ func parseID(raw json.RawMessage) (string, bool) {
 	}
 	switch raw[0] {
 	case '"':
+		if len(raw) >= 2 && raw[len(raw)-1] == '"' && len(raw)-2 <= 128 && isSimpleCanonicalJSONString(raw[1:len(raw)-1]) {
+			return string(raw), true
+		}
 		var s string
 		if json.Unmarshal(raw, &s) != nil || len(s) > 128 {
 			return "", false
@@ -549,6 +601,17 @@ func parseID(raw json.RawMessage) (string, bool) {
 		return strconv.FormatInt(n, 10), true
 	}
 	return "", false
+}
+
+// isSimpleCanonicalJSONString reports whether inner (the bytes between JSON quotes) contains only
+// printable ASCII characters that json.Marshal emits verbatim without escaping.
+func isSimpleCanonicalJSONString(inner []byte) bool {
+	for _, c := range inner {
+		if c < 0x20 || c >= 0x7f || c == '\\' || c == '"' || c == '<' || c == '>' || c == '&' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) handleLine(line []byte) {
@@ -810,11 +873,14 @@ func (s *Server) invoke(ctx context.Context, m method, params json.RawMessage) (
 // keptRead reports a first-paint read of every project (cached): it runs no tracker read, only what memory and
 // disk already hold, so it does not wait for the read in flight. That is how a client shows it filling in.
 func keptRead(m method, params json.RawMessage) bool {
+	if m.domain != "tasks" || len(params) == 0 || !bytes.Contains(params, trueBytes) {
+		return false
+	}
 	var p struct {
 		Cached bool   `json:"cached"`
 		Scope  string `json:"scope"`
 	}
-	return m.domain == "tasks" && json.Unmarshal(params, &p) == nil && p.Cached && p.Scope == "all"
+	return json.Unmarshal(params, &p) == nil && p.Cached && p.Scope == "all"
 }
 
 // classify turns a method's error into the response: a cancel or a deadline is the closed code
@@ -927,7 +993,9 @@ func (f *fifoSem) wait(ctx context.Context, t *ticket) bool {
 		f.mu.Lock()
 		for i, x := range f.waiters {
 			if x == t {
-				f.waiters = append(f.waiters[:i], f.waiters[i+1:]...)
+				copy(f.waiters[i:], f.waiters[i+1:])
+				f.waiters[len(f.waiters)-1] = nil
+				f.waiters = f.waiters[:len(f.waiters)-1]
 				f.mu.Unlock()
 				return false
 			}
@@ -942,8 +1010,11 @@ func (f *fifoSem) release() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.waiters) > 0 { // the slot passes straight to the first waiter
-		close(f.waiters[0].ch)
-		f.waiters = f.waiters[1:]
+		next := f.waiters[0]
+		copy(f.waiters, f.waiters[1:])
+		f.waiters[len(f.waiters)-1] = nil
+		f.waiters = f.waiters[:len(f.waiters)-1]
+		close(next.ch)
 		return
 	}
 	f.running--

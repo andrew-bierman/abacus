@@ -42,7 +42,9 @@ type planStore struct {
 	order        []string
 	ended        map[string]endedPlan
 	endedOrder   []string
+	endedNext    int // circular write cursor once len(endedOrder) == maxEnded
 	appliedOrder []string
+	appliedNext  int // circular write cursor once len(appliedOrder) == maxApplied
 	max          int
 	ttl          time.Duration
 	now          func() time.Time
@@ -71,7 +73,44 @@ func newPlanID() string {
 	if _, err := rand.Read(b[:]); err != nil {
 		panic("serve: no random source: " + err.Error()) // a plan id that could be guessed is worse than no server
 	}
-	return "plan_" + hex.EncodeToString(b[:])
+	var out [5 + 32]byte
+	copy(out[:5], "plan_")
+	hex.Encode(out[5:], b[:])
+	return string(out[:])
+}
+
+// recordEnded records id in the bounded ended or applied circular ring. Callers hold mu.
+func (p *planStore) recordEnded(id string, why ended, expires time.Time) {
+	if _, seen := p.ended[id]; !seen {
+		if why == endedApplied {
+			if len(p.appliedOrder) < maxApplied {
+				p.appliedOrder = append(p.appliedOrder, id)
+			} else {
+				if evicted := p.appliedOrder[p.appliedNext]; evicted != "" {
+					delete(p.ended, evicted)
+				}
+				p.appliedOrder[p.appliedNext] = id
+				p.appliedNext++
+				if p.appliedNext == maxApplied {
+					p.appliedNext = 0
+				}
+			}
+		} else {
+			if len(p.endedOrder) < maxEnded {
+				p.endedOrder = append(p.endedOrder, id)
+			} else {
+				if evicted := p.endedOrder[p.endedNext]; evicted != "" {
+					delete(p.ended, evicted)
+				}
+				p.endedOrder[p.endedNext] = id
+				p.endedNext++
+				if p.endedNext == maxEnded {
+					p.endedNext = 0
+				}
+			}
+		}
+	}
+	p.ended[id] = endedPlan{why, expires}
 }
 
 // end moves a plan out of the live set. Callers hold mu.
@@ -83,26 +122,13 @@ func (p *planStore) end(id string, why ended) {
 	delete(p.live, id)
 	for i, o := range p.order {
 		if o == id {
-			p.order = append(p.order[:i], p.order[i+1:]...)
+			copy(p.order[i:], p.order[i+1:])
+			p.order[len(p.order)-1] = ""
+			p.order = p.order[:len(p.order)-1]
 			break
 		}
 	}
-	if _, seen := p.ended[id]; !seen {
-		if why == endedApplied {
-			p.appliedOrder = append(p.appliedOrder, id)
-			if len(p.appliedOrder) > maxApplied {
-				delete(p.ended, p.appliedOrder[0])
-				p.appliedOrder = p.appliedOrder[1:]
-			}
-		} else {
-			p.endedOrder = append(p.endedOrder, id)
-			if len(p.endedOrder) > maxEnded {
-				delete(p.ended, p.endedOrder[0])
-				p.endedOrder = p.endedOrder[1:]
-			}
-		}
-	}
-	p.ended[id] = endedPlan{why, expires}
+	p.recordEnded(id, why, expires)
 }
 
 // add holds a plan, expiring the old ones and pushing out the oldest when full.
@@ -110,13 +136,26 @@ func (p *planStore) add(h *heldPlan) (expires time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.now()
-	for _, id := range append([]string(nil), p.order...) {
-		if !now.Before(p.live[id].expires) {
-			p.end(id, endedExpired)
+	kept := p.order[:0]
+	for _, id := range p.order {
+		if lp := p.live[id]; lp != nil && !now.Before(lp.expires) {
+			delete(p.live, id)
+			p.recordEnded(id, endedExpired, lp.expires)
+			continue
 		}
+		kept = append(kept, id)
 	}
-	for len(p.live) >= p.max {
-		p.end(p.order[0], endedEvicted)
+	clear(p.order[len(kept):])
+	p.order = kept
+	for len(p.live) >= p.max && len(p.order) > 0 {
+		oldest := p.order[0]
+		if lp := p.live[oldest]; lp != nil {
+			delete(p.live, oldest)
+			p.recordEnded(oldest, endedEvicted, lp.expires)
+		}
+		copy(p.order, p.order[1:])
+		p.order[len(p.order)-1] = ""
+		p.order = p.order[:len(p.order)-1]
 	}
 	h.expires = now.Add(p.ttl).Round(0) // by the wall clock, as the client was told: the monotonic one stops while the machine sleeps
 	p.live[h.id] = h
@@ -169,9 +208,16 @@ func (p *planStore) expired(id, digest string, at time.Time) *apiError {
 func (p *planStore) unwritten(id string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for i, o := range p.appliedOrder { // it was claimed as applied; it was not
-		if o == id {
-			p.appliedOrder = append(p.appliedOrder[:i], p.appliedOrder[i+1:]...)
+	for i := len(p.appliedOrder) - 1; i >= 0; i-- { // it was claimed as applied; it was not
+		if p.appliedOrder[i] == id {
+			if p.appliedNext == 0 && len(p.appliedOrder) < maxApplied {
+				copy(p.appliedOrder[i:], p.appliedOrder[i+1:])
+				p.appliedOrder[len(p.appliedOrder)-1] = ""
+				p.appliedOrder = p.appliedOrder[:len(p.appliedOrder)-1]
+			} else {
+				// Ring has wrapped: clear the slot in place so FIFO eviction order of remaining slots is preserved.
+				p.appliedOrder[i] = ""
+			}
 			break
 		}
 	}
