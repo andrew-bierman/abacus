@@ -1,0 +1,117 @@
+{
+  "observed_at": 1795499300,
+  "counts": {
+    "needs_you": 1,
+    "working": 1,
+    "quiet": 1,
+    "total": 3,
+    "limit_hit": 0,
+    "blocked": 1,
+    "error": 0
+  },
+  "away_note": {
+    "text": "1 finished, 1 needs you",
+    "away_for": "12m",
+    "elapsed_s": 720,
+    "finished_count": 1,
+    "needs_you_count": 1
+  },
+  "delta": {
+    "elapsed_s": 720,
+    "finished_count": 1,
+    "needs_you_count": 1,
+    "finished": [
+      {
+        "session_id": "session:01a28ee1-ce50-793b-bcd8-6b0632c7f160",
+        "block_id": "block:01a28ee1-ce51-7a03-b7c4-2d1e0f9a8b7c",
+        "harness": "pi",
+        "repo": "rex-ledger",
+        "branch": "main",
+        "reason": "idle"
+      }
+    ],
+    "needs_you": [
+      {
+        "session_id": "session:01a2b97b-759e-78f9-b5e8-501301c2c1ad",
+        "block_id": "block:01a2b97b-75a0-7c11-9d2e-3f4a5b6c7d8e",
+        "harness": "claude-code",
+        "repo": "abacus",
+        "branch": "feat/cards",
+        "reason": "permission"
+      }
+    ]
+  },
+  "panes": [
+    {
+      "session_id": "session:01a2b97b-759e-78f9-b5e8-501301c2c1ad",
+      "session_label": "abacus",
+      "block_id": "block:01a2b97b-75a0-7c11-9d2e-3f4a5b6c7d8e",
+      "block_label": "claude",
+      "harness": "claude-code",
+      "other": false,
+      "pid": 41234,
+      "state": "blocked",
+      "background_tasks": {},
+      "repo": "abacus",
+      "repo_slug": "alice/abacus",
+      "branch": "feat/cards",
+      "is_worktree": true,
+      "url": "https://github.com/alice/abacus",
+      "url_kind": "repo",
+      "updated_at": "2026-11-24T01:08:10Z",
+      "updated_epoch": 1795499290,
+      "bucket": "needs_you",
+      "reason": "permission",
+      "can_choose": false,
+      "can_reply": false,
+      "kind": "permission",
+      "ask": "Allow Edit?"
+    },
+    {
+      "session_id": "session:01a2b97b-759e-78f9-b5e8-501301c2c1ad",
+      "session_label": "abacus",
+      "block_id": "block:01a2b97b-75a1-7e42-8a10-9b8c7d6e5f40",
+      "block_label": "codex",
+      "harness": "codex",
+      "other": false,
+      "pid": 41301,
+      "state": "working",
+      "background_tasks": {},
+      "repo": "rex-fleet",
+      "repo_slug": "alice/rex-fleet",
+      "branch": "main",
+      "is_worktree": false,
+      "url": "https://github.com/alice/rex-fleet",
+      "url_kind": "repo",
+      "updated_at": "2026-11-24T01:07:30Z",
+      "updated_epoch": 1795499250,
+      "bucket": "working",
+      "reason": "working",
+      "can_choose": false,
+      "can_reply": true
+    },
+    {
+      "session_id": "session:01a28ee1-ce50-793b-bcd8-6b0632c7f160",
+      "session_label": "ledger",
+      "block_id": "block:01a28ee1-ce51-7a03-b7c4-2d1e0f9a8b7c",
+      "block_label": "pi",
+      "harness": "pi",
+      "other": false,
+      "pid": 40877,
+      "state": "idle",
+      "background_tasks": {},
+      "repo": "rex-ledger",
+      "repo_slug": "alice/rex-ledger",
+      "branch": "main",
+      "is_worktree": false,
+      "url": "https://github.com/alice/rex-ledger",
+      "url_kind": "repo",
+      "updated_at": "2026-11-24T01:01:40Z",
+      "updated_epoch": 1795498900,
+      "bucket": "quiet",
+      "reason": "idle",
+      "can_choose": false,
+      "can_reply": true
+    }
+  ]
+}

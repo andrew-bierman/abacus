@@ -50,6 +50,31 @@ abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tail
 - **SwiftBar-style `probes.d/` drop-ins**: executable scripts in `~/.config/abacus/probes.d/` are discovered automatically and served by `abacus up` (including `/tasks` and `/cards`).
 - **Multi-host fan-out**: add `[[hub.hosts]]` entries in `config.toml` to poll peers concurrently over HTTP/HTTPS into `Factory` and `Cards`.
 
+## Rex tool presets
+
+Four opt-in presets emit `abacus.card.v1` cards for companion Rex tools. Nothing runs unless you add the corresponding `[[probes]]` block to `~/.config/abacus/config.toml`. All four only read: the three `rex` presets always pass `--autostart=false`, so a probe never starts a Rex server, and with no server running they report an error instead of a card. A missing binary or plugin is reported the same way (`command failed: ...`).
+
+```toml
+[[probes]]
+preset = "rex-fleet"
+
+[[probes]]
+preset = "rex-ledger"
+
+[[probes]]
+preset = "rex-status"
+
+[[probes]]
+preset = "rex-worktree-ops"
+```
+
+- `rex-fleet`: per-host health of the Rex fleet over the last 7 days of run records (`fleet health --json`); requires a `fleet` binary (`rex-fleet`) that has the `health` subcommand. It is on rex-fleet `main` and not in v0.5.0 or earlier, where the probe fails with `unrecognized subcommand 'health'`.
+- `rex-ledger`: recent recorded commands (`rex --autostart=false do ledger_list --json limit=20`); requires `rex` and the `rex-ledger` plugin.
+- `rex-status`: agent-pane triage (`rex --autostart=false do rex_status_triage --json update_state=false`); requires `rex` and the `rex-status` plugin. `update_state=false` keeps the probe from resetting the plugin's away note.
+- `rex-worktree-ops`: registered worktrees and their ports (`rex --autostart=false do worktree_ports --json interactive=false`); requires `rex` and the `rex-worktree-ops` plugin. `interactive=false` stops the action from opening its picker.
+
+Each table shows at most 20 rows. The sample outputs the maps are tested against are hand-written from each tool's source, not recorded from a run (`internal/probes/testdata/README.md`).
+
 ## Declarative `rex-probes` Config Example
 
 `rex-probes` combines a declarative config file (`~/.config/rex-probes/config.toml`) with SwiftBar-style executable scripts in `~/.config/rex-probes/probes.d/`:

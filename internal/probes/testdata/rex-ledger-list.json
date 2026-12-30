@@ -1,0 +1,46 @@
+{
+  "count": 2,
+  "skipped": 0,
+  "entries": [
+    {
+      "v": 1,
+      "kind": "command",
+      "id": "myhost.3899326.1795499300562",
+      "ts": 1795499300562,
+      "dur_ms": 1003,
+      "exit": 0,
+      "cmd": "go test ./internal/probes/",
+      "trunc": false,
+      "cwd": "/home/alice/Code/abacus",
+      "host": "myhost",
+      "user": "alice",
+      "shell": "bash",
+      "pid": 3899326,
+      "tty": "/dev/pts/40",
+      "session": "",
+      "block": "block:01a2b97b-75a0-7c11-9d2e-3f4a5b6c7d8e",
+      "actor": "human",
+      "actor_src": "default"
+    },
+    {
+      "v": 1,
+      "kind": "command",
+      "id": "myhost.3899326.1795499200100",
+      "ts": 1795499200100,
+      "dur_ms": 420,
+      "exit": 1,
+      "cmd": "git push --force",
+      "trunc": false,
+      "cwd": "/home/alice/Code/abacus",
+      "host": "myhost",
+      "user": "alice",
+      "shell": "bash",
+      "pid": 3899326,
+      "tty": "/dev/pts/40",
+      "session": "",
+      "block": "block:01a2b97b-75a1-7e42-8a10-9b8c7d6e5f40",
+      "actor": "agent",
+      "actor_src": "env:CLAUDECODE"
+    }
+  ]
+}
