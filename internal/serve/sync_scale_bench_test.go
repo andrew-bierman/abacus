@@ -53,3 +53,27 @@ func BenchmarkSinceUnchanged(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkSinceOneEdit is the refetch after one task of a big tracker was edited, with the size of the answer.
+func BenchmarkSinceOneEdit(b *testing.B) {
+	for _, n := range []int{5000, 20000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			tr, ask := sinceOver(b, n)
+			fp := ask("").Fingerprint
+			b.ReportAllocs()
+			b.ResetTimer()
+			rows, size := 0, 0
+			for i := 0; i < b.N; i++ {
+				tr.edit(0, fmt.Sprint("edit ", i))
+				got := ask(fp)
+				out, err := core.ReportJSONCompact(got, false)
+				if err != nil {
+					b.Fatal(err)
+				}
+				fp, rows, size = got.Fingerprint, rows+len(got.Rows), size+len(out)
+			}
+			b.ReportMetric(float64(rows)/float64(b.N), "rows/op")
+			b.ReportMetric(float64(size)/float64(b.N), "answer-B/op")
+		})
+	}
+}
