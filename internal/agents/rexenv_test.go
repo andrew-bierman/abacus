@@ -45,12 +45,12 @@ func TestTermOfPrefersRex(t *testing.T) {
 		block   string
 		want    string
 	}{
-		"rex block":                    {[]string{"bash", "rex", "systemd"}, testBlock, core.TermRex},
-		"rex server in a tmux pane":    {[]string{"bash", "rex", "bash", "tmux: server"}, testBlock, core.TermRex},
-		"tmux started from rex":        {[]string{"bash", "bash", "tmux: server"}, testBlock, core.TermTmux},
-		"tmux without rex":             {[]string{"bash", "bash", "tmux: server"}, "", core.TermTmux},
-		"inherited, pane not listed":   {[]string{"tmux", "init"}, testBlock, ""},
-		"inherited through screen":     {[]string{"bash", "screen"}, testBlock, ""},
+		"rex block":                     {[]string{"bash", "rex", "systemd"}, testBlock, core.TermRex},
+		"rex server in a tmux pane":     {[]string{"bash", "rex", "bash", "tmux: server"}, testBlock, core.TermRex},
+		"tmux started from rex":         {[]string{"bash", "bash", "tmux: server"}, testBlock, core.TermTmux},
+		"tmux without rex":              {[]string{"bash", "bash", "tmux: server"}, "", core.TermTmux},
+		"inherited, pane not listed":    {[]string{"tmux", "init"}, testBlock, ""},
+		"inherited through screen":      {[]string{"bash", "screen"}, testBlock, ""},
 		"rex server under another name": {[]string{"zsh", "Rex Helper"}, testBlock, core.TermRex},
 	} {
 		procs := map[int]Proc{500: {PPID: 401, RexBlock: tc.block}}
