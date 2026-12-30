@@ -26,6 +26,7 @@ func main() {
 	d := cli.Deps{
 		Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Version: version, Build: build,
 		RunMonitor: tui.RunMonitor, MonitorSnapshot: tui.MonitorSnapshot,
+		RenderCards: tui.RenderProbeCardsFor,
 	}
 	// The cockpit asks (in the background, at most daily) whether a newer release exists; see cli.UpdateHint.
 	d.RunTUI = func(entries []core.Entry, tab string) error {

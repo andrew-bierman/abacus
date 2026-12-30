@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -15,10 +17,12 @@ import (
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
-const probeUsage = "usage: probe <test|presets|list> ...\n\n" +
+const probeUsage = "usage: probe <test|render|presets|list> ...\n\n" +
 	"Subcommands:\n" +
 	"  test <name> [--config PATH] [--json]   Run a configured probe or built-in preset and validate against abacus.*.v1\n" +
 	"  test --all [--config PATH] [--json]    Run every configured [[probes]] entry and validate against abacus.*.v1\n" +
+	"  render <name|file|url|-> [--width N] [--ascii] [--bearer-env VAR] [--config PATH]\n" +
+	"                                         Validate and render abacus.card.v1 JSON in the terminal\n" +
 	"  presets [--json]                       List built-in 1-line probe presets\n" +
 	"  list [--config PATH] [--json]          List configured [[probes]] with resolved preset defaults\n"
 
@@ -31,6 +35,8 @@ func runProbe(rest []string, d Deps) int {
 	switch sub {
 	case "test":
 		return runProbeTest(subRest, d)
+	case "render":
+		return runProbeRender(subRest, d)
 	case "presets":
 		return runProbePresets(subRest, d)
 	case "list":
@@ -373,6 +379,15 @@ func buildProbeTestResult(name string, decoded any, err error) probeTestResult {
 	case probes.SpendPayload:
 		schema = v.Schema
 		entries = len(v.Entries)
+	case probes.TasksPayload:
+		schema = v.Schema
+		entries = len(v.Entries)
+	case probes.CardPayload:
+		schema = v.Schema
+		entries = len(v.Blocks)
+	case []probes.CardPayload:
+		schema = probes.SchemaCardV1
+		entries = len(v)
 	}
 	out := probeTestResult{
 		Name:    name,
@@ -385,6 +400,150 @@ func buildProbeTestResult(name string, decoded any, err error) probeTestResult {
 		out.Error = err.Error()
 	}
 	return out
+}
+
+func runProbeRender(subRest []string, d Deps) int {
+	fs := newFlagSet("probe render")
+	fs.SetOutput(d.Err)
+	width := fs.Int("width", 80, "terminal render width (20..240)")
+	ascii := fs.Bool("ascii", false, "render using ASCII borders and glyphs")
+	cfgPath := fs.String("config", "", "path to declarative config.toml")
+	bearerEnv := fs.String("bearer-env", "", "env var holding optional bearer token for HTTP URLs")
+
+	flagArgs, posArgs := splitProbeFlags(subRest, "width", "bearer-env")
+	if fs.Parse(flagArgs) != nil {
+		return core.ExitUsage
+	}
+	posArgs = append(posArgs, fs.Args()...)
+	if len(posArgs) != 1 {
+		fmt.Fprint(d.Err, "usage: probe render <name|file|url|-> [--width N] [--ascii] [--bearer-env VAR] [--config PATH]\n")
+		return core.ExitUsage
+	}
+	if *width < 20 || *width > 240 {
+		fmt.Fprintf(d.Err, "probe render: --width must be between 20 and 240 (got %d)\n", *width)
+		return core.ExitUsage
+	}
+
+	target := posArgs[0]
+	cards, err := loadCardsForRender(target, strings.TrimSpace(*cfgPath), strings.TrimSpace(*bearerEnv), d)
+	if err != nil {
+		fmt.Fprintf(d.Err, "probe render: %v\n", err)
+		return core.ExitFail
+	}
+	if len(cards) == 0 {
+		fmt.Fprintln(d.Out, "No probe cards reported.")
+		return core.ExitOK
+	}
+
+	if d.RenderCards == nil {
+		fmt.Fprintln(d.Err, "probe render: no card renderer in this build")
+		return core.ExitFail
+	}
+	if rendered := d.RenderCards(d.Out, cards, *width, *ascii); rendered != "" {
+		fmt.Fprintln(d.Out, rendered)
+	}
+	return core.ExitOK
+}
+
+func loadCardsForRender(target, cfgPath, bearerEnv string, d Deps) ([]*probes.CardPayload, error) {
+	ctx, cancel := d.withTimeout(10 * time.Second)
+	defer cancel()
+
+	switch {
+	case target == "-":
+		if d.In == nil {
+			return nil, fmt.Errorf("stdin is empty")
+		}
+		raw, err := io.ReadAll(io.LimitReader(d.In, probes.MaxPayloadBytes+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) > probes.MaxPayloadBytes {
+			return nil, probes.ErrPayloadTooLarge
+		}
+		return decodeCardPayloads(raw)
+
+	case strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://"):
+		var token string
+		if bearerEnv != "" {
+			token = d.getenv(bearerEnv)
+		}
+		raw, err := fetchRawProbeHTTP(ctx, target, token)
+		if err != nil {
+			return nil, err
+		}
+		return decodeCardPayloads(raw)
+	}
+
+	if fi, err := os.Stat(target); err == nil && !fi.IsDir() {
+		if fi.Size() > probes.MaxPayloadBytes {
+			return nil, probes.ErrPayloadTooLarge
+		}
+		raw, err := os.ReadFile(target)
+		if err != nil {
+			return nil, err
+		}
+		return decodeCardPayloads(raw)
+	}
+
+	resolvedPath := cfgPath
+	if resolvedPath == "" {
+		var err error
+		resolvedPath, err = core.DefaultDeclarativeConfigPath()
+		if err != nil {
+			return nil, err
+		}
+	}
+	pc, err := resolveProbeTarget(resolvedPath, target)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := probes.ResolveProbePreset(*pc)
+	if err != nil {
+		return nil, err
+	}
+	decoded, err := executeAndValidateProbe(ctx, resolved, d.getenv)
+	if err != nil {
+		return nil, err
+	}
+	switch v := decoded.(type) {
+	case probes.CardPayload:
+		cp := v
+		return []*probes.CardPayload{&cp}, nil
+	case []probes.CardPayload:
+		out := make([]*probes.CardPayload, len(v))
+		for i := range v {
+			cp := v[i]
+			out[i] = &cp
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("probe %q did not return an %s payload", core.Sanitize(target), probes.SchemaCardV1)
+	}
+}
+
+func decodeCardPayloads(raw []byte) ([]*probes.CardPayload, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("empty card payload")
+	}
+	if trimmed[0] == '[' {
+		deck, err := probes.DecodeCards(trimmed)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]*probes.CardPayload, len(deck))
+		for i := range deck {
+			cp := deck[i]
+			out[i] = &cp
+		}
+		return out, nil
+	}
+	card, err := probes.DecodeCard(trimmed)
+	if err != nil {
+		return nil, err
+	}
+	return []*probes.CardPayload{&card}, nil
 }
 
 func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err error) int {
@@ -405,19 +564,17 @@ func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err err
 	return core.ExitOK
 }
 
-func splitProbeFlags(args []string) (flags, pos []string) {
+// splitProbeFlags lets flags follow the positional argument; --config and valueFlags take the next argument.
+func splitProbeFlags(args []string, valueFlags ...string) (flags, pos []string) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--config" || a == "-config" {
+		if a != "-" && strings.HasPrefix(a, "-") {
 			flags = append(flags, a)
-			if i+1 < len(args) {
+			name := strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-")
+			if (name == "config" || slices.Contains(valueFlags, name)) && i+1 < len(args) {
 				i++
 				flags = append(flags, args[i])
 			}
-			continue
-		}
-		if strings.HasPrefix(a, "-") {
-			flags = append(flags, a)
 			continue
 		}
 		pos = append(pos, a)
