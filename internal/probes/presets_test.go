@@ -1,9 +1,9 @@
 package probes
 
 import (
-	"strings"
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
