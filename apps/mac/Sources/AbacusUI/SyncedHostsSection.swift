@@ -1,4 +1,5 @@
 import AbacusKit
+import Combine
 import SwiftUI
 
 /// Displays synced Tailscale / HTTPS hosts and GitHub repositories with one-tap removal.
@@ -145,9 +146,11 @@ struct SyncedHostsSettingsSection: View {
         .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
             handlePickedFolder(result)
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSUbiquitousKeyValueStore.didChangeExternallyNotification)) { _ in
+        // iCloud posts this off the main thread.
+        .onReceive(NotificationCenter.default.publisher(for: NSUbiquitousKeyValueStore.didChangeExternallyNotification).receive(on: DispatchQueue.main)) { _ in
             syncedConfig = syncStore.mergeRemotePayload()
         }
+        .onAppear { reload() } // hosts may have changed on the welcome screen since this was built
     }
 
     private func reload() {
@@ -234,16 +237,19 @@ struct AddHostSheet: View {
     private func save() {
         validationError = nil
         do {
-            try syncStore.setICloudKeychainSyncEnabled(syncSecretsICloud)
+            // Check both addresses before writing anything, so a typo leaves nothing half saved.
+            _ = try HostConfigSyncStore.normalizeHostURL(hostURL)
+            let repoTrimmed = githubRepo.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !repoTrimmed.isEmpty {
+                try syncStore.addGitHubRepo(repoTrimmed)
+            }
             try syncStore.addHost(
                 name: hostName,
                 url: hostURL,
                 bearerToken: bearerToken.isEmpty ? nil : bearerToken
             )
-            let repoTrimmed = githubRepo.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !repoTrimmed.isEmpty {
-                try syncStore.addGitHubRepo(repoTrimmed)
-            }
+            // Last: it moves every stored token, including the one just saved.
+            try syncStore.setICloudKeychainSyncEnabled(syncSecretsICloud)
             onSaved()
             dismiss()
         } catch let err as HostConfigSyncError {

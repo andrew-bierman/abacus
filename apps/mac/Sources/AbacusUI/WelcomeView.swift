@@ -1,4 +1,5 @@
 import AbacusKit
+import Combine
 import SwiftUI
 
 public extension EnvironmentValues {
@@ -83,7 +84,7 @@ struct WelcomeView: View {
                     reloadSyncState()
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSUbiquitousKeyValueStore.didChangeExternallyNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: NSUbiquitousKeyValueStore.didChangeExternallyNotification).receive(on: DispatchQueue.main)) { _ in
                 syncedConfig = syncStore.mergeRemotePayload()
             }
         }
