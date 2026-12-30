@@ -56,10 +56,17 @@ public struct GitHubRepoRef: Sendable, Equatable, Hashable {
     }
 
     static func isValidSegment(_ value: String) -> Bool {
-        guard !value.isEmpty, value != ".", value != "..", !value.contains("..") else {
+        let bytes = value.utf8
+        guard !bytes.isEmpty, bytes.count <= 100 else { return false }
+        if value == "." || value == ".." || value.contains("..") {
             return false
         }
-        return value.range(of: #"^[A-Za-z0-9_.-]{1,100}$"#, options: .regularExpression) != nil
+        return bytes.allSatisfy { b in
+            (b >= 0x30 && b <= 0x39)
+                || (b >= 0x41 && b <= 0x5A)
+                || (b >= 0x61 && b <= 0x7A)
+                || b == 0x5F || b == 0x2E || b == 0x2D
+        }
     }
 }
 
@@ -249,6 +256,7 @@ public actor GitHubRESTClient {
     private struct CachedGET {
         var etag: String
         var body: Data
+        var decodedItems: [SourceTaskItem]?
         var linkHeader: String?
         var lastUsedSeq: UInt64
     }
@@ -260,8 +268,11 @@ public actor GitHubRESTClient {
     private let maxPages: Int
     private let maxCacheEntries: Int
     private let now: @Sendable () -> Date
+    private let decoder = JSONDecoder()
+    private let encoder = JSONEncoder()
 
     private var cache: [String: CachedGET] = [:]
+    private var ownerKindCache: [String: String] = [:]
     private var cacheSeq: UInt64 = 0
     private var cacheHits = 0
     private var cacheMisses = 0
@@ -318,6 +329,7 @@ public actor GitHubRESTClient {
 
     public func invalidateCache() {
         cache.removeAll()
+        ownerKindCache.removeAll()
     }
 
     // MARK: - REST Repository Issues
@@ -401,33 +413,43 @@ public actor GitHubRESTClient {
         var idxByID: [String: Int] = [:]
         var warnings: [String] = []
         var visited: Set<String> = []
-        let decoder = JSONDecoder()
 
         for page in 1...maxPages {
             guard let currentURL = nextURL else { break }
             visited.insert(currentURL.absoluteString)
 
-            let (data, linkHeader) = try await performCachedGET(
+            let fetched = try await performCachedGET(
                 url: currentURL,
                 token: activeToken,
                 targetDescription: ref.slug
             )
 
-            let rawIssues: [RESTIssue]
-            do {
-                rawIssues = try decoder.decode([RESTIssue].self, from: data)
-            } catch {
-                throw GitHubClientError.malformedResponse("decode issues page \(page): \(error.localizedDescription)")
-            }
-
-            for raw in rawIssues {
-                if raw.pullRequest != nil {
-                    continue // GitHub's /issues endpoint includes pull requests.
+            let pageItems: [SourceTaskItem]
+            if let preDecoded = fetched.decodedItems {
+                pageItems = preDecoded
+            } else {
+                let rawIssues: [RESTIssue]
+                do {
+                    rawIssues = try decoder.decode([RESTIssue].self, from: fetched.data)
+                } catch {
+                    throw GitHubClientError.malformedResponse("decode issues page \(page): \(error.localizedDescription)")
                 }
-                Self.appendOrUpdate(&items, idxByID: &idxByID, item: Self.mapRESTIssue(raw, qualifyRepo: nil))
+                var mapped: [SourceTaskItem] = []
+                mapped.reserveCapacity(rawIssues.count)
+                for raw in rawIssues where raw.pullRequest == nil {
+                    mapped.append(Self.mapRESTIssue(raw, qualifyRepo: nil))
+                }
+                pageItems = mapped
+                if cache[fetched.cacheKey] != nil {
+                    cache[fetched.cacheKey]?.decodedItems = pageItems
+                }
             }
 
-            if let nextHref = Self.parseNextLink(linkHeader) {
+            for item in pageItems {
+                Self.appendOrUpdate(&items, idxByID: &idxByID, item: item)
+            }
+
+            if let nextHref = Self.parseNextLink(fetched.linkHeader) {
                 guard let resolved = URL(string: nextHref, relativeTo: validatedBase)?.absoluteURL,
                       Self.sameOrigin(resolved, validatedBase) else {
                     warnings.append("stopped pagination: Link header pointed outside GitHub API origin")
@@ -494,7 +516,8 @@ public actor GitHubRESTClient {
         let targetBase = repoFilter.map { "\(cleanOwner)/\($0) (project #\(projectNumber))" } ?? "\(cleanOwner)/#\(projectNumber)"
         let root = repoFilter.map { "github:\(cleanOwner)/\($0)/project/\(projectNumber)" } ?? "github:\(cleanOwner)/project/\(projectNumber)"
 
-        var ownerKind = "user"
+        let ownerKey = cleanOwner.lowercased()
+        var ownerKind = ownerKindCache[ownerKey] ?? "user"
         var projectTitle = ""
         var statusOptions: [String] = []
         var items: [SourceTaskItem] = []
@@ -514,6 +537,10 @@ public actor GitHubRESTClient {
                 targetDescription: targetBase
             )
             ownerKind = resolvedKind
+            if ownerKindCache.count >= 128 && ownerKindCache[ownerKey] == nil {
+                ownerKindCache.removeAll(keepingCapacity: true)
+            }
+            ownerKindCache[ownerKey] = resolvedKind
 
             if projectTitle.isEmpty, let title = project.title, !title.isEmpty {
                 projectTitle = Sanitize.line(title)
@@ -586,11 +613,18 @@ public actor GitHubRESTClient {
 
     // MARK: - HTTP Execution & ETag Cache
 
+    private struct CachedGETResult {
+        let data: Data
+        let decodedItems: [SourceTaskItem]?
+        let linkHeader: String?
+        let cacheKey: String
+    }
+
     private func performCachedGET(
         url: URL,
         token: String?,
         targetDescription: String
-    ) async throws -> (Data, String?) {
+    ) async throws -> CachedGETResult {
         let cacheKey = url.absoluteString
         let cached = cache[cacheKey]
 
@@ -629,7 +663,12 @@ public actor GitHubRESTClient {
             }
             entry.lastUsedSeq = cacheSeq
             cache[cacheKey] = entry
-            return (entry.body, entry.linkHeader)
+            return CachedGETResult(
+                data: entry.body,
+                decodedItems: entry.decodedItems,
+                linkHeader: entry.linkHeader,
+                cacheKey: cacheKey
+            )
         }
 
         if data.count > Self.maxResponseBytes {
@@ -655,12 +694,17 @@ public actor GitHubRESTClient {
             cache.removeValue(forKey: cacheKey)
         }
 
-        return (data, linkHeader)
+        return CachedGETResult(
+            data: data,
+            decodedItems: nil,
+            linkHeader: linkHeader,
+            cacheKey: cacheKey
+        )
     }
 
     private func storeCacheEntry(key: String, etag: String, body: Data, linkHeader: String?) {
         cacheSeq &+= 1
-        cache[key] = CachedGET(etag: etag, body: body, linkHeader: linkHeader, lastUsedSeq: cacheSeq)
+        cache[key] = CachedGET(etag: etag, body: body, decodedItems: nil, linkHeader: linkHeader, lastUsedSeq: cacheSeq)
         while cache.count > maxCacheEntries {
             if let oldestKey = cache.min(by: { $0.value.lastUsedSeq < $1.value.lastUsedSeq })?.key {
                 cache.removeValue(forKey: oldestKey)
@@ -692,21 +736,22 @@ public actor GitHubRESTClient {
             return (proj, ownerKind)
         }
 
-        if ownerKind == "user", cursor == nil, first.notFoundOwner {
-            let orgAttempt = try await queryProjectOwner(
+        if cursor == nil, first.notFoundOwner {
+            let fallbackKind = ownerKind == "user" ? "organization" : "user"
+            let fallbackAttempt = try await queryProjectOwner(
                 baseURL: baseURL,
                 owner: owner,
                 projectNumber: projectNumber,
-                ownerKind: "organization",
+                ownerKind: fallbackKind,
                 cursor: cursor,
                 token: token,
                 targetDescription: targetDescription
             )
-            if let orgProj = orgAttempt.project {
-                return (orgProj, "organization")
+            if let fallbackProj = fallbackAttempt.project {
+                return (fallbackProj, fallbackKind)
             }
-            if let orgErr = orgAttempt.error {
-                throw orgErr
+            if let fallbackErr = fallbackAttempt.error {
+                throw fallbackErr
             }
         }
 
@@ -738,7 +783,7 @@ public actor GitHubRESTClient {
         )
         let encoded: Data
         do {
-            encoded = try JSONEncoder().encode(payload)
+            encoded = try encoder.encode(payload)
         } catch {
             throw GitHubClientError.malformedResponse("encode GraphQL request: \(error.localizedDescription)")
         }
@@ -776,7 +821,7 @@ public actor GitHubRESTClient {
 
         let decoded: GQLProjectResponse
         do {
-            decoded = try JSONDecoder().decode(GQLProjectResponse.self, from: data)
+            decoded = try decoder.decode(GQLProjectResponse.self, from: data)
         } catch {
             throw GitHubClientError.malformedResponse("decode GraphQL response: \(error.localizedDescription)")
         }
@@ -818,7 +863,7 @@ public actor GitHubRESTClient {
         targetDescription: String,
         hasToken: Bool
     ) -> GitHubClientError {
-        let rawMsg = (try? JSONDecoder().decode(APIErrorBody.self, from: body))?.message
+        let rawMsg = (try? decoder.decode(APIErrorBody.self, from: body))?.message
         let cleanMsg = rawMsg.map { Sanitize.line($0).trimmingCharacters(in: .whitespacesAndNewlines) }
         let msg = (cleanMsg?.isEmpty == false) ? cleanMsg : nil
 
@@ -981,573 +1026,4 @@ public actor GitHubRESTClient {
         }
         return nil
     }
-
-    // MARK: - Mapping Helpers
-
-    private static func appendOrUpdate(
-        _ items: inout [SourceTaskItem],
-        idxByID: inout [String: Int],
-        item: SourceTaskItem
-    ) {
-        if let existingIdx = idxByID[item.id] {
-            let existingDate = items[existingIdx].updatedAt.flatMap(TaskSourceSnapshot.parseRFC3339) ?? .distantPast
-            let newDate = item.updatedAt.flatMap(TaskSourceSnapshot.parseRFC3339) ?? .distantPast
-            if newDate > existingDate {
-                items[existingIdx] = item
-            }
-            return
-        }
-        idxByID[item.id] = items.count
-        items.append(item)
-    }
-
-    private static func mapRESTIssue(_ raw: RESTIssue, qualifyRepo: String?) -> SourceTaskItem {
-        let baseID = "#\(raw.number)"
-        let id = (qualifyRepo?.isEmpty == false) ? "\(qualifyRepo!)\(baseID)" : baseID
-        let labels = normalizeLabels(raw.labels ?? [])
-
-        var assignee: String?
-        if let login = raw.assignee?.login, !login.isEmpty {
-            assignee = Sanitize.line(login)
-        } else if let firstLogin = raw.assignees?.first?.login, !firstLogin.isEmpty {
-            assignee = Sanitize.line(firstLogin)
-        }
-
-        let explicitType = raw.type?.name.flatMap(normalizeType)
-        let issueType = explicitType ?? mapTypeFromLabels(labels)
-        let status = mapStatusFromREST(state: raw.state, labels: labels)
-        let closeReason = (status == .closed && raw.stateReason?.isEmpty == false)
-            ? raw.stateReason.map { Sanitize.line($0) }
-            : nil
-        let body = Sanitize.text(raw.body ?? "", multiline: true)
-
-        return SourceTaskItem(
-            id: id,
-            title: Sanitize.line(raw.title),
-            body: body,
-            status: status,
-            projectStatus: nil,
-            priority: mapPriorityFromLabels(labels),
-            type: issueType,
-            assignee: assignee,
-            labels: labels,
-            createdAt: raw.createdAt,
-            updatedAt: raw.updatedAt,
-            closedAt: raw.closedAt,
-            closeReason: closeReason,
-            dependsOn: parseDepsFromBody(body, defaultRepo: qualifyRepo),
-            workspace: nil,
-            comments: raw.comments ?? 0
-        )
-    }
-
-    private static func mapProjectItem(
-        _ item: GQLProjectItem,
-        owner: String,
-        repoFilter: String?
-    ) -> SourceTaskItem? {
-        guard let content = item.content else { return nil }
-
-        var statusField: String?
-        for fv in item.fieldValues?.nodes ?? [] {
-            let fieldName = fv.field?.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if fieldName.caseInsensitiveCompare("Status") == .orderedSame,
-               let val = fv.name?.trimmingCharacters(in: .whitespacesAndNewlines), !val.isEmpty {
-                statusField = Sanitize.line(val)
-                break
-            }
-        }
-
-        switch content.typeName {
-        case "Issue":
-            guard let number = content.number else { return nil }
-            let repoName = Sanitize.line(content.repository?.nameWithOwner ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if let repoFilter {
-                let wantRepo = "\(owner)/\(repoFilter)"
-                guard repoName.caseInsensitiveCompare(wantRepo) == .orderedSame else {
-                    return nil
-                }
-            }
-            let qualifyRepo: String?
-            if let repoFilter, repoName.caseInsensitiveCompare("\(owner)/\(repoFilter)") == .orderedSame {
-                qualifyRepo = nil
-            } else {
-                qualifyRepo = repoName.isEmpty ? nil : repoName
-            }
-
-            let labels = normalizeLabels(content.labels?.nodes ?? [])
-            let assignee = (content.assignees?.nodes?.first?.login).flatMap { login -> String? in
-                let clean = Sanitize.line(login)
-                return clean.isEmpty ? nil : clean
-            }
-            let explicitType = content.issueType?.name.flatMap(normalizeType)
-            let issueType = explicitType ?? mapTypeFromLabels(labels)
-            let id = qualifyRepo.map { "\($0)#\(number)" } ?? "#\(number)"
-            let status = mapProjectStatus(statusField: statusField, issueState: content.state ?? "OPEN", labels: labels)
-            let closeReason = (status == .closed && content.stateReason?.isEmpty == false)
-                ? content.stateReason.map { Sanitize.line($0) }
-                : nil
-            let updatedAt = latestTimestamp(content.updatedAt, item.updatedAt)
-            let body = Sanitize.text(content.body ?? "", multiline: true)
-
-            return SourceTaskItem(
-                id: id,
-                title: Sanitize.line(content.title ?? ""),
-                body: body,
-                status: status,
-                projectStatus: statusField,
-                priority: mapPriorityFromLabels(labels),
-                type: issueType,
-                assignee: assignee,
-                labels: labels,
-                createdAt: content.createdAt,
-                updatedAt: updatedAt,
-                closedAt: content.closedAt,
-                closeReason: closeReason,
-                dependsOn: parseDepsFromBody(body, defaultRepo: qualifyRepo),
-                workspace: repoName.isEmpty ? nil : repoName,
-                comments: content.comments?.totalCount ?? 0
-            )
-
-        case "DraftIssue":
-            if repoFilter != nil {
-                return nil // Drafts are not bound to a specific repository filter.
-            }
-            let rawID = (content.id?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-                ?? (item.id?.trimmingCharacters(in: .whitespacesAndNewlines))
-                ?? ""
-            let draftID = Sanitize.line(rawID)
-            guard !draftID.isEmpty else { return nil }
-            let updatedAt = latestTimestamp(content.updatedAt, item.updatedAt)
-            return SourceTaskItem(
-                id: "draft:\(draftID)",
-                title: Sanitize.line(content.title ?? ""),
-                body: Sanitize.text(content.body ?? "", multiline: true),
-                status: mapProjectStatus(statusField: statusField, issueState: "open", labels: []),
-                projectStatus: statusField,
-                priority: 2,
-                type: "task",
-                assignee: nil,
-                labels: [],
-                createdAt: content.createdAt,
-                updatedAt: updatedAt,
-                closedAt: nil,
-                closeReason: nil,
-                dependsOn: [],
-                workspace: nil,
-                comments: 0
-            )
-
-        default:
-            // Skip PullRequest and redacted items.
-            return nil
-        }
-    }
-
-    private static func latestTimestamp(_ a: String?, _ b: String?) -> String? {
-        switch (a, b) {
-        case (nil, nil): return nil
-        case (let sa?, nil): return sa
-        case (nil, let sb?): return sb
-        case (let sa?, let sb?):
-            guard let da = TaskSourceSnapshot.parseRFC3339(sa), let db = TaskSourceSnapshot.parseRFC3339(sb) else {
-                return sa.isEmpty ? sb : sa
-            }
-            return db > da ? sb : sa
-        }
-    }
-
-    static func normalizeLabels(_ raw: [RESTLabel]) -> [String] {
-        var seen: Set<String> = []
-        var out: [String] = []
-        for l in raw {
-            let name = Sanitize.line(l.name).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, seen.insert(name).inserted else { continue }
-            out.append(name)
-        }
-        return out.sorted()
-    }
-
-    static func mapStatusFromREST(state: String, labels: [String]) -> TaskStatus {
-        if state.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "closed" {
-            return .closed
-        }
-        for label in labels {
-            switch TaskSourceSnapshot.normalizeToken(label) {
-            case "blocked", "status:blocked", "needs-human", "needs_human", "needshuman", "waiting":
-                return .blocked
-            default:
-                continue
-            }
-        }
-        for label in labels {
-            switch TaskSourceSnapshot.normalizeToken(label) {
-            case "in-progress", "in_progress", "inprogress", "status:in-progress", "status:in_progress", "wip", "in-review", "in_review":
-                return .inProgress
-            default:
-                continue
-            }
-        }
-        for label in labels {
-            switch TaskSourceSnapshot.normalizeToken(label) {
-            case "deferred", "status:deferred", "backlog", "icebox", "someday", "on-hold", "on_hold":
-                return .deferred
-            default:
-                continue
-            }
-        }
-        return .open
-    }
-
-    static func mapProjectStatus(statusField: String?, issueState: String, labels: [String]) -> TaskStatus {
-        if issueState.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "closed" {
-            return .closed
-        }
-        if let statusField {
-            switch TaskSourceSnapshot.normalizeToken(statusField) {
-            case "done", "closed", "completed", "shipped", "merged":
-                return .closed
-            case "blocked", "needs-human", "needs_human", "needshuman", "stuck", "waiting":
-                return .blocked
-            case "in-progress", "in_progress", "inprogress", "in-review", "in_review", "active", "doing", "wip":
-                return .inProgress
-            case "deferred", "backlog", "icebox", "someday", "later", "on-hold", "on_hold":
-                return .deferred
-            case "todo", "to-do", "to_do", "ready", "open", "triage":
-                return .open
-            default:
-                break
-            }
-        }
-        return mapStatusFromREST(state: issueState, labels: labels)
-    }
-
-    static func mapPriorityFromLabels(_ labels: [String]) -> Int {
-        var best = 2
-        var found = false
-        for label in labels {
-            let p: Int?
-            switch TaskSourceSnapshot.normalizeToken(label) {
-            case "p0", "priority:0", "priority:p0", "priority/p0", "priority:critical", "critical", "urgent", "sev0":
-                p = 0
-            case "p1", "priority:1", "priority:p1", "priority/p1", "priority:high", "high", "sev1":
-                p = 1
-            case "p2", "priority:2", "priority:p2", "priority/p2", "priority:medium", "medium", "normal", "sev2":
-                p = 2
-            case "p3", "priority:3", "priority:p3", "priority/p3", "priority:low", "low", "sev3":
-                p = 3
-            case "p4", "priority:4", "priority:p4", "priority/p4", "trivial", "minor":
-                p = 4
-            default:
-                p = nil
-            }
-            if let p, (!found || p < best) {
-                best = p
-                found = true
-            }
-        }
-        return best
-    }
-
-    static func mapTypeFromLabels(_ labels: [String]) -> String {
-        for label in labels {
-            if let t = normalizeType(label) {
-                return t
-            }
-        }
-        return "task"
-    }
-
-    static func normalizeType(_ raw: String) -> String? {
-        switch TaskSourceSnapshot.normalizeToken(raw) {
-        case "bug", "defect", "regression", "type:bug":
-            "bug"
-        case "feature", "enhancement", "type:feature":
-            "feature"
-        case "epic", "initiative", "type:epic":
-            "epic"
-        case "chore", "maintenance", "tech-debt", "docs", "documentation", "ci", "type:chore":
-            "chore"
-        case "task", "type:task":
-            "task"
-        default:
-            nil
-        }
-    }
-
-    static func parseDepsFromBody(_ body: String, defaultRepo: String?) -> [String] {
-        let pattern = #"\b(?:blocked\s+by|depends\s+on|requires)\s+(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .anchorsMatchLines]) else {
-            return []
-        }
-        let nsBody = body as NSString
-        let matches = regex.matches(in: body, range: NSRange(location: 0, length: nsBody.length))
-        var seen: Set<String> = []
-        var deps: [String] = []
-        for m in matches {
-            guard m.numberOfRanges >= 3 else { continue }
-            let repoRange = m.range(at: 1)
-            let numRange = m.range(at: 2)
-            guard numRange.location != NSNotFound else { continue }
-            let num = nsBody.substring(with: numRange)
-            let ref: String
-            if repoRange.location != NSNotFound {
-                ref = "\(nsBody.substring(with: repoRange))#\(num)"
-            } else if let defaultRepo, !defaultRepo.isEmpty {
-                ref = "\(defaultRepo)#\(num)"
-            } else {
-                ref = "#\(num)"
-            }
-            if seen.insert(ref).inserted {
-                deps.append(ref)
-            }
-        }
-        return deps
-    }
-
-    private static func projectV2Query(ownerKind: String) -> String {
-        """
-        query($owner: String!, $number: Int!, $cursor: String) {
-          \(ownerKind)(login: $owner) {
-            projectV2(number: $number) {
-              title
-              field(name: "Status") {
-                ... on ProjectV2SingleSelectField {
-                  options {
-                    id
-                    name
-                  }
-                }
-              }
-              items(first: 100, after: $cursor) {
-                pageInfo {
-                  hasNextPage
-                  endCursor
-                }
-                nodes {
-                  id
-                  isArchived
-                  updatedAt
-                  fieldValues(first: 20) {
-                    nodes {
-                      ... on ProjectV2ItemFieldSingleSelectValue {
-                        name
-                        field {
-                          ... on ProjectV2SingleSelectField {
-                            name
-                          }
-                        }
-                      }
-                    }
-                  }
-                  content {
-                    __typename
-                    ... on Issue {
-                      number
-                      title
-                      body
-                      state
-                      stateReason
-                      createdAt
-                      updatedAt
-                      closedAt
-                      comments { totalCount }
-                      repository { nameWithOwner }
-                      assignees(first: 1) { nodes { login } }
-                      labels(first: 20) { nodes { name } }
-                      issueType { name }
-                    }
-                    ... on DraftIssue {
-                      id
-                      title
-                      body
-                      createdAt
-                      updatedAt
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-        """
-    }
-}
-
-// MARK: - Wire Models
-
-private struct APIErrorBody: Decodable {
-    let message: String?
-}
-
-struct RESTLabel: Decodable {
-    let name: String
-}
-
-private struct RESTUser: Decodable {
-    let login: String
-}
-
-private struct RESTIssueType: Decodable {
-    let name: String?
-}
-
-private struct RESTPullRequestStub: Decodable {}
-
-private struct RESTIssue: Decodable {
-    let number: Int
-    let title: String
-    let body: String?
-    let state: String
-    let stateReason: String?
-    let assignee: RESTUser?
-    let assignees: [RESTUser]?
-    let labels: [RESTLabel]?
-    let type: RESTIssueType?
-    let comments: Int?
-    let createdAt: String?
-    let updatedAt: String?
-    let closedAt: String?
-    let pullRequest: RESTPullRequestStub?
-
-    enum CodingKeys: String, CodingKey {
-        case number, title, body, state, assignee, assignees, labels, type, comments
-        case stateReason = "state_reason"
-        case createdAt = "created_at"
-        case updatedAt = "updated_at"
-        case closedAt = "closed_at"
-        case pullRequest = "pull_request"
-    }
-}
-
-private struct GQLProjectRequest: Encodable {
-    let query: String
-    let variables: GQLProjectVariables
-}
-
-private struct GQLProjectVariables: Encodable {
-    let owner: String
-    let number: Int
-    let cursor: String?
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(owner, forKey: .owner)
-        try container.encode(number, forKey: .number)
-        if let cursor {
-            try container.encode(cursor, forKey: .cursor)
-        } else {
-            try container.encodeNil(forKey: .cursor)
-        }
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case owner, number, cursor
-    }
-}
-
-private struct GQLError: Decodable {
-    let type: String?
-    let message: String?
-}
-
-private struct GQLProjectResponse: Decodable {
-    let data: GQLProjectData?
-    let errors: [GQLError]?
-}
-
-private struct GQLProjectData: Decodable {
-    let user: GQLProjectOwner?
-    let organization: GQLProjectOwner?
-}
-
-private struct GQLProjectOwner: Decodable {
-    let projectV2: GQLProjectV2?
-}
-
-private struct GQLProjectV2: Decodable {
-    let title: String?
-    let field: GQLStatusFieldConfig?
-    let items: GQLProjectItems
-}
-
-private struct GQLStatusFieldConfig: Decodable {
-    let options: [GQLStatusOption]?
-}
-
-private struct GQLStatusOption: Decodable {
-    let id: String?
-    let name: String
-}
-
-private struct GQLProjectItems: Decodable {
-    let pageInfo: GQLPageInfo
-    let nodes: [GQLProjectItem]
-}
-
-private struct GQLPageInfo: Decodable {
-    let hasNextPage: Bool
-    let endCursor: String?
-}
-
-private struct GQLProjectItem: Decodable {
-    let id: String?
-    let isArchived: Bool?
-    let updatedAt: String?
-    let fieldValues: GQLFieldValues?
-    let content: GQLItemContent?
-}
-
-private struct GQLFieldValues: Decodable {
-    let nodes: [GQLFieldValueNode]
-}
-
-private struct GQLFieldValueNode: Decodable {
-    let name: String?
-    let field: GQLFieldName?
-}
-
-private struct GQLFieldName: Decodable {
-    let name: String?
-}
-
-private struct GQLItemContent: Decodable {
-    let typeName: String?
-    let id: String?
-    let number: Int?
-    let title: String?
-    let body: String?
-    let state: String?
-    let stateReason: String?
-    let createdAt: String?
-    let updatedAt: String?
-    let closedAt: String?
-    let comments: GQLCount?
-    let repository: GQLRepository?
-    let assignees: GQLUsersConnection?
-    let labels: GQLLabelsConnection?
-    let issueType: RESTIssueType?
-
-    enum CodingKeys: String, CodingKey {
-        case typeName = "__typename"
-        case id, number, title, body, state, stateReason, createdAt, updatedAt, closedAt
-        case comments, repository, assignees, labels, issueType
-    }
-}
-
-private struct GQLCount: Decodable {
-    let totalCount: Int
-}
-
-private struct GQLRepository: Decodable {
-    let nameWithOwner: String
-}
-
-private struct GQLUsersConnection: Decodable {
-    let nodes: [RESTUser]?
-}
-
-private struct GQLLabelsConnection: Decodable {
-    let nodes: [RESTLabel]?
 }
