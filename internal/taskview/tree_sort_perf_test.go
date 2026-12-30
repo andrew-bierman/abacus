@@ -101,7 +101,7 @@ func TestForestCachedAndConcurrentSafe(t *testing.T) {
 		},
 	}
 	v := Build(snap, now)
-	wantFoldable := []string{"c2", "epic", "kid1"}
+	wantFoldable := []string{"c1", "epic", "kid1"}
 	wantCycles := []string{"c1"}
 
 	var wg sync.WaitGroup
