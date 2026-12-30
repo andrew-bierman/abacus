@@ -1903,6 +1903,17 @@
         }
       }
     },
+    "Host Cards" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host Cards"
+          }
+        }
+      }
+    },
     "Host name" : {
       "extractionState" : "manual",
       "localizations" : {

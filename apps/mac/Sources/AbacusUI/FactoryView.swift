@@ -115,15 +115,31 @@ struct FactoryInspectorItem: Identifiable, Equatable, Sendable {
 }
 
 struct FactoryView: View {
+    private struct ProbeReloadKey: Equatable {
+        let generation: Int
+        let queuesAt: Date?
+        let agentsAt: Date?
+    }
+
     let model: AppModel
+    @Environment(\.openURL) private var openURL
     @State private var searchText = ""
     @State private var attentionOnly = false
     @State private var selectedHost: String?
     @State private var collapsedHosts: Set<String> = []
     @State private var inspectedItem: FactoryInspectorItem?
+    @State private var probeCards: [ProbeCardPayload] = []
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
+
+    private var probeReloadKey: ProbeReloadKey {
+        ProbeReloadKey(
+            generation: model.store.generation,
+            queuesAt: model.queues.refreshedAt,
+            agentsAt: model.agents.refreshedAt
+        )
+    }
 
     private var isCompactWidth: Bool {
         #if os(iOS)
@@ -144,6 +160,9 @@ struct FactoryView: View {
     var body: some View {
         screen
             .screenToolbar(model)
+            .task(id: probeReloadKey) {
+                await reloadProbeCards()
+            }
             .sheet(item: $inspectedItem) { item in
                 FactoryInspectorSheet(
                     item: item,
@@ -169,9 +188,15 @@ struct FactoryView: View {
             EmptyState(LocalizedStringKey(err.userMessage), symbol: "exclamationmark.triangle")
         } else {
             let snap = snapshot
-            let allHosts = Self.hosts(in: snap)
+            let allHosts = Self.hosts(in: snap, probeCards: probeCards)
             let activeHost = allHosts.first { $0.caseInsensitiveCompare(selectedHost ?? "") == .orderedSame }
             let filtered = Self.filter(snapshot: snap, query: searchText, attentionOnly: attentionOnly, host: activeHost)
+            let visibleProbeCards = ProbeCardDeckView.filter(
+                cards: probeCards,
+                query: searchText,
+                host: activeHost,
+                attentionOnly: attentionOnly
+            )
             List {
                 summarySection(snap, allHosts: allHosts, activeHost: activeHost)
                 if !filtered.attention.isEmpty {
@@ -180,18 +205,22 @@ struct FactoryView: View {
                 if !filtered.lanes.isEmpty {
                     lanesSection(filtered.lanes)
                 }
+                if !visibleProbeCards.isEmpty {
+                    probeCardsSection(visibleProbeCards)
+                }
                 if !filtered.events.isEmpty {
                     eventsSection(filtered.events)
                 }
             }
             .refreshable {
                 await model.refreshCurrent()
+                await reloadProbeCards()
             }
             .searchable(text: $searchText)
             .overlay {
-                if snap.attention.isEmpty && snap.lanes.isEmpty && snap.events.isEmpty {
+                if snap.attention.isEmpty && snap.lanes.isEmpty && snap.events.isEmpty && probeCards.isEmpty {
                     EmptyState("Factory is idle", symbol: "gearshape.2")
-                } else if filtered.attention.isEmpty && filtered.lanes.isEmpty && filtered.events.isEmpty {
+                } else if filtered.attention.isEmpty && filtered.lanes.isEmpty && filtered.events.isEmpty && visibleProbeCards.isEmpty {
                     VStack(spacing: Space.md) {
                         ContentUnavailableView.search(text: searchText)
                         if activeHost != nil || attentionOnly {
@@ -209,6 +238,10 @@ struct FactoryView: View {
     }
 
     static func hosts(in snapshot: FactorySnapshot) -> [String] {
+        hosts(in: snapshot, probeCards: [])
+    }
+
+    static func hosts(in snapshot: FactorySnapshot, probeCards: [ProbeCardPayload]) -> [String] {
         var seen = Set<String>()
         var result: [String] = []
         for lane in snapshot.lanes {
@@ -218,7 +251,64 @@ struct FactoryView: View {
                 result.append(clean)
             }
         }
+        for card in probeCards {
+            guard let rawHost = card.host else { continue }
+            let clean = Sanitize.line(rawHost).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { continue }
+            if seen.insert(clean.lowercased()).inserted {
+                result.append(clean)
+            }
+        }
         return result
+    }
+
+    static func safeActionURL(_ raw: String?) -> URL? {
+        guard let raw, !raw.isEmpty else { return nil }
+        guard !raw.utf8.contains(where: { $0 < 0x20 || $0 == 0x7F }) else { return nil }
+        guard let components = URLComponents(string: raw),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = components.host, !host.isEmpty,
+              components.user == nil && components.password == nil else {
+            return nil
+        }
+        return components.url
+    }
+
+    private func reloadProbeCards() async {
+        guard let provider = model.api as? any ProbeCardProviding else {
+            if !probeCards.isEmpty { probeCards = [] }
+            return
+        }
+        let cards = await provider.probeCards()
+        guard !Task.isCancelled else { return }
+        if cards != probeCards {
+            probeCards = cards
+        }
+    }
+
+    private func handleProbeCardAction(_ action: ProbeCardAction) {
+        switch action.kind {
+        case .refresh:
+            PlatformHaptics.selection()
+            Task {
+                await model.refreshCurrent()
+                await reloadProbeCards()
+            }
+        case .copy:
+            if let value = action.value {
+                Pasteboard.copy(value)
+                PlatformHaptics.success()
+            }
+        case .openURL:
+            if let url = Self.safeActionURL(action.url) {
+                openURL(url)
+            } else {
+                PlatformHaptics.warning()
+            }
+        case .pigeonCall, .rexFocus, .unknown:
+            PlatformHaptics.warning()
+        }
     }
 
     static func toggleHostCollapsed(_ host: String, in collapsed: inout Set<String>) {
@@ -584,6 +674,16 @@ struct FactoryView: View {
     }
 
     @ViewBuilder
+    private func probeCardsSection(_ cards: [ProbeCardPayload]) -> some View {
+        Section("Host Cards") {
+            ProbeCardDeckView(cards: cards, onAction: handleProbeCardAction)
+                .listRowInsets(EdgeInsets(top: Space.xs, leading: Space.xs, bottom: Space.xs, trailing: Space.xs))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder
     private func eventsSection(_ events: [FactoryEvent]) -> some View {
         Section("Moving Cards") {
             ForEach(Array(events.enumerated()), id: \.offset) { _, event in
@@ -718,6 +818,9 @@ private struct FactoryInspectorSheet: View {
         }
         #if os(macOS)
         .frame(minWidth: Layout.sheetMinWidth, idealWidth: Layout.sheetIdealWidth, minHeight: Layout.sheetMinHeight)
+        #else
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         #endif
     }
 }
@@ -737,7 +840,9 @@ private struct MetricTile: View {
                 .monospacedDigit()
                 .foregroundStyle(tone == .neutral ? .primary : tone.color)
         }
+        .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlassCard(tone: tone == .neutral ? nil : tone, prominence: .subtle)
     }
 }
 
