@@ -145,3 +145,162 @@ func TestTasksGraphOutlineReachesPastTheBoxes(t *testing.T) {
 		t.Errorf("outline rows %d, boxes %d", rows, len(v.Nodes))
 	}
 }
+
+type overlapSnapMod struct {
+	*modtest.Fake
+	entered chan struct{}
+	release chan struct{}
+	err     error
+}
+
+func (m *overlapSnapMod) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	close(m.entered)
+	select {
+	case <-m.release:
+	case <-ctx.Done():
+		return core.TaskSnapshot{}, ctx.Err()
+	}
+	if m.err != nil {
+		return core.TaskSnapshot{}, m.err
+	}
+	return core.TaskSnapshot{Issues: []core.TaskIssue{
+		{ID: "a-1", Title: "Root", Status: "open", Priority: 1},
+		{ID: "a-2", Title: "Leaf", Status: "open", Priority: 2, Deps: []core.TaskDep{{DependsOn: "a-1", Type: "blocks"}}},
+	}}, nil
+}
+
+type overlapInsightsMod struct {
+	*modtest.Fake
+	entered  chan struct{}
+	release  chan struct{}
+	canceled chan struct{}
+}
+
+func (m *overlapInsightsMod) Insights(ctx context.Context) (core.InsightsReport, error) {
+	close(m.entered)
+	select {
+	case <-m.release:
+		return core.InsightsReport{
+			Header:      core.Header{State: core.Connected},
+			Bottlenecks: []core.Ranked{{ID: "a-1", Value: 0.9}},
+		}, nil
+	case <-ctx.Done():
+		if m.canceled != nil {
+			close(m.canceled)
+		}
+		return core.InsightsReport{}, ctx.Err()
+	}
+}
+
+func TestTasksGraphOverlapsSnapshotAndInsights(t *testing.T) {
+	snap := &overlapSnapMod{
+		Fake:    &modtest.Fake{IDStr: "bd", Det: core.Detection{State: core.Ready, Version: "1"}},
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	ins := &overlapInsightsMod{
+		Fake:    &modtest.Fake{IDStr: "bv", Det: core.Detection{State: core.Ready, Version: "1"}},
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	done := make(chan struct{})
+	var code int
+	var out, errOut string
+	go func() {
+		defer close(done)
+		code, out, errOut = runTasks(t, []core.Module{snap, ins}, "tasks", "graph", "--whole")
+	}()
+	// Both Snapshot and Insights must start concurrently before either is released.
+	select {
+	case <-snap.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Snapshot did not start")
+	}
+	select {
+	case <-ins.entered:
+	case <-time.After(2 * time.Second):
+		close(snap.release)
+		t.Fatal("Insights did not overlap with Snapshot")
+	}
+	close(snap.release)
+	close(ins.release)
+	<-done
+	if code != core.ExitOK || errOut != "" || !strings.Contains(out, "[bottleneck]") {
+		t.Fatalf("overlap graph failed: code=%d err=%q out=%s", code, errOut, out)
+	}
+
+	// If Snapshot fails while Insights is in-flight, Insights is cancelled promptly without leaking.
+	snapFail := &overlapSnapMod{
+		Fake:    &modtest.Fake{IDStr: "bd", Det: core.Detection{State: core.Ready, Version: "1"}},
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+		err:     context.DeadlineExceeded,
+	}
+	insCancel := &overlapInsightsMod{
+		Fake:     &modtest.Fake{IDStr: "bv", Det: core.Detection{State: core.Ready, Version: "1"}},
+		entered:  make(chan struct{}),
+		release:  make(chan struct{}),
+		canceled: make(chan struct{}),
+	}
+	doneFail := make(chan struct{})
+	go func() {
+		defer close(doneFail)
+		code, out, errOut = runTasks(t, []core.Module{snapFail, insCancel}, "tasks", "graph", "--whole")
+	}()
+	select {
+	case <-insCancel.entered:
+	case <-time.After(2 * time.Second):
+		close(snapFail.release)
+		t.Fatal("Insights did not start before Snapshot failure")
+	}
+	close(snapFail.release)
+	<-doneFail
+	if code != core.ExitFail || out != "" || errOut == "" {
+		t.Fatalf("snapshot error path: code=%d out=%q err=%q", code, out, errOut)
+	}
+	select {
+	case <-insCancel.canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("in-flight Insights was not cancelled when Snapshot failed")
+	}
+}
+
+type forbiddenUnrelatedMod struct {
+	*modtest.Fake
+	t *testing.T
+}
+
+func (m forbiddenUnrelatedMod) Detect(context.Context) core.Detection {
+	m.t.Errorf("tasks command unexpectedly detected unrelated module %q", m.ID())
+	return core.Detection{State: core.Absent}
+}
+
+func (forbiddenUnrelatedMod) Leases(context.Context) (core.LeasesReport, error) {
+	return core.LeasesReport{}, nil
+}
+
+func TestTasksViewExportGraphSkipUnrelatedModuleDetection(t *testing.T) {
+	unrelated := forbiddenUnrelatedMod{
+		Fake: &modtest.Fake{IDStr: "beads-lease", Det: core.Detection{State: core.Ready}},
+		t:    t,
+	}
+	mods := []core.Module{
+		memMod{
+			Fake: &modtest.Fake{IDStr: "bd", Det: core.Detection{State: core.Ready, Version: "1"}},
+			snap: core.TaskSnapshot{Issues: []core.TaskIssue{{ID: "t-1", Title: "One", Status: "open", Priority: 1}}},
+		},
+		unrelated,
+	}
+	for _, args := range [][]string{
+		{"tasks", "list"},
+		{"tasks", "board"},
+		{"tasks", "show", "t-1"},
+		{"tasks", "export", "--format", "csv"},
+		{"tasks", "graph", "--whole"},
+	} {
+		code, _, errOut := runTasks(t, mods, args...)
+		if code != core.ExitOK || errOut != "" {
+			t.Fatalf("%v: code=%d err=%q", args, code, errOut)
+		}
+	}
+}

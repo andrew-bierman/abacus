@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -132,7 +133,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	if o.All {
 		ctx, cancel := d.withTimeout(globalTimeout)
 		defer cancel()
-		g, code, ok := readGlobal(ctx, d, o, d.detect(ctx, o))
+		g, code, ok := readGlobal(ctx, d, o, d.detectRegistry(ctx, d.Build(o).For(core.DomainTasks)))
 		if !ok {
 			return code
 		}
@@ -140,7 +141,7 @@ func runTaskView(verb string, rest []string, d Deps) int {
 	} else {
 		ctx, cancel := d.withTimeout(cliTimeout)
 		defer cancel()
-		src := core.ResolveProviders(d.detect(ctx, o)).Source
+		src := core.ResolveProviders(d.detectRegistry(ctx, d.Build(o).For(core.DomainTasks))).Source
 		if src == nil {
 			return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
 		}
@@ -216,19 +217,19 @@ func renderKanban(w io.Writer, r core.KanbanReport) {
 		}
 		fmt.Fprintln(w)
 		for _, k := range c.Cards {
-			held := ""
 			if k.BlockedBy > 0 {
-				held = fmt.Sprintf("  blocked by %d", k.BlockedBy)
+				fmt.Fprintf(w, "  %-12s P%d  %-9s %s  blocked by %d\n", k.ID, k.Priority, dash(k.Assignee), k.Title, k.BlockedBy)
+			} else {
+				fmt.Fprintf(w, "  %-12s P%d  %-9s %s\n", k.ID, k.Priority, dash(k.Assignee), k.Title)
 			}
-			fmt.Fprintf(w, "  %-12s P%d  %-9s %s%s\n", k.ID, k.Priority, dash(k.Assignee), k.Title, held)
 		}
 	}
 }
 
 func joinKeys() string {
-	var ks []string
-	for _, k := range taskview.SortKeys {
-		ks = append(ks, string(k))
+	ks := make([]string, len(taskview.SortKeys))
+	for i, k := range taskview.SortKeys {
+		ks[i] = string(k)
 	}
 	return strings.Join(ks, ", ")
 }
@@ -265,8 +266,25 @@ func renderTaskList(w io.Writer, r core.TaskListReport) {
 		fmt.Fprintf(w, "  warning: %s\n", warn)
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	buf := make([]byte, 0, 256)
 	for _, t := range r.Rows {
-		fmt.Fprintf(tw, "%s\tP%d\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, statusWord(t.Status), dash(t.Type), dash(t.Assignee), dash(t.Age), deps(t), t.Title)
+		buf = append(buf[:0], t.ID...)
+		buf = append(buf, '\t', 'P')
+		buf = strconv.AppendInt(buf, int64(t.Priority), 10)
+		buf = append(buf, '\t')
+		buf = append(buf, statusWord(t.Status)...)
+		buf = append(buf, '\t')
+		buf = append(buf, dash(t.Type)...)
+		buf = append(buf, '\t')
+		buf = append(buf, dash(t.Assignee)...)
+		buf = append(buf, '\t')
+		buf = append(buf, dash(t.Age)...)
+		buf = append(buf, '\t')
+		buf = appendDeps(buf, t)
+		buf = append(buf, '\t')
+		buf = append(buf, t.Title...)
+		buf = append(buf, '\n')
+		_, _ = tw.Write(buf)
 	}
 	_ = tw.Flush()
 }
@@ -287,12 +305,27 @@ func renderTaskTree(w io.Writer, r core.TaskTreeReport) {
 		fmt.Fprintf(w, "  warning: %s\n", warn)
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	buf := make([]byte, 0, 256)
 	for _, t := range r.Rows {
-		title := t.Guide + t.Title
+		buf = append(buf[:0], t.ID...)
+		buf = append(buf, '\t', 'P')
+		buf = strconv.AppendInt(buf, int64(t.Priority), 10)
+		buf = append(buf, '\t')
+		buf = append(buf, statusWord(t.Status)...)
+		buf = append(buf, '\t')
+		buf = append(buf, dash(t.Type)...)
+		buf = append(buf, '\t')
+		buf = append(buf, dash(t.Assignee)...)
+		buf = append(buf, '\t')
+		buf = appendDeps(buf, t.TaskRow)
+		buf = append(buf, '\t')
+		buf = append(buf, t.Guide...)
+		buf = append(buf, t.Title...)
 		if t.Context {
-			title += "  (context)"
+			buf = append(buf, "  (context)"...)
 		}
-		fmt.Fprintf(tw, "%s\tP%d\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Priority, statusWord(t.Status), dash(t.Type), dash(t.Assignee), deps(t.TaskRow), title)
+		buf = append(buf, '\n')
+		_, _ = tw.Write(buf)
 	}
 	_ = tw.Flush()
 	if r.Orphans > 0 {
@@ -310,21 +343,35 @@ func dash(s string) string {
 	return s
 }
 
-func deps(t core.TaskRow) string {
-	var p []string
+func appendDeps(buf []byte, t core.TaskRow) []byte {
+	wrote := false
 	if t.BlockedBy > 0 {
-		p = append(p, fmt.Sprintf("blocked by %d", t.BlockedBy))
+		buf = append(buf, "blocked by "...)
+		buf = strconv.AppendInt(buf, int64(t.BlockedBy), 10)
+		wrote = true
 	}
 	if t.Blocks > 0 {
-		p = append(p, fmt.Sprintf("blocks %d", t.Blocks))
+		if wrote {
+			buf = append(buf, ", "...)
+		}
+		buf = append(buf, "blocks "...)
+		buf = strconv.AppendInt(buf, int64(t.Blocks), 10)
+		wrote = true
 	}
 	if t.ChildTotal > 0 {
-		p = append(p, fmt.Sprintf("%d/%d done", t.ChildDone, t.ChildTotal))
+		if wrote {
+			buf = append(buf, ", "...)
+		}
+		buf = strconv.AppendInt(buf, int64(t.ChildDone), 10)
+		buf = append(buf, '/')
+		buf = strconv.AppendInt(buf, int64(t.ChildTotal), 10)
+		buf = append(buf, " done"...)
+		wrote = true
 	}
-	if len(p) == 0 {
-		return "-"
+	if !wrote {
+		buf = append(buf, '-')
 	}
-	return strings.Join(p, ", ")
+	return buf
 }
 
 func renderTaskDetail(w io.Writer, d core.TaskDetailReport) {
