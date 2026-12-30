@@ -2,6 +2,36 @@ import AbacusKit
 import Charts
 import SwiftUI
 
+/// Pure cross-platform formatting helpers shared by compact iOS/iPadOS cards and desktop tables in Fleet views.
+enum CompactDomainFormatting {
+    /// Formats `"repo · branch"`, `"repo"`, `"branch"`, or `nil` after sanitizing untrusted strings.
+    static func locationLine(repo: String?, branch: String?) -> String? {
+        let parts = [repo, branch]
+            .compactMap { $0 }
+            .map { Sanitize.line($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Formats lease holder and expiry into a single compact metadata line.
+    static func leaseSubtitle(holder: String?, expiresAt: String?) -> String? {
+        let parts = [holder, expiresAt]
+            .compactMap { $0 }
+            .map { Sanitize.line($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Semantic tone for lease state badges so stale leases stand out visually alongside their icon and label.
+    static func leaseTone(_ state: LeaseState) -> Tone {
+        switch state {
+        case .held: .success
+        case .stale: .warning
+        case .free, .unknown: .neutral
+        }
+    }
+}
+
 struct BoardView: View {
     let model: AppModel
     var body: some View {
@@ -45,6 +75,7 @@ struct BoardView: View {
                     }
                 }
             }
+            .refreshable { await model.refreshCurrent() }
         }
     }
 }
@@ -52,18 +83,64 @@ struct BoardView: View {
 struct LeasesView: View {
     let model: AppModel
     @State private var selection: String?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    private var isCompactWidth: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
         screen.screenToolbar(model)
     }
+
     private var screen: some View {
         DomainScreen(loader: model.leases, notice: { notice($0) }) { r in
-            Table(r.leases, selection: $selection) {
-                TableColumn("Resource") { l in Safe(l.resource) }
-                TableColumn("State") { l in StatusBadge(verbatim: l.state.label, symbol: l.state.symbol) }
-                TableColumn("Holder") { l in Safe(l.holder) }
-                TableColumn("Expires") { l in Safe(l.expiresAt) }
+            Group {
+                if isCompactWidth {
+                    List(r.leases) { l in
+                        RowContainer {
+                            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                                Safe(l.resource, selectable: false).font(.rowTitle).lineLimit(1)
+                                Spacer(minLength: Space.sm)
+                                StatusBadge(
+                                    verbatim: l.state.label,
+                                    symbol: l.state.symbol,
+                                    tone: CompactDomainFormatting.leaseTone(l.state)
+                                )
+                                .font(.rowDetail)
+                            }
+                            if let subtitle = CompactDomainFormatting.leaseSubtitle(holder: l.holder, expiresAt: l.expiresAt) {
+                                Text(verbatim: subtitle)
+                                    .rowDetail()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    .refreshable { await model.refreshCurrent() }
+                } else {
+                    Table(r.leases, selection: $selection) {
+                        TableColumn("Resource") { l in Safe(l.resource) }
+                        TableColumn("State") { l in
+                            StatusBadge(
+                                verbatim: l.state.label,
+                                symbol: l.state.symbol,
+                                tone: CompactDomainFormatting.leaseTone(l.state)
+                            )
+                        }
+                        TableColumn("Holder") { l in Safe(l.holder) }
+                        TableColumn("Expires") { l in Safe(l.expiresAt) }
+                    }
+                    .platformNoAlternatingRowBackgrounds()
+                }
             }
-            .platformNoAlternatingRowBackgrounds()
             .overlay { if r.leases.isEmpty { EmptyState("No leases", symbol: "key") } }
         }
     }
@@ -132,6 +209,7 @@ struct QueuesView: View {
                     }
                 }
             }
+            .refreshable { await model.refreshCurrent() }
         }
     }
 }
@@ -150,27 +228,53 @@ struct AgentColumns: Equatable {
 struct AgentsView: View {
     @Bindable var model: AppModel
     @State private var tableWidth: CGFloat = .infinity
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    private var isCompactWidth: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
         DomainScreen(loader: model.agents, notice: { notice($0) }) { r in
             let cols = AgentColumns(width: tableWidth)
             VStack(spacing: Space.sm) {
                 if HostStrip.hasAny(r.host, tokenRate: r.tokenRate) { HostStrip(host: r.host, tokenRate: r.tokenRate) }
                 if let limits = r.rateLimits, !limits.isEmpty { RateLimitStrip(limits: limits) }
-                Table(r.agents, selection: $model.selectedAgentID) {
-                    TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(Column.agent)
-                    TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
-                    if cols.repo { TableColumn("Repo") { a in Safe(a.repo, selectable: false).lineLimit(1) }.width(Column.person) }
-                    if cols.branch { TableColumn("Branch") { a in Safe(a.branch, selectable: false).lineLimit(1) }.width(Column.branch) }
-                    TableColumn("Task") { a in Safe(a.task, selectable: false).lineLimit(1).truncationMode(.tail) }.width(Column.wide)
-                    if cols.context {
-                        TableColumn("Context") { a in
-                            if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(maxWidth: RowMetrics.cellGauge) } else { Text(verbatim: "") }
-                        }.width(Column.name)
+                Group {
+                    if isCompactWidth {
+                        List(r.agents) { a in
+                            Button {
+                                model.selectedAgentID = a.id
+                            } label: {
+                                CompactAgentCardRow(agent: a)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .refreshable { await model.refreshCurrent() }
+                    } else {
+                        Table(r.agents, selection: $model.selectedAgentID) {
+                            TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(Column.agent)
+                            TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
+                            if cols.repo { TableColumn("Repo") { a in Safe(a.repo, selectable: false).lineLimit(1) }.width(Column.person) }
+                            if cols.branch { TableColumn("Branch") { a in Safe(a.branch, selectable: false).lineLimit(1) }.width(Column.branch) }
+                            TableColumn("Task") { a in Safe(a.task, selectable: false).lineLimit(1).truncationMode(.tail) }.width(Column.wide)
+                            if cols.context {
+                                TableColumn("Context") { a in
+                                    if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(maxWidth: RowMetrics.cellGauge) } else { Text(verbatim: "") }
+                                }.width(Column.name)
+                            }
+                            TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age)
+                        }
+                        .platformNoAlternatingRowBackgrounds()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                     }
-                    TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age)
                 }
-                .platformNoAlternatingRowBackgrounds()
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                 .overlay { if r.agents.isEmpty { EmptyState("No agents running", symbol: "terminal") } }
             }
         }
@@ -178,8 +282,54 @@ struct AgentsView: View {
     }
 }
 
-/// A compact strip of the machine's CPU, memory and load. Parts that could not be read are left out; the
-/// whole strip is hidden when none could.
+/// Multi-line adaptive card row rendered for each coding agent on compact iPhone/iPad widths
+/// where SwiftUI `Table` would collapse to a single column.
+private struct CompactAgentCardRow: View {
+    let agent: Agent
+
+    var body: some View {
+        RowContainer {
+            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                Safe(agent.harness, selectable: false).font(.sectionTitle).lineLimit(1)
+                Spacer(minLength: Space.sm)
+                StatusBadge(verbatim: agent.state.label, symbol: agent.state.symbol, tone: agent.state.tone)
+                    .font(.rowDetail)
+            }
+            if let loc = CompactDomainFormatting.locationLine(repo: agent.repo, branch: agent.branch) {
+                Text(verbatim: loc)
+                    .font(.codeCaption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if let task = agent.task, !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Safe(task, selectable: false)
+                    .rowDetail()
+                    .lineLimit(2)
+            }
+            if agent.contextPct != nil || agent.lastActivity != nil {
+                HStack(spacing: Space.sm) {
+                    if let pct = agent.contextPct {
+                        ContextBar(pct: pct, tokens: agent.contextTokens, window: agent.contextWindow)
+                            .frame(maxWidth: RowMetrics.cellGauge)
+                    }
+                    Spacer(minLength: Space.xs)
+                    if let last = agent.lastActivity {
+                        Text(verbatim: Sanitize.line(TimeText.relative(last)))
+                            .rowDetail()
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(A11y.agent(agent))
+    }
+}
+
+/// A compact strip of the machine's CPU, memory and load. Scrolls horizontally on compact iOS widths
+/// instead of clipping, and hides automatically when no vitals are available.
 struct HostStrip: View {
     let host: HostVitals?
     let tokenRate: Double?
@@ -197,17 +347,21 @@ struct HostStrip: View {
         return l.map { String(format: "%.2f", $0) }.joined(separator: " ")
     }
     var body: some View {
-        HStack(spacing: Space.xl) {
-            if let h = host {
-                if let c = Self.cpuText(h) { item(Text("CPU"), c) }
-                if let m = Self.memText(h) { item(Text("Memory"), m) }
-                if let l = Self.loadText(h) { item(Text("Load"), l) }
+        ScrollView(.horizontal) {
+            HStack(spacing: Space.xl) {
+                if let h = host {
+                    if let c = Self.cpuText(h) { item(Text("CPU"), c) }
+                    if let m = Self.memText(h) { item(Text("Memory"), m) }
+                    if let l = Self.loadText(h) { item(Text("Load"), l) }
+                }
+                if let r = tokenRate { item(Text("Token rate"), "\(Int(r)) per minute") }
             }
-            if let r = tokenRate { item(Text("Token rate"), "\(Int(r)) per minute") }
-            Spacer()
+            .font(.callout)
+            .screenInset()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.callout)
-        .screenInset()
+        .scrollIndicators(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
     private func item(_ title: Text, _ value: String) -> some View {
@@ -227,7 +381,7 @@ struct RateLimitStrip: View {
                         VStack(alignment: .leading, spacing: Space.sm) {
                             HStack { Safe(l.harness).font(.sectionTitle); if l.stale == true { Pill("out of date", tone: .warning) } }
                             LimitGauge(title: "5 hours", pct: l.fiveHourPct, resets: l.fiveHourResetsAt, stale: l.stale == true)
-                            LimitGauge(title: windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
+                            LimitGauge(title: Self.windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
                         }.frame(width: Layout.gaugeCard)
                     }
                 }
@@ -237,14 +391,14 @@ struct RateLimitStrip: View {
         .scrollIndicators(.hidden)
         .fixedSize(horizontal: false, vertical: true) // as tall as its cards, so the table below keeps the room
     }
-    func windowTitle(_ minutes: Int?) -> String {
+    nonisolated static func windowTitle(_ minutes: Int?) -> String {
         guard let m = minutes else { return "7 days" }
         if m % 1440 == 0 { return m == 1440 ? "1 day" : "\(m / 1440) days" }
         return m == 60 ? "1 hour" : "\(m / 60) hours"
     }
 }
 
-struct LimitGauge: View {
+struct LimitGauge: View, Equatable {
     let title: String
     let pct: Double?
     let resets: String?
@@ -265,7 +419,7 @@ struct LimitGauge: View {
     static func tint(_ p: Double?) -> Color { Tone.usage(p).color }
 }
 
-struct ContextBar: View {
+struct ContextBar: View, Equatable {
     let pct: Double
     let tokens: Int?
     let window: Int?
