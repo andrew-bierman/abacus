@@ -232,7 +232,8 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
         let rateLimits = agents?.rateLimits ?? []
         var localQuotaSummary: String?
         for rl in rateLimits {
-            if let summary = formatQuotaSummary(rl), !summary.isEmpty {
+            let summary = formatQuotaSummary(rl)
+            if let summary, !summary.isEmpty {
                 if localQuotaSummary == nil || summary.count > (localQuotaSummary?.count ?? 0) {
                     localQuotaSummary = summary
                 }
@@ -245,7 +246,7 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
                     id: id,
                     host: "local",
                     reason: "quota 95%+",
-                    detail: formatQuotaSummary(rl),
+                    detail: summary,
                     since: nonEmpty(rl.updatedAt),
                     tone: .warn
                 ))
@@ -425,6 +426,9 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
             }
 
         var events: [FactoryEvent] = []
+        events.reserveCapacity(
+            (queues?.attention?.count ?? 0) + runs.count + (queues?.history?.count ?? 0) + (queues?.queue?.count ?? 0)
+        )
         for nh in queues?.attention ?? [] {
             let id = clean(nh.issue)
             events.append(FactoryEvent(
@@ -500,7 +504,7 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
             attention.append(item)
         }
 
-        var laneByKey: [String: FactoryHostLane] = [:]
+        var laneByKey: [String: FactoryHostLane] = Dictionary(minimumCapacity: local.lanes.count + fleet.hosts.count)
         for lane in local.lanes {
             laneByKey[lane.host.lowercased()] = lane
         }
@@ -520,15 +524,15 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
             var blockedCount = existing?.blockedCount ?? 0
             let stalledCount = existing?.stalledCount ?? 0
             var items = existing?.items ?? []
-            var seenItemKeys = Set(items.map(\.key))
 
             if result.reachable {
                 offline = false
                 offlineSet.remove(hostName)
 
                 if let remoteQuota = result.quota {
-                    if let summary = remoteQuota.compactSummary() {
-                        quotaSummary = summary
+                    let remoteQuotaSummary = remoteQuota.compactSummary()
+                    if let remoteQuotaSummary {
+                        quotaSummary = remoteQuotaSummary
                     }
                     if remoteQuota.stale != true {
                         for entry in remoteQuota.entries {
@@ -540,7 +544,7 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
                                     id: provider.isEmpty ? hostName : "\(hostName):\(provider)",
                                     host: hostName,
                                     reason: "quota 95%+",
-                                    detail: remoteQuota.compactSummary(),
+                                    detail: remoteQuotaSummary,
                                     since: nonEmpty(entry.updatedAt),
                                     tone: .warn
                                 ))
@@ -553,7 +557,8 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
                     spendSummary = summary
                 }
 
-                if let remoteTasks = result.tasks {
+                if let remoteTasks = result.tasks, !remoteTasks.entries.isEmpty {
+                    var seenItemKeys = Set(items.map(\.key))
                     for task in remoteTasks.entries {
                         let taskID = clean(task.id)
                         guard !taskID.isEmpty else { continue }
@@ -641,11 +646,16 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
                 return lhs.host < rhs.host
             }
 
-        let totalRuns = lanes.reduce(0) { sum, lane in
-            sum + lane.items.count { $0.kind == "run" }
-        }
-        let totalAgents = lanes.reduce(0) { sum, lane in
-            sum + lane.items.count { $0.kind == "agent" }
+        var totalRuns = 0
+        var totalAgents = 0
+        for lane in lanes {
+            for item in lane.items {
+                if item.kind == "run" {
+                    totalRuns += 1
+                } else if item.kind == "agent" {
+                    totalAgents += 1
+                }
+            }
         }
         let sortedOffline = offlineSet.sorted()
 
@@ -666,8 +676,39 @@ public struct FactorySnapshot: Codable, Sendable, Equatable {
     // MARK: - Helpers
 
     private static func clean(_ raw: String?) -> String {
-        guard let raw else { return "" }
-        return Sanitize.line(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let raw, !raw.isEmpty else { return "" }
+        let sanitized = Sanitize.line(raw)
+        let utf8 = sanitized.utf8
+        guard let first = utf8.first, let last = utf8.last else { return "" }
+        @inline(__always)
+        func isASCIIWS(_ b: UInt8) -> Bool {
+            b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x0B || b == 0x0C
+        }
+        if first < 0x80 && last < 0x80 {
+            if !isASCIIWS(first) && !isASCIIWS(last) {
+                return sanitized
+            }
+            var start = utf8.startIndex
+            var end = utf8.endIndex
+            while start < end, isASCIIWS(utf8[start]) {
+                utf8.formIndex(after: &start)
+            }
+            while end > start {
+                let prev = utf8.index(before: end)
+                if isASCIIWS(utf8[prev]) {
+                    end = prev
+                } else {
+                    break
+                }
+            }
+            if start == end {
+                return ""
+            }
+            if utf8[start] < 0x80, utf8[utf8.index(before: end)] < 0x80 {
+                return String(sanitized[start..<end])
+            }
+        }
+        return sanitized.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func nonEmpty(_ raw: String?) -> String? {

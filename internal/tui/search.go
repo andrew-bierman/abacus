@@ -55,6 +55,17 @@ func (t target) key() string {
 	return string(t.res.Domain) + "\x00" + string(t.res.Kind) + "\x00" + t.res.ID + "\x00" + t.hist + strconv.FormatBool(t.doc)
 }
 
+type searchRegionCache struct {
+	valid  bool
+	rev    uint64
+	iw     int
+	text   string
+	failed string
+	hasErr bool
+	lines  []string
+	at     []int
+}
+
 type searchOverlay struct {
 	th     Theme
 	text   []rune
@@ -64,7 +75,6 @@ type searchOverlay struct {
 	histAt int      // -1: not recalling
 
 	stamps map[int]string
-	feeds  map[int]core.SearchFeed
 	ix     *core.SearchIndex
 	dirty  bool
 	reset  bool // the query changed: the cursor goes back to the top
@@ -74,18 +84,21 @@ type searchOverlay struct {
 	ranText string
 	failed  string // set when a refresh or a draw panicked: shown instead of results
 
-	rep     core.SearchReport
-	qerr    *query.Error
-	targets []target
-	groups  []int // index in targets where each group starts
-	sel     int
-	top     int
-	plain   [][]string // the plain cells of each result row, for the highlighted line
-	widths  []int
+	rep       core.SearchReport
+	qerr      *query.Error
+	targets   []target
+	groups    []int // index in targets where each group starts
+	sel       int
+	top       int
+	viewRows  int // last drawn viewport rows for page-up/page-down jumps
+	plain     [][]string
+	widths    []int
+	regionRev uint64
+	cache     searchRegionCache
 }
 
 func (m *Model) openSearch() tea.Cmd {
-	o := &searchOverlay{th: m.th, hist: m.searchHist, histAt: -1, stamps: map[int]string{}, feeds: map[int]core.SearchFeed{}, dirty: true, reset: true}
+	o := &searchOverlay{th: m.th, hist: m.searchHist, histAt: -1, stamps: map[int]string{}, dirty: true, reset: true}
 	o.recent = cleanHistory(o.hist.Load(core.HistoryGlobal))
 	m.search = o
 	o.refresh(m)
@@ -114,6 +127,14 @@ func (m *Model) searchKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 		o.move(-1)
 	case k.Type == tea.KeyDown:
 		o.move(1)
+	case k.Type == tea.KeyPgUp:
+		o.move(-o.pageStep())
+	case k.Type == tea.KeyPgDown:
+		o.move(o.pageStep())
+	case k.Type == tea.KeyHome:
+		o.jumpEdge(false)
+	case k.Type == tea.KeyEnd:
+		o.jumpEdge(true)
 	case k.Type == tea.KeyTab:
 		o.group(1)
 	case k.Type == tea.KeyShiftTab:
@@ -126,6 +147,8 @@ func (m *Model) searchKey(k tea.KeyMsg, hidden bool) (tea.Model, tea.Cmd) {
 		o.recall(1)
 	case k.Type == tea.KeyCtrlU:
 		o.edit(nil)
+	case k.Type == tea.KeyCtrlW:
+		o.deleteWord()
 	case k.Type == tea.KeyBackspace:
 		if len(o.text) > 0 {
 			o.edit([]rune(dropLast(string(o.text))))
@@ -163,9 +186,40 @@ func (o *searchOverlay) edit(t []rune) {
 	o.text, o.dirty, o.reset, o.histAt = append([]rune(nil), t...), true, true, -1
 }
 
+// deleteWord erases the previous whitespace-delimited token from the query (ctrl+w).
+func (o *searchOverlay) deleteWord() {
+	n := len(o.text)
+	for n > 0 && unicode.IsSpace(o.text[n-1]) {
+		n--
+	}
+	for n > 0 && !unicode.IsSpace(o.text[n-1]) {
+		n--
+	}
+	if n != len(o.text) {
+		o.edit(o.text[:n])
+	}
+}
+
 func (o *searchOverlay) move(d int) {
 	if n := len(o.targets); n > 0 {
 		o.sel = min(max(o.sel+d, 0), n-1)
+	}
+}
+
+func (o *searchOverlay) pageStep() int {
+	if o.viewRows > 1 {
+		return o.viewRows - 1
+	}
+	return 10
+}
+
+func (o *searchOverlay) jumpEdge(end bool) {
+	if n := len(o.targets); n > 0 {
+		if end {
+			o.sel = n - 1
+		} else {
+			o.sel = 0
+		}
 	}
 }
 
@@ -293,6 +347,7 @@ func (o *searchOverlay) refresh(m *Model) {
 		if r := recover(); r != nil {
 			o.failed = "Search failed on this input. Press esc and try again."
 			o.rep, o.targets, o.groups, o.qerr = core.SearchReport{}, nil, nil, nil
+			o.regionRev++
 		}
 	}()
 	o.failed = ""
@@ -307,7 +362,7 @@ func (o *searchOverlay) refresh(m *Model) {
 		}
 		if st := s.searchStamp(); st != o.stamps[i] {
 			f := s.searchFeed()
-			o.stamps[i], o.feeds[i], changed = st, f, true
+			o.stamps[i], changed = st, true
 			o.ix.Replace(f)
 		}
 	}
@@ -358,6 +413,7 @@ func (o *searchOverlay) refresh(m *Model) {
 		}
 	}
 	o.reset = false
+	o.regionRev++
 }
 
 // snippetMinW is the panel width from which a body match shows its excerpt beside the title.
@@ -413,6 +469,29 @@ func (o *searchOverlay) noteLines() []string {
 	return out
 }
 
+// cachedRegion returns the rendered region lines and target offsets for iw, reusing the cached
+// layout across cursor moves and idle frames until the query, search results, or width change.
+func (o *searchOverlay) cachedRegion(iw int) (lines []string, at []int) {
+	text := strings.TrimSpace(string(o.text))
+	hasErr := o.qerr != nil
+	c := &o.cache
+	if c.valid && c.rev == o.regionRev && c.iw == iw && c.text == text && c.failed == o.failed && c.hasErr == hasErr {
+		return c.lines, c.at
+	}
+	lines, at = o.region(iw)
+	*c = searchRegionCache{
+		valid:  true,
+		rev:    o.regionRev,
+		iw:     iw,
+		text:   text,
+		failed: o.failed,
+		hasErr: hasErr,
+		lines:  lines,
+		at:     at,
+	}
+	return lines, at
+}
+
 // region is the scrolling part: recent searches, results by domain, or the no-match text, then
 // one muted line per kind of domain that was not searched. It returns the line of each target.
 func (o *searchOverlay) region(iw int) (lines []string, at []int) {
@@ -422,6 +501,8 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 	case text == "" && len(o.recent) == 0:
 		lines = append(lines, wrap(th.Text(KindMuted, "Search tasks, board threads, leases and runs. Words match titles and text; field:value narrows, for example status:open, who:ada or in:board."), iw)...)
 	case text == "":
+		lines = make([]string, 0, 1+len(o.targets))
+		at = make([]int, 0, len(o.targets))
 		lines = append(lines, th.Section("Recent searches"))
 		for _, t := range o.targets {
 			at = append(at, len(lines))
@@ -432,24 +513,39 @@ func (o *searchOverlay) region(iw int) (lines []string, at []int) {
 		lines = append(lines, wrap(th.Text(KindMuted, o.th.GS("No matches for “")+san(text)+o.th.GS("”. Press esc to close search, or edit the words.")), iw)...)
 		lines = append(lines, wrap(th.Text(KindMuted, "Try fewer words, or narrow with field:value, for example status:open."), iw)...)
 	default:
-		var styled, plain [][]string
+		totalHits := 0
+		for _, g := range o.rep.Groups {
+			totalHits += len(g.Results)
+		}
+		plainBuf := make([][3]string, totalHits)
+		styledBuf := make([][3]string, totalHits)
+		plain := make([][]string, totalHits)
+		styled := make([][]string, totalHits)
+		idx := 0
 		for _, g := range o.rep.Groups {
 			for _, r := range g.Results {
 				title := th.Ell(san(r.Title))
 				ptitle, stitle := title, title
 				if r.Snippet != "" && iw >= snippetMinW {
-					ptitle += o.th.GS(" · ") + th.Ell(san(r.Snippet))
-					stitle += th.Text(KindMuted, o.th.GS(" · ")+th.Ell(san(r.Snippet)))
+					snip := o.th.GS(" · ") + th.Ell(san(r.Snippet))
+					ptitle += snip
+					stitle += th.Text(KindMuted, snip)
 				}
 				meta := th.Sep(th.Ell(san(r.Meta)))
 				if r.Title == r.Label { // a lease is its resource name: the label already says it, so the detail takes the title's room
 					ptitle, stitle, meta = meta, meta, ""
 				}
-				plain = append(plain, []string{san(r.Label), ptitle, meta})
-				styled = append(styled, []string{san(r.Label), stitle, th.Text(KindMuted, meta)})
+				label := san(r.Label)
+				plainBuf[idx] = [3]string{label, ptitle, meta}
+				styledBuf[idx] = [3]string{label, stitle, th.Text(KindMuted, meta)}
+				plain[idx] = plainBuf[idx][:]
+				styled[idx] = styledBuf[idx][:]
+				idx++
 			}
 		}
 		widths := searchCols.fitRows(max(iw-2, 1), styled)
+		lines = make([]string, 0, totalHits+len(o.rep.Groups)*3)
+		at = make([]int, 0, totalHits+1)
 		n := 0
 		for gi, g := range o.rep.Groups {
 			head := th.Section(g.Title) + th.Text(KindMuted, " ("+strconv.Itoa(g.Total)+")")
@@ -506,24 +602,28 @@ func staleAge(g core.SearchGroup) string {
 func (o *searchOverlay) queryLine(iw int) string {
 	th := o.th
 	label := th.Text(KindMuted, "search ")
-	typed := string(o.text)
+	typed := san(string(o.text))
 	room := max(iw-7-1, 1)
-	if lipgloss.Width(san(typed)) > room { // keep the end, where the person is typing: drop whole runes from the front by cells
-		r := []rune(typed)
-		for len(r) > 0 && lipgloss.Width(san(string(r))) > room-1 {
+	if cellWidth(typed) > room { // keep the end, where the person is typing: drop whole runes from the front by cells
+		r := o.text
+		for len(r) > 0 && cellWidth(san(string(r))) > room-1 {
 			r = r[1:]
 		}
-		typed = o.th.G1("…") + string(r)
+		typed = o.th.G1("…") + san(string(r))
 	}
-	left := label + san(typed) + o.th.GS("▏")
+	left := label + typed + o.th.GS("▏")
 	right := ""
 	if strings.TrimSpace(string(o.text)) != "" && (o.qerr == nil || len(o.targets) > 0) {
 		right = th.Text(KindMuted, fmt.Sprintf("%d hit", o.rep.Total)+map[bool]string{true: "", false: "s"}[o.rep.Total == 1])
 	}
-	if right == "" || lipgloss.Width(left)+2+lipgloss.Width(right) > iw {
+	if right == "" {
 		return o.th.Trunc(left, iw)
 	}
-	return left + strings.Repeat(" ", iw-lipgloss.Width(left)-lipgloss.Width(right)) + right
+	lw, rw := lipgloss.Width(left), lipgloss.Width(right)
+	if lw+2+rw > iw {
+		return o.th.Trunc(left, iw)
+	}
+	return left + strings.Repeat(" ", iw-lw-rw) + right
 }
 
 // lines draws the overlay as one focused panel w wide and h tall (h <= 0: as tall as needed).
@@ -544,17 +644,30 @@ func (o *searchOverlay) lines(m *Model, w, h int) (out []string) {
 	if o.qerr != nil {
 		head = append(head, o.th.Trunc(th.Text(KindWarn, san(o.qerr.Error())), iw))
 	}
-	region, at := o.region(iw)
+	region, at := o.cachedRegion(iw)
 	cursor := 0
-	if o.sel < len(at) {
+	hasSel := o.sel < len(at)
+	if hasSel {
 		cursor = at[o.sel]
-		region[cursor] = o.selectedLine(iw, o.sel, region[cursor])
 	}
 	room := 0
 	if rows > 0 {
 		room = max(rows-len(head), 1)
 	}
-	body := append(head, windowLines(th, region, cursor, room, &o.top)...)
+	o.viewRows = room
+	vis := windowLines(th, region, cursor, room, &o.top)
+	body := make([]string, 0, max(len(head)+len(vis), rows))
+	body = append(body, head...)
+	body = append(body, vis...)
+	if hasSel {
+		visCount := len(vis)
+		if room >= 2 && len(region) > room {
+			visCount-- // the last row of vis is the "+N more" marker
+		}
+		if idx := cursor - o.top; idx >= 0 && idx < visCount {
+			body[len(head)+idx] = o.selectedLine(iw, o.sel, region[cursor])
+		}
+	}
 	for len(body) < rows { // a fixed-height box, so it does not jump as results come and go
 		body = append(body, "")
 	}

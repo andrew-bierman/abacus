@@ -263,7 +263,7 @@ public struct ProbeCardPayload: Codable, Equatable, Sendable, Identifiable {
 
     /// Parses and validates an `abacus.card.v1` JSON payload (capped at 1 MiB).
     /// Unknown JSON fields are ignored to preserve forward compatibility with additive producers.
-    public static func decode(from data: Data) throws -> ProbeCardPayload {
+    public static func decode(from data: Data, using decoder: JSONDecoder = JSONDecoder()) throws -> ProbeCardPayload {
         if data.isEmpty {
             throw ProbeCardValidationError.emptyPayload
         }
@@ -275,7 +275,7 @@ public struct ProbeCardPayload: Codable, Equatable, Sendable, Identifiable {
         }
         let payload: ProbeCardPayload
         do {
-            payload = try JSONDecoder().decode(ProbeCardPayload.self, from: data)
+            payload = try decoder.decode(ProbeCardPayload.self, from: data)
         } catch {
             throw ProbeCardValidationError.decodingFailed(error.localizedDescription)
         }
@@ -555,14 +555,14 @@ public struct ProbeCardPayload: Codable, Equatable, Sendable, Identifiable {
 
         case .pigeonCall:
             let machine = action.machine ?? ""
-            guard matches(machine, pattern: #"^[a-z0-9][a-z0-9-]{0,47}$"#) else {
+            guard isValidPigeonMachine(machine) else {
                 throw ProbeCardValidationError.unsafeAction(
                     path: "\(path) (pigeon_call)",
                     detail: "invalid machine \"\(machine)\""
                 )
             }
             let act = action.action ?? ""
-            guard matches(act, pattern: #"^[a-z][a-z0-9_.-]{0,63}$"#) else {
+            guard isValidPigeonAction(act) else {
                 throw ProbeCardValidationError.unsafeAction(
                     path: "\(path) (pigeon_call)",
                     detail: "invalid action \"\(act)\""
@@ -621,14 +621,16 @@ public struct ProbeCardPayload: Codable, Equatable, Sendable, Identifiable {
         if value.utf8.count > maxLen {
             throw ProbeCardValidationError.limitExceeded(path: path, detail: "exceeds max length \(maxLen)")
         }
-        if value.hasPrefix("-") {
+        if value.utf8.first == 0x2D { // '-'
             throw ProbeCardValidationError.unsafeAction(path: path, detail: "must not start with '-'")
         }
-        if hasControlChar(value) || value.contains(" ") || value.contains("\t") {
-            throw ProbeCardValidationError.unsafeAction(
-                path: path,
-                detail: "must not contain whitespace or control characters"
-            )
+        for b in value.utf8 {
+            if b <= 0x20 || b == 0x7F {
+                throw ProbeCardValidationError.unsafeAction(
+                    path: path,
+                    detail: "must not contain whitespace or control characters"
+                )
+            }
         }
     }
 
@@ -636,23 +638,46 @@ public struct ProbeCardPayload: Codable, Equatable, Sendable, Identifiable {
         guard !isBlank(raw) else {
             throw ProbeCardValidationError.missingRequiredField(path: "card", field: path)
         }
-        let rfc3339Pattern = #"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$"#
-        guard matches(raw, pattern: rfc3339Pattern), ProbeRFC3339.parse(raw) != nil else {
+        guard ProbeRFC3339.parseStrict(raw) != nil else {
             throw ProbeCardValidationError.invalidTimestamp(path: path, value: raw)
         }
     }
 
     private static func isBlank(_ s: String?) -> Bool {
         guard let s else { return true }
-        return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return ProbeRFC3339.isBlank(s)
     }
 
     private static func hasControlChar(_ s: String) -> Bool {
-        s.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F }
+        s.utf8.contains { $0 < 0x20 || $0 == 0x7F }
     }
 
-    private static func matches(_ s: String, pattern: String) -> Bool {
-        s.range(of: pattern, options: .regularExpression) != nil
+    /// Zero-regex UTF-8 check matching `^[a-z0-9][a-z0-9-]{0,47}$`.
+    private static func isValidPigeonMachine(_ s: String) -> Bool {
+        let utf8 = s.utf8
+        guard !utf8.isEmpty, utf8.count <= 48, let first = utf8.first else { return false }
+        guard (first >= 0x61 && first <= 0x7A) || (first >= 0x30 && first <= 0x39) else { return false }
+        for b in utf8.dropFirst() {
+            let ok = (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39) || b == 0x2D
+            if !ok { return false }
+        }
+        return true
+    }
+
+    /// Zero-regex UTF-8 check matching `^[a-z][a-z0-9_.-]{0,63}$`.
+    private static func isValidPigeonAction(_ s: String) -> Bool {
+        let utf8 = s.utf8
+        guard !utf8.isEmpty, utf8.count <= 64, let first = utf8.first else { return false }
+        guard first >= 0x61 && first <= 0x7A else { return false }
+        for b in utf8.dropFirst() {
+            let ok = (b >= 0x61 && b <= 0x7A)
+                || (b >= 0x30 && b <= 0x39)
+                || b == 0x5F // '_'
+                || b == 0x2E // '.'
+                || b == 0x2D // '-'
+            if !ok { return false }
+        }
+        return true
     }
 }
 

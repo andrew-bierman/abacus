@@ -22,12 +22,19 @@ public struct StatusBadge: View {
 
 /// A small tinted Liquid Glass capsule for a note beside a title ("out of date").
 public struct Pill: View {
-    let title: LocalizedStringKey
+    let title: Text
     let tone: Tone
-    public init(_ title: LocalizedStringKey, tone: Tone = .neutral) { self.title = title; self.tone = tone }
+
+    public init(_ title: LocalizedStringKey, tone: Tone = .neutral) {
+        self.title = Text(title); self.tone = tone
+    }
+
+    public init(verbatim title: String, tone: Tone = .neutral) {
+        self.title = Text(verbatim: title); self.tone = tone
+    }
 
     public var body: some View {
-        Text(title)
+        title
             .font(.rowDetail)
             .foregroundStyle(.primary) // not the tone: coloured text on a fill of the same colour is hard to read in either appearance
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)

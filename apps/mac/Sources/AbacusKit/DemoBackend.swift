@@ -136,6 +136,7 @@ public actor DemoBackend: AbacusAPI {
     private var tick = 0
     private var seq = 0
     private var cards: [DemoFactoryCard]
+    private var stageByID: [String: DemoFactoryStage]
     private var recentEvents: [DemoFactoryEvent]
 
     /// Creates an in-process demo engine. Pass `tickInterval: nil` in tests to drive
@@ -149,7 +150,9 @@ public actor DemoBackend: AbacusAPI {
         self.continuation = cont
         self.tickInterval = tickInterval
         self.clock = clock
-        self.cards = Self.initialCards()
+        let seeded = Self.initialCards()
+        self.cards = seeded
+        self.stageByID = Dictionary(uniqueKeysWithValues: seeded.map { ($0.id, $0.stage) })
         self.recentEvents = [
             DemoFactoryEvent(
                 cardID: "ac-01",
@@ -215,6 +218,7 @@ public actor DemoBackend: AbacusAPI {
         let after = before.next
         cards[moverIndex].stage = after
         cards[moverIndex].updatedTick = tick
+        stageByID[cards[moverIndex].id] = after
         if after == .review && cards[moverIndex].id == "ac-01" {
             cards[moverIndex].needsHumanReason = "approval required"
         } else if after == .landed || after == .queued {
@@ -276,224 +280,6 @@ public actor DemoBackend: AbacusAPI {
     /// `table`, `sparkline`, `action`) with zero external binaries or network calls.
     public func probeCards() -> [ProbeCardPayload] {
         Self.demoProbeCards(tick: tick, now: clock())
-    }
-
-    /// Pure generator for deterministic demo `abacus.card.v1` probe cards used by Demo Mode and SwiftUI previews.
-    public static func demoProbeCards(tick: Int, now: Date = Date()) -> [ProbeCardPayload] {
-        let collectedAt = ProbeRFC3339.format(now)
-        let phase = tick % 12
-        let fiveHourPct = Double(42 + phase * 4)
-        let sevenDayPct = Double(31 + (tick % 8) * 3)
-        let spendToday = 14.20 + Double(tick % 10) * 1.15
-        let burnRate = 2.40 + Double(phase % 4) * 0.35
-        let hourlyTokens: [Double] = (0..<8).map { idx in
-            Double(18 + ((idx + tick) * 7) % 34)
-        }
-        let buildSecs: [Double] = (0..<7).map { idx in
-            Double(115 + ((idx * 13 + tick * 5) % 45))
-        }
-        let queueDepth = 2 + (tick % 4)
-        let runnerSaturation = Double(54 + (tick % 7) * 5)
-
-        let quotaCard = ProbeCardPayload(
-            id: "demo-macmini-quota-spend",
-            title: "AI Quota & Spend",
-            subtitle: "Claude & Codex pace",
-            icon: "gauge.with.dots.needle.67percent",
-            tone: fiveHourPct >= 80 ? "warn" : "ok",
-            probe: "cswap",
-            source: "in-process demo",
-            host: "macmini",
-            collectedAt: collectedAt,
-            ttlSeconds: 30,
-            stale: false,
-            blocks: [
-                ProbeCardBlock(
-                    type: .stat,
-                    id: "spend-today",
-                    label: "Today",
-                    value: String(format: "$%.2f", spendToday),
-                    delta: String(format: "+$%.2f/h", burnRate),
-                    hint: "Within daily budget",
-                    tone: "accent"
-                ),
-                ProbeCardBlock(
-                    type: .stat,
-                    id: "active-harnesses",
-                    label: "Active Harnesses",
-                    value: "3",
-                    unit: "online",
-                    tone: "ok"
-                ),
-                ProbeCardBlock(
-                    type: .progress,
-                    label: "Claude 5h Window",
-                    display: "\(Int(fiveHourPct))% used",
-                    hint: "Resets in 2h 14m",
-                    tone: fiveHourPct >= 80 ? "warn" : "ok",
-                    progress: fiveHourPct,
-                    max: 100
-                ),
-                ProbeCardBlock(
-                    type: .progress,
-                    label: "Codex 7d Window",
-                    display: "\(Int(sevenDayPct))% used",
-                    tone: "ok",
-                    progress: sevenDayPct,
-                    max: 100
-                ),
-                ProbeCardBlock(
-                    type: .sparkline,
-                    label: "Token Velocity",
-                    unit: "k/min",
-                    hint: "Last 8 intervals",
-                    tone: "accent",
-                    min: 0,
-                    max: 60,
-                    values: hourlyTokens
-                ),
-                ProbeCardBlock(
-                    type: .kvList,
-                    items: [
-                        ProbeCardKVItem(key: "Endpoint", value: "https://macmini.demo.ts.net:7337", copyable: true),
-                        ProbeCardKVItem(key: "Profile", value: "max-20x", tone: "ok"),
-                    ]
-                ),
-            ],
-            actions: [
-                ProbeCardAction(
-                    kind: .copy,
-                    label: "Copy endpoint",
-                    icon: "doc.on.doc",
-                    value: "https://macmini.demo.ts.net:7337"
-                ),
-                ProbeCardAction(
-                    kind: .refresh,
-                    label: "Refresh quota",
-                    icon: "arrow.clockwise",
-                    target: "cswap"
-                ),
-            ]
-        )
-
-        let fleetCard = ProbeCardPayload(
-            id: "demo-nucbox-fleet",
-            title: "Runner & Container Fleet",
-            subtitle: "4 supervised services",
-            icon: "shippingbox",
-            tone: "ok",
-            probe: "docker",
-            source: "in-process demo",
-            host: "nucbox",
-            collectedAt: collectedAt,
-            ttlSeconds: 30,
-            stale: false,
-            blocks: [
-                ProbeCardBlock(
-                    type: .badge,
-                    label: "Healthy",
-                    text: "0 container restarts in 24h",
-                    icon: "checkmark.circle.fill",
-                    tone: "ok"
-                ),
-                ProbeCardBlock(
-                    type: .table,
-                    columns: [
-                        ProbeCardTableColumn(key: "service", label: "Service", align: .left),
-                        ProbeCardTableColumn(key: "state", label: "State", align: .center),
-                        ProbeCardTableColumn(key: "cpu", label: "CPU", align: .right),
-                    ],
-                    rows: [
-                        ["abacus-serve", "running", "\(4 + (tick % 3)).1%"],
-                        ["rex-probes", "running", "\(1 + (tick % 2)).4%"],
-                        ["runner-pool", "running", "\(22 + phase).8%"],
-                        ["postgres", "running", "1.2%"],
-                    ]
-                ),
-                ProbeCardBlock(
-                    type: .section,
-                    title: "Host Runtime",
-                    subtitle: "Tailscale MagicDNS",
-                    icon: "server.rack",
-                    collapsible: true,
-                    collapsed: false,
-                    blocks: [
-                        ProbeCardBlock(
-                            type: .kvList,
-                            items: [
-                                ProbeCardKVItem(key: "Address", value: "nucbox.demo.ts.net", copyable: true),
-                                ProbeCardKVItem(key: "Kernel", value: "Linux 6.12 LTS"),
-                            ]
-                        ),
-                    ]
-                ),
-            ],
-            actions: [
-                ProbeCardAction(
-                    kind: .openURL,
-                    label: "Open docs",
-                    icon: "arrow.up.right.square",
-                    url: "https://github.com/andrew-bierman/abacus"
-                ),
-            ]
-        )
-
-        let ciCard = ProbeCardPayload(
-            id: "demo-hetzner-ci",
-            title: "CI & Deploy Pulse",
-            subtitle: "GitHub Actions queue",
-            icon: "bolt.horizontal.circle",
-            tone: runnerSaturation >= 80 ? "warn" : "info",
-            probe: "github-actions",
-            source: "in-process demo",
-            host: "hetzner-1",
-            collectedAt: collectedAt,
-            ttlSeconds: 60,
-            stale: false,
-            blocks: [
-                ProbeCardBlock(
-                    type: .stat,
-                    id: "green-rate",
-                    label: "Pass Rate",
-                    value: "98.4%",
-                    tone: "ok"
-                ),
-                ProbeCardBlock(
-                    type: .stat,
-                    id: "queue-depth",
-                    label: "Queued Jobs",
-                    value: "\(queueDepth)",
-                    tone: queueDepth >= 4 ? "warn" : "neutral"
-                ),
-                ProbeCardBlock(
-                    type: .progress,
-                    label: "Runner Saturation",
-                    display: "\(Int(runnerSaturation))%",
-                    progress: runnerSaturation,
-                    max: 100
-                ),
-                ProbeCardBlock(
-                    type: .sparkline,
-                    label: "Median Build",
-                    unit: "s",
-                    tone: "info",
-                    values: buildSecs
-                ),
-                ProbeCardBlock(
-                    type: .action,
-                    action: ProbeCardAction(
-                        kind: .refresh,
-                        label: "Trigger probe sync",
-                        icon: "arrow.triangle.2.circlepath",
-                        tone: "accent",
-                        confirm: true,
-                        target: "github-actions"
-                    )
-                ),
-            ]
-        )
-
-        return [quotaCard, fleetCard, ciCard]
     }
 
     // MARK: - AbacusAPI Reads
@@ -1038,35 +824,47 @@ public actor DemoBackend: AbacusAPI {
     public func taskBoard(_ q: KanbanQuery) async throws -> KanbanReport {
         let filtered = filterCards(preset: q.closed ? "all" : "open", query: q.query)
         let stages: [DemoFactoryStage] = q.closed ? DemoFactoryStage.allCases : [.queued, .active, .review]
+        var buckets: [DemoFactoryStage: (cards: [KanbanCard], blocked: Int, p0p1: Int)] = Dictionary(
+            minimumCapacity: stages.count
+        )
+        for card in filtered {
+            let st = effectiveStatus(for: card)
+            let isBlocked = st == .blocked
+            let kc = KanbanCard(
+                id: card.id,
+                title: card.title,
+                status: st,
+                priority: card.priority,
+                type: "feature",
+                assignee: "\(card.assignee)@\(card.host)",
+                age: "\(max(1, tick - card.updatedTick + 1))m",
+                blocked: isBlocked,
+                blockedBy: card.blockedBy.count,
+                blocks: 0,
+                ready: st == .open,
+                workspace: "demo-fleet"
+            )
+            var bucket = buckets[card.stage] ?? ([], 0, 0)
+            bucket.cards.append(kc)
+            if isBlocked { bucket.blocked += 1 }
+            if card.priority <= 1 { bucket.p0p1 += 1 }
+            buckets[card.stage] = bucket
+        }
+        var shown = 0
         let columns: [KanbanColumn] = stages.map { stage in
-            let colCards = filtered.filter { $0.stage == stage }.map { card in
-                let st = effectiveStatus(for: card)
-                return KanbanCard(
-                    id: card.id,
-                    title: card.title,
-                    status: st,
-                    priority: card.priority,
-                    type: "feature",
-                    assignee: "\(card.assignee)@\(card.host)",
-                    age: "\(max(1, tick - card.updatedTick + 1))m",
-                    blocked: st == .blocked,
-                    blockedBy: card.blockedBy.count,
-                    blocks: 0,
-                    ready: st == .open,
-                    workspace: "demo-fleet"
-                )
-            }
+            let bucket = buckets[stage] ?? ([], 0, 0)
+            shown += bucket.cards.count
             return KanbanColumn(
                 key: stage.rawValue,
                 title: stage.label,
-                count: colCards.count,
-                cards: colCards,
-                blocked: colCards.filter { $0.blocked == true }.count,
-                p0p1: colCards.filter { $0.priority <= 1 }.count,
+                count: bucket.cards.count,
+                cards: bucket.cards,
+                blocked: bucket.blocked,
+                p0p1: bucket.p0p1,
                 folded: false
             )
         }
-        let landedHidden = q.closed ? 0 : cards.filter { $0.stage == .landed }.count
+        let landedHidden = q.closed ? 0 : cards.count { $0.stage == .landed }
         return KanbanReport(
             domain: "tasks",
             title: "Factory Board",
@@ -1080,7 +878,7 @@ public actor DemoBackend: AbacusAPI {
             schemaVersion: Contract.supportedSchemaVersion,
             columns: columns,
             group: q.group,
-            shown: columns.reduce(0) { $0 + $1.count },
+            shown: shown,
             total: cards.count,
             closedHidden: landedHidden,
             depsUnknown: false,
@@ -1137,14 +935,20 @@ public actor DemoBackend: AbacusAPI {
 
     public func taskGraph(_ r: GraphRequest) async throws -> GraphReport {
         if let id = r.id, !TaskChange.validID(id) { throw TaskChange.Invalid.id(id) }
-        let nodes = cards.enumerated().map { idx, card in
+        var nodes: [GraphNode] = []
+        nodes.reserveCapacity(cards.count)
+        var edges: [GraphEdge] = []
+        var layer0: [String] = []
+        var layer1: [String] = []
+        for (idx, card) in cards.enumerated() {
             let st = effectiveStatus(for: card)
-            return GraphNode(
+            let layer = card.blockedBy.isEmpty ? 0 : 1
+            nodes.append(GraphNode(
                 id: card.id,
                 title: card.title,
                 status: st,
                 priority: card.priority,
-                layer: card.blockedBy.isEmpty ? 0 : 1,
+                layer: layer,
                 order: idx,
                 blocked: st == .blocked,
                 blockedBy: card.blockedBy.count,
@@ -1156,10 +960,15 @@ public actor DemoBackend: AbacusAPI {
                 onChain: !card.blockedBy.isEmpty,
                 ready: st == .open,
                 selfDependency: false
-            )
-        }
-        let edges = cards.flatMap { card in
-            card.blockedBy.map { GraphEdge(from: $0, to: card.id, drawn: true) }
+            ))
+            if layer == 0 {
+                layer0.append(card.id)
+            } else {
+                layer1.append(card.id)
+                for dep in card.blockedBy {
+                    edges.append(GraphEdge(from: dep, to: card.id, drawn: true))
+                }
+            }
         }
         return GraphReport(
             domain: "tasks",
@@ -1177,8 +986,8 @@ public actor DemoBackend: AbacusAPI {
             total: nodes.count,
             edges: edges,
             layers: [
-                GraphLayerInfo(layer: 0, nodes: nodes.filter { $0.layer == 0 }.map(\.id), more: nil),
-                GraphLayerInfo(layer: 1, nodes: nodes.filter { $0.layer == 1 }.map(\.id), more: nil),
+                GraphLayerInfo(layer: 0, nodes: layer0, more: nil),
+                GraphLayerInfo(layer: 1, nodes: layer1, more: nil),
             ],
             outline: nil,
             chain: nil,
@@ -1231,18 +1040,21 @@ public actor DemoBackend: AbacusAPI {
         let cap = max(1, limit ?? 20)
 
         if allowed.contains("tasks") {
-            let hits = cards.filter {
-                $0.id.lowercased().contains(needle)
-                    || $0.title.lowercased().contains(needle)
-                    || $0.host.lowercased().contains(needle)
-                    || $0.stage.label.lowercased().contains(needle)
-            }.prefix(cap).enumerated().map { idx, card in
-                SearchResult(
+            let isASCII = needle.utf8.allSatisfy { $0 < 0x80 }
+            var hits: [SearchResult] = []
+            hits.reserveCapacity(min(cap, cards.count))
+            for card in cards {
+                guard Self.containsLowercased(card.id, needle: needle, isASCIINeedle: isASCII)
+                    || Self.containsLowercased(card.title, needle: needle, isASCIINeedle: isASCII)
+                    || Self.containsLowercased(card.host, needle: needle, isASCIINeedle: isASCII)
+                    || Self.containsLowercased(card.stage.label, needle: needle, isASCIINeedle: isASCII)
+                else { continue }
+                hits.append(SearchResult(
                     domain: "tasks",
                     id: card.id,
                     kind: "task",
                     label: card.stage.label,
-                    rank: idx,
+                    rank: hits.count,
                     title: card.title,
                     age: "1m",
                     matched: [needle],
@@ -1251,10 +1063,11 @@ public actor DemoBackend: AbacusAPI {
                     stale: false,
                     status: effectiveStatus(for: card).raw,
                     target: card.id
-                )
+                ))
+                if hits.count >= cap { break }
             }
             if !hits.isEmpty {
-                groups.append(SearchGroup(domain: "tasks", title: "Tasks", total: hits.count, results: Array(hits), truncated: nil))
+                groups.append(SearchGroup(domain: "tasks", title: "Tasks", total: hits.count, results: hits, truncated: nil))
             }
         }
 
@@ -1382,13 +1195,13 @@ public actor DemoBackend: AbacusAPI {
     private static let demoDigest = String(repeating: "0", count: 64)
 
     private var activeRunCount: Int {
-        cards.filter { $0.stage == .active || $0.stage == .review }.count
+        cards.count { $0.stage == .active || $0.stage == .review }
     }
 
     private func effectiveStatus(for card: DemoFactoryCard) -> TaskStatus {
         if card.stage == .queued && !card.blockedBy.isEmpty {
             let hasOpenBlocker = card.blockedBy.contains { blockerID in
-                cards.first(where: { $0.id == blockerID })?.stage != .landed
+                stageByID[blockerID] != .landed
             }
             if hasOpenBlocker {
                 return .blocked
@@ -1427,10 +1240,12 @@ public actor DemoBackend: AbacusAPI {
 
     private func filterCards(preset: String, query: String) -> [DemoFactoryCard] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isASCII = needle.utf8.allSatisfy { $0 < 0x80 }
+        let presetLower = preset.lowercased()
         return cards.filter { card in
             let st = effectiveStatus(for: card)
             let matchesPreset: Bool
-            switch preset.lowercased() {
+            switch presetLower {
             case "all": matchesPreset = true
             case "closed": matchesPreset = (st == .closed)
             case "blocked": matchesPreset = (st == .blocked)
@@ -1439,12 +1254,50 @@ public actor DemoBackend: AbacusAPI {
             }
             guard matchesPreset else { return false }
             guard !needle.isEmpty else { return true }
-            return card.id.lowercased().contains(needle)
-                || card.title.lowercased().contains(needle)
-                || card.host.lowercased().contains(needle)
-                || card.assignee.lowercased().contains(needle)
-                || card.stage.label.lowercased().contains(needle)
+            return Self.containsLowercased(card.id, needle: needle, isASCIINeedle: isASCII)
+                || Self.containsLowercased(card.title, needle: needle, isASCIINeedle: isASCII)
+                || Self.containsLowercased(card.host, needle: needle, isASCIINeedle: isASCII)
+                || Self.containsLowercased(card.assignee, needle: needle, isASCIINeedle: isASCII)
+                || Self.containsLowercased(card.stage.label, needle: needle, isASCIINeedle: isASCII)
         }
+    }
+
+    private static func containsLowercased(_ haystack: String, needle: String, isASCIINeedle: Bool) -> Bool {
+        if !isASCIINeedle {
+            return haystack.lowercased().contains(needle)
+        }
+        let nBytes = needle.utf8
+        let hBytes = haystack.utf8
+        let nCount = nBytes.count
+        let hCount = hBytes.count
+        guard nCount <= hCount else { return false }
+        guard let firstTarget = nBytes.first else { return true }
+        let firstUpper: UInt8 = (firstTarget >= 0x61 && firstTarget <= 0x7A) ? firstTarget - 32 : firstTarget
+
+        let lastStart = hBytes.index(hBytes.startIndex, offsetBy: hCount - nCount)
+        var start = hBytes.startIndex
+        while true {
+            let b = hBytes[start]
+            if b == firstTarget || b == firstUpper {
+                var hi = hBytes.index(after: start)
+                var ni = nBytes.index(after: nBytes.startIndex)
+                var matched = true
+                while ni < nBytes.endIndex {
+                    let hb = hBytes[hi]
+                    let lowered: UInt8 = (hb >= 0x41 && hb <= 0x5A) ? hb + 32 : hb
+                    if lowered != nBytes[ni] {
+                        matched = false
+                        break
+                    }
+                    hBytes.formIndex(after: &hi)
+                    nBytes.formIndex(after: &ni)
+                }
+                if matched { return true }
+            }
+            if start == lastStart { break }
+            hBytes.formIndex(after: &start)
+        }
+        return false
     }
 
     private func makeTaskRow(_ card: DemoFactoryCard) -> TaskRow {
@@ -1485,7 +1338,7 @@ public actor DemoBackend: AbacusAPI {
     }
 
     private func isoTimestamp(_ date: Date) -> String {
-        date.formatted(.iso8601)
+        ProbeRFC3339.format(date)
     }
 
     private static func initialCards() -> [DemoFactoryCard] {
