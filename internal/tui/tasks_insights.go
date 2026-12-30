@@ -125,7 +125,7 @@ func (s *tasksSection) insightSections() []insightSection {
 		return nil
 	}
 	ref := func(id string) (string, string) {
-		if s.list.view != nil {
+		if s.list.view != nil && s.list.view.HasDetail() {
 			if r, ok := s.list.view.Row(id); ok {
 				return r.Title, r.Status
 			}
@@ -369,7 +369,12 @@ func metric(v float64) string {
 
 var (
 	insBarUni   = [6]string{"▱▱▱▱▱", "▰▱▱▱▱", "▰▰▱▱▱", "▰▰▰▱▱", "▰▰▰▰▱", "▰▰▰▰▰"}
-	insBarASCII = [6]string{"-----", "#----", "##---", "###--", "####-", "#####"}
+	insBarASCII = func() (b [6]string) {
+		for n := range b {
+			b[n] = strings.Repeat(string('#'), n) + strings.Repeat("-", 5-n)
+		}
+		return b
+	}()
 )
 
 // insBar is a five-cell bar of v against the section's largest value (at least one cell for a value above 0).

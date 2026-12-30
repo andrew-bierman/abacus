@@ -150,10 +150,6 @@ func (m *monitorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.move(0)
 		case key.Matches(msg, keyMonBottom):
 			m.move(len(m.rep.Agents) - 1)
-		case msg.Type == tea.KeyPgUp:
-			m.move(m.sel - max(m.h/2, 1))
-		case msg.Type == tea.KeyPgDown:
-			m.move(m.sel + max(m.h/2, 1))
 		case key.Matches(msg, keyMonTheme):
 			m.themeIdx = (m.themeIdx + 1) % len(MonitorThemes)
 			m.th = monitorTheme(MonitorThemes[m.themeIdx])
@@ -602,7 +598,14 @@ func monitorMeasureWidths(agents []core.Agent, now time.Time) [8]int {
 		widest[i] = len(h)
 	}
 	// Effective cap per column for fitWidest: max when bounded, min when unbounded.
-	caps := [8]int{10, 11, 24, 10, 4, 9, 12, 14}
+	var caps [8]int
+	for i, c := range monitorCols.cols {
+		if c.max > 0 {
+			caps[i] = c.max
+		} else {
+			caps[i] = c.min
+		}
+	}
 	done := 0
 	for i := range widest {
 		if widest[i] >= caps[i] {
@@ -615,7 +618,7 @@ func monitorMeasureWidths(agents []core.Agent, now time.Time) [8]int {
 		}
 		a := &agents[idx]
 		if widest[0] < caps[0] {
-			w := 2 + len(a.State)
+			w := 2 + cellWidth(string(a.State))
 			if a.Guess() {
 				w++
 			}
@@ -664,7 +667,7 @@ func monitorMeasureWidths(agents []core.Agent, now time.Time) [8]int {
 		}
 		if widest[5] < caps[5] {
 			w := 8
-			if a.ContextPct != nil && (*a.ContextPct >= 99.5 || *a.ContextPct <= -9.5) {
+			if p := a.ContextPct; p != nil && (math.IsNaN(*p) || *p >= 99.5 || *p <= -9.5) {
 				w = 9
 			}
 			if w > widest[5] {
@@ -763,12 +766,12 @@ func monitorProcWidth(a core.Agent) int {
 }
 
 func intDigits(n int) int {
+	d, u := 1, uint64(n)
 	if n < 0 {
-		return 1 + intDigits(-n)
+		d, u = 2, ^u+1
 	}
-	d := 1
-	for n >= 10 {
-		n /= 10
+	for u >= 10 {
+		u /= 10
 		d++
 	}
 	return d

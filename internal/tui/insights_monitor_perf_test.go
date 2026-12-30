@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -67,19 +68,6 @@ func TestMonitorTableWindowsLargeAgentFleetAndBoundsCPUHistory(t *testing.T) {
 	if len(m.cpu) != monitorHistory || cap(m.cpu) > monitorHistory*2 {
 		t.Fatalf("m.cpu len=%d cap=%d, want bounded around %d", len(m.cpu), cap(m.cpu), monitorHistory)
 	}
-	// Verify PgDn / PgUp paging in monitorModel.
-	m.accept(rep)
-	m.w, m.h = 120, 24
-	m.sel = 0
-	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
-	if m.sel <= 0 {
-		t.Fatalf("PgDown did not advance selection: sel=%d", m.sel)
-	}
-	afterDown := m.sel
-	m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
-	if m.sel >= afterDown {
-		t.Fatalf("PgUp did not move selection up: sel=%d afterDown=%d", m.sel, afterDown)
-	}
 }
 
 func TestInsightsCachesSectionsAcrossCursorMoves(t *testing.T) {
@@ -126,5 +114,21 @@ func TestInsightsCachesSectionsAcrossCursorMoves(t *testing.T) {
 	s.insKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
 	if s.insNav.sort == insRank {
 		t.Fatal("expected s to cycle insight sort")
+	}
+}
+
+func TestMonitorTableFitsNonFiniteContextPercent(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	nan := math.NaN()
+	a := core.Agent{
+		ID: "a", Harness: "claude", State: core.AgentRunning, Source: core.EvidenceMonitor,
+		Repo: "repo", Branch: "main", Task: "task", LastActivity: now.Format(time.RFC3339), ContextPct: &nan,
+	}
+	v := monitorView{
+		th: asciiTheme(), theme: "mono", rep: core.AgentsReport{Agents: []core.Agent{a}},
+		now: now, readAt: now, sel: 0, top: new(int), w: 100, h: 20,
+	}
+	if out := strings.Join(v.tablePanel(100, 20), "\n"); !strings.Contains(out, "NaN%") {
+		t.Fatalf("a NaN context reading was measured short and cut off:\n%s", out)
 	}
 }
