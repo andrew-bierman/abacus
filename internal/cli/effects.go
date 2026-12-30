@@ -80,13 +80,13 @@ var effects = func() map[string]effectRule {
 	// update replaces the binary and has no demo plan; --check only reads
 	m["update"] = effectRule{changes, func(a []string) bool { return !hasFlag(a, "check") }}
 	m["setup"] = effectRule{planned, anyFlag("yes", "repair")}
-	// init detects this machine's tools (and, with --tailscale, runs tailscale) and writes config.toml. Like
-	// `rex layout` there is no demo machine to plan against, so it is refused even with --dry-run.
-	m["init"] = effectRule{changes, nil}
+	// init writes config.toml. Its --dry-run is a plan, and in demo mode that plan is for an invented machine:
+	// init itself then looks nothing up and refuses the flags that contact the network or name a file.
+	m["init"] = effectRule{planned, nil}
 	m["up"] = effectRule{changes, nil} // starts an HTTP listener and runs the configured probe commands
-	// probe test runs external commands or HTTP requests, and probe list reads the real config.toml, which demo
-	// mode never does: only `presets` (the built-in list) reads
-	m["probe"] = effectRule{changes, func(a []string) bool { return len(a) == 0 || a[0] != "presets" }}
+	// probe test and probe render run external commands or HTTP requests. `presets` is the built-in list, and
+	// `list` in demo mode is that list too (it never opens config.toml there).
+	m["probe"] = effectRule{changes, func(a []string) bool { return len(a) == 0 || (a[0] != "presets" && a[0] != "list") }}
 	for _, v := range []string{"summary", "list", "show", "board", "graph", "history", "export"} {
 		m["tasks "+v] = effectRule{reads, nil}
 	}

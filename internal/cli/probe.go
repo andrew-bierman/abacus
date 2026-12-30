@@ -73,23 +73,42 @@ func runProbeList(rest []string, d Deps) int {
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON")
 	cfgPath := fs.String("config", "", "path to declarative config.toml")
+	var o Options
+	o.bind(fs, false, true)
 	if fs.Parse(rest) != nil || fs.NArg() != 0 {
-		fmt.Fprint(d.Err, "usage: probe list [--config PATH] [--json]\n")
+		fmt.Fprint(d.Err, "usage: probe list [--config PATH] [--json] [--demo]\n")
 		return core.ExitUsage
 	}
+	if code, ok := o.resolve(d); !ok {
+		return code
+	}
 	resolvedPath := strings.TrimSpace(*cfgPath)
-	if resolvedPath == "" {
+	var cfg core.DeclarativeConfig
+	if o.Demo {
+		// Demo data has no config.toml: the list is one probe per built-in preset, and no file is opened.
+		if resolvedPath != "" {
+			fmt.Fprintln(d.Err, "--config cannot be combined with demo mode: demo data ignores config.toml")
+			return core.ExitUsage
+		}
+		resolvedPath = core.DemoDeclarativeConfigPath
+		for _, name := range probes.PresetNames() {
+			cfg.Probes = append(cfg.Probes, core.ProbeConfig{Name: name, Preset: name})
+		}
+	} else {
+		if resolvedPath == "" {
+			var err error
+			resolvedPath, err = core.DefaultDeclarativeConfigPath()
+			if err != nil {
+				fmt.Fprintf(d.Err, "probe list: %v\n", err)
+				return core.ExitFail
+			}
+		}
 		var err error
-		resolvedPath, err = core.DefaultDeclarativeConfigPath()
+		cfg, err = core.LoadDeclarativeConfig(resolvedPath)
 		if err != nil {
-			fmt.Fprintf(d.Err, "probe list: %v\n", err)
+			fmt.Fprintf(d.Err, "probe list: load %s: %v\n", core.Sanitize(resolvedPath), err)
 			return core.ExitFail
 		}
-	}
-	cfg, err := core.LoadDeclarativeConfig(resolvedPath)
-	if err != nil {
-		fmt.Fprintf(d.Err, "probe list: load %s: %v\n", core.Sanitize(resolvedPath), err)
-		return core.ExitFail
 	}
 	resolved := make([]core.ProbeConfig, 0, len(cfg.Probes))
 	for _, p := range cfg.Probes {

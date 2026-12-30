@@ -534,3 +534,74 @@ func TestUpCommand_FactoryProducerAndEndpoints(t *testing.T) {
 		t.Fatalf("unexpected factory snapshot: %+v", snap)
 	}
 }
+
+// In demo mode init only plans, against an invented machine: nothing is looked up, opened or written.
+func TestInitDemoPlansWithoutReadingThisMachine(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	touched := func(string) (string, error) { t.Error("demo init looked a tool up on this machine"); return "", nil }
+	opts := initOptions{LookPath: touched, Cwd: func() (string, error) { t.Error("demo init read the working directory"); return "", nil }}
+	demoEnv := func(k string) string {
+		if k == envDemo {
+			return "1"
+		}
+		return ""
+	}
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		getenv func(string) string
+	}{{"flag", []string{"--dry-run", "--demo"}, nil}, {"env", []string{"--dry-run"}, demoEnv}} {
+		var out, errOut bytes.Buffer
+		code := runInitWith(tc.args, Deps{Out: &out, Err: &errOut, Version: "t", Getenv: tc.getenv}, opts)
+		if code != core.ExitOK || !strings.Contains(out.String(), "# Dry run ("+core.DemoDeclarativeConfigPath+")") || !strings.Contains(out.String(), "[[probes]]") {
+			t.Fatalf("%s: code=%d out=%q err=%q", tc.name, code, out.String(), errOut.String())
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"init", "--dry-run", "--demo", "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitOK ||
+		!strings.Contains(out.String(), `"demo": true`) || !strings.Contains(out.String(), `"written": false`) || !strings.Contains(out.String(), `"path": "/demo/bin/`) {
+		t.Fatalf("json: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+	for _, args := range [][]string{{"init", "--demo"}, {"init", "--demo", "--yes"}, {"init", "--dry-run", "--demo", "--tailscale"},
+		{"init", "--dry-run", "--demo", "--join", "https://h.example:8443"}, {"init", "--dry-run", "--demo", "--out", filepath.Join(home, "c.toml")},
+		{"init", "--dry-run", "--demo", "--merge"}, {"init", "--dry-run", "--demo", "--force"}} {
+		out.Reset()
+		errOut.Reset()
+		if code := Run(args, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitFail || !strings.Contains(errOut.String(), "demo") {
+			t.Fatalf("%v: code=%d out=%q err=%q", args, code, out.String(), errOut.String())
+		}
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Fatalf("demo init wrote under HOME: %v", entries)
+	}
+}
+
+// init writes ~/.config/abacus/config.toml; that must not move the app home off ~/.abacus.
+func TestInitKeepsTheAppHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, k := range []string{"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", core.HomeEnv} {
+		t.Setenv(k, "")
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".abacus"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before, err := core.ResolveHome()
+	if err != nil || before.Mode != core.HomeDefault {
+		t.Fatalf("%+v %v", before, err)
+	}
+	var out, errOut bytes.Buffer
+	opts := initOptions{LookPath: func(string) (string, error) { return "", os.ErrNotExist }, Cwd: func() (string, error) { return home, nil }}
+	if code := runInitWith([]string{"--yes"}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts); code != core.ExitOK {
+		t.Fatalf("init: code=%d err=%q", code, errOut.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config", "abacus", "config.toml")); err != nil {
+		t.Fatal(err)
+	}
+	after, err := core.ResolveHome()
+	if err != nil || after.Mode != core.HomeDefault || after.ConfigDir != before.ConfigDir {
+		t.Fatalf("init moved the app home: before %+v after %+v %v", before, after, err)
+	}
+}

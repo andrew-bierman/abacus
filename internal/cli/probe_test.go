@@ -409,3 +409,35 @@ cmd = ["/bin/sh", "-c", ` + strconv.Quote(script) + `]
 		t.Fatalf("up producer: %+v %v", payload, err)
 	}
 }
+
+// probe list in demo mode is the built-in presets: config.toml is never opened.
+func TestProbeListDemoListsThePresetsWithoutAConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no config.toml anywhere: a read would fail
+	t.Setenv("XDG_CONFIG_HOME", "")
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"probe", "list", "--demo"}, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitOK || !strings.Contains(out.String(), "ccusage") || errOut.Len() != 0 {
+		t.Fatalf("text: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	demoEnv := func(k string) string {
+		if k == envDemo {
+			return "1"
+		}
+		return ""
+	}
+	if code := Run([]string{"probe", "list", "--json"}, Deps{Out: &out, Err: &errOut, Version: "t", Getenv: demoEnv}); code != core.ExitOK ||
+		!strings.Contains(out.String(), `"demo": true`) || !strings.Contains(out.String(), core.DemoDeclarativeConfigPath) {
+		t.Fatalf("json: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+	for _, args := range [][]string{{"probe", "test", "cswap", "--demo"}, {"probe", "render", "cswap", "--demo"}} {
+		out.Reset()
+		errOut.Reset()
+		if code := Run(args, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitFail || !strings.Contains(errOut.String(), "not available in demo mode") {
+			t.Fatalf("%v: code=%d err=%q", args, code, errOut.String())
+		}
+	}
+	errOut.Reset()
+	if code := Run([]string{"probe", "list", "--demo", "--config", "/x.toml"}, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitUsage {
+		t.Fatalf("--config with demo: code=%d err=%q", code, errOut.String())
+	}
+}
