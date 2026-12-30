@@ -156,3 +156,49 @@ preset = "ccswap"
 		t.Fatalf("expected non-loopback warning on stderr, got err=%q", errOut.String())
 	}
 }
+
+func TestCollectDeclarativeConfigWarnings_ListenerClassification(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name         string
+		listen       string
+		tokenEnv     string
+		env          string
+		wantExposure bool
+	}{
+		{name: "ipv4 loopback", listen: "127.0.0.1:8443"},
+		{name: "ipv6 loopback", listen: "[::1]:8443"},
+		{name: "localhost", listen: "localhost:8443"},
+		{name: "ipv4 wildcard", listen: "0.0.0.0:8443", wantExposure: true},
+		{name: "ipv6 wildcard", listen: "[::]:8443", wantExposure: true},
+		{name: "empty host", listen: ":8443", wantExposure: true},
+		{name: "remote hostname", listen: "hub.example.ts.net:8443", wantExposure: true},
+		{name: "token env unset", listen: "0.0.0.0:8443", tokenEnv: "ABACUS_HOST_TOKEN", wantExposure: true},
+		{name: "token env set", listen: "0.0.0.0:8443", tokenEnv: "ABACUS_HOST_TOKEN", env: "secret"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := core.DeclarativeConfig{}
+			cfg.Hub.Listen = tc.listen
+			cfg.Hub.TokenEnv = tc.tokenEnv
+			warnings := collectDeclarativeConfigWarnings(cfg, func(k string) string {
+				if k == tc.tokenEnv {
+					return tc.env
+				}
+				return ""
+			})
+			gotExposure := false
+			for _, w := range warnings {
+				if strings.Contains(w, "non-loopback") {
+					gotExposure = true
+				}
+			}
+			if gotExposure != tc.wantExposure {
+				t.Fatalf("listen=%q tokenEnv=%q env=%q: exposure warning=%v, want %v; warnings=%v",
+					tc.listen, tc.tokenEnv, tc.env, gotExposure, tc.wantExposure, warnings)
+			}
+		})
+	}
+}

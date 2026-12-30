@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -603,6 +604,28 @@ func validateDeclarativeProbes(cfg core.DeclarativeConfig) error {
 	return nil
 }
 
+// isLoopbackListenAddress reports whether a host:port listen address is bound only to loopback.
+// Empty and unspecified hosts bind all interfaces; non-localhost names are treated as exposed
+// because resolving them could point anywhere.
+func isLoopbackListenAddress(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	host = strings.TrimSpace(host)
+	if i := strings.IndexByte(host, '%'); i >= 0 {
+		host = host[:i]
+	}
+	if host == "" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	name := strings.TrimSuffix(strings.ToLower(host), ".")
+	return name == "localhost" || strings.HasSuffix(name, ".localhost")
+}
+
 // collectDeclarativeConfigWarnings reports non-fatal operational issues (unset secret env vars
 // or an unauthenticated non-loopback hub listener) without rejecting an otherwise valid schema.
 func collectDeclarativeConfigWarnings(cfg core.DeclarativeConfig, getenv func(string) string) []string {
@@ -622,11 +645,10 @@ func collectDeclarativeConfigWarnings(cfg core.DeclarativeConfig, getenv func(st
 	}
 
 	checkEnv("hub.token_env", cfg.Hub.TokenEnv)
-	if listen := strings.TrimSpace(cfg.Hub.Listen); listen != "" && strings.TrimSpace(cfg.Hub.TokenEnv) == "" {
-		lower := strings.ToLower(listen)
-		if !strings.HasPrefix(lower, "127.0.0.1:") && !strings.HasPrefix(lower, "localhost:") && !strings.HasPrefix(lower, "[::1]:") {
-			warnings = append(warnings, fmt.Sprintf("hub.listen %q is non-loopback without hub.token_env; set token_env = \"ABACUS_HOST_TOKEN\" before exposing", listen))
-		}
+	tokenEnv := strings.TrimSpace(cfg.Hub.TokenEnv)
+	hasToken := tokenEnv != "" && getenv != nil && strings.TrimSpace(getenv(tokenEnv)) != ""
+	if listen := strings.TrimSpace(cfg.Hub.Listen); listen != "" && !hasToken && !isLoopbackListenAddress(listen) {
+		warnings = append(warnings, fmt.Sprintf("hub.listen %q is non-loopback without an active bearer token; set token_env = \"ABACUS_HOST_TOKEN\" before exposing", listen))
 	}
 	for _, h := range cfg.Hub.Hosts {
 		checkEnv(fmt.Sprintf("hub.hosts (%s)", h.Name), h.BearerTokenEnv)
