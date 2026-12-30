@@ -50,7 +50,7 @@ func Where(cfg Config) (WhereReport, error) {
 	if p, err := DefaultDeclarativeConfigPath(); err == nil {
 		add(p, "task sources, hosts and probes (or the file --config or ABACUS_CONFIG names)", "read-write", "written only by `abacus init`; read at start, and by `up`, `probe`, `doctor` and `config validate`")
 		// The same folder as probes.DefaultDropinsDir, which core cannot import; a test keeps the two equal.
-		add(filepath.Join(filepath.Dir(p), "probes.d"), "your own probe scripts: the executable files in it are run, with your rights and environment", "read", "run only by `abacus up`, to answer a request; `doctor` only lists them; never written by abacus")
+		add(filepath.Join(filepath.Dir(p), "probes.d"), "your own probe scripts: the executable files in it are run, with your rights and environment", "read", "run only by `abacus up`, to answer a request, and by `abacus probe test` or `probe render`; `doctor` only lists them; never written by abacus")
 	}
 	if p, err := DefaultSavedFiltersPath(); err == nil {
 		add(p, "saved task filters", "read-write", "when you save or delete a filter")
