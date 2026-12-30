@@ -106,6 +106,32 @@ func TestFactorySectionCachesDerivedAndWindowsLargeFleet(t *testing.T) {
 	if viewAllocs > 1500 {
 		t.Fatalf("Factory View() over %d items / %d attn / %d events allocated %.0f times, want <= 1500", hostCount*perHost, attnCount, evCount, viewAllocs)
 	}
+
+	// The attention rail and event stream panes must window around their focused cursor too.
+	s.pane = factoryPaneAttention
+	s.attnNav.cursor = 250
+	attnView := s.View()
+	if !strings.Contains(attnView, "Needs You: blk-250") ||
+		!strings.Contains(attnView, "blk-247") ||
+		!strings.Contains(attnView, "blk-250") ||
+		!strings.Contains(attnView, "+296 more") {
+		t.Fatalf("expected attention rail window around blk-247..blk-250:\n%s", attnView)
+	}
+	if strings.Contains(attnView, "blk-000") || strings.Contains(attnView, "blk-251") {
+		t.Fatalf("attention rail rendered rows outside its window:\n%s", attnView)
+	}
+
+	s.pane = factoryPaneEvents
+	s.eventNav.cursor = 420
+	eventView := s.View()
+	if !strings.Contains(eventView, "ev-419") ||
+		!strings.Contains(eventView, "ev-420") ||
+		!strings.Contains(eventView, "more") {
+		t.Fatalf("expected event stream window ending at ev-420:\n%s", eventView)
+	}
+	if strings.Contains(eventView, "ev-421") || strings.Contains(eventView, "ev-000") {
+		t.Fatalf("event stream rendered rows outside its window:\n%s", eventView)
+	}
 }
 
 func TestFactoryFilterCtrlWAndCtrlUEditingAndMultiWordMatch(t *testing.T) {
