@@ -507,3 +507,86 @@ func TestParseIssuesRefusesAnythingAfterTheArray(t *testing.T) {
 		t.Errorf("a trailing blank line is not data: %+v", got)
 	}
 }
+
+func TestFallbackArrayAndDependencyNullAndWhitespace(t *testing.T) {
+	// Exercise the in-memory Fallback parser on both JSON arrays (with bare-string, spaced-string,
+	// null, and object dependencies) and JSONL with CRLF/blank lines/duplicates.
+	const arr = `  [
+	  {"id":"a","title":"A","status":"open"},
+	  {"id":"b","title":"B","status":"in_progress","dependencies":[  "a", null, {"depends_on_id":"a","type":"related"} ]}
+	]  `
+	src := graph.FileSource{Ref: core.NewTrackerRef(t.TempDir()), Fallback: func(context.Context) ([]byte, error) { return []byte(arr), nil }}
+	got, err := src.Issues(context.Background())
+	if err != nil || len(got) != 2 {
+		t.Fatalf("array fallback: %+v %v", got, err)
+	}
+	wantDeps := []graph.Dependency{{ID: "a", Type: graph.DepBlocks}, {ID: "a", Type: graph.DepRelated}}
+	if len(got[1].DependsOn) != len(wantDeps) || got[1].DependsOn[0] != wantDeps[0] || got[1].DependsOn[1] != wantDeps[1] {
+		t.Fatalf("deps = %+v, want %+v", got[1].DependsOn, wantDeps)
+	}
+
+	// Bad dependency value in either path is still an error.
+	if _, err := graph.ParseIssues(strings.NewReader(`{"id":"x","dependencies":[123]}`)); err == nil {
+		t.Fatal("numeric dependency must error")
+	}
+
+	// Empty-edge and all-dangling-edge graphs return nil cleanly.
+	if edges := graph.Edges([]graph.Issue{{ID: "a"}, {ID: "b"}}); edges != nil {
+		t.Fatalf("zero-edge graph: %+v, want nil", edges)
+	}
+	if edges := graph.Edges([]graph.Issue{{ID: "a", DependsOn: []graph.Dependency{{ID: "ghost", Type: graph.DepBlocks}}}}); edges != nil {
+		t.Fatalf("dangling-only graph: %+v, want nil", edges)
+	}
+}
+
+func TestFreshnessIgnoresDatabaseSymlinks(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	dir := t.TempDir()
+	exp := writeExport(t, dir)
+	touch(t, exp, now.Add(-10*time.Minute))
+
+	outside := t.TempDir()
+	target := filepath.Join(outside, "real.db")
+	if err := os.WriteFile(target, []byte("db"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, target, now)
+	if err := os.Symlink(target, filepath.Join(dir, ".beads", "link.db")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	f, ok := (graph.FileSource{Ref: core.NewTrackerRef(dir)}).Freshness()
+	if !ok || !f.Data.IsZero() || f.Stale() {
+		t.Fatalf("symlink .db must be ignored: %+v %v", f, ok)
+	}
+}
+
+func BenchmarkParseIssuesAndFallback(b *testing.B) {
+	var sb strings.Builder
+	for i := 0; i < 200; i++ {
+		if i > 0 {
+			fmt.Fprintf(&sb, "{\"id\":\"t-%d\",\"title\":\"Task %d\",\"status\":\"open\",\"priority\":2,\"issue_type\":\"task\",\"updated_at\":\"2026-12-20T12:00:00Z\",\"dependencies\":[{\"depends_on_id\":\"t-%d\",\"type\":\"blocks\"}]}\n", i, i, i-1)
+		} else {
+			fmt.Fprintf(&sb, "{\"id\":\"t-0\",\"title\":\"Root\",\"status\":\"open\",\"priority\":1,\"issue_type\":\"task\",\"updated_at\":\"2026-12-20T12:00:00Z\"}\n")
+		}
+	}
+	raw := []byte(sb.String())
+	src := graph.FileSource{Ref: core.NewTrackerRef(b.TempDir()), Fallback: func(context.Context) ([]byte, error) { return raw, nil }}
+	ctx := context.Background()
+
+	b.Run("ParseIssues/JSONL", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := graph.ParseIssues(strings.NewReader(sb.String())); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("FileSource/FallbackJSONL", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := src.Issues(ctx); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}

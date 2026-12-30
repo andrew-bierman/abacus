@@ -3,7 +3,7 @@ package graph
 import (
 	"context"
 	"errors"
-	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -49,23 +49,33 @@ func AgeText(d time.Duration) string {
 	if d < 0 {
 		d = 0
 	}
+	var buf [32]byte
+	b := buf[:0]
 	switch {
 	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d/time.Second))
+		b = strconv.AppendInt(b, int64(d/time.Second), 10)
+		b = append(b, 's')
 	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d/time.Minute))
+		b = strconv.AppendInt(b, int64(d/time.Minute), 10)
+		b = append(b, 'm')
 	case d < 24*time.Hour:
-		h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
-		if m == 0 {
-			return fmt.Sprintf("%dh", h)
+		h, m := int64(d/time.Hour), int64(d%time.Hour/time.Minute)
+		b = strconv.AppendInt(b, h, 10)
+		b = append(b, 'h')
+		if m != 0 {
+			b = strconv.AppendInt(b, m, 10)
+			b = append(b, 'm')
 		}
-		return fmt.Sprintf("%dh%dm", h, m)
+	default:
+		days, h := int64(d/(24*time.Hour)), int64(d%(24*time.Hour)/time.Hour)
+		b = strconv.AppendInt(b, days, 10)
+		b = append(b, 'd')
+		if h != 0 {
+			b = strconv.AppendInt(b, h, 10)
+			b = append(b, 'h')
+		}
 	}
-	days, h := int(d/(24*time.Hour)), int(d%(24*time.Hour)/time.Hour)
-	if h == 0 {
-		return fmt.Sprintf("%dd", days)
-	}
-	return fmt.Sprintf("%dd%dh", days, h)
+	return string(b)
 }
 
 // freshness is the source's export freshness, when it has one.
