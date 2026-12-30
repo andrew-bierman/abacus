@@ -105,8 +105,7 @@ func parseCopilot(head []byte, lines [][]byte) session {
 }
 
 func readCopilot(fsys fs.FS, f fileRef, b *budget) (session, bool) {
-	head := headLine(fsys, f.name, b)
-	lines, mod, err := tailLines(fsys, f.name, b)
+	head, lines, mod, err := headAndTailLines(fsys, f.name, b)
 	if err != nil {
 		return session{}, false
 	}
@@ -132,7 +131,7 @@ const (
 // under the directory it recorded. With a Copilot process the newest logs are read, whatever their age; without
 // one only a log written within the recent window is (like Claude Code's, such a session is listed as stopped),
 // so a machine that merely has Copilot's folder costs a listing, not file reads.
-func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, aps []agentProc, now time.Time) map[string][]session {
+func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, aps []agentProc, now time.Time, gen uint64) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -154,7 +153,7 @@ func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, aps []agentPro
 			break
 		}
 		if fi, err := e.Info(); err == nil && e.IsDir() {
-			dirs = append(dirs, fileRef{path.Join(root, e.Name()), fi.ModTime()})
+			dirs = append(dirs, fileRef{name: path.Join(root, e.Name()), mod: fi.ModTime()})
 		}
 	}
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i].mod.After(dirs[j].mod) })
@@ -162,7 +161,7 @@ func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, aps []agentPro
 	for _, d := range dirs[:min(len(dirs), maxCopilotDirs)] {
 		name := path.Join(d.name, "events.jsonl")
 		if fi, err := fs.Stat(l.o.FS, name); err == nil && fi.Mode().IsRegular() && (procs || now.Sub(fi.ModTime()) <= l.o.RecentWindow) {
-			files = append(files, fileRef{name, fi.ModTime()})
+			files = append(files, fileRef{name: name, mod: fi.ModTime(), size: fi.Size(), isRegular: true})
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].mod.After(files[j].mod) })
@@ -173,7 +172,9 @@ func (l *Local) copilotSessionsFor(ctx context.Context, sc *scan, aps []agentPro
 		}
 		n++
 		sc.sessionFiles++
-		if s, ok := readCopilot(l.o.FS, f, b); ok {
+		if s, ok := l.readCachedSession(ctx, core.HarnessCopilot, f, gen, func() (session, bool) {
+			return readCopilot(l.o.FS, f, b)
+		}); ok {
 			out[s.Cwd] = append(out[s.Cwd], s)
 		}
 	}
