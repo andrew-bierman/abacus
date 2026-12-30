@@ -513,17 +513,7 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .modifier(PlatformSettingsSizing())
+        .frame(width: Layout.settingsWidth)
         .fileImporter(isPresented: $choosingBinary, allowedContentTypes: [.unixExecutable, .item]) { if case .success(let u) = $0 { settings.binaryPath = u.path } }
-    }
-}
-
-private struct PlatformSettingsSizing: ViewModifier {
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content.frame(width: Layout.settingsWidth)
-        #else
-        content
-        #endif
     }
 }

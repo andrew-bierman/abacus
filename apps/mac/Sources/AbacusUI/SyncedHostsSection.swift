@@ -231,7 +231,9 @@ struct AddHostSheet: View {
             }
         }
         .padding(Space.xl)
+        #if os(macOS)
         .frame(minWidth: Layout.sheetMinWidth, idealWidth: Layout.sheetIdealWidth)
+        #endif
     }
 
     private func save() {
