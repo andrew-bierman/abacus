@@ -30,7 +30,11 @@ func taskBarSegments(c core.TaskCounts) []barSegment {
 // share with a count keeps at least one cell; with fewer cells than shares the biggest keep theirs.
 // No shares or no width draws nothing.
 func (t Theme) stackBar(w int, segs []barSegment) string {
-	var live []barSegment
+	var liveBuf [8]barSegment
+	live := liveBuf[:0]
+	if len(segs) > len(liveBuf) {
+		live = make([]barSegment, 0, len(segs))
+	}
 	total := 0
 	for _, s := range segs {
 		if s.n > 0 {
@@ -41,9 +45,17 @@ func (t Theme) stackBar(w int, segs []barSegment) string {
 	if w <= 0 || total == 0 {
 		return ""
 	}
-	cells := make([]int, len(live))
+	var cellsBuf, auxBuf [8]int
+	var cells, aux []int
+	if len(live) <= len(cellsBuf) {
+		cells = cellsBuf[:len(live)]
+		aux = auxBuf[:len(live)]
+	} else {
+		cells = make([]int, len(live))
+		aux = make([]int, len(live))
+	}
 	if w < len(live) {
-		order := make([]int, len(live))
+		order := aux
 		for i := range order {
 			order[i] = i
 		}
@@ -54,7 +66,7 @@ func (t Theme) stackBar(w int, segs []barSegment) string {
 	} else {
 		extra := w - len(live) // everyone has one cell; the rest go by share, largest remainder first
 		given := 0
-		rem := make([]int, len(live))
+		rem := aux
 		for i, s := range live {
 			cells[i] = 1 + extra*s.n/total
 			rem[i] = extra * s.n % total
@@ -72,10 +84,66 @@ func (t Theme) stackBar(w int, segs []barSegment) string {
 		}
 	}
 	var b strings.Builder
+	b.Grow(w * 3)
 	for i, s := range live {
 		if cells[i] > 0 {
-			b.WriteString(t.Text(s.kind, strings.Repeat(t.G(s.glyph), cells[i])))
+			b.WriteString(t.Text(s.kind, repeatBarGlyph(t.G(s.glyph), cells[i])))
 		}
 	}
 	return b.String()
+}
+
+const barStaticCap = 128
+
+var (
+	barRunMedShade   = strings.Repeat("▒", barStaticCap)
+	barRunFullBlock  = strings.Repeat("█", barStaticCap)
+	barRunDarkShade  = strings.Repeat("▓", barStaticCap)
+	barRunLightShade = strings.Repeat("░", barStaticCap)
+	barRunMidDot     = strings.Repeat("·", barStaticCap)
+	barRunColon      = strings.Repeat(":", barStaticCap)
+	barRunPercent    = strings.Repeat("%", barStaticCap)
+	barRunComma      = strings.Repeat(",", barStaticCap)
+	barRunHash       = strings.Repeat(`#`, barStaticCap)
+	barRunEqual      = strings.Repeat("=", barStaticCap)
+	barRunPlus       = strings.Repeat("+", barStaticCap)
+	barRunDash       = strings.Repeat("-", barStaticCap)
+	barRunDot        = strings.Repeat(".", barStaticCap)
+)
+
+func repeatBarGlyph(g string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	if n <= barStaticCap {
+		switch g {
+		case "▒":
+			return barRunMedShade[:n*len("▒")]
+		case "█":
+			return barRunFullBlock[:n*len("█")]
+		case "▓":
+			return barRunDarkShade[:n*len("▓")]
+		case "░":
+			return barRunLightShade[:n*len("░")]
+		case "·":
+			return barRunMidDot[:n*len("·")]
+		case ":":
+			return barRunColon[:n]
+		case "%":
+			return barRunPercent[:n]
+		case ",":
+			return barRunComma[:n]
+		case `#`:
+			return barRunHash[:n]
+		case "=":
+			return barRunEqual[:n]
+		case "+":
+			return barRunPlus[:n]
+		case "-":
+			return barRunDash[:n]
+		case ".":
+			return barRunDot[:n]
+		}
+	}
+	return strings.Repeat(g, n)
 }

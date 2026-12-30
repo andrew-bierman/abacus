@@ -140,34 +140,22 @@ func TestTasksSinceForgetsOldFingerprints(t *testing.T) {
 	}
 }
 
-// A tracker past the watcher's bound is never kept: every answer is "full".
-func TestTasksSinceOverTheCapIsAlwaysFull(t *testing.T) {
+// The watcher's bound on the tasks it keeps is not this one's: a tracker past it still answers one edit with one row.
+func TestTasksSincePastTheWatchersBoundIsADelta(t *testing.T) {
 	c, f := readyClient(t)
-	f.tasks.mutate(func(s *core.TaskSnapshot) {
-		for i := 0; i < 5000; i++ {
-			s.Issues = append(s.Issues, core.TaskIssue{ID: fmt.Sprintf("big-%d", i), Title: "x", Status: "open", Priority: 2})
-		}
-	})
+	f.tasks.mutate(manyTasks(5000))
 	first := since(t, c, "")
 	if first.Kind != core.SinceFull || first.Total <= 5000 {
-		t.Fatalf("%+v", first)
+		t.Fatalf("%s, total %d", first.Kind, first.Total)
 	}
-	if again := since(t, c, first.Fingerprint); again.Kind != core.SinceFull || len(again.Rows) != again.Total {
-		t.Fatalf("over the cap the state is not kept: %+v", again)
-	}
-}
-
-// Exactly at the cap it is still kept.
-func TestTasksSinceAtTheCapIsKept(t *testing.T) {
-	c, f := readyClient(t)
 	f.tasks.mutate(func(s *core.TaskSnapshot) {
-		for len(s.Issues) < 5000 {
-			s.Issues = append(s.Issues, core.TaskIssue{ID: fmt.Sprintf("big-%d", len(s.Issues)), Title: "x", Status: "open", Priority: 2})
-		}
+		manyTasks(5000)(s)
+		s.Issues[len(s.Issues)-1].Title = "edited"
+		s.Issues = slices.DeleteFunc(s.Issues, func(i core.TaskIssue) bool { return i.ID == "big-7" })
 	})
-	first := since(t, c, "")
-	if again := since(t, c, first.Fingerprint); again.Kind != core.SinceDelta {
-		t.Fatalf("at the cap: %+v", again)
+	d := since(t, c, first.Fingerprint)
+	if d.Kind != core.SinceDelta || !slices.Equal(rowIDs(d.Rows), []string{"big-4999"}) || !slices.Equal(d.Removed, []string{"big-7"}) || d.Total != first.Total-1 {
+		t.Fatalf("%s, %d rows, removed %v, total %d", d.Kind, len(d.Rows), d.Removed, d.Total)
 	}
 }
 

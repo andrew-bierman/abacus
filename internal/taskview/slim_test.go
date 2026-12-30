@@ -44,6 +44,9 @@ func TestSlimSnapshotReadsTheSameAndDropsTheText(t *testing.T) {
 	}
 	same(t, "tree", vf.Tree(TreeOptions{ListOptions: ListOptions{Sort: DefaultSort(), Preset: PresetAll}}), vs.Tree(TreeOptions{ListOptions: ListOptions{Sort: DefaultSort(), Preset: PresetAll}}))
 	same(t, "board", vf.Board(BoardOptions{Group: GroupStatus}), vs.Board(BoardOptions{Group: GroupStatus}))
+	if !vf.HasDetail() || vs.HasDetail() {
+		t.Errorf("HasDetail: full %v slim %v", vf.HasDetail(), vs.HasDetail())
+	}
 	if _, ok := vs.Detail("a:1"); ok {
 		t.Error("a slim snapshot answered a detail it has no text for")
 	}

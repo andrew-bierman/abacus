@@ -187,6 +187,7 @@ public struct RemoteProbeCacheStats: Sendable, Equatable {
 public actor RemoteHostProbeClient {
     private enum Endpoint: String, Sendable {
         case healthz = "/healthz"
+        case pair = "/v1/pair"
         case cards = "/v1/cards"
         case quota = "/v1/quota"
         case spend = "/v1/spend"
@@ -280,6 +281,44 @@ public actor RemoteHostProbeClient {
             return try ProbeTasksPayload.decode(from: body, using: decoder)
         } catch {
             throw RemoteHostProbeError.invalidPayload(host: host.name, detail: error.localizedDescription)
+        }
+    }
+
+    /// Fetches public host capability and auth discovery metadata from `GET /v1/pair` (unauthenticated).
+    public func fetchPairInfo(host: SyncedHost) async throws -> RemoteHostPairInfo {
+        let body = try await fetchBytes(host: host, endpoint: .pair, bearerToken: nil, useETagCache: false)
+        do {
+            return try decoder.decode(RemoteHostPairInfo.self, from: body)
+        } catch {
+            throw RemoteHostProbeError.invalidPayload(host: host.name, detail: error.localizedDescription)
+        }
+    }
+
+    /// Parses an `abacus up` QR/join pairing URL and probes `GET /v1/pair` (falling back to `GET /healthz`
+    /// on older hosts) to verify host reachability and whether a bearer token is required.
+    public func discoverPairingTarget(
+        _ rawPairingURL: String,
+        bearerToken: String? = nil
+    ) async throws -> (link: RemoteHostPairingLink, info: RemoteHostPairInfo) {
+        let link = try RemoteHostPairingLink.parse(rawPairingURL)
+        let host = link.toSyncedHost()
+        do {
+            let info = try await fetchPairInfo(host: host)
+            return (link, info)
+        } catch let RemoteHostProbeError.httpStatus(_, statusCode, _) where statusCode == 404 {
+            let ok = try await checkHealth(host: host, bearerToken: bearerToken)
+            guard ok else {
+                throw RemoteHostProbeError.httpStatus(host: host.name, statusCode: 503, message: "healthz returned ok=false")
+            }
+            return (
+                link,
+                RemoteHostPairInfo(
+                    host: link.hostName,
+                    authRequired: link.tokenEnvHint != nil,
+                    ttlSeconds: 60,
+                    endpoints: ["/healthz"]
+                )
+            )
         }
     }
 

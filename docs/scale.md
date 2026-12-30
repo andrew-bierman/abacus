@@ -71,7 +71,7 @@ What changed:
 
 What was not changed, and why:
 
-- A workspace that changed is still read whole (`bd export`); there is no per-task delta from the tracker. `tasks.since` is still full for more than 5,000 tasks (the watcher's own bound), and the Mac app does not use it.
+- A workspace that changed is still read whole (`bd export`); there is no per-task delta from the tracker. `tasks.since` sends only the changed rows of a tracker of up to 50,000 tasks, but the Mac app does not use it.
 - The terminal still sorts all rows on every typed character (about 90 ms at 20,000). The tree view in the terminal and in the Mac app is not windowed.
 - `tasks.summary` took 14 s at this size; it is not part of the list and was left alone. The graph analysis is not the cause (0.1 to 0.2 s for an ordinary 20,000 issue graph). For all projects it reads every project through the disk snapshots only, so a server decodes them again on each call; how much of the 14 s that is was not measured.
 - Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
@@ -84,6 +84,11 @@ With one tracker selected, `abacus serve` reads it again only when it changed: `
 `tasks.tree`, `tasks.board`, `tasks.since` and the watcher share one kept read for as long as the store's manifest is the
 same (it is let go after 60 seconds without a request). Opening a task of an unchanged 20,000-task tracker costs 21 ms instead of
 253 ms plus one `bd export` (`BenchmarkShowUnchanged`, which leaves the export process out; 4 cores).
+
+`search` rests on the same kept read and keeps the documents it made from it, until the read is let go or the clock alone
+would change one (a deferral ends, a task turns stale). Searching the tasks of an unchanged 20,000-task tracker again costs
+10 ms and 10 KB allocated instead of about 100 ms and 82 MB plus one `bd export` (`BenchmarkSearchUnchanged`, 4 cores).
+The first search after a change still pays for the documents, and they are held in memory beside the read.
 
 ### Filtering allocation budgets in Go CI
 

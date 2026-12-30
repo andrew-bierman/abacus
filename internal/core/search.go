@@ -224,6 +224,43 @@ type SearchFeed struct {
 	ReadAt    time.Time
 	PollEvery time.Duration // how often the domain is re-read; 0 means a fresh read, never stale
 	Docs      []SearchDoc
+
+	prepared bool // Docs is Prepare's own copy, ready to scan
+}
+
+// Prepare is the feed ready to scan: its documents cut to what a scan covers and lower-cased, in a copy of their own.
+// Indexing a prepared feed costs nothing and only reads it, so one can be kept and used by several indexes at once.
+func (f SearchFeed) Prepare() SearchFeed {
+	if f.prepared {
+		return f
+	}
+	docs := f.Docs
+	if len(docs) > MaxSearchDocs {
+		docs = docs[:MaxSearchDocs]
+		f.Reason = JoinSearchReasons(f.Reason, fmt.Sprintf("only the first %d were searched", MaxSearchDocs))
+	}
+	f.Docs = make([]SearchDoc, len(docs))
+	copy(f.Docs, docs)
+	for i := range f.Docs {
+		f.Docs[i].prepare()
+	}
+	f.prepared = true
+	return f
+}
+
+// NextStale is when the clock alone next makes one of the feed's tasks stale (TaskStaleAfter), zero when none will.
+func (f SearchFeed) NextStale() time.Time {
+	var at time.Time
+	for i := range f.Docs {
+		d := &f.Docs[i]
+		if d.Kind != KindTask || d.Stale || d.Status == "closed" || d.Updated.IsZero() {
+			continue
+		}
+		if t := d.Updated.Add(TaskStaleAfter + 1); at.IsZero() || t.Before(at) { // stale is older than, not as old as
+			at = t
+		}
+	}
+	return at
 }
 
 // SearchOptions bound one search.
@@ -312,19 +349,7 @@ func NewSearchIndex(feeds ...SearchFeed) *SearchIndex {
 
 // Replace swaps one domain's feed, preparing only that feed: a front-end whose one domain was
 // just re-read does not re-prepare the others.
-func (ix *SearchIndex) Replace(f SearchFeed) {
-	docs := f.Docs
-	if len(docs) > MaxSearchDocs {
-		docs = docs[:MaxSearchDocs]
-		f.Reason = JoinSearchReasons(f.Reason, fmt.Sprintf("only the first %d were searched", MaxSearchDocs))
-	}
-	f.Docs = make([]SearchDoc, len(docs))
-	copy(f.Docs, docs)
-	for i := range f.Docs {
-		f.Docs[i].prepare()
-	}
-	ix.feeds[f.Domain] = f
-}
+func (ix *SearchIndex) Replace(f SearchFeed) { ix.feeds[f.Domain] = f.Prepare() }
 
 // JoinSearchReasons joins two reasons for one domain.
 func JoinSearchReasons(a, b string) string {

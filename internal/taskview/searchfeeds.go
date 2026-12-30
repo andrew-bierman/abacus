@@ -11,6 +11,19 @@ import (
 // ReadSearchFeeds reads each wanted domain once, concurrently, under the command's deadline. A
 // domain that cannot be read becomes a feed that says so; it never fails the others.
 func ReadSearchFeeds(ctx context.Context, entries []core.Entry, now time.Time, only []core.DomainID) []core.SearchFeed {
+	return SearchReaders{}.Read(ctx, entries, now, only)
+}
+
+// SearchReaders are the reads a long-running process has a cheaper way to do than afresh. A nil one is read afresh.
+type SearchReaders struct {
+	// Tasks is the whole tracker as a feed; after an error the summary's recent changes are searched instead.
+	Tasks func(ctx context.Context, src core.TaskSource) (core.SearchFeed, error)
+	// Agents is the agents scan. It is not asked while the tools of the agents are still being checked.
+	Agents func(ctx context.Context) (core.AgentsReport, error)
+}
+
+// Read is ReadSearchFeeds through r.
+func (r SearchReaders) Read(ctx context.Context, entries []core.Entry, now time.Time, only []core.DomainID) []core.SearchFeed {
 	want := func(d core.DomainID) bool { return len(only) == 0 || containsDomain(only, d) }
 	var mu sync.Mutex
 	var feeds []core.SearchFeed
@@ -23,7 +36,7 @@ func ReadSearchFeeds(ctx context.Context, entries []core.Entry, now time.Time, o
 		go func() {
 			defer wg.Done()
 			var f core.SearchFeed
-			if err := core.Recovered(func() { f = readSearchFeed(ctx, entries, now, id) }); err != nil {
+			if err := core.Recovered(func() { f = r.feed(ctx, entries, now, id) }); err != nil {
 				f = core.SearchFeed{Domain: id, ReadAt: now, State: core.SearchDegraded, Reason: err.Error()}
 			}
 			mu.Lock()
@@ -58,17 +71,38 @@ func feedState(h core.Header) core.SearchState {
 	return core.SearchNotConnected
 }
 
-func readSearchFeed(ctx context.Context, entries []core.Entry, now time.Time, id core.DomainID) core.SearchFeed {
+// tasks is the whole tracker as a feed.
+func (r SearchReaders) tasks(ctx context.Context, src core.TaskSource, now time.Time) (core.SearchFeed, error) {
+	if r.Tasks != nil {
+		return r.Tasks(ctx, src)
+	}
+	snap, err := src.Snapshot(ctx)
+	if err != nil {
+		return core.SearchFeed{}, err
+	}
+	return core.SearchFeed{Domain: core.DomainTasks, ReadAt: now, Docs: Build(snap, now).SearchDocs()}, nil
+}
+
+func (r SearchReaders) feed(ctx context.Context, entries []core.Entry, now time.Time, id core.DomainID) core.SearchFeed {
 	f := core.SearchFeed{Domain: id, ReadAt: now}
 	if id == core.DomainTasks { // the whole tracker, as the list reads it; the summary only when that is unavailable
 		if src := core.ResolveProviders(entries).Source; src != nil {
-			if snap, err := src.Snapshot(ctx); err == nil {
-				f.Docs = Build(snap, now).SearchDocs()
-				return f
+			if whole, err := r.tasks(ctx, src, now); err == nil {
+				return whole
 			}
 		}
 	}
-	dom := core.ReadDomain(ctx, entries, id)
+	var dom core.DomainsReport
+	if id == core.DomainAgents && r.Agents != nil && !core.PreparingFor(entries, id) {
+		rep, err := r.Agents(ctx)
+		if err != nil {
+			f.State, f.Reason = core.SearchDegraded, err.Error()
+			return f
+		}
+		dom.Agents = rep
+	} else {
+		dom = core.ReadDomain(ctx, entries, id)
+	}
 	switch id {
 	case core.DomainTasks:
 		f.State, f.Reason = feedState(dom.Tasks.Header), dom.Tasks.Reason

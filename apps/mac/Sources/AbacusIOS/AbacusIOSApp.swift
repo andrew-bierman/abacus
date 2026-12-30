@@ -3,7 +3,7 @@ import AbacusUI
 import SwiftUI
 
 /// Thin iOS/iPadOS `@main` entry point sharing `AbacusKit` and `AbacusUI`.
-/// Runs strictly in-process (`AppStoreBackend` / `DemoBackend`) with zero Sparkle or child CLI subprocesses.
+/// Runs strictly in-process (`SandboxFleetBackend` / `DemoBackend`) with zero Sparkle or child CLI subprocesses.
 @main
 struct AbacusIOSApp: App {
     private static let store = makeStore()
@@ -15,7 +15,8 @@ struct AbacusIOSApp: App {
 
     private static func makeStore() -> EngineStore {
         let d = UserDefaults.standard
-        let demoFlag = ProcessInfo.processInfo.environment["ABACUS_MAC_DEMO"] == "1"
+        let env = ProcessInfo.processInfo.environment
+        let demoFlag = env["ABACUS_IOS_DEMO"] == "1" || env["ABACUS_MAC_DEMO"] == "1"
         let settings = AppSettings(binaryPath: "", demo: demoFlag || d.bool(forKey: "demo"))
         let (api, run) = makeEngine(settings)
         let store = EngineStore(settings: settings, api: api)
@@ -27,7 +28,7 @@ struct AbacusIOSApp: App {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let api: any AbacusAPI = settings.demo
             ? DemoBackend()
-            : AppStoreBackend(appVersion: version, demo: false)
+            : SandboxFleetBackend(appVersion: version)
         return (api, { _ in
             throw AbacusError.tool(
                 code: .unsupported,
@@ -68,6 +69,7 @@ private struct IOSWindowRoot: View {
     let onTryDemo: () -> Void
     let onLeaveDemo: () -> Void
     @State private var holder: Holder
+    @Environment(\.scenePhase) private var scenePhase
 
     init(store: EngineStore, onTryDemo: @escaping () -> Void, onLeaveDemo: @escaping () -> Void) {
         self.store = store
@@ -84,6 +86,16 @@ private struct IOSWindowRoot: View {
 
     var body: some View {
         RootView(model: holder.model, updates: nil, onTryDemo: onTryDemo, onLeaveDemo: onLeaveDemo)
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                guard newPhase == .active, oldPhase != .active else { return }
+                HostConfigSyncStore.shared.mergeRemotePayload()
+                Task {
+                    if let backend = holder.model.api as? SandboxFleetBackend {
+                        await backend.invalidateCache()
+                    }
+                    await holder.model.refreshCurrent()
+                }
+            }
             .onDisappear { Task { await holder.model.stop() } }
     }
 }

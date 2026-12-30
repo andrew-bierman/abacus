@@ -28,6 +28,7 @@ may change behavior, and patch versions are fixes and small additions.
 - A task with a `waits-for` gate is no longer offered as ready while the task it waits on has unclosed children, matching `bd ready`.
 - A long Gemini CLI session no longer makes the whole Agents feed fail.
 - A resumed Claude Code session stays with the process that resumed it, not a newer one in the same folder.
+- `abacus serve`: `tasks.since` answers one edit in a tracker of 5,000 to 50,000 tasks with the rows that changed, not the whole list again.
 - With Rex's change feed connected, other hosts are still re-read on the short interval; the feed only covers the local server.
 - A Board post that never started is no longer reported as possibly posted.
 - Saving the tree layout follows a symlinked state file instead of replacing the link.
@@ -72,6 +73,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Large trackers and many projects cost less: `tasks.since` on an unchanged tracker over 5,000 tasks answers an empty delta without a read, requests waiting together share one tracker read, a changed tracker is noticed without decoding its saved copy, insights on large blocked epics take a fraction of a second instead of many, and reading, merging and sorting tasks allocates much less.
 - `abacus serve` counts `max_age_ms` from when a read began, keeps no read longer than 60 seconds, and limits the bytes it queues for a client that stops reading.
 - `abacus serve` with one tracker selected no longer exports it again to open a task, refresh a list or answer the refetch after a change notice when nothing was written since the last read. Embedded Beads trackers can prove that; other sources are read as before.
+- `abacus serve` search reuses that same read, and what it indexed from it, so searching again while typing no longer exports and indexes the tracker each time. It also shares the agents scan of the last 2 seconds instead of running its own.
 - Finding projects walks all roots together, shallow folders first, so one very large root no longer hides the others.
 - `abacus --help` lists `init`, `up`, `probe` and `where`, and the help of `init`, `up` and `probe` names the program. `abacus completion bash|zsh|fish` now also completes every command's verbs and flags, config keys, and the values of `--format`, `--preset`, `--group`, `--op` and `--theme`; see [Shell completion](docs/install.md#shell-completion). In demo mode `probe presets` is allowed; `init`, `up`, `probe test` and `probe list` are still refused, because they read or change this machine.
 

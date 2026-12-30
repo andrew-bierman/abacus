@@ -49,32 +49,6 @@ func TestReadsThatWaitedTogetherShareOneRead(t *testing.T) {
 	}
 }
 
-// A tracker too big to compare by task is still "unchanged" when its own fingerprint says so: without that every
-// poll of the biggest trackers is the whole list again.
-func TestTasksSinceOverTheCapIsUnchangedByTheCheapFingerprint(t *testing.T) {
-	c, f := readyClient(t)
-	f.tasks.setFP("a", nil)
-	f.tasks.mutate(manyTasks(5000))
-	base := since(t, c, "")
-	if base.Kind != core.SinceFull || len(base.Rows) != base.Total || base.Total <= 5000 {
-		t.Fatalf("baseline: %s, %d rows of %d", base.Kind, len(base.Rows), base.Total)
-	}
-	reads, _, _ := countSnapshots(f, false)
-	same := since(t, c, base.Fingerprint)
-	if same.Kind != core.SinceDelta || len(same.Rows)+len(same.Removed) != 0 || same.Fingerprint != base.Fingerprint || same.Total != base.Total || reads.Load() != 0 {
-		t.Fatalf("unchanged: %s, %d rows, total %d, %d reads", same.Kind, len(same.Rows), same.Total, reads.Load())
-	}
-	f.tasks.setFP("b", nil)
-	if got := since(t, c, base.Fingerprint); got.Kind != core.SinceFull || len(got.Rows) != got.Total {
-		t.Fatalf("changed: %s, %d rows of %d", got.Kind, len(got.Rows), got.Total)
-	}
-	f.tasks.mutate(nil) // back under the cap: the token names a state whose rows were not kept, so nothing can be compared with it
-	f.tasks.setFP("c", nil)
-	if got := since(t, c, base.Fingerprint); got.Kind != core.SinceFull || len(got.Rows) != got.Total {
-		t.Fatalf("shrunk: %s, %d rows of %d", got.Kind, len(got.Rows), got.Total)
-	}
-}
-
 // With every project shown together an unchanged tasks.since costs the projects' fingerprints and no read, unless one
 // of them could not be read: that one can come back with no fingerprint moving.
 func TestTasksSinceOfAllProjectsUsesTheirFingerprint(t *testing.T) {

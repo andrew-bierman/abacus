@@ -3,11 +3,13 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -19,12 +21,12 @@ import (
 
 const probeUsage = "usage: probe <test|render|presets|list> ...\n\n" +
 	"Subcommands:\n" +
-	"  test <name> [--config PATH] [--json]   Run a configured probe or built-in preset and validate against abacus.*.v1\n" +
-	"  test --all [--config PATH] [--json]    Run every configured [[probes]] entry and validate against abacus.*.v1\n" +
+	"  test <name> [--config PATH] [--json]   Run a configured probe, probes.d drop-in, or preset and validate against abacus.*.v1\n" +
+	"  test --all [--config PATH] [--json]    Run every configured [[probes]] entry and probes.d drop-in and validate\n" +
 	"  render <name|file|url|-> [--width N] [--ascii] [--bearer-env VAR] [--config PATH]\n" +
 	"                                         Validate and render abacus.card.v1 JSON in the terminal\n" +
 	"  presets [--json]                       List built-in 1-line probe presets\n" +
-	"  list [--config PATH] [--json]          List configured [[probes]] with resolved preset defaults\n"
+	"  list [--config PATH] [--json]          List configured [[probes]] and probes.d drop-ins\n"
 
 func runProbe(rest []string, d Deps) int {
 	if len(rest) == 0 {
@@ -68,6 +70,42 @@ func runProbePresets(rest []string, d Deps) int {
 	return core.ExitOK
 }
 
+type probeDropinSummary struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	TTLSeconds int    `json:"ttl_seconds"`
+}
+
+func resolveProbePaths(cfgFlag string) (cfgPath, dropinDir string, err error) {
+	if trimmed := strings.TrimSpace(cfgFlag); trimmed != "" {
+		return trimmed, filepath.Join(filepath.Dir(trimmed), "probes.d"), nil
+	}
+	cfgPath, err = core.DefaultDeclarativeConfigPath()
+	if err != nil {
+		return "", "", err
+	}
+	dropinDir, _ = probes.DefaultDropinsDir()
+	if strings.TrimSpace(dropinDir) == "" {
+		dropinDir = filepath.Join(filepath.Dir(cfgPath), "probes.d")
+	}
+	return cfgPath, dropinDir, nil
+}
+
+func loadProbesAndDropins(cfgPath, dropinDir string) (core.DeclarativeConfig, []probes.Dropin, error) {
+	dropins, derr := probes.DiscoverDropins(dropinDir)
+	if derr != nil {
+		return core.DeclarativeConfig{}, nil, fmt.Errorf("discover drop-ins in %s: %w", core.Sanitize(dropinDir), derr)
+	}
+	cfg, err := core.LoadDeclarativeConfig(cfgPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) && len(dropins) > 0 {
+			return core.DeclarativeConfig{}, dropins, nil
+		}
+		return core.DeclarativeConfig{}, nil, fmt.Errorf("load %s: %w", core.Sanitize(cfgPath), err)
+	}
+	return cfg, dropins, nil
+}
+
 func runProbeList(rest []string, d Deps) int {
 	fs := newFlagSet("probe list")
 	fs.SetOutput(d.Err)
@@ -82,11 +120,12 @@ func runProbeList(rest []string, d Deps) int {
 	if code, ok := o.resolve(d); !ok {
 		return code
 	}
-	resolvedPath := strings.TrimSpace(*cfgPath)
 	var cfg core.DeclarativeConfig
+	var dropins []probes.Dropin
+	var resolvedPath string
 	if o.Demo {
 		// Demo data has no config.toml: the list is one probe per built-in preset, and no file is opened.
-		if resolvedPath != "" {
+		if strings.TrimSpace(*cfgPath) != "" {
 			fmt.Fprintln(d.Err, "--config cannot be combined with demo mode: demo data ignores config.toml")
 			return core.ExitUsage
 		}
@@ -95,18 +134,16 @@ func runProbeList(rest []string, d Deps) int {
 			cfg.Probes = append(cfg.Probes, core.ProbeConfig{Name: name, Preset: name})
 		}
 	} else {
-		if resolvedPath == "" {
-			var err error
-			resolvedPath, err = core.DefaultDeclarativeConfigPath()
-			if err != nil {
-				fmt.Fprintf(d.Err, "probe list: %v\n", err)
-				return core.ExitFail
-			}
-		}
+		var dropinDir string
 		var err error
-		cfg, err = core.LoadDeclarativeConfig(resolvedPath)
+		resolvedPath, dropinDir, err = resolveProbePaths(*cfgPath)
 		if err != nil {
-			fmt.Fprintf(d.Err, "probe list: load %s: %v\n", core.Sanitize(resolvedPath), err)
+			fmt.Fprintf(d.Err, "probe list: %v\n", err)
+			return core.ExitFail
+		}
+		cfg, dropins, err = loadProbesAndDropins(resolvedPath, dropinDir)
+		if err != nil {
+			fmt.Fprintf(d.Err, "probe list: %v\n", err)
 			return core.ExitFail
 		}
 	}
@@ -119,14 +156,26 @@ func runProbeList(rest []string, d Deps) int {
 		}
 		resolved = append(resolved, rp)
 	}
+	var dropinSummaries []probeDropinSummary
+	if len(dropins) > 0 {
+		dropinSummaries = make([]probeDropinSummary, 0, len(dropins))
+		for _, dr := range dropins {
+			dropinSummaries = append(dropinSummaries, probeDropinSummary{
+				Name:       dr.Name,
+				Path:       dr.Path,
+				TTLSeconds: int(dr.TTL.Seconds()),
+			})
+		}
+	}
 	if *asJSON {
 		jsonOut(d.Out, struct {
-			Config string             `json:"config"`
-			Probes []core.ProbeConfig `json:"probes"`
-		}{Config: resolvedPath, Probes: resolved})
+			Config  string               `json:"config"`
+			Probes  []core.ProbeConfig   `json:"probes"`
+			Dropins []probeDropinSummary `json:"dropins,omitempty"`
+		}{Config: resolvedPath, Probes: resolved, Dropins: dropinSummaries})
 		return core.ExitOK
 	}
-	if len(resolved) == 0 {
+	if len(resolved) == 0 && len(dropins) == 0 {
 		fmt.Fprintf(d.Out, "no [[probes]] configured in %s (built-in presets: %s)\n", core.Sanitize(resolvedPath), strings.Join(probes.PresetNames(), ", "))
 		return core.ExitOK
 	}
@@ -137,6 +186,9 @@ func runProbeList(rest []string, d Deps) int {
 		}
 		fmt.Fprintf(d.Out, "%-14s %-18s ttl=%ds  %s\n", core.Sanitize(p.Name), core.Sanitize(p.Contract), p.TTLSeconds, core.Sanitize(src))
 	}
+	for _, dr := range dropins {
+		fmt.Fprintf(d.Out, "%-14s %-18s ttl=%ds  %s\n", core.Sanitize(dr.Name), "drop-in", int(dr.TTL.Seconds()), core.Sanitize(dr.Path))
+	}
 	return core.ExitOK
 }
 
@@ -145,7 +197,7 @@ func runProbeTest(subRest []string, d Deps) int {
 	fs := newFlagSet("probe test")
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON")
-	all := fs.Bool("all", false, "test all configured [[probes]]")
+	all := fs.Bool("all", false, "test all configured [[probes]] and probes.d drop-ins")
 	cfgPath := fs.String("config", "", "path to declarative config.toml")
 	// Support both `probe test <name> --config ...` and `probe test --config ... <name>`.
 	flagArgs, posArgs := splitProbeFlags(subRest)
@@ -158,45 +210,37 @@ func runProbeTest(subRest []string, d Deps) int {
 		return core.ExitUsage
 	}
 
-	resolvedPath := strings.TrimSpace(*cfgPath)
-	if resolvedPath == "" {
-		var err error
-		resolvedPath, err = core.DefaultDeclarativeConfigPath()
-		if err != nil {
-			fmt.Fprintf(d.Err, "probe test: %v\n", err)
-			return core.ExitFail
-		}
+	resolvedPath, dropinDir, err := resolveProbePaths(*cfgPath)
+	if err != nil {
+		fmt.Fprintf(d.Err, "probe test: %v\n", err)
+		return core.ExitFail
 	}
 
 	if *all {
-		return runProbeTestAll(d, resolvedPath, *asJSON)
+		return runProbeTestAll(d, resolvedPath, dropinDir, *asJSON)
 	}
 
 	probeName := posArgs[0]
-	target, err := resolveProbeTarget(resolvedPath, probeName)
-	if err != nil {
-		return writeProbeTestResult(d, probeName, *asJSON, nil, err)
-	}
-
-	resolved, err := probes.ResolveProbePreset(*target)
+	target, err := resolveProbeTarget(resolvedPath, dropinDir, probeName)
 	if err != nil {
 		return writeProbeTestResult(d, probeName, *asJSON, nil, err)
 	}
 
 	ctx := probes.WithoutEnv(context.Background(), probeTokenEnvAt(resolvedPath)...)
-	decoded, err := executeAndValidateProbe(ctx, resolved, d.getenv)
+	decoded, err := executeProbeTarget(ctx, target, d.getenv)
 	return writeProbeTestResult(d, probeName, *asJSON, decoded, err)
 }
 
-func runProbeTestAll(d Deps, cfgPath string, asJSON bool) int {
-	cfg, err := core.LoadDeclarativeConfig(cfgPath)
+func runProbeTestAll(d Deps, cfgPath, dropinDir string, asJSON bool) int {
+	cfg, dropins, err := loadProbesAndDropins(cfgPath, dropinDir)
 	if err != nil {
-		fmt.Fprintf(d.Err, "probe test: load %s: %v\n", core.Sanitize(cfgPath), err)
+		fmt.Fprintf(d.Err, "probe test: %v\n", err)
 		return core.ExitFail
 	}
 	ctx := probes.WithoutEnv(context.Background(), probeTokenEnv(cfg)...)
-	results := make([]probeTestResult, len(cfg.Probes))
-	if len(cfg.Probes) > 0 {
+	total := len(cfg.Probes) + len(dropins)
+	results := make([]probeTestResult, total)
+	if total > 0 {
 		sem := make(chan struct{}, 4)
 		var wg sync.WaitGroup
 		for i, p := range cfg.Probes {
@@ -205,14 +249,19 @@ func runProbeTestAll(d Deps, cfgPath string, asJSON bool) int {
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				resolved, rerr := probes.ResolveProbePreset(pc)
-				if rerr != nil {
-					results[idx] = buildProbeTestResult(pc.Name, nil, rerr)
-					return
-				}
-				decoded, perr := executeAndValidateProbe(ctx, resolved, d.getenv)
+				decoded, perr := executeProbeTarget(ctx, probeTarget{config: &pc}, d.getenv)
 				results[idx] = buildProbeTestResult(pc.Name, decoded, perr)
 			}(i, p)
+		}
+		for i, dr := range dropins {
+			wg.Add(1)
+			go func(idx int, dropin probes.Dropin) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				decoded, perr := executeProbeTarget(ctx, probeTarget{dropin: &dropin}, d.getenv)
+				results[idx] = buildProbeTestResult(dropin.Name, decoded, perr)
+			}(len(cfg.Probes)+i, dr)
 		}
 		wg.Wait()
 	}
@@ -255,21 +304,47 @@ func runProbeTestAll(d Deps, cfgPath string, asJSON bool) int {
 	return core.ExitOK
 }
 
-func resolveProbeTarget(cfgPath, probeName string) (*core.ProbeConfig, error) {
-	cfg, err := core.LoadDeclarativeConfig(cfgPath)
-	if err == nil {
+type probeTarget struct {
+	config *core.ProbeConfig
+	dropin *probes.Dropin
+}
+
+func resolveProbeTarget(cfgPath, dropinDir, probeName string) (probeTarget, error) {
+	cfg, cfgErr := core.LoadDeclarativeConfig(cfgPath)
+	if cfgErr == nil {
 		for i := range cfg.Probes {
 			if cfg.Probes[i].Name == probeName {
-				return &cfg.Probes[i], nil
+				pc := cfg.Probes[i]
+				return probeTarget{config: &pc}, nil
 			}
 		}
-		if _, ok := probes.LookupPreset(probeName); !ok {
-			return nil, fmt.Errorf("probe %q not found in %s", probeName, core.Sanitize(cfgPath))
-		}
-	} else if _, ok := probes.LookupPreset(probeName); !ok {
-		return nil, fmt.Errorf("load %s: %w", core.Sanitize(cfgPath), err)
 	}
-	return &core.ProbeConfig{Name: probeName, Preset: probeName}, nil
+	if dropins, derr := probes.DiscoverDropins(dropinDir); derr == nil {
+		for i := range dropins {
+			if dropins[i].Name == probeName {
+				dr := dropins[i]
+				return probeTarget{dropin: &dr}, nil
+			}
+		}
+	}
+	if _, ok := probes.LookupPreset(probeName); ok {
+		return probeTarget{config: &core.ProbeConfig{Name: probeName, Preset: probeName}}, nil
+	}
+	if cfgErr != nil {
+		return probeTarget{}, fmt.Errorf("load %s: %w", core.Sanitize(cfgPath), cfgErr)
+	}
+	return probeTarget{}, fmt.Errorf("probe %q not found in %s or %s", core.Sanitize(probeName), core.Sanitize(cfgPath), core.Sanitize(dropinDir))
+}
+
+func executeProbeTarget(ctx context.Context, target probeTarget, getenv func(string) string) (any, error) {
+	if target.dropin != nil {
+		return probes.RunDropin(ctx, *target.dropin)
+	}
+	resolved, err := probes.ResolveProbePreset(*target.config)
+	if err != nil {
+		return nil, err
+	}
+	return executeAndValidateProbe(ctx, resolved, getenv)
 }
 
 func executeAndValidateProbe(ctx context.Context, p core.ProbeConfig, getenv func(string) string) (any, error) {
@@ -530,23 +605,15 @@ func loadCardsForRender(target, cfgPath, bearerEnv string, d Deps) ([]*probes.Ca
 		return decodeCardPayloads(raw)
 	}
 
-	resolvedPath := cfgPath
-	if resolvedPath == "" {
-		var err error
-		resolvedPath, err = core.DefaultDeclarativeConfigPath()
-		if err != nil {
-			return nil, err
-		}
-	}
-	pc, err := resolveProbeTarget(resolvedPath, target)
+	resolvedPath, dropinDir, err := resolveProbePaths(cfgPath)
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := probes.ResolveProbePreset(*pc)
+	pt, err := resolveProbeTarget(resolvedPath, dropinDir, target)
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := executeAndValidateProbe(probes.WithoutEnv(ctx, probeTokenEnvAt(resolvedPath)...), resolved, d.getenv)
+	decoded, err := executeProbeTarget(probes.WithoutEnv(ctx, probeTokenEnvAt(resolvedPath)...), pt, d.getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -562,6 +629,9 @@ func loadCardsForRender(target, cfgPath, bearerEnv string, d Deps) ([]*probes.Ca
 		}
 		return out, nil
 	default:
+		if schema := buildProbeTestResult(target, decoded, nil).Schema; schema != "" {
+			return nil, fmt.Errorf("probe %q returned %q, not %q", core.Sanitize(target), core.Sanitize(schema), probes.SchemaCardV1)
+		}
 		return nil, fmt.Errorf("probe %q did not return an %s payload", core.Sanitize(target), probes.SchemaCardV1)
 	}
 }

@@ -16,10 +16,19 @@ import (
 // forgotten first): a client that names an older fingerprint is told "full" and refetches.
 const maxSinceStates = 8
 
+// What a state costs is one digest per task (about 100 bytes and its id), never the task. maxSinceTasks is the biggest tracker
+// whose states are kept: past it a whole list hardly fits in one response (Limits.MaxResponseBytes) either.
+// maxSinceRows bounds the digests of all the states together, so the bigger the tracker, the fewer of its past states
+// can be compared with; the newest always can. Vars so tests can shorten them.
+var (
+	maxSinceTasks = 50_000
+	maxSinceRows  = 100_000
+)
+
 // sinceEntry is one remembered state, with what an "unchanged" answer needs without reading the tracker.
 type sinceEntry struct {
 	st      taskview.RowState
-	bare    bool   // st was not kept (too many tasks, or an id twice): this can only say "unchanged"
+	bare    bool   // st was not kept (too many tasks, or an id twice) or was let go (trim): this can only say "unchanged"
 	cheap   string // the tracker's own change fingerprint when the state was read ("" when it has none or moved while reading)
 	total   int
 	tracker string
@@ -48,10 +57,14 @@ func (s *sinceStore) put(fp string, e sinceEntry) {
 		// they were read at; kept stale, it would never match again and every later call would read the tracker whole.
 		if e.cheap != "" {
 			old.cheap, old.readAt, old.wake = e.cheap, e.readAt, e.wake
-			s.by[fp] = old
 		}
+		if old.bare && !e.bare { // its digests were let go: here they are again
+			old.st, old.total, old.bare = e.st, e.total, false
+		}
+		s.by[fp] = old
 		i := slices.Index(s.order, fp) // handed out again just now: it is the newest, not the next to be forgotten
 		s.order = append(slices.Delete(s.order, i, i+1), fp)
+		s.trim()
 		return
 	}
 	if s.by == nil {
@@ -62,6 +75,23 @@ func (s *sinceStore) put(fp string, e sinceEntry) {
 	for len(s.order) > maxSinceStates {
 		delete(s.by, s.order[0])
 		s.order = s.order[1:]
+	}
+	s.trim()
+}
+
+// trim lets go of the digests of the oldest states until the rest hold at most maxSinceRows. Such a state still
+// answers "unchanged" by its cheap fingerprint. The newest is always kept: it is what the client compares with next.
+func (s *sinceStore) trim() {
+	rows := 0
+	for i, fp := range slices.Backward(s.order) {
+		e := s.by[fp]
+		if e.bare {
+			continue
+		}
+		if rows += e.total; rows > maxSinceRows && i < len(s.order)-1 {
+			e.st, e.bare = taskview.RowState{}, true
+			s.by[fp] = e
+		}
 	}
 }
 
@@ -92,8 +122,8 @@ func cheapFingerprint(ctx context.Context, pr core.Providers, timeout time.Durat
 // reads it: see readTracker) and compared with the state kept under that fingerprint. The answer is "full", with every row from
 // the same snapshot, when the fingerprint is empty, unknown or forgotten, when it came from another tracker,
 // when the snapshot holds a task id twice (a by-id comparison would hide a change), and for a tracker with more
-// than maxWatchTasks tasks (too many to keep and compare by task, the watcher's own bound; the size is only
-// known once it is read). The rows of an over-cap or duplicate-id snapshot are not kept, only its token and cheap
+// than maxSinceTasks tasks (the size is only known once it is read). The bound is not the watcher's, which keeps whole
+// tasks to compare: here a state is a digest per task. The rows of an over-cap or duplicate-id snapshot are not kept, only its token and cheap
 // fingerprint, so it can still be "unchanged".
 func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, error) {
 	var p struct {
@@ -130,7 +160,7 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 	if ctx.Err() == nil {
 		e.unread.set(snap.Unread)
 	}
-	fits := len(snap.Issues) <= maxWatchTasks && !now.Duplicates()
+	fits := len(snap.Issues) <= maxSinceTasks && !now.Duplicates()
 	delta := fits && known && !prev.bare && prev.st.Ident() == now.Ident()
 	if delta {
 		// a project that could not be read this time has not lost its tasks: the client keeps the rows it has
