@@ -136,8 +136,7 @@ func parsePi(head []byte, lines [][]byte) session {
 }
 
 func readPi(fsys fs.FS, f fileRef, b *budget) (session, bool) {
-	head := headLine(fsys, f.name, b)
-	lines, mod, err := tailLines(fsys, f.name, b)
+	head, lines, mod, err := headAndTailLines(fsys, f.name, b)
 	if err != nil {
 		return session{}, false
 	}
