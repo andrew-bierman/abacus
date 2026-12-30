@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -61,11 +61,6 @@ const (
 	AlignLeft   TableAlign = "left"
 	AlignCenter TableAlign = "center"
 	AlignRight  TableAlign = "right"
-)
-
-var (
-	pigeonMachineRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
-	pigeonActionRE  = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 )
 
 // CardPayload is the Go representation of docs/schema/v1/probe-card.schema.json.
@@ -155,6 +150,10 @@ func DecodeCard(data []byte) (CardPayload, error) {
 	if err := checkPayloadSize(data); err != nil {
 		return CardPayload{}, err
 	}
+	return decodeCardUnchecked(data)
+}
+
+func decodeCardUnchecked(data []byte) (CardPayload, error) {
 	var c CardPayload
 	if err := json.Unmarshal(data, &c); err != nil {
 		return CardPayload{}, fmt.Errorf("decode card probe: %w", err)
@@ -170,6 +169,10 @@ func DecodeCards(data []byte) ([]CardPayload, error) {
 	if err := checkPayloadSize(data); err != nil {
 		return nil, err
 	}
+	return decodeCardsUnchecked(data)
+}
+
+func decodeCardsUnchecked(data []byte) ([]CardPayload, error) {
 	var cards []CardPayload
 	if err := json.Unmarshal(data, &cards); err != nil {
 		return nil, fmt.Errorf("decode card deck probe: %w", err)
@@ -188,17 +191,19 @@ func (c CardPayload) Validate() error {
 	if c.Schema != SchemaCardV1 {
 		return fmt.Errorf("card probe schema must be %q, got %q", SchemaCardV1, c.Schema)
 	}
-	if strings.TrimSpace(c.ID) == "" {
+	if isBlank(c.ID) {
 		return errors.New("card probe missing required id")
 	}
 	if hasControlChar(c.ID) {
 		return errors.New("card probe id must not contain control characters")
 	}
-	if strings.TrimSpace(c.Title) == "" {
+	if isBlank(c.Title) {
 		return errors.New("card probe missing required title")
 	}
-	if err := validateRFC3339("collected_at", c.CollectedAt, true); err != nil {
-		return err
+	if !isValidRFC3339(c.CollectedAt) {
+		if err := validateRFC3339("collected_at", c.CollectedAt, true); err != nil {
+			return err
+		}
 	}
 	if c.TTLSeconds != nil && *c.TTLSeconds < 0 {
 		return fmt.Errorf("ttl_seconds must be >= 0, got %d", *c.TTLSeconds)
@@ -208,258 +213,319 @@ func (c CardPayload) Validate() error {
 	}
 
 	var totalBlocks, totalActions int
-	if err := validateCardBlocks(c.Blocks, "blocks", 1, &totalBlocks, &totalActions); err != nil {
+	var path [MaxCardDepth]int
+	if err := validateCardBlocks(c.Blocks, &path, 1, &totalBlocks, &totalActions); err != nil {
 		return err
 	}
-	for i, act := range c.Actions {
+	for i := range c.Actions {
 		totalActions++
 		if totalActions > MaxCardActions {
 			return fmt.Errorf("card probe exceeds max %d actions", MaxCardActions)
 		}
-		if err := validateCardAction(act, fmt.Sprintf("actions[%d]", i)); err != nil {
+		if err := validateCardAction(&c.Actions[i], nil, 0, i); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateCardBlocks(blocks []CardBlock, prefix string, depth int, totalBlocks, totalActions *int) error {
-	if depth > MaxCardDepth {
-		return fmt.Errorf("%s exceeds max nesting depth %d", prefix, MaxCardDepth)
+func formatBlockPath(path *[MaxCardDepth]int, depth int) string {
+	if depth <= 0 || path == nil {
+		return "blocks"
 	}
-	for i, b := range blocks {
+	var b strings.Builder
+	b.Grow(depth * 11)
+	for i := 0; i < depth; i++ {
+		if i > 0 {
+			b.WriteByte('.')
+		}
+		b.WriteString("blocks[")
+		b.WriteString(strconv.Itoa(path[i]))
+		b.WriteByte(']')
+	}
+	return b.String()
+}
+
+func formatActionPath(blockPath *[MaxCardDepth]int, blockDepth, actionIdx int) string {
+	if blockPath != nil {
+		return formatBlockPath(blockPath, blockDepth) + ".action"
+	}
+	return "actions[" + strconv.Itoa(actionIdx) + "]"
+}
+
+func validateCardBlocks(blocks []CardBlock, path *[MaxCardDepth]int, depth int, totalBlocks, totalActions *int) error {
+	if depth > MaxCardDepth {
+		return fmt.Errorf("%s.blocks exceeds max nesting depth %d", formatBlockPath(path, depth-1), MaxCardDepth)
+	}
+	for i := range blocks {
 		*totalBlocks++
 		if *totalBlocks > MaxCardBlocks {
 			return fmt.Errorf("card probe exceeds max %d total blocks", MaxCardBlocks)
 		}
-		path := fmt.Sprintf("%s[%d]", prefix, i)
-		if err := validateCardBlock(b, path, depth, totalBlocks, totalActions); err != nil {
+		path[depth-1] = i
+		if err := validateCardBlock(&blocks[i], path, depth, totalBlocks, totalActions); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateCardBlock(b CardBlock, path string, depth int, totalBlocks, totalActions *int) error {
+func validateCardBlock(b *CardBlock, path *[MaxCardDepth]int, depth int, totalBlocks, totalActions *int) error {
 	switch b.Type {
 	case BlockSection:
-		if strings.TrimSpace(b.Title) == "" {
-			return fmt.Errorf("%s (section): missing required title", path)
+		if isBlank(b.Title) {
+			return fmt.Errorf("%s (section): missing required title", formatBlockPath(path, depth))
 		}
 		if b.Blocks == nil {
-			return fmt.Errorf("%s (section): missing required blocks array", path)
+			return fmt.Errorf("%s (section): missing required blocks array", formatBlockPath(path, depth))
 		}
-		return validateCardBlocks(b.Blocks, path+".blocks", depth+1, totalBlocks, totalActions)
+		return validateCardBlocks(b.Blocks, path, depth+1, totalBlocks, totalActions)
 
 	case BlockStat:
-		if strings.TrimSpace(b.Label) == "" {
-			return fmt.Errorf("%s (stat): missing required label", path)
+		if isBlank(b.Label) {
+			return fmt.Errorf("%s (stat): missing required label", formatBlockPath(path, depth))
 		}
-		if strings.TrimSpace(b.Value) == "" {
-			return fmt.Errorf("%s (stat): missing required value", path)
+		if isBlank(b.Value) {
+			return fmt.Errorf("%s (stat): missing required value", formatBlockPath(path, depth))
 		}
 		return nil
 
 	case BlockProgress:
-		if strings.TrimSpace(b.Label) == "" {
-			return fmt.Errorf("%s (progress): missing required label", path)
+		if isBlank(b.Label) {
+			return fmt.Errorf("%s (progress): missing required label", formatBlockPath(path, depth))
 		}
 		if b.Progress == nil {
-			return fmt.Errorf("%s (progress): missing required progress value", path)
+			return fmt.Errorf("%s (progress): missing required progress value", formatBlockPath(path, depth))
 		}
-		if err := validateNonNegFloat(path+".progress", b.Progress); err != nil {
-			return err
+		if !isValidNonNeg(*b.Progress) {
+			return fmt.Errorf("%s.progress must be a finite number >= 0, got %v", formatBlockPath(path, depth), *b.Progress)
 		}
 		if b.Max != nil {
 			if !isFinite(*b.Max) || *b.Max <= 0 {
-				return fmt.Errorf("%s.max must be a finite number > 0, got %v", path, *b.Max)
+				return fmt.Errorf("%s.max must be a finite number > 0, got %v", formatBlockPath(path, depth), *b.Max)
 			}
 		}
 		return nil
 
 	case BlockBadge:
-		if strings.TrimSpace(b.Label) == "" {
-			return fmt.Errorf("%s (badge): missing required label", path)
+		if isBlank(b.Label) {
+			return fmt.Errorf("%s (badge): missing required label", formatBlockPath(path, depth))
 		}
 		return nil
 
 	case BlockKVList:
 		if b.Items == nil {
-			return fmt.Errorf("%s (kv_list): missing required items array", path)
+			return fmt.Errorf("%s (kv_list): missing required items array", formatBlockPath(path, depth))
 		}
 		if len(b.Items) > MaxKVItems {
-			return fmt.Errorf("%s (kv_list): %d items exceeds max %d", path, len(b.Items), MaxKVItems)
+			return fmt.Errorf("%s (kv_list): %d items exceeds max %d", formatBlockPath(path, depth), len(b.Items), MaxKVItems)
 		}
-		for i, item := range b.Items {
-			if strings.TrimSpace(item.Key) == "" {
-				return fmt.Errorf("%s.items[%d]: missing required key", path, i)
+		for i := range b.Items {
+			if isBlank(b.Items[i].Key) {
+				return fmt.Errorf("%s.items[%d]: missing required key", formatBlockPath(path, depth), i)
 			}
 		}
 		return nil
 
 	case BlockTable:
 		if len(b.Columns) == 0 {
-			return fmt.Errorf("%s (table): missing required columns", path)
+			return fmt.Errorf("%s (table): missing required columns", formatBlockPath(path, depth))
 		}
 		if len(b.Columns) > MaxTableColumns {
-			return fmt.Errorf("%s (table): %d columns exceeds max %d", path, len(b.Columns), MaxTableColumns)
+			return fmt.Errorf("%s (table): %d columns exceeds max %d", formatBlockPath(path, depth), len(b.Columns), MaxTableColumns)
 		}
-		for i, col := range b.Columns {
-			if strings.TrimSpace(col.Label) == "" {
-				return fmt.Errorf("%s.columns[%d]: missing required label", path, i)
+		for i := range b.Columns {
+			col := &b.Columns[i]
+			if isBlank(col.Label) {
+				return fmt.Errorf("%s.columns[%d]: missing required label", formatBlockPath(path, depth), i)
 			}
 			if col.Align != "" && col.Align != AlignLeft && col.Align != AlignCenter && col.Align != AlignRight {
-				return fmt.Errorf("%s.columns[%d].align invalid %q", path, i, col.Align)
+				return fmt.Errorf("%s.columns[%d].align invalid %q", formatBlockPath(path, depth), i, col.Align)
 			}
 		}
 		if b.Rows == nil {
-			return fmt.Errorf("%s (table): missing required rows array", path)
+			return fmt.Errorf("%s (table): missing required rows array", formatBlockPath(path, depth))
 		}
 		if len(b.Rows) > MaxTableRows {
-			return fmt.Errorf("%s (table): %d rows exceeds max %d", path, len(b.Rows), MaxTableRows)
+			return fmt.Errorf("%s (table): %d rows exceeds max %d", formatBlockPath(path, depth), len(b.Rows), MaxTableRows)
 		}
+		numCols := len(b.Columns)
 		for i, row := range b.Rows {
-			if len(row) != len(b.Columns) {
-				return fmt.Errorf("%s.rows[%d]: has %d cells, want %d", path, i, len(row), len(b.Columns))
+			if len(row) != numCols {
+				return fmt.Errorf("%s.rows[%d]: has %d cells, want %d", formatBlockPath(path, depth), i, len(row), numCols)
 			}
 		}
 		return nil
 
 	case BlockSparkline:
 		if len(b.Values) == 0 {
-			return fmt.Errorf("%s (sparkline): missing required values", path)
+			return fmt.Errorf("%s (sparkline): missing required values", formatBlockPath(path, depth))
 		}
 		if len(b.Values) > MaxSparklinePoints {
-			return fmt.Errorf("%s (sparkline): %d points exceeds max %d", path, len(b.Values), MaxSparklinePoints)
+			return fmt.Errorf("%s (sparkline): %d points exceeds max %d", formatBlockPath(path, depth), len(b.Values), MaxSparklinePoints)
 		}
 		for i, v := range b.Values {
 			if !isFinite(v) {
-				return fmt.Errorf("%s.values[%d]: must be finite, got %v", path, i, v)
+				return fmt.Errorf("%s.values[%d]: must be finite, got %v", formatBlockPath(path, depth), i, v)
 			}
 		}
 		if b.Min != nil && !isFinite(*b.Min) {
-			return fmt.Errorf("%s.min: must be finite, got %v", path, *b.Min)
+			return fmt.Errorf("%s.min: must be finite, got %v", formatBlockPath(path, depth), *b.Min)
 		}
 		if b.Max != nil && !isFinite(*b.Max) {
-			return fmt.Errorf("%s.max: must be finite, got %v", path, *b.Max)
+			return fmt.Errorf("%s.max: must be finite, got %v", formatBlockPath(path, depth), *b.Max)
 		}
 		if b.Min != nil && b.Max != nil && *b.Min > *b.Max {
-			return fmt.Errorf("%s: min (%v) must be <= max (%v)", path, *b.Min, *b.Max)
+			return fmt.Errorf("%s: min (%v) must be <= max (%v)", formatBlockPath(path, depth), *b.Min, *b.Max)
 		}
 		return nil
 
 	case BlockAction:
 		if b.Action == nil {
-			return fmt.Errorf("%s (action): missing required action object", path)
+			return fmt.Errorf("%s (action): missing required action object", formatBlockPath(path, depth))
 		}
 		*totalActions++
 		if *totalActions > MaxCardActions {
 			return fmt.Errorf("card probe exceeds max %d actions", MaxCardActions)
 		}
-		return validateCardAction(*b.Action, path+".action")
+		return validateCardAction(b.Action, path, depth, -1)
 
 	default:
-		return fmt.Errorf("%s: unsupported block type %q", path, b.Type)
+		return fmt.Errorf("%s: unsupported block type %q", formatBlockPath(path, depth), b.Type)
 	}
 }
 
-func validateCardAction(a CardAction, path string) error {
-	if strings.TrimSpace(a.Label) == "" {
-		return fmt.Errorf("%s: missing required label", path)
+func validateCardAction(a *CardAction, blockPath *[MaxCardDepth]int, blockDepth, actionIdx int) error {
+	if isBlank(a.Label) {
+		return fmt.Errorf("%s: missing required label", formatActionPath(blockPath, blockDepth, actionIdx))
 	}
 	if len(a.Label) > MaxActionLabelLen {
-		return fmt.Errorf("%s.label exceeds max length %d", path, MaxActionLabelLen)
+		return fmt.Errorf("%s.label exceeds max length %d", formatActionPath(blockPath, blockDepth, actionIdx), MaxActionLabelLen)
 	}
 	if hasControlChar(a.Label) {
-		return fmt.Errorf("%s.label must not contain control characters", path)
+		return fmt.Errorf("%s.label must not contain control characters", formatActionPath(blockPath, blockDepth, actionIdx))
 	}
 	switch a.Kind {
 	case ActionOpenURL:
-		return validateSafeHTTPURL(a.URL, path+".url")
+		return validateSafeHTTPURL(a.URL, blockPath, blockDepth, actionIdx)
 
 	case ActionCopy:
 		if a.Value == "" {
-			return fmt.Errorf("%s (copy): missing required value", path)
+			return fmt.Errorf("%s (copy): missing required value", formatActionPath(blockPath, blockDepth, actionIdx))
 		}
 		if len(a.Value) > MaxActionCopyLen {
-			return fmt.Errorf("%s.value exceeds max length %d", path, MaxActionCopyLen)
+			return fmt.Errorf("%s.value exceeds max length %d", formatActionPath(blockPath, blockDepth, actionIdx), MaxActionCopyLen)
 		}
 		return nil
 
 	case ActionRefresh:
 		if a.Target != "" {
-			if err := validateSafeToken(a.Target, path+".target", MaxActionTargetLen); err != nil {
-				return err
-			}
+			return validateSafeToken(a.Target, MaxActionTargetLen, blockPath, blockDepth, actionIdx)
 		}
 		return nil
 
 	case ActionPigeonCall:
-		if !pigeonMachineRE.MatchString(a.Machine) {
-			return fmt.Errorf("%s (pigeon_call): invalid machine %q", path, a.Machine)
+		if !validPigeonMachine(a.Machine) {
+			return fmt.Errorf("%s (pigeon_call): invalid machine %q", formatActionPath(blockPath, blockDepth, actionIdx), a.Machine)
 		}
-		if !pigeonActionRE.MatchString(a.Action) {
-			return fmt.Errorf("%s (pigeon_call): invalid action %q", path, a.Action)
+		if !validPigeonAction(a.Action) {
+			return fmt.Errorf("%s (pigeon_call): invalid action %q", formatActionPath(blockPath, blockDepth, actionIdx), a.Action)
 		}
 		if a.Action == "shell" {
-			return fmt.Errorf("%s (pigeon_call): raw shell actions are forbidden in cards", path)
+			return fmt.Errorf("%s (pigeon_call): raw shell actions are forbidden in cards", formatActionPath(blockPath, blockDepth, actionIdx))
 		}
 		return nil
 
 	case ActionRexFocus:
-		if strings.TrimSpace(a.Target) == "" {
-			return fmt.Errorf("%s (rex_focus): missing required target", path)
+		if isBlank(a.Target) {
+			return fmt.Errorf("%s (rex_focus): missing required target", formatActionPath(blockPath, blockDepth, actionIdx))
 		}
-		return validateSafeToken(a.Target, path+".target", MaxActionTargetLen)
+		return validateSafeToken(a.Target, MaxActionTargetLen, blockPath, blockDepth, actionIdx)
 
 	default:
-		return fmt.Errorf("%s: unsupported action kind %q", path, a.Kind)
+		return fmt.Errorf("%s: unsupported action kind %q", formatActionPath(blockPath, blockDepth, actionIdx), a.Kind)
 	}
 }
 
-func validateSafeHTTPURL(raw, path string) error {
-	if strings.TrimSpace(raw) == "" {
-		return fmt.Errorf("%s: missing required url", path)
+func validPigeonMachine(s string) bool {
+	if len(s) == 0 || len(s) > 48 {
+		return false
+	}
+	c0 := s[0]
+	if !((c0 >= 'a' && c0 <= 'z') || (c0 >= '0' && c0 <= '9')) {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func validPigeonAction(s string) bool {
+	if len(s) == 0 || len(s) > 64 {
+		return false
+	}
+	c0 := s[0]
+	if c0 < 'a' || c0 > 'z' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func validateSafeHTTPURL(raw string, blockPath *[MaxCardDepth]int, blockDepth, actionIdx int) error {
+	if isBlank(raw) {
+		return fmt.Errorf("%s.url: missing required url", formatActionPath(blockPath, blockDepth, actionIdx))
 	}
 	if len(raw) > MaxActionURLLen {
-		return fmt.Errorf("%s exceeds max length %d", path, MaxActionURLLen)
+		return fmt.Errorf("%s.url exceeds max length %d", formatActionPath(blockPath, blockDepth, actionIdx), MaxActionURLLen)
 	}
 	if hasControlChar(raw) {
-		return fmt.Errorf("%s must not contain control characters", path)
+		return fmt.Errorf("%s.url must not contain control characters", formatActionPath(blockPath, blockDepth, actionIdx))
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("%s: invalid url: %w", path, err)
+		return fmt.Errorf("%s.url: invalid url: %w", formatActionPath(blockPath, blockDepth, actionIdx), err)
 	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "https" && scheme != "http" {
-		return fmt.Errorf("%s: scheme %q not allowed (must be http or https)", path, u.Scheme)
+	if u.Scheme != "https" && u.Scheme != "http" && !strings.EqualFold(u.Scheme, "https") && !strings.EqualFold(u.Scheme, "http") {
+		return fmt.Errorf("%s.url: scheme %q not allowed (must be http or https)", formatActionPath(blockPath, blockDepth, actionIdx), u.Scheme)
 	}
 	if u.Host == "" {
-		return fmt.Errorf("%s: missing host", path)
+		return fmt.Errorf("%s.url: missing host", formatActionPath(blockPath, blockDepth, actionIdx))
 	}
 	if u.User != nil {
-		return fmt.Errorf("%s: embedded credentials are forbidden", path)
+		return fmt.Errorf("%s.url: embedded credentials are forbidden", formatActionPath(blockPath, blockDepth, actionIdx))
 	}
 	return nil
 }
 
-func validateSafeToken(val, path string, maxLen int) error {
+func validateSafeToken(val string, maxLen int, blockPath *[MaxCardDepth]int, blockDepth, actionIdx int) error {
 	if len(val) > maxLen {
-		return fmt.Errorf("%s exceeds max length %d", path, maxLen)
+		return fmt.Errorf("%s.target exceeds max length %d", formatActionPath(blockPath, blockDepth, actionIdx), maxLen)
 	}
-	if strings.HasPrefix(val, "-") {
-		return fmt.Errorf("%s must not start with '-'", path)
+	if len(val) > 0 && val[0] == '-' {
+		return fmt.Errorf("%s.target must not start with '-'", formatActionPath(blockPath, blockDepth, actionIdx))
 	}
-	if hasControlChar(val) || strings.ContainsAny(val, " \t") {
-		return fmt.Errorf("%s must not contain whitespace or control characters", path)
+	for i := 0; i < len(val); i++ {
+		c := val[i]
+		if c <= 0x20 || c == 0x7f {
+			return fmt.Errorf("%s.target must not contain whitespace or control characters", formatActionPath(blockPath, blockDepth, actionIdx))
+		}
 	}
 	return nil
 }
 
 func hasControlChar(s string) bool {
-	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7f {
 			return true
 		}
 	}

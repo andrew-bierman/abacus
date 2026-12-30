@@ -223,12 +223,12 @@ func (f *HTTPFetcher) fetchUncached(ctx context.Context, prevETag string, prevRe
 		return FetchResult{}, fmt.Errorf("probe HTTP %d (%s)", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxPayloadBytes+1))
+	body, err := readBoundedProbeBody(resp.Body, resp.ContentLength, MaxPayloadBytes)
 	if err != nil {
+		if errors.Is(err, ErrPayloadTooLarge) {
+			return FetchResult{}, err
+		}
 		return FetchResult{}, fmt.Errorf("read probe body: %w", err)
-	}
-	if len(body) > MaxPayloadBytes {
-		return FetchResult{}, ErrPayloadTooLarge
 	}
 
 	decoded, err := DecodeEnvelope(body)
@@ -408,19 +408,69 @@ func clampRemoteTTL(secs int64) time.Duration {
 	return time.Duration(secs) * time.Second
 }
 
+// readBoundedProbeBody reads at most maxBytes from r, sizing the initial buffer from
+// Content-Length when known to avoid repeated buffer growth on large probe payloads.
+func readBoundedProbeBody(r io.Reader, contentLength int64, maxBytes int) ([]byte, error) {
+	limit := maxBytes + 1
+	initCap := 512
+	if contentLength > int64(initCap) {
+		if contentLength > int64(limit) {
+			initCap = limit
+		} else {
+			initCap = int(contentLength)
+		}
+	}
+	buf := make([]byte, 0, initCap)
+	for {
+		if len(buf) == cap(buf) {
+			if len(buf) >= limit {
+				return nil, ErrPayloadTooLarge
+			}
+			nextCap := cap(buf) * 2
+			if nextCap > limit {
+				nextCap = limit
+			}
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if len(buf) > maxBytes {
+			return nil, ErrPayloadTooLarge
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return buf, nil
+			}
+			return nil, err
+		}
+	}
+}
+
 // parseCacheControlTTL reads how long a Cache-Control header allows a response to be kept, at most
 // maxRemoteTTL. It is false when the header does not say.
 func parseCacheControlTTL(header string) (time.Duration, bool) {
-	if strings.TrimSpace(header) == "" {
+	if isBlank(header) {
 		return 0, false
 	}
-	for _, part := range strings.Split(header, ",") {
-		directive := strings.ToLower(strings.TrimSpace(part))
-		switch {
-		case directive == "no-store" || directive == "no-cache":
+	const maxAgePrefix = "max-age="
+	for rest := header; rest != ""; {
+		var part string
+		if i := strings.IndexByte(rest, ','); i >= 0 {
+			part, rest = rest[:i], rest[i+1:]
+		} else {
+			part, rest = rest, ""
+		}
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if strings.EqualFold(part, "no-store") || strings.EqualFold(part, "no-cache") {
 			return 0, true
-		case strings.HasPrefix(directive, "max-age="):
-			raw := strings.Trim(strings.TrimPrefix(directive, "max-age="), "\"")
+		}
+		if len(part) >= len(maxAgePrefix) && strings.EqualFold(part[:len(maxAgePrefix)], maxAgePrefix) {
+			raw := strings.Trim(part[len(maxAgePrefix):], "\"")
 			// Out of range, ParseInt returns the nearest int64, which the clamp turns into the limit (or 0).
 			secs, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil && !errors.Is(err, strconv.ErrRange) {
