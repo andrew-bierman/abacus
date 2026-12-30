@@ -1276,7 +1276,7 @@
           if (action.kind === "refresh") {
             refreshAll();
           } else if (action.kind === "copy" && action.value) {
-            copyText(action.value, action.label);
+            copyText(action.value);
           } else if (action.kind === "open_url" && action.url) {
             const safe = safeExternalURL(action.url);
             if (safe) window.open(safe, "_blank", "noopener,noreferrer");
