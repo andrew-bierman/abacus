@@ -45,6 +45,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/graph/engine"
@@ -162,7 +163,7 @@ func (m *dag) anyChildGate(u int, spawner string) bool {
 
 // depsMet reports whether every dependency of u is met, treating x as closed (x < 0: none).
 // Parent-child links are followed through open parents; a loop of them is never met.
-func (m *dag) depsMet(u, x int, memo map[int]int8) bool {
+func (m *dag) depsMet(u, x int, memo []int8) bool {
 	switch memo[u] {
 	case 2:
 		return true
@@ -281,11 +282,13 @@ func (m *dag) freersAmongParents(ctx context.Context, c int, out []int) ([]int, 
 	}
 	unmet(c)
 	slices.Sort(way)
+	memo := make([]int8, len(m.is))
 	for _, x := range slices.Compact(way) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if x != c && m.depsMet(c, x, map[int]int8{}) {
+		clear(memo)
+		if x != c && m.depsMet(c, x, memo) {
 			out = append(out, x)
 		}
 	}
@@ -302,7 +305,7 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 	r := core.InsightsReport{Header: core.Header{Source: core.SourceGraph}, GraphNodes: n, GraphEdges: len(m.edges)}
 
 	// readiness
-	memo := map[int]int8{}
+	memo := make([]int8, n)
 	ready := make([]bool, n)
 	for u := range m.is {
 		if err := ctx.Err(); err != nil {
@@ -341,14 +344,13 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 	r.Tracks = m.tracks(ready)
 
 	// blockers to clear
-	var bl []scored
+	bl := make([]scored, 0, maxBlockers)
 	for x := range m.is {
 		if unblocks[x] > 0 && !m.closed[x] {
-			bl = append(bl, scored{x, float64(unblocks[x])})
+			bl = insertTopScored(bl, scored{x, float64(unblocks[x])}, maxBlockers)
 		}
 	}
-	slices.SortFunc(bl, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.i, b.i)) })
-	for _, b := range bl[:min(len(bl), maxBlockers)] {
+	for _, b := range bl {
 		r.Blockers = append(r.Blockers, core.Pick{ID: core.Sanitize(m.is[b.i].ID), Title: core.Sanitize(m.is[b.i].Title), Unblocks: unblocks[b.i]})
 	}
 
@@ -359,35 +361,75 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 		active[u] = !m.closed[u]
 	}
 	ga := g.Induced(active)
-	for _, c := range ga.Cycles(maxCycles) {
+	var (
+		cycles  [][]int
+		heights []float64
+		acyclic bool
+		bc      []float64
+		ev      []float64
+		pr      []float64
+		bcErr   error
+		evErr   error
+		prErr   error
+	)
+	if n > maxIssues {
+		cycles = ga.Cycles(maxCycles)
+		heights, acyclic = ga.Heights()
+		r.Header.State = core.Degraded
+		r.Header.Reason = fmt.Sprintf("%d issues is more than the %d the engine ranks by centrality, so bottlenecks and most-depended-on are not shown", n, maxIssues)
+	} else if n < 64 {
+		cycles = ga.Cycles(maxCycles)
+		heights, acyclic = ga.Heights()
+		if bc, bcErr = ga.Betweenness(ctx, maxExactSources); bcErr != nil {
+			return core.InsightsReport{}, bcErr
+		}
+		if ev, evErr = g.Eigenvector(ctx); evErr != nil {
+			return core.InsightsReport{}, evErr
+		}
+		if pr, prErr = g.PageRank(ctx, 0.85, 100); prErr != nil {
+			return core.InsightsReport{}, prErr
+		}
+	} else {
+		var wg sync.WaitGroup
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			cycles = ga.Cycles(maxCycles)
+			heights, acyclic = ga.Heights()
+		}()
+		go func() {
+			defer wg.Done()
+			ev, evErr = g.Eigenvector(ctx)
+		}()
+		go func() {
+			defer wg.Done()
+			pr, prErr = g.PageRank(ctx, 0.85, 100)
+		}()
+		bc, bcErr = ga.Betweenness(ctx, maxExactSources)
+		wg.Wait()
+		if bcErr != nil {
+			return core.InsightsReport{}, bcErr
+		}
+		if evErr != nil {
+			return core.InsightsReport{}, evErr
+		}
+		if prErr != nil {
+			return core.InsightsReport{}, prErr
+		}
+	}
+	for _, c := range cycles {
 		cyc := make([]string, len(c))
 		for k, u := range c {
 			cyc[k] = core.Sanitize(m.is[u].ID)
 		}
 		r.Cycles = append(r.Cycles, cyc)
 	}
-	heights, acyclic := ga.Heights()
 	if acyclic {
 		r.CriticalPath = m.top(heights, active, true)
 	} else {
 		r.CriticalPathNote = "critical path skipped: dependency graph contains a cycle; topological order unavailable"
 	}
-	var pr []float64
-	if n > maxIssues {
-		r.Header.State = core.Degraded
-		r.Header.Reason = fmt.Sprintf("%d issues is more than the %d the engine ranks by centrality, so bottlenecks and most-depended-on are not shown", n, maxIssues)
-	} else {
-		bc, err := ga.Betweenness(ctx, maxExactSources)
-		if err != nil {
-			return core.InsightsReport{}, err
-		}
-		ev, err := g.Eigenvector(ctx)
-		if err != nil {
-			return core.InsightsReport{}, err
-		}
-		if pr, err = g.PageRank(ctx, 0.85, 100); err != nil {
-			return core.InsightsReport{}, err
-		}
+	if n <= maxIssues {
 		r.Bottlenecks = m.top(bc, active, true)
 		r.Influencers = m.top(ev, active, true)
 	}
@@ -396,18 +438,43 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 	return r, nil
 }
 
+// insertTopScored maintains up to k items sorted by descending score, then ascending node index.
+func insertTopScored(top []scored, item scored, k int) []scored {
+	if k <= 0 {
+		return top
+	}
+	better := func(a, b scored) bool {
+		if a.score != b.score {
+			return a.score > b.score
+		}
+		return a.i < b.i
+	}
+	if len(top) == k && !better(item, top[k-1]) {
+		return top
+	}
+	pos := len(top)
+	for pos > 0 && better(item, top[pos-1]) {
+		pos--
+	}
+	if len(top) < k {
+		top = append(top, scored{})
+	}
+	copy(top[pos+1:], top[pos:])
+	top[pos] = item
+	return top
+}
+
 // top ranks the issues where keep is set by value (descending, then id), at most maxRanked. With
 // skipZero a zero or missing value is left out.
 func (m *dag) top(vals []float64, keep []bool, skipZero bool) []core.Ranked {
-	var all []scored
+	top := make([]scored, 0, maxRanked)
 	for u, v := range vals {
 		if keep[u] && (!skipZero || v != 0) {
-			all = append(all, scored{u, v})
+			top = insertTopScored(top, scored{u, v}, maxRanked)
 		}
 	}
-	slices.SortFunc(all, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.i, b.i)) })
 	var out []core.Ranked
-	for _, s := range all[:min(len(all), maxRanked)] {
+	for _, s := range top {
 		out = append(out, core.Ranked{ID: core.Sanitize(m.is[s.i].ID), Value: s.score})
 	}
 	return out
