@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Added
+
+- Add, retry and stop one issue through Lambe, with a preview, an idempotency key and an audit entry: `abacus queues add|retry|stop ID`, `plan.queue.*` in `abacus serve`, and `n`, `t` and `s` on the Factory tab. The format is `abacus.action.v1` (`docs/schema/v1/action.json`). It needs a Lambe with `lambe act`.
+- Factory and Queues include the other machines in Lambe's `hosts:` list, and `enter` on a Factory run opens its whole detail.
 - GitHub task source: REST reads are revalidated with `ETag`, repeated pagination links and cursors stop instead of looping, issues that shift between pages are listed once, and secondary rate limits report `Retry-After`.
 - Local tasks: `TASKS.md` and `TODO.md` with frontmatter now list their checklist items instead of one ticket.
 - Library only, not yet in any screen or command: a Swift GitHub Issues/Projects client in AbacusKit and a Go Markdown checklist writer (#491).
@@ -49,6 +53,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
+- All workspaces: the copy of each tracker kept on disk is a compact, checksummed binary file instead of JSON, and copies are read side by side, so a warm `abacus workspaces` and the first list `abacus serve` paints spend far less time decoding. The first run after the upgrade reads every tracker once more.
 - Ready and blocked follow `bd ready` more closely: a direct child of a deferred parent is not ready, a pinned task neither blocks nor is blocked, a hold is inherited from every parent, and `bd`'s bookkeeping types (gates, molecules and the like) are never ready.
 - `abacus tasks update` (and the serve and TUI equivalents) is refused as changed when the title or priority it would replace is no longer the one the plan was made against, instead of overwriting someone else's edit.
 - A tracker with a `.beads/redirect` is read whole to see whether it changed. Its own files never showed a change made in the tracker it points to.

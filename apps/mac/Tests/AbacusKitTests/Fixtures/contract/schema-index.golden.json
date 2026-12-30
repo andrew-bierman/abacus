@@ -170,6 +170,11 @@
       "name": "schema-index",
       "commands": "schema --json",
       "file": "schema-index.json"
+    },
+    {
+      "name": "action",
+      "commands": "queues add, retry and stop: the abacus.action.v1 request, result and error",
+      "file": "action.json"
     }
   ]
 }

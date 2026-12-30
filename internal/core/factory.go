@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ type FactoryAttentionItem struct {
 	Detail string `json:"detail,omitempty"`
 	Since  string `json:"since,omitempty"`
 	Tone   Tone   `json:"tone"`
+	Origin
 }
 
 // FactoryLaneItem is one active supervised run or coding agent inside a host lane.
@@ -50,6 +52,7 @@ type FactoryLaneItem struct {
 	Stalled  bool   `json:"stalled,omitempty"`
 	Tone     Tone   `json:"tone"`
 	Detail   string `json:"detail,omitempty"`
+	Origin
 }
 
 // FactoryHostLane groups active work on one host (for example nucbox, macmini,
@@ -76,6 +79,7 @@ type FactoryEvent struct {
 	Detail    string `json:"detail,omitempty"`
 	At        string `json:"at,omitempty"`
 	Tone      Tone   `json:"tone"`
+	Origin
 }
 
 // FactorySnapshot is the normalized, sanitized view model rendered by the Factory tab.
@@ -105,7 +109,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 	hostQuota := map[string]string{}
 	seenAttn := map[string]bool{}
 	addAttn := func(it FactoryAttentionItem) {
-		k := it.Kind + "\x00" + strings.ToLower(it.ID)
+		k := it.Kind + "\x00" + strings.ToLower(it.ID) + "\x00" + it.Instance
 		if seenAttn[k] {
 			return
 		}
@@ -157,7 +161,8 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		addAttn(FactoryAttentionItem{
 			Kind:   "needs-input",
 			ID:     id,
-			Host:   runHostByIssue[id],
+			Host:   attentionHost(nh, runHostByIssue[id]),
+			Origin: cleanOrigin(nh.Origin),
 			Reason: reason,
 			Detail: strings.TrimSpace(Sanitize(nh.Detail)),
 			Since:  strings.TrimSpace(Sanitize(in.AttentionSince[nh.Issue])),
@@ -171,6 +176,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		if r.Stalled {
 			addAttn(FactoryAttentionItem{
 				Kind:   "stalled",
+				Origin: cleanOrigin(r.Origin),
 				ID:     id,
 				Host:   host,
 				Reason: "stalled",
@@ -181,6 +187,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		} else if r.State == RunFailed {
 			addAttn(FactoryAttentionItem{
 				Kind:   "failed",
+				Origin: cleanOrigin(r.Origin),
 				ID:     id,
 				Host:   host,
 				Reason: "failed",
@@ -211,6 +218,8 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		addAttn(FactoryAttentionItem{
 			Kind:   "blocked",
 			ID:     id,
+			Host:   factoryHost(q.Machine),
+			Origin: cleanOrigin(q.Origin),
 			Reason: "blocked",
 			Detail: detail,
 			Tone:   ToneWarn,
@@ -258,7 +267,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 	}
 
 	offlineSet := map[string]bool{}
-	for _, rawHost := range in.Tasks.Unread {
+	for _, rawHost := range append(slices.Clone(in.Tasks.Unread), in.Queues.OfflineHosts...) {
 		host := factoryHost(rawHost)
 		if host == "" || offlineSet[host] {
 			continue
@@ -309,7 +318,11 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 
 	for _, r := range in.Queues.Runs {
 		id := strings.TrimSpace(Sanitize(r.Issue))
-		lane := getLane(r.Machine)
+		machine := r.Machine
+		if machine == "" {
+			machine = r.SSHHost
+		}
+		lane := getLane(machine)
 		step := strings.TrimSpace(Sanitize(r.Phase))
 		if step == "" {
 			step = strings.TrimSpace(Sanitize(r.Workflow))
@@ -339,6 +352,10 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			Duration: strings.TrimSpace(Sanitize(in.RunAge[r.Issue])),
 			Stalled:  r.Stalled,
 			Tone:     tone,
+			Origin:   cleanOrigin(r.Origin),
+		}
+		if slices.ContainsFunc(lane.Items, func(o FactoryLaneItem) bool { return o.Key == item.Key }) {
+			item.Key += ":" + item.Instance // the same issue id under two daemons of one machine
 		}
 		lane.Items = append(lane.Items, item)
 		snap.TotalRuns++
@@ -449,7 +466,8 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			ID:        id,
 			FromStage: "In progress",
 			ToStage:   "Needs input",
-			Host:      runHostByIssue[id],
+			Host:      attentionHost(nh, runHostByIssue[id]),
+			Origin:    cleanOrigin(nh.Origin),
 			Detail:    strings.TrimSpace(Sanitize(nh.Reason)),
 			At:        strings.TrimSpace(Sanitize(in.AttentionSince[nh.Issue])),
 			Tone:      ToneFail,
@@ -467,6 +485,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			FromStage: from,
 			ToStage:   to,
 			Host:      factoryHost(r.Machine),
+			Origin:    cleanOrigin(r.Origin),
 			Detail:    strings.TrimSpace(Sanitize(r.Phase)),
 			At:        strings.TrimSpace(Sanitize(in.RunAge[r.Issue])),
 			Tone:      tone,
@@ -495,6 +514,8 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 			Title:     strings.TrimSpace(Sanitize(q.Title)),
 			FromStage: "Backlog",
 			ToStage:   to,
+			Host:      factoryHost(q.Machine),
+			Origin:    cleanOrigin(q.Origin),
 			Tone:      tone,
 		})
 	}
@@ -584,6 +605,19 @@ func agentTone(state AgentState) Tone {
 	default:
 		return ToneMuted
 	}
+}
+
+func attentionHost(a Attention, runHost string) string {
+	for _, h := range []string{a.Machine, runHost, a.SSHHost} {
+		if h = factoryHost(h); h != "" {
+			return h
+		}
+	}
+	return ""
+}
+
+func cleanOrigin(o Origin) Origin {
+	return Origin{Instance: factoryHost(o.Instance), SSHHost: factoryHost(o.SSHHost), ReadOnly: factoryHost(o.ReadOnly)}
 }
 
 func factoryHost(raw string) string {

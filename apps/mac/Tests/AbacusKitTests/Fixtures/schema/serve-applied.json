@@ -1,5 +1,77 @@
 {
   "$defs": {
+    "ActionResult": {
+      "properties": {
+        "action": {
+          "enum": [
+            "add",
+            "retry",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "applied": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "effects": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "instance": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "receipt_id": {
+          "type": "string"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "schema": {
+          "enum": [
+            "abacus.action.v1"
+          ],
+          "type": "string"
+        },
+        "state_after": {
+          "type": "string"
+        },
+        "state_before": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "applied",
+        "at",
+        "dry_run",
+        "effects",
+        "instance",
+        "issue",
+        "machine",
+        "replayed",
+        "schema",
+        "state_after",
+        "state_before"
+      ],
+      "type": "object"
+    },
     "BoardResult": {
       "properties": {
         "channel": {
@@ -177,6 +249,9 @@
     },
     "plan_id": {
       "type": "string"
+    },
+    "queue": {
+      "$ref": "#/$defs/ActionResult"
     },
     "schema_version": {
       "const": 1

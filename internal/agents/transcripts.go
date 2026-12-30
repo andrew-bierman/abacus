@@ -6,7 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
-	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -78,17 +78,17 @@ type reader interface {
 	io.Closer
 }
 
-func openAt(fsys fs.FS, name string) (reader, int64, error) {
+func openAt(fsys fs.FS, name string) (reader, int64, time.Time, error) {
 	f, fi, err := openRegular(fsys, name)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, time.Time{}, err
 	}
 	ra, ok := f.(reader)
 	if !ok {
 		f.Close()
-		return nil, 0, fs.ErrInvalid
+		return nil, 0, time.Time{}, fs.ErrInvalid
 	}
-	return ra, fi.Size(), nil
+	return ra, fi.Size(), fi.ModTime(), nil
 }
 
 type budget struct{ left int64 }
@@ -103,16 +103,11 @@ func (b *budget) take(n int64) bool {
 
 // tailLines returns the complete lines in the last tailBytes of a file.
 func tailLines(fsys fs.FS, name string, b *budget) ([][]byte, time.Time, error) {
-	ra, size, err := openAt(fsys, name)
+	ra, size, mod, err := openAt(fsys, name)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
 	defer ra.Close()
-	fi, _ := fs.Stat(fsys, name)
-	var mod time.Time
-	if fi != nil {
-		mod = fi.ModTime()
-	}
 	n := min(size, tailBytes)
 	if !b.take(n) {
 		return nil, mod, fs.ErrInvalid
@@ -136,27 +131,56 @@ func tailLines(fsys fs.FS, name string, b *budget) ([][]byte, time.Time, error) 
 	return bytes.Split(buf, []byte("\n")), mod, nil
 }
 
-// headLine returns the first line of a file when it fits in headBytes.
-func headLine(fsys fs.FS, name string, b *budget) []byte {
-	ra, size, err := openAt(fsys, name)
+// headAndTailLines opens name once and returns its first line (when the file is larger than the
+// tail window and line 0 fits in headBytes) plus the complete lines in the last tailBytes. When
+// the whole file fits in tailBytes, line 0 is already the first entry of lines so head is nil and
+// only one read is performed.
+func headAndTailLines(fsys fs.FS, name string, b *budget) ([]byte, [][]byte, time.Time, error) {
+	ra, size, mod, err := openAt(fsys, name)
 	if err != nil {
-		return nil
+		return nil, nil, time.Time{}, err
 	}
 	defer ra.Close()
-	n := min(size, headBytes)
-	if !b.take(n) {
-		return nil
+	if size <= tailBytes {
+		if !b.take(size) {
+			return nil, nil, mod, fs.ErrInvalid
+		}
+		buf := make([]byte, size)
+		got, err := ra.ReadAt(buf, 0)
+		if err != nil && err != io.EOF {
+			return nil, nil, mod, err
+		}
+		return nil, bytes.Split(buf[:got], []byte("\n")), mod, nil
 	}
-	buf := make([]byte, n)
-	got, _ := ra.ReadAt(buf, 0)
+	var head []byte
+	hn := min(size, headBytes)
+	if b.take(hn) {
+		hbuf := make([]byte, hn)
+		got, _ := ra.ReadAt(hbuf, 0)
+		hbuf = hbuf[:got]
+		if i := bytes.IndexByte(hbuf, '\n'); i >= 0 {
+			head = hbuf[:i]
+		}
+	}
+	tn := int64(tailBytes)
+	if !b.take(tn) {
+		return nil, nil, mod, fs.ErrInvalid
+	}
+	buf := make([]byte, tn)
+	got, err := ra.ReadAt(buf, size-tn)
+	if err != nil && err != io.EOF {
+		return nil, nil, mod, err
+	}
 	buf = buf[:got]
 	if i := bytes.IndexByte(buf, '\n'); i >= 0 {
-		return buf[:i]
+		buf = buf[i+1:]
+		if len(bytes.TrimSpace(buf)) == 0 {
+			return head, nil, mod, nil
+		}
+	} else {
+		return head, nil, mod, nil
 	}
-	if size <= headBytes {
-		return buf
-	}
-	return nil
+	return head, bytes.Split(buf, []byte("\n")), mod, nil
 }
 
 // ---- Claude Code ----
@@ -236,16 +260,19 @@ func parseClaude(lines [][]byte) session {
 			if l.IsMeta {
 				continue
 			}
-			tool, stopped, text := false, false, ""
+			tool, stopped := false, false
+			var tb strings.Builder
 			for _, b := range bs {
 				switch b.Type {
 				case "tool_result":
 					tool = true
 				case "text":
 					stopped = stopped || strings.HasPrefix(b.Text, interrupted)
-					text += b.Text + " "
+					tb.WriteString(b.Text)
+					tb.WriteByte(' ')
 				}
 			}
+			text := tb.String()
 			switch {
 			case stopped: // esc ended the turn, whatever else the record answers: the next prompt is a person's
 				s.End = endDone
@@ -389,13 +416,20 @@ func parseCodex(head []byte, lines [][]byte) session {
 
 // encodeClaudeDir is how Claude Code names a project's folder: every character that is not a
 // letter or digit becomes "-".
-var nonAlnum = regexp.MustCompile(`[^a-zA-Z0-9]`)
-
-func encodeClaudeDir(cwd string) string { return nonAlnum.ReplaceAllString(cwd, "-") }
+func encodeClaudeDir(cwd string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return '-'
+	}, cwd)
+}
 
 type fileRef struct {
-	name string
-	mod  time.Time
+	name      string
+	mod       time.Time
+	size      int64
+	isRegular bool
 }
 
 // newest lists the .jsonl files directly in dir, newest first, at most n.
@@ -417,7 +451,12 @@ func newestMatching(fsys fs.FS, dir string, n int, match func(name string) bool)
 			continue
 		}
 		if fi, err := e.Info(); err == nil {
-			out = append(out, fileRef{path.Join(dir, e.Name()), fi.ModTime()})
+			out = append(out, fileRef{
+				name:      path.Join(dir, e.Name()),
+				mod:       fi.ModTime(),
+				size:      fi.Size(),
+				isRegular: e.Type().IsRegular() && fi.Mode().IsRegular(),
+			})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].mod.After(out[j].mod) })
@@ -425,6 +464,37 @@ func newestMatching(fsys fs.FS, dir string, n int, match func(name string) bool)
 		out = out[:n]
 	}
 	return out
+}
+
+func cloneSession(s session) session {
+	cloneI64 := func(p *int64) *int64 {
+		if p == nil {
+			return nil
+		}
+		v := *p
+		return &v
+	}
+	s.Tokens = cloneI64(s.Tokens)
+	s.Context = cloneI64(s.Context)
+	s.Window = cloneI64(s.Window)
+	if s.Cost != nil {
+		v := *s.Cost
+		s.Cost = &v
+	}
+	s.Turns = slices.Clone(s.Turns)
+	if s.Quota != nil {
+		q := *s.Quota
+		if q.Short != nil {
+			w := *q.Short
+			q.Short = &w
+		}
+		if q.Long != nil {
+			w := *q.Long
+			q.Long = &w
+		}
+		s.Quota = &q
+	}
+	return s
 }
 
 func readClaude(fsys fs.FS, f fileRef, b *budget) (session, bool) {
@@ -441,8 +511,7 @@ func readClaude(fsys fs.FS, f fileRef, b *budget) (session, bool) {
 }
 
 func readCodex(fsys fs.FS, f fileRef, b *budget) (session, bool) {
-	head := headLine(fsys, f.name, b)
-	lines, mod, err := tailLines(fsys, f.name, b)
+	head, lines, mod, err := headAndTailLines(fsys, f.name, b)
 	if err != nil {
 		return session{}, false
 	}

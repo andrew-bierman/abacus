@@ -57,11 +57,105 @@ type Options struct {
 
 // Local is the native feed: processes, session files and terminal panes, all read-only.
 type Local struct {
-	o     Options
-	mu    sync.Mutex
-	last  scan                  // what the last read saw, for Doctor
-	dirty map[string]dirtyEntry // by directory
-	cswap cswapCache
+	o             Options
+	mu            sync.Mutex
+	last          scan                  // what the last read saw, for Doctor
+	dirty         map[string]dirtyEntry // by directory
+	cswap         cswapCache
+	transcriptMu  sync.RWMutex
+	transcripts   map[transcriptKey]transcriptEntry
+	transcriptGen uint64
+}
+
+// maxTranscriptCache bounds the number of cached parsed session files retained on a Local feed.
+const maxTranscriptCache = 512
+
+type transcriptKey struct {
+	harness string
+	name    string
+}
+
+type transcriptEntry struct {
+	size      int64
+	modTimeNS int64
+	session   session
+	seenGen   uint64
+}
+
+func (l *Local) beginTranscriptScan() uint64 {
+	l.transcriptMu.Lock()
+	l.transcriptGen++
+	gen := l.transcriptGen
+	l.transcriptMu.Unlock()
+	return gen
+}
+
+// pruneTranscriptCache drops entries unseen for at least two scans so deleted or rotated session
+// files cannot accumulate across long-running monitor ticks without racing overlapping scans.
+func (l *Local) pruneTranscriptCache(gen uint64) {
+	l.transcriptMu.Lock()
+	for k, e := range l.transcripts {
+		if e.seenGen+2 <= gen {
+			delete(l.transcripts, k)
+		}
+	}
+	l.transcriptMu.Unlock()
+}
+
+// readCachedSession reuses the parsed session of a regular transcript file when its (size, mtime)
+// has not changed since an earlier scan. Non-regular paths and synthetic fixtures with a zero
+// ModTime bypass the cache and go directly through openRegular.
+func (l *Local) readCachedSession(ctx context.Context, harness string, f fileRef, gen uint64, read func() (session, bool)) (session, bool) {
+	cacheable := f.isRegular && !f.mod.IsZero()
+	if !cacheable && !f.isRegular && l.o.FS != nil {
+		// Resumed Claude sessions construct fileRef{name: ...} without prior ReadDir info.
+		if fi, err := fs.Stat(l.o.FS, f.name); err == nil && fi.Mode().IsRegular() && !fi.ModTime().IsZero() {
+			f.mod, f.size, f.isRegular = fi.ModTime(), fi.Size(), true
+			cacheable = true
+		}
+	}
+	key := transcriptKey{harness: harness, name: f.name}
+	modNS := f.mod.UnixNano()
+	if cacheable {
+		l.transcriptMu.RLock()
+		e, ok := l.transcripts[key]
+		l.transcriptMu.RUnlock()
+		if ok && e.size == f.size && e.modTimeNS == modNS {
+			if e.seenGen < gen {
+				l.transcriptMu.Lock()
+				if cur, still := l.transcripts[key]; still && cur.size == f.size && cur.modTimeNS == modNS && cur.seenGen < gen {
+					cur.seenGen = gen
+					l.transcripts[key] = cur
+				}
+				l.transcriptMu.Unlock()
+			}
+			return cloneSession(e.session), true
+		}
+	}
+	s, ok := read()
+	if cacheable && ok && ctx.Err() == nil {
+		l.transcriptMu.Lock()
+		if l.transcripts == nil {
+			l.transcripts = make(map[transcriptKey]transcriptEntry, 32)
+		}
+		if len(l.transcripts) >= maxTranscriptCache {
+			for k, v := range l.transcripts {
+				if v.seenGen < gen {
+					delete(l.transcripts, k)
+				}
+			}
+		}
+		if len(l.transcripts) < maxTranscriptCache {
+			l.transcripts[key] = transcriptEntry{
+				size:      f.size,
+				modTimeNS: modNS,
+				session:   cloneSession(s),
+				seenGen:   gen,
+			}
+		}
+		l.transcriptMu.Unlock()
+	}
+	return s, ok
 }
 
 type cswapCache struct {
@@ -257,6 +351,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		byPID[p.PID] = p
 	}
 	bud := &budget{left: scanBudget}
+	scanGen := l.beginTranscriptScan()
 
 	type harnessScanResult struct {
 		harness string
@@ -268,12 +363,12 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		name string
 		run  func(*scan) map[string][]session
 	}{
-		{core.HarnessClaude, func(s *scan) map[string][]session { return l.claudeSessions(ctx, s, aps, bud, now) }},
-		{core.HarnessCodex, func(s *scan) map[string][]session { return l.codexSessionsFor(ctx, s, aps, bud, now) }},
-		{core.HarnessPi, func(s *scan) map[string][]session { return l.piSessionsFor(ctx, s, aps, bud) }},
-		{core.HarnessGemini, func(s *scan) map[string][]session { return l.geminiSessionsFor(ctx, s, aps) }},
-		{core.HarnessCopilot, func(s *scan) map[string][]session { return l.copilotSessionsFor(ctx, s, aps, now) }},
-		{core.HarnessQwen, func(s *scan) map[string][]session { return l.qwenSessionsFor(ctx, s, aps) }},
+		{core.HarnessClaude, func(s *scan) map[string][]session { return l.claudeSessions(ctx, s, aps, bud, now, scanGen) }},
+		{core.HarnessCodex, func(s *scan) map[string][]session { return l.codexSessionsFor(ctx, s, aps, bud, now, scanGen) }},
+		{core.HarnessPi, func(s *scan) map[string][]session { return l.piSessionsFor(ctx, s, aps, bud, scanGen) }},
+		{core.HarnessGemini, func(s *scan) map[string][]session { return l.geminiSessionsFor(ctx, s, aps, scanGen) }},
+		{core.HarnessCopilot, func(s *scan) map[string][]session { return l.copilotSessionsFor(ctx, s, aps, now, scanGen) }},
+		{core.HarnessQwen, func(s *scan) map[string][]session { return l.qwenSessionsFor(ctx, s, aps, scanGen) }},
 	}
 	results := make([]harnessScanResult, len(procHarnesses))
 	scanOne := func(i int) {
@@ -303,6 +398,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 		}()
 	}
 	harnessWG.Wait()
+	l.pruneTranscriptCache(scanGen)
 	earlyWG.Wait()
 
 	pools := make(map[string]map[string][]session, 8)
@@ -336,6 +432,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 			}
 		}
 	}
+	panesByPID := indexPanes(panes)
 	for i, p := range aps {
 		a := core.Agent{Harness: p.Harness, PID: p.PID, Cwd: p.Cwd, State: core.AgentUnknown, Source: core.EvidenceProcess}
 		if pool := pools[p.Harness]; pool != nil {
@@ -347,7 +444,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 				a = withSession(a, s, now)
 			}
 		}
-		a.Term = termOf(p.PID, byPID, panes)
+		a.Term = termOfIndexed(p.PID, byPID, panesByPID)
 		l.fillGitCached(&a, gitCache)
 		out = append(out, a)
 	}
@@ -448,7 +545,7 @@ func (l *Local) Enrich(list []core.Agent) {
 
 // claudeSessions reads, for each directory a Claude Code process runs in, the newest session
 // files of that directory's project folder.
-func (l *Local) claudeSessions(ctx context.Context, sc *scan, aps []agentProc, b *budget, now time.Time) map[string][]session {
+func (l *Local) claudeSessions(ctx context.Context, sc *scan, aps []agentProc, b *budget, now time.Time, gen uint64) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -472,7 +569,9 @@ func (l *Local) claudeSessions(ctx context.Context, sc *scan, aps []agentProc, b
 			return session{}, false
 		}
 		sc.sessionFiles++
-		s, ok := readClaude(l.o.FS, f, b)
+		s, ok := l.readCachedSession(ctx, core.HarnessClaude, f, gen, func() (session, bool) {
+			return readClaude(l.o.FS, f, b)
+		})
 		done[f.name] = parsed{s, ok}
 		return s, ok
 	}
@@ -536,7 +635,7 @@ func hasSession(l []session, id string) bool {
 }
 
 // codexSessionsFor reads Codex session files from the last three days' folders.
-func (l *Local) codexSessionsFor(ctx context.Context, sc *scan, aps []agentProc, b *budget, now time.Time) map[string][]session {
+func (l *Local) codexSessionsFor(ctx context.Context, sc *scan, aps []agentProc, b *budget, now time.Time, gen uint64) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -557,7 +656,9 @@ func (l *Local) codexSessionsFor(ctx context.Context, sc *scan, aps []agentProc,
 			break
 		}
 		sc.sessionFiles++
-		if s, ok := readCodex(l.o.FS, f, b); ok {
+		if s, ok := l.readCachedSession(ctx, core.HarnessCodex, f, gen, func() (session, bool) {
+			return readCodex(l.o.FS, f, b)
+		}); ok {
 			out[s.Cwd] = append(out[s.Cwd], s)
 		}
 	}
@@ -579,15 +680,26 @@ func resumeID(args []string) string {
 
 var sessionIDRE = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 
-// termOf finds the pane a process runs in: the pane's own process is the process or one of its
-// ancestors.
-func termOf(pid int, procs map[int]Proc, panes []Pane) *core.TermRef {
+func indexPanes(panes []Pane) map[int]Pane {
 	if len(panes) == 0 {
 		return nil
 	}
-	by := map[int]Pane{}
+	by := make(map[int]Pane, len(panes))
 	for _, p := range panes {
 		by[p.PID] = p
+	}
+	return by
+}
+
+// termOf finds the pane a process runs in: the pane's own process is the process or one of its
+// ancestors.
+func termOf(pid int, procs map[int]Proc, panes []Pane) *core.TermRef {
+	return termOfIndexed(pid, procs, indexPanes(panes))
+}
+
+func termOfIndexed(pid int, procs map[int]Proc, by map[int]Pane) *core.TermRef {
+	if len(by) == 0 {
+		return nil
 	}
 	for cur, i := pid, 0; cur > 1 && i < 16; i++ {
 		if p, ok := by[cur]; ok {
@@ -600,7 +712,7 @@ func termOf(pid int, procs map[int]Proc, panes []Pane) *core.TermRef {
 
 // piSessionsFor reads, for each directory a pi process runs in, the newest session files of that
 // directory's folder.
-func (l *Local) piSessionsFor(ctx context.Context, sc *scan, aps []agentProc, b *budget) map[string][]session {
+func (l *Local) piSessionsFor(ctx context.Context, sc *scan, aps []agentProc, b *budget, gen uint64) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -620,7 +732,9 @@ func (l *Local) piSessionsFor(ctx context.Context, sc *scan, aps []agentProc, b 
 				break
 			}
 			sc.sessionFiles++
-			if s, ok := readPi(l.o.FS, f, b); ok {
+			if s, ok := l.readCachedSession(ctx, core.HarnessPi, f, gen, func() (session, bool) {
+				return readPi(l.o.FS, f, b)
+			}); ok {
 				s.Cwd = p.Cwd
 				out[p.Cwd] = append(out[p.Cwd], s)
 			}

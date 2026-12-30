@@ -14,6 +14,7 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
 // Options are the cross-command flags that shape module construction.
@@ -54,6 +55,8 @@ type Deps struct {
 	// RunMonitor runs the full-screen monitor; MonitorSnapshot draws one plain frame for --once.
 	RunMonitor      func(entries []core.Entry, interval time.Duration, theme string) error
 	MonitorSnapshot func(r core.AgentsReport, w, h int, now time.Time) string
+	// RenderCards draws abacus.card.v1 cards for `probe render` with the TUI's renderer, styled for w.
+	RenderCards func(w io.Writer, cards []*probes.CardPayload, width int, ascii bool) string
 	// Setup builds the first-run setup over the detected modules; nil means the real one.
 	Setup func(entries []core.Entry) *core.Setup
 	// Config is the abacus config file; the zero value means the default path.

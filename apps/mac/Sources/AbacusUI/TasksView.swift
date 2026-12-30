@@ -75,7 +75,8 @@ struct TasksView: View {
                            onSort: { model.sortFromHeader($0) }, columns: cols, width: tableWidth,
                            actions: TaskTableActions(
                                toggleMarks: { model.toggleMarks($0) }, begin: { model.write.begin($0, taskID: $1) },
-                               showHistory: { model.showHistory(of: $0) }, openInNewWindow: { openWindow(value: WindowSeed(taskID: $0)) }))
+                               showHistory: { model.showHistory(of: $0) }, openInNewWindow: { openWindow(value: WindowSeed(taskID: $0)) }),
+                           onRefresh: { await model.refreshCurrent() })
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                     .overlay { if r.rows.isEmpty { ContentUnavailableView.search(text: model.searchText) } }
             HStack {
@@ -111,6 +112,7 @@ struct TasksView: View {
                     .tag(t.id)
             }
             .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
+            .refreshable { await model.refreshCurrent() }
             Text("Showing \(r.shown) of \(r.total)").hint().footerBar()
             }
         }

@@ -255,7 +255,14 @@ public struct RootView: View {
                 default: return false
                 }
             },
-            set: { if model.selection == .tasks { model.inspectorShown = $0 } }
+            set: { shown in
+                switch model.selection {
+                case .tasks: model.inspectorShown = shown
+                // Dismissing the agent panel (a sheet on iPhone) clears the selection, or it would not close.
+                case .agents: if !shown { model.selectedAgentID = nil }
+                default: break
+                }
+            }
         )
     }
 

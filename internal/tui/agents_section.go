@@ -56,15 +56,17 @@ type agentsSection struct {
 	listNav          // ids are agent ids
 	ws      *wsLayer // the optional workspace layer; nil without one
 
-	query     string
-	typing    bool
-	state     core.AgentState // "" = every state
-	harness   string          // "" = every harness
-	sortKey   int
-	vis       agentsCache
-	top       int
-	detailTop int
-	notice    string
+	query          string
+	typing         bool
+	state          core.AgentState // "" = every state
+	harness        string          // "" = every harness
+	sortKey        int
+	vis            agentsCache
+	nameCountsFrom []core.Agent
+	nameCounts     map[string]int
+	top            int
+	detailTop      int
+	notice         string
 
 	// Handover: presets cycle with p, h builds and delegates the cswap + atuin plan for the selected
 	// agent. demo never runs anything; handoff nil shows the plan instead.
@@ -102,6 +104,23 @@ func agentItem(a core.Agent) (core.WorkspaceItem, bool) {
 	return itemOf(core.WorkspaceAgent, id, "")
 }
 
+func (s *agentsSection) agentNameCounts() map[string]int {
+	all := s.report.Agents
+	if len(all) == 0 {
+		return nil
+	}
+	if len(s.nameCountsFrom) == len(all) && &s.nameCountsFrom[0] == &all[0] && s.nameCounts != nil {
+		return s.nameCounts
+	}
+	counts := make(map[string]int, len(all))
+	for i := range all {
+		counts[agentName(&all[i])]++
+	}
+	s.nameCountsFrom = all
+	s.nameCounts = counts
+	return counts
+}
+
 // uniqueItem is the agent's workspace item only when no other agent shares its name. A terminal is
 // looked up by name, so two agents in one repository would both land on whichever tab carries it: the
 // lookup is refused rather than pointing one agent's key at the other's terminal.
@@ -110,13 +129,7 @@ func (s *agentsSection) uniqueItem(a core.Agent) (core.WorkspaceItem, bool) {
 	if !ok {
 		return it, false
 	}
-	n := 0
-	for i := range s.report.Agents { // the item is the name and nothing else, so the names are compared
-		if agentName(&s.report.Agents[i]) == agentName(&a) {
-			n++
-		}
-	}
-	return it, n == 1
+	return it, s.agentNameCounts()[agentName(&a)] == 1
 }
 
 // agentName is what an agent's terminal would be called: its worktree, else its repository.
@@ -128,10 +141,7 @@ func agentName(a *core.Agent) string {
 }
 
 func (s *agentsSection) wsItems() []core.WorkspaceItem {
-	count := map[string]int{}
-	for i := range s.report.Agents {
-		count[agentName(&s.report.Agents[i])]++
-	}
+	count := s.agentNameCounts()
 	var items []core.WorkspaceItem
 	for _, a := range s.report.Agents { // uniqueItem for each, without counting the names again each time
 		if it, ok := agentItem(a); ok && count[agentName(&a)] == 1 {
@@ -221,11 +231,18 @@ func (s *agentsSection) filtered() []core.Agent {
 	l := core.FilterAgents(s.report.Agents, core.AgentFilter{Harness: s.harness, State: s.state, Query: s.query})
 	switch agentSorts[s.sortKey] {
 	case "recent":
-		last := make(map[string]time.Time, len(l)) // each time is parsed once, not once per comparison
+		times := make([]time.Time, len(l))
+		ord := make([]int, len(l))
 		for i := range l {
-			last[l[i].LastActivity] = l[i].Last()
+			times[i] = l[i].Last()
+			ord[i] = i
 		}
-		slices.SortStableFunc(l, func(a, b core.Agent) int { return last[b.LastActivity].Compare(last[a.LastActivity]) })
+		slices.SortStableFunc(ord, func(a, b int) int { return times[b].Compare(times[a]) })
+		sorted := make([]core.Agent, len(l))
+		for i, idx := range ord {
+			sorted[i] = l[idx]
+		}
+		l = sorted
 	case "harness":
 		slices.SortStableFunc(l, func(a, b core.Agent) int { return strings.Compare(a.Harness, b.Harness) })
 	case "repo":
@@ -368,10 +385,10 @@ func (s *agentsSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			it, _, ok := s.wsSelected()
 			return s, s.ws.jump(it, ok)
 		case key.Matches(m, keyUp):
-			s.up(s.ids())
+			s.step(-1, len(s.visible()), s.idAt)
 			s.detailTop = 0
 		case key.Matches(m, keyDown):
-			s.down(s.ids())
+			s.step(1, len(s.visible()), s.idAt)
 			s.detailTop = 0
 		case key.Matches(m, keyPage):
 			s.step(pageStep(m, s.h/2), len(s.visible()), s.idAt)
@@ -1002,8 +1019,8 @@ func (s *agentsSection) searchLoad() tea.Cmd {
 func (s *agentsSection) jumpTo(r core.SearchResult) (jumpResult, string) {
 	id := r.Jump()
 	find := func() int {
-		for i, x := range s.ids() {
-			if x == id {
+		for i, a := range s.visible() {
+			if a.ID == id {
 				return i
 			}
 		}
@@ -1021,6 +1038,8 @@ func (s *agentsSection) jumpTo(r core.SearchResult) (jumpResult, string) {
 		return jumpGone, ""
 	}
 	s.cursor, s.drilled = i, false
-	s.remember(s.ids())
+	if l := s.visible(); s.cursor < len(l) {
+		s.selected = l[s.cursor].ID
+	}
 	return res, ""
 }

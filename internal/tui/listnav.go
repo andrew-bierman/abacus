@@ -70,15 +70,23 @@ func (n *listNav) remember(ids []string) {
 // pinned to the vanished row, so it is chosen again if it comes back (Leases, Queues). The
 // selection is only set here when there was none yet.
 func (n *listNav) reanchor(ids []string, follow bool) {
-	for i, id := range ids {
-		if n.selected != "" && id == n.selected {
-			n.cursor = i
-			return
+	n.reanchorFunc(len(ids), func(i int) string { return ids[i] }, follow)
+}
+
+// reanchorFunc is reanchor over count rows whose ids are asked for one at a time, so a list of 20,000
+// rows is not copied into a slice of ids on every filter keystroke.
+func (n *listNav) reanchorFunc(count int, id func(i int) string, follow bool) {
+	if n.selected != "" {
+		for i := 0; i < count; i++ {
+			if id(i) == n.selected {
+				n.cursor = i
+				return
+			}
 		}
 	}
-	n.cursor = min(n.cursor, max(0, len(ids)-1))
-	if follow || n.selected == "" {
-		n.remember(ids)
+	n.cursor = min(n.cursor, max(0, count-1))
+	if (follow || n.selected == "") && n.cursor < count {
+		n.selected = id(n.cursor)
 	}
 }
 

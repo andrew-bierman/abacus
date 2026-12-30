@@ -294,6 +294,9 @@ func (e *Engine) methods() map[string]method {
 		"plan.board.post":  {fn: e.planBoard(core.BoardPost)},
 		"plan.board.reply": {fn: e.planBoard(core.BoardReply)},
 		"plan.setup":       {fn: e.planSetup},
+		"plan.queue.add":   {fn: e.planQueue(core.ActionAdd)},
+		"plan.queue.retry": {fn: e.planQueue(core.ActionRetry)},
+		"plan.queue.stop":  {fn: e.planQueue(core.ActionStop)},
 		"plan.config.set":  {fn: e.planConfigSet},
 		"plan.cancel":      {fn: e.planCancel},
 		"apply":            {fn: e.apply, write: true, deadline: core.BulkTotalTimeout + 30*time.Second},
@@ -515,9 +518,9 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 	}
 	e.reading.Store(&core.ReadingProgress{Total: len(disc.Projects)})
 	defer e.reading.Store(nil)
-	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()),
+	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, core.SlimReads(e.diskStore())),
 		func(done, total int) { e.reading.Store(&core.ReadingProgress{Done: done, Total: total}) })
-	for i := range reads { // a copy from disk is whole: nothing here shows the text, so none is kept
+	for i := range reads { // one just read from its tracker is whole: nothing here shows the text, so none is kept
 		reads[i].Snapshot = reads[i].Snapshot.Slim()
 	}
 	dirs := make([]string, len(disc.Projects))
@@ -568,7 +571,7 @@ func (e *Engine) lastGood() (core.TaskSnapshot, bool) {
 	if e.cfg.Demo {
 		return core.TaskSnapshot{}, false
 	}
-	snap, ok := core.LastGood(&e.snaps, e.diskStore(), e.stillWanted())
+	snap, ok := core.LastGood(&e.snaps, core.SlimReads(e.diskStore()), e.stillWanted())
 	if ok && snap.ReadAt.IsZero() {
 		snap.ReadAt = e.cfg.Now()
 	}
@@ -587,9 +590,10 @@ func (e *Engine) stillWanted() func(string) bool {
 	if eff, err := core.LoadEffective(st, cwd); err == nil {
 		rules = eff.Config.ScanRules()
 	}
+	compiled := rules.Compile()
 	return func(dir string) bool {
 		_, err := os.Stat(filepath.Join(dir, ".beads"))
-		return err == nil && !rules.Excluded(dir)
+		return err == nil && !compiled.Excluded(dir)
 	}
 }
 

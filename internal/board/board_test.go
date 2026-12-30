@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 
 // fakeRun answers by joined argv (the binary path is ignored): out, stderr and exit per key.
 type fakeRun struct {
+	mu    sync.Mutex
 	out   map[string]string
 	errs  map[string]string
 	exit  map[string]int
@@ -25,7 +27,9 @@ type fakeRun struct {
 
 func (f *fakeRun) RunSplit(_ context.Context, bin string, args ...string) ([]byte, []byte, int, error) {
 	k := bin + "|" + strings.Join(args, " ")
+	f.mu.Lock()
 	f.calls = append(f.calls, k)
+	f.mu.Unlock()
 	for key, err := range f.err {
 		if strings.Contains(k, key) {
 			return nil, nil, -1, err
@@ -1094,5 +1098,52 @@ func TestDoctorDoesNotWarnWhenNoBoardIsSelected(t *testing.T) {
 	}
 	if !warn {
 		t.Fatal("a real read failure still warns")
+	}
+}
+
+// barrierRun holds every thread and task read until all of them are in flight: reads made one after
+// another never fill it and fail. No wall-clock bound, so a loaded machine cannot flake it.
+type barrierRun struct {
+	arrived sync.WaitGroup
+	inner   *fakeRun
+}
+
+func (s *barrierRun) RunSplit(ctx context.Context, bin string, args ...string) ([]byte, []byte, int, error) {
+	if len(args) > 0 && (args[0] == "read" || args[0] == "tasks") {
+		s.arrived.Done()
+		all := make(chan struct{})
+		go func() { s.arrived.Wait(); close(all) }()
+		select {
+		case <-all:
+		case <-time.After(5 * time.Second):
+			return nil, nil, -1, errors.New("the reads did not overlap")
+		}
+	}
+	return s.inner.RunSplit(ctx, bin, args...)
+}
+
+func TestBoardReadsChannelsAndTasksConcurrently(t *testing.T) {
+	f := helpRuns(t)
+	f.out["channels list --json --limit 50"] = `{"channels":[
+		{"path":"team/a","lastIndex":3,"messages":1,"threads":1},
+		{"path":"team/b","lastIndex":2,"messages":1,"threads":1},
+		{"path":"team/c","lastIndex":1,"messages":1,"threads":1}
+	]}`
+	for _, ch := range []string{"team/a", "team/b", "team/c"} {
+		f.out["read "+ch+" --json --limit 5"] = `{"threads":[{"message":{"id":"m-` + ch + `","channel":"` + ch + `","text":"hi","createdAt":"2026-12-28T10:00:00Z"},"replies":0}]}`
+	}
+	f.out["tasks --json --limit 20"] = `{"tasks":[]}`
+	run := &barrierRun{inner: f}
+	run.arrived.Add(4)
+	m := New(Options{LookPath: look("board"), Runner: run})
+	if d := m.Detect(context.Background()); d.State != core.Ready {
+		t.Fatalf("Detect = %+v", d)
+	}
+	rep, err := m.Board(context.Background())
+	if err != nil {
+		t.Fatalf("Board: %v", err)
+	}
+	if rep.Reason != "" || len(rep.Threads) != 3 {
+		t.Fatalf("threads = %d, reason = %q, want 3 and none", len(rep.Threads), rep.Reason)
 	}
 }

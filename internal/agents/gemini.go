@@ -131,8 +131,7 @@ func parseGemini(head []byte, lines [][]byte) session {
 }
 
 func readGemini(fsys fs.FS, f fileRef, b *budget) (session, bool) {
-	head := headLine(fsys, f.name, b)
-	lines, mod, err := tailLines(fsys, f.name, b)
+	head, lines, mod, err := headAndTailLines(fsys, f.name, b)
 	if err != nil {
 		return session{}, false
 	}
@@ -149,26 +148,35 @@ const maxRegistry = 1 << 20
 
 var geminiSlugRE = regexp.MustCompile(`^[a-z0-9-]{1,128}$`)
 
-// geminiProjectDirs are the project folders (under ~/.gemini/tmp) that may hold a directory's sessions: the
-// registered slug, then the legacy SHA-256 folder. A slug that is not the plain shape Gemini itself enforces
-// is ignored, so a registry cannot point a read elsewhere.
-func geminiProjectDirs(registry []byte, cwd string) []string {
+func parseGeminiRegistry(registry []byte) map[string]string {
 	var reg struct {
 		Projects map[string]string `json:"projects"`
 	}
+	if json.Unmarshal(registry, &reg) != nil {
+		return nil
+	}
+	return reg.Projects
+}
+
+func geminiProjectDirsFromMap(projects map[string]string, cwd string) []string {
 	var out []string
-	if json.Unmarshal(registry, &reg) == nil {
-		if slug := reg.Projects[cwd]; geminiSlugRE.MatchString(slug) {
-			out = append(out, slug)
-		}
+	if slug := projects[cwd]; geminiSlugRE.MatchString(slug) {
+		out = append(out, slug)
 	}
 	sum := sha256.Sum256([]byte(cwd))
 	return append(out, hex.EncodeToString(sum[:]))
 }
 
+// geminiProjectDirs are the project folders (under ~/.gemini/tmp) that may hold a directory's sessions: the
+// registered slug, then the legacy SHA-256 folder. A slug that is not the plain shape Gemini itself enforces
+// is ignored, so a registry cannot point a read elsewhere.
+func geminiProjectDirs(registry []byte, cwd string) []string {
+	return geminiProjectDirsFromMap(parseGeminiRegistry(registry), cwd)
+}
+
 // geminiSessionsFor reads, for each directory a Gemini CLI process runs in, the newest session files of that
 // directory's project folder.
-func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc) map[string][]session {
+func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc, gen uint64) map[string][]session {
 	out := map[string][]session{}
 	if l.o.FS == nil {
 		return out
@@ -180,12 +188,13 @@ func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc
 	sc.dirs = append(sc.dirs, "Gemini CLI")
 	b, n := &budget{left: harnessScanBytes}, 0
 	registry, _ := readBounded(l.o.FS, path.Join(l.geminiDir(), "projects.json"), maxRegistry)
+	projects := parseGeminiRegistry(registry)
 	for _, p := range aps {
 		if p.Harness != core.HarnessGemini || !path.IsAbs(p.Cwd) || out[p.Cwd] != nil {
 			continue
 		}
 		out[p.Cwd] = []session{}
-		for _, project := range geminiProjectDirs(registry, p.Cwd) {
+		for _, project := range geminiProjectDirsFromMap(projects, p.Cwd) {
 			files := newestMatching(l.o.FS, path.Join(tmp, project, "chats"), 4, func(name string) bool { return strings.HasPrefix(name, "session-") })
 			for _, f := range files {
 				if n >= maxHarnessFiles || ctx.Err() != nil {
@@ -193,7 +202,9 @@ func (l *Local) geminiSessionsFor(ctx context.Context, sc *scan, aps []agentProc
 				}
 				n++
 				sc.sessionFiles++
-				if s, ok := readGemini(l.o.FS, f, b); ok {
+				if s, ok := l.readCachedSession(ctx, core.HarnessGemini, f, gen, func() (session, bool) {
+					return readGemini(l.o.FS, f, b)
+				}); ok {
 					s.Cwd = p.Cwd
 					out[p.Cwd] = append(out[p.Cwd], s)
 				}

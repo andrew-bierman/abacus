@@ -65,24 +65,25 @@ func (s Sort) Flip() Sort { return Sort{Key: s.Key, Desc: !s.Desc} }
 
 // statusRank orders the known statuses by how far along they are; an unknown status goes last.
 func statusRank(s string) int {
-	for i, k := range []string{"open", "in_progress", "blocked", "deferred", "closed"} {
-		if s == k {
-			return i
-		}
+	switch s {
+	case "open":
+		return 0
+	case "in_progress":
+		return 1
+	case "blocked":
+		return 2
+	case "deferred":
+		return 3
+	case "closed":
+		return 4
+	default:
+		return 5
 	}
-	return 5
 }
 
-// sortItem is a row being ordered: the text its key compares, lowered once, and its place before the sort.
-type sortItem struct {
-	*row
-	text  string
-	place int
-}
-
-// cmp compares two rows on the key alone: -1, 0 or +1 in ascending order, and whether the
+// cmpKeyRow compares two rows on the key alone: -1, 0 or +1 in ascending order, and whether the
 // value is missing on either side (a missing value sorts last in both directions).
-func cmpKey(k SortKey, a, b *sortItem) (c int, missing bool) {
+func cmpKeyRow(k SortKey, a, b *row) (c int, missing bool) {
 	switch k {
 	case SortPriority:
 		return cmpInt(a.Priority, b.Priority), false
@@ -93,14 +94,14 @@ func cmpKey(k SortKey, a, b *sortItem) (c int, missing bool) {
 	case SortDeferred:
 		return cmpTime(a.deferUntil, b.deferUntil)
 	case SortTitle:
-		return cmpText(a.Title, b.Title, a.text, b.text)
+		return cmpTextFold(a.Title, b.Title)
 	case SortStatus:
 		if c := cmpInt(statusRank(a.Status), statusRank(b.Status)); c != 0 {
 			return c, false
 		}
 		return strings.Compare(a.Status, b.Status), false
 	case SortType:
-		return cmpText(a.Type, b.Type, a.text, b.text)
+		return cmpTextFold(a.Type, b.Type)
 	case SortDeps:
 		if c := cmpInt(a.BlockedBy, b.BlockedBy); c != 0 {
 			return c, false
@@ -136,9 +137,10 @@ func cmpTime(a, b time.Time) (int, bool) {
 	return 0, false
 }
 
-// compare is the whole comparator: the key in the chosen direction, a missing value last, then id.
-func compare(s Sort, a, b *sortItem) int {
-	c, missing := cmpKey(s.Key, a, b)
+// compareRows is the whole comparator: the key in the chosen direction, a missing value last, then id.
+// Callers use slices.SortStableFunc so duplicate ids preserve input order without an index wrapper.
+func compareRows(s Sort, a, b *row) int {
+	c, missing := cmpKeyRow(s.Key, a, b)
 	if c != 0 {
 		if s.Desc && !missing {
 			c = -c
@@ -148,15 +150,29 @@ func compare(s Sort, a, b *sortItem) int {
 	if c := natural(a.ID, b.ID); c != 0 {
 		return c
 	}
-	if c := strings.Compare(a.ID, b.ID); c != 0 {
-		return c
-	}
-	return cmpInt(a.place, b.place) // an id twice: as they came
+	return strings.Compare(a.ID, b.ID)
 }
 
-// cmpText compares text without regard to case, with runs of digits as numbers ("task 2" before "task 10"); an
-// empty value is missing and sorts last in both directions. lowA and lowB are a and b in lower case.
-func cmpText(a, b, lowA, lowB string) (int, bool) {
+func isASCIIBytes(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCIIByte(c byte) byte {
+	if 'A' <= c && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
+}
+
+// cmpTextFold compares text without regard to case, with runs of digits as numbers ("task 2" before
+// "task 10"); an empty value is missing and sorts last in both directions. ASCII text is compared
+// in place without allocating lowercased copies.
+func cmpTextFold(a, b string) (int, bool) {
 	switch {
 	case a == "" && b == "":
 		return 0, true
@@ -165,10 +181,40 @@ func cmpText(a, b, lowA, lowB string) (int, bool) {
 	case b == "":
 		return -1, true
 	}
-	if c := natural(lowA, lowB); c != 0 {
+	var c int
+	if isASCIIBytes(a) && isASCIIBytes(b) {
+		c = naturalFoldASCII(a, b)
+	} else {
+		c = natural(strings.ToLower(a), strings.ToLower(b))
+	}
+	if c != 0 {
 		return c, false
 	}
 	return strings.Compare(a, b), false
+}
+
+// naturalFoldASCII is natural(strings.ToLower(a), strings.ToLower(b)) for ASCII strings without allocating.
+func naturalFoldASCII(a, b string) int {
+	for a != "" && b != "" {
+		if isDigit(a[0]) && isDigit(b[0]) {
+			i, j := digitRun(a), digitRun(b)
+			x, y := strings.TrimLeft(a[:i], "0"), strings.TrimLeft(b[:j], "0")
+			if len(x) != len(y) {
+				return cmpInt(len(x), len(y))
+			}
+			if c := strings.Compare(x, y); c != 0 {
+				return c
+			}
+			a, b = a[i:], b[j:]
+			continue
+		}
+		ca, cb := lowerASCIIByte(a[0]), lowerASCIIByte(b[0])
+		if ca != cb {
+			return cmpInt(int(ca), int(cb))
+		}
+		a, b = a[1:], b[1:]
+	}
+	return cmpInt(len(a), len(b))
 }
 
 // natural is strings.Compare with each run of digits compared by value (a longer run of zeros only breaks a tie).
@@ -205,18 +251,5 @@ func digitRun(s string) int {
 }
 
 func sortRows(rows []*row, s Sort) {
-	items := make([]sortItem, len(rows))
-	for i, r := range rows {
-		items[i] = sortItem{row: r, place: i}
-		switch s.Key {
-		case SortTitle:
-			items[i].text = strings.ToLower(r.Title)
-		case SortType:
-			items[i].text = strings.ToLower(r.Type)
-		}
-	}
-	slices.SortFunc(items, func(a, b sortItem) int { return compare(s, &a, &b) })
-	for i := range items {
-		rows[i] = items[i].row
-	}
+	slices.SortStableFunc(rows, func(a, b *row) int { return compareRows(s, a, b) })
 }

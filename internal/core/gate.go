@@ -32,6 +32,11 @@ func (g *gate) claim(id uint64) error {
 // do claims id (ErrAlreadyApplied if it was used), records the attempt e (fail closed), runs
 // the write, and records its outcome. An outcome that cannot be known is recorded as "unknown".
 func (g *gate) do(id uint64, e AuditEntry, run func() error) error {
+	return g.doAnnotated(id, e, run, nil)
+}
+
+// doAnnotated is do with a hook that adds to the outcome entry what only the write could say.
+func (g *gate) doAnnotated(id uint64, e AuditEntry, run func() error, annotate func(*AuditEntry)) error {
 	g.mu.Lock()
 	if g.applied[id] {
 		g.mu.Unlock()
@@ -53,6 +58,9 @@ func (g *gate) do(id uint64, e AuditEntry, run func() error) error {
 		case errors.Is(err, ErrAppliedMismatch):
 			e.Phase = "applied-mismatch" // it landed; the result is not the one asked for
 		}
+	}
+	if annotate != nil {
+		annotate(&e)
 	}
 	_ = g.audit.Record(e) // the attempt line already exists; a failed result line must not mask the outcome
 	return err

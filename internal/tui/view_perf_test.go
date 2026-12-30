@@ -278,6 +278,8 @@ func TestLargeFramesDrawOnlyTheWindow(t *testing.T) {
 		{"kanban20k", 20_000},     // 3,400; every card: 449,000
 		{"board5k", 30_000},       // 3,300; every row: 630,000
 		{"agents3k", 60_000},      // 19,000; every row: 351,000
+		{"leases3k", 25_000},      // windowed via lazyRows; every row: >150,000
+		{"queues3k", 25_000},      // windowed via lazyRows; every row: >250,000
 		{"graphWhole20k", 10_000}, // 2,500; every task shown: 17,700
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -285,6 +287,30 @@ func TestLargeFramesDrawOnlyTheWindow(t *testing.T) {
 			_ = m.View()
 			if got := testing.AllocsPerRun(3, func() { _ = m.View() }); got > tc.budget {
 				t.Errorf("a frame took %.0f allocations (budget %.0f): rows that are off screen are being drawn", got, tc.budget)
+			}
+		})
+	}
+}
+
+// Moving the cursor one row in a large list does not copy every row id into a fresh slice.
+func TestLargeListCursorMoveAvoidsFullIDSlice(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		budget float64
+	}{
+		{"board5k", 1_000},
+		{"agents3k", 1_000},
+		{"leases3k", 1_000},
+		{"queues3k", 1_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := perfCase(t, tc.name, colorTheme())
+			_ = m.View()
+			if got := testing.AllocsPerRun(5, func() {
+				press(m, "j")
+				press(m, "k")
+			}); got > tc.budget {
+				t.Errorf("cursor move took %.0f allocations (budget %.0f)", got, tc.budget)
 			}
 		})
 	}

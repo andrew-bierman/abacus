@@ -88,7 +88,7 @@ struct KanbanView: View {
     }
 }
 
-struct KanbanCardView: View {
+struct KanbanCardView: View, Equatable {
     let card: KanbanCard
     let selected: Bool
     var body: some View {
@@ -257,6 +257,7 @@ struct HistoryView: View {
                 if r.truncated == true { Text("Older events are not shown.").foregroundStyle(.secondary) }
                 if (r.events ?? []).isEmpty { Text("Nothing recorded yet.").foregroundStyle(.secondary) }
             }
+            .refreshable { await model.refreshCurrent() }
         }
         }
     }
@@ -286,6 +287,17 @@ struct HistoryView: View {
 
 struct InsightsView: View {
     let model: AppModel
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    private var isCompactWidth: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         screen.screenToolbar(model)
@@ -317,14 +329,40 @@ struct InsightsView: View {
                 }
                 .padding(Space.lg)
             }
+            .refreshable { await model.refreshCurrent() }
         }
     }
 
+    @ViewBuilder
     func counts(_ c: TasksCounts) -> some View {
-        Grid(horizontalSpacing: Space.xl, verticalSpacing: Space.xs) {
-            GridRow { ForEach(Self.countCells(c), id: \.0) { cell in VStack { Text(cell.1, format: .number).font(.metric); Text(LocalizedStringKey(cell.0)).rowDetail() }
-                .accessibilityElement(children: .combine).accessibilityLabel("\(cell.0), \(cell.1)") } }
+        let cells = Self.countCells(c)
+        if isCompactWidth {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: Layout.fieldMinWidth), spacing: Space.sm)],
+                spacing: Space.md
+            ) {
+                ForEach(cells, id: \.0) { cell in
+                    countCell(cell)
+                }
+            }
+        } else {
+            Grid(horizontalSpacing: Space.xl, verticalSpacing: Space.xs) {
+                GridRow {
+                    ForEach(cells, id: \.0) { cell in
+                        countCell(cell)
+                    }
+                }
+            }
         }
+    }
+
+    private func countCell(_ cell: (String, Int)) -> some View {
+        VStack {
+            Text(cell.1, format: .number).font(.metric)
+            Text(LocalizedStringKey(cell.0)).rowDetail()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(cell.0), \(cell.1)")
     }
 
     nonisolated static func countCells(_ c: TasksCounts) -> [(String, Int)] {
@@ -403,6 +441,7 @@ struct SearchView: View {
                             } header: { Safe("\(g.title) (\(g.total))") }
                         }
                     }
+                    .refreshable { await model.refreshCurrent() }
                 }
             }
         }

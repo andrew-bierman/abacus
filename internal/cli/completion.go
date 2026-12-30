@@ -62,6 +62,8 @@ func completionVerbs(cmd string) []string {
 		return taskVerbs
 	case "board":
 		return boardVerbs
+	case "queues":
+		return queueVerbs
 	case "config":
 		return configVerbs
 	case "rex":

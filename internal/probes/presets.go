@@ -125,6 +125,237 @@ var builtinPresets = map[string]Preset{
   }]
 }`,
 	},
+	"tailscale": {
+		Name:              "tailscale",
+		Description:       "Tailnet self status and online/offline peers as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"tailscale", "status", "--json"},
+		DefaultTTLSeconds: 60,
+		// Phones report HostName "localhost", so peers are named by their MagicDNS label first.
+		Map: `def peer_name: if (.DNSName // "") != "" then (.DNSName | split(".")[0]) elif (.HostName // "") != "" then (.HostName | tostring) else "peer" end;
+  ((.Peer // {}) | to_entries | map(.value) | sort_by([(if .Online == true then 0 else 1 end), (peer_name | ascii_downcase)])) as $peers
+| ([$peers[] | select(.Online == true)] | length) as $online
+| (($peers | length) - $online) as $offline
+| (if (.BackendState // "") != "" then (.BackendState | tostring) else "unknown" end) as $state
+| (if $state == "Running" then "ok" else "warn" end) as $stateTone
+| ((.Self // {}) as $self |
+    (if ($self.DNSName // "") != "" then ($self.DNSName | tostring | rtrimstr("."))
+     elif ($self.HostName // "") != "" then ($self.HostName | tostring)
+     else $host end) as $selfName
+  | ((($self.TailscaleIPs // [])[0] // "-") | tostring) as $selfIP
+  | {
+      schema: "abacus.card.v1",
+      id: "tailscale-fleet",
+      title: "Tailnet Fleet",
+      subtitle: $selfName,
+      icon: "network",
+      tone: $stateTone,
+      probe: "tailscale",
+      source: "tailscale status --json",
+      host: $host,
+      collected_at: $now,
+      ttl_seconds: 60,
+      blocks: [
+        {
+          type: "badge",
+          label: $state,
+          value: (if (.Version // "") != "" then ("v" + (.Version | tostring)) else "" end),
+          tone: $stateTone
+        },
+        {
+          type: "stat",
+          label: "Online",
+          value: ($online | tostring),
+          unit: "peers",
+          tone: (if $online > 0 then "ok" else "muted" end)
+        },
+        {
+          type: "stat",
+          label: "Offline",
+          value: ($offline | tostring),
+          unit: "peers",
+          tone: (if $offline > 0 then "warn" else "muted" end)
+        },
+        {
+          type: "kv_list",
+          title: "Local Node",
+          items: [
+            {key: "Self", value: $selfName, copyable: true},
+            {key: "Tailscale IP", value: $selfIP, copyable: true}
+          ]
+        },
+        {
+          type: "table",
+          title: "Peers",
+          columns: [
+            {key: "host", label: "Host"},
+            {key: "os", label: "OS"},
+            {key: "ip", label: "IP"},
+            {key: "status", label: "Status", align: "right"}
+          ],
+          rows: [$peers[:24][] | [
+            peer_name,
+            (if (.OS // "") != "" then (.OS | tostring) else "-" end),
+            (((.TailscaleIPs // [])[0] // "-") | tostring),
+            (if .Online == true then "online" else "offline" end)
+          ]]
+        }
+      ],
+      actions: (
+        [{kind: "refresh", label: "Refresh", target: "tailscale"}]
+        + (if $selfIP != "-" then [{kind: "copy", label: "Copy Tailscale IP", value: $selfIP}] else [] end)
+      )
+    }
+  )`,
+	},
+	"docker": {
+		Name:              "docker",
+		Description:       "Docker engine container counts and host resources as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"docker", "info", "--format", "{{json .}}"},
+		DefaultTTLSeconds: 60,
+		// "docker info" exits 0 with zeroed counts when the daemon is unreachable.
+		Map: `if ((.ServerErrors // []) | length) > 0 then error("docker daemon unreachable: " + (.ServerErrors[0] | tostring)) else . end
+| (.ContainersRunning // 0) as $running
+| (.ContainersPaused // 0) as $paused
+| (.ContainersStopped // 0) as $stopped
+| (.Containers // ($running + $paused + $stopped)) as $total
+| (.Images // 0) as $images
+| (if (.MemTotal // 0) > 0 then (((.MemTotal / 1073741824) | floor | tostring) + " GiB") else "-" end) as $mem
+| {
+    schema: "abacus.card.v1",
+    id: "docker-engine",
+    title: "Docker Engine",
+    subtitle: (if (.Name // "") != "" then (.Name | tostring) else $host end),
+    icon: "shippingbox",
+    tone: (if $running > 0 then "ok" else "muted" end),
+    probe: "docker",
+    source: "docker info --format {{json .}}",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: (
+      [
+        {
+          type: "badge",
+          label: (if $running > 0 then "running" else "idle" end),
+          value: (if (.ServerVersion // "") != "" then ("v" + (.ServerVersion | tostring)) else "" end),
+          tone: (if $running > 0 then "ok" else "muted" end)
+        },
+        {
+          type: "stat",
+          label: "Running",
+          value: ($running | tostring),
+          unit: "containers",
+          tone: (if $running > 0 then "ok" else "muted" end)
+        },
+        {
+          type: "stat",
+          label: "Stopped",
+          value: ($stopped | tostring),
+          unit: "containers",
+          tone: (if $stopped > 0 then "warn" else "muted" end)
+        },
+        {
+          type: "stat",
+          label: "Images",
+          value: ($images | tostring),
+          tone: "info"
+        }
+      ]
+      + (if $total > 0 then [{
+          type: "progress",
+          label: "Active containers",
+          progress: $running,
+          max: $total,
+          display: (($running | tostring) + " / " + ($total | tostring)),
+          tone: (if $running > 0 then "ok" else "muted" end)
+        }] else [] end)
+      + [
+        {
+          type: "kv_list",
+          title: "Engine",
+          items: [
+            {key: "Version", value: (if (.ServerVersion // "") != "" then (.ServerVersion | tostring) else "-" end)},
+            {key: "CPUs", value: ((.NCPU // 0) | tostring)},
+            {key: "Memory", value: $mem},
+            {key: "Storage", value: (if (.Driver // "") != "" then (.Driver | tostring) else "-" end)}
+          ]
+        }
+      ]
+    ),
+    actions: [{kind: "refresh", label: "Refresh", target: "docker"}]
+  }`,
+	},
+	"gh-runs": {
+		Name:              "gh-runs",
+		Description:       "Recent GitHub Actions workflow runs as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"gh", "run", "list", "--limit", "8", "--json", "databaseId,displayTitle,status,conclusion,headBranch,workflowName"},
+		DefaultTTLSeconds: 60,
+		Map: `(if type == "array" then . else [] end) as $runs
+| ([$runs[] | select(.conclusion == "success")] | length) as $passing
+| ([$runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure")] | length) as $failing
+| ([$runs[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending" or .status == "requested")] | length) as $active
+| (if $failing > 0 then "fail" elif $active > 0 then "warn" elif $passing > 0 then "ok" else "muted" end) as $tone
+| (if $failing > 0 then "failing" elif $active > 0 then "running" elif $passing > 0 then "passing" else "idle" end) as $label
+| {
+    schema: "abacus.card.v1",
+    id: "gh-actions-runs",
+    title: "GitHub Actions",
+    subtitle: "Recent workflow runs",
+    icon: "bolt",
+    tone: $tone,
+    probe: "gh-runs",
+    source: "gh run list --json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "badge",
+        label: $label,
+        value: (($runs | length | tostring) + " runs"),
+        tone: $tone
+      },
+      {
+        type: "stat",
+        label: "Passing",
+        value: ($passing | tostring),
+        tone: (if $passing > 0 then "ok" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Failing",
+        value: ($failing | tostring),
+        tone: (if $failing > 0 then "fail" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Active",
+        value: ($active | tostring),
+        tone: (if $active > 0 then "info" else "muted" end)
+      },
+      {
+        type: "table",
+        title: "Recent Runs",
+        columns: [
+          {key: "workflow", label: "Workflow"},
+          {key: "branch", label: "Branch"},
+          {key: "run", label: "Run"},
+          {key: "result", label: "Result", align: "right"}
+        ],
+        rows: [$runs[:20][] | [
+          (if (.workflowName // "") != "" then (.workflowName | tostring) else "workflow" end),
+          (if (.headBranch // "") != "" then (.headBranch | tostring) else "-" end),
+          (if (.displayTitle // "") != "" then (.displayTitle | tostring) else ("#" + ((.databaseId // 0) | tostring)) end),
+          (if (.conclusion // "") != "" then (.conclusion | tostring) elif (.status // "") != "" then (.status | tostring) else "unknown" end)
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "gh-runs"}]
+  }`,
+	},
 }
 
 // LookupPreset returns a built-in probe preset by name.
