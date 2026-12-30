@@ -60,19 +60,12 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 
 	for page := 1; page <= p.maxPages && nextURL != ""; page++ {
 		visited[nextURL] = struct{}{}
-		body, headers, _, err := p.doGETCached(ctx, nextURL)
+		pageIssues, headers, _, err := p.doGETCachedIssuesPage(ctx, nextURL, page)
 		if err != nil {
 			return core.TaskSnapshot{}, err
 		}
-		var pageItems []restIssue
-		if err := json.Unmarshal(body, &pageItems); err != nil {
-			return core.TaskSnapshot{}, fmt.Errorf("decode GitHub issues page %d: %w", page, err)
-		}
-		for _, raw := range pageItems {
-			if raw.PullRequest != nil {
-				continue // GitHub's /issues endpoint includes pull requests.
-			}
-			issues = appendOrUpdateIssue(issues, idxByID, mapRestIssue(raw, ""))
+		for _, mapped := range pageIssues {
+			issues = appendOrUpdateIssue(issues, idxByID, mapped)
 		}
 
 		next := parseNextLink(headers.Get("Link"))
@@ -171,8 +164,69 @@ func (p *Provider) doGETCached(ctx context.Context, rawURL string) ([]byte, http
 		return cached.body, merged, status, nil
 	}
 
-	p.storeETag(rawURL, headers, body)
+	p.storeETag(rawURL, headers, body, nil, false)
 	return body, headers, status, nil
+}
+
+// doGETCachedIssuesPage fetches one REST issues page and caches the mapped issues alongside
+// the ETag entry so subsequent HTTP 304 responses skip JSON decoding and dependency parsing.
+func (p *Provider) doGETCachedIssuesPage(ctx context.Context, rawURL string, page int) ([]core.TaskIssue, http.Header, int, error) {
+	cached, hasCached := p.lookupETag(rawURL)
+	body, headers, status, err := p.doGETConditional(ctx, rawURL, cached.etag)
+	if err != nil {
+		return nil, headers, status, err
+	}
+	if status == http.StatusNotModified {
+		if !hasCached {
+			return nil, headers, status, fmt.Errorf("GitHub returned HTTP 304 without cached response for %s", rawURL)
+		}
+		merged := p.touchETag(rawURL, cached, headers)
+		if cached.hasParsedIssues {
+			return cloneTaskIssues(cached.parsedIssues), merged, status, nil
+		}
+		decoded, decErr := decodeRestIssuesPage(cached.body, page)
+		if decErr != nil {
+			return nil, merged, status, decErr
+		}
+		p.cacheParsedIssues(rawURL, cached.etag, decoded)
+		return decoded, merged, status, nil
+	}
+
+	decoded, decErr := decodeRestIssuesPage(body, page)
+	if decErr != nil {
+		return nil, headers, status, decErr
+	}
+	p.storeETag(rawURL, headers, body, decoded, true)
+	return decoded, headers, status, nil
+}
+
+func decodeRestIssuesPage(body []byte, page int) ([]core.TaskIssue, error) {
+	var pageItems []restIssue
+	if err := json.Unmarshal(body, &pageItems); err != nil {
+		return nil, fmt.Errorf("decode GitHub issues page %d: %w", page, err)
+	}
+	out := make([]core.TaskIssue, 0, len(pageItems))
+	for _, raw := range pageItems {
+		if raw.PullRequest != nil {
+			continue // GitHub's /issues endpoint includes pull requests.
+		}
+		out = append(out, mapRestIssue(raw, ""))
+	}
+	return out, nil
+}
+
+func (p *Provider) cacheParsedIssues(rawURL, etag string, issues []core.TaskIssue) {
+	if etag == "" {
+		return
+	}
+	cloned := cloneTaskIssues(issues)
+	p.cacheMu.Lock()
+	if cur, ok := p.etagCache[rawURL]; ok && cur.etag == etag {
+		cur.parsedIssues = cloned
+		cur.hasParsedIssues = true
+		p.etagCache[rawURL] = cur
+	}
+	p.cacheMu.Unlock()
 }
 
 func (p *Provider) lookupETag(rawURL string) (etagCacheEntry, bool) {
@@ -183,30 +237,34 @@ func (p *Provider) lookupETag(rawURL string) (etagCacheEntry, bool) {
 }
 
 func (p *Provider) touchETag(rawURL string, cached etagCacheEntry, freshHeaders http.Header) http.Header {
-	merged := cached.headers.Clone()
-	if merged == nil {
-		merged = make(http.Header)
-	}
-	for k, vv := range freshHeaders {
-		merged[k] = append([]string(nil), vv...)
-	}
-
 	p.cacheMu.Lock()
 	defer p.cacheMu.Unlock()
 	p.cacheHits++
 	p.cacheSeq++
+
+	base := cached.headers
+	if cur, ok := p.etagCache[rawURL]; ok && cur.headers != nil {
+		base = cur.headers
+	}
+	merged := base.Clone()
+	if merged == nil {
+		merged = make(http.Header, len(freshHeaders))
+	}
+	for k, vv := range freshHeaders {
+		merged[k] = append([]string(nil), vv...)
+	}
 	if cur, ok := p.etagCache[rawURL]; ok {
 		if newETag := strings.TrimSpace(freshHeaders.Get("ETag")); newETag != "" {
 			cur.etag = newETag
 		}
-		cur.headers = merged.Clone()
+		cur.headers = merged
 		cur.lastUsed = p.cacheSeq
 		p.etagCache[rawURL] = cur
 	}
-	return merged
+	return merged.Clone()
 }
 
-func (p *Provider) storeETag(rawURL string, headers http.Header, body []byte) {
+func (p *Provider) storeETag(rawURL string, headers http.Header, body []byte, parsedIssues []core.TaskIssue, hasParsed bool) {
 	etag := strings.TrimSpace(headers.Get("ETag"))
 
 	p.cacheMu.Lock()
@@ -219,12 +277,18 @@ func (p *Provider) storeETag(rawURL string, headers http.Header, body []byte) {
 		delete(p.etagCache, rawURL)
 		return
 	}
+	var cachedIssues []core.TaskIssue
+	if hasParsed {
+		cachedIssues = cloneTaskIssues(parsedIssues)
+	}
 	p.cacheSeq++
 	p.etagCache[rawURL] = etagCacheEntry{
-		etag:     etag,
-		body:     body,
-		headers:  headers.Clone(),
-		lastUsed: p.cacheSeq,
+		etag:            etag,
+		body:            body,
+		headers:         headers.Clone(),
+		parsedIssues:    cachedIssues,
+		hasParsedIssues: hasParsed,
+		lastUsed:        p.cacheSeq,
 	}
 	for len(p.etagCache) > maxETagCacheEntries {
 		var oldestKey string
