@@ -274,7 +274,7 @@ func TestFactoryEventStreamNavigationAndRendering(t *testing.T) {
 	}
 
 	stream := NewFactoryEventStream(snap, now)
-	th := asciiTheme()
+	th := asciiTheme().WithASCII(true)
 
 	// Navigation + JumpNextNeedsYou.
 	stream.MoveDown()
