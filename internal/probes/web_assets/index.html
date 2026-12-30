@@ -1436,9 +1436,21 @@
 
         function scrubAtClientX(clientX) {
           const rect = svg.getBoundingClientRect();
-          if (!rect.width) return;
-          const rel = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-          const idx = nums.length === 1 ? 0 : Math.round(rel * (nums.length - 1));
+          if (!rect.width || !rect.height) return;
+          let svgX;
+          const ctm = svg.getScreenCTM ? svg.getScreenCTM() : null;
+          if (ctm && svg.createSVGPoint) {
+            const pt = svg.createSVGPoint();
+            pt.x = clientX;
+            pt.y = rect.top + rect.height / 2;
+            svgX = pt.matrixTransform(ctm.inverse()).x;
+          } else {
+            svgX = ((clientX - rect.left) / rect.width) * 180;
+          }
+          let idx = 0;
+          for (let i = 1; i < coords.length; i++) {
+            if (Math.abs(parseFloat(coords[i][0]) - svgX) < Math.abs(parseFloat(coords[idx][0]) - svgX)) idx = i;
+          }
           const c = coords[idx];
           guide.setAttribute("x1", c[0]);
           guide.setAttribute("x2", c[0]);
