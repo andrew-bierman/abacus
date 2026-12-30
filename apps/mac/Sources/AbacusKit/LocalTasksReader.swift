@@ -447,63 +447,18 @@ public enum LocalTasksReader {
         }
     }
 
-    /// Zero-`DateFormatter` parser supporting full RFC 3339 plus UTC `YYYY-MM-DD`,
-    /// `YYYY-MM-DDTHH:MM:SS`, and `YYYY-MM-DD HH:MM:SS`.
     private static func date(_ raw: String?) -> Date? {
         guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         if let date = TaskSourceSnapshot.parseRFC3339(text) { return date }
-        return parsePlainUTCDate(text)
-    }
-
-    private static func parsePlainUTCDate(_ text: String) -> Date? {
-        let bytes = text.utf8
-        var i = bytes.startIndex
-        let end = bytes.endIndex
-
-        func digits(_ count: Int) -> Int? {
-            var value = 0
-            for _ in 0..<count {
-                guard i < end else { return nil }
-                let b = bytes[i]
-                guard b >= 0x30 && b <= 0x39 else { return nil }
-                bytes.formIndex(after: &i)
-                value = value * 10 + Int(b - 0x30)
-            }
-            return value
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.isLenient = false
+        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: text) { return date }
         }
-        func consume(_ expected: UInt8) -> Bool {
-            guard i < end, bytes[i] == expected else { return false }
-            bytes.formIndex(after: &i)
-            return true
-        }
-
-        guard let year = digits(4), consume(0x2D),
-              let month = digits(2), consume(0x2D),
-              let day = digits(2),
-              (1...12).contains(month),
-              (1...TaskSourceSnapshot.daysInMonth(year: year, month: month)).contains(day)
-        else { return nil }
-
-        let hour: Int
-        let minute: Int
-        let second: Int
-        if i == end {
-            hour = 0; minute = 0; second = 0
-        } else {
-            let sep = bytes[i]
-            guard sep == 0x54 || sep == 0x20 else { return nil }
-            bytes.formIndex(after: &i)
-            guard let h = digits(2), consume(0x3A),
-                  let m = digits(2), consume(0x3A),
-                  let s = digits(2),
-                  i == end,
-                  (0...23).contains(h), (0...59).contains(m), (0...59).contains(s)
-            else { return nil }
-            hour = h; minute = m; second = s
-        }
-
-        let days = TaskSourceSnapshot.daysFromCivil(year: year, month: month, day: day)
-        return Date(timeIntervalSince1970: Double(days * 86_400 + hour * 3600 + minute * 60 + second))
+        return nil
     }
 }
 

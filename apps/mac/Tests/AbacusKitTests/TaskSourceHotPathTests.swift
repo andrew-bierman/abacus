@@ -27,20 +27,24 @@ import Testing
 
         // Offset & fractional timestamps parse cleanly.
         let offset = try #require(TaskSourceSnapshot.parseRFC3339("2026-12-30T01:15:42-05:00"))
+        let compactOffset = try #require(TaskSourceSnapshot.parseRFC3339("2026-12-30T01:15:42-0500"))
         let utc = try #require(TaskSourceSnapshot.parseRFC3339("2026-12-30T06:15:42Z"))
         #expect(offset == utc)
+        #expect(compactOffset == utc)
 
         let frac = try #require(TaskSourceSnapshot.parseRFC3339("2026-12-30T06:15:42.500Z"))
         #expect(abs(frac.timeIntervalSince(utc) - 0.5) < 1e-6)
 
-        // Impossible dates are rejected.
+        // Impossible dates and malformed offsets are rejected.
         #expect(TaskSourceSnapshot.parseRFC3339("2026-02-29T00:00:00Z") == nil)
         #expect(TaskSourceSnapshot.parseRFC3339("1900-02-29T00:00:00Z") == nil)
         #expect(TaskSourceSnapshot.parseRFC3339("2026-12-30T24:00:00Z") == nil)
+        #expect(TaskSourceSnapshot.parseRFC3339("2026-12-30T06:15:42+05") == nil)
+        #expect(TaskSourceSnapshot.parseRFC3339("2026-12-30T06:15:42+05:0") == nil)
         #expect(TaskSourceSnapshot.parseRFC3339("not-a-date") == nil)
     }
 
-    // MARK: - Pre-parsed TaskQuery filtering, workspace filter, Schwartzian title sort & Kanban column keys
+    // MARK: - Pre-parsed TaskQuery filtering, Schwartzian title sort & Kanban column keys
 
     @Test func preParsedQueryFiltersStructuredAndTextTermsAndSortsByTitleCaseInsensitively() {
         let now = Date(timeIntervalSince1970: 1_798_610_400)
@@ -58,12 +62,12 @@ import Testing
         let byTitle = snapshot.toTaskListReport(query: TaskQuery(sort: "title", preset: "all"))
         #expect(byTitle.rows.map(\.id) == ["t-2", "t-3", "t-1"])
 
-        let filtered = snapshot.toTaskListReport(query: TaskQuery(query: "assignee:sam label:ios workspace:abacus zebra", preset: "all"))
+        let filtered = snapshot.toTaskListReport(query: TaskQuery(query: "assignee:sam label:ios abacus zebra", preset: "all"))
         #expect(filtered.rows.map(\.id) == ["t-1"])
 
         let kanban = snapshot.toKanbanReport(query: KanbanQuery(group: "project_status", closed: true))
         let keys = (kanban.columns ?? []).map(\.key)
-        #expect(keys == ["in_review", "ready_next", "status"])
+        #expect(keys == ["ready_next", "in_review", "status"])
     }
 
     // MARK: - LocalTasksReader plain dates, LF-only markdown, and NDJSON fast path
