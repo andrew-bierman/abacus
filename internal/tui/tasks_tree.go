@@ -1,12 +1,12 @@
 package tui
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/taskview"
@@ -49,6 +49,15 @@ type taskTree struct {
 	hier   bool // the snapshot has at least one parent-child link
 	rep    core.TaskTreeReport
 	rows   []core.TaskRow // rep's rows as the list sees them
+
+	// Cached max guide and id widths for treeTable so cursor moves and redraws are O(1).
+	rev       uint64
+	statValid bool
+	statRev   uint64
+	statASCII bool
+	statCount int
+	guideMax  int
+	idMax     int
 }
 
 // treeOn is whether the List view is drawn as a tree.
@@ -89,14 +98,16 @@ func (s *tasksSection) recomputeTree() {
 	l := &s.list
 	t := &l.tree
 	t.rep, t.rows = core.TaskTreeReport{}, nil
+	t.rev++
+	t.statValid = false
 	t.hier = l.view != nil && l.view.HasHierarchy()
 	if !s.treeOn() {
 		return
 	}
 	t.rep = l.view.Tree(taskview.TreeOptions{ListOptions: taskview.ListOptions{Query: l.q, Preset: l.preset, Sort: l.sort}, Folded: t.folded, GuideLevels: s.treeGuideLevels()})
 	t.rows = make([]core.TaskRow, len(t.rep.Rows))
-	for i, r := range t.rep.Rows {
-		t.rows[i] = r.TaskRow
+	for i := range t.rep.Rows {
+		t.rows[i] = t.rep.Rows[i].TaskRow
 	}
 }
 
@@ -121,15 +132,16 @@ func (s *tasksSection) saveTree() {
 
 // selectID moves the cursor onto a task if it is listed.
 func (s *tasksSection) selectID(id string) bool {
-	ids := s.ids()
-	i := slices.Index(ids, id)
-	if i < 0 {
-		return false
+	rows := s.rows()
+	for i := range rows {
+		if rows[i].ID == id {
+			s.cursor = i
+			s.selected = id
+			s.moved()
+			return true
+		}
 	}
-	s.cursor = i
-	s.remember(ids)
-	s.moved()
-	return true
+	return false
 }
 
 // refold rebuilds after a fold change and saves it. The selection stays on the same task, or climbs to
@@ -147,23 +159,45 @@ func (s *tasksSection) climbToListed() {
 	if !s.treeOn() || s.selected == "" {
 		return
 	}
-	listed := make(map[string]bool, len(l.tree.rows))
-	for _, r := range l.tree.rows {
-		listed[r.ID] = true
-	}
-	if listed[s.selected] {
+	rows := l.tree.rows
+	if s.cursor >= 0 && s.cursor < len(rows) && rows[s.cursor].ID == s.selected {
 		return
 	}
+	for i := range rows {
+		if rows[i].ID == s.selected {
+			return
+		}
+	}
+	var anc []string
 	want := s.selected
 	for n := 0; n < 1000; n++ {
 		r, ok := l.view.Row(want)
 		if !ok || r.Parent == "" {
-			return
+			break
 		}
-		if want = r.Parent; listed[want] {
-			s.selected = want
-			return
+		want = r.Parent
+		anc = append(anc, want)
+	}
+	if len(anc) == 0 {
+		return
+	}
+	ancRank := make(map[string]int, len(anc))
+	for i, id := range anc {
+		if _, exists := ancRank[id]; !exists {
+			ancRank[id] = i
 		}
+	}
+	best := len(anc)
+	for i := range rows {
+		if rank, ok := ancRank[rows[i].ID]; ok && rank < best {
+			best = rank
+			if best == 0 {
+				break
+			}
+		}
+	}
+	if best < len(anc) {
+		s.selected = anc[best]
 	}
 }
 
@@ -177,10 +211,11 @@ func idCell(th Theme, id string, depth, w int) string {
 	}
 	prefix := th.G1("…")
 	if depth > 0 && w >= 4 {
-		prefix = fmt.Sprint(depth) + th.G1("…")
+		prefix = strconv.Itoa(depth) + th.G1("…")
 	}
+	pw := displayWidth(prefix)
 	r := []rune(id)
-	for len(r) > 0 && lipgloss.Width(prefix)+lipgloss.Width(string(r)) > w {
+	for len(r) > 0 && pw+cellWidth(string(r)) > w {
 		r = r[1:]
 	}
 	return prefix + string(r)
@@ -288,15 +323,47 @@ func treeGuide(th Theme, r core.TaskTreeRow) string {
 	return th.GS(strings.ReplaceAll(r.Guide, "…", th.G1("…")))
 }
 
+// treeGuideWidth returns cellWidth(treeGuide(th, r)) without allocating on standard guide runes.
+func treeGuideWidth(th Theme, guide string) int {
+	n := 0
+	for i := 0; i < len(guide); {
+		if guide[i] >= ' ' && guide[i] <= '~' {
+			n++
+			i++
+			continue
+		}
+		r, sz := utf8.DecodeRuneInString(guide[i:])
+		if !oneCellStrict(r) {
+			return cellWidth(treeGuide(th, core.TaskTreeRow{Guide: guide}))
+		}
+		n++
+		i += sz
+	}
+	return n
+}
+
+func (s *tasksSection) treeWidthStats() (guideMax, idMax int) {
+	t := &s.list.tree
+	rows := t.rep.Rows
+	if t.statValid && t.statRev == t.rev && t.statASCII == s.th.ascii && t.statCount == len(rows) {
+		return t.guideMax, t.idMax
+	}
+	guide, idw := 0, 0
+	for i := range rows {
+		r := &rows[i]
+		guide = max(guide, treeGuideWidth(s.th, r.Guide))
+		idw = max(idw, cellWidth(san(r.ID)))
+	}
+	t.statValid, t.statRev, t.statASCII, t.statCount = true, t.rev, s.th.ascii, len(rows)
+	t.guideMax, t.idMax = guide, idw
+	return guide, idw
+}
+
 // treeTable turns the list's columns into the tree's: room for the branch lines beside the title, an id as
 // wide as the rows need, and a progress bar column after the title (dropped first when narrow; the count
 // stays in the title).
 func (s *tasksSection) treeTable(iw int, tb table, hdr []string) (table, []string) {
-	guide, idw := 0, 0
-	for _, r := range s.list.tree.rep.Rows {
-		guide = max(guide, cellWidth(treeGuide(s.th, r)))
-		idw = max(idw, cellWidth(san(r.ID)))
-	}
+	guide, idw := s.treeWidthStats()
 	cols := slices.Clone(tb.cols)
 	// Reserve room for the branch lines beside the title, and give the id what is left of a whole
 	// id (cut from the left if need be), but never at the title's expense.
@@ -341,13 +408,23 @@ func (s *tasksSection) treeCells(tb table, r core.TaskTreeRow, styled, plain []s
 	return slices.Insert(styled, 2, bar), plain
 }
 
+var (
+	treeBarDoneUni   = [treeBarW + 1]string{"", "▰", "▰▰", "▰▰▰", "▰▰▰▰"}
+	treeBarOpenUni   = [treeBarW + 1]string{"", "▱", "▱▱", "▱▱▱", "▱▱▱▱"}
+	treeBarDoneASCII = [treeBarW + 1]string{"", "#", "##", "###", "####"}
+	treeBarOpenASCII = [treeBarW + 1]string{"", "-", "--", "---", "----"}
+)
+
 // treeBar is the filled and the empty part of an epic row's progress bar, both empty for other rows.
 func (s *tasksSection) treeBar(r core.TaskTreeRow) (done, open string) {
 	if r.ChildTotal <= 0 {
 		return "", ""
 	}
-	n := taskview.Progress(r.ChildDone, r.ChildTotal, treeBarW)
-	return strings.Repeat(s.th.GS("▰"), n), strings.Repeat(s.th.GS("▱"), treeBarW-n)
+	n := min(max(taskview.Progress(r.ChildDone, r.ChildTotal, treeBarW), 0), treeBarW)
+	if s.th.ascii {
+		return treeBarDoneASCII[n], treeBarOpenASCII[treeBarW-n]
+	}
+	return treeBarDoneUni[n], treeBarOpenUni[treeBarW-n]
 }
 
 // treeLegendWanted is whether the legend spends a row on the tree's own marks: always when the rows

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -34,30 +33,46 @@ func (t table) fit(w int) []int {
 		return out
 	}
 	gap = max(gap, 0)
-	mins := make([]int, len(cols))
-	order := make([]int, len(cols))
+	var minsArr, orderArr, openArr [12]int
+	var mins, order, open []int
+	if len(cols) <= len(minsArr) {
+		mins = minsArr[:len(cols)]
+		order = orderArr[:len(cols)]
+		open = openArr[:0]
+	} else {
+		mins = make([]int, len(cols))
+		order = make([]int, len(cols))
+	}
 	for i, c := range cols {
 		mins[i] = max(c.min, 1)
 		order[i] = i
 	}
-	sort.SliceStable(order, func(a, b int) bool { return cols[order[a]].prio < cols[order[b]].prio })
+	// Stable insertion sort by priority (tables have 2-10 columns; avoids sort.SliceStable closure allocs).
+	for i := 1; i < len(order); i++ {
+		idx := order[i]
+		p := cols[idx].prio
+		j := i - 1
+		for j >= 0 && cols[order[j]].prio > p {
+			order[j+1] = order[j]
+			j--
+		}
+		order[j+1] = idx
+	}
 
 	n := len(order)
-	need := func() int {
-		t := gap * (n - 1)
-		for _, i := range order[:n] {
-			t += mins[i]
-		}
-		return t
+	needSum := gap * (n - 1)
+	for _, i := range order {
+		needSum += mins[i]
 	}
-	for n > 1 && need() > w {
+	for n > 1 && needSum > w {
 		n--
+		needSum -= mins[order[n]] + gap
 	}
 	if n == 1 && mins[order[0]] > w { // even the most important column does not fit: squeeze it
 		out[order[0]] = w
 		return out
 	}
-	extra := w - need()
+	extra := w - needSum
 	for _, i := range order[:n] {
 		out[i] = mins[i]
 	}
@@ -68,7 +83,6 @@ func (t table) fit(w int) []int {
 			extra -= add
 		}
 	}
-	var open []int
 	for _, i := range order[:n] {
 		if cols[i].max <= 0 {
 			open = append(open, i)
@@ -113,25 +127,55 @@ func (t table) row(widths []int, cells []string) string { return t.rowT(Theme{},
 
 // rowT is row with th's ellipsis, so an ASCII theme cuts a cell with a one-cell ASCII mark.
 func (t table) rowT(th Theme, widths []int, cells []string) string {
-	cols, gap := t.cols, t.gap
-	var parts []string
+	cols, gap := t.cols, max(t.gap, 0)
+	total := 0
+	kept := 0
+	for i := range cols {
+		if i < len(widths) && widths[i] > 0 {
+			if i < len(cells) {
+				total += max(len(cells[i]), widths[i])
+			} else {
+				total += widths[i]
+			}
+			kept++
+		}
+	}
+	if kept == 0 {
+		return ""
+	}
+	if kept > 1 && gap > 0 {
+		total += gap * (kept - 1)
+	}
+	var b strings.Builder
+	b.Grow(total)
+	first := true
 	for i, c := range cols {
 		if i >= len(widths) || widths[i] <= 0 {
 			continue
 		}
+		if !first && gap > 0 {
+			writeSpaces(&b, gap)
+		}
+		first = false
 		cell := ""
 		if i < len(cells) {
 			cell = cells[i]
 		}
 		cell = th.Trunc(cell, widths[i])
+		pad := widths[i] - displayWidth(cell)
 		if c.right {
-			cell = strings.Repeat(" ", max(widths[i]-lipgloss.Width(cell), 0)) + cell
+			if pad > 0 {
+				writeSpaces(&b, pad)
+			}
+			b.WriteString(cell)
 		} else {
-			cell = padTo(cell, widths[i])
+			b.WriteString(cell)
+			if pad > 0 {
+				writeSpaces(&b, pad)
+			}
 		}
-		parts = append(parts, cell)
 	}
-	return strings.Join(parts, strings.Repeat(" ", max(gap, 0)))
+	return b.String()
 }
 
 // cellWidth is lipgloss.Width of one cell. Text of plain ASCII, which is most of what a list measures, is

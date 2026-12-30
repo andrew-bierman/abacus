@@ -3,7 +3,6 @@ package tui
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -53,8 +52,8 @@ func trunc(s string, w int) string {
 
 // padTo right-pads s with spaces to w cells (s is assumed already truncated).
 func padTo(s string, w int) string {
-	if gap := w - lipgloss.Width(s); gap > 0 {
-		return s + strings.Repeat(" ", gap)
+	if gap := w - displayWidth(s); gap > 0 {
+		return s + spaces(gap)
 	}
 	return s
 }
