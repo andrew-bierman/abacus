@@ -225,8 +225,7 @@ this server handed out, instead of the whole list. The answer is `{kind, fingerp
   did (closing a blocker frees the task it held, and changes its epic's done count, though neither was edited);
   the age is the clock's, not the task's, and is not a change.
 - `kind: "full"`: the `fingerprint` named is empty, unknown (another server, a restart, a typo) or forgotten, or
-  the tracker holds more than 5000 tasks (the watcher's own bound: too many to keep and compare by task; the
-  size is only known once it is read), the fingerprint came from another tracker (the state is tied to the
+  the tracker holds more than 50,000 tasks (the size is only known once it is read), the fingerprint came from another tracker (the state is tied to the
   tracker's project directory, and so is the token), or the snapshot holds a task id twice (a by-id comparison
   would hide a change). Replace the client's entire task set with `rows`, which contains all tasks sorted by id.
   `removed` is empty. The rows and fingerprint come from the same snapshot, so initialization requires one call.
@@ -238,8 +237,9 @@ this server handed out, instead of the whole list. The answer is `{kind, fingerp
   `fingerprint` of a `tasks.changed` notice (that one is the tracker's own cheap check); a notice says "refetch",
   and `tasks.since` with the last token is the refetch.
 - The server keeps the last 8 states (one per token it handed out, oldest forgotten first), a digest per task,
-  not the tasks, so a client that falls further behind is told `full`. Over 5000 tasks the digests are not kept,
-  so a change is `full`; while the tracker's own change check has not moved, the answer is still an empty `delta`. It is one read on the `tasks` domain. A second client using the same server shares the tokens.
+  not the tasks, so a client that falls further behind is told `full`. The states together hold at most 100,000
+  digests: past that the oldest are let go (a 20,000-task tracker keeps its last 5 states, a 50,000-task one its last 2),
+  the newest never. From a state without digests, and over 50,000 tasks, a change is `full`; while the tracker's own change check has not moved, the answer is still an empty `delta`. It is one read on the `tasks` domain. A second client using the same server shares the tokens.
 - There is no `tasks list --since` in the command line: a command is one process with no earlier state to compare
   with, so it could only answer "unchanged" or "full".
 
@@ -400,7 +400,8 @@ projects' fingerprints, every 30 seconds, and reads nothing: its notices are `"f
 be checked by reading, a server-mode tracker for example, it reads and compares them as for any tracker
 without a fingerprint.) The agents watcher skips a poll whose report carries a note or is not connected (a feed
 failed: its agents are missing, not gone) and keeps its baseline. The tasks watcher keeps at most 5000 tasks to
-compare by id; a bigger tracker is watched by a digest of it and every change is `"full"`.
+compare by id; a bigger tracker is watched by a digest of it and every change is `"full"`
+(`tasks.since` with your last token still answers that notice with only the rows that changed).
 
 The tasks watcher is the TUI's live refresh without the screen (`taskview.Poller`): a check every 5
 seconds, one at a time, a longer wait (up to 60 seconds) after a slow or failed one; the first look is a

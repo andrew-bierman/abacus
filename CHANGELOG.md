@@ -28,6 +28,7 @@ may change behavior, and patch versions are fixes and small additions.
 - A task with a `waits-for` gate is no longer offered as ready while the task it waits on has unclosed children, matching `bd ready`.
 - A long Gemini CLI session no longer makes the whole Agents feed fail.
 - A resumed Claude Code session stays with the process that resumed it, not a newer one in the same folder.
+- `abacus serve`: `tasks.since` answers one edit in a tracker of 5,000 to 50,000 tasks with the rows that changed, not the whole list again.
 - With Rex's change feed connected, other hosts are still re-read on the short interval; the feed only covers the local server.
 - A Board post that never started is no longer reported as possibly posted.
 - Saving the tree layout follows a symlinked state file instead of replacing the link.

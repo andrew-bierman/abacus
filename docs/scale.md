@@ -71,7 +71,7 @@ What changed:
 
 What was not changed, and why:
 
-- A workspace that changed is still read whole (`bd export`); there is no per-task delta from the tracker. `tasks.since` is still full for more than 5,000 tasks (the watcher's own bound), and the Mac app does not use it.
+- A workspace that changed is still read whole (`bd export`); there is no per-task delta from the tracker. `tasks.since` sends only the changed rows of a tracker of up to 50,000 tasks, but the Mac app does not use it.
 - The terminal still sorts all rows on every typed character (about 90 ms at 20,000). The tree view in the terminal and in the Mac app is not windowed.
 - `tasks.summary` took 14 s at this size; it is not part of the list and was left alone. The graph analysis is not the cause (0.1 to 0.2 s for an ordinary 20,000 issue graph). For all projects it reads every project through the disk snapshots only, so a server decodes them again on each call; how much of the 14 s that is was not measured.
 - Not measured: the Mac app itself at 20,000 tasks (scroll hitches, a keystroke in the filter field, Instruments). Only the engine side and the decode were. The Table is a native table that lays out only the visible rows; the first-page limit is what keeps its row count small.
