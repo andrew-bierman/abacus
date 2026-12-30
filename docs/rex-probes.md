@@ -50,6 +50,29 @@ abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tail
 - **SwiftBar-style `probes.d/` drop-ins**: executable scripts in `~/.config/abacus/probes.d/` are discovered automatically and served by `abacus up` (including `/tasks` and `/cards`).
 - **Multi-host fan-out**: add `[[hub.hosts]]` entries in `config.toml` to poll peers concurrently over HTTP/HTTPS into `Factory` and `Cards`.
 
+## Rex tool presets
+
+Four opt-in presets emit `abacus.card.v1` cards for companion Rex tools. Nothing runs unless you add the corresponding `[[probes]]` block to `~/.config/abacus/config.toml`; the three `rex` presets always pass `--autostart=false` so a probe never starts a Rex server.
+
+```toml
+[[probes]]
+preset = "rex-fleet"
+
+[[probes]]
+preset = "rex-ledger"
+
+[[probes]]
+preset = "rex-status"
+
+[[probes]]
+preset = "rex-worktree-ops"
+```
+
+- `rex-fleet`: per-host health of the Rex fleet (`fleet health --json`); requires the `fleet` binary (`rex-fleet`).
+- `rex-ledger`: recent recorded commands (`rex --autostart=false do ledger_list --json limit=20`); requires `rex` and the `rex-ledger` plugin.
+- `rex-status`: agent-pane triage (`rex --autostart=false do rex_status_triage --json`); requires `rex` and the `rex-status` plugin.
+- `rex-worktree-ops`: registered worktrees and their ports (`rex --autostart=false do worktree_ports --json interactive=false`); requires `rex` and the `rex-worktree-ops` plugin.
+
 ## Declarative `rex-probes` Config Example
 
 `rex-probes` combines a declarative config file (`~/.config/rex-probes/config.toml`) with SwiftBar-style executable scripts in `~/.config/rex-probes/probes.d/`:

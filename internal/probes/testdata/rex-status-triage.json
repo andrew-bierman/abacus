@@ -1,0 +1,51 @@
+{
+  "observed_at": 1795499300,
+  "counts": {
+    "needs_you": 1,
+    "working": 1,
+    "quiet": 1,
+    "total": 3
+  },
+  "away_note": {
+    "text": "1 needs you, 1 finished",
+    "away_for": "12m",
+    "elapsed_s": 720,
+    "finished_count": 1,
+    "needs_you_count": 1
+  },
+  "panes": [
+    {
+      "session_id": "s1",
+      "block_id": "b1",
+      "harness": "claude-code",
+      "repo": "abacus",
+      "branch": "feat/cards",
+      "bucket": "needs_you",
+      "reason": "approval",
+      "state": "blocked",
+      "updated_epoch": 1795499290
+    },
+    {
+      "session_id": "s1",
+      "block_id": "b2",
+      "harness": "codex",
+      "repo": "rex-fleet",
+      "branch": "main",
+      "bucket": "working",
+      "reason": "running",
+      "state": "working",
+      "updated_epoch": 1795499250
+    },
+    {
+      "session_id": "s2",
+      "block_id": "b3",
+      "harness": "pi",
+      "repo": "rex-ledger",
+      "branch": "main",
+      "bucket": "quiet",
+      "reason": "idle",
+      "state": "idle",
+      "updated_epoch": 1795498900
+    }
+  ]
+}

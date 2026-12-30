@@ -1,0 +1,52 @@
+{
+  "worktrees": [
+    {
+      "slug": "feat-x",
+      "branch": "feat/x",
+      "port_base": 4100,
+      "port_range_end": 4109,
+      "db_name": "app_feat_x",
+      "live": {
+        "agent": {
+          "status": "ok",
+          "ports": []
+        },
+        "dev": {
+          "status": "ok",
+          "ports": [4100]
+        },
+        "tests": {
+          "status": "ok",
+          "ports": []
+        }
+      },
+      "outside_block": [],
+      "status": "ready"
+    },
+    {
+      "slug": "fix-ports",
+      "branch": "fix/ports",
+      "port_base": 4110,
+      "port_range_end": 4119,
+      "db_name": "app_fix_ports",
+      "live": {
+        "agent": {
+          "status": "ok",
+          "ports": []
+        },
+        "dev": {
+          "status": "ok",
+          "ports": [4110, 5432]
+        },
+        "tests": {
+          "status": "unavailable",
+          "error": "block closed",
+          "ports": []
+        }
+      },
+      "outside_block": [5432],
+      "status": "ready"
+    }
+  ],
+  "ui_error": null
+}

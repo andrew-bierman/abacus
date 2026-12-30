@@ -356,6 +356,236 @@ var builtinPresets = map[string]Preset{
     actions: [{kind: "refresh", label: "Refresh", target: "gh-runs"}]
   }`,
 	},
+	"rex-fleet": {
+		Name:              "rex-fleet",
+		Description:       "Per-host health of the Rex fleet via fleet health --json",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"fleet", "health", "--json"},
+		DefaultTTLSeconds: 60,
+		// Shape from rex-fleet src/health.rs (HostHealth, health JSON output).
+		Map: `(.hosts // []) as $hosts
+| (if (.failing | type) == "number" then .failing else ([$hosts[] | select(.failing == true or (.failing_streak // 0) > 0)] | length) end) as $failing
+| (($hosts | length) - $failing | if . < 0 then 0 else . end) as $healthy
+| (if $failing > 0 then "fail" elif ($hosts | length) > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-fleet",
+    title: "rex-fleet",
+    subtitle: "Per-host health",
+    icon: "server.rack",
+    tone: $tone,
+    probe: "rex-fleet",
+    source: "fleet health --json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: [
+          {key: "Hosts", value: ($hosts | length | tostring)},
+          {key: "Healthy", value: ($healthy | tostring), tone: (if $healthy > 0 then "ok" else "muted" end)},
+          {key: "Failing", value: ($failing | tostring), tone: (if $failing > 0 then "fail" else "muted" end)},
+          {key: "Unreadable", value: ((.unreadable_lines // 0) | tostring)}
+        ]
+      },
+      {
+        type: "table",
+        title: "Hosts",
+        columns: [
+          {key: "host", label: "Host"},
+          {key: "state", label: "State"},
+          {key: "ok", label: "OK", align: "right"},
+          {key: "streak", label: "Streak", align: "right"},
+          {key: "p95", label: "P95", align: "right"}
+        ],
+        rows: [$hosts[:20][] | [
+          (if (.host // "") != "" then (.host | tostring) else "-" end),
+          (if (.state // "") != "" then (.state | tostring) else "unknown" end),
+          (if .ok_percent != null then ((.ok_percent | tostring) + "%") else "-" end),
+          ((.failing_streak // 0) | tostring),
+          (if .ok_p95_ms != null then ((.ok_p95_ms | tostring) + "ms") else "-" end)
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-fleet"}]
+  }`,
+	},
+	"rex-ledger": {
+		Name:              "rex-ledger",
+		Description:       "Recent recorded commands from the rex-ledger plugin",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"rex", "--autostart=false", "do", "ledger_list", "--json", "limit=20"},
+		DefaultTTLSeconds: 60,
+		// Shape from rex-ledger lua/rex_ledger/actions.lua (ledger_list) and docs/DESIGN.md.
+		Map: `(.entries // []) as $entries
+| ([$entries[] | select((.exit // 0) != 0)] | length) as $failed
+| (if $failed > 0 then "warn" elif ($entries | length) > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-ledger",
+    title: "rex-ledger",
+    subtitle: "Recent recorded commands",
+    icon: "clock",
+    tone: $tone,
+    probe: "rex-ledger",
+    source: "rex --autostart=false do ledger_list --json limit=20",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: [
+          {key: "Count", value: ((.count // ($entries | length)) | tostring)},
+          {key: "Failed", value: ($failed | tostring), tone: (if $failed > 0 then "warn" else "muted" end)},
+          {key: "Skipped", value: ((.skipped // 0) | tostring)}
+        ]
+      },
+      {
+        type: "table",
+        title: "Commands",
+        columns: [
+          {key: "cmd", label: "Command"},
+          {key: "actor", label: "Actor"},
+          {key: "cwd", label: "Dir"},
+          {key: "exit", label: "Exit", align: "right"},
+          {key: "dur", label: "Duration", align: "right"}
+        ],
+        rows: [$entries[:20][] | [
+          (if (.cmd // "") != "" then (.cmd | tostring | split("\n")[0]) else "-" end),
+          (if (.actor // "") != "" then (.actor | tostring) else "-" end),
+          (if (.cwd // "") != "" then (.cwd | tostring | split("/") | last) else "-" end),
+          (if .exit != null then (.exit | tostring) else "-" end),
+          (if .dur_ms != null then ((.dur_ms | tostring) + "ms") else "-" end)
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-ledger"}]
+  }`,
+	},
+	"rex-status": {
+		Name:              "rex-status",
+		Description:       "Agent-pane triage (needs_you, working, quiet) from the rex-status plugin",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"rex", "--autostart=false", "do", "rex_status_triage", "--json"},
+		DefaultTTLSeconds: 60,
+		// Shape from rex-status lua/rex_status/triage.lua (mirrored in internal/rex/triage.go).
+		Map: `(.panes // []) as $panes
+| (.counts // {}) as $c
+| ($c.needs_you // ([$panes[] | select(.bucket == "needs_you")] | length)) as $needs
+| ($c.working // ([$panes[] | select(.bucket == "working")] | length)) as $working
+| ($c.quiet // ([$panes[] | select(.bucket == "quiet")] | length)) as $quiet
+| ($c.total // ($panes | length)) as $total
+| (if $needs > 0 then "warn" elif $working > 0 then "info" elif $total > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-status",
+    title: "rex-status",
+    subtitle: "Agent-pane triage",
+    icon: "bell",
+    tone: $tone,
+    probe: "rex-status",
+    source: "rex --autostart=false do rex_status_triage --json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: (
+          [
+            {key: "Total", value: ($total | tostring)},
+            {key: "Needs You", value: ($needs | tostring), tone: (if $needs > 0 then "warn" else "muted" end)},
+            {key: "Working", value: ($working | tostring), tone: (if $working > 0 then "info" else "muted" end)},
+            {key: "Quiet", value: ($quiet | tostring)}
+          ]
+          + (if ((.away_note.text // "") != "") then [{key: "Away", value: (.away_note.text | tostring)}] else [] end)
+        )
+      },
+      {
+        type: "table",
+        title: "Panes",
+        columns: [
+          {key: "repo", label: "Repo"},
+          {key: "branch", label: "Branch"},
+          {key: "harness", label: "Harness"},
+          {key: "bucket", label: "Bucket"},
+          {key: "reason", label: "Reason"}
+        ],
+        rows: [$panes[:20][] | [
+          (if (.repo // "") != "" then (.repo | tostring) elif (.session_id // "") != "" then (.session_id | tostring) else "-" end),
+          (if (.branch // "") != "" then (.branch | tostring) else "-" end),
+          (if (.harness // "") != "" then (.harness | tostring) else "-" end),
+          (if (.bucket // "") != "" then (.bucket | tostring) else "-" end),
+          (if (.reason // "") != "" then (.reason | tostring) else "-" end)
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-status"}]
+  }`,
+	},
+	"rex-worktree-ops": {
+		Name:              "rex-worktree-ops",
+		Description:       "Registered worktrees and their ports from the rex-worktree-ops plugin",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"rex", "--autostart=false", "do", "worktree_ports", "--json", "interactive=false"},
+		DefaultTTLSeconds: 60,
+		// Shape from rex-worktree-ops lua/rex_worktree_ops/actions.lua (worktree_ports).
+		Map: `(.worktrees // []) as $wts
+| ([$wts[] | select(((.outside_block // []) | length) > 0)] | length) as $outside
+| ([$wts[] | select((((.live // {}) | to_entries | map((.value.ports // [])[]) | length) > 0))] | length) as $listening
+| (if $outside > 0 then "warn" elif ($wts | length) > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-worktree-ops",
+    title: "rex-worktree-ops",
+    subtitle: "Registered worktrees & ports",
+    icon: "arrow.triangle.branch",
+    tone: $tone,
+    probe: "rex-worktree-ops",
+    source: "rex --autostart=false do worktree_ports --json interactive=false",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: [
+          {key: "Worktrees", value: ($wts | length | tostring)},
+          {key: "Listening", value: ($listening | tostring), tone: (if $listening > 0 then "ok" else "muted" end)},
+          {key: "Outside Block", value: ($outside | tostring), tone: (if $outside > 0 then "warn" else "muted" end)}
+        ]
+      },
+      {
+        type: "table",
+        title: "Worktrees",
+        columns: [
+          {key: "slug", label: "Worktree"},
+          {key: "branch", label: "Branch"},
+          {key: "block", label: "Block", align: "right"},
+          {key: "listening", label: "Listening", align: "right"},
+          {key: "status", label: "Status", align: "right"}
+        ],
+        rows: [$wts[:20][] |
+          (((.live // {}) | to_entries | map((.value.ports // [])[]) | unique | map(tostring)) as $ports
+          | [
+              (if (.slug // "") != "" then (.slug | tostring) else "-" end),
+              (if (.branch // "") != "" then (.branch | tostring) else "-" end),
+              (if .port_base != null and .port_range_end != null then ((.port_base | tostring) + "-" + (.port_range_end | tostring)) else "-" end),
+              (if ($ports | length) > 0 then ($ports | join(",")) else "-" end),
+              (if ((.outside_block // []) | length) > 0 then ("outside:" + ((.outside_block | map(tostring)) | join(","))) elif (.status // "") != "" then (.status | tostring) else "ok" end)
+            ])
+        ]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-worktree-ops"}]
+  }`,
+	},
 }
 
 // LookupPreset returns a built-in probe preset by name.

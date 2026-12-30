@@ -8,6 +8,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Probes: opt-in `abacus.card.v1` presets `rex-fleet`, `rex-ledger`, `rex-status`, and `rex-worktree-ops` (see [Rex tool presets](docs/rex-probes.md#rex-tool-presets)).
 - Agents: an agent running in a Rex block now shows it as its terminal (`term.kind` `rex session`) with a `rex focus` command to get there, preferred over tmux. tmux detection is unchanged (#538).
 - Add, retry and stop one issue through Lambe, with a preview, an idempotency key and an audit entry: `abacus queues add|retry|stop ID`, `plan.queue.*` in `abacus serve`, and `n`, `t` and `s` on the Factory tab. The format is `abacus.action.v1` (`docs/schema/v1/action.json`). It needs a Lambe with `lambe act`.
 - Factory and Queues include the other machines in Lambe's `hosts:` list, and `enter` on a Factory run opens its whole detail.
