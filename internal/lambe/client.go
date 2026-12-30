@@ -15,9 +15,9 @@ import (
 // Client reads Lambe's state API. It is read-only by construction: there is no refresh
 // call, because POST /api/v1/refresh is a write path that needs an explicit owner decision.
 type Client struct {
-	base  string
-	token string
-	http  *http.Client
+	base       string
+	authHeader string
+	http       *http.Client
 }
 
 // NewClient validates the descriptor host before the token is ever attached to a request.
@@ -48,8 +48,8 @@ func newStateClient(addr, token string, timeout time.Duration) *Client {
 		timeout = 5 * time.Second
 	}
 	return &Client{
-		base:  "http://" + addr,
-		token: token,
+		base:       "http://" + addr,
+		authHeader: "Bearer " + token,
 		http: &http.Client{
 			Timeout: timeout,
 			// A redirect is an error, never a hop: the token must not follow it.
@@ -57,19 +57,55 @@ func newStateClient(addr, token string, timeout time.Duration) *Client {
 		},
 	}
 }
+
+func readBoundedStateBody(r io.Reader, contentLength int64, maxBytes int) ([]byte, error) {
+	if maxBytes <= 0 {
+		return []byte{}, nil
+	}
+	initCap := min(512, maxBytes)
+	if contentLength > int64(initCap) {
+		if contentLength > int64(maxBytes) {
+			initCap = maxBytes
+		} else {
+			initCap = int(contentLength)
+		}
+	}
+	buf := make([]byte, 0, initCap)
+	for len(buf) < maxBytes {
+		if len(buf) == cap(buf) {
+			nextCap := cap(buf) * 2
+			if nextCap > maxBytes {
+				nextCap = maxBytes
+			}
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return buf, nil
+			}
+			return nil, err
+		}
+	}
+	return buf, nil
+}
+
 func (c *Client) get(ctx context.Context, path string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
 		return errors.New("build request")
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", c.authHeader)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		// Do's error embeds the URL, never the header; keep the message generic anyway.
 		return fmt.Errorf("state API GET %s failed", path)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := readBoundedStateBody(resp.Body, resp.ContentLength, maxToolOut)
 	if err != nil {
 		return fmt.Errorf("state API GET %s: read body", path)
 	}

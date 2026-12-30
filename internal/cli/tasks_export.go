@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -24,8 +25,13 @@ type taskExportRow struct {
 
 var taskExportColumns = []string{"id", "status", "priority", "type", "assignee", "title"}
 
-func (r taskExportRow) cells() []string {
-	return []string{r.ID, r.Status, strconv.Itoa(r.Priority), r.Type, r.Assignee, r.Title}
+var smallPriorityStrings = [...]string{"0", "1", "2", "3", "4"}
+
+func priorityString(p int) string {
+	if p >= 0 && p < len(smallPriorityStrings) {
+		return smallPriorityStrings[p]
+	}
+	return strconv.Itoa(p)
 }
 
 func runTasksExport(rest []string, d Deps) int {
@@ -53,7 +59,7 @@ func runTasksExport(rest []string, d Deps) int {
 
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	src := core.ResolveProviders(d.detect(ctx, o)).Source
+	src := core.ResolveProviders(d.detectRegistry(ctx, d.Build(o).For(core.DomainTasks))).Source
 	if src == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
 	}
@@ -106,19 +112,22 @@ func writeTaskExportJSON(w io.Writer, rows []taskExportRow, demo bool) error {
 
 func writeTaskExportCSV(w io.Writer, rows []taskExportRow) error {
 	csvWriter := csv.NewWriter(w)
-	writeRecord := func(cells []string) error {
-		// Copy at the writer boundary so CSV escaping never alters shared row data.
-		record := make([]string, len(cells))
-		for i, cell := range cells {
-			record[i] = neutralizeTaskCSVCell(cell)
-		}
-		return csvWriter.Write(record)
+	var record [6]string
+	for i, col := range taskExportColumns {
+		record[i] = neutralizeTaskCSVCell(col)
 	}
-	if err := writeRecord(taskExportColumns); err != nil {
+	if err := csvWriter.Write(record[:]); err != nil {
 		return err
 	}
 	for _, row := range rows {
-		if err := writeRecord(row.cells()); err != nil {
+		// Fill a local buffer at the writer boundary so CSV escaping never alters shared row data.
+		record[0] = neutralizeTaskCSVCell(row.ID)
+		record[1] = neutralizeTaskCSVCell(row.Status)
+		record[2] = neutralizeTaskCSVCell(priorityString(row.Priority))
+		record[3] = neutralizeTaskCSVCell(row.Type)
+		record[4] = neutralizeTaskCSVCell(row.Assignee)
+		record[5] = neutralizeTaskCSVCell(row.Title)
+		if err := csvWriter.Write(record[:]); err != nil {
 			return err
 		}
 	}
@@ -145,25 +154,74 @@ var taskMarkdownEscaper = strings.NewReplacer(
 	"*", `\*`, "_", `\_`, "~", `\~`, "<", "&lt;", ">", "&gt;", "&", "&amp;",
 )
 
+func needsMarkdownEscape(s string) bool {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '\r', '\n', '\\', '|', '`', '[', ']', '*', '_', '~', '<', '>', '&':
+			return true
+		case 0xE2:
+			if i+2 < len(s) && s[i+1] == 0x80 && (s[i+2] == 0xA8 || s[i+2] == 0xA9) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func writeMarkdownCell(bw *bufio.Writer, cell string) error {
+	if !needsMarkdownEscape(cell) {
+		_, err := bw.WriteString(cell)
+		return err
+	}
+	_, err := taskMarkdownEscaper.WriteString(bw, cell)
+	return err
+}
+
 func writeTaskExportMarkdown(w io.Writer, rows []taskExportRow) error {
-	writeLine := func(cells []string) error {
-		_, err := io.WriteString(w, "| "+strings.Join(cells, " | ")+" |\n")
-		return err
-	}
-	if err := writeLine(taskExportColumns); err != nil {
-		return err
-	}
-	if err := writeLine([]string{"---", "---", "---", "---", "---", "---"}); err != nil {
+	bw := bufio.NewWriterSize(w, 32<<10)
+	if _, err := bw.WriteString("| id | status | priority | type | assignee | title |\n| --- | --- | --- | --- | --- | --- |\n"); err != nil {
 		return err
 	}
 	for _, row := range rows {
-		cells := row.cells()
-		for i, cell := range cells {
-			cells[i] = taskMarkdownEscaper.Replace(cell)
+		if _, err := bw.WriteString("| "); err != nil {
+			return err
 		}
-		if err := writeLine(cells); err != nil {
+		if err := writeMarkdownCell(bw, row.ID); err != nil {
+			return err
+		}
+		if _, err := bw.WriteString(" | "); err != nil {
+			return err
+		}
+		if err := writeMarkdownCell(bw, row.Status); err != nil {
+			return err
+		}
+		if _, err := bw.WriteString(" | "); err != nil {
+			return err
+		}
+		if err := writeMarkdownCell(bw, priorityString(row.Priority)); err != nil {
+			return err
+		}
+		if _, err := bw.WriteString(" | "); err != nil {
+			return err
+		}
+		if err := writeMarkdownCell(bw, row.Type); err != nil {
+			return err
+		}
+		if _, err := bw.WriteString(" | "); err != nil {
+			return err
+		}
+		if err := writeMarkdownCell(bw, row.Assignee); err != nil {
+			return err
+		}
+		if _, err := bw.WriteString(" | "); err != nil {
+			return err
+		}
+		if err := writeMarkdownCell(bw, row.Title); err != nil {
+			return err
+		}
+		if _, err := bw.WriteString(" |\n"); err != nil {
 			return err
 		}
 	}
-	return nil
+	return bw.Flush()
 }

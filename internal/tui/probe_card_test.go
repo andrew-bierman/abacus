@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -638,5 +639,112 @@ func TestRenderProbeCardStatGridParityAndZeroOverflow(t *testing.T) {
 				t.Errorf("width=%d: expected 3-column stat grid row containing CPU, Memory, Queue:\n%s", w, out)
 			}
 		}
+	}
+}
+
+func TestRenderProbeCardSparklineHintAndActiveToneParity(t *testing.T) {
+	if got := cardToneKind("active"); got != KindAccent {
+		t.Fatalf("cardToneKind(\"active\") = %v, want KindAccent", got)
+	}
+	th := asciiTheme()
+	card := &probes.CardPayload{
+		Schema: probes.SchemaCardV1,
+		ID:     "latency",
+		Title:  "API Latency",
+		Blocks: []probes.CardBlock{
+			{
+				Type:   probes.BlockSparkline,
+				Label:  "p95",
+				Values: []float64{12, 18, 22, 19, 15},
+				Unit:   "ms",
+				Tone:   "active",
+				Hint:   "last 15 minutes",
+			},
+		},
+	}
+	for _, w := range []int{34, 70, 100} {
+		out := RenderProbeCardWithTheme(th, card, w)
+		assertNoLineOverflow(t, out, w)
+		if !strings.Contains(out, "last 15 minutes") {
+			t.Errorf("width=%d: missing sparkline hint in:\n%s", w, out)
+		}
+	}
+}
+
+func TestProbeCardsSectionAutoScrollsFocusedTargetAndSupportsPagingAndFilterEditing(t *testing.T) {
+	var cards []*probes.CardPayload
+	for i := 0; i < 6; i++ {
+		cards = append(cards, &probes.CardPayload{
+			Schema: probes.SchemaCardV1,
+			ID:     fmt.Sprintf("card-%d", i),
+			Title:  fmt.Sprintf("Service Card %d", i),
+			Host:   "nucbox",
+			Blocks: []probes.CardBlock{
+				{Type: probes.BlockStat, Label: "Uptime", Value: "99.9", Unit: "%", Hint: "steady"},
+				{Type: probes.BlockKVList, Items: []probes.KVItem{
+					{Key: "Endpoint", Value: fmt.Sprintf("https://svc-%d.internal", i), Copyable: true},
+				}},
+			},
+			Actions: []probes.CardAction{
+				{Kind: probes.ActionRefresh, Label: fmt.Sprintf("Reload-%d", i)},
+			},
+		})
+	}
+
+	ps := newProbeCardsSection(nil)
+	ps.SetTheme(asciiTheme())
+	ps.Update(tea.WindowSizeMsg{Width: 72, Height: 10})
+	ps.Update(probeCardsMsg{cards: cards})
+
+	// Initial viewport sits at top (scroll.off == 0).
+	_ = ps.View()
+	if ps.scroll.off != 0 {
+		t.Fatalf("initial scroll.off = %d, want 0", ps.scroll.off)
+	}
+
+	// Stepping focus forward through later cards scrolls the viewport automatically.
+	for i := 0; i < 8; i++ {
+		ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("]")})
+	}
+	if ps.scroll.off == 0 {
+		t.Fatalf("expected moveFocus to scroll viewport down, got scroll.off=0 (focus=%q)", ps.focusKey)
+	}
+
+	// Home/End/PgUp/PgDn scroll smoothly.
+	ps.Update(tea.KeyMsg{Type: tea.KeyHome})
+	if ps.scroll.off != 0 {
+		t.Fatalf("Home scroll.off = %d, want 0", ps.scroll.off)
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	if ps.scroll.off == 0 {
+		t.Fatalf("End scroll.off = 0, want > 0")
+	}
+
+	// Filter typing supports Ctrl+W (word erase) and Ctrl+U (clear line).
+	ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	for _, r := range "service card" {
+		ps.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
+	if ps.filter != "service " {
+		t.Fatalf("after Ctrl+W filter = %q, want %q", ps.filter, "service ")
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	if ps.filter != "" {
+		t.Fatalf("after Ctrl+U filter = %q, want empty", ps.filter)
+	}
+	ps.Update(tea.KeyMsg{Type: tea.KeyEsc})
+
+	// Zero-alloc ASCII filter matching on probe cards.
+	allocs := testing.AllocsPerRun(50, func() {
+		if !probeCardMatchesQuery(cards[0], "svc-0.internal") {
+			t.Fatal("expected match")
+		}
+		if probeCardMatchesQuery(cards[0], "nonexistent-needle") {
+			t.Fatal("unexpected match")
+		}
+	})
+	if allocs != 0 {
+		t.Errorf("probeCardMatchesQuery ASCII allocated %.0f times, want 0", allocs)
 	}
 }

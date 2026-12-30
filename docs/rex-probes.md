@@ -80,7 +80,7 @@ abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tail
    abacus init --tailscale --probe-peers --reachable-only --merge --yes
    ```
 
-   The hub reads each host's `bearer_token_env` variable (by default `$ABACUS_HOST_TOKEN`) when polling it, so keep the matching token(s) exported in the shell that runs `abacus factory` or `abacus tui`. Mobile/appliance Tailscale devices (phones, tablets, TVs) are skipped automatically during peer discovery, and existing `config.toml` entries are preserved when merging.
+   The hub reads each host's `bearer_token_env` variable (by default `$ABACUS_HOST_TOKEN`) when polling it, so keep the matching token(s) exported in the shell that runs `abacus factory --fleet` or `abacus tui`. Mobile/appliance Tailscale devices (phones, tablets, TVs) are skipped automatically during peer discovery, and existing `config.toml` entries are preserved when merging.
 
 ## Rex tool presets
 

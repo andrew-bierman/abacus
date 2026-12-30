@@ -18,7 +18,7 @@ struct WriteSheet: View {
             case .finished(let r): finished(r)
             }
         }
-        .frame(minWidth: Layout.sheetMinWidth, idealWidth: Layout.sheetIdealWidth, minHeight: Layout.sheetMinHeight)
+        .modifier(PlatformSheetSizing())
         .interactiveDismissDisabled(isApplying)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Change")
@@ -333,5 +333,19 @@ struct DangerNotice: View {
         } icon: { Image(systemName: "exclamationmark.octagon.fill").foregroundStyle(Tone.danger.color) }
         .panel(.danger)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Applies macOS minimum/ideal sheet bounds while letting iOS/iPadOS sheets adapt to compact screen widths.
+private struct PlatformSheetSizing: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .frame(minWidth: Layout.sheetMinWidth, idealWidth: Layout.sheetIdealWidth, minHeight: Layout.sheetMinHeight)
+        #else
+        content
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        #endif
     }
 }
