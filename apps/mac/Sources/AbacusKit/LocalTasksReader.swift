@@ -85,11 +85,17 @@ public enum LocalTasksReader {
     // MARK: - Discovery
 
     private static func isMarkdown(_ url: URL) -> Bool {
-        ["md", "markdown"].contains(url.pathExtension.lowercased())
+        switch url.pathExtension.lowercased() {
+        case "md", "markdown": true
+        default: false
+        }
     }
 
     private static func isTaskFile(_ url: URL) -> Bool {
-        isMarkdown(url) || ["json", "jsonl", "ndjson"].contains(url.pathExtension.lowercased())
+        switch url.pathExtension.lowercased() {
+        case "md", "markdown", "json", "jsonl", "ndjson": true
+        default: false
+        }
     }
 
     private static func discover(_ url: URL) throws -> (root: URL, files: [URL]) {
@@ -176,11 +182,19 @@ public enum LocalTasksReader {
         if first == UInt8(ascii: "[") {
             return try decoder.decode([RawTask].self, from: data)
         }
+        // Fast-path NDJSON/JSONL: when multiple non-blank lines exist and the first line closes its
+        // own object (`}`), decode line-by-line without a wasted full-file `Envelope` parse first.
+        let lines = data.split(separator: UInt8(ascii: "\n")).filter { !$0.allSatisfy(\.isJSONWhitespace) }
+        if lines.count > 1,
+           let firstLineLast = lines[0].last(where: { !$0.isJSONWhitespace }),
+           firstLineLast == UInt8(ascii: "}"),
+           let tasks = try? lines.map({ try decoder.decode(RawTask.self, from: Data($0)) }) {
+            return tasks
+        }
         if let envelope = try? decoder.decode(Envelope.self, from: data),
            let tasks = envelope.tasks ?? envelope.issues {
             return tasks
         }
-        let lines = data.split(separator: UInt8(ascii: "\n")).filter { !$0.allSatisfy(\.isJSONWhitespace) }
         if lines.count > 1, let tasks = try? lines.map({ try decoder.decode(RawTask.self, from: Data($0)) }) {
             return tasks
         }
@@ -223,15 +237,19 @@ public enum LocalTasksReader {
 
     private static func parseMarkdown(_ file: URL, data: Data, modified: Date) -> [SourceTaskItem] {
         var text = String(decoding: data, as: UTF8.self)
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
+        if text.utf8.contains(0x0D) {
+            text = text
+                .replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+        }
         if text.hasPrefix("\u{FEFF}") { text.unicodeScalars.removeFirst() }
         let stem = file.deletingPathExtension().lastPathComponent
 
         guard let (frontmatter, body) = splitFrontmatter(text) else {
             return checklist(stem: stem, text: text, modified: modified)
         }
-        if ["tasks", "todo"].contains(stem.lowercased()) {
+        let lowerStem = stem.lowercased()
+        if lowerStem == "tasks" || lowerStem == "todo" {
             let items = checklist(stem: stem, text: body, modified: modified)
             if !items.isEmpty { return items }
         }
@@ -245,26 +263,38 @@ public enum LocalTasksReader {
     }
 
     private static func checklist(stem: String, text: String, modified: Date) -> [SourceTaskItem] {
+        let cleanStem = Sanitize.line(stem)
         var items: [SourceTaskItem] = []
         for line in text.split(separator: "\n") {
-            let rest = Array(line.drop { $0 == " " || $0 == "\t" }.unicodeScalars)
-            guard rest.count >= 7,
-                  rest[0] == "-" || rest[0] == "*", rest[1] == " ", rest[2] == "[", rest[4] == "]",
-                  rest[3] == " " || rest[3] == "x" || rest[3] == "X",
-                  rest[5] == " " || rest[5] == "\t"
+            let utf8 = line.utf8
+            var i = utf8.startIndex
+            let end = utf8.endIndex
+            while i < end, utf8[i] == 0x20 || utf8[i] == 0x09 { utf8.formIndex(after: &i) }
+            guard let b0 = nextByte(utf8, &i, end), (b0 == 0x2D || b0 == 0x2A),
+                  let b1 = nextByte(utf8, &i, end), b1 == 0x20,
+                  let b2 = nextByte(utf8, &i, end), b2 == 0x5B,
+                  let b3 = nextByte(utf8, &i, end), (b3 == 0x20 || b3 == 0x78 || b3 == 0x58),
+                  let b4 = nextByte(utf8, &i, end), b4 == 0x5D,
+                  let b5 = nextByte(utf8, &i, end), (b5 == 0x20 || b5 == 0x09),
+                  i < end
             else { continue }
-            var scalars = String.UnicodeScalarView()
-            scalars.append(contentsOf: rest[6...])
-            let title = clean(String(scalars))
+            let title = clean(String(line[i...]))
             if title.isEmpty { continue }
             items.append(item(
-                id: "\(Sanitize.line(stem))-\(items.count + 1)",
+                id: "\(cleanStem)-\(items.count + 1)",
                 title: title,
-                status: rest[3] == " " ? "open" : "closed",
+                status: b3 == 0x20 ? "open" : "closed",
                 modified: modified
             ))
         }
         return items
+    }
+
+    private static func nextByte(_ utf8: Substring.UTF8View, _ index: inout Substring.UTF8View.Index, _ end: Substring.UTF8View.Index) -> UInt8? {
+        guard index < end else { return nil }
+        let value = utf8[index]
+        utf8.formIndex(after: &index)
+        return value
     }
 
     private static func ticket(stem: String, frontmatter: String, body: String, modified: Date) -> SourceTaskItem {
@@ -417,18 +447,63 @@ public enum LocalTasksReader {
         }
     }
 
+    /// Zero-`DateFormatter` parser supporting full RFC 3339 plus UTC `YYYY-MM-DD`,
+    /// `YYYY-MM-DDTHH:MM:SS`, and `YYYY-MM-DD HH:MM:SS`.
     private static func date(_ raw: String?) -> Date? {
         guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         if let date = TaskSourceSnapshot.parseRFC3339(text) { return date }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.isLenient = false
-        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"] {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: text) { return date }
+        return parsePlainUTCDate(text)
+    }
+
+    private static func parsePlainUTCDate(_ text: String) -> Date? {
+        let bytes = text.utf8
+        var i = bytes.startIndex
+        let end = bytes.endIndex
+
+        func digits(_ count: Int) -> Int? {
+            var value = 0
+            for _ in 0..<count {
+                guard i < end else { return nil }
+                let b = bytes[i]
+                guard b >= 0x30 && b <= 0x39 else { return nil }
+                bytes.formIndex(after: &i)
+                value = value * 10 + Int(b - 0x30)
+            }
+            return value
         }
-        return nil
+        func consume(_ expected: UInt8) -> Bool {
+            guard i < end, bytes[i] == expected else { return false }
+            bytes.formIndex(after: &i)
+            return true
+        }
+
+        guard let year = digits(4), consume(0x2D),
+              let month = digits(2), consume(0x2D),
+              let day = digits(2),
+              (1...12).contains(month),
+              (1...TaskSourceSnapshot.daysInMonth(year: year, month: month)).contains(day)
+        else { return nil }
+
+        let hour: Int
+        let minute: Int
+        let second: Int
+        if i == end {
+            hour = 0; minute = 0; second = 0
+        } else {
+            let sep = bytes[i]
+            guard sep == 0x54 || sep == 0x20 else { return nil }
+            bytes.formIndex(after: &i)
+            guard let h = digits(2), consume(0x3A),
+                  let m = digits(2), consume(0x3A),
+                  let s = digits(2),
+                  i == end,
+                  (0...23).contains(h), (0...59).contains(m), (0...59).contains(s)
+            else { return nil }
+            hour = h; minute = m; second = s
+        }
+
+        let days = TaskSourceSnapshot.daysFromCivil(year: year, month: month, day: day)
+        return Date(timeIntervalSince1970: Double(days * 86_400 + hour * 3600 + minute * 60 + second))
     }
 }
 
