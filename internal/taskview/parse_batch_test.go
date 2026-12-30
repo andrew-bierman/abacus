@@ -7,6 +7,7 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -118,4 +119,29 @@ func TestParseReadErrorAfterManyBatches(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want boom", err)
 	}
+}
+
+// Parse does not read from r after it has returned, even when an early bad record ends the read.
+func TestParseStopsReadingBeforeItReturns(t *testing.T) {
+	r := &afterReturnReader{r: strings.NewReader("{nope\n" + strings.Repeat(`{"id":"a","title":"x"}`+"\n", batchLines*200))}
+	if _, err := Parse(r, time.Time{}, "w"); !errors.Is(err, ErrUnreadable) {
+		t.Fatalf("err = %v, want ErrUnreadable", err)
+	}
+	r.returned.Store(true)
+	time.Sleep(10 * time.Millisecond)
+	if r.late.Load() {
+		t.Fatal("read after Parse returned")
+	}
+}
+
+type afterReturnReader struct {
+	r              io.Reader
+	returned, late atomic.Bool
+}
+
+func (c *afterReturnReader) Read(p []byte) (int, error) {
+	if c.returned.Load() {
+		c.late.Store(true)
+	}
+	return c.r.Read(p)
 }

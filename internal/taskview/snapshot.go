@@ -239,8 +239,12 @@ func parseConcurrently(rd *lineBatcher, first batch, merge func(batchResult) err
 	}
 	jobs := make(chan job)
 	order := make(chan chan batchResult, workers*2)
-	stop := make(chan struct{})
-	defer close(stop)
+	stop, readerDone := make(chan struct{}), make(chan struct{})
+	// The reader must have left r before Parse returns, also when a bad record ends the read early.
+	defer func() {
+		close(stop)
+		<-readerDone
+	}()
 	for range workers {
 		go func() {
 			var raw rawIssue // reused: issueOf keeps none of its slices
@@ -250,6 +254,7 @@ func parseConcurrently(rd *lineBatcher, first batch, merge func(batchResult) err
 		}()
 	}
 	go func() {
+		defer close(readerDone)
 		defer close(order)
 		defer close(jobs)
 		for b := first; ; b = rd.next() {
