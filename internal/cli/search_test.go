@@ -308,3 +308,73 @@ func TestSearchSurvivesCaseFoldingBoardText(t *testing.T) {
 		}
 	}
 }
+
+type forbiddenDetectMod struct {
+	*modtest.Fake
+	t      *testing.T
+	domain string
+}
+
+func (m forbiddenDetectMod) Detect(context.Context) core.Detection {
+	m.t.Errorf("unexpected Detect() on unrelated %s module %q", m.domain, m.ID())
+	return core.Detection{State: core.Absent}
+}
+
+type forbiddenLeaseMod struct{ forbiddenDetectMod }
+
+func (forbiddenLeaseMod) Leases(context.Context) (core.LeasesReport, error) {
+	return core.LeasesReport{}, nil
+}
+
+type onlyBoardMod struct{ *modtest.Fake }
+
+func (onlyBoardMod) Board(context.Context) (core.BoardReport, error) {
+	return core.BoardReport{Threads: []core.BoardThread{{Root: core.BoardMessage{ID: "15", Channel: "dev", Author: "ada", At: "2026-11-23T04:00:00Z", Text: "lease heartbeat"}}}}, nil
+}
+
+func TestScopedCLICommandsSkipUnrelatedModuleDetection(t *testing.T) {
+	unrelated := forbiddenLeaseMod{forbiddenDetectMod{
+		Fake:   &modtest.Fake{IDStr: "beads-lease", Det: core.Detection{State: core.Ready}},
+		t:      t,
+		domain: "leases",
+	}}
+	boardOnly := onlyBoardMod{&modtest.Fake{IDStr: "board", Det: core.Detection{State: core.Ready, Version: "1"}}}
+
+	// search --domain board must not detect Leases modules.
+	code, out, errOut := runSearch(t, []core.Module{boardOnly, unrelated}, "heartbeat", "--domain", "board")
+	if code != core.ExitOK || errOut != "" || !strings.Contains(out, "Board (1)") {
+		t.Fatalf("search --domain board: code=%d err=%q out=%s", code, errOut, out)
+	}
+
+	// agents must not detect Leases modules.
+	var o, e bytes.Buffer
+	code = cli.Run([]string{"agents"}, cli.Deps{
+		Out: &o, Err: &e, Version: "t",
+		Build: func(cli.Options) *core.Registry { return core.NewRegistry(unrelated) },
+	})
+	if code != core.ExitOK {
+		t.Fatalf("agents: code=%d err=%q", code, e.String())
+	}
+
+	// rex layout must not detect Leases modules.
+	o.Reset()
+	e.Reset()
+	code = cli.Run([]string{"rex", "layout", "--dry-run"}, cli.Deps{
+		Out: &o, Err: &e, Version: "t",
+		Build: func(cli.Options) *core.Registry { return core.NewRegistry(unrelated) },
+	})
+	if code != core.ExitFail || !strings.Contains(e.String(), "not connected") {
+		t.Fatalf("rex layout: code=%d err=%q", code, e.String())
+	}
+
+	// tasks history must not detect Leases modules.
+	o.Reset()
+	e.Reset()
+	code = cli.Run([]string{"tasks", "history", "ac-12"}, cli.Deps{
+		Out: &o, Err: &e, Version: "t",
+		Build: func(cli.Options) *core.Registry { return core.NewRegistry(unrelated) },
+	})
+	if code != core.ExitFail || !strings.Contains(e.String(), "not connected") {
+		t.Fatalf("tasks history: code=%d err=%q", code, e.String())
+	}
+}
