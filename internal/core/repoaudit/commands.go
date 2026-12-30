@@ -359,14 +359,14 @@ func validateCommands(v *vault, agentsData []byte) []cmdFinding {
 }
 
 func splitCommandParts(s string) []string {
-	if !strings.ContainsAny(s, ";|&") {
+	if !strings.ContainsAny(s, ";|&\x00") {
 		return []string{s}
 	}
 	var parts []string
 	start := 0
 	for i := 0; i < len(s); {
 		switch s[i] {
-		case ';':
+		case ';', '\x00':
 			parts = append(parts, s[start:i])
 			i++
 			start = i

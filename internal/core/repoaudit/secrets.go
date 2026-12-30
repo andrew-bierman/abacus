@@ -155,10 +155,17 @@ func mayContainKeyPrefix(s string) bool {
 	return false
 }
 
-// mayContainBearer is a sound ASCII pre-filter for bearerRe (minimum match length 18).
+// mayContainBearer is a sound pre-filter for bearerRe (minimum match length 18).
+// The regexp is case-insensitive over Unicode simple folds (for example U+017F
+// folds to s), so any non-ASCII input falls back to the regexp.
 func mayContainBearer(s string) bool {
 	if len(s) < 18 {
 		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return true
+		}
 	}
 	limit := len(s) - 18
 	for i := 0; i <= limit; i++ {

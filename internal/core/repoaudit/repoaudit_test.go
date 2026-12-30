@@ -756,6 +756,7 @@ func TestSecretPrefiltersCoverAllKeyBranches(t *testing.T) {
 		{"url-pass", "https://alice:s3cr3tp4ss@example.invalid/db", "url-password"},
 		{"bearer-mixed", "Authorization: BeArEr abcdef1234567890", "auth-token"},
 		{"basic-mixed", "Authorization: BaSiC abcdef1234567890", "auth-token"},
+		{"basic-unicode-fold", "Authorization: ba\u017fic abcdef1234567890", "auth-token"},
 		{"named-secret", "api_key=AbCdEf1234567890", "named-secret"},
 	}
 	for _, tc := range samples {
@@ -790,6 +791,7 @@ func TestSplitCommandPartsParity(t *testing.T) {
 		{"a && b || c | d ; e", []string{"a ", " b ", " c ", " d ", " e"}},
 		{"cmd;", []string{"cmd", ""}},
 		{"a&&b", []string{"a", "b"}},
+		{"a\x00b", []string{"a", "b"}},
 	}
 	for _, tc := range cases {
 		if got := splitCommandParts(tc.in); !slices.Equal(got, tc.want) {
