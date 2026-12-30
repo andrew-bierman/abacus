@@ -587,9 +587,10 @@ func (e *Engine) stillWanted() func(string) bool {
 	if eff, err := core.LoadEffective(st, cwd); err == nil {
 		rules = eff.Config.ScanRules()
 	}
+	compiled := rules.Compile()
 	return func(dir string) bool {
 		_, err := os.Stat(filepath.Join(dir, ".beads"))
-		return err == nil && !rules.Excluded(dir)
+		return err == nil && !compiled.Excluded(dir)
 	}
 }
 
