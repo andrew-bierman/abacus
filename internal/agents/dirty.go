@@ -70,27 +70,39 @@ var filterKeyRE = regexp.MustCompile(`^filter\.([A-Za-z0-9_./+-]+)\.(clean|smudg
 // dirtyArgv is the one status command, with every named filter emptied. ok is false when a filter's
 // name is not plain text (it could not be neutralized safely).
 func dirtyArgv(dir string, filterKeys []byte) ([]string, bool) {
+	trimmed := bytes.TrimSpace(filterKeys)
+	if len(trimmed) == 0 {
+		return []string{
+			"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.attributesFile=/dev/null",
+			"-C", dir, "status", "--porcelain=v1", "--ignore-submodules=all",
+		}, true
+	}
 	argv := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.attributesFile=/dev/null"}
 	seen := map[string]bool{}
-	for _, ln := range strings.Split(string(bytes.TrimSpace(filterKeys)), "\n") {
+	rest := string(trimmed)
+	for {
+		ln, after, hasNL := strings.Cut(rest, "\n")
 		ln = strings.TrimSpace(ln)
-		if ln == "" {
-			continue
-		}
-		m := filterKeyRE.FindStringSubmatch(ln)
-		if m == nil {
-			return nil, false
-		}
-		for _, kind := range []string{"clean", "smudge", "process"} {
-			if k := "filter." + m[1] + "." + kind; !seen[k] {
+		if ln != "" {
+			m := filterKeyRE.FindStringSubmatch(ln)
+			if m == nil {
+				return nil, false
+			}
+			for _, kind := range []string{"clean", "smudge", "process"} {
+				if k := "filter." + m[1] + "." + kind; !seen[k] {
+					seen[k] = true
+					argv = append(argv, "-c", k+"=")
+				}
+			}
+			if k := "filter." + m[1] + ".required"; !seen[k] {
 				seen[k] = true
-				argv = append(argv, "-c", k+"=")
+				argv = append(argv, "-c", k+"=false")
 			}
 		}
-		if k := "filter." + m[1] + ".required"; !seen[k] {
-			seen[k] = true
-			argv = append(argv, "-c", k+"=false")
+		if !hasNL {
+			break
 		}
+		rest = after
 	}
 	return append(argv, "-C", dir, "status", "--porcelain=v1", "--ignore-submodules=all"), true
 }
@@ -100,13 +112,23 @@ func dirtyArgv(dir string, filterKeys []byte) ([]string, bool) {
 // included, as modified. Ignored files are not listed by that command.
 func parseDirty(out []byte) core.AgentGit {
 	var g core.AgentGit
-	for _, ln := range bytes.Split(out, []byte("\n")) {
+	rest := out
+	for len(rest) > 0 {
+		var ln []byte
+		if nl := bytes.IndexByte(rest, '\n'); nl >= 0 {
+			ln = rest[:nl]
+			rest = rest[nl+1:]
+		} else {
+			ln = rest
+			rest = nil
+		}
 		if len(ln) < 3 {
 			continue
 		}
-		switch xy := ln[:2]; {
-		case bytes.Equal(xy, []byte("!!")):
-		case bytes.Equal(xy, []byte("??")) || bytes.ContainsRune(xy, 'A'):
+		x, y := ln[0], ln[1]
+		switch {
+		case x == '!' && y == '!':
+		case (x == '?' && y == '?') || x == 'A' || y == 'A':
 			g.Added++
 		default:
 			g.Modified++

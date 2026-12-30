@@ -104,6 +104,9 @@ func readHermesDB(ctx context.Context, dbPath string, since time.Time, limit int
 	}
 	defer rows.Close()
 	var out []hermesSession
+	if limit > 0 {
+		out = make([]hermesSession, 0, min(limit, 64))
+	}
 	for rows.Next() {
 		var s hermesSession
 		var started, last, ended float64
@@ -203,9 +206,12 @@ func (l *Local) hermesSessionsFor(ctx context.Context, sc *scan, now time.Time) 
 	}
 	// A subagent, cron or kanban session is not an agent of its own; a session that a compression carried on
 	// into a child is the child.
-	parents := map[string]bool{}
+	var parents map[string]bool
 	for _, r := range rows {
 		if r.ParentID != "" && !hermesHelper(r.Source) {
+			if parents == nil {
+				parents = make(map[string]bool)
+			}
 			parents[r.ParentID] = true
 		}
 	}

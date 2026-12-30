@@ -78,16 +78,25 @@ func NewMonitor(o MonitorOptions) *Monitor {
 	return &Monitor{run: allowOnly{o.Runner}, lookup: o.LookPath, explicit: o.Bin, enrich: o.Enrich, now: o.Now}
 }
 
+var envKeepSet map[string]struct{}
+
+func init() {
+	envKeepSet = make(map[string]struct{}, len(envKeep))
+	for _, k := range envKeep {
+		envKeepSet[k] = struct{}{}
+	}
+}
+
 // keepEnv drops every inherited variable but the few the monitor needs to find its files.
 func keepEnv(env []string) []string {
-	var out []string
+	if len(env) == 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(env), len(envKeepSet)))
 	for _, e := range env {
 		k, _, _ := strings.Cut(e, "=")
-		for _, w := range envKeep {
-			if k == w {
-				out = append(out, e)
-				break
-			}
+		if _, ok := envKeepSet[k]; ok {
+			out = append(out, e)
 		}
 	}
 	return out
@@ -205,7 +214,7 @@ type snapshot struct {
 // harnessID maps the monitor's name for a harness to ours; one it has that we have not heard of
 // passes through.
 func harnessID(cli string) string {
-	switch strings.ToLower(cli) {
+	switch cli {
 	case "claude":
 		return core.HarnessClaude
 	case "codex":
@@ -213,7 +222,16 @@ func harnessID(cli string) string {
 	case "gemini":
 		return core.HarnessGemini
 	}
-	return strings.ToLower(cli)
+	low := strings.ToLower(cli)
+	switch low {
+	case "claude":
+		return core.HarnessClaude
+	case "codex":
+		return core.HarnessCodex
+	case "gemini":
+		return core.HarnessGemini
+	}
+	return low
 }
 
 // monitorState maps the monitor's activity word to ours. A word it has that we have not heard of
@@ -248,6 +266,9 @@ func ParseSnapshot(b []byte) ([]core.Agent, core.AgentsExtra, error) {
 		return nil, core.AgentsExtra{}, errors.New("the live monitor's answer has a different shape than this version of abacus reads")
 	}
 	var out []core.Agent
+	if len(*s.Sessions) > 0 {
+		out = make([]core.Agent, 0, len(*s.Sessions))
+	}
 	for _, x := range *s.Sessions {
 		if x.AgentCLI == nil || x.PID == nil || *x.PID <= 0 {
 			continue // not a session this build can name; the native feed still sees the process
@@ -262,28 +283,40 @@ func ParseSnapshot(b []byte) ([]core.Agent, core.AgentsExtra, error) {
 		if x.ContextPct != nil && x.ContextWindow != nil && *x.ContextWindow > 0 {
 			a.ContextPct = x.ContextPct
 		}
-		for _, c := range x.Children {
-			ch := core.AgentChild{PID: c.PID, Command: c.Command, MemKB: c.MemKB}
-			if c.Port != nil && *c.Port > 0 {
-				ch.Port = *c.Port
-				a.Ports = append(a.Ports, core.AgentPort{Port: *c.Port, PID: c.PID, Command: c.Command})
+		if len(x.Children) > 0 {
+			a.Children = make([]core.AgentChild, 0, len(x.Children))
+			for _, c := range x.Children {
+				ch := core.AgentChild{PID: c.PID, Command: c.Command, MemKB: c.MemKB}
+				if c.Port != nil && *c.Port > 0 {
+					ch.Port = *c.Port
+					a.Ports = append(a.Ports, core.AgentPort{Port: *c.Port, PID: c.PID, Command: c.Command})
+				}
+				a.Children = append(a.Children, ch)
 			}
-			a.Children = append(a.Children, ch)
 		}
-		for _, sa := range x.Subagents {
-			a.Subs = append(a.Subs, core.Subagent{Name: sa.Name, State: sa.Status, Tokens: sa.Tokens})
+		if len(x.Subagents) > 0 {
+			a.Subs = make([]core.Subagent, 0, len(x.Subagents))
+			for _, sa := range x.Subagents {
+				a.Subs = append(a.Subs, core.Subagent{Name: sa.Name, State: sa.Status, Tokens: sa.Tokens})
+			}
 		}
 		out = append(out, a)
 	}
 	var extra core.AgentsExtra
-	for _, r := range s.RateLimits {
-		extra.RateLimits = append(extra.RateLimits, core.RateLimit{
-			Harness: harnessID(r.Source), FiveHourPct: r.FiveHourPct, FiveHourResets: epoch(r.FiveHourEnd),
-			SevenDayPct: r.SevenDayPct, SevenDayResets: epoch(r.SevenDayEnd), UpdatedAt: epoch(r.UpdatedAt),
-		})
+	if len(s.RateLimits) > 0 {
+		extra.RateLimits = make([]core.RateLimit, 0, len(s.RateLimits))
+		for _, r := range s.RateLimits {
+			extra.RateLimits = append(extra.RateLimits, core.RateLimit{
+				Harness: harnessID(r.Source), FiveHourPct: r.FiveHourPct, FiveHourResets: epoch(r.FiveHourEnd),
+				SevenDayPct: r.SevenDayPct, SevenDayResets: epoch(r.SevenDayEnd), UpdatedAt: epoch(r.UpdatedAt),
+			})
+		}
 	}
-	for _, p := range s.OrphanPorts {
-		extra.OrphanPorts = append(extra.OrphanPorts, core.AgentPort{Port: p.Port, PID: p.PID, Command: p.Command})
+	if len(s.OrphanPorts) > 0 {
+		extra.OrphanPorts = make([]core.AgentPort, 0, len(s.OrphanPorts))
+		for _, p := range s.OrphanPorts {
+			extra.OrphanPorts = append(extra.OrphanPorts, core.AgentPort{Port: p.Port, PID: p.PID, Command: p.Command})
+		}
 	}
 	if s.TokenRate != nil && s.IntervalMS != nil && *s.IntervalMS > 0 {
 		// token_rate is tokens per tick; the interval turns it into per second

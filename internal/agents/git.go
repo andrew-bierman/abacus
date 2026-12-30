@@ -73,12 +73,20 @@ func headBranch(fsys fs.FS, gitDir string) string {
 
 // readSmall reads at most 4 KiB of a file; the files git keeps for this are a line long.
 func readSmall(fsys fs.FS, name string) ([]byte, error) {
-	f, _, err := openRegular(fsys, name)
+	f, fi, err := openRegular(fsys, name)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	buf := make([]byte, 4096)
+	sz := 4096
+	if fi != nil {
+		if n := fi.Size(); n > 0 && n < 4096 {
+			sz = int(n)
+		} else if n == 0 {
+			sz = 64
+		}
+	}
+	buf := make([]byte, sz)
 	n, _ := f.Read(buf)
 	return buf[:n], nil
 }
@@ -94,5 +102,36 @@ func readBounded(fsys fs.FS, name string, max int64) ([]byte, error) {
 	if fi.Size() > max {
 		return nil, fs.ErrInvalid
 	}
-	return io.ReadAll(io.LimitReader(f, max))
+	capHint := 512
+	if sz := fi.Size(); sz > 0 {
+		if sz < max {
+			capHint = int(sz) + 1
+		} else {
+			capHint = int(max)
+		}
+	}
+	buf := make([]byte, 0, capHint)
+	r := io.LimitReader(f, max)
+	for {
+		if len(buf) == cap(buf) {
+			if int64(len(buf)) >= max {
+				return buf, nil
+			}
+			nextCap := cap(buf) * 2
+			if int64(nextCap) > max {
+				nextCap = int(max)
+			}
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err == io.EOF {
+			return buf, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 }

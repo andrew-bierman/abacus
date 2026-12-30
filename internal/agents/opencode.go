@@ -90,6 +90,9 @@ func readOpenCodeDB(ctx context.Context, dbPath string, since time.Time, limit i
 	}
 	defer rows.Close()
 	var out []opencodeSession
+	if limit > 0 {
+		out = make([]opencodeSession, 0, min(limit, 64))
+	}
 	for rows.Next() {
 		var s opencodeSession
 		var updated int64
@@ -134,11 +137,14 @@ func tableColumns(ctx context.Context, db *sql.DB, table string) (map[string]boo
 // not that shape is shown as it is.
 func openCodeModel(raw string) string {
 	raw = strings.TrimSpace(raw)
+	if raw == "" || raw[0] != '{' {
+		return raw
+	}
 	var m struct {
 		ID         string `json:"id"`
 		ProviderID string `json:"providerID"`
 	}
-	if raw == "" || json.Unmarshal([]byte(raw), &m) != nil || m.ID == "" {
+	if json.Unmarshal([]byte(raw), &m) != nil || m.ID == "" {
 		return raw
 	}
 	if m.ProviderID != "" {
