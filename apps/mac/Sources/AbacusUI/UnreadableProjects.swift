@@ -72,7 +72,13 @@ struct UnreadableProjectsSheet: View {
             }
             HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }
         }
-        .padding(Space.xl).frame(minWidth: Layout.sheetMinWidth, minHeight: Layout.sheetMinHeight)
+        .padding(Space.xl)
+        #if os(macOS)
+        .frame(minWidth: Layout.sheetMinWidth, minHeight: Layout.sheetMinHeight)
+        #else
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        #endif
     }
 
     private func row(_ r: WorkspaceRow) -> some View {
@@ -105,6 +111,7 @@ struct CopyButton: View {
     var body: some View {
         Button {
             Pasteboard.copy(text)
+            PlatformHaptics.impact()
         } label: { Image(systemName: "doc.on.doc") }
             .buttonStyle(.borderless).accessibilityLabel(label).help(label)
     }

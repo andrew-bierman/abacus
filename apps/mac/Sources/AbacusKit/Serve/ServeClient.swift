@@ -1,12 +1,24 @@
 import Foundation
 
 public struct ServeInfo: Sendable, Equatable {
-    public var initialize: ServeInitialize
+    public var initialize: ServeInitialize {
+        didSet { methodSet = initialize.capabilities.methods.map(Set.init) }
+    }
     /// Counts connections: a plan id is only good on the connection that made it.
     public var generation: Int
-    public init(initialize: ServeInitialize, generation: Int) { self.initialize = initialize; self.generation = generation }
-    public func supports(_ method: String) -> Bool { initialize.capabilities.methods?.contains(method) ?? false }
+    private var methodSet: Set<String>?
+
+    public init(initialize: ServeInitialize, generation: Int) {
+        self.initialize = initialize
+        self.generation = generation
+        self.methodSet = initialize.capabilities.methods.map(Set.init)
+    }
+    public func supports(_ method: String) -> Bool { methodSet?.contains(method) ?? false }
     public var limits: ServeLimits { initialize.capabilities.limits }
+
+    public static func == (lhs: ServeInfo, rhs: ServeInfo) -> Bool {
+        lhs.initialize == rhs.initialize && lhs.generation == rhs.generation
+    }
 }
 
 public enum ServeState: Sendable, Equatable {
@@ -106,6 +118,7 @@ public actor ServeClient: ServeCalling {
     private let eventsOut: AsyncStream<ServeEvent>.Continuation
     private let config: Config
     private let makeTransport: @Sendable () throws -> any ServeTransport
+    private let encoder = JSONEncoder.compact
 
     private var transport: (any ServeTransport)?
     private var state: ServeState = .idle
@@ -269,7 +282,7 @@ public actor ServeClient: ServeCalling {
         let maxMs = currentInfo?.limits.maxDeadlineMs ?? 600_000
         req["deadline_ms"] = .int(max(1, min(maxMs, Int(timeout * 1000))))
         do {
-            transport.send(try JSONEncoder.compact.encode(JSONValue.object(req)))
+            transport.send(try encoder.encode(JSONValue.object(req)))
         } catch {
             finish(id, .failure(AbacusError.malformedOutput("request could not be encoded")))
         }
@@ -311,7 +324,7 @@ public actor ServeClient: ServeCalling {
 
     private func sendCancel(_ id: Int) {
         let m: JSONValue = ["jsonrpc": "2.0", "method": "$/cancelRequest", "params": ["id": .int(id)]]
-        if let d = try? JSONEncoder.compact.encode(m) { transport?.send(d) }
+        if let d = try? encoder.encode(m) { transport?.send(d) }
     }
 
     private func failAll(_ make: (Entry) -> AbacusError) {
@@ -367,6 +380,10 @@ public actor ServeClient: ServeCalling {
     }
 
     private func route(_ line: Data) {
+        if let id = Self.fastSuccessResponseID(in: line) {
+            finish(id, .success(line))
+            return
+        }
         guard let h = try? Contract.decoder.decode(Header.self, from: line) else { return }
         if let id = h.id, h.method == nil {
             if let e = h.error {
@@ -379,6 +396,230 @@ public actor ServeClient: ServeCalling {
                                                                 kind: h.params?.kind, fingerprint: h.params?.fingerprint, changedIds: h.params?.changedIds)))
         }
         // A request from the server is not part of the protocol: ignored.
+    }
+
+    /// Zero-allocation top-level JSON scanner that extracts the integer `id` of a valid JSON-RPC
+    /// success response (`{"id": N, "result": ...}` without `"error"` or `"method"`), avoiding a
+    /// full `JSONDecoder` parse of multi-megabyte `result` payloads just to dispatch by `id`.
+    /// Returns `nil` for errors, notifications, escaped keys, deep nesting (> 64), or malformed JSON
+    /// so `route(_:)` falls back to `Contract.decoder.decode(Header.self, from:)`.
+    nonisolated static func fastSuccessResponseID(in line: Data) -> Int? {
+        line.withUnsafeBytes { raw -> Int? in
+            let count = raw.count
+            guard count >= 2 else { return nil }
+
+            func skipWS(_ i: inout Int) {
+                while i < count {
+                    let b = raw[i]
+                    if b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D { i += 1 } else { break }
+                }
+            }
+
+            func skipString(_ i: inout Int) -> Bool {
+                guard i < count, raw[i] == 0x22 else { return false }
+                i += 1
+                while i < count {
+                    let b = raw[i]
+                    if b == 0x22 { i += 1; return true }
+                    if b == 0x5C {
+                        i += 2
+                        guard i <= count else { return false }
+                        continue
+                    }
+                    if b < 0x20 { return false }
+                    i += 1
+                }
+                return false
+            }
+
+            func parsePlainKey(_ i: inout Int) -> (start: Int, end: Int)? {
+                guard i < count, raw[i] == 0x22 else { return nil }
+                i += 1
+                let start = i
+                while i < count {
+                    let b = raw[i]
+                    if b == 0x22 {
+                        let end = i
+                        i += 1
+                        return (start, end)
+                    }
+                    if b == 0x5C || b < 0x20 { return nil }
+                    i += 1
+                }
+                return nil
+            }
+
+            func matches(_ range: (start: Int, end: Int), _ literal: StaticString) -> Bool {
+                let len = literal.utf8CodeUnitCount
+                guard range.end - range.start == len else { return false }
+                return literal.withUTF8Buffer { lit in
+                    for k in 0..<len where raw[range.start + k] != lit[k] { return false }
+                    return true
+                }
+            }
+
+            func parseInt(_ i: inout Int) -> Int? {
+                skipWS(&i)
+                guard i < count else { return nil }
+                var negative = false
+                if raw[i] == 0x2D {
+                    negative = true
+                    i += 1
+                    guard i < count else { return nil }
+                }
+                let first = raw[i]
+                guard first >= 0x30 && first <= 0x39 else { return nil }
+                if first == 0x30, i + 1 < count, raw[i + 1] >= 0x30 && raw[i + 1] <= 0x39 { return nil }
+                var value = 0
+                while i < count {
+                    let b = raw[i]
+                    guard b >= 0x30 && b <= 0x39 else { break }
+                    let digit = Int(b - 0x30)
+                    let (scaled, overflow1) = value.multipliedReportingOverflow(by: 10)
+                    if overflow1 { return nil }
+                    let (next, overflow2) = negative
+                        ? scaled.subtractingReportingOverflow(digit)
+                        : scaled.addingReportingOverflow(digit)
+                    if overflow2 { return nil }
+                    value = next
+                    i += 1
+                }
+                if i < count {
+                    let next = raw[i]
+                    guard next == 0x20 || next == 0x09 || next == 0x0A || next == 0x0D || next == 0x2C || next == 0x7D else {
+                        return nil
+                    }
+                }
+                return value
+            }
+
+            func consumeLiteral(_ i: inout Int, _ literal: StaticString) -> Bool {
+                let len = literal.utf8CodeUnitCount
+                guard i + len <= count else { return false }
+                let ok = literal.withUTF8Buffer { lit in
+                    for k in 0..<len where raw[i + k] != lit[k] { return false }
+                    return true
+                }
+                guard ok else { return false }
+                i += len
+                if i < count {
+                    let next = raw[i]
+                    guard next == 0x20 || next == 0x09 || next == 0x0A || next == 0x0D || next == 0x2C || next == 0x7D || next == 0x5D else {
+                        return false
+                    }
+                }
+                return true
+            }
+
+            func skipValue(_ i: inout Int) -> Bool {
+                skipWS(&i)
+                guard i < count else { return false }
+                switch raw[i] {
+                case 0x22:
+                    return skipString(&i)
+                case 0x7B, 0x5B:
+                    var depth = 0
+                    var mask: UInt64 = 0
+                    while i < count {
+                        let b = raw[i]
+                        if b == 0x22 {
+                            guard skipString(&i) else { return false }
+                        } else if b == 0x7B {
+                            guard depth < 64 else { return false }
+                            mask &= ~(UInt64(1) << depth)
+                            depth += 1
+                            i += 1
+                        } else if b == 0x5B {
+                            guard depth < 64 else { return false }
+                            mask |= (UInt64(1) << depth)
+                            depth += 1
+                            i += 1
+                        } else if b == 0x7D {
+                            guard depth > 0 else { return false }
+                            depth -= 1
+                            guard ((mask >> depth) & 1) == 0 else { return false }
+                            i += 1
+                            if depth == 0 { return true }
+                        } else if b == 0x5D {
+                            guard depth > 0 else { return false }
+                            depth -= 1
+                            guard ((mask >> depth) & 1) == 1 else { return false }
+                            i += 1
+                            if depth == 0 { return true }
+                        } else {
+                            i += 1
+                        }
+                    }
+                    return false
+                case 0x74:
+                    return consumeLiteral(&i, "true")
+                case 0x66:
+                    return consumeLiteral(&i, "false")
+                case 0x6E:
+                    return consumeLiteral(&i, "null")
+                case 0x2D, 0x30...0x39:
+                    let start = i
+                    while i < count {
+                        let b = raw[i]
+                        if (b >= 0x30 && b <= 0x39) || b == 0x2D || b == 0x2B || b == 0x2E || b == 0x65 || b == 0x45 {
+                            i += 1
+                        } else if b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x2C || b == 0x7D || b == 0x5D {
+                            break
+                        } else {
+                            return false
+                        }
+                    }
+                    return i > start
+                default:
+                    return false
+                }
+            }
+
+            var i = 0
+            skipWS(&i)
+            guard i < count, raw[i] == 0x7B else { return nil }
+            i += 1
+            skipWS(&i)
+            if i < count, raw[i] == 0x7D { return nil }
+
+            var foundID: Int?
+            var sawResult = false
+            while i < count {
+                skipWS(&i)
+                guard let key = parsePlainKey(&i) else { return nil }
+                skipWS(&i)
+                guard i < count, raw[i] == 0x3A else { return nil }
+                i += 1
+
+                if matches(key, "id") {
+                    guard foundID == nil, let parsed = parseInt(&i) else { return nil }
+                    foundID = parsed
+                } else if matches(key, "result") {
+                    sawResult = true
+                    guard skipValue(&i) else { return nil }
+                } else if matches(key, "error") || matches(key, "method") {
+                    return nil
+                } else {
+                    guard skipValue(&i) else { return nil }
+                }
+
+                skipWS(&i)
+                guard i < count else { return nil }
+                if raw[i] == 0x2C {
+                    i += 1
+                    continue
+                } else if raw[i] == 0x7D {
+                    i += 1
+                    break
+                } else {
+                    return nil
+                }
+            }
+
+            skipWS(&i)
+            guard i == count, sawResult, let id = foundID else { return nil }
+            return id
+        }
     }
 
     public static func failure(_ e: ServeErrorObject) -> ServeFailure {
