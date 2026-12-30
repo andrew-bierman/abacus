@@ -264,11 +264,17 @@ func TestEncodeQRMatrix_RejectsOversizedPayloadAndRenderPairingQR(t *testing.T) 
 	}
 	w := len([]rune(lines[0]))
 	for i, ln := range lines {
+		if !strings.HasPrefix(ln, "\x1b[38;5;16;48;5;231m") || !strings.HasSuffix(ln, "\x1b[0m") {
+			t.Fatalf("QR line %d must force black on white: %q", i, ln)
+		}
 		if rw := len([]rune(ln)); rw != w {
 			t.Fatalf("non-rectangular QR line %d: width %d != %d", i, rw, w)
 		}
 	}
 	if !strings.ContainsAny(rendered, "█▀▄") {
 		t.Fatalf("expected Unicode half-block QR modules in:\n%s", rendered)
+	}
+	if got := RenderPairingQR(strings.Repeat("x", 272)); got != "" {
+		t.Fatalf("oversized payload must not render a truncated QR:\n%s", got)
 	}
 }

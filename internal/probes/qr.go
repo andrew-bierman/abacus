@@ -38,15 +38,12 @@ var qrVersionsL = []qrVersionSpec{
 }
 
 // RenderPairingQR renders a scannable ISO/IEC 18004 QR Code (Byte mode, ECC Level L,
-// Versions 1–10) using compact Unicode half-blocks with a quiet zone for terminal display.
-// If text exceeds 271 bytes, it is truncated to the first 271 bytes so rendering never fails.
+// Versions 1–10) as Unicode half-blocks with a quiet zone, forced black-on-white so
+// it is not inverted on dark terminals. It returns "" if text exceeds 271 bytes: a
+// truncated payload would scan as a different URL.
 func RenderPairingQR(text string) string {
-	data := []byte(text)
-	if len(data) > qrVersionsL[len(qrVersionsL)-1].byteCapacity {
-		data = data[:qrVersionsL[len(qrVersionsL)-1].byteCapacity]
-	}
-	grid, err := EncodeQRMatrix(string(data))
-	if err != nil || len(grid) == 0 {
+	grid, err := EncodeQRMatrix(text)
+	if err != nil {
 		return ""
 	}
 	return formatHalfBlockQR(grid)
@@ -72,7 +69,6 @@ func EncodeQRMatrix(text string) ([][]bool, error) {
 	placeDataBits(base, fn, codewords)
 
 	// Evaluate all 8 ISO/IEC 18004 mask patterns and pick the lowest penalty score.
-	bestMask := 0
 	bestScore := -1
 	var bestGrid [][]bool
 	for mask := 0; mask < 8; mask++ {
@@ -84,11 +80,9 @@ func EncodeQRMatrix(text string) ([][]bool, error) {
 		score := qrPenaltyScore(cand)
 		if bestScore < 0 || score < bestScore {
 			bestScore = score
-			bestMask = mask
 			bestGrid = cand
 		}
 	}
-	_ = bestMask
 	return bestGrid, nil
 }
 
@@ -518,7 +512,9 @@ func qrPenaltyScore(grid [][]bool) int {
 
 func formatHalfBlockQR(grid [][]bool) string {
 	size := len(grid)
-	const quiet = 2
+	const quiet = 4 // Minimum light border required by ISO/IEC 18004.
+	// 256-colour black on white: unlike the 8 basic colours, themes do not remap these.
+	const colorOn, colorOff = "\x1b[38;5;16;48;5;231m", "\x1b[0m"
 	fullW := size + quiet*2
 	fullH := size + quiet*2
 	isDark := func(x, y int) bool {
@@ -531,6 +527,7 @@ func formatHalfBlockQR(grid [][]bool) string {
 
 	var sb strings.Builder
 	for y := 0; y < fullH; y += 2 {
+		sb.WriteString(colorOn)
 		for x := 0; x < fullW; x++ {
 			top := isDark(x, y)
 			bot := false
@@ -548,7 +545,7 @@ func formatHalfBlockQR(grid [][]bool) string {
 				sb.WriteRune(' ')
 			}
 		}
-		sb.WriteByte('\n')
+		sb.WriteString(colorOff + "\n")
 	}
 	return sb.String()
 }
