@@ -234,7 +234,7 @@ public actor AbacusClient: AbacusAPI {
         let base = try change.arguments()
         let r = try await runner.run(.init(arguments: base + (settings.demo ? ["--demo"] : []) + ["--dry-run", "--json"], trackerDir: settings.trackerDir, deadline: settings.readDeadline))
         let apply = base + ["--yes", "--expect-digest"]
-        func ok(_ d: String) -> Bool { d.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil }
+        func ok(_ d: String) -> Bool { Self.isLowercaseHexDigest(d) }
         if case .bulk = change {
             let d = try Self.decode(BulkDryRun.self, from: r)
             guard ok(d.planDigest) else { throw AbacusError.malformedOutput("not a dry-run plan with a digest") }
@@ -245,6 +245,17 @@ public actor AbacusClient: AbacusAPI {
         guard d.dryRun, ok(d.planDigest) else { throw AbacusError.malformedOutput("not a dry-run plan with a digest") }
         return WritePlan(change: change, digest: d.planDigest, lines: d.change, context: d.context ?? [], argv: d.argv,
                          applyArguments: apply + [d.planDigest, "--json"])
+    }
+
+    /// Zero-regex UTF-8 check matching `^[0-9a-f]{64}$`.
+    static func isLowercaseHexDigest(_ digest: String) -> Bool {
+        let utf8 = digest.utf8
+        guard utf8.count == 64 else { return false }
+        for b in utf8 {
+            let ok = (b >= 0x30 && b <= 0x39) || (b >= 0x61 && b <= 0x66)
+            if !ok { return false }
+        }
+        return true
     }
 
     public func discard(_ plan: WritePlan) async {}
