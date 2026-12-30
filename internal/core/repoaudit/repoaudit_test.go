@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -730,4 +731,96 @@ func mustJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+func TestSecretPrefiltersCoverAllKeyBranches(t *testing.T) {
+	t.Parallel()
+	samples := []struct {
+		name string
+		line string
+		kind string
+	}{
+		{"sk-dash", "key = sk-1234567890abcdef1234", "api-key"},
+		{"sk-live", "key = sk_live_1234567890abcdef12", "api-key"},
+		{"rk-test", "key = rk_test_1234567890abcdef12", "api-key"},
+		{"ghp", "tok = ghp_1234567890abcdefghijklmnopqrstuvwxyz", "api-key"},
+		{"github-pat", "tok = github_pat_1234567890abcdefghijklmnopqrstuvwxyz", "api-key"},
+		{"xoxb", "tok = xoxb-1234567890abcdef1234", "api-key"},
+		{"akia", "aws = AKIA1234567890ABCDEF", "api-key"},
+		{"asia", "aws = ASIA1234567890ABCDEF", "api-key"},
+		{"aiza", "gcp = AIza1234567890abcdefghijklmnopqrstuvwxyz", "api-key"},
+		{"glpat", "gl  = glpat-1234567890abcdef1234", "api-key"},
+		{"npm", "npm = npm_1234567890abcdefghijklmnopqrstuvwxyz", "api-key"},
+		{"pypi", "py  = pypi-1234567890abcdefghijklmnopqrstuvwxyz", "api-key"},
+		{"private-key", "-----BEGIN RSA PRIVATE KEY-----", "private-key"},
+		{"url-pass", "https://alice:s3cr3tp4ss@example.invalid/db", "url-password"},
+		{"bearer-mixed", "Authorization: BeArEr abcdef1234567890", "auth-token"},
+		{"basic-mixed", "Authorization: BaSiC abcdef1234567890", "auth-token"},
+		{"named-secret", "api_key=AbCdEf1234567890", "named-secret"},
+	}
+	for _, tc := range samples {
+		t.Run(tc.name, func(t *testing.T) {
+			hits := scanSecretsData("sample.txt", []byte(tc.line))
+			found := false
+			for _, h := range hits {
+				if h.Kind == tc.kind {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("scanSecretsData missed %s (%q): hits=%+v", tc.kind, tc.line, hits)
+			}
+			redacted := cleanText(tc.line)
+			if !strings.Contains(redacted, "[hidden]") {
+				t.Fatalf("cleanText did not redact %s: got %q", tc.name, redacted)
+			}
+		})
+	}
+}
+
+func TestSplitCommandPartsParity(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in   string
+		want []string
+	}{
+		{"npm test", []string{"npm test"}},
+		{"npm test & bg", []string{"npm test & bg"}},
+		{"a && b || c | d ; e", []string{"a ", " b ", " c ", " d ", " e"}},
+		{"cmd;", []string{"cmd", ""}},
+		{"a&&b", []string{"a", "b"}},
+	}
+	for _, tc := range cases {
+		if got := splitCommandParts(tc.in); !slices.Equal(got, tc.want) {
+			t.Errorf("splitCommandParts(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestVaultCachesRepeatedReadsAndExists(t *testing.T) {
+	t.Parallel()
+	dir := goodRepo(t)
+	v, err := newVault(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data1, issue1 := v.read("AGENTS.md")
+	if issue1 != nil || len(data1) == 0 {
+		t.Fatalf("first read failed: %v", issue1)
+	}
+	if !v.exists("AGENTS.md") {
+		t.Fatal("exists(AGENTS.md) = false after read")
+	}
+	// Cached hit returns identical slice without re-reading disk.
+	data2, issue2 := v.read("AGENTS.md")
+	if issue2 != nil || string(data2) != string(data1) {
+		t.Fatalf("cached read mismatch: issue=%v", issue2)
+	}
+	if _, miss := v.read("does-not-exist.md"); miss == nil || miss.Code != "missing" {
+		t.Fatalf("missing read = %v", miss)
+	}
+	if v.exists("does-not-exist.md") {
+		t.Fatal("exists(missing) = true")
+	}
 }

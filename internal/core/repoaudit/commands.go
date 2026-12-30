@@ -56,43 +56,51 @@ func loadMakeTargets(v *vault) (map[string]bool, bool, string) {
 			return targets, true, issue.Detail
 		}
 		found = true
-		data = []byte(strings.ReplaceAll(string(data), "\r\n", "\n"))
-		for _, line := range strings.Split(string(data), "\n") {
-			if strings.HasPrefix(line, "\t") || strings.HasPrefix(strings.TrimSpace(line), "#") {
-				continue
-			}
-			line = strings.TrimSpace(line)
-			ci := strings.IndexByte(line, ':')
-			if ci <= 0 {
-				continue
-			}
-			if ci+1 < len(line) && line[ci+1] == '=' {
-				continue
-			}
-			if ci+2 < len(line) && line[ci+1] == ':' && line[ci+2] == '=' {
-				continue
-			}
-			left := strings.TrimSpace(line[:ci])
-			right := strings.TrimSpace(line[ci+1:])
-			if strings.HasPrefix(left, ".PHONY") {
-				for _, t := range strings.Fields(right) {
-					targets[strings.TrimSuffix(t, ":")] = true
+		text := string(data)
+		if strings.IndexByte(text, '\r') >= 0 {
+			text = strings.ReplaceAll(text, "\r\n", "\n")
+		}
+		rest := text
+		for {
+			line, after, hasNL := strings.Cut(rest, "\n")
+			if !strings.HasPrefix(line, "\t") {
+				line = strings.TrimSpace(line)
+				if line != "" && !strings.HasPrefix(line, "#") {
+					if ci := strings.IndexByte(line, ':'); ci > 0 &&
+						!(ci+1 < len(line) && line[ci+1] == '=') &&
+						!(ci+2 < len(line) && line[ci+1] == ':' && line[ci+2] == '=') {
+						left := strings.TrimSpace(line[:ci])
+						right := strings.TrimSpace(line[ci+1:])
+						if strings.HasPrefix(left, ".PHONY") {
+							for _, t := range strings.Fields(right) {
+								targets[strings.TrimSuffix(t, ":")] = true
+							}
+						} else {
+							for _, t := range strings.Fields(left) {
+								if t == "" || strings.HasPrefix(t, ".") || strings.Contains(t, "%") || strings.ContainsAny(t, "$()") {
+									continue
+								}
+								targets[t] = true
+							}
+						}
+					}
 				}
-				continue
 			}
-			for _, t := range strings.Fields(left) {
-				if t == "" || strings.HasPrefix(t, ".") || strings.Contains(t, "%") || strings.ContainsAny(t, "$()") {
-					continue
-				}
-				targets[t] = true
+			if !hasNL {
+				break
 			}
+			rest = after
 		}
 	}
 	return targets, found, ""
 }
 
-var justRecipeRe = regexp.MustCompile(`^@?([A-Za-z_][A-Za-z0-9_-]*)(?:\s+[^:]*)?:\s*(?:#.*)?$`)
-var justAliasRe = regexp.MustCompile(`^alias\s+([A-Za-z_][A-Za-z0-9_-]*)\s*:=`)
+var (
+	justRecipeRe = regexp.MustCompile(`^@?([A-Za-z_][A-Za-z0-9_-]*)(?:\s+[^:]*)?:\s*(?:#.*)?$`)
+	justAliasRe  = regexp.MustCompile(`^alias\s+([A-Za-z_][A-Za-z0-9_-]*)\s*:=`)
+	importRe     = regexp.MustCompile(`(?:^|\s)@([A-Za-z0-9_][A-Za-z0-9_./-]*)`)
+	inlineRe     = regexp.MustCompile("`([^`]+)`")
+)
 
 func loadJustRecipes(v *vault) (map[string]bool, bool, string) {
 	recipes := map[string]bool{}
@@ -106,41 +114,92 @@ func loadJustRecipes(v *vault) (map[string]bool, bool, string) {
 			return recipes, true, issue.Detail
 		}
 		found = true
-		for _, line := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+		text := string(data)
+		if strings.IndexByte(text, '\r') >= 0 {
+			text = strings.ReplaceAll(text, "\r\n", "\n")
+		}
+		rest := text
+		for {
+			line, after, hasNL := strings.Cut(rest, "\n")
 			t := strings.TrimSpace(line)
-			if m := justRecipeRe.FindStringSubmatch(t); len(m) == 2 {
-				recipes[m[1]] = true
+			if strings.IndexByte(t, ':') >= 0 {
+				if m := justRecipeRe.FindStringSubmatch(t); len(m) == 2 {
+					recipes[m[1]] = true
+				}
+				if strings.HasPrefix(t, "alias") {
+					if m := justAliasRe.FindStringSubmatch(t); len(m) == 2 {
+						recipes[m[1]] = true
+					}
+				}
 			}
-			if m := justAliasRe.FindStringSubmatch(t); len(m) == 2 {
-				recipes[m[1]] = true
+			if !hasNL {
+				break
 			}
+			rest = after
 		}
 	}
 	return recipes, found, ""
+}
+
+type findingKey struct {
+	code   string
+	file   string
+	line   int
+	detail string
 }
 
 // validateCommands statically checks commands and @imports in AGENTS.md against the scripts,
 // build files and files that actually exist in the repository. It never runs a command.
 func validateCommands(v *vault, agentsData []byte) []cmdFinding {
 	var out []cmdFinding
-	seen := map[string]bool{}
+	var seen map[findingKey]struct{}
 	add := func(f cmdFinding) {
 		f.Detail = cleanText(f.Detail)
-		key := fmt.Sprintf("%s\x00%s\x00%d\x00%s", f.Code, f.File, f.Line, f.Detail)
-		if seen[key] {
+		key := findingKey{code: f.Code, file: f.File, line: f.Line, detail: f.Detail}
+		if seen == nil {
+			seen = make(map[findingKey]struct{}, 4)
+		} else if _, dup := seen[key]; dup {
 			return
 		}
-		seen[key] = true
+		seen[key] = struct{}{}
 		out = append(out, f)
 	}
-	scripts := loadScripts(v)
-	makeTargets, makePresent, makeErr := loadMakeTargets(v)
-	justRecipes, justPresent, justErr := loadJustRecipes(v)
+	var (
+		scriptsLoaded bool
+		scripts       scriptInfo
+		makeLoaded    bool
+		makeTargets   map[string]bool
+		makePresent   bool
+		makeErr       string
+		justLoaded    bool
+		justRecipes   map[string]bool
+		justPresent   bool
+		justErr       string
+	)
+	ensureScripts := func() {
+		if !scriptsLoaded {
+			scripts = loadScripts(v)
+			scriptsLoaded = true
+		}
+	}
+	ensureMake := func() {
+		if !makeLoaded {
+			makeTargets, makePresent, makeErr = loadMakeTargets(v)
+			makeLoaded = true
+		}
+	}
+	ensureJust := func() {
+		if !justLoaded {
+			justRecipes, justPresent, justErr = loadJustRecipes(v)
+			justLoaded = true
+		}
+	}
 
 	checkScript := func(line int, pm, script string) {
 		if script == "" {
 			return
 		}
+		ensureScripts()
 		if scripts.err != "" || !scripts.present {
 			detail := fmt.Sprintf("package manager command references script %q but package.json is not readable", script)
 			if scripts.err != "" {
@@ -196,6 +255,7 @@ func validateCommands(v *vault, agentsData []byte) []cmdFinding {
 				}
 				continue
 			case "make", "gmake":
+				ensureMake()
 				if makeErr != "" {
 					add(cmdFinding{Code: "dead-command", File: "AGENTS.md", Line: line, Detail: "make target cannot be checked: " + makeErr})
 					continue
@@ -212,6 +272,7 @@ func validateCommands(v *vault, agentsData []byte) []cmdFinding {
 				}
 				continue
 			case "just":
+				ensureJust()
 				if justErr != "" {
 					add(cmdFinding{Code: "dead-command", File: "AGENTS.md", Line: line, Detail: "just recipe cannot be checked: " + justErr})
 					continue
@@ -242,8 +303,6 @@ func validateCommands(v *vault, agentsData []byte) []cmdFinding {
 	inFence := false
 	fenceMarker := ""
 	fenceLang := ""
-	importRe := regexp.MustCompile(`(?:^|\s)@([A-Za-z0-9_][A-Za-z0-9_./-]*)`)
-	inlineRe := regexp.MustCompile("`([^`]+)`")
 	for i, line := range lines {
 		n := i + 1
 		t := strings.TrimSpace(line)
@@ -266,28 +325,33 @@ func validateCommands(v *vault, agentsData []byte) []cmdFinding {
 			}
 			continue
 		}
-		for _, m := range inlineRe.FindAllStringSubmatch(line, -1) {
-			if len(m) == 2 {
-				checkCommand(n, m[1])
+		lineNoCode := line
+		if strings.IndexByte(line, '`') >= 0 {
+			for _, m := range inlineRe.FindAllStringSubmatch(line, -1) {
+				if len(m) == 2 {
+					checkCommand(n, m[1])
+				}
 			}
+			lineNoCode = inlineRe.ReplaceAllString(line, " ")
 		}
-		lineNoCode := inlineRe.ReplaceAllString(line, " ")
-		for _, m := range importRe.FindAllStringSubmatch(lineNoCode, -1) {
-			if len(m) != 2 {
-				continue
-			}
-			ref := m[1]
-			if !strings.ContainsAny(ref, "./") && !strings.Contains(ref, ".") {
-				continue
-			}
-			if _, ok := safeRel(ref); !ok {
-				add(cmdFinding{Code: "dead-import", File: "AGENTS.md", Line: n,
-					Detail: fmt.Sprintf("@import %q leaves the repository", cleanText(ref))})
-				continue
-			}
-			if !v.exists(ref) {
-				add(cmdFinding{Code: "dead-import", File: "AGENTS.md", Line: n,
-					Detail: fmt.Sprintf("@import %q does not exist or is not readable", cleanText(ref))})
+		if strings.IndexByte(lineNoCode, '@') >= 0 {
+			for _, m := range importRe.FindAllStringSubmatch(lineNoCode, -1) {
+				if len(m) != 2 {
+					continue
+				}
+				ref := m[1]
+				if !strings.ContainsAny(ref, "./") {
+					continue
+				}
+				if _, ok := safeRel(ref); !ok {
+					add(cmdFinding{Code: "dead-import", File: "AGENTS.md", Line: n,
+						Detail: fmt.Sprintf("@import %q leaves the repository", cleanText(ref))})
+					continue
+				}
+				if !v.exists(ref) {
+					add(cmdFinding{Code: "dead-import", File: "AGENTS.md", Line: n,
+						Detail: fmt.Sprintf("@import %q does not exist or is not readable", cleanText(ref))})
+				}
 			}
 		}
 	}
@@ -295,8 +359,42 @@ func validateCommands(v *vault, agentsData []byte) []cmdFinding {
 }
 
 func splitCommandParts(s string) []string {
-	repl := strings.NewReplacer("&&", "\x00", "||", "\x00", ";", "\x00", "|", "\x00")
-	return strings.Split(repl.Replace(s), "\x00")
+	if !strings.ContainsAny(s, ";|&") {
+		return []string{s}
+	}
+	var parts []string
+	start := 0
+	for i := 0; i < len(s); {
+		switch s[i] {
+		case ';':
+			parts = append(parts, s[start:i])
+			i++
+			start = i
+		case '|':
+			parts = append(parts, s[start:i])
+			if i+1 < len(s) && s[i+1] == '|' {
+				i += 2
+			} else {
+				i++
+			}
+			start = i
+		case '&':
+			if i+1 < len(s) && s[i+1] == '&' {
+				parts = append(parts, s[start:i])
+				i += 2
+				start = i
+			} else {
+				i++
+			}
+		default:
+			i++
+		}
+	}
+	if len(parts) == 0 {
+		return []string{s}
+	}
+	parts = append(parts, s[start:])
+	return parts
 }
 
 func commandFields(s string) []string {
