@@ -53,6 +53,15 @@ type TaskFingerprinter interface {
 	Fingerprint(ctx context.Context) (string, error)
 }
 
+// ExactFingerprinter is a TaskSource whose change check is proof: while the token is the same, reading again would
+// return the same tasks, so a long-running process may answer from the read it has. The token names the tracker as
+// well, since the source can be pointed at another one. It is apart from TaskFingerprinter because a digest that is
+// good enough to poll with (a page of a remote service, file times) is not proof. An error, or "", is no proof.
+type ExactFingerprinter interface {
+	TaskSource
+	ExactFingerprint(ctx context.Context) (string, error)
+}
+
 // TrackerSwitcher re-points Tasks at another tracker directory for the running session.
 type TrackerSwitcher interface {
 	SetTrackerDir(dir string) error
