@@ -252,7 +252,7 @@ struct AgentsView: View {
                             Button {
                                 model.selectedAgentID = a.id
                             } label: {
-                                CompactAgentCardRow(agent: a)
+                                CompactAgentCardRow(agent: a).contentShape(Rectangle()) // the whole card is tappable
                             }
                             .buttonStyle(.plain)
                         }
@@ -324,7 +324,6 @@ private struct CompactAgentCardRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(A11y.agent(agent))
     }
 }
 
