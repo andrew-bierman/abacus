@@ -241,13 +241,19 @@ struct QueuesView: View {
 
 /// The agents table's optional columns at a given width. Agent, State and Task always stay; Last activity, then Context,
 /// Branch and Repo join as the table widens.
-struct AgentColumns: Equatable {
+struct AgentColumns: Hashable {
     let age: Bool, context: Bool, branch: Bool, repo: Bool
     static var core: [CGFloat] { [Column.agent, Column.state, Column.wide].map(ColumnFit.need) }
     init(width: CGFloat) {
         let p = ColumnFit.plan(width: width, core: Self.core, optional: [Column.age, Column.name, Column.branch, Column.person])
         age = p[0]; context = p[1]; branch = p[2]; repo = p[3]
+        let shown = [Column.agent, Column.state, Column.wide] + zip([Column.age, Column.name, Column.branch, Column.person], p).filter(\.1).map(\.0)
+        tight = width < shown.reduce(ColumnFit.slack) { $0 + $1.ideal + ColumnFit.cellPadding }
     }
+    /// Too narrow for every shown column at its preferred width: each then asks for its least. macOS 15 does not shrink a
+    /// table's columns from the preferred width by itself.
+    let tight: Bool
+    func ideal(_ b: Column.Bounds) -> CGFloat { tight ? b.min : b.ideal }
 }
 
 struct AgentsView: View {
@@ -285,19 +291,20 @@ struct AgentsView: View {
                         .refreshable { await model.refreshCurrent() }
                     } else {
                         Table(r.agents, selection: $model.selectedAgentID) {
-                            TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(Column.agent)
-                            TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
-                            if cols.repo { TableColumn("Repo") { a in Safe(a.repo, selectable: false).lineLimit(1) }.width(Column.person) }
-                            if cols.branch { TableColumn("Branch") { a in Safe(a.branch, selectable: false).lineLimit(1) }.width(Column.branch) }
-                            TableColumn("Task") { a in Safe(a.task, selectable: false).lineLimit(1).truncationMode(.tail) }.width(Column.wide)
+                            TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(min: Column.agent.min, ideal: cols.ideal(Column.agent))
+                            TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(min: Column.state.min, ideal: cols.ideal(Column.state))
+                            if cols.repo { TableColumn("Repo") { a in Safe(a.repo, selectable: false).lineLimit(1) }.width(min: Column.person.min, ideal: cols.ideal(Column.person)) }
+                            if cols.branch { TableColumn("Branch") { a in Safe(a.branch, selectable: false).lineLimit(1) }.width(min: Column.branch.min, ideal: cols.ideal(Column.branch)) }
+                            TableColumn("Task") { a in Safe(a.task, selectable: false).lineLimit(1).truncationMode(.tail) }.width(min: Column.wide.min, ideal: cols.ideal(Column.wide))
                             if cols.context {
                                 TableColumn("Context") { a in
                                     if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(maxWidth: RowMetrics.cellGauge) } else { Text(verbatim: "") }
-                                }.width(Column.name)
+                                }.width(min: Column.name.min, ideal: cols.ideal(Column.name))
                             }
-                            if cols.age { TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age) }
+                            if cols.age { TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(min: Column.age.min, ideal: cols.ideal(Column.age)) }
                         }
                         .platformNoAlternatingRowBackgrounds()
+                        .id(cols) // a table keeps the widths it was made with, so a different set of columns is a new table
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                     }
                 }
