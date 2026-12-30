@@ -8,13 +8,15 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
+	"github.com/andrew-bierman/abacus/internal/tui"
+	"github.com/charmbracelet/lipgloss"
 )
 
 const probeUsage = "usage: probe <test|render|presets|list> ...\n\n" +
@@ -410,7 +412,7 @@ func runProbeRender(subRest []string, d Deps) int {
 	cfgPath := fs.String("config", "", "path to declarative config.toml")
 	bearerEnv := fs.String("bearer-env", "", "env var holding optional bearer token for HTTP URLs")
 
-	flagArgs, posArgs := splitProbeRenderFlags(subRest)
+	flagArgs, posArgs := splitProbeFlags(subRest, "width", "bearer-env")
 	if fs.Parse(flagArgs) != nil {
 		return core.ExitUsage
 	}
@@ -435,211 +437,15 @@ func runProbeRender(subRest []string, d Deps) int {
 		return core.ExitOK
 	}
 
-	rendered := renderProbeCardsTerminal(cards, *width, *ascii)
-	if rendered != "" {
+	// The same renderer as the TUI's probe cards; the theme drops color when d.Out is not a terminal.
+	th := tui.NewTheme(lipgloss.NewRenderer(d.Out))
+	if *ascii {
+		th = th.WithASCII(true)
+	}
+	if rendered := tui.RenderProbeCards(th, cards, *width); rendered != "" {
 		fmt.Fprintln(d.Out, rendered)
 	}
 	return core.ExitOK
-}
-
-func renderProbeCardsTerminal(cards []*probes.CardPayload, width int, ascii bool) string {
-	var out strings.Builder
-	inner := width - 4
-	if inner < 16 {
-		inner = 16
-	}
-	hBar, vBar, tl, tr, bl, br := "─", "│", "┌", "┐", "└", "┘"
-	fillGlyph, emptyGlyph := "█", "░"
-	sparkGlyphs := []rune("▁▂▃▄▅▆▇█")
-	if ascii {
-		hBar, vBar, tl, tr, bl, br = "-", "|", "+", "+", "+", "+"
-		fillGlyph, emptyGlyph = "#", "."
-		sparkGlyphs = []rune("._-:=+*#")
-	}
-	rule := strings.Repeat(hBar, inner+2)
-
-	for ci, card := range cards {
-		if card == nil {
-			continue
-		}
-		if ci > 0 {
-			out.WriteByte('\n')
-		}
-		out.WriteString(tl + rule + tr + "\n")
-		head := core.Sanitize(card.Title)
-		if card.Host != "" {
-			head += " @" + core.Sanitize(card.Host)
-		}
-		if card.Stale {
-			head += " [stale]"
-		}
-		writeCardLine(&out, vBar, head, inner)
-		if card.Subtitle != "" {
-			writeCardLine(&out, vBar, core.Sanitize(card.Subtitle), inner)
-		}
-		out.WriteString(vBar + " " + strings.Repeat(hBar, inner) + " " + vBar + "\n")
-		renderCardBlocksTerminal(&out, vBar, card.Blocks, inner, 0, fillGlyph, emptyGlyph, sparkGlyphs)
-		if len(card.Actions) > 0 {
-			labels := make([]string, 0, len(card.Actions))
-			for _, a := range card.Actions {
-				labels = append(labels, "["+core.Sanitize(a.Label)+"]")
-			}
-			writeCardLine(&out, vBar, strings.Join(labels, "  "), inner)
-		}
-		out.WriteString(bl + rule + br)
-		if ci+1 < len(cards) {
-			out.WriteByte('\n')
-		}
-	}
-	return out.String()
-}
-
-func renderCardBlocksTerminal(out *strings.Builder, vBar string, blocks []probes.CardBlock, inner, depth int, fillGlyph, emptyGlyph string, sparkGlyphs []rune) {
-	pad := strings.Repeat("  ", depth)
-	for _, b := range blocks {
-		switch b.Type {
-		case probes.BlockSection:
-			title := core.Sanitize(b.Title)
-			if b.Subtitle != "" {
-				title += " - " + core.Sanitize(b.Subtitle)
-			}
-			writeCardLine(out, vBar, pad+title, inner)
-			renderCardBlocksTerminal(out, vBar, b.Blocks, inner, depth+1, fillGlyph, emptyGlyph, sparkGlyphs)
-
-		case probes.BlockStat:
-			line := pad + core.Sanitize(b.Label) + ": " + core.Sanitize(b.Value)
-			if b.Unit != "" {
-				line += " " + core.Sanitize(b.Unit)
-			}
-			if b.Delta != "" {
-				line += " (" + core.Sanitize(b.Delta) + ")"
-			}
-			if b.Hint != "" {
-				line += " - " + core.Sanitize(b.Hint)
-			}
-			writeCardLine(out, vBar, line, inner)
-
-		case probes.BlockBadge:
-			text := "[" + core.Sanitize(b.Label)
-			if b.Value != "" {
-				text += ": " + core.Sanitize(b.Value)
-			}
-			text += "]"
-			writeCardLine(out, vBar, pad+text, inner)
-
-		case probes.BlockProgress:
-			maxVal := 100.0
-			if b.Max != nil && *b.Max > 0 {
-				maxVal = *b.Max
-			}
-			pct := 0.0
-			if b.Progress != nil {
-				pct = *b.Progress / maxVal
-			}
-			if pct < 0 {
-				pct = 0
-			} else if pct > 1 {
-				pct = 1
-			}
-			barW := 16
-			filled := int(pct*float64(barW) + 0.5)
-			if filled > barW {
-				filled = barW
-			}
-			disp := core.Sanitize(b.Display)
-			if disp == "" {
-				disp = fmt.Sprintf("%.0f%%", pct*100)
-			}
-			bar := "[" + strings.Repeat(fillGlyph, filled) + strings.Repeat(emptyGlyph, barW-filled) + "]"
-			writeCardLine(out, vBar, fmt.Sprintf("%s%s %s %s", pad, core.Sanitize(b.Label), bar, disp), inner)
-
-		case probes.BlockKVList:
-			if b.Title != "" {
-				writeCardLine(out, vBar, pad+core.Sanitize(b.Title), inner)
-			}
-			for _, it := range b.Items {
-				writeCardLine(out, vBar, fmt.Sprintf("%s  %s: %s", pad, core.Sanitize(it.Key), core.Sanitize(it.Value)), inner)
-			}
-
-		case probes.BlockTable:
-			if b.Title != "" {
-				writeCardLine(out, vBar, pad+core.Sanitize(b.Title), inner)
-			}
-			headers := make([]string, len(b.Columns))
-			for i, col := range b.Columns {
-				headers[i] = core.Sanitize(col.Label)
-			}
-			writeCardLine(out, vBar, pad+strings.Join(headers, "  |  "), inner)
-			for _, row := range b.Rows {
-				cells := make([]string, len(row))
-				for i, c := range row {
-					cells[i] = core.Sanitize(c)
-				}
-				writeCardLine(out, vBar, pad+strings.Join(cells, "  |  "), inner)
-			}
-
-		case probes.BlockSparkline:
-			if len(b.Values) == 0 {
-				continue
-			}
-			minV, maxV := b.Values[0], b.Values[0]
-			for _, v := range b.Values[1:] {
-				if v < minV {
-					minV = v
-				}
-				if v > maxV {
-					maxV = v
-				}
-			}
-			if b.Min != nil {
-				minV = *b.Min
-			}
-			if b.Max != nil {
-				maxV = *b.Max
-			}
-			span := maxV - minV
-			var sp strings.Builder
-			for _, v := range b.Values {
-				idx := 0
-				if span > 0 {
-					idx = int(((v - minV) / span) * float64(len(sparkGlyphs)-1))
-				}
-				if idx < 0 {
-					idx = 0
-				} else if idx >= len(sparkGlyphs) {
-					idx = len(sparkGlyphs) - 1
-				}
-				sp.WriteRune(sparkGlyphs[idx])
-			}
-			label := core.Sanitize(b.Label)
-			if label != "" {
-				label += ": "
-			}
-			writeCardLine(out, vBar, pad+label+sp.String(), inner)
-
-		case probes.BlockAction:
-			if b.Action != nil {
-				writeCardLine(out, vBar, pad+"["+core.Sanitize(b.Action.Label)+"]", inner)
-			}
-		}
-	}
-}
-
-func writeCardLine(out *strings.Builder, vBar, text string, inner int) {
-	runes := []rune(text)
-	if len(runes) > inner {
-		if inner > 1 {
-			text = string(runes[:inner-1]) + "~"
-		} else {
-			text = string(runes[:inner])
-		}
-		runes = []rune(text)
-	}
-	pad := inner - len(runes)
-	if pad < 0 {
-		pad = 0
-	}
-	out.WriteString(vBar + " " + text + strings.Repeat(" ", pad) + " " + vBar + "\n")
 }
 
 func loadCardsForRender(target, cfgPath, bearerEnv string, d Deps) ([]*probes.CardPayload, error) {
@@ -743,40 +549,6 @@ func decodeCardPayloads(raw []byte) ([]*probes.CardPayload, error) {
 	return []*probes.CardPayload{&card}, nil
 }
 
-func splitProbeRenderFlags(args []string) (flags, pos []string) {
-	valueFlags := map[string]bool{
-		"--config": true, "-config": true,
-		"--width": true, "-width": true,
-		"--bearer-env": true, "-bearer-env": true,
-	}
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "-" {
-			pos = append(pos, a)
-			continue
-		}
-		if valueFlags[a] {
-			flags = append(flags, a)
-			if i+1 < len(args) {
-				i++
-				flags = append(flags, args[i])
-			}
-			continue
-		}
-		if strings.HasPrefix(a, "-") {
-			// Guard against negative numbers passed after --width without =
-			if _, err := strconv.Atoi(a); err == nil {
-				pos = append(pos, a)
-				continue
-			}
-			flags = append(flags, a)
-			continue
-		}
-		pos = append(pos, a)
-	}
-	return flags, pos
-}
-
 func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err error) int {
 	out := buildProbeTestResult(name, decoded, err)
 	if asJSON {
@@ -795,19 +567,17 @@ func writeProbeTestResult(d Deps, name string, asJSON bool, decoded any, err err
 	return core.ExitOK
 }
 
-func splitProbeFlags(args []string) (flags, pos []string) {
+// splitProbeFlags lets flags follow the positional argument; --config and valueFlags take the next argument.
+func splitProbeFlags(args []string, valueFlags ...string) (flags, pos []string) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--config" || a == "-config" {
+		if a != "-" && strings.HasPrefix(a, "-") {
 			flags = append(flags, a)
-			if i+1 < len(args) {
+			name := strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-")
+			if (name == "config" || slices.Contains(valueFlags, name)) && i+1 < len(args) {
 				i++
 				flags = append(flags, args[i])
 			}
-			continue
-		}
-		if strings.HasPrefix(a, "-") {
-			flags = append(flags, a)
 			continue
 		}
 		pos = append(pos, a)

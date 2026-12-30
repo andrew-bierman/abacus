@@ -166,7 +166,9 @@ func writeFactoryNDJSON(w io.Writer, snap core.FactorySnapshot) int {
 	if err != nil {
 		return core.ExitFail
 	}
-	_, _ = w.Write(append(b, '\n'))
+	if _, err := w.Write(append(b, '\n')); err != nil {
+		return core.ExitFail // a dead reader ends --watch instead of polling forever
+	}
 	return core.ExitOK
 }
 
