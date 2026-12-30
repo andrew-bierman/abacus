@@ -24,7 +24,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-const initUsage = "usage: init [--out PATH] [--mode local|hub|client] [--listen ADDR] [--tailscale] [--probe-peers] [--reachable-only] [--include-mobile] [--join URL] [--host NAME] [--token-env VAR] [--merge] [--yes] [--dry-run] [--force] [--json]\n\n" +
+const initUsage = "usage: init [--out PATH] [--mode local|hub|client] [--listen ADDR] [--tailscale] [--probe-peers] [--reachable-only] [--include-mobile] [--join URL] [--host NAME] [--token-env VAR] [--merge] [--yes] [--dry-run] [--force] [--json] [--demo]\n\n" +
 	"Detects installed companion tools, local project tasks, and optional Tailscale peers, or joins a remote host URL into config.toml.\n"
 
 const (
@@ -124,12 +124,37 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 	yes := fs.Bool("yes", false, "write config.toml without prompting")
 	dryRun := fs.Bool("dry-run", false, "print detected tools and generated config.toml without writing")
 	force := fs.Bool("force", false, "overwrite an existing config.toml")
+	var o Options
+	o.bind(fs, false, true)
 	if fs.Parse(rest) != nil {
 		return core.ExitUsage
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprint(d.Err, initUsage)
 		return core.ExitUsage
+	}
+	if code, ok := o.resolve(d); !ok {
+		return code
+	}
+	if o.Demo {
+		// A demo plans against an invented machine: nothing here is looked up, opened or contacted.
+		if code, refused := refuseDemoWrite(d, "init", *dryRun); refused {
+			return code
+		}
+		for _, f := range []struct {
+			name string
+			set  bool
+		}{{"tailscale", *withTailscale}, {"probe-peers", *probePeers}, {"reachable-only", *reachableOnly}, {"join", strings.TrimSpace(*joinURL) != ""},
+			{"merge", *mergeFlag}, {"force", *force}, {"out", strings.TrimSpace(*outPath) != ""}} {
+			if f.set {
+				return failf(d, core.CodeRefused, "init: --%s is not available in demo mode: it contacts the network or names a real file\n", f.name)
+			}
+		}
+		opts = initOptions{
+			LookPath: func(name string) (string, error) { return "/demo/bin/" + name, nil },
+			Cwd:      func() (string, error) { return "", nil },
+		}
+		*outPath = core.DemoDeclarativeConfigPath
 	}
 
 	rawJoin := strings.TrimSpace(*joinURL)
@@ -261,8 +286,11 @@ func runInitWith(rest []string, d Deps, opts initOptions) int {
 		meta.BootstrapCommands = buildBootstrapCommands(peers)
 	}
 
-	_, statErr := os.Stat(targetPath)
-	exists := statErr == nil
+	exists := false
+	if !o.Demo {
+		_, statErr := os.Stat(targetPath)
+		exists = statErr == nil
+	}
 	wantMerge := exists && !*force && (*mergeFlag || rawJoin != "")
 
 	var tomlText string

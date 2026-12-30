@@ -97,6 +97,10 @@ type SchemaIndexEntry struct {
 // is never read.
 const DemoConfigPath = "(demo data: no settings file)"
 
+// DemoDeclarativeConfigPath is the path `init --dry-run` and `probe list` give in demo mode: no config.toml is
+// read or written there.
+const DemoDeclarativeConfigPath = "(demo data: no config.toml)"
+
 // DemoConfigShow is the settings of demo data: none set.
 func DemoConfigShow() ConfigShow { return ConfigShow{Path: DemoConfigPath} }
 

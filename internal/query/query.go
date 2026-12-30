@@ -123,10 +123,30 @@ var fields = map[string]fieldDef{
 	"expires":   {kind: kTime},
 }
 
-var aliases = map[string]string{"assignee": "who", "author": "who", "holder": "who", "machine": "who", "at": "updated"}
+var (
+	aliases      = map[string]string{"assignee": "who", "author": "who", "holder": "who", "machine": "who", "at": "updated"}
+	sortedFields = func() []string {
+		out := make([]string, 0, len(fields))
+		for f := range fields {
+			out = append(out, f)
+		}
+		sort.Strings(out)
+		return out
+	}()
+)
+
+func toLowerASCIIFast(s string) string {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'A' && c <= 'Z') || c >= 0x80 {
+			return strings.ToLower(s)
+		}
+	}
+	return s
+}
 
 func canon(name string) (string, bool) {
-	name = strings.ToLower(name)
+	name = toLowerASCIIFast(name)
 	if a, ok := aliases[name]; ok {
 		name = a
 	}
@@ -141,6 +161,48 @@ type token struct {
 }
 
 func tokenize(s string) ([]token, *Error) {
+	if s == "" {
+		return nil, nil
+	}
+	var out []token
+	byteStart, start, col, inTok, inQ, qCol := 0, 0, 0, false, false, 0
+	for i, r := range s {
+		if r == utf8.RuneError {
+			if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
+				return tokenizeRunes(s)
+			}
+		}
+		col++
+		switch {
+		case r == '"':
+			if !inQ {
+				qCol = col
+			}
+			inQ = !inQ
+			if !inTok {
+				byteStart, start, inTok = i, col, true
+			}
+		case (r == ' ' || r == '\t') && !inQ:
+			if inTok {
+				out = append(out, token{s[byteStart:i], start})
+				inTok = false
+			}
+		default:
+			if !inTok {
+				byteStart, start, inTok = i, col, true
+			}
+		}
+	}
+	if inQ {
+		return nil, &Error{Col: qCol, Msg: "unterminated quote"}
+	}
+	if inTok {
+		out = append(out, token{s[byteStart:], start})
+	}
+	return out, nil
+}
+
+func tokenizeRunes(s string) ([]token, *Error) {
 	var out []token
 	var cur []rune
 	start, col, inQ, qCol := 0, 0, false, 0
@@ -188,7 +250,7 @@ func unquote(s string) (string, bool) {
 
 // Parse parses a query. Empty and whitespace-only text parse to the empty Query.
 func Parse(s string) (Query, error) {
-	if n := utf8.RuneCountInString(s); n > MaxLen {
+	if len(s) > MaxLen && utf8.RuneCountInString(s) > MaxLen {
 		return Query{}, &Error{Col: MaxLen + 1, Msg: fmt.Sprintf("query is longer than %d characters", MaxLen)}
 	}
 	toks, err := tokenize(s)
@@ -264,7 +326,7 @@ func (q *Query) add(t token) *Error {
 	if w == "" {
 		return &Error{Col: t.col, Msg: "empty quoted phrase"}
 	}
-	q.Words = append(q.Words, Word{Text: strings.ToLower(w), Phrase: phrase})
+	q.Words = append(q.Words, Word{Text: toLowerASCIIFast(w), Phrase: phrase})
 	return nil
 }
 
@@ -274,12 +336,14 @@ func (q *Query) addPred(field string, neg bool, op Op, raw string, predCol, valC
 	if raw == "" {
 		return &Error{Col: valCol, Msg: "missing value after " + field + op.String()}
 	}
-	vals := []string{raw}
-	if !quoted && op == OpEq {
+	var vals []string
+	if !quoted && op == OpEq && strings.IndexByte(raw, ',') >= 0 {
 		vals = strings.Split(raw, ",")
+	} else {
+		vals = []string{raw}
 	}
 	for i, v := range vals {
-		v = strings.ToLower(strings.TrimSpace(v))
+		v = toLowerASCIIFast(strings.TrimSpace(v))
 		if v == "" {
 			return &Error{Col: valCol, Msg: "empty value in the list for " + field}
 		}
@@ -401,49 +465,81 @@ func parseTimeSpec(v string, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+func isSimpleBareValue(v string) bool {
+	if v == "" {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '/' || c == '@') {
+			return false
+		}
+	}
+	return true
+}
+
 // readsBare reports that the predicate's one value means the same without quotes: it holds no space or comma that
 // would split it, and does not start with a comparison ("<5").
 func (p Pred) readsBare() bool {
-	q, err := Parse(p.Field + p.Op.String() + p.Values[0])
+	v := p.Values[0]
+	if def, ok := fields[p.Field]; ok && len(p.Field)+len(p.Op.String())+len(v) <= MaxLen && isSimpleBareValue(v) && validate(p.Field, def, p.Op, v) == "" {
+		return true
+	}
+	q, err := Parse(p.Field + p.Op.String() + v)
 	return err == nil && len(q.Words) == 0 && len(q.Preds) == 1 && q.Preds[0].Op == p.Op && slices.Equal(q.Preds[0].Values, p.Values)
 }
 
 // String is the normalized query: canonical field names, lower case, one space between terms.
 // Parse(q.String()) is q.
 func (q Query) String() string {
-	var parts []string
+	if len(q.Words) == 0 && len(q.Preds) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(q.Words)*12 + len(q.Preds)*20)
+	first := true
+	sep := func() {
+		if !first {
+			b.WriteByte(' ')
+		}
+		first = false
+	}
 	for _, w := range q.Words {
+		sep()
 		// A word that is not a phrase carries the quotes that hold its spaces itself (foo"bar baz").
 		if w.Phrase || strings.ContainsAny(w.Text, " \t") && !strings.Contains(w.Text, `"`) {
-			parts = append(parts, `"`+w.Text+`"`)
+			b.WriteByte('"')
+			b.WriteString(w.Text)
+			b.WriteByte('"')
 		} else {
-			parts = append(parts, w.Text)
+			b.WriteString(w.Text)
 		}
 	}
 	for _, p := range q.Preds {
-		s := p.Field + p.Op.String()
-		if len(p.Values) == 1 && !p.readsBare() {
-			s += `"` + p.Values[0] + `"`
-		} else {
-			s += strings.Join(p.Values, ",")
-		}
+		sep()
 		if p.Neg {
-			s = "!" + s
+			b.WriteByte('!')
 		}
-		parts = append(parts, s)
+		b.WriteString(p.Field)
+		b.WriteString(p.Op.String())
+		if len(p.Values) == 1 && !p.readsBare() {
+			b.WriteByte('"')
+			b.WriteString(p.Values[0])
+			b.WriteByte('"')
+		} else {
+			for i, v := range p.Values {
+				if i > 0 {
+					b.WriteByte(',')
+				}
+				b.WriteString(v)
+			}
+		}
 	}
-	return strings.Join(parts, " ")
+	return b.String()
 }
 
 // Fields lists the canonical field names, sorted, for completion in a prompt.
-func Fields() []string {
-	out := make([]string, 0, len(fields))
-	for f := range fields {
-		out = append(out, f)
-	}
-	sort.Strings(out)
-	return out
-}
+func Fields() []string { return slices.Clone(sortedFields) }
 
 // Values lists the allowed values of a member field (in, is, has) in their declared order; nil for
 // any other field.

@@ -52,7 +52,7 @@ func runTaskHistory(rest []string, d Deps) int {
 	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	src := core.ResolveProviders(d.detect(ctx, o)).History
+	src := core.ResolveProviders(d.detectRegistry(ctx, d.Build(o).For(core.DomainTasks))).History
 	if src == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
 	}

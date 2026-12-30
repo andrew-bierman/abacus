@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "state_dir": "/home/alice/.local/state/rex-fleet",
+  "unreadable_lines": 0,
+  "since_ms": 1794894500000,
+  "until_ms": 1795499300000,
+  "failing": 1,
+  "hosts": [
+    {
+      "host": "hetzner-5",
+      "state": "timeout",
+      "last_ms": 1795499100000,
+      "results": 4,
+      "counts": {
+        "ok": 2,
+        "failed": 0,
+        "unreachable": 0,
+        "timeout": 2,
+        "skipped": 0
+      },
+      "failing_streak": 2,
+      "failing_since_ms": 1795498800000,
+      "last_ok_ms": 1795498200000,
+      "ok_p50_ms": 420,
+      "ok_p95_ms": 610,
+      "last_failure": {
+        "state": "timeout",
+        "at_ms": 1795499100000,
+        "run_id": "01KDQ8Z3M5T7V9X1B3D5F7H9KM",
+        "exit_code": null,
+        "error": "timed out after 30s",
+        "error_kind": "timeout"
+      },
+      "failing": true,
+      "ok_percent": 50
+    },
+    {
+      "host": "macmini",
+      "state": "ok",
+      "last_ms": 1795499100000,
+      "results": 4,
+      "counts": {
+        "ok": 4,
+        "failed": 0,
+        "unreachable": 0,
+        "timeout": 0,
+        "skipped": 0
+      },
+      "failing_streak": 0,
+      "failing_since_ms": null,
+      "last_ok_ms": 1795499100000,
+      "ok_p50_ms": 180,
+      "ok_p95_ms": 260,
+      "last_failure": null,
+      "failing": false,
+      "ok_percent": 100
+    }
+  ]
+}

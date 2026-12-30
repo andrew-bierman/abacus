@@ -90,14 +90,13 @@ public struct TaskSourceSnapshot: Sendable, Equatable {
         let totalReady = derived.filter { $0.row.ready == true }.count
 
         let preset = query.preset.isEmpty ? "open" : query.preset
+        let parsedQuery = ParsedQuery(query.query)
         var filtered = derived.filter { entry in
-            Self.matchesPreset(preset, row: entry.row) && Self.matchesQuery(query.query, row: entry.row)
+            Self.matchesPreset(preset, row: entry.row) && parsedQuery.matches(entry.row)
         }
 
         let sortKey = (query.sort?.isEmpty == false) ? query.sort! : "priority"
-        filtered.sort { lhs, rhs in
-            Self.compareRows(lhs, rhs, sortKey: sortKey, reverse: query.reverse)
-        }
+        filtered = Self.sortedRows(filtered, sortKey: sortKey, reverse: query.reverse)
 
         let matched = filtered.count
         let sliced: [TaskRow]
@@ -153,9 +152,12 @@ public struct TaskSourceSnapshot: Sendable, Equatable {
     /// - `group == "type"`: groups by task type (`bug`, `feature`, `epic`, `chore`, `task`, `none`).
     public func toKanbanReport(query: KanbanQuery = KanbanQuery()) -> KanbanReport {
         let derived = Self.deriveRows(items: items, now: readAt)
-        let kept = derived
-            .filter { Self.matchesQuery(query.query, row: $0.row) }
-            .sorted { Self.compareRows($0, $1, sortKey: "priority", reverse: false) }
+        let parsedQuery = ParsedQuery(query.query)
+        let kept = Self.sortedRows(
+            derived.filter { parsedQuery.matches($0.row) },
+            sortKey: "priority",
+            reverse: false
+        )
 
         let rawGroup = query.group.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let group: String
@@ -332,52 +334,105 @@ public struct TaskSourceSnapshot: Sendable, Equatable {
         }
     }
 
-    private static func matchesQuery(_ query: String, row: TaskRow) -> Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return true }
-        let tokens = trimmed.split(whereSeparator: { $0.isWhitespace }).map { String($0).lowercased() }
-        for token in tokens {
-            if token.hasPrefix("status:") {
-                let want = String(token.dropFirst("status:".count))
-                if row.status.raw.lowercased() != want { return false }
-                continue
+    private struct ParsedQuery {
+        let statuses: [String]
+        let labels: [String]
+        let assignees: [String]
+        let types: [String]
+        let textTokens: [String]
+        let isEmpty: Bool
+
+        init(_ raw: String) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                statuses = []; labels = []; assignees = []; types = []; textTokens = []
+                isEmpty = true
+                return
             }
-            if token.hasPrefix("label:") {
-                let want = String(token.dropFirst("label:".count))
-                let hasLabel = (row.labels ?? []).contains { $0.lowercased() == want }
-                if !hasLabel { return false }
-                continue
+            var statuses: [String] = []
+            var labels: [String] = []
+            var assignees: [String] = []
+            var types: [String] = []
+            var textTokens: [String] = []
+            for part in trimmed.split(whereSeparator: { $0.isWhitespace }) {
+                let token = part.lowercased()
+                if token.hasPrefix("status:") {
+                    statuses.append(String(token.dropFirst("status:".count)))
+                } else if token.hasPrefix("label:") {
+                    labels.append(String(token.dropFirst("label:".count)))
+                } else if token.hasPrefix("assignee:") {
+                    assignees.append(String(token.dropFirst("assignee:".count)))
+                } else if token.hasPrefix("type:") {
+                    types.append(String(token.dropFirst("type:".count)))
+                } else {
+                    textTokens.append(token)
+                }
             }
-            if token.hasPrefix("assignee:") {
-                let want = String(token.dropFirst("assignee:".count))
-                if (row.assignee ?? "").lowercased() != want { return false }
-                continue
-            }
-            if token.hasPrefix("type:") {
-                let want = String(token.dropFirst("type:".count))
-                if (row.type ?? "").lowercased() != want { return false }
-                continue
-            }
-            let haystack = [
-                row.id,
-                row.title,
-                row.status.raw,
-                "p\(row.priority)",
-                row.type ?? "",
-                row.assignee ?? "",
-                row.workspace ?? "",
-                (row.labels ?? []).joined(separator: " "),
-            ].joined(separator: " ").lowercased()
-            if !haystack.contains(token) {
-                return false
-            }
+            self.statuses = statuses
+            self.labels = labels
+            self.assignees = assignees
+            self.types = types
+            self.textTokens = textTokens
+            self.isEmpty = statuses.isEmpty && labels.isEmpty && assignees.isEmpty
+                && types.isEmpty && textTokens.isEmpty
         }
-        return true
+
+        func matches(_ row: TaskRow) -> Bool {
+            if isEmpty { return true }
+            if !statuses.isEmpty {
+                let raw = row.status.raw.lowercased()
+                for want in statuses where raw != want { return false }
+            }
+            if !assignees.isEmpty {
+                let assignee = (row.assignee ?? "").lowercased()
+                for want in assignees where assignee != want { return false }
+            }
+            if !types.isEmpty {
+                let type = (row.type ?? "").lowercased()
+                for want in types where type != want { return false }
+            }
+            if !labels.isEmpty {
+                let rowLabels = (row.labels ?? []).map { $0.lowercased() }
+                for want in labels where !rowLabels.contains(want) { return false }
+            }
+            if !textTokens.isEmpty {
+                let haystack = [
+                    row.id,
+                    row.title,
+                    row.status.raw,
+                    "p\(row.priority)",
+                    row.type ?? "",
+                    row.assignee ?? "",
+                    row.workspace ?? "",
+                    (row.labels ?? []).joined(separator: " "),
+                ].joined(separator: " ").lowercased()
+                for token in textTokens where !haystack.contains(token) { return false }
+            }
+            return true
+        }
+    }
+
+    private static func sortedRows(_ rows: [DerivedRow], sortKey: String, reverse: Bool) -> [DerivedRow] {
+        let key = sortKey.lowercased()
+        if key == "title" || key == "type" {
+            let keyed: [(entry: DerivedRow, text: String)] = rows.map { entry in
+                let text = key == "title" ? entry.row.title.lowercased() : (entry.row.type ?? "").lowercased()
+                return (entry, text)
+            }
+            return keyed.sorted { a, b in
+                let cmp = compareStrings(a.text, b.text)
+                if cmp != 0 { return reverse ? (cmp > 0) : (cmp < 0) }
+                return a.entry.row.id < b.entry.row.id
+            }.map(\.entry)
+        }
+        return rows.sorted { lhs, rhs in
+            compareRows(lhs, rhs, sortKey: key, reverse: reverse)
+        }
     }
 
     private static func compareRows(_ a: DerivedRow, _ b: DerivedRow, sortKey: String, reverse: Bool) -> Bool {
         let cmp: Int
-        switch sortKey.lowercased() {
+        switch sortKey {
         case "updated":
             cmp = compareDates(a.updatedDate, b.updatedDate, descendingByDefault: true)
         case "created":
@@ -570,21 +625,14 @@ public struct TaskSourceSnapshot: Sendable, Equatable {
         return "\(hours / 24)d"
     }
 
+    /// Pure-Swift zero-ObjC-formatter RFC 3339 parser (`YYYY-MM-DD[T|t]HH:MM:SS[.frac](Z|z|±HH:MM|±HHMM)`).
     static func parseRFC3339(_ raw: String) -> Date? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = trimmed.contains(".")
-            ? [.withInternetDateTime, .withFractionalSeconds]
-            : [.withInternetDateTime]
-        return formatter.date(from: trimmed)
+        ProbeRFC3339.parse(raw)
     }
 
+    /// Pure-Swift zero-ObjC-formatter UTC RFC 3339 serializer (`YYYY-MM-DDTHH:MM:SSZ`).
     static func isoTimestamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        return formatter.string(from: date)
+        ProbeRFC3339.format(date)
     }
 
     static func normalizeToken(_ s: String) -> String {

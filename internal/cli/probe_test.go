@@ -2,12 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -495,5 +497,93 @@ func TestProbeDropins_ListTestAllAndRender(t *testing.T) {
 	code = Run([]string{"probe", "test", "--all", "--config", missingCfg}, Deps{Out: &out, Err: &errOut, Version: "t"})
 	if code != core.ExitOK || !strings.Contains(out.String(), "PASS  http-q") || !strings.Contains(out.String(), "PASS  gpu") {
 		t.Fatalf("expected all green after removing broken drop-in: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+}
+
+// A probe command is the user's own program and keeps its environment, except the variables
+// config.toml names as abacus's own bearer tokens and the loader variables.
+func TestProbeCommandRunsWithoutAbacusTokens(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	for k, v := range map[string]string{"T_HUB": "hub-secret", "T_HOST": "host-secret", "T_PROBE": "probe-secret",
+		"ABACUS_HOST_TOKEN": "default-secret", "LD_PRELOAD_T": "kept-not-loader", "BASH_ENV": "/nonexistent-rc", "T_OTHER": "kept"} {
+		t.Setenv(k, v)
+	}
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	script := `printf '{"schema":"abacus.quota.v1","collected_at":"2026-12-30T00:00:00Z","entries":[{"provider":"p","account":"%s","windows":[]}]}' "$T_HUB|$T_HOST|$T_PROBE|$ABACUS_HOST_TOKEN|$BASH_ENV|$T_OTHER|${HOME:+home}|${PATH:+path}"`
+	toml := `version = 1
+
+[hub]
+mode = "hub"
+token_env = "T_HUB"
+
+[[hub.hosts]]
+name = "other"
+url = "https://other.example:8443"
+bearer_token_env = "T_HOST"
+
+[[probes]]
+name = "remote"
+contract = "abacus.quota.v1"
+url = "https://probe.example/quota"
+bearer_token_env = "T_PROBE"
+
+[[probes]]
+name = "env"
+contract = "abacus.quota.v1"
+cmd = ["/bin/sh", "-c", ` + strconv.Quote(script) + `]
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const want = `"account": "|||||kept|home|path"`
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"probe", "test", "env", "--config", cfgPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitOK || !strings.Contains(out.String(), want) {
+		t.Fatalf("probe test: code=%d out=%s err=%s", code, out.String(), errOut.String())
+	}
+
+	// The same through the producer `abacus up` serves from.
+	cfg, err := core.LoadDeclarativeConfig(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	produce := withoutProbeEnv(buildQuotaProducer("h", cfg.Probes[1:], nil, os.Getenv), probeTokenEnv(cfg, "T_HUB"))
+	payload, err := produce(context.Background())
+	if err != nil || len(payload.Entries) != 1 || payload.Entries[0].Account != "|||||kept|home|path" {
+		t.Fatalf("up producer: %+v %v", payload, err)
+	}
+}
+
+// probe list in demo mode is the built-in presets: config.toml is never opened.
+func TestProbeListDemoListsThePresetsWithoutAConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // no config.toml anywhere: a read would fail
+	t.Setenv("XDG_CONFIG_HOME", "")
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"probe", "list", "--demo"}, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitOK || !strings.Contains(out.String(), "ccusage") || errOut.Len() != 0 {
+		t.Fatalf("text: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	demoEnv := func(k string) string {
+		if k == envDemo {
+			return "1"
+		}
+		return ""
+	}
+	if code := Run([]string{"probe", "list", "--json"}, Deps{Out: &out, Err: &errOut, Version: "t", Getenv: demoEnv}); code != core.ExitOK ||
+		!strings.Contains(out.String(), `"demo": true`) || !strings.Contains(out.String(), core.DemoDeclarativeConfigPath) {
+		t.Fatalf("json: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+	for _, args := range [][]string{{"probe", "test", "cswap", "--demo"}, {"probe", "render", "cswap", "--demo"}} {
+		out.Reset()
+		errOut.Reset()
+		if code := Run(args, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitFail || !strings.Contains(errOut.String(), "not available in demo mode") {
+			t.Fatalf("%v: code=%d err=%q", args, code, errOut.String())
+		}
+	}
+	errOut.Reset()
+	if code := Run([]string{"probe", "list", "--demo", "--config", "/x.toml"}, Deps{Out: &out, Err: &errOut, Version: "t"}); code != core.ExitUsage {
+		t.Fatalf("--config with demo: code=%d err=%q", code, errOut.String())
 	}
 }

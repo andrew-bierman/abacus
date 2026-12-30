@@ -108,7 +108,8 @@ func parseDropinFilename(filename string) (name string, ttl time.Duration) {
 	return stem, ttl
 }
 
-// RunDropin executes a discovered drop-in script with a bounded timeout and 1 MiB stdout cap,
+// RunDropin executes a discovered drop-in script with a bounded timeout, a 1 MiB stdout cap and the
+// environment CommandEnv allows,
 // decoding its JSON output via DecodeEnvelope (abacus.quota.v1, abacus.spend.v1, or abacus.tasks.v1).
 func RunDropin(ctx context.Context, d Dropin) (any, error) {
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
@@ -118,6 +119,7 @@ func RunDropin(ctx context.Context, d Dropin) (any, error) {
 	}
 
 	cmd := exec.CommandContext(ctx, d.Path)
+	cmd.Env = CommandEnv(ctx, os.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &dropinLimitWriter{buf: &stdout, max: MaxPayloadBytes + 1}
 	cmd.Stderr = &dropinLimitWriter{buf: &stderr, max: 4096}

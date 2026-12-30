@@ -6,20 +6,23 @@ import SwiftUI
 enum CompactDomainFormatting {
     /// Formats `"repo · branch"`, `"repo"`, `"branch"`, or `nil` after sanitizing untrusted strings.
     static func locationLine(repo: String?, branch: String?) -> String? {
-        let parts = [repo, branch]
-            .compactMap { $0 }
-            .map { Sanitize.line($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        cleanPair(repo, branch)
     }
 
     /// Formats lease holder and expiry into a single compact metadata line.
     static func leaseSubtitle(holder: String?, expiresAt: String?) -> String? {
-        let parts = [holder, expiresAt]
-            .compactMap { $0 }
-            .map { Sanitize.line($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        cleanPair(holder, expiresAt)
+    }
+
+    private static func cleanPair(_ first: String?, _ second: String?) -> String? {
+        let lhs = first.map { Sanitize.line($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let rhs = second.map { Sanitize.line($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+        switch (lhs?.isEmpty == false ? lhs : nil, rhs?.isEmpty == false ? rhs : nil) {
+        case let (a?, b?): return "\(a) · \(b)"
+        case let (a?, nil): return a
+        case let (nil, b?): return b
+        case (nil, nil): return nil
+        }
     }
 
     /// Semantic tone for lease state badges so stale leases stand out visually alongside their icon and label.
@@ -152,15 +155,37 @@ struct QueueSplit {
     let attention: [(QueueAttention, QueueRun?)]
     let runs: [QueueRun]
     init(_ r: QueuesReport) {
-        let runs = r.runs ?? []
-        attention = (r.attention ?? []).map { a in (a, runs.first { $0.issue == a.issue }) }
-        let flagged = Set((r.attention ?? []).map(\.issue))
-        self.runs = runs.filter { !flagged.contains($0.issue) }
+        let allRuns = r.runs ?? []
+        let allAttention = r.attention ?? []
+        guard !allAttention.isEmpty else {
+            attention = []
+            runs = allRuns
+            return
+        }
+        var firstRunByIssue: [String: QueueRun] = Dictionary(minimumCapacity: allRuns.count)
+        for run in allRuns where firstRunByIssue[run.issue] == nil {
+            firstRunByIssue[run.issue] = run
+        }
+        var flagged: Set<String> = Set(minimumCapacity: allAttention.count)
+        var paired: [(QueueAttention, QueueRun?)] = []
+        paired.reserveCapacity(allAttention.count)
+        for item in allAttention {
+            flagged.insert(item.issue)
+            paired.append((item, firstRunByIssue[item.issue]))
+        }
+        attention = paired
+        runs = allRuns.filter { !flagged.contains($0.issue) }
     }
     static func runText(_ x: QueueRun) -> String {
         // "deferred / deferred" says it once.
-        let parts = [x.state, x.phase].compactMap { $0 }
-        return (parts.count == 2 && parts[0] == parts[1] ? parts[0] : parts.joined(separator: " / ")) + (x.stalled == true ? " (stalled)" : "")
+        let base: String
+        switch (x.state, x.phase) {
+        case let (s?, p?): base = s == p ? s : "\(s) / \(p)"
+        case let (s?, nil): base = s
+        case let (nil, p?): base = p
+        case (nil, nil): base = ""
+        }
+        return x.stalled == true ? "\(base) (stalled)" : base
     }
 }
 
@@ -250,6 +275,7 @@ struct AgentsView: View {
                     if isCompactWidth {
                         List(r.agents) { a in
                             Button {
+                                PlatformHaptics.selection()
                                 model.selectedAgentID = a.id
                             } label: {
                                 CompactAgentCardRow(agent: a).contentShape(Rectangle()) // the whole card is tappable
@@ -338,12 +364,11 @@ struct HostStrip: View {
     static func cpuText(_ h: HostVitals) -> String? { h.cpuPercent.map { "\(Int(min(100, max(0, $0)).rounded()))%" } }
     static func memText(_ h: HostVitals) -> String? {
         guard let u = h.memUsed, let t = h.memTotal, t > 0 else { return nil }
-        let gb = { (b: Int64) in String(format: "%.1f", Double(b) / 1_073_741_824) }
-        return "\(gb(u)) / \(gb(t)) GB"
+        return String(format: "%.1f / %.1f GB", Double(u) / 1_073_741_824, Double(t) / 1_073_741_824)
     }
     static func loadText(_ h: HostVitals) -> String? {
         guard let l = h.load, l.count == 3 else { return nil }
-        return l.map { String(format: "%.2f", $0) }.joined(separator: " ")
+        return String(format: "%.2f %.2f %.2f", l[0], l[1], l[2])
     }
     var body: some View {
         ScrollView(.horizontal) {

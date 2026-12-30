@@ -356,6 +356,457 @@ var builtinPresets = map[string]Preset{
     actions: [{kind: "refresh", label: "Refresh", target: "gh-runs"}]
   }`,
 	},
+	"rex-fleet": {
+		Name:              "rex-fleet",
+		Description:       "Per-host health of the Rex fleet via fleet health --json",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"fleet", "health", "--json"},
+		DefaultTTLSeconds: 60,
+		// Shape: rex-fleet src/health.rs:165-175 (document) and :34-52, :197-202 (a host).
+		// Read-only: it reads the run records and never calls Rex. Needs a fleet with `health`.
+		Map: `(.hosts // []) as $hosts
+| (if (.failing | type) == "number" then .failing else ([$hosts[] | select(.failing == true or (.failing_streak // 0) > 0)] | length) end) as $failing
+| (($hosts | length) - $failing | if . < 0 then 0 else . end) as $healthy
+| (if $failing > 0 then "fail" elif ($hosts | length) > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-fleet",
+    title: "rex-fleet",
+    subtitle: "Per-host health",
+    icon: "server.rack",
+    tone: $tone,
+    probe: "rex-fleet",
+    source: "fleet health --json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: [
+          {key: "Hosts", value: ($hosts | length | tostring)},
+          {key: "Healthy", value: ($healthy | tostring), tone: (if $healthy > 0 then "ok" else "muted" end)},
+          {key: "Failing", value: ($failing | tostring), tone: (if $failing > 0 then "fail" else "muted" end)},
+          {key: "Unreadable", value: ((.unreadable_lines // 0) | tostring)}
+        ]
+      },
+      {
+        type: "table",
+        title: "Hosts",
+        columns: [
+          {key: "host", label: "Host"},
+          {key: "state", label: "State"},
+          {key: "ok", label: "OK", align: "right"},
+          {key: "streak", label: "Streak", align: "right"},
+          {key: "p95", label: "P95", align: "right"}
+        ],
+        rows: [$hosts[:20][] | [
+          (if (.host // "") != "" then (.host | tostring) else "-" end),
+          (if (.state // "") != "" then (.state | tostring) else "unknown" end),
+          (if .ok_percent != null then ((.ok_percent | tostring) + "%") else "-" end),
+          ((.failing_streak // 0) | tostring),
+          (if .ok_p95_ms != null then ((.ok_p95_ms | tostring) + "ms") else "-" end)
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-fleet"}]
+  }`,
+	},
+	"rex-ledger": {
+		Name:              "rex-ledger",
+		Description:       "Recent recorded commands from the rex-ledger plugin",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"rex", "--autostart=false", "do", "ledger_list", "--json", "limit=20"},
+		DefaultTTLSeconds: 60,
+		// Shape: rex-ledger lua/rex_ledger/actions.lua:487 (document), hooks/ledger.sh:535 (an entry).
+		// Rex prints an empty Lua table as {}, so a list that is not an array counts as empty.
+		Map: `(.entries | if type == "array" then . else [] end) as $entries
+| ([$entries[] | select((.exit // 0) != 0)] | length) as $failed
+| (if $failed > 0 then "warn" elif ($entries | length) > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-ledger",
+    title: "rex-ledger",
+    subtitle: "Recent recorded commands",
+    icon: "clock",
+    tone: $tone,
+    probe: "rex-ledger",
+    source: "rex --autostart=false do ledger_list --json limit=20",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: [
+          {key: "Count", value: ((.count // ($entries | length)) | tostring)},
+          {key: "Failed", value: ($failed | tostring), tone: (if $failed > 0 then "warn" else "muted" end)},
+          {key: "Skipped", value: ((.skipped // 0) | tostring)}
+        ]
+      },
+      {
+        type: "table",
+        title: "Commands",
+        columns: [
+          {key: "cmd", label: "Command"},
+          {key: "actor", label: "Actor"},
+          {key: "cwd", label: "Dir"},
+          {key: "exit", label: "Exit", align: "right"},
+          {key: "dur", label: "Duration", align: "right"}
+        ],
+        rows: [$entries[:20][] | [
+          (if (.cmd // "") != "" then (.cmd | tostring | split("\n")[0]) else "-" end),
+          (if (.actor // "") != "" then (.actor | tostring) else "-" end),
+          (if (.cwd // "") != "" then (.cwd | tostring | split("/") | last) else "-" end),
+          (if .exit != null then (.exit | tostring) else "-" end),
+          (if .dur_ms != null then ((.dur_ms | tostring) + "ms") else "-" end)
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-ledger"}]
+  }`,
+	},
+	"rex-status": {
+		Name:              "rex-status",
+		Description:       "Agent-pane triage (needs_you, working, quiet) from the rex-status plugin",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"rex", "--autostart=false", "do", "rex_status_triage", "--json", "update_state=false"},
+		DefaultTTLSeconds: 60,
+		// Shape: rex-status lua/rex_status/triage.lua:439-445 (document), :297-328 (a pane).
+		// update_state=false: without it each run moves the plugin's away-note baseline
+		// (triage.lua:434-437), so a polling probe would eat the note meant for the person.
+		Map: `(.panes | if type == "array" then . else [] end) as $panes
+| (.counts // {}) as $c
+| ($c.needs_you // ([$panes[] | select(.bucket == "needs_you")] | length)) as $needs
+| ($c.working // ([$panes[] | select(.bucket == "working")] | length)) as $working
+| ($c.quiet // ([$panes[] | select(.bucket == "quiet")] | length)) as $quiet
+| ($c.total // ($panes | length)) as $total
+| (if $needs > 0 then "warn" elif $working > 0 then "info" elif $total > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-status",
+    title: "rex-status",
+    subtitle: "Agent-pane triage",
+    icon: "bell",
+    tone: $tone,
+    probe: "rex-status",
+    source: "rex --autostart=false do rex_status_triage --json update_state=false",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: (
+          [
+            {key: "Total", value: ($total | tostring)},
+            {key: "Needs You", value: ($needs | tostring), tone: (if $needs > 0 then "warn" else "muted" end)},
+            {key: "Working", value: ($working | tostring), tone: (if $working > 0 then "info" else "muted" end)},
+            {key: "Quiet", value: ($quiet | tostring)}
+          ]
+          + (if ((.away_note.text // "") != "") then [{key: "Away", value: (.away_note.text | tostring)}] else [] end)
+        )
+      },
+      {
+        type: "table",
+        title: "Panes",
+        columns: [
+          {key: "repo", label: "Repo"},
+          {key: "branch", label: "Branch"},
+          {key: "harness", label: "Harness"},
+          {key: "bucket", label: "Bucket"},
+          {key: "reason", label: "Reason"}
+        ],
+        rows: [$panes[:20][] | [
+          (if (.repo // "") != "" then (.repo | tostring) elif (.session_id // "") != "" then (.session_id | tostring) else "-" end),
+          (if (.branch // "") != "" then (.branch | tostring) else "-" end),
+          (if (.harness // "") != "" then (.harness | tostring) else "-" end),
+          (if (.bucket // "") != "" then (.bucket | tostring) else "-" end),
+          (if (.reason // "") != "" then (.reason | tostring) else "-" end)
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-status"}]
+  }`,
+	},
+	"rex-worktree-ops": {
+		Name:              "rex-worktree-ops",
+		Description:       "Registered worktrees and their ports from the rex-worktree-ops plugin",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"rex", "--autostart=false", "do", "worktree_ports", "--json", "interactive=false"},
+		DefaultTTLSeconds: 60,
+		// Shape: rex-worktree-ops lua/rex_worktree_ops/actions.lua:794-798, :818.
+		// interactive=false: without it the action opens a picker and waits (actions.lua:811-817).
+		Map: `(.worktrees | if type == "array" then . else [] end) as $wts
+| ([$wts[] | select(((.outside_block // []) | length) > 0)] | length) as $outside
+| ([$wts[] | select((((.live // {}) | to_entries | map((.value.ports // [])[]) | length) > 0))] | length) as $listening
+| (if $outside > 0 then "warn" elif ($wts | length) > 0 then "ok" else "muted" end) as $tone
+| {
+    schema: "abacus.card.v1",
+    id: "rex-worktree-ops",
+    title: "rex-worktree-ops",
+    subtitle: "Registered worktrees & ports",
+    icon: "arrow.triangle.branch",
+    tone: $tone,
+    probe: "rex-worktree-ops",
+    source: "rex --autostart=false do worktree_ports --json interactive=false",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "kv_list",
+        title: "Summary",
+        items: [
+          {key: "Worktrees", value: ($wts | length | tostring)},
+          {key: "Listening", value: ($listening | tostring), tone: (if $listening > 0 then "ok" else "muted" end)},
+          {key: "Outside Block", value: ($outside | tostring), tone: (if $outside > 0 then "warn" else "muted" end)}
+        ]
+      },
+      {
+        type: "table",
+        title: "Worktrees",
+        columns: [
+          {key: "slug", label: "Worktree"},
+          {key: "branch", label: "Branch"},
+          {key: "block", label: "Block", align: "right"},
+          {key: "listening", label: "Listening", align: "right"},
+          {key: "status", label: "Status", align: "right"}
+        ],
+        rows: [$wts[:20][] |
+          (((.live // {}) | to_entries | map((.value.ports // [])[]) | unique | map(tostring)) as $ports
+          | [
+              (if (.slug // "") != "" then (.slug | tostring) else "-" end),
+              (if (.branch // "") != "" then (.branch | tostring) else "-" end),
+              (if .port_base != null and .port_range_end != null then ((.port_base | tostring) + "-" + (.port_range_end | tostring)) else "-" end),
+              (if ($ports | length) > 0 then ($ports | join(",")) else "-" end),
+              (if ((.outside_block // []) | length) > 0 then ("outside:" + ((.outside_block | map(tostring)) | join(","))) elif (.status // "") != "" then (.status | tostring) else "ok" end)
+            ])
+        ]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "rex-worktree-ops"}]
+  }`,
+	},
+	"gh-prs": {
+		Name:              "gh-prs",
+		Description:       "Open GitHub pull requests with CI and merge state as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"gh", "pr", "list", "--limit", "10", "--json", "number,title,headRefName,isDraft,reviewDecision,mergeStateStatus,statusCheckRollup"},
+		DefaultTTLSeconds: 60,
+		Map: `def check_fail:
+  ((.conclusion // "") | ascii_upcase) as $c | ((.state // "") | ascii_upcase) as $s |
+  ($c == "FAILURE" or $c == "TIMED_OUT" or $c == "STARTUP_FAILURE" or $c == "ACTION_REQUIRED" or $s == "FAILURE" or $s == "ERROR");
+def check_pending:
+  ((.status // "") | ascii_upcase) as $st | ((.state // "") | ascii_upcase) as $s |
+  ($st == "IN_PROGRESS" or $st == "QUEUED" or $st == "PENDING" or $st == "WAITING" or $st == "REQUESTED" or $s == "PENDING");
+def pr_status:
+  (.statusCheckRollup // []) as $checks |
+  if any($checks[]; check_fail) then "failing"
+  elif ((.mergeStateStatus // "") | ascii_upcase) == "DIRTY" or ((.mergeStateStatus // "") | ascii_upcase) == "CONFLICTING" then "conflict"
+  elif ((.reviewDecision // "") | ascii_upcase) == "CHANGES_REQUESTED" then "changes"
+  elif any($checks[]; check_pending) then "pending"
+  elif (.isDraft == true) then "draft"
+  elif ($checks | length) > 0 then "passing"
+  else "open" end;
+(if type == "array" then . else [] end) as $prs
+| ([$prs[] | . + {_status: pr_status}]) as $enriched
+| ([$enriched[] | select(._status == "failing" or ._status == "conflict")] | length) as $failing
+| ([$enriched[] | select(._status == "pending" or ._status == "changes")] | length) as $pending
+| ([$enriched[] | select(._status == "passing")] | length) as $passing
+| ([$enriched[] | select(._status == "draft")] | length) as $drafts
+| (if $failing > 0 then "fail" elif $pending > 0 then "warn" elif $passing > 0 then "ok" else "muted" end) as $tone
+| (if $failing > 0 then "needs fix" elif $pending > 0 then "in review" elif ($enriched | length) > 0 then "ready" else "clear" end) as $label
+| {
+    schema: "abacus.card.v1",
+    id: "gh-open-prs",
+    title: "GitHub Pull Requests",
+    subtitle: "Open pull requests",
+    icon: "arrow.triangle.pull",
+    tone: $tone,
+    probe: "gh-prs",
+    source: "gh pr list --json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "badge",
+        label: $label,
+        value: (($enriched | length | tostring) + " open"),
+        tone: $tone
+      },
+      {
+        type: "stat",
+        label: "Passing",
+        value: ($passing | tostring),
+        tone: (if $passing > 0 then "ok" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Failing",
+        value: ($failing | tostring),
+        tone: (if $failing > 0 then "fail" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Pending",
+        value: ($pending | tostring),
+        tone: (if $pending > 0 then "warn" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Drafts",
+        value: ($drafts | tostring),
+        tone: "muted"
+      },
+      {
+        type: "table",
+        title: "Open Pull Requests",
+        columns: [
+          {key: "pr", label: "PR"},
+          {key: "branch", label: "Branch"},
+          {key: "title", label: "Title"},
+          {key: "status", label: "Status", align: "right"}
+        ],
+        rows: [$enriched[:20][] | [
+          ("#" + ((.number // 0) | tostring)),
+          (if (.headRefName // "") != "" then (.headRefName | tostring) else "-" end),
+          (if (.title // "") != "" then (.title | tostring) else "untitled" end),
+          ._status
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "gh-prs"}]
+  }`,
+	},
+	"brew-outdated": {
+		Name:              "brew-outdated",
+		Description:       "Outdated Homebrew formulae and casks as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"brew", "outdated", "--json=v2"},
+		DefaultTTLSeconds: 300,
+		Map: `def first_installed:
+  if (.installed_versions | type) == "array" then ((.installed_versions[0] // "-") | tostring)
+  elif (.installed_versions // "") != "" then (.installed_versions | tostring)
+  else "-" end;
+(.formulae // []) as $formulae
+| (.casks // []) as $casks
+| (($formulae | length) + ($casks | length)) as $total
+| (if $total > 0 then "warn" else "ok" end) as $tone
+| (if $total > 0 then "updates available" else "up to date" end) as $label
+| {
+    schema: "abacus.card.v1",
+    id: "brew-outdated",
+    title: "Homebrew",
+    subtitle: "Outdated formulae & casks",
+    icon: "shippingbox",
+    tone: $tone,
+    probe: "brew-outdated",
+    source: "brew outdated --json=v2",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 300,
+    blocks: (
+      [
+        {
+          type: "badge",
+          label: $label,
+          value: (($total | tostring) + " outdated"),
+          tone: $tone
+        },
+        {
+          type: "stat",
+          label: "Formulae",
+          value: (($formulae | length) | tostring),
+          tone: (if ($formulae | length) > 0 then "warn" else "ok" end)
+        },
+        {
+          type: "stat",
+          label: "Casks",
+          value: (($casks | length) | tostring),
+          tone: (if ($casks | length) > 0 then "warn" else "ok" end)
+        }
+      ]
+      + (if $total > 0 then [{
+          type: "table",
+          title: "Outdated Packages",
+          columns: [
+            {key: "name", label: "Package"},
+            {key: "kind", label: "Kind"},
+            {key: "installed", label: "Installed"},
+            {key: "current", label: "Latest", align: "right"}
+          ],
+          rows: (
+            ([$formulae[] | [(.name // "-" | tostring), "formula", first_installed, ((.current_version // "-") | tostring)]]
+            + [$casks[] | [(.name // "-" | tostring), "cask", first_installed, ((.current_version // "-") | tostring)]])[:24]
+          )
+        }] else [] end)
+    ),
+    actions: [{kind: "refresh", label: "Refresh", target: "brew-outdated"}]
+  }`,
+	},
+	"systemd-failed": {
+		Name:              "systemd-failed",
+		Description:       "Failed systemd units on Linux hosts as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"systemctl", "list-units", "--failed", "--output=json"},
+		DefaultTTLSeconds: 60,
+		Map: `(if type == "array" then . else [] end) as $units
+| ($units | length) as $failed
+| (if $failed > 0 then "fail" else "ok" end) as $tone
+| (if $failed > 0 then "degraded" else "healthy" end) as $label
+| {
+    schema: "abacus.card.v1",
+    id: "systemd-failed",
+    title: "Systemd Units",
+    subtitle: ("Failed services on " + $host),
+    icon: "server.rack",
+    tone: $tone,
+    probe: "systemd-failed",
+    source: "systemctl list-units --failed --output=json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: (
+      [
+        {
+          type: "badge",
+          label: $label,
+          value: (($failed | tostring) + " failed"),
+          tone: $tone
+        },
+        {
+          type: "stat",
+          label: "Failed",
+          value: ($failed | tostring),
+          unit: "units",
+          tone: $tone
+        }
+      ]
+      + (if $failed > 0 then [{
+          type: "table",
+          title: "Failed Units",
+          columns: [
+            {key: "unit", label: "Unit"},
+            {key: "active", label: "Active"},
+            {key: "sub", label: "Sub"},
+            {key: "description", label: "Description"}
+          ],
+          rows: [$units[:24][] | [
+            (if (.unit // "") != "" then (.unit | tostring) else "-" end),
+            (if (.active // "") != "" then (.active | tostring) else "-" end),
+            (if (.sub // "") != "" then (.sub | tostring) else "-" end),
+            (if (.description // "") != "" then (.description | tostring) else "-" end)
+          ]]
+        }] else [] end)
+    ),
+    actions: [{kind: "refresh", label: "Refresh", target: "systemd-failed"}]
+  }`,
+	},
 }
 
 // LookupPreset returns a built-in probe preset by name.

@@ -284,3 +284,19 @@ func TestTasksExportUsageAndHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestTasksExportMarkdownUnicodeLineSeparatorsAndPlainCells(t *testing.T) {
+	issues := []core.TaskIssue{
+		{ID: "p-1", Title: "Clean ASCII title 123", Status: "open", Priority: 1, Type: "task", Assignee: "alice"},
+		{ID: "p-2", Title: "Line\u2028Sep\u2029End", Status: "open", Priority: 7, Type: "bug"},
+	}
+	code, out, errOut := runTasks(t, []core.Module{newExportSource(core.TaskSnapshot{Issues: issues})}, "tasks", "export", "--format", "markdown")
+	if code != core.ExitOK || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	want1 := "| p-1 | open | 1 | task | alice | Clean ASCII title 123 |"
+	want2 := "| p-2 | open | 7 | bug |  | Line Sep End |"
+	if !strings.Contains(out, want1) || !strings.Contains(out, want2) {
+		t.Fatalf("markdown export mismatch:\n%s", out)
+	}
+}

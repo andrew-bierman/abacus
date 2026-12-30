@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "state_dir": "/home/alice/.local/state/rex-fleet",
+  "unreadable_lines": 0,
+  "since_ms": 1794894500000,
+  "until_ms": 1795499300000,
+  "failing": 0,
+  "hosts": []
+}

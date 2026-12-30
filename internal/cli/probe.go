@@ -111,19 +111,41 @@ func runProbeList(rest []string, d Deps) int {
 	fs.SetOutput(d.Err)
 	asJSON := jsonBool(d, fs, "print JSON")
 	cfgPath := fs.String("config", "", "path to declarative config.toml")
+	var o Options
+	o.bind(fs, false, true)
 	if fs.Parse(rest) != nil || fs.NArg() != 0 {
-		fmt.Fprint(d.Err, "usage: probe list [--config PATH] [--json]\n")
+		fmt.Fprint(d.Err, "usage: probe list [--config PATH] [--json] [--demo]\n")
 		return core.ExitUsage
 	}
-	resolvedPath, dropinDir, err := resolveProbePaths(*cfgPath)
-	if err != nil {
-		fmt.Fprintf(d.Err, "probe list: %v\n", err)
-		return core.ExitFail
+	if code, ok := o.resolve(d); !ok {
+		return code
 	}
-	cfg, dropins, err := loadProbesAndDropins(resolvedPath, dropinDir)
-	if err != nil {
-		fmt.Fprintf(d.Err, "probe list: %v\n", err)
-		return core.ExitFail
+	var cfg core.DeclarativeConfig
+	var dropins []probes.Dropin
+	var resolvedPath string
+	if o.Demo {
+		// Demo data has no config.toml: the list is one probe per built-in preset, and no file is opened.
+		if strings.TrimSpace(*cfgPath) != "" {
+			fmt.Fprintln(d.Err, "--config cannot be combined with demo mode: demo data ignores config.toml")
+			return core.ExitUsage
+		}
+		resolvedPath = core.DemoDeclarativeConfigPath
+		for _, name := range probes.PresetNames() {
+			cfg.Probes = append(cfg.Probes, core.ProbeConfig{Name: name, Preset: name})
+		}
+	} else {
+		var dropinDir string
+		var err error
+		resolvedPath, dropinDir, err = resolveProbePaths(*cfgPath)
+		if err != nil {
+			fmt.Fprintf(d.Err, "probe list: %v\n", err)
+			return core.ExitFail
+		}
+		cfg, dropins, err = loadProbesAndDropins(resolvedPath, dropinDir)
+		if err != nil {
+			fmt.Fprintf(d.Err, "probe list: %v\n", err)
+			return core.ExitFail
+		}
 	}
 	resolved := make([]core.ProbeConfig, 0, len(cfg.Probes))
 	for _, p := range cfg.Probes {
@@ -204,7 +226,8 @@ func runProbeTest(subRest []string, d Deps) int {
 		return writeProbeTestResult(d, probeName, *asJSON, nil, err)
 	}
 
-	decoded, err := executeProbeTarget(context.Background(), target, d.getenv)
+	ctx := probes.WithoutEnv(context.Background(), probeTokenEnvAt(resolvedPath)...)
+	decoded, err := executeProbeTarget(ctx, target, d.getenv)
 	return writeProbeTestResult(d, probeName, *asJSON, decoded, err)
 }
 
@@ -214,6 +237,7 @@ func runProbeTestAll(d Deps, cfgPath, dropinDir string, asJSON bool) int {
 		fmt.Fprintf(d.Err, "probe test: %v\n", err)
 		return core.ExitFail
 	}
+	ctx := probes.WithoutEnv(context.Background(), probeTokenEnv(cfg)...)
 	total := len(cfg.Probes) + len(dropins)
 	results := make([]probeTestResult, total)
 	if total > 0 {
@@ -225,7 +249,7 @@ func runProbeTestAll(d Deps, cfgPath, dropinDir string, asJSON bool) int {
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				decoded, perr := executeProbeTarget(context.Background(), probeTarget{config: &pc}, d.getenv)
+				decoded, perr := executeProbeTarget(ctx, probeTarget{config: &pc}, d.getenv)
 				results[idx] = buildProbeTestResult(pc.Name, decoded, perr)
 			}(i, p)
 		}
@@ -235,7 +259,7 @@ func runProbeTestAll(d Deps, cfgPath, dropinDir string, asJSON bool) int {
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				decoded, perr := executeProbeTarget(context.Background(), probeTarget{dropin: &dropin}, d.getenv)
+				decoded, perr := executeProbeTarget(ctx, probeTarget{dropin: &dropin}, d.getenv)
 				results[idx] = buildProbeTestResult(dropin.Name, decoded, perr)
 			}(len(cfg.Probes)+i, dr)
 		}
@@ -397,8 +421,31 @@ func fetchRawProbeHTTP(ctx context.Context, url, bearer string) ([]byte, error) 
 	return body, nil
 }
 
+// probeTokenEnv lists the variables config.toml names as bearer tokens for abacus's own HTTP layers
+// (the hub's, each host's, each probe's) with the default host token and any extra names. Probe
+// commands and drop-ins run without them (probes.WithoutEnv). The tokens of other tools, such as
+// the one [[tasks.github]] names, stay: probes call those tools.
+func probeTokenEnv(cfg core.DeclarativeConfig, extra ...string) []string {
+	names := append([]string{defaultHostTokenEnv, cfg.Hub.TokenEnv}, extra...)
+	for _, h := range cfg.Hub.Hosts {
+		names = append(names, h.BearerTokenEnv)
+	}
+	for _, p := range cfg.Probes {
+		names = append(names, p.BearerTokenEnv)
+	}
+	return names
+}
+
+// probeTokenEnvAt is probeTokenEnv for the config file at path; a file that does not load names
+// only the default.
+func probeTokenEnvAt(path string) []string {
+	cfg, _ := core.LoadDeclarativeConfig(path)
+	return probeTokenEnv(cfg)
+}
+
 func runProbeCommand(ctx context.Context, argv []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Env = probes.CommandEnv(ctx, os.Environ())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &limitedWriter{buf: &stdout, max: probes.MaxPayloadBytes + 1}
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: 4096}
@@ -566,7 +613,7 @@ func loadCardsForRender(target, cfgPath, bearerEnv string, d Deps) ([]*probes.Ca
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := executeProbeTarget(ctx, pt, d.getenv)
+	decoded, err := executeProbeTarget(probes.WithoutEnv(ctx, probeTokenEnvAt(resolvedPath)...), pt, d.getenv)
 	if err != nil {
 		return nil, err
 	}

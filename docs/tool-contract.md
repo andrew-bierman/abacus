@@ -624,6 +624,26 @@ carries the same `batch` id (additive field of the audit entry). Every audit ent
 detail, argv}]}`; the exit code is 0 only when every task was applied: tasks left out at plan time (already closed, already that priority, ...) are in `items` as `skipped`, so a batch with any of them exits 1. `--ids` must be whole task ids: one the tracker resolves to another id (a prefix) is refused. The verbs are close, status,
 priority, label add or remove and assign; never delete, comment or dependency edits.
 
+`--query Q` (or `-q`) names the tasks by filter instead of `--ids`; exactly one of the two is required, and an empty
+query is a usage error. It takes the rows `abacus tasks list --query Q` prints, in that order: the same grammar, the
+same default preset (`open`; `--preset ready|blocked|closed|all` changes it) and the default sort. From there on it is
+the same batch: each task is read, planned and guarded as above, and the JSON has no extra fields. In text mode one line
+before the plan gives the query, how many tasks matched and which of them are taken. The count is checked before any
+single task is read:
+
+- No match, or an `--offset` past the last one, exits 1 with code `refused`.
+- More than 25 matches without `--limit` exits 1 with code `refused` and names the count. `--limit N` (1 to 25) with an
+  optional `--offset N` takes one part of the matches; each run is its own batch with its own confirm.
+- The query runs again on every call. A change that takes tasks out of the matches (closing them, under the `open`
+  preset) moves the rest up, so run the same `--limit 25` again; use `--offset 25` only when the changed tasks still
+  match and keep their place.
+- With `--expect-digest`, any change in the taken tasks since the review, none or too many included, is `changed`.
+- The list must come from the tracker that is changed; a task list read from anywhere else is refused with code
+  `unsupported`. A read-only task source on its own (GitHub issues, a local task file) has nothing to write to and is
+  `not_connected`, as with `--ids`.
+- Where no single tracker is in reach, `abacus tasks list` shows every project. A batch changes one tracker, so the
+  query is refused with code `refused`, whatever the count, until `--project NAME` says which.
+
 ## Graph engine (in-process)
 
 The Tasks insights (top picks, blockers, critical path, bottlenecks, influence, cycles, actionable and blocked counts) are
