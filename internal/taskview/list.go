@@ -107,6 +107,9 @@ func (v *View) Row(id string) (core.TaskRow, bool) {
 	return v.rows[i].TaskRow, true
 }
 
+// HasDetail reports whether the view can answer Detail: a slim snapshot has dropped the task text.
+func (v *View) HasDetail() bool { return !v.snap.Slimmed }
+
 // Detail is one task in full: its text, comments, what blocks it and what it blocks (all of
 // them, finished ones included), its children and its parent.
 func (v *View) Detail(id string) (core.TaskDetailReport, bool) {
