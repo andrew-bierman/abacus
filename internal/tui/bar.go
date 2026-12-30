@@ -101,7 +101,10 @@ var (
 	barRunDarkShade  = strings.Repeat("▓", barStaticCap)
 	barRunLightShade = strings.Repeat("░", barStaticCap)
 	barRunMidDot     = strings.Repeat("·", barStaticCap)
-	barRunHash       = strings.Repeat("#", barStaticCap)
+	barRunColon      = strings.Repeat(":", barStaticCap)
+	barRunPercent    = strings.Repeat("%", barStaticCap)
+	barRunComma      = strings.Repeat(",", barStaticCap)
+	barRunHash       = strings.Repeat(`#`, barStaticCap)
 	barRunEqual      = strings.Repeat("=", barStaticCap)
 	barRunPlus       = strings.Repeat("+", barStaticCap)
 	barRunDash       = strings.Repeat("-", barStaticCap)
@@ -124,7 +127,13 @@ func repeatBarGlyph(g string, n int) string {
 			return barRunLightShade[:n*len("░")]
 		case "·":
 			return barRunMidDot[:n*len("·")]
-		case "#":
+		case ":":
+			return barRunColon[:n]
+		case "%":
+			return barRunPercent[:n]
+		case ",":
+			return barRunComma[:n]
+		case `#`:
 			return barRunHash[:n]
 		case "=":
 			return barRunEqual[:n]
