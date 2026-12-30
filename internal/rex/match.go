@@ -34,18 +34,15 @@ type window struct {
 	text    string
 }
 
-// matchLabel says how a pane, window or session label names an item. Beyond the plain match it knows
-// two labels other Rex tools give their work: rex-worktree-ops names the agent pane of a worktree
-// `wt.<slug>.agent` (the slug is the branch, lower-cased), and firstmate names a window `fm-<id>`.
-// The slug or id is then matched like a label of its own, so the item's id must be the whole slug
-// (`bd-7` for slug `bd-7`, not `bd-7-fix`). The dev and tests panes of a worktree claim nothing, so
-// one worktree never makes an item ambiguous. The prefix `wt` is the tool's default.
-func matchLabel(text, id string, conventions []string) (core.PlacementMatch, bool) {
-	return matchLabelWith(text, strings.ToLower(strings.TrimSpace(text)), core.NewLabelMatcher(id, conventions))
-}
-
-// matchLabelWith is matchLabel with the id's matcher prepared and the label lower-cased once, so
-// placing many items over many panes does not redo either per pair. low is the lower-cased, trimmed text.
+// matchLabelWith says how a pane, window or session label names an item. Beyond the plain match it
+// knows two labels other Rex tools give their work: rex-worktree-ops names the agent pane of a
+// worktree `wt.<slug>.agent` (the slug is the branch, lower-cased), and firstmate names a window
+// `fm-<id>`. The slug or id is then matched like a label of its own, so the item's id must be the
+// whole slug (`bd-7` for slug `bd-7`, not `bd-7-fix`). The dev and tests panes of a worktree claim
+// nothing, so one worktree never makes an item ambiguous. The prefix `wt` is the tool's default.
+//
+// low is text lower-cased and trimmed, and lm the id's prepared matcher, so placing many items over
+// many panes redoes neither per pair.
 func matchLabelWith(text, low string, lm core.LabelMatcher) (core.PlacementMatch, bool) {
 	if m, ok := lm.MatchLower(low); ok {
 		return m, true
@@ -69,24 +66,16 @@ const (
 	maxBlocks        = 200
 )
 
-// place finds where an item lives among a host's sessions: a session named for it, or a pane named
-// for it (a pane opened for the item carries its id as its label). A pane is the more exact claim,
-// so a session that holds one is reported with that pane and its own name is not a second claim.
-// One claimant is a placement; two or more is an ambiguity with every candidate, never a silent
-// pick; none is neither.
-func place(it core.WorkspaceItem, sessions []session, blocks map[string][]block, conventions []string) (*core.Placement, *core.Ambiguity) {
-	return placeIn(it, sessions, blocks, nil, conventions)
-}
-
-// placeIn is place that also looks at window (tab) labels: after the panes, before the session's own
-// name, a window named for the item is the claim, and a jump goes to the pane it focuses.
-func placeIn(it core.WorkspaceItem, sessions []session, blocks map[string][]block, windows map[string][]window, conventions []string) (*core.Placement, *core.Ambiguity) {
-	return newPlacer(sessions, blocks, windows, conventions).place(it)
-}
-
 // placer places many items among one host's sessions. It lower-cases every label once, where
 // placing item by item would lower-case each of the host's (up to maxBlockSessions x maxBlocks)
 // pane labels again for every item.
+//
+// An item lives in a session named for it, or in a pane named for it (a pane opened for the item
+// carries its id as its label). A pane is the more exact claim, so a session that holds one is
+// reported with that pane and its own name is not a second claim. After the panes and before the
+// session's own name, a window (tab) named for the item is the claim, and a jump goes to the pane it
+// focuses. One claimant is a placement; two or more is an ambiguity with every candidate, never a
+// silent pick; none is neither.
 type placer struct {
 	sessions    []session
 	blocks      map[string][]block
