@@ -51,9 +51,9 @@
     }
     .brand h1 {
       margin: 0;
-      font-size: 16px;
+      font-size: 20px;
       font-weight: 700;
-      letter-spacing: 0.02em;
+      letter-spacing: -0.01em;
     }
     .pill {
       display: inline-flex;
@@ -90,6 +90,15 @@
       background: var(--surface-2);
     }
     button:hover { border-color: var(--accent); }
+    button.btn-ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); }
+    button.btn-warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
+    button.btn-danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+    button.btn-accent { color: var(--accent); border-color: rgba(56, 189, 248, 0.4); }
+    button.btn-xs {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
     input:focus, select:focus, button:focus {
       outline: 2px solid rgba(56, 189, 248, 0.4);
       outline-offset: 1px;
@@ -101,6 +110,30 @@
       font-size: 12px;
       color: var(--muted);
       cursor: pointer;
+    }
+    .host-strip {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 10px 16px 0;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .host-strip.visible { display: flex; }
+    .host-pill {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .host-pill.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
     }
     main {
       max-width: 1400px;
@@ -161,7 +194,11 @@
       padding: 10px;
       display: grid;
       gap: 4px;
+      text-align: left;
+      width: 100%;
     }
+    .rail-item.clickable { cursor: pointer; }
+    .rail-item.clickable:hover { border-color: var(--accent); }
     .rail-item.danger { border-left-color: var(--danger); }
     .rail-item.ok { border-left-color: var(--ok); }
     .lanes-grid {
@@ -193,7 +230,11 @@
       font-size: 12px;
       display: grid;
       gap: 4px;
+      text-align: left;
+      width: 100%;
+      cursor: pointer;
     }
+    .lane-card:hover { border-color: var(--accent); }
     .two-col {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
@@ -213,8 +254,47 @@
       gap: 10px;
       align-content: start;
     }
-    .card-title { font-weight: 600; font-size: 14px; }
+    .card-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: grid;
+      gap: 8px;
+    }
+    details.card-section > summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    details.card-section > summary::before {
+      content: "▸ ";
+      color: var(--muted);
+    }
+    details.card-section[open] > summary::before {
+      content: "▾ ";
+    }
+    .card-title { font-weight: 600; font-size: 15px; }
     .card-sub { font-size: 12px; color: var(--muted); }
+    .card-meta { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 8px;
+    }
+    .stat-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: grid;
+      gap: 2px;
+    }
     .stat-row {
       display: flex;
       align-items: baseline;
@@ -222,7 +302,13 @@
       gap: 8px;
       padding: 4px 0;
     }
-    .stat-val { font-family: var(--mono); font-size: 16px; font-weight: 600; }
+    .stat-val { font-family: var(--mono); font-size: 18px; font-weight: 600; }
+    .stat-val.ok, .tone-ok { color: var(--ok); }
+    .stat-val.warn, .tone-warn { color: var(--warn); }
+    .stat-val.danger, .tone-danger { color: var(--danger); }
+    .stat-val.accent, .tone-accent { color: var(--accent); }
+    .stat-delta { font-family: var(--mono); font-size: 11px; margin-left: 6px; }
+    .stat-hint { font-size: 11px; color: var(--muted); }
     .progress-wrap { display: grid; gap: 4px; }
     .progress-meta {
       display: flex;
@@ -241,18 +327,34 @@
       height: 100%;
       background: var(--accent);
     }
+    .progress-fill.ok { background: var(--ok); }
     .progress-fill.warn { background: var(--warn); }
     .progress-fill.danger { background: var(--danger); }
     .kv-list { display: grid; gap: 4px; font-size: 12px; }
     .kv-row {
       display: flex;
+      align-items: center;
       justify-content: space-between;
       gap: 8px;
       border-bottom: 1px dashed rgba(38, 50, 68, 0.7);
       padding-bottom: 3px;
     }
     .kv-key { color: var(--muted); }
+    .kv-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: flex-end;
+    }
     .kv-val { font-family: var(--mono); text-align: right; word-break: break-word; }
+    .spark-block { display: grid; gap: 4px; }
+    .spark-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
     .table-wrap { overflow-x: auto; }
     table {
       width: 100%;
@@ -271,6 +373,16 @@
       letter-spacing: 0.05em;
       color: var(--muted);
     }
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+    th.sortable:hover { color: var(--accent); }
+    tr.task-row { cursor: pointer; }
+    tr.task-row:hover { background: rgba(56, 189, 248, 0.06); }
+    tr.task-row.selected { background: rgba(56, 189, 248, 0.14); }
+    .align-center { text-align: center; }
+    .align-right { text-align: right; }
     .mono { font-family: var(--mono); }
     .muted { color: var(--muted); }
     .tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
@@ -284,6 +396,61 @@
       color: var(--muted);
     }
     .actions-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      z-index: 30;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(460px, 100vw);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      z-index: 31;
+    }
+    .drawer.open { display: flex; }
+    .drawer-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .drawer-title { font-size: 15px; font-weight: 700; margin: 0; }
+    .drawer-body { display: grid; gap: 10px; align-content: start; }
+    .drawer-pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+    }
+    .shortcuts-bar {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 0 16px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
     .toast {
       position: fixed;
       right: 16px;
@@ -294,7 +461,7 @@
       padding: 8px 12px;
       font-size: 12px;
       display: none;
-      z-index: 20;
+      z-index: 40;
     }
     .toast.visible { display: block; }
     .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
@@ -318,6 +485,10 @@
       <span id="updated-pill" class="pill">updated: -</span>
     </div>
     <div class="controls">
+      <label class="toggle" title="Show only attention/blocked items (!)">
+        <input id="attention-only-toggle" type="checkbox">
+        <span>Needs You <kbd>!</kbd></span>
+      </label>
       <label class="toggle">
         <input id="auto-refresh-toggle" type="checkbox" checked>
         <span>Auto 30s</span>
@@ -326,6 +497,8 @@
       <button id="token-toggle-btn" type="button">Token</button>
     </div>
   </header>
+
+  <nav id="host-pills" class="host-strip" aria-label="Filter by host"></nav>
 
   <main>
     <div id="auth-bar" class="auth-bar">
@@ -365,7 +538,14 @@
       <section class="panel" aria-labelledby="cards-heading">
         <div class="panel-head">
           <h2 id="cards-heading">Probe Cards</h2>
-          <span id="cards-count" class="pill">0</span>
+          <div class="controls">
+            <input id="card-search" type="search" placeholder="Search cards (c)" aria-label="Search probe cards">
+            <label class="toggle">
+              <input id="card-stale-toggle" type="checkbox">
+              <span>Stale/Error</span>
+            </label>
+            <span id="cards-count" class="pill">0</span>
+          </div>
         </div>
         <div id="cards-grid" class="cards-grid"></div>
       </section>
@@ -389,14 +569,14 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr>
-              <th>Prio</th>
-              <th>ID</th>
-              <th>Title</th>
-              <th>Status</th>
-              <th>Type</th>
-              <th>Assignee</th>
-              <th>Updated</th>
+            <tr id="tasks-thead-row">
+              <th class="sortable" data-sort="priority">Prio</th>
+              <th class="sortable" data-sort="id">ID</th>
+              <th class="sortable" data-sort="title">Title</th>
+              <th class="sortable" data-sort="status">Status</th>
+              <th class="sortable" data-sort="type">Type</th>
+              <th class="sortable" data-sort="assignee">Assignee</th>
+              <th class="sortable" data-sort="updated">Updated</th>
             </tr>
           </thead>
           <tbody id="tasks-tbody"></tbody>
@@ -404,6 +584,28 @@
       </div>
     </section>
   </main>
+
+  <footer class="shortcuts-bar" aria-label="Keyboard shortcuts">
+    <span><kbd>/</kbd> Search tasks</span>
+    <span><kbd>c</kbd> Search cards</span>
+    <span><kbd>h</kbd> Cycle host</span>
+    <span><kbd>!</kbd> Needs You only</span>
+    <span><kbd>r</kbd> Refresh</span>
+    <span><kbd>Esc</kbd> Close inspector</span>
+  </footer>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="detail-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-head">
+      <div>
+        <h3 id="drawer-title" class="drawer-title">Details</h3>
+        <div id="drawer-subtitle" class="card-meta"></div>
+      </div>
+      <button id="drawer-close-btn" type="button" aria-label="Close inspector">Close</button>
+    </div>
+    <div id="drawer-actions" class="actions-row"></div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -423,13 +625,20 @@
         errors: {},
         authRequired: false,
         timer: null,
-        loading: false
+        loading: false,
+        selectedHost: "",
+        attentionOnly: false,
+        taskSortKey: "priority",
+        taskSortAsc: true,
+        selectedTaskId: ""
       };
 
       const el = {
         hostPill: document.getElementById("host-pill"),
         healthPill: document.getElementById("health-pill"),
         updatedPill: document.getElementById("updated-pill"),
+        hostPills: document.getElementById("host-pills"),
+        attentionOnly: document.getElementById("attention-only-toggle"),
         autoRefresh: document.getElementById("auto-refresh-toggle"),
         refreshBtn: document.getElementById("refresh-btn"),
         tokenToggleBtn: document.getElementById("token-toggle-btn"),
@@ -444,18 +653,28 @@
         lanesGrid: document.getElementById("lanes-grid"),
         spendTotalPill: document.getElementById("spend-total-pill"),
         quotaSpendBody: document.getElementById("quota-spend-body"),
+        cardSearch: document.getElementById("card-search"),
+        cardStaleToggle: document.getElementById("card-stale-toggle"),
         cardsCount: document.getElementById("cards-count"),
         cardsGrid: document.getElementById("cards-grid"),
         taskSearch: document.getElementById("task-search"),
         taskStatusFilter: document.getElementById("task-status-filter"),
+        tasksTheadRow: document.getElementById("tasks-thead-row"),
         tasksCount: document.getElementById("tasks-count"),
         tasksTbody: document.getElementById("tasks-tbody"),
+        drawerBackdrop: document.getElementById("drawer-backdrop"),
+        detailDrawer: document.getElementById("detail-drawer"),
+        drawerTitle: document.getElementById("drawer-title"),
+        drawerSubtitle: document.getElementById("drawer-subtitle"),
+        drawerActions: document.getElementById("drawer-actions"),
+        drawerBody: document.getElementById("drawer-body"),
+        drawerCloseBtn: document.getElementById("drawer-close-btn"),
         toast: document.getElementById("toast")
       };
 
-      function clearNode(node) {
-        while (node.firstChild) {
-          node.removeChild(node.firstChild);
+      function clearNode(n) {
+        while (n.firstChild) {
+          n.removeChild(n.firstChild);
         }
       }
 
@@ -472,6 +691,19 @@
         setTimeout(function () {
           el.toast.classList.remove("visible");
         }, 2500);
+      }
+
+      function copyText(value, label) {
+        if (!value) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(String(value)).then(function () {
+            showToast(label ? "Copied " + label : "Copied to clipboard");
+          }, function () {
+            showToast("Clipboard unavailable");
+          });
+        } else {
+          showToast("Clipboard unavailable");
+        }
       }
 
       function getToken() {
@@ -523,6 +755,14 @@
         return (cur === "USD" ? "$" : cur + " ") + v.toFixed(2);
       }
 
+      function formatCompactNum(v) {
+        if (typeof v !== "number" || !Number.isFinite(v)) return "-";
+        if (Math.abs(v - Math.round(v)) < 0.05 && Math.abs(v) < 1e9) {
+          return String(Math.round(v));
+        }
+        return v.toFixed(1);
+      }
+
       function normalizeCards(raw) {
         if (!raw) return [];
         if (Array.isArray(raw)) return raw;
@@ -531,16 +771,179 @@
       }
 
       function statusTone(status) {
-        const s = String(status || "").toLowerCase();
-        if (s === "blocked" || s === "error" || s === "danger") return "danger";
-        if (s === "in_progress" || s === "warn" || s === "warning") return "accent";
-        if (s === "closed" || s === "done" || s === "ok" || s === "online") return "ok";
+        const s = String(status || "").trim().toLowerCase();
+        if (s === "blocked" || s === "error" || s === "danger" || s === "fail" || s === "critical") return "danger";
+        if (s === "warn" || s === "warning" || s === "attention" || s === "deferred") return "warn";
+        if (s === "in_progress" || s === "info" || s === "accent" || s === "active") return "accent";
+        if (s === "closed" || s === "done" || s === "ok" || s === "success" || s === "good" || s === "online") return "ok";
         return "";
+      }
+
+      function deltaTone(delta, fallback) {
+        const d = String(delta || "").trim();
+        if (d.startsWith("+")) return "ok";
+        if (d.startsWith("-")) return "danger";
+        return statusTone(fallback);
+      }
+
+      function toneStrokeColor(tone) {
+        const t = statusTone(tone);
+        if (t === "ok") return "#34d399";
+        if (t === "warn") return "#fbbf24";
+        if (t === "danger") return "#f87171";
+        return "#38bdf8";
+      }
+
+      function matchesHost(itemHost) {
+        if (!state.selectedHost) return true;
+        return String(itemHost || "").trim().toLowerCase() === state.selectedHost.toLowerCase();
+      }
+
+      function collectHosts() {
+        const seen = new Map();
+        function add(h) {
+          const clean = String(h || "").trim();
+          if (!clean) return;
+          const k = clean.toLowerCase();
+          if (!seen.has(k)) seen.set(k, clean);
+        }
+        if (state.quota && state.quota.host) add(state.quota.host);
+        if (state.spend && state.spend.host) add(state.spend.host);
+        if (state.tasks && state.tasks.host) add(state.tasks.host);
+        for (const c of state.cards) {
+          if (c && c.host) add(c.host);
+        }
+        return Array.from(seen.values()).sort(function (a, b) {
+          return a.toLowerCase().localeCompare(b.toLowerCase());
+        });
+      }
+
+      function isTaskNeedsYou(t) {
+        const st = String(t.status || "open").toLowerCase();
+        const labels = Array.isArray(t.labels) ? t.labels.map(function (x) { return String(x).toLowerCase(); }) : [];
+        return st === "blocked" || st === "needs_you" || st === "needs-you" ||
+          labels.includes("blocked") || labels.includes("needs-you") || labels.includes("needs_you");
+      }
+
+      function openTaskDrawer(task) {
+        if (!task) return;
+        state.selectedTaskId = String(task.id || "");
+        el.drawerTitle.textContent = task.title || task.id || "Task";
+        el.drawerSubtitle.textContent = [task.id, task.status, task.priority !== undefined ? "P" + task.priority : ""].filter(Boolean).join(" · ");
+
+        clearNode(el.drawerActions);
+        const copyIdBtn = node("button", "btn-accent", "Copy ID");
+        copyIdBtn.type = "button";
+        copyIdBtn.addEventListener("click", function () { copyText(task.id, "ID"); });
+        el.drawerActions.appendChild(copyIdBtn);
+
+        const summary = [task.id, task.title, task.status ? "(" + task.status + ")" : ""].filter(Boolean).join(" ");
+        const copySummaryBtn = node("button", "", "Copy Summary");
+        copySummaryBtn.type = "button";
+        copySummaryBtn.addEventListener("click", function () { copyText(summary, "summary"); });
+        el.drawerActions.appendChild(copySummaryBtn);
+
+        clearNode(el.drawerBody);
+        const meta = node("div", "kv-list");
+        const pairs = [
+          ["ID", task.id],
+          ["Status", task.status || "open"],
+          ["Priority", task.priority !== undefined ? "P" + task.priority : "-"],
+          ["Type", task.type || "-"],
+          ["Assignee", task.assignee ? "@" + task.assignee : "-"],
+          ["Created", formatTime(task.created_at)],
+          ["Updated", formatTime(task.updated_at || task.created_at)]
+        ];
+        if (task.closed_at) pairs.push(["Closed", formatTime(task.closed_at)]);
+        for (const pair of pairs) {
+          const row = node("div", "kv-row");
+          row.appendChild(node("span", "kv-key", pair[0]));
+          row.appendChild(node("span", "kv-val", pair[1]));
+          meta.appendChild(row);
+        }
+        el.drawerBody.appendChild(meta);
+
+        if (Array.isArray(task.labels) && task.labels.length > 0) {
+          const wrap = node("div", "");
+          wrap.appendChild(node("div", "card-meta", "Labels"));
+          const tags = node("div", "tag-row");
+          for (const lbl of task.labels) tags.appendChild(node("span", "tag", lbl));
+          wrap.appendChild(tags);
+          el.drawerBody.appendChild(wrap);
+        }
+
+        if (Array.isArray(task.depends_on) && task.depends_on.length > 0) {
+          const wrap = node("div", "");
+          wrap.appendChild(node("div", "card-meta", "Depends On"));
+          const tags = node("div", "tag-row");
+          for (const dep of task.depends_on) tags.appendChild(node("span", "tag", dep));
+          wrap.appendChild(tags);
+          el.drawerBody.appendChild(wrap);
+        }
+
+        if (task.description) {
+          const wrap = node("div", "");
+          wrap.appendChild(node("div", "card-meta", "Description"));
+          wrap.appendChild(node("pre", "drawer-pre", task.description));
+          el.drawerBody.appendChild(wrap);
+        }
+
+        if (task.notes) {
+          const wrap = node("div", "");
+          wrap.appendChild(node("div", "card-meta", "Notes"));
+          wrap.appendChild(node("pre", "drawer-pre", task.notes));
+          el.drawerBody.appendChild(wrap);
+        }
+
+        el.drawerBackdrop.classList.add("open");
+        el.detailDrawer.classList.add("open");
+        renderTasks();
+      }
+
+      function closeDrawer() {
+        el.drawerBackdrop.classList.remove("open");
+        el.detailDrawer.classList.remove("open");
+        state.selectedTaskId = "";
+        renderTasks();
+      }
+
+      function renderHostStrip() {
+        const hosts = collectHosts();
+        clearNode(el.hostPills);
+        if (hosts.length <= 1) {
+          state.selectedHost = "";
+          el.hostPills.classList.remove("visible");
+          return;
+        }
+        if (state.selectedHost && !hosts.some(function (h) { return h.toLowerCase() === state.selectedHost.toLowerCase(); })) {
+          state.selectedHost = "";
+        }
+        el.hostPills.classList.add("visible");
+        el.hostPills.appendChild(node("span", "muted", "Hosts:"));
+
+        const allBtn = node("button", "host-pill" + (state.selectedHost === "" ? " active" : ""), "All (" + hosts.length + ")");
+        allBtn.type = "button";
+        allBtn.addEventListener("click", function () {
+          state.selectedHost = "";
+          renderAll();
+        });
+        el.hostPills.appendChild(allBtn);
+
+        for (const h of hosts) {
+          const isActive = state.selectedHost.toLowerCase() === h.toLowerCase();
+          const btn = node("button", "host-pill" + (isActive ? " active" : ""), h);
+          btn.type = "button";
+          btn.addEventListener("click", function () {
+            state.selectedHost = isActive ? "" : h;
+            renderAll();
+          });
+          el.hostPills.appendChild(btn);
+        }
       }
 
       function renderHeader() {
         const hosts = collectHosts();
-        el.hostPill.textContent = "host: " + (hosts.length ? hosts.join(", ") : window.location.host);
+        el.hostPill.textContent = "host: " + (state.selectedHost || (hosts.length ? hosts.join(", ") : window.location.host));
         if (state.health && state.health.ok) {
           el.healthPill.textContent = "health: ok";
           el.healthPill.className = "pill ok";
@@ -557,17 +960,6 @@
           el.authBar.classList.add("visible");
           el.authMessage.textContent = "Bearer token required by server (401 Unauthorized). Stored in sessionStorage.";
         }
-      }
-
-      function collectHosts() {
-        const set = new Set();
-        if (state.quota && state.quota.host) set.add(state.quota.host);
-        if (state.spend && state.spend.host) set.add(state.spend.host);
-        if (state.tasks && state.tasks.host) set.add(state.tasks.host);
-        for (const c of state.cards) {
-          if (c && c.host) set.add(c.host);
-        }
-        return Array.from(set);
       }
 
       function renderRail() {
@@ -591,7 +983,7 @@
         ];
         for (const pair of payloads) {
           const p = pair[1];
-          if (!p) continue;
+          if (!p || (p.host && !matchesHost(p.host))) continue;
           if (p.error) {
             items.push({ tone: "danger", title: pair[0] + " probe error", detail: p.error });
           } else if (p.stale) {
@@ -599,7 +991,16 @@
           }
         }
 
-        if (state.quota && Array.isArray(state.quota.entries)) {
+        for (const c of state.cards) {
+          if (!c || (c.host && !matchesHost(c.host))) continue;
+          if (c.error) {
+            items.push({ tone: "danger", title: "Card error: " + (c.title || c.id), detail: c.error });
+          } else if (c.stale) {
+            items.push({ tone: "warn", title: "Card stale: " + (c.title || c.id), detail: "Collected " + formatTime(c.collected_at) });
+          }
+        }
+
+        if (state.quota && (!state.quota.host || matchesHost(state.quota.host)) && Array.isArray(state.quota.entries)) {
           for (const entry of state.quota.entries) {
             for (const w of entry.windows || []) {
               const used = effectiveUsedPct(w);
@@ -620,17 +1021,15 @@
           }
         }
 
-        const tasks = (state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
+        const tasksHostOk = !state.tasks || !state.tasks.host || matchesHost(state.tasks.host);
+        const tasks = (tasksHostOk && state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
         for (const t of tasks) {
-          const st = String(t.status || "open").toLowerCase();
-          const labels = Array.isArray(t.labels) ? t.labels.map(function (x) { return String(x).toLowerCase(); }) : [];
-          const isNeedsYou = st === "blocked" || st === "needs_you" || st === "needs-you" ||
-            labels.includes("blocked") || labels.includes("needs-you") || labels.includes("needs_you");
-          if (isNeedsYou) {
+          if (isTaskNeedsYou(t)) {
             items.push({
               tone: "danger",
               title: t.id + " · " + t.title,
-              detail: "status: " + st + (t.assignee ? " · @" + t.assignee : "")
+              detail: "status: " + String(t.status || "open").toLowerCase() + (t.assignee ? " · @" + t.assignee : ""),
+              task: t
             });
           }
         }
@@ -644,7 +1043,11 @@
         }
 
         for (const item of items) {
-          const box = node("div", "rail-item " + (item.tone || ""));
+          const box = node(item.task ? "button" : "div", "rail-item " + (item.tone || "") + (item.task ? " clickable" : ""));
+          if (item.task) {
+            box.type = "button";
+            box.addEventListener("click", function () { openTaskDrawer(item.task); });
+          }
           box.appendChild(node("strong", "", item.title));
           box.appendChild(node("span", "muted", item.detail));
           el.railList.appendChild(box);
@@ -656,7 +1059,12 @@
         const hosts = collectHosts();
         el.hostsSummary.textContent = hosts.length + (hosts.length === 1 ? " host" : " hosts");
 
-        const tasks = (state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
+        const tasksHostOk = !state.tasks || !state.tasks.host || matchesHost(state.tasks.host);
+        let tasks = (tasksHostOk && state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
+        if (state.attentionOnly) {
+          tasks = tasks.filter(isTaskNeedsYou);
+        }
+
         const laneDefs = [
           { key: "in_progress", label: "In Progress" },
           { key: "blocked", label: "Blocked" },
@@ -679,7 +1087,9 @@
           } else {
             const cap = matched.slice(0, 6);
             for (const t of cap) {
-              const card = node("div", "lane-card");
+              const card = node("button", "lane-card");
+              card.type = "button";
+              card.addEventListener("click", function () { openTaskDrawer(t); });
               const top = node("div", "mono muted", t.id + (t.priority !== undefined ? " · P" + t.priority : ""));
               card.appendChild(top);
               card.appendChild(node("div", "", t.title));
@@ -703,7 +1113,7 @@
         return null;
       }
 
-      function renderProgress(label, pct, rightText) {
+      function renderProgress(label, pct, rightText, tone, hint) {
         const wrap = node("div", "progress-wrap");
         const meta = node("div", "progress-meta");
         meta.appendChild(node("span", "", label));
@@ -711,25 +1121,34 @@
         const track = node("div", "progress-track");
         const fill = node("div", "progress-fill");
         const clamped = Math.max(0, Math.min(100, pct));
-        if (clamped >= 90) fill.classList.add("danger");
-        else if (clamped >= 75) fill.classList.add("warn");
+        const explicit = statusTone(tone);
+        if (explicit) {
+          fill.classList.add(explicit);
+        } else if (clamped >= 90) {
+          fill.classList.add("danger");
+        } else if (clamped >= 75) {
+          fill.classList.add("warn");
+        }
         fill.style.width = clamped.toFixed(1) + "%";
         track.appendChild(fill);
         wrap.appendChild(meta);
         wrap.appendChild(track);
+        if (hint) wrap.appendChild(node("div", "stat-hint", hint));
         return wrap;
       }
 
       function renderQuotaAndSpend() {
         clearNode(el.quotaSpendBody);
 
-        const currency = (state.spend && state.spend.currency) || "USD";
+        const spendOk = state.spend && (!state.spend.host || matchesHost(state.spend.host));
+        const quotaOk = state.quota && (!state.quota.host || matchesHost(state.quota.host));
+        const currency = (spendOk && state.spend.currency) || "USD";
         let totalCost = 0;
         let hasTotal = false;
-        if (state.spend && state.spend.totals && typeof state.spend.totals.cost_usd === "number") {
+        if (spendOk && state.spend.totals && typeof state.spend.totals.cost_usd === "number") {
           totalCost = state.spend.totals.cost_usd;
           hasTotal = true;
-        } else if (state.spend && Array.isArray(state.spend.entries)) {
+        } else if (spendOk && Array.isArray(state.spend.entries)) {
           for (const e of state.spend.entries) {
             if (typeof e.cost_usd === "number") {
               totalCost += e.cost_usd;
@@ -739,7 +1158,7 @@
         }
         el.spendTotalPill.textContent = hasTotal ? formatMoney(totalCost, currency) : "$0.00";
 
-        const qEntries = (state.quota && Array.isArray(state.quota.entries)) ? state.quota.entries : [];
+        const qEntries = (quotaOk && Array.isArray(state.quota.entries)) ? state.quota.entries : [];
         for (const entry of qEntries) {
           const card = node("div", "card");
           const head = node("div", "stat-row");
@@ -763,8 +1182,8 @@
           el.quotaSpendBody.appendChild(card);
         }
 
-        const sEntries = (state.spend && Array.isArray(state.spend.entries)) ? state.spend.entries : [];
-        if (sEntries.length > 0 || (state.spend && state.spend.totals)) {
+        const sEntries = (spendOk && Array.isArray(state.spend.entries)) ? state.spend.entries : [];
+        if (sEntries.length > 0 || (spendOk && state.spend.totals)) {
           const card = node("div", "card");
           card.appendChild(node("div", "card-title", "Spend Breakdown"));
           const list = node("div", "kv-list");
@@ -790,29 +1209,49 @@
         }
       }
 
-      function renderSparkline(values) {
+      function renderSparkline(block) {
+        const values = Array.isArray(block.values) ? block.values : [];
         const svgNS = "http://www.w3.org/2000/svg";
         const svg = document.createElementNS(svgNS, "svg");
-        svg.setAttribute("viewBox", "0 0 120 32");
-        svg.setAttribute("width", "120");
-        svg.setAttribute("height", "32");
-        svg.setAttribute("aria-hidden", "true");
-        if (!Array.isArray(values) || values.length === 0) return svg;
+        svg.setAttribute("viewBox", "0 0 180 38");
+        svg.setAttribute("width", "100%");
+        svg.setAttribute("height", "38");
+        svg.setAttribute("role", "img");
 
         const nums = values.filter(function (v) { return typeof v === "number" && Number.isFinite(v); });
         if (nums.length === 0) return svg;
-        const min = Math.min.apply(null, nums);
-        const max = Math.max.apply(null, nums);
-        const span = max - min || 1;
-        const pts = nums.map(function (v, idx) {
-          const x = nums.length === 1 ? 60 : (idx / (nums.length - 1)) * 116 + 2;
-          const y = 28 - ((v - min) / span) * 24;
-          return x.toFixed(1) + "," + y.toFixed(1);
-        }).join(" ");
+
+        const dataMin = Math.min.apply(null, nums);
+        const dataMax = Math.max.apply(null, nums);
+        const lo = (typeof block.min === "number" && Number.isFinite(block.min)) ? block.min : dataMin;
+        const hi = (typeof block.max === "number" && Number.isFinite(block.max)) ? block.max : dataMax;
+        const span = hi > lo ? (hi - lo) : 1;
+        const stroke = toneStrokeColor(block.tone);
+
+        const coords = nums.map(function (v, idx) {
+          const x = nums.length === 1 ? 90 : (idx / (nums.length - 1)) * 172 + 4;
+          const clamped = Math.max(lo, Math.min(hi, v));
+          const y = 32 - ((clamped - lo) / span) * 26;
+          return [x.toFixed(1), y.toFixed(1)];
+        });
+        const pts = coords.map(function (c) { return c[0] + "," + c[1]; }).join(" ");
+
+        const titleEl = document.createElementNS(svgNS, "title");
+        const unit = block.unit ? " " + block.unit : "";
+        titleEl.textContent = (block.label || "Sparkline") + ": latest " + formatCompactNum(nums[nums.length - 1]) + unit + " (range " + formatCompactNum(dataMin) + " to " + formatCompactNum(dataMax) + ")";
+        svg.appendChild(titleEl);
+
+        if (coords.length > 1) {
+          const area = document.createElementNS(svgNS, "polygon");
+          area.setAttribute("fill", stroke);
+          area.setAttribute("fill-opacity", "0.14");
+          area.setAttribute("points", coords[0][0] + ",34 " + pts + " " + coords[coords.length - 1][0] + ",34");
+          svg.appendChild(area);
+        }
 
         const poly = document.createElementNS(svgNS, "polyline");
         poly.setAttribute("fill", "none");
-        poly.setAttribute("stroke", "#38bdf8");
+        poly.setAttribute("stroke", stroke);
         poly.setAttribute("stroke-width", "2");
         poly.setAttribute("points", pts);
         svg.appendChild(poly);
@@ -822,27 +1261,22 @@
       function safeExternalURL(raw) {
         try {
           const u = new URL(String(raw), window.location.origin);
-          if (u.protocol === "http:" || u.protocol === "https:") return u.href;
+          if ((u.protocol === "http:" || u.protocol === "https:") && !u.username && !u.password) return u.href;
         } catch (_) {}
         return null;
       }
 
       function renderActionButton(action) {
         if (!action || !action.label) return null;
-        const btn = node("button", "", action.label);
+        const tone = statusTone(action.tone);
+        const btn = node("button", tone ? "btn-" + tone : "", action.label);
         btn.type = "button";
         btn.addEventListener("click", function () {
           if (action.confirm && !window.confirm(action.label + "?")) return;
           if (action.kind === "refresh") {
             refreshAll();
           } else if (action.kind === "copy" && action.value) {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(action.value).then(function () {
-                showToast("Copied to clipboard");
-              }, function () {
-                showToast("Clipboard unavailable");
-              });
-            }
+            copyText(action.value, action.label);
           } else if (action.kind === "open_url" && action.url) {
             const safe = safeExternalURL(action.url);
             if (safe) window.open(safe, "_blank", "noopener,noreferrer");
@@ -854,38 +1288,79 @@
         return btn;
       }
 
+      function renderStatTile(block) {
+        const tile = node("div", "stat-tile");
+        tile.appendChild(node("span", "card-sub", block.label || block.title || ""));
+        const valLine = node("div", "");
+        const tone = statusTone(block.tone);
+        valLine.appendChild(node("span", "stat-val" + (tone ? " " + tone : ""), (block.value || "") + (block.unit ? " " + block.unit : "")));
+        if (block.delta) {
+          const dt = deltaTone(block.delta, block.tone);
+          valLine.appendChild(node("span", "stat-delta" + (dt ? " tone-" + dt : " muted"), block.delta));
+        }
+        tile.appendChild(valLine);
+        if (block.hint) tile.appendChild(node("span", "stat-hint", block.hint));
+        return tile;
+      }
+
+      function appendBlockList(parent, blocks, depth) {
+        if (!Array.isArray(blocks) || depth > 4) return;
+        let statRun = [];
+        function flushStats() {
+          if (statRun.length === 0) return;
+          const grid = node("div", "stat-grid");
+          for (const sb of statRun) grid.appendChild(renderStatTile(sb));
+          parent.appendChild(grid);
+          statRun = [];
+        }
+        for (const b of blocks) {
+          if (!b) continue;
+          if (b.type === "stat") {
+            statRun.push(b);
+            continue;
+          }
+          flushStats();
+          const rendered = renderCardBlock(b, depth);
+          if (rendered) parent.appendChild(rendered);
+        }
+        flushStats();
+      }
+
       function renderCardBlock(block, depth) {
         if (!block || depth > 4) return null;
         switch (block.type) {
           case "section": {
-            const sec = block.collapsible ? document.createElement("details") : node("div", "card");
-            if (block.collapsible && !block.collapsed) sec.open = true;
+            const sec = block.collapsible ? document.createElement("details") : node("div", "card-section");
+            if (block.collapsible) {
+              sec.className = "card-section";
+              if (!block.collapsed) sec.open = true;
+            }
             if (block.title) {
-              sec.appendChild(node(block.collapsible ? "summary" : "div", "card-title", block.title));
+              const hdr = node(block.collapsible ? "summary" : "div", "card-title", block.title);
+              sec.appendChild(hdr);
             }
-            for (const sub of block.blocks || []) {
-              const child = renderCardBlock(sub, depth + 1);
-              if (child) sec.appendChild(child);
+            if (block.subtitle) {
+              sec.appendChild(node("div", "card-sub", block.subtitle));
             }
+            appendBlockList(sec, block.blocks || [], depth + 1);
             return sec;
           }
           case "stat": {
-            const row = node("div", "stat-row");
-            row.appendChild(node("span", "muted", block.label || block.title || ""));
-            row.appendChild(node("span", "stat-val", (block.value || "") + (block.unit ? " " + block.unit : "")));
-            return row;
+            return renderStatTile(block);
           }
           case "progress": {
             const min = typeof block.min === "number" ? block.min : 0;
             const max = typeof block.max === "number" ? block.max : 100;
             const raw = typeof block.progress === "number" ? block.progress : 0;
             const pct = max > min ? ((raw - min) / (max - min)) * 100 : raw;
-            return renderProgress(block.label || "", pct, block.display || pct.toFixed(0) + "%");
+            return renderProgress(block.label || "", pct, block.display || pct.toFixed(0) + "%", block.tone, block.hint);
           }
           case "badge": {
             const wrap = node("div", "stat-row");
-            if (block.label) wrap.appendChild(node("span", "muted", block.label));
-            wrap.appendChild(node("span", "pill " + statusTone(block.tone || block.value), block.value || block.text || ""));
+            wrap.appendChild(node("span", "pill " + statusTone(block.tone || block.value), block.label || block.value || ""));
+            if (block.text || (block.label && block.value)) {
+              wrap.appendChild(node("span", "card-sub", block.text || block.value));
+            }
             return wrap;
           }
           case "kv_list": {
@@ -893,7 +1368,16 @@
             for (const item of block.items || []) {
               const row = node("div", "kv-row");
               row.appendChild(node("span", "kv-key", item.key));
-              row.appendChild(node("span", "kv-val", item.value));
+              const right = node("span", "kv-right");
+              const t = statusTone(item.tone);
+              right.appendChild(node("span", "kv-val" + (t ? " tone-" + t : ""), item.value));
+              if (item.copyable && item.value) {
+                const cp = node("button", "btn-xs", "Copy");
+                cp.type = "button";
+                cp.addEventListener("click", function () { copyText(item.value, item.key); });
+                right.appendChild(cp);
+              }
+              row.appendChild(right);
               list.appendChild(row);
             }
             return list;
@@ -901,18 +1385,22 @@
           case "table": {
             const wrap = node("div", "table-wrap");
             const tbl = document.createElement("table");
+            const cols = block.columns || [];
             const thead = document.createElement("thead");
             const htr = document.createElement("tr");
-            for (const col of block.columns || []) {
-              htr.appendChild(node("th", "", col.label || col.key || ""));
+            for (const col of cols) {
+              const alignCls = col.align === "right" ? "align-right" : (col.align === "center" ? "align-center" : "");
+              htr.appendChild(node("th", alignCls, col.label || col.key || ""));
             }
             thead.appendChild(htr);
             tbl.appendChild(thead);
             const tbody = document.createElement("tbody");
             for (const r of block.rows || []) {
               const tr = document.createElement("tr");
-              for (const cell of r) {
-                tr.appendChild(node("td", "mono", cell));
+              for (let i = 0; i < r.length; i++) {
+                const col = cols[i] || {};
+                const alignCls = col.align === "right" ? "mono align-right" : (col.align === "center" ? "mono align-center" : "mono");
+                tr.appendChild(node("td", alignCls, r[i]));
               }
               tbody.appendChild(tr);
             }
@@ -921,9 +1409,19 @@
             return wrap;
           }
           case "sparkline": {
-            const wrap = node("div", "stat-row");
-            wrap.appendChild(node("span", "muted", block.label || "trend"));
-            wrap.appendChild(renderSparkline(block.values || []));
+            const wrap = node("div", "spark-block");
+            const nums = (Array.isArray(block.values) ? block.values : []).filter(function (v) {
+              return typeof v === "number" && Number.isFinite(v);
+            });
+            const head = node("div", "spark-head");
+            head.appendChild(node("span", "muted", block.label || "trend"));
+            if (nums.length > 0) {
+              const latest = formatCompactNum(nums[nums.length - 1]) + (block.unit ? " " + block.unit : "");
+              head.appendChild(node("span", "mono muted", latest));
+            }
+            wrap.appendChild(head);
+            wrap.appendChild(renderSparkline(block));
+            if (block.hint) wrap.appendChild(node("span", "stat-hint", block.hint));
             return wrap;
           }
           case "action": {
@@ -934,20 +1432,63 @@
         }
       }
 
+      function blocksMatchQuery(blocks, needle, depth) {
+        if (!Array.isArray(blocks) || depth > 4) return false;
+        for (const b of blocks) {
+          if (!b) continue;
+          const fields = [b.title, b.subtitle, b.label, b.value, b.text, b.unit, b.delta, b.display, b.hint];
+          if (fields.some(function (f) { return f && String(f).toLowerCase().includes(needle); })) return true;
+          if (Array.isArray(b.items)) {
+            for (const it of b.items) {
+              if ((it.key && String(it.key).toLowerCase().includes(needle)) ||
+                  (it.value && String(it.value).toLowerCase().includes(needle))) return true;
+            }
+          }
+          if (Array.isArray(b.columns) && b.columns.some(function (c) { return c.label && String(c.label).toLowerCase().includes(needle); })) return true;
+          if (Array.isArray(b.rows)) {
+            for (const r of b.rows) {
+              if (Array.isArray(r) && r.some(function (cell) { return cell && String(cell).toLowerCase().includes(needle); })) return true;
+            }
+          }
+          if (b.action && b.action.label && String(b.action.label).toLowerCase().includes(needle)) return true;
+          if (blocksMatchQuery(b.blocks, needle, depth + 1)) return true;
+        }
+        return false;
+      }
+
+      function cardMatchesQuery(c, needle) {
+        if (!needle) return true;
+        const top = [c.id, c.title, c.subtitle, c.host, c.probe, c.source, c.error];
+        if (top.some(function (f) { return f && String(f).toLowerCase().includes(needle); })) return true;
+        if (Array.isArray(c.actions) && c.actions.some(function (a) { return a && a.label && String(a.label).toLowerCase().includes(needle); })) return true;
+        return blocksMatchQuery(c.blocks, needle, 0);
+      }
+
       function renderCards() {
         clearNode(el.cardsGrid);
-        el.cardsCount.textContent = String(state.cards.length);
-        if (state.cards.length === 0) {
-          el.cardsGrid.appendChild(node("div", "empty", "No probe cards reported."));
+        const query = el.cardSearch.value.trim().toLowerCase();
+        const staleOnly = el.cardStaleToggle.checked;
+        const visible = state.cards.filter(function (c) {
+          if (!c) return false;
+          if (c.host && !matchesHost(c.host)) return false;
+          if (staleOnly && !c.stale && !c.error) return false;
+          return cardMatchesQuery(c, query);
+        });
+
+        el.cardsCount.textContent = visible.length + (visible.length !== state.cards.length ? " / " + state.cards.length : "");
+        if (visible.length === 0) {
+          el.cardsGrid.appendChild(node("div", "empty", state.cards.length === 0 ? "No probe cards reported." : "No probe cards match current filter."));
           return;
         }
 
-        for (const c of state.cards) {
+        for (const c of visible) {
           const card = node("div", "card");
           const head = node("div", "stat-row");
           const titles = node("div", "");
           titles.appendChild(node("div", "card-title", c.title || c.id || "Card"));
           if (c.subtitle) titles.appendChild(node("div", "card-sub", c.subtitle));
+          const metaLine = [c.probe, c.source].filter(Boolean).join(" · ");
+          if (metaLine) titles.appendChild(node("div", "card-meta", metaLine));
           head.appendChild(titles);
           if (c.host || c.tone) {
             head.appendChild(node("span", "pill " + statusTone(c.tone), c.host || c.tone));
@@ -956,10 +1497,7 @@
           if (c.error) card.appendChild(node("div", "pill danger", c.error));
           if (c.stale) card.appendChild(node("div", "pill warn", "stale · collected " + formatTime(c.collected_at)));
 
-          for (const b of c.blocks || []) {
-            const rendered = renderCardBlock(b, 0);
-            if (rendered) card.appendChild(rendered);
-          }
+          appendBlockList(card, c.blocks || [], 0);
 
           if (Array.isArray(c.actions) && c.actions.length > 0) {
             const aRow = node("div", "actions-row");
@@ -973,13 +1511,54 @@
         }
       }
 
+      function sortTasks(list) {
+        const key = state.taskSortKey;
+        const dir = state.taskSortAsc ? 1 : -1;
+        return list.slice().sort(function (a, b) {
+          let cmp = 0;
+          if (key === "priority") {
+            const pa = typeof a.priority === "number" ? a.priority : 99;
+            const pb = typeof b.priority === "number" ? b.priority : 99;
+            cmp = pa - pb;
+          } else if (key === "updated") {
+            const ta = Date.parse(a.updated_at || a.created_at || "") || 0;
+            const tb = Date.parse(b.updated_at || b.created_at || "") || 0;
+            cmp = ta - tb;
+          } else {
+            cmp = String(a[key] || "").toLowerCase().localeCompare(String(b[key] || "").toLowerCase());
+          }
+          if (cmp !== 0) return cmp * dir;
+          return String(a.id || "").localeCompare(String(b.id || ""));
+        });
+      }
+
+      function updateSortHeaders() {
+        const labels = {
+          priority: "Prio",
+          id: "ID",
+          title: "Title",
+          status: "Status",
+          type: "Type",
+          assignee: "Assignee",
+          updated: "Updated"
+        };
+        for (const th of el.tasksTheadRow.querySelectorAll("th[data-sort]")) {
+          const k = th.getAttribute("data-sort");
+          const suffix = k === state.taskSortKey ? (state.taskSortAsc ? " ▲" : " ▼") : "";
+          th.textContent = (labels[k] || k) + suffix;
+        }
+      }
+
       function renderTasks() {
         clearNode(el.tasksTbody);
+        updateSortHeaders();
         const query = el.taskSearch.value.trim().toLowerCase();
         const statusFilter = el.taskStatusFilter.value;
-        const tasks = (state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
+        const tasksHostOk = !state.tasks || !state.tasks.host || matchesHost(state.tasks.host);
+        const tasks = (tasksHostOk && state.tasks && Array.isArray(state.tasks.entries)) ? state.tasks.entries : [];
 
-        const filtered = tasks.filter(function (t) {
+        const filtered = sortTasks(tasks.filter(function (t) {
+          if (state.attentionOnly && !isTaskNeedsYou(t)) return false;
           const st = String(t.status || "open").toLowerCase();
           if (statusFilter !== "all" && st !== statusFilter) return false;
           if (!query) return true;
@@ -988,10 +1567,11 @@
             t.title,
             t.assignee,
             t.type,
+            t.description,
             Array.isArray(t.labels) ? t.labels.join(" ") : ""
           ].join(" ").toLowerCase();
           return hay.includes(query);
-        });
+        }));
 
         el.tasksCount.textContent = filtered.length + " / " + tasks.length;
 
@@ -1005,7 +1585,8 @@
         }
 
         for (const t of filtered) {
-          const tr = document.createElement("tr");
+          const tr = node("tr", "task-row" + (state.selectedTaskId && state.selectedTaskId === String(t.id) ? " selected" : ""));
+          tr.addEventListener("click", function () { openTaskDrawer(t); });
           tr.appendChild(node("td", "mono", t.priority !== undefined ? "P" + t.priority : "-"));
           tr.appendChild(node("td", "mono", t.id));
 
@@ -1033,6 +1614,7 @@
       }
 
       function renderAll() {
+        renderHostStrip();
         renderHeader();
         renderRail();
         renderLanes();
@@ -1077,6 +1659,19 @@
         renderAll();
       }
 
+      function cycleHost() {
+        const hosts = collectHosts();
+        if (hosts.length <= 1) return;
+        if (!state.selectedHost) {
+          state.selectedHost = hosts[0];
+        } else {
+          const idx = hosts.findIndex(function (h) { return h.toLowerCase() === state.selectedHost.toLowerCase(); });
+          state.selectedHost = (idx >= 0 && idx + 1 < hosts.length) ? hosts[idx + 1] : "";
+        }
+        renderAll();
+        showToast("Host filter: " + (state.selectedHost || "All"));
+      }
+
       function syncAutoRefresh() {
         if (state.timer) {
           clearInterval(state.timer);
@@ -1089,8 +1684,29 @@
 
       el.refreshBtn.addEventListener("click", refreshAll);
       el.autoRefresh.addEventListener("change", syncAutoRefresh);
+      el.attentionOnly.addEventListener("change", function () {
+        state.attentionOnly = el.attentionOnly.checked;
+        renderAll();
+      });
+      el.cardSearch.addEventListener("input", renderCards);
+      el.cardStaleToggle.addEventListener("change", renderCards);
       el.taskSearch.addEventListener("input", renderTasks);
       el.taskStatusFilter.addEventListener("change", renderTasks);
+      el.drawerBackdrop.addEventListener("click", closeDrawer);
+      el.drawerCloseBtn.addEventListener("click", closeDrawer);
+
+      for (const th of el.tasksTheadRow.querySelectorAll("th[data-sort]")) {
+        th.addEventListener("click", function () {
+          const k = th.getAttribute("data-sort");
+          if (state.taskSortKey === k) {
+            state.taskSortAsc = !state.taskSortAsc;
+          } else {
+            state.taskSortKey = k;
+            state.taskSortAsc = k !== "updated";
+          }
+          renderTasks();
+        });
+      }
 
       el.tokenToggleBtn.addEventListener("click", function () {
         el.authBar.classList.toggle("visible");
@@ -1117,14 +1733,31 @@
       document.addEventListener("keydown", function (e) {
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
         const typing = tag === "input" || tag === "textarea" || tag === "select";
-        if (e.key === "Escape" && e.target === el.taskSearch) {
-          el.taskSearch.blur();
-          return;
+        if (e.key === "Escape") {
+          if (el.detailDrawer.classList.contains("open")) {
+            closeDrawer();
+            return;
+          }
+          if (e.target === el.taskSearch || e.target === el.cardSearch) {
+            e.target.blur();
+            return;
+          }
         }
         if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === "/") {
           e.preventDefault();
           el.taskSearch.focus();
+        } else if (e.key === "c") {
+          e.preventDefault();
+          el.cardSearch.focus();
+        } else if (e.key === "h") {
+          e.preventDefault();
+          cycleHost();
+        } else if (e.key === "!") {
+          e.preventDefault();
+          state.attentionOnly = !state.attentionOnly;
+          el.attentionOnly.checked = state.attentionOnly;
+          renderAll();
         } else if (e.key === "r" || e.key === "R") {
           e.preventDefault();
           refreshAll();
