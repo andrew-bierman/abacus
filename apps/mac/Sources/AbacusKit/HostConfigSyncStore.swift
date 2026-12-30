@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 /// Errors raised while validating or persisting synced host/repo configuration and secrets.
 public enum HostConfigSyncError: Error, Equatable, Sendable {
@@ -7,6 +6,7 @@ public enum HostConfigSyncError: Error, Equatable, Sendable {
     case invalidHostURL(String)
     case credentialsInURL
     case invalidGitHubRepo(String)
+    case hostNotFound(String)
     case keychainError(Int32)
     case bookmarkUnavailable(String)
 
@@ -20,6 +20,8 @@ public enum HostConfigSyncError: Error, Equatable, Sendable {
             return "Do not put passwords or tokens inside the host URL. Use the Bearer token field so secrets stay in Keychain."
         case .invalidGitHubRepo(let raw):
             return "GitHub repository \"\(Sanitize.line(raw))\" must use owner/repo format."
+        case .hostNotFound(let id):
+            return "Host \"\(Sanitize.line(id))\" was not found."
         case .keychainError(let status):
             return "Keychain operation failed (OSStatus \(status))."
         case .bookmarkUnavailable(let path):
@@ -90,6 +92,8 @@ public struct SyncedUIPrefs: Codable, Equatable, Hashable, Sendable {
 }
 
 /// Non-secret payload persisted in `NSUbiquitousKeyValueStore`.
+/// Tracks optional deletion tombstones (`deletedHostURLs`, `deletedRepoIDs`) so removing a host or repo
+/// on one device propagates cleanly across iCloud instead of resurrecting during conflict merges.
 public struct SyncedConfigPayload: Codable, Equatable, Sendable {
     public static let currentSchemaVersion = 1
 
@@ -98,19 +102,25 @@ public struct SyncedConfigPayload: Codable, Equatable, Sendable {
     public var hosts: [SyncedHost]
     public var githubRepos: [SyncedGitHubRepo]
     public var uiPrefs: SyncedUIPrefs
+    public var deletedHostURLs: [String: Date]?
+    public var deletedRepoIDs: [String: Date]?
 
     public init(
         schemaVersion: Int = Self.currentSchemaVersion,
         updatedAt: Date = Date(),
         hosts: [SyncedHost] = [],
         githubRepos: [SyncedGitHubRepo] = [],
-        uiPrefs: SyncedUIPrefs = SyncedUIPrefs()
+        uiPrefs: SyncedUIPrefs = SyncedUIPrefs(),
+        deletedHostURLs: [String: Date]? = nil,
+        deletedRepoIDs: [String: Date]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.updatedAt = updatedAt
         self.hosts = hosts
         self.githubRepos = githubRepos
         self.uiPrefs = uiPrefs
+        self.deletedHostURLs = deletedHostURLs
+        self.deletedRepoIDs = deletedRepoIDs
     }
 }
 
@@ -146,245 +156,6 @@ public enum SyncedSecretKey: Equatable, Hashable, Sendable {
     }
 }
 
-// MARK: - Storage Backings
-
-/// Abstraction over `NSUbiquitousKeyValueStore` for deterministic testing.
-public protocol KeyValueBacking: Sendable {
-    func data(forKey key: String) -> Data?
-    func set(_ data: Data?, forKey key: String)
-    func removeObject(forKey key: String)
-    @discardableResult func synchronize() -> Bool
-}
-
-/// Live `NSUbiquitousKeyValueStore` backing for multi-device iCloud KVS sync.
-public final class UbiquitousKeyValueBacking: KeyValueBacking, @unchecked Sendable {
-    private let store: NSUbiquitousKeyValueStore
-
-    public init(store: NSUbiquitousKeyValueStore = .default) {
-        self.store = store
-    }
-
-    public func data(forKey key: String) -> Data? {
-        store.data(forKey: key)
-    }
-
-    public func set(_ data: Data?, forKey key: String) {
-        store.set(data, forKey: key)
-    }
-
-    public func removeObject(forKey key: String) {
-        store.removeObject(forKey: key)
-    }
-
-    @discardableResult
-    public func synchronize() -> Bool {
-        store.synchronize()
-    }
-}
-
-/// Thread-safe in-memory KVS test double.
-public final class InMemoryKeyValueBacking: KeyValueBacking, @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [String: Data] = [:]
-    private var syncCountStorage = 0
-
-    public init() {}
-
-    public func data(forKey key: String) -> Data? {
-        lock.withLock { values[key] }
-    }
-
-    public func set(_ data: Data?, forKey key: String) {
-        lock.withLock {
-            if let data {
-                values[key] = data
-            } else {
-                values.removeValue(forKey: key)
-            }
-        }
-    }
-
-    public func removeObject(forKey key: String) {
-        lock.withLock { _ = values.removeValue(forKey: key) }
-    }
-
-    @discardableResult
-    public func synchronize() -> Bool {
-        lock.withLock {
-            syncCountStorage += 1
-            return true
-        }
-    }
-
-    public var syncCount: Int {
-        lock.withLock { syncCountStorage }
-    }
-
-    public func allDataSnapshot() -> [String: Data] {
-        lock.withLock { values }
-    }
-}
-
-/// Abstraction over Keychain storage supporting opt-in `kSecAttrSynchronizable`.
-public protocol SecretBacking: Sendable {
-    func saveSecret(_ secret: String, for key: SyncedSecretKey, synchronizable: Bool) throws
-    func loadSecret(for key: SyncedSecretKey, synchronizable: Bool?) throws -> String?
-    func deleteSecret(for key: SyncedSecretKey) throws
-}
-
-/// Live Keychain backing using `kSecClassGenericPassword` and opt-in `kSecAttrSynchronizable`.
-/// Secrets never touch `NSUbiquitousKeyValueStore` or `UserDefaults`.
-public struct KeychainSecretBacking: SecretBacking, Sendable {
-    public let service: String
-
-    public init(service: String = "com.andrewbierman.abacus.sync") {
-        self.service = service
-    }
-
-    public func saveSecret(_ secret: String, for key: SyncedSecretKey, synchronizable: Bool) throws {
-        // Delete any prior entry across local and iCloud buckets so toggling synchronizable never leaves duplicates.
-        try deleteSecret(for: key)
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key.account,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
-            kSecAttrSynchronizable as String: synchronizable ? (kCFBooleanTrue as Any) : (kCFBooleanFalse as Any),
-            kSecValueData as String: Data(secret.utf8),
-        ]
-        let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw HostConfigSyncError.keychainError(status)
-        }
-    }
-
-    public func loadSecret(for key: SyncedSecretKey, synchronizable: Bool?) throws -> String? {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key.account,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecReturnData as String: kCFBooleanTrue as Any,
-        ]
-        if let synchronizable {
-            query[kSecAttrSynchronizable as String] = synchronizable ? (kCFBooleanTrue as Any) : (kCFBooleanFalse as Any)
-        } else {
-            query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
-        }
-
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecItemNotFound {
-            return nil
-        }
-        guard status == errSecSuccess else {
-            throw HostConfigSyncError.keychainError(status)
-        }
-        guard let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    public func deleteSecret(for key: SyncedSecretKey) throws {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key.account,
-            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
-        ]
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw HostConfigSyncError.keychainError(status)
-        }
-    }
-}
-
-/// Thread-safe in-memory Keychain test double that explicitly records the `synchronizable` bit.
-public final class InMemorySecretBacking: SecretBacking, @unchecked Sendable {
-    public struct StoredEntry: Equatable, Sendable {
-        public var value: String
-        public var synchronizable: Bool
-    }
-
-    private let lock = NSLock()
-    private var entries: [SyncedSecretKey: StoredEntry] = [:]
-
-    public init() {}
-
-    public func saveSecret(_ secret: String, for key: SyncedSecretKey, synchronizable: Bool) throws {
-        lock.withLock {
-            entries[key] = StoredEntry(value: secret, synchronizable: synchronizable)
-        }
-    }
-
-    public func loadSecret(for key: SyncedSecretKey, synchronizable: Bool?) throws -> String? {
-        lock.withLock {
-            guard let entry = entries[key] else { return nil }
-            if let synchronizable, entry.synchronizable != synchronizable {
-                return nil
-            }
-            return entry.value
-        }
-    }
-
-    public func deleteSecret(for key: SyncedSecretKey) throws {
-        lock.withLock {
-            _ = entries.removeValue(forKey: key)
-        }
-    }
-
-    public func entry(for key: SyncedSecretKey) -> StoredEntry? {
-        lock.withLock { entries[key] }
-    }
-}
-
-/// Local-only persistence backing for per-Mac security-scoped folder bookmarks.
-public protocol BookmarkStoreBacking: Sendable {
-    func data(forKey key: String) -> Data?
-    func set(_ data: Data?, forKey key: String)
-}
-
-public final class UserDefaultsBookmarkBacking: BookmarkStoreBacking, @unchecked Sendable {
-    private let defaults: UserDefaults
-
-    public init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
-
-    public func data(forKey key: String) -> Data? {
-        defaults.data(forKey: key)
-    }
-
-    public func set(_ data: Data?, forKey key: String) {
-        if let data {
-            defaults.set(data, forKey: key)
-        } else {
-            defaults.removeObject(forKey: key)
-        }
-    }
-}
-
-public final class InMemoryBookmarkBacking: BookmarkStoreBacking, @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [String: Data] = [:]
-
-    public init() {}
-
-    public func data(forKey key: String) -> Data? {
-        lock.withLock { values[key] }
-    }
-
-    public func set(_ data: Data?, forKey key: String) {
-        lock.withLock {
-            if let data {
-                values[key] = data
-            } else {
-                values.removeValue(forKey: key)
-            }
-        }
-    }
-}
-
 // MARK: - HostConfigSyncStore
 
 /// Synchronizes non-secret multi-host Tailscale configuration, GitHub repositories, and UI
@@ -400,20 +171,14 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     private let bookmarks: any BookmarkStoreBacking
     private let now: @Sendable () -> Date
     private let lock = NSLock()
+    private let encoder: JSONEncoder
+    private let decoder: JSONDecoder
+
     private var cachedPayload: SyncedConfigPayload
-
-    private static var encoder: JSONEncoder {
-        let e = JSONEncoder()
-        e.outputFormatting = [.sortedKeys]
-        e.dateEncodingStrategy = .iso8601
-        return e
-    }
-
-    private static var decoder: JSONDecoder {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }
+    private var lastDecodedKVSData: Data?
+    private var cachedBookmarks: [LocalFolderBookmark]?
+    private var lastDecodedBookmarkData: Data?
+    private var kvsDecodeCountStorage = 0
 
     public init(
         kvs: any KeyValueBacking = UbiquitousKeyValueBacking(),
@@ -421,33 +186,66 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         bookmarks: any BookmarkStoreBacking = UserDefaultsBookmarkBacking(),
         now: @escaping @Sendable () -> Date = Date.init
     ) {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys]
+        enc.dateEncodingStrategy = .iso8601
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+
         self.kvs = kvs
         self.secrets = secrets
         self.bookmarks = bookmarks
         self.now = now
-        self.cachedPayload = Self.decodePayload(from: kvs) ?? SyncedConfigPayload(updatedAt: now())
+        self.encoder = enc
+        self.decoder = dec
+
+        if let rawData = kvs.data(forKey: Self.kvsConfigKey),
+           let decoded = try? dec.decode(SyncedConfigPayload.self, from: rawData) {
+            self.cachedPayload = decoded
+            self.lastDecodedKVSData = rawData
+            self.kvsDecodeCountStorage = 1
+        } else {
+            self.cachedPayload = SyncedConfigPayload(updatedAt: now())
+        }
     }
 
-    private static func decodePayload(from kvs: any KeyValueBacking) -> SyncedConfigPayload? {
-        guard let data = kvs.data(forKey: kvsConfigKey) else { return nil }
-        return try? decoder.decode(SyncedConfigPayload.self, from: data)
+    /// Number of times KVS JSON bytes were decoded (used to verify O(1) raw-byte cache hits).
+    var kvsDecodeCount: Int {
+        lock.withLock { kvsDecodeCountStorage }
+    }
+
+    private func decodeRemoteLocked() -> SyncedConfigPayload? {
+        guard let data = kvs.data(forKey: Self.kvsConfigKey) else { return nil }
+        if data == lastDecodedKVSData {
+            return nil
+        }
+        guard let decoded = try? decoder.decode(SyncedConfigPayload.self, from: data) else {
+            return nil
+        }
+        lastDecodedKVSData = data
+        kvsDecodeCountStorage += 1
+        return decoded
     }
 
     private func persistLocked(_ payload: SyncedConfigPayload) {
         var next = payload
         next.schemaVersion = SyncedConfigPayload.currentSchemaVersion
         next.updatedAt = now()
+        if next.deletedHostURLs?.isEmpty == true { next.deletedHostURLs = nil }
+        if next.deletedRepoIDs?.isEmpty == true { next.deletedRepoIDs = nil }
         cachedPayload = next
-        if let data = try? Self.encoder.encode(next) {
+        if let data = try? encoder.encode(next) {
+            lastDecodedKVSData = data
             kvs.set(data, forKey: Self.kvsConfigKey)
             kvs.synchronize()
         }
     }
 
     /// Current synchronized configuration snapshot (hosts, GitHub repos, and UI preferences).
+    /// Skips JSON decoding when the underlying iCloud KVS payload bytes are unchanged.
     public func currentConfig() -> SyncedConfigPayload {
         lock.withLock {
-            if let remote = Self.decodePayload(from: kvs), remote.updatedAt > cachedPayload.updatedAt {
+            if let remote = decodeRemoteLocked(), remote.updatedAt > cachedPayload.updatedAt {
                 cachedPayload = Self.merge(local: cachedPayload, remote: remote)
             }
             return cachedPayload
@@ -455,11 +253,19 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     }
 
     /// Merges an external iCloud KVS change notification (`NSUbiquitousKeyValueStore.didChangeExternallyNotification`)
-    /// into the local state without dropping newly added local hosts or repositories.
+    /// into the local state while honoring deletion tombstones and preserving concurrent additions.
     @discardableResult
     public func mergeRemotePayload() -> SyncedConfigPayload {
         lock.withLock {
-            guard let remote = Self.decodePayload(from: kvs) else { return cachedPayload }
+            guard let data = kvs.data(forKey: Self.kvsConfigKey) else { return cachedPayload }
+            if data == lastDecodedKVSData {
+                return cachedPayload
+            }
+            guard let remote = try? decoder.decode(SyncedConfigPayload.self, from: data) else {
+                return cachedPayload
+            }
+            lastDecodedKVSData = data
+            kvsDecodeCountStorage += 1
             let merged = Self.merge(local: cachedPayload, remote: remote)
             cachedPayload = merged
             return merged
@@ -468,22 +274,74 @@ public final class HostConfigSyncStore: @unchecked Sendable {
 
     static func merge(local: SyncedConfigPayload, remote: SyncedConfigPayload) -> SyncedConfigPayload {
         let preferRemote = remote.updatedAt >= local.updatedAt
+
+        let mergedHostTombstones = mergeTombstones(local.deletedHostURLs, remote.deletedHostURLs)
+        let mergedRepoTombstones = mergeTombstones(local.deletedRepoIDs, remote.deletedRepoIDs)
+
+        let localHostMap = Dictionary(
+            local.hosts.map { ($0.url.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let remoteHostMap = Dictionary(
+            remote.hosts.map { ($0.url.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
         let primaryHosts = preferRemote ? remote.hosts : local.hosts
         let secondaryHosts = preferRemote ? local.hosts : remote.hosts
-        var seenHostURLs = Set(primaryHosts.map { $0.url.lowercased() })
-        var mergedHosts = primaryHosts
-        for h in secondaryHosts where !seenHostURLs.contains(h.url.lowercased()) {
-            seenHostURLs.insert(h.url.lowercased())
-            mergedHosts.append(h)
+        var seenHostURLs = Set<String>()
+        var mergedHosts: [SyncedHost] = []
+        var activeHostTombstones = mergedHostTombstones
+
+        for host in primaryHosts + secondaryHosts {
+            let key = host.url.lowercased()
+            guard seenHostURLs.insert(key).inserted else { continue }
+            let inLocal = localHostMap[key] != nil
+            let inRemote = remoteHostMap[key] != nil
+            if let deletedAt = activeHostTombstones[key] {
+                let newestPresence: Date = {
+                    if inLocal && inRemote { return max(local.updatedAt, remote.updatedAt) }
+                    return inLocal ? local.updatedAt : remote.updatedAt
+                }()
+                if deletedAt >= newestPresence {
+                    continue
+                }
+                activeHostTombstones.removeValue(forKey: key)
+            }
+            mergedHosts.append(host)
         }
+
+        let localRepoMap = Dictionary(
+            local.githubRepos.map { ($0.id.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let remoteRepoMap = Dictionary(
+            remote.githubRepos.map { ($0.id.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         let primaryRepos = preferRemote ? remote.githubRepos : local.githubRepos
         let secondaryRepos = preferRemote ? local.githubRepos : remote.githubRepos
-        var seenRepos = Set(primaryRepos.map { $0.id.lowercased() })
-        var mergedRepos = primaryRepos
-        for r in secondaryRepos where !seenRepos.contains(r.id.lowercased()) {
-            seenRepos.insert(r.id.lowercased())
-            mergedRepos.append(r)
+        var seenRepos = Set<String>()
+        var mergedRepos: [SyncedGitHubRepo] = []
+        var activeRepoTombstones = mergedRepoTombstones
+
+        for repo in primaryRepos + secondaryRepos {
+            let key = repo.id.lowercased()
+            guard seenRepos.insert(key).inserted else { continue }
+            let inLocal = localRepoMap[key] != nil
+            let inRemote = remoteRepoMap[key] != nil
+            if let deletedAt = activeRepoTombstones[key] {
+                let newestPresence: Date = {
+                    if inLocal && inRemote { return max(local.updatedAt, remote.updatedAt) }
+                    return inLocal ? local.updatedAt : remote.updatedAt
+                }()
+                if deletedAt >= newestPresence {
+                    continue
+                }
+                activeRepoTombstones.removeValue(forKey: key)
+            }
+            mergedRepos.append(repo)
         }
 
         return SyncedConfigPayload(
@@ -491,8 +349,23 @@ public final class HostConfigSyncStore: @unchecked Sendable {
             updatedAt: max(local.updatedAt, remote.updatedAt),
             hosts: mergedHosts,
             githubRepos: mergedRepos,
-            uiPrefs: preferRemote ? remote.uiPrefs : local.uiPrefs
+            uiPrefs: preferRemote ? remote.uiPrefs : local.uiPrefs,
+            deletedHostURLs: activeHostTombstones.isEmpty ? nil : activeHostTombstones,
+            deletedRepoIDs: activeRepoTombstones.isEmpty ? nil : activeRepoTombstones
         )
+    }
+
+    private static func mergeTombstones(_ lhs: [String: Date]?, _ rhs: [String: Date]?) -> [String: Date] {
+        var out: [String: Date] = [:]
+        for (k, v) in lhs ?? [:] {
+            let key = k.lowercased()
+            out[key] = out[key].map { max($0, v) } ?? v
+        }
+        for (k, v) in rhs ?? [:] {
+            let key = k.lowercased()
+            out[key] = out[key].map { max($0, v) } ?? v
+        }
+        return out
     }
 
     // MARK: - Host Validation & CRUD
@@ -503,12 +376,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw HostConfigSyncError.invalidHostURL(raw) }
 
-        let withScheme: String
-        if trimmed.contains("://") {
-            withScheme = trimmed
-        } else {
-            withScheme = "https://\(trimmed)"
-        }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
 
         guard let components = URLComponents(string: withScheme),
               let scheme = components.scheme?.lowercased(),
@@ -567,6 +435,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
 
         let (host, syncSecrets): (SyncedHost, Bool) = lock.withLock {
             var payload = cachedPayload
+            payload.deletedHostURLs?.removeValue(forKey: normalized.url.lowercased())
             if let idx = payload.hosts.firstIndex(where: { $0.url.caseInsensitiveCompare(normalized.url) == .orderedSame }) {
                 var updated = payload.hosts[idx]
                 updated.name = cleanName
@@ -596,9 +465,85 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         return host
     }
 
+    /// Updates an existing host's name, normalized URL, Tailscale hostname, enabled flag, and optional bearer token.
+    @discardableResult
+    public func updateHost(
+        id: String,
+        name: String,
+        url rawURL: String,
+        tailscaleHost explicitTailscale: String? = nil,
+        enabled: Bool? = nil,
+        bearerToken: String? = nil
+    ) throws -> SyncedHost {
+        let cleanName = Sanitize.line(name).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else { throw HostConfigSyncError.invalidHostName }
+
+        let normalized = try Self.normalizeHostURL(rawURL)
+        let ts = explicitTailscale?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? normalized.tailscaleHost
+
+        let (updated, syncSecrets): (SyncedHost, Bool) = try lock.withLock {
+            var payload = cachedPayload
+            guard let idx = payload.hosts.firstIndex(where: { $0.id == id }) else {
+                throw HostConfigSyncError.hostNotFound(id)
+            }
+            let previousURLKey = payload.hosts[idx].url.lowercased()
+            let nextURLKey = normalized.url.lowercased()
+            if previousURLKey != nextURLKey {
+                var tombstones = payload.deletedHostURLs ?? [:]
+                tombstones[previousURLKey] = now()
+                tombstones.removeValue(forKey: nextURLKey)
+                payload.deletedHostURLs = tombstones
+            } else {
+                payload.deletedHostURLs?.removeValue(forKey: nextURLKey)
+            }
+
+            var next = payload.hosts[idx]
+            next.name = cleanName
+            next.url = normalized.url
+            next.tailscaleHost = ts
+            if let enabled {
+                next.enabled = enabled
+            }
+            payload.hosts[idx] = next
+            persistLocked(payload)
+            return (next, payload.uiPrefs.syncSecretsViaICloudKeychain)
+        }
+
+        if let bearerToken {
+            let trimmed = bearerToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                try secrets.deleteSecret(for: .hostBearerToken(hostID: updated.id))
+            } else {
+                try secrets.saveSecret(trimmed, for: .hostBearerToken(hostID: updated.id), synchronizable: syncSecrets)
+            }
+        }
+        return updated
+    }
+
+    /// Toggles whether a configured host is polled during fleet refreshes.
+    @discardableResult
+    public func setHostEnabled(id: String, enabled: Bool) -> SyncedHost? {
+        lock.withLock {
+            var payload = cachedPayload
+            guard let idx = payload.hosts.firstIndex(where: { $0.id == id }) else { return nil }
+            payload.hosts[idx].enabled = enabled
+            let updated = payload.hosts[idx]
+            persistLocked(payload)
+            return updated
+        }
+    }
+
     public func removeHost(id: String) {
         lock.withLock {
             var payload = cachedPayload
+            let removedURLs = payload.hosts.filter { $0.id == id }.map { $0.url.lowercased() }
+            guard !removedURLs.isEmpty else { return }
+            let stamp = now()
+            var tombstones = payload.deletedHostURLs ?? [:]
+            for urlKey in removedURLs {
+                tombstones[urlKey] = stamp
+            }
+            payload.deletedHostURLs = tombstones
             payload.hosts.removeAll { $0.id == id }
             persistLocked(payload)
         }
@@ -623,6 +568,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         let repo = SyncedGitHubRepo(owner: owner, name: name, enabled: true)
         return lock.withLock {
             var payload = cachedPayload
+            payload.deletedRepoIDs?.removeValue(forKey: repo.id.lowercased())
             if let idx = payload.githubRepos.firstIndex(where: { $0.id.caseInsensitiveCompare(repo.id) == .orderedSame }) {
                 payload.githubRepos[idx] = repo
             } else {
@@ -633,9 +579,33 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         }
     }
 
+    @discardableResult
+    public func setGitHubRepoEnabled(id: String, enabled: Bool) -> SyncedGitHubRepo? {
+        lock.withLock {
+            var payload = cachedPayload
+            guard let idx = payload.githubRepos.firstIndex(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) else {
+                return nil
+            }
+            payload.githubRepos[idx].enabled = enabled
+            let updated = payload.githubRepos[idx]
+            persistLocked(payload)
+            return updated
+        }
+    }
+
     public func removeGitHubRepo(id: String) {
         lock.withLock {
             var payload = cachedPayload
+            let removedKeys = payload.githubRepos
+                .filter { $0.id.caseInsensitiveCompare(id) == .orderedSame }
+                .map { $0.id.lowercased() }
+            guard !removedKeys.isEmpty else { return }
+            let stamp = now()
+            var tombstones = payload.deletedRepoIDs ?? [:]
+            for key in removedKeys {
+                tombstones[key] = stamp
+            }
+            payload.deletedRepoIDs = tombstones
             payload.githubRepos.removeAll { $0.id.caseInsensitiveCompare(id) == .orderedSame }
             persistLocked(payload)
         }
@@ -685,6 +655,14 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         try secrets.loadSecret(for: .hostBearerToken(hostID: hostID), synchronizable: nil)
     }
 
+    /// Checks whether a host has a Keychain bearer token saved without returning the secret string.
+    public func hasHostBearerToken(forHostID hostID: String) -> Bool {
+        guard let token = try? secrets.loadSecret(for: .hostBearerToken(hostID: hostID), synchronizable: nil) else {
+            return false
+        }
+        return !token.isEmpty
+    }
+
     public func setGitHubPAT(_ token: String?) throws {
         let trimmed = token?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty {
@@ -697,6 +675,30 @@ public final class HostConfigSyncStore: @unchecked Sendable {
 
     public func gitHubPAT() throws -> String? {
         try secrets.loadSecret(for: .githubPAT, synchronizable: nil)
+    }
+
+    /// Checks whether a GitHub PAT is stored in Keychain without exposing the token value.
+    public func hasGitHubPAT() -> Bool {
+        guard let token = try? secrets.loadSecret(for: .githubPAT, synchronizable: nil) else {
+            return false
+        }
+        return !token.isEmpty
+    }
+
+    /// Secret-free diagnostic summary suitable for Settings / Doctor copyable reports.
+    public func exportRedactedSummary() -> String {
+        let cfg = currentConfig()
+        var lines: [String] = [
+            "Synced hosts: \(cfg.hosts.count) (\(cfg.hosts.filter(\.enabled).count) enabled)",
+            "GitHub repos: \(cfg.githubRepos.count) (PAT stored: \(hasGitHubPAT() ? "yes" : "no"))",
+            "iCloud Keychain secret sync: \(cfg.uiPrefs.syncSecretsViaICloudKeychain ? "on" : "off")",
+        ]
+        for host in cfg.hosts {
+            let tokenLabel = hasHostBearerToken(forHostID: host.id) ? "token:keychain" : "token:none"
+            let stateLabel = host.enabled ? "enabled" : "paused"
+            lines.append("- \(Sanitize.line(host.name)) (\(Sanitize.line(host.url))) [\(stateLabel), \(tokenLabel)]")
+        }
+        return lines.joined(separator: "\n")
     }
 
     // MARK: - Local Security-Scoped Folder Bookmarks (Never Synced to iCloud KVS)
@@ -734,9 +736,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
             var current = decodeBookmarksLocked()
             current.removeAll { $0.path == entry.path }
             current.insert(entry, at: 0)
-            if let encoded = try? Self.encoder.encode(current) {
-                bookmarks.set(encoded, forKey: Self.localBookmarksKey)
-            }
+            persistBookmarksLocked(current)
         }
         return entry
     }
@@ -749,9 +749,7 @@ public final class HostConfigSyncStore: @unchecked Sendable {
         lock.withLock {
             var current = decodeBookmarksLocked()
             current.removeAll { $0.path == path }
-            if let encoded = try? Self.encoder.encode(current) {
-                bookmarks.set(encoded, forKey: Self.localBookmarksKey)
-            }
+            persistBookmarksLocked(current)
         }
     }
 
@@ -771,11 +769,28 @@ public final class HostConfigSyncStore: @unchecked Sendable {
     }
 
     private func decodeBookmarksLocked() -> [LocalFolderBookmark] {
-        guard let data = bookmarks.data(forKey: Self.localBookmarksKey),
-              let list = try? Self.decoder.decode([LocalFolderBookmark].self, from: data) else {
+        guard let data = bookmarks.data(forKey: Self.localBookmarksKey) else {
+            cachedBookmarks = []
+            lastDecodedBookmarkData = nil
             return []
         }
+        if data == lastDecodedBookmarkData, let cachedBookmarks {
+            return cachedBookmarks
+        }
+        guard let list = try? decoder.decode([LocalFolderBookmark].self, from: data) else {
+            return []
+        }
+        cachedBookmarks = list
+        lastDecodedBookmarkData = data
         return list
+    }
+
+    private func persistBookmarksLocked(_ list: [LocalFolderBookmark]) {
+        cachedBookmarks = list
+        if let encoded = try? encoder.encode(list) {
+            lastDecodedBookmarkData = encoded
+            bookmarks.set(encoded, forKey: Self.localBookmarksKey)
+        }
     }
 }
 
