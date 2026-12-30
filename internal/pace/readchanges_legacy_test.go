@@ -160,6 +160,30 @@ func (g gitCLI) readChangesLegacy(ctx context.Context, ref, tip string, now time
 	return changes, partial, newest, nil
 }
 
+func isRevertSubject(subject string) bool {
+	tokens, rest := stripLeadingGitmoji(subject)
+	for _, tok := range tokens {
+		if tok == "⏪" || tok == ":rewind:" {
+			return true
+		}
+	}
+	return revertRE.MatchString(rest)
+}
+
+func isRepairSubject(subject string) bool {
+	if isRevertSubject(subject) {
+		return true
+	}
+	tokens, rest := stripLeadingGitmoji(subject)
+	for _, tok := range tokens {
+		switch tok {
+		case "🐛", "🩹", "🚑", ":bug:", ":adhesive_bandage:", ":ambulance:":
+			return true
+		}
+	}
+	return repairRE.MatchString(rest)
+}
+
 type legacyCommit struct {
 	id      string
 	parents []string
@@ -204,7 +228,8 @@ func TestReadChangesMatchesLegacy(t *testing.T) {
 }
 
 func TestClassifySubjectMatchesLegacy(t *testing.T) {
-	subjects := append([]string{"", " ", "🐛", "⏪", ":rewind: x", ":bug: Revert x", "🐛 revert y", "'fix x", "\"Revert z\"", "Merge branch 'hotfix/x'", "Bugfix: y", "feature", "ꓘfix", "Fixes #1", "Hotfix", "merge pull request #4 from a/fix-b", "Merge pull request #4 from a/feat"}, benchSubjects...)
+	subjects := append([]string{"", " ", "🐛", "⏪", ":rewind: x", ":bug: Revert x", "🐛 revert y", "'fix x", "\"Revert z\"", "Merge branch 'hotfix/x'", "Bugfix: y", "feature", "ꓘfix", "Fixes #1", "Hotfix", "merge pull request #4 from a/fix-b", "Merge pull request #4 from a/feat",
+		"pull request #12 from a/fix-b", "Pull request #3 from x/hotfix", "PULL REQUEST #3 from x/bugfix/y"}, benchSubjects...)
 	for _, s := range subjects {
 		repair, revert := classifySubject(s)
 		if repair != isRepairSubject(s) || revert != isRevertSubject(s) {

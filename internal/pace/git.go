@@ -94,30 +94,6 @@ func isGitmojiRune(r rune) bool {
 		(r >= 0x1F3FB && r <= 0x1F3FF)
 }
 
-func isRevertSubject(subject string) bool {
-	tokens, rest := stripLeadingGitmoji(subject)
-	for _, tok := range tokens {
-		if tok == "⏪" || tok == ":rewind:" {
-			return true
-		}
-	}
-	return revertRE.MatchString(rest)
-}
-
-func isRepairSubject(subject string) bool {
-	if isRevertSubject(subject) {
-		return true
-	}
-	tokens, rest := stripLeadingGitmoji(subject)
-	for _, tok := range tokens {
-		switch tok {
-		case "🐛", "🩹", "🚑", ":bug:", ":adhesive_bandage:", ":ambulance:":
-			return true
-		}
-	}
-	return repairRE.MatchString(rest)
-}
-
 // safeGitPrefix turns off everything a repository's own configuration could make git run or write:
 // fsmonitor, hooks, optional locks, untracked cache, external ssh commands and pagers. -C selects
 // the repository and the arguments after it are always plain read verbs with --end-of-options.
@@ -565,7 +541,8 @@ func isPRSubject(subject string) bool {
 	return strings.IndexByte(subject, '#') >= 0 && prRE.MatchString(subject)
 }
 
-// classifySubject reports isRepairSubject and isRevertSubject from one Gitmoji strip.
+// classifySubject reports whether a commit subject is a repair and whether it is a revert (every
+// revert is also a repair), from one Gitmoji strip.
 func classifySubject(subject string) (repair, revert bool) {
 	tokens, rest := stripLeadingGitmoji(subject)
 	for _, tok := range tokens {
@@ -586,7 +563,7 @@ func classifySubject(subject string) (repair, revert bool) {
 	// Every repairRE and revertRE alternative starts with one of these (case-insensitively; none of
 	// the letters has a non-ASCII fold), so any other subject skips the regexps entirely.
 	switch rest[0] {
-	case 'm', 'M', 'b', 'B', 'h', 'H', 'f', 'F', 'r', 'R', '\'', '"':
+	case 'm', 'M', 'p', 'P', 'b', 'B', 'h', 'H', 'f', 'F', 'r', 'R', '\'', '"':
 	default:
 		return false, false
 	}
