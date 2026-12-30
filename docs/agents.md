@@ -267,12 +267,12 @@ agent's process or an ancestor.
   cmux's own CLI. It is read only, like the tmux match, and needs a verified list of the variable
   names and CLI verbs before it is written; none is guessed here.
 - **rex session**: `ref` is the block id from `REX_BLOCK` and `command` is
-  `rex focus -s BLOCK BLOCK` (a full block id also names its session). It is preferred over tmux,
-  except when a tmux, screen or zellij process sits between the agent and the Rex server: the variable
-  was then only inherited from wherever that server was started. Limits: `rex focus` moves the focus
+  `rex focus -s BLOCK BLOCK` (a full block id also names its session). It is preferred over tmux, and
+  offered only when the Rex server (a process named `rex`) is an ancestor of the agent with no tmux,
+  screen or zellij process between them: otherwise the variable was only inherited, from wherever a
+  multiplexer's server was started or by something launched from a block and since detached. Limits: `rex focus` moves the focus
   inside the session; it does not switch a client that is showing another session, and Rex 1.0.1 has no
-  attach verb. The command names no server, so it reaches the default one. A process that outlived its
-  block keeps the variable, and the command then fails.
+  attach verb. The command names no server, so it reaches the default one.
 - Separately, the workspace layer the other tabs use (verified against Rex 0.1.0-preview.25, see
   `docs/tool-contract.md`) places an agent by name. In Rex's words a session holds tabs (windows) and a
   tab holds panes (blocks); abacus reads session labels and pane labels (a tab's label is not read yet).

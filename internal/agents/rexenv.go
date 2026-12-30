@@ -53,17 +53,18 @@ func procargsEnviron(buf []byte) []byte {
 	return rest
 }
 
-// inOtherMux reports whether a tmux, screen or zellij process sits between a process and the Rex
-// server: REX_BLOCK was then only inherited from wherever that multiplexer's server was started,
-// and says nothing about where the agent is shown.
-func inOtherMux(pid int, procs map[int]Proc) bool {
+// inRexBlock reports whether the Rex server is a process's ancestor with no tmux, screen or zellij
+// between them. REX_BLOCK is otherwise only inherited (from a multiplexer's server, or by something
+// launched from a block and since detached, such as an editor with its own terminals) and says
+// nothing about where the agent is shown.
+func inRexBlock(pid int, procs map[int]Proc) bool {
 	for cur, i := procs[pid].PPID, 0; cur > 1 && i < 16; i++ {
 		name := strings.ToLower(procs[cur].Name)
 		if name == "rex" {
-			return false
+			return true
 		}
 		if strings.HasPrefix(name, "tmux") || name == "screen" || strings.HasPrefix(name, "zellij") {
-			return true
+			return false
 		}
 		cur = procs[cur].PPID
 	}

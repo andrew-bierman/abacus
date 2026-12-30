@@ -698,7 +698,7 @@ func termOf(pid int, procs map[int]Proc, panes []Pane) *core.TermRef {
 }
 
 func termOfIndexed(pid int, procs map[int]Proc, by map[int]Pane) *core.TermRef {
-	if b := procs[pid].RexBlock; b != "" && !inOtherMux(pid, procs) {
+	if b := procs[pid].RexBlock; b != "" && inRexBlock(pid, procs) {
 		return &core.TermRef{Kind: core.TermRex, Ref: b, Command: "rex focus -s " + b + " " + b}
 	}
 	if len(by) == 0 {
