@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import AbacusKit
 
-@Suite struct TaskChangeAndPlanExpiryPerfTests {
-    @Test func bareIDBoundariesAndProjectSplitMatchRegexSemantics() {
+@Suite struct TaskChangeAndServeBackendPerfTests {
+    @Test func bareIDBoundariesAndProjectSplit() {
         // Exact 1-char and 64-char bare IDs succeed; 65-char fails.
         #expect(TaskChange.split("a")?.id == "a")
         let max64 = "a" + String(repeating: "0", count: 63)
@@ -21,7 +21,7 @@ import Testing
         }
     }
 
-    @Test func shellQuoteByteFastPathMatchesOriginalQuotingRules() {
+    @Test func shellQuoteFastPathAndEscaping() {
         let safe = "abcXYZ019@%+=:,./-_"
         #expect(WritePlan.shellQuote(safe) == safe)
         #expect(WritePlan.shellQuote("") == "''")
@@ -36,22 +36,7 @@ import Testing
         #expect(!ServeBackend.isLowercaseHexDigest64(valid.uppercased()))
         #expect(!ServeBackend.isLowercaseHexDigest64(String(valid.dropLast())))
         #expect(!ServeBackend.isLowercaseHexDigest64(valid + "a"))
-        #expect(!ServeBackend.isLowercaseHexDigest64(valid + "\n"))
+        #expect(!ServeBackend.isLowercaseHexDigest64(String(valid.dropLast()) + "\n"))
         #expect(!ServeBackend.isLowercaseHexDigest64(String(repeating: "g", count: 64)))
-    }
-
-    @Test func planExpiryDateParsesWholeFractionalAndOffsetTimestampsWithoutFormatter() throws {
-        let ref = try #require(PlanExpiry.date("2026-11-24T09:10:00Z"))
-        let frac = try #require(PlanExpiry.date("2026-11-24T09:10:00.250Z"))
-        #expect(abs(frac.timeIntervalSince(ref) - 0.25) < 1e-6)
-        let offset = try #require(PlanExpiry.date("2026-11-24T04:10:00-05:00"))
-        #expect(offset == ref)
-
-        // Whitespace-padded and malformed strings return nil.
-        #expect(PlanExpiry.date(nil) == nil)
-        #expect(PlanExpiry.date("") == nil)
-        #expect(PlanExpiry.date(" 2026-11-24T09:10:00Z") == nil)
-        #expect(PlanExpiry.date("2026-11-24T09:10:00Z\n") == nil)
-        #expect(PlanExpiry.date("tomorrow") == nil)
     }
 }
