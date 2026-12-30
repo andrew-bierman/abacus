@@ -467,7 +467,16 @@ func (e *Engine) search(ctx context.Context, raw json.RawMessage) (any, error) {
 		doms = append(doms, id)
 	}
 	now := e.cfg.Now()
-	feeds := taskview.ReadSearchFeeds(ctx, e.entries(ctx), now, doms)
+	feeds := taskview.SearchReaders{
+		Tasks: func(ctx context.Context, src core.TaskSource) (core.SearchFeed, error) {
+			snap, _, err := e.readTracker(ctx, src)
+			if err != nil {
+				return core.SearchFeed{}, err
+			}
+			return e.memo.search("this", snap).at(snap, now), nil
+		},
+		Agents: e.agentsReport,
+	}.Read(ctx, e.entries(ctx), now, doms)
 	rep, err := core.NewSearchIndex(feeds...).Search(text, core.SearchOptions{Now: now, Limit: p.Limit, Domains: doms})
 	if err != nil {
 		return nil, usageErr("bad query: %v", err)
@@ -733,6 +742,33 @@ type memoSnap struct {
 	proof string // what the tracker proved it held at that read (core.ExactFingerprinter); "" when it cannot
 	readMark
 	drop *time.Timer
+	docs *searchDocs // what search made of snap; it goes when snap does
+}
+
+// searchDocs is a kept read as the documents search scans. Making them (every row derived, every text lower-cased)
+// costs many times the scan, and a search field asks at each pause in typing.
+type searchDocs struct {
+	mu          sync.Mutex // held while they are made, so searches that arrive together make them once
+	feed        core.SearchFeed
+	made, until time.Time // they hold from made until the clock alone changes one (zero: it never does)
+}
+
+// at is snap as a feed at now.
+func (d *searchDocs) at(snap core.TaskSnapshot, now time.Time) core.SearchFeed {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.made.IsZero() || now.Before(d.made) || (!d.until.IsZero() && !now.Before(d.until)) {
+		v := taskview.Build(snap, now)
+		feed := core.SearchFeed{Domain: core.DomainTasks, Docs: v.SearchDocs()}
+		until := v.NextWake() // a deferral ends: a task becomes ready
+		if stale := feed.NextStale(); until.IsZero() || (!stale.IsZero() && stale.Before(until)) {
+			until = stale
+		}
+		d.feed, d.made, d.until = feed.Prepare(), now, until
+	}
+	f := d.feed
+	f.ReadAt = now
+	return f
 }
 
 // wallNow is the time a kept read is stamped with: by the wall clock, since the monotonic one stops while the machine
@@ -767,6 +803,17 @@ func (m *snapMemo) get(key string, maxAge time.Duration, arrived time.Time) (cor
 	return core.TaskSnapshot{}, false
 }
 
+// search is where the documents made of snap are kept: with the read of key when that is still snap, else with nothing,
+// for this one search.
+func (m *snapMemo) search(key string, snap core.TaskSnapshot) *searchDocs {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, ok := m.by[key]; ok && len(snap.Issues) > 0 && len(e.snap.Issues) == len(snap.Issues) && &e.snap.Issues[0] == &snap.Issues[0] {
+		return e.docs
+	}
+	return &searchDocs{}
+}
+
 func (m *snapMemo) begin() readMark {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -785,7 +832,7 @@ func (m *snapMemo) putProven(key string, s core.TaskSnapshot, mark readMark, pro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if mark.gen == m.gen {
-		m.keep(key, s, mark, proof)
+		m.keep(key, s, mark, proof, &searchDocs{})
 	}
 }
 
@@ -798,12 +845,12 @@ func (m *snapMemo) renew(key, proof string, mark readMark) (core.TaskSnapshot, b
 	if !ok || proof == "" || e.proof != proof || mark.gen != m.gen {
 		return core.TaskSnapshot{}, false
 	}
-	m.keep(key, e.snap, mark, proof)
+	m.keep(key, e.snap, mark, proof, e.docs)
 	return e.snap, true
 }
 
 // keep is putProven for a caller that holds mu and has checked the generation.
-func (m *snapMemo) keep(key string, s core.TaskSnapshot, mark readMark, proof string) {
+func (m *snapMemo) keep(key string, s core.TaskSnapshot, mark readMark, proof string, docs *searchDocs) {
 	old, had := m.by[key]
 	if had && old.began.After(mark.began) {
 		return
@@ -814,7 +861,7 @@ func (m *snapMemo) keep(key string, s core.TaskSnapshot, mark readMark, proof st
 	if m.by == nil {
 		m.by = map[string]memoSnap{}
 	}
-	m.by[key] = memoSnap{s, proof, mark, time.AfterFunc(maxAgeCap-time.Since(mark.began), func() { m.expire(key, mark) })}
+	m.by[key] = memoSnap{s, proof, mark, time.AfterFunc(maxAgeCap-time.Since(mark.began), func() { m.expire(key, mark) }), docs}
 }
 
 // expire lets go of the read kept under key if it is still the one of mark.
