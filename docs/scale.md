@@ -85,6 +85,11 @@ With one tracker selected, `abacus serve` reads it again only when it changed: `
 same (it is let go after 60 seconds without a request). Opening a task of an unchanged 20,000-task tracker costs 21 ms instead of
 253 ms plus one `bd export` (`BenchmarkShowUnchanged`, which leaves the export process out; 4 cores).
 
+`search` rests on the same kept read and keeps the documents it made from it, until the read is let go or the clock alone
+would change one (a deferral ends, a task turns stale). Searching the tasks of an unchanged 20,000-task tracker again costs
+10 ms and 10 KB allocated instead of about 100 ms and 82 MB plus one `bd export` (`BenchmarkSearchUnchanged`, 4 cores).
+The first search after a change still pays for the documents, and they are held in memory beside the read.
+
 ### Filtering allocation budgets in Go CI
 
 The `Check 20,000-task filtering allocations` step runs both workloads with
