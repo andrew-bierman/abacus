@@ -736,22 +736,21 @@ public actor GitHubRESTClient {
             return (proj, ownerKind)
         }
 
-        if cursor == nil, first.notFoundOwner {
-            let fallbackKind = ownerKind == "user" ? "organization" : "user"
-            let fallbackAttempt = try await queryProjectOwner(
+        if ownerKind == "user", cursor == nil, first.notFoundOwner {
+            let orgAttempt = try await queryProjectOwner(
                 baseURL: baseURL,
                 owner: owner,
                 projectNumber: projectNumber,
-                ownerKind: fallbackKind,
+                ownerKind: "organization",
                 cursor: cursor,
                 token: token,
                 targetDescription: targetDescription
             )
-            if let fallbackProj = fallbackAttempt.project {
-                return (fallbackProj, fallbackKind)
+            if let orgProj = orgAttempt.project {
+                return (orgProj, "organization")
             }
-            if let fallbackErr = fallbackAttempt.error {
-                throw fallbackErr
+            if let orgErr = orgAttempt.error {
+                throw orgErr
             }
         }
 

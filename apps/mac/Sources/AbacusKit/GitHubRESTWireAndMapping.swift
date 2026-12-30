@@ -545,7 +545,7 @@ struct GQLFieldName: Decodable {
 }
 
 struct GQLItemContent: Decodable {
-    let typeName: String
+    let typeName: String?
     let id: String?
     let number: Int?
     let title: String?
@@ -577,9 +577,9 @@ struct GQLRepository: Decodable {
 }
 
 struct GQLUsersConnection: Decodable {
-    let nodes: [RESTUser]
+    let nodes: [RESTUser]?
 }
 
 struct GQLLabelsConnection: Decodable {
-    let nodes: [RESTLabel]
+    let nodes: [RESTLabel]?
 }

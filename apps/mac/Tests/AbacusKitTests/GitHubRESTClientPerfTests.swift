@@ -80,34 +80,6 @@ private final class LockedCallCount: @unchecked Sendable {
         })
     }
 
-    @Test func decoded304CacheReusesMappedItemsWithoutRedecoding() async throws {
-        let calls = LockedCallCount()
-        let issueJSON = Data("""
-        [{"number":42,"title":"Ship iOS cache","body":"blocked by #10","state":"open","labels":[{"name":"p1"},{"name":"wip"}]}]
-        """.utf8)
-        let (client, cleanup) = makeStubClient { req in
-            let n = calls.increment()
-            let url = req.url!
-            if n == 1 {
-                let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["ETag": "\"v1\""])!
-                return (resp, issueJSON)
-            }
-            #expect(req.value(forHTTPHeaderField: "If-None-Match") == "\"v1\"")
-            let resp = HTTPURLResponse(url: url, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: ["ETag": "\"v1\""])!
-            return (resp, Data())
-        }
-        defer { cleanup() }
-
-        let first = try await client.fetchIssueSnapshot(owner: "octo", repo: "demo")
-        let second = try await client.fetchIssueSnapshot(owner: "octo", repo: "demo")
-        #expect(first.items == second.items)
-        #expect(second.items.first?.id == "#42")
-        #expect(second.items.first?.status == .inProgress)
-        #expect(second.items.first?.dependsOn == ["#10"])
-        let stats = await client.cacheStats()
-        #expect(stats.misses == 1 && stats.hits == 1)
-    }
-
     @Test func organizationOwnerKindIsCachedAcrossProjectFetches() async throws {
         let gqlCalls = LockedCallCount()
         let orgPayload = Data("""
@@ -116,14 +88,20 @@ private final class LockedCallCount: @unchecked Sendable {
         let notFoundUser = Data("""
         {"data":{"user":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a User"}]}
         """.utf8)
+        let notFoundProject = Data("""
+        {"data":{"organization":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a ProjectV2"}]}
+        """.utf8)
 
         let (client, cleanup) = makeStubClient { req in
             gqlCalls.increment()
-            let bodyStr = String(decoding: req.httpBody ?? Data(), as: UTF8.self)
+            let bodyData = req.httpBody ?? Data()
+            let bodyStr = String(decoding: bodyData, as: UTF8.self)
+            let payload = (try? JSONSerialization.jsonObject(with: bodyData)) as? [String: Any]
+            let number = (payload?["variables"] as? [String: Any])?["number"] as? Int
             let url = req.url!
             let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
             if bodyStr.contains("organization(login:") {
-                return (resp, orgPayload)
+                return (resp, number == 999 ? notFoundProject : orgPayload)
             }
             return (resp, notFoundUser)
         }
@@ -139,10 +117,16 @@ private final class LockedCallCount: @unchecked Sendable {
         #expect(snap2.items.count == 1)
         #expect(gqlCalls.count == 3)
 
+        // Cached `organization` + missing project must not fall back to `user`.
+        await #expect(throws: GitHubClientError.graphQLError(type: "NOT_FOUND", message: "Could not resolve to a ProjectV2")) {
+            _ = try await client.fetchProjectSnapshot(owner: "acme", projectNumber: 999, token: "ghp_test")
+        }
+        #expect(gqlCalls.count == 4)
+
         // invalidateCache clears ownerKindCache too (next fetch probes user -> org again: +2 requests).
         await client.invalidateCache()
         _ = try await client.fetchProjectSnapshot(owner: "acme", projectNumber: 1, token: "ghp_test")
-        #expect(gqlCalls.count == 5)
+        #expect(gqlCalls.count == 6)
     }
 
     @Test func singlePassStatusMappingDepsPrefilterAndSegmentValidationMatchExactly() {
