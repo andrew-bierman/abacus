@@ -193,6 +193,18 @@ func (m *dag) depsMet(u, x int, memo []int8) bool {
 	return ok
 }
 
+// forget zeroes the marks depsMet(u, ...) left. It only reaches an issue through marked children, so
+// this costs what that call visited and not the size of the graph.
+func (m *dag) forget(u int, memo []int8) {
+	if memo[u] == 0 {
+		return
+	}
+	memo[u] = 0
+	for _, p := range m.parents[u] {
+		m.forget(int(p), memo)
+	}
+}
+
 func (m *dag) hasOpenChildren(u int) bool {
 	for _, c := range m.children[u] {
 		if !m.closed[c] {
@@ -205,8 +217,8 @@ func (m *dag) hasOpenChildren(u int) bool {
 // freers appends to out the issues that make c, which is not ready, ready when one of them alone is
 // closed: every open dependency c waits for is that issue, or is inherited only through it. at holds
 // one mark per issue (n of them, any value but c+1), so a call costs the open ancestors it looks at
-// and not the size of the graph.
-func (m *dag) freers(ctx context.Context, c int, at []int32, out []int) ([]int, error) {
+// and not the size of the graph. memo is n zeroed depsMet marks, left zeroed.
+func (m *dag) freers(ctx context.Context, c int, at []int32, memo []int8, out []int) ([]int, error) {
 	first := len(out)
 	mark, dep := int32(c+1), -1
 	for u := c; ; {
@@ -229,7 +241,7 @@ func (m *dag) freers(ctx context.Context, c int, at []int32, out []int) ([]int, 
 				continue
 			}
 			if up >= 0 {
-				return m.freersAmongParents(ctx, c, out[:first])
+				return m.freersAmongParents(ctx, c, memo, out[:first])
 			}
 			up = int(p)
 		}
@@ -249,7 +261,7 @@ func (m *dag) freers(ctx context.Context, c int, at []int32, out []int) ([]int, 
 
 // freersAmongParents is freers for an issue with an ancestor that has several open parents. Only an
 // issue on the way to the first unmet dependency can free c, so those are the ones tried.
-func (m *dag) freersAmongParents(ctx context.Context, c int, out []int) ([]int, error) {
+func (m *dag) freersAmongParents(ctx context.Context, c int, memo []int8, out []int) ([]int, error) {
 	seen := map[int]bool{}
 	var way []int
 	var unmet func(u int) bool // leaves the way to what is unmet in way
@@ -282,14 +294,15 @@ func (m *dag) freersAmongParents(ctx context.Context, c int, out []int) ([]int, 
 	}
 	unmet(c)
 	slices.Sort(way)
-	memo := make([]int8, len(m.is))
 	for _, x := range slices.Compact(way) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		clear(memo)
-		if x != c && m.depsMet(c, x, memo) {
-			out = append(out, x)
+		if x != c {
+			if m.depsMet(c, x, memo) {
+				out = append(out, x)
+			}
+			m.forget(c, memo)
 		}
 	}
 	return out, nil
@@ -324,6 +337,7 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 	// unblocks
 	unblocks := make([]int, n)
 	marks := make([]int32, n)
+	scratch := make([]int8, n)
 	var free []int
 	for c := range m.is {
 		if m.closed[c] || ready[c] || !workable(m.is[c].Status) {
@@ -331,7 +345,7 @@ func (m *dag) report(ctx context.Context) (core.InsightsReport, error) {
 		}
 		err := ctx.Err()
 		if err == nil {
-			free, err = m.freers(ctx, c, marks, free[:0])
+			free, err = m.freers(ctx, c, marks, scratch, free[:0])
 		}
 		if err != nil {
 			return core.InsightsReport{}, err
