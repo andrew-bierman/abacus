@@ -24,6 +24,18 @@ Inside the home: `config.json`, `saved-filters.json`, `lambe.yaml`, `state/` (`a
 `recent-trackers.json`, `tasks-tree.json`, `search-history.json`, `workspace-cache/`) and `tools/` (the built-in tools,
 unpacked from the program the first time one is needed).
 
+## Hosts and probes: `config.toml` and `probes.d/`
+
+These two live in `$XDG_CONFIG_HOME/abacus` or, when that is not set, `~/.config/abacus`, wherever the app home is.
+
+- `config.toml` (or the file `--config` or `ABACUS_CONFIG` names) declares task sources, hosts and probes. Only
+  `abacus init` writes it. Abacus reads it at start, and `abacus up`, `probe`, `doctor` and `config validate` read it
+  too. It names the environment variables that hold tokens, never the tokens. See [config](config.md).
+- `probes.d/` holds probe scripts of your own. Abacus never writes there. `abacus up` runs the scripts to answer
+  requests, with your rights and your whole environment; `abacus doctor` only lists them. A file counts only when it is a
+  regular file (not a symlink), its owner can execute it, its group and others cannot write to it, and its name does
+  not start with a dot.
+
 ## Your repositories
 
 - Read: every tracker found under `roots` (default: `~/Code` and the other usual project folders),
@@ -106,7 +118,9 @@ this off and `ABACUS_LOGIN_PATH=1` applies it even when `PATH` looks complete.
 ## Never
 
 Your repositories beyond the confirmed task changes above, shell startup files, your own `PATH`, anything
-outside these paths. abacus starts no background process and opens no network port.
+outside these paths. abacus starts no background process, and it opens no network port unless you run `abacus up`.
+That command serves this machine's probe readings and tasks over HTTP, on `127.0.0.1:8443` unless you choose another
+address, until you stop it. The [threat model](threat-model.md) says what it exposes.
 
 ## The optional Rex plugin
 
