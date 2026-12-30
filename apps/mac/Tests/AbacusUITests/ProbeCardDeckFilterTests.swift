@@ -115,6 +115,18 @@ import Testing
     @Test func attentionCountAndSeverityOrderingPrioritizeErrorsWarnAndStale() {
         let okA = makeCard(id: "ok-a", title: "Alpha", host: "macmini", tone: "ok")
         let stale = makeCard(id: "stale", title: "Stale", host: "nucbox", tone: "ok", stale: true)
+        let kvDanger = makeCard(
+            id: "kv-danger",
+            title: "Disk",
+            host: "nucbox",
+            tone: "ok",
+            blocks: [
+                ProbeCardBlock(
+                    type: .kvList,
+                    items: [ProbeCardKVItem(key: "/data", value: "98%", tone: "danger")]
+                ),
+            ]
+        )
         let warn = makeCard(
             id: "warn",
             title: "Warn",
@@ -125,9 +137,9 @@ import Testing
         let failed = makeCard(id: "err", title: "Error", host: "hetzner", tone: "ok", error: "timeout")
         let okB = makeCard(id: "ok-b", title: "Beta", host: "macmini", tone: "ok")
 
-        let cards = [okA, stale, warn, failed, okB]
-        #expect(ProbeCardDeckView.attentionCount(in: cards) == 3)
-        #expect(ProbeCardDeckView.ordered(cards: cards).map(\.id) == ["err", "warn", "stale", "ok-a", "ok-b"])
+        let cards = [okA, stale, kvDanger, warn, failed, okB]
+        #expect(ProbeCardDeckView.attentionCount(in: cards) == 4)
+        #expect(ProbeCardDeckView.ordered(cards: cards).map(\.id) == ["kv-danger", "err", "warn", "stale", "ok-a", "ok-b"])
     }
 
     @Test func headerMetadataPrettyJSONAndSummaryTextIncludeCardDetails() throws {
@@ -143,7 +155,29 @@ import Testing
             blocks: [
                 ProbeCardBlock(type: .stat, label: "Online", value: "5/5", unit: "peers"),
                 ProbeCardBlock(type: .badge, label: "Relay", value: "direct", text: "low latency"),
-                ProbeCardBlock(type: .kvList, items: [ProbeCardKVItem(key: "DNS", value: "macmini.ts.net")]),
+                ProbeCardBlock(type: .kvList, items: [
+                    ProbeCardKVItem(key: "DNS", value: "macmini.ts.net"),
+                    ProbeCardKVItem(key: "URL", value: "https://macmini.ts.net/path"),
+                ]),
+                ProbeCardBlock(
+                    type: .section,
+                    title: "Services",
+                    subtitle: "Local daemons",
+                    blocks: [ProbeCardBlock(type: .badge, label: "Status", value: "up")]
+                ),
+                ProbeCardBlock(
+                    type: .table,
+                    title: "Ports",
+                    columns: [ProbeCardTableColumn(label: "Service"), ProbeCardTableColumn(label: "State")],
+                    rows: [["postgres", "restarting"]]
+                ),
+                ProbeCardBlock(
+                    type: .action,
+                    action: ProbeCardAction(kind: .copy, label: "Copy endpoint", value: "macmini.ts.net")
+                ),
+            ],
+            actions: [
+                ProbeCardAction(kind: .openURL, label: "Open dashboard", url: "https://macmini.ts.net/dashboard"),
             ]
         )
         let now = try #require(TimeText.parse("2026-12-29T00:00:00Z"))
@@ -156,9 +190,43 @@ import Testing
         #expect(summary.contains("- Online: 5/5 peers"))
         #expect(summary.contains("- Relay: direct (low latency)"))
         #expect(summary.contains("- DNS: macmini.ts.net"))
+        #expect(summary.contains("[Services — Local daemons]"))
+        #expect(summary.contains("[Ports]"))
+        #expect(summary.contains("- Service | State"))
+        #expect(summary.contains("- postgres | restarting"))
+        #expect(summary.contains("- action: Copy endpoint"))
+        #expect(summary.contains("- action: Open dashboard"))
 
-        let json = ProbeCardView.prettyJSON(for: card)
+        let unknown = ProbeCardPayload(
+            id: "future",
+            title: "Future",
+            collectedAt: "2026-12-29T00:00:00Z",
+            blocks: [ProbeCardBlock(type: .unknown("gauge"), title: "Gauge", text: "42")]
+        )
+        #expect(ProbeCardView.summaryText(for: unknown).contains("- Gauge: 42"))
+
+        let json = try #require(ProbeCardView.prettyJSON(for: card))
         let decoded = try ProbeCardPayload.decode(from: Data(json.utf8))
         #expect(decoded == card)
+        #expect(json.contains("\n"))
+        #expect(json.contains("\n  \""))
+        #expect(json.contains("https://macmini.ts.net/path"))
+        #expect(!json.contains("https:\\/\\/"))
+        let actionsIndex = try #require(json.range(of: "\"actions\""))
+        let blocksIndex = try #require(json.range(of: "\"blocks\""))
+        let idIndex = try #require(json.range(of: "\"id\""))
+        #expect(actionsIndex.lowerBound < blocksIndex.lowerBound)
+        #expect(blocksIndex.lowerBound < idIndex.lowerBound)
+    }
+
+    @Test func prettyJSONReturnsNilForNonFiniteNumbers() {
+        let card = ProbeCardPayload(
+            id: "non-finite",
+            title: "Non-finite",
+            collectedAt: "2026-12-29T00:00:00Z",
+            blocks: [],
+            meta: ["latency": .double(.infinity)]
+        )
+        #expect(ProbeCardView.prettyJSON(for: card) == nil)
     }
 }

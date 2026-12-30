@@ -59,7 +59,12 @@ public struct ProbeCardView: View {
                 Label("Copy Details", systemImage: "doc.on.doc")
             }
             Button {
-                Pasteboard.copy(Self.prettyJSON(for: card))
+                guard let report = Self.prettyJSON(for: card) else {
+                    PlatformHaptics.warning()
+                    showFeedback("Copy failed", tone: .danger)
+                    return
+                }
+                Pasteboard.copy(report)
                 PlatformHaptics.success()
                 showFeedback("Copied", tone: .success)
             } label: {
@@ -119,10 +124,12 @@ public struct ProbeCardView: View {
                     Pill("out of date", tone: .warning)
                 }
             }
-            let metaLine = Self.headerMetadata(for: card)
-            if !metaLine.isEmpty {
-                Text(verbatim: metaLine)
-                    .hint()
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let metaLine = Self.headerMetadata(for: card, now: context.date)
+                if !metaLine.isEmpty {
+                    Text(verbatim: metaLine)
+                        .hint()
+                }
             }
         }
     }
@@ -143,12 +150,12 @@ public struct ProbeCardView: View {
         return parts.joined(separator: " · ")
     }
 
-    public static func prettyJSON(for card: ProbeCardPayload) -> String {
+    public static func prettyJSON(for card: ProbeCardPayload) -> String? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         guard let data = try? encoder.encode(card),
               let text = String(data: data, encoding: .utf8) else {
-            return ""
+            return nil
         }
         return text
     }
@@ -174,6 +181,11 @@ public struct ProbeCardView: View {
             lines.append("status: out of date")
         }
         appendSummaryLines(for: card.blocks, into: &lines)
+        if let actions = card.actions {
+            for action in actions {
+                appendSummaryLine(for: action, into: &lines)
+            }
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -181,44 +193,86 @@ public struct ProbeCardView: View {
         for block in blocks {
             switch block.type {
             case .section:
-                if let sectionTitle = block.title, !sectionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    lines.append("[\(Sanitize.line(sectionTitle).trimmingCharacters(in: .whitespaces))]")
+                let heading = [clean(block.title), clean(block.subtitle)]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " — ")
+                if !heading.isEmpty {
+                    lines.append("[\(heading)]")
                 }
                 if let children = block.blocks {
                     appendSummaryLines(for: children, into: &lines)
                 }
             case .stat:
-                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
+                let label = clean(block.label)
                 let metric = ProbeCardStyle.metricText(value: block.value, unit: block.unit).trimmingCharacters(in: .whitespaces)
                 if !label.isEmpty || !metric.isEmpty {
                     lines.append("- \(label): \(metric)")
                 }
             case .progress:
-                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
+                let label = clean(block.label)
                 let maxValue = (block.max ?? 100.0) > 0 ? (block.max ?? 100.0) : 100.0
                 let clamped = min(max(0, block.progress ?? 0), maxValue)
                 let display = ProbeCardStyle.progressDisplay(block.display, pct: (clamped / maxValue) * 100.0)
                 lines.append("- \(label): \(display)")
             case .badge:
-                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
-                let value = Sanitize.line(block.value ?? "").trimmingCharacters(in: .whitespaces)
-                let text = Sanitize.line(block.text ?? "").trimmingCharacters(in: .whitespaces)
+                let label = clean(block.label)
+                let value = clean(block.value)
+                let text = clean(block.text)
                 let head = !value.isEmpty ? "\(label): \(value)" : label
                 lines.append(text.isEmpty ? "- \(head)" : "- \(head) (\(text))")
             case .kvList:
+                let title = clean(block.title)
+                if !title.isEmpty {
+                    lines.append("[\(title)]")
+                }
                 for item in block.items ?? [] {
                     lines.append("- \(Sanitize.line(item.key)): \(Sanitize.line(item.value))")
                 }
             case .sparkline:
-                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
+                let label = clean(block.label)
                 let latest = ProbeCardStyle.latestSparklineText(values: block.values ?? [], unit: block.unit)
                 if !latest.isEmpty {
                     lines.append(label.isEmpty ? "- \(latest)" : "- \(label): \(latest)")
                 }
-            case .table, .action, .unknown:
-                break
+            case .table:
+                let title = clean(block.title)
+                if !title.isEmpty {
+                    lines.append("[\(title)]")
+                }
+                let columns = (block.columns ?? []).map { clean($0.label) }.filter { !$0.isEmpty }
+                if !columns.isEmpty {
+                    lines.append("- \(columns.joined(separator: " | "))")
+                }
+                for row in block.rows ?? [] {
+                    let cells = row.map { clean($0) }
+                    if !cells.isEmpty {
+                        lines.append("- \(cells.joined(separator: " | "))")
+                    }
+                }
+            case .action:
+                if let action = block.action {
+                    appendSummaryLine(for: action, into: &lines)
+                }
+            case .unknown:
+                let fields = [block.title, block.subtitle, block.label, block.value, block.text, block.hint]
+                    .map { clean($0) }
+                    .filter { !$0.isEmpty }
+                if !fields.isEmpty {
+                    lines.append("- \(fields.joined(separator: ": "))")
+                }
             }
         }
+    }
+
+    private static func appendSummaryLine(for action: ProbeCardAction, into lines: inout [String]) {
+        let label = clean(action.label)
+        if !label.isEmpty {
+            lines.append("- action: \(label)")
+        }
+    }
+
+    private static func clean(_ raw: String?) -> String {
+        Sanitize.line(raw ?? "").trimmingCharacters(in: .whitespaces)
     }
 
     private func requestAction(_ action: ProbeCardAction) {
@@ -291,8 +345,8 @@ public struct ProbeCardView: View {
 /// and deep search across card metadata and block content.
 public struct ProbeCardDeckView: View {
     public let cards: [ProbeCardPayload]
-    public let searchText: String
-    public let attentionOnly: Bool
+    @Binding public var searchText: String
+    @Binding public var attentionOnly: Bool
     public let onAction: (@MainActor (ProbeCardAction) -> Void)?
 
     @State private var selectedHost: String?
@@ -300,14 +354,28 @@ public struct ProbeCardDeckView: View {
 
     public init(
         cards: [ProbeCardPayload],
-        searchText: String = "",
-        attentionOnly: Bool = false,
+        searchText: Binding<String> = .constant(""),
+        attentionOnly: Binding<Bool> = .constant(false),
         onAction: (@MainActor (ProbeCardAction) -> Void)? = nil
     ) {
         self.cards = cards
-        self.searchText = searchText
-        self.attentionOnly = attentionOnly
+        self._searchText = searchText
+        self._attentionOnly = attentionOnly
         self.onAction = onAction
+    }
+
+    public init(
+        cards: [ProbeCardPayload],
+        searchText: String,
+        attentionOnly: Bool = false,
+        onAction: (@MainActor (ProbeCardAction) -> Void)? = nil
+    ) {
+        self.init(
+            cards: cards,
+            searchText: .constant(searchText),
+            attentionOnly: .constant(attentionOnly),
+            onAction: onAction
+        )
     }
 
     public static func hosts(in cards: [ProbeCardPayload]) -> [String] {
@@ -398,6 +466,9 @@ public struct ProbeCardDeckView: View {
         var rank = toneRank(cardTone)
         for block in blocks {
             rank = max(rank, toneRank(ProbeCardStyle.tone(block.tone)))
+            for item in block.items ?? [] {
+                rank = max(rank, toneRank(ProbeCardStyle.tone(item.tone)))
+            }
             if let children = block.blocks {
                 rank = max(rank, maxToneRank(cardTone: .neutral, blocks: children))
             }
@@ -420,11 +491,12 @@ public struct ProbeCardDeckView: View {
         let allHosts = Self.hosts(in: cards)
         let activeHost = allHosts.contains(where: { $0.caseInsensitiveCompare(selectedHost ?? "") == .orderedSame }) ? selectedHost : nil
         let attentionTotal = Self.attentionCount(in: cards)
-        let effectiveAttentionOnly = attentionOnly || localAttentionOnly
+        let effectiveAttentionOnly = attentionOnly || (localAttentionOnly && attentionTotal > 0)
         let filtered = Self.ordered(
             cards: Self.filter(cards: cards, query: searchText, host: activeHost, attentionOnly: effectiveAttentionOnly)
         )
         let showFilterBar = allHosts.count > 1 || (!attentionOnly && attentionTotal > 0)
+        let hasActiveFilter = activeHost != nil || effectiveAttentionOnly || !ProbeCardView.isBlank(searchText)
 
         VStack(alignment: .leading, spacing: Space.md) {
             if showFilterBar {
@@ -484,11 +556,13 @@ public struct ProbeCardDeckView: View {
                 } else {
                     VStack(spacing: Space.sm) {
                         ContentUnavailableView.search(text: searchText)
-                        if activeHost != nil || localAttentionOnly {
+                        if hasActiveFilter {
                             Button("Show everything") {
                                 PlatformHaptics.selection()
                                 selectedHost = nil
                                 localAttentionOnly = false
+                                searchText = ""
+                                attentionOnly = false
                             }
                             .buttonStyle(.bordered)
                         }
@@ -510,6 +584,14 @@ public struct ProbeCardDeckView: View {
         }
         .motion(Motion.quick, value: activeHost)
         .motion(Motion.quick, value: effectiveAttentionOnly)
+        .onChange(of: attentionTotal) { _, total in
+            if total == 0 {
+                localAttentionOnly = false
+            }
+        }
+        .onChange(of: attentionOnly) { _, _ in
+            localAttentionOnly = false
+        }
     }
 
     @ViewBuilder
