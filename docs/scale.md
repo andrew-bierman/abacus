@@ -80,6 +80,11 @@ A task's detail and graph in All workspaces (`tasks.show`, `tasks.graph` with a 
 from the project's disk snapshot while its fingerprint matches. On 100 projects of 200 tasks, `abacus serve`:
 0.57 to 1.8 s before (one `bd export` each), under 0.1 s after (load average 170 to 200).
 
+With one tracker selected, `abacus serve` reads it again only when it changed: `tasks.show`, `tasks.graph`, `tasks.list`,
+`tasks.tree`, `tasks.board`, `tasks.since` and the watcher share one kept read for as long as the store's manifest is the
+same (it is let go after 60 seconds without a request). Opening a task of an unchanged 20,000-task tracker costs 21 ms instead of
+253 ms plus one `bd export` (`BenchmarkShowUnchanged`, which leaves the export process out; 4 cores).
+
 ### Filtering allocation budgets in Go CI
 
 The `Check 20,000-task filtering allocations` step runs both workloads with
