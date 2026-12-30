@@ -24,4 +24,35 @@ import Testing
         let settingsView = EngineSettingsView(model: model, syncStore: syncStore)
         #expect(settingsView.syncStore.currentConfig().hosts.first?.name == "Studio")
     }
+
+    @Test func addHostSheetParsesPairingURLAndFormatsDiscoverySummary() throws {
+        let parsed = try #require(
+            AddHostSheet.applyPairingInput(
+                "https://nucbox.tailnet.ts.net:8443/?host=nucbox&token_env=ABACUS_HOST_TOKEN",
+                currentHostName: ""
+            )
+        )
+        #expect(parsed.hostName == "nucbox")
+        #expect(parsed.baseURL == "https://nucbox.tailnet.ts.net:8443")
+        #expect(parsed.tokenEnvHint == "ABACUS_HOST_TOKEN")
+
+        let preserveName = try #require(
+            AddHostSheet.applyPairingInput(
+                "https://nucbox.tailnet.ts.net:8443/?host=nucbox",
+                currentHostName: "Primary Box"
+            )
+        )
+        #expect(preserveName.hostName == "Primary Box")
+
+        #expect(AddHostSheet.applyPairingInput("https://nucbox.tailnet.ts.net:8443", currentHostName: "") == nil)
+
+        let authInfo = RemoteHostPairInfo(host: "nucbox", authRequired: true, ttlSeconds: 60, endpoints: ["/healthz", "/factory"])
+        let warnSummary = AddHostSheet.discoverySummary(info: authInfo, bearerTokenEmpty: true)
+        #expect(warnSummary.tone == .warning)
+        #expect(warnSummary.text.contains("nucbox"))
+
+        let okSummary = AddHostSheet.discoverySummary(info: authInfo, bearerTokenEmpty: false)
+        #expect(okSummary.tone == .success)
+        #expect(okSummary.text.contains("/factory"))
+    }
 }
