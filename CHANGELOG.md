@@ -10,7 +10,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 - Probes: opt-in `abacus.card.v1` presets `rex-fleet`, `rex-ledger`, `rex-status`, and `rex-worktree-ops` (see [Rex tool presets](docs/rex-probes.md#rex-tool-presets)).
 - Agents: an agent running in a Rex block now shows it as its terminal (`term.kind` `rex session`) with a `rex focus` command to get there, preferred over tmux. tmux detection is unchanged (#538).
-- Add, retry and stop one issue through Lambe, with a preview, an idempotency key and an audit entry: `abacus queues add|retry|stop ID`, `plan.queue.*` in `abacus serve`, and `n`, `t` and `s` on the Factory tab. The format is `abacus.action.v1` (`docs/schema/v1/action.json`). It needs a Lambe with `lambe act`.
+- Add, retry and stop one issue through Lambe, with a preview, an idempotency key and an audit entry: `abacus queues add|retry|stop ID`, `plan.queue.*` in `abacus serve`, and `n`, `t` and `s` on the Factory tab. The format is `abacus.action.v1` (`docs/schema/v1/action.json`). It needs a Lambe with `lambe act` and, on Lambe 0.26.0 and newer, `stateapi.actions: true` in the daemon's config.
 - Factory and Queues include the other machines in Lambe's `hosts:` list, and `enter` on a Factory run opens its whole detail.
 - GitHub task source: REST reads are revalidated with `ETag`, repeated pagination links and cursors stop instead of looping, issues that shift between pages are listed once, and secondary rate limits report `Retry-After`.
 - Local tasks: `TASKS.md` and `TODO.md` with frontmatter now list their checklist items instead of one ticket.
@@ -59,7 +59,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
-- The built-in Lambe is 0.25.2 (was 0.21.0), the first bundled Lambe with `lambe act`: `abacus queues add|retry|stop` and `n`, `t`, `s` on the Factory tab now work with the built-in tool instead of answering `incompatible`.
+- The built-in Lambe is 0.26.0 (was 0.21.0 in the last release; 0.25.2 first added `lambe act`): `abacus queues add|retry|stop` and `n`, `t`, `s` on the Factory tab now work with the built-in tool instead of answering `incompatible`. Lambe 0.26.0 and newer daemons require the separate `stateapi.actions: true` opt-in (see [Factory](docs/FACTORY.md)); Lambe 0.25.x needs only `stateapi.enable: true` and rejects the newer key.
 - All workspaces: the copy of each tracker kept on disk is a compact, checksummed binary file instead of JSON, and copies are read side by side, so a warm `abacus workspaces` and the first list `abacus serve` paints spend far less time decoding. The first run after the upgrade reads every tracker once more.
 - Ready and blocked follow `bd ready` more closely: a direct child of a deferred parent is not ready, a pinned task neither blocks nor is blocked, a hold is inherited from every parent, and `bd`'s bookkeeping types (gates, molecules and the like) are never ready.
 - `abacus tasks update` (and the serve and TUI equivalents) is refused as changed when the title or priority it would replace is no longer the one the plan was made against, instead of overwriting someone else's edit.

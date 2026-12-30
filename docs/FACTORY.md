@@ -67,8 +67,11 @@ lambe doctor           # checks the agent, the tracker and anything that would s
 lambe service install  # keeps the daemon running (launchd or systemd)
 ```
 
-Queue actions need Lambe 0.25.0 or newer on both sides (`lambe act` first shipped there). Abacus
-builds from 0.90.5 on carry Lambe 0.25.2; earlier builds answer `incompatible` for add, retry and stop.
+Queue actions need Lambe 0.25.0 or newer on both sides (`lambe act` first shipped there). On
+Lambe 0.26.0 and newer the daemon also needs `stateapi.actions: true` (see below). Lambe 0.25.x has
+no `actions` key, rejects it as an unknown config key, and needs only `stateapi.enable: true`.
+Abacus builds from 0.90.5 on carry a Lambe with `lambe act`; earlier builds answer `incompatible`
+for add, retry and stop. Current builds ship Lambe 0.26.0 built in.
 
 Rex is optional. If you use it, install it, pair the machines, and check `rex -S NAME whoami` from
 your machine before you put the name in a config.
@@ -87,6 +90,7 @@ trackers:
     path: /path/to/repo
 stateapi:
   enable: true                 # loopback only; needed for add, retry and stop
+  actions: true                # Lambe 0.26.0+: allow operator actions (separate opt-in)
 supervisor:
   attempt_cap: 2               # attempts before a task becomes needs-human
 workflows:
@@ -97,6 +101,11 @@ workflows:
     label: work:reviewed
     path: workflows/reviewed.md
 ```
+
+`stateapi.actions: true` is a separate opt-in in Lambe 0.26.0 and newer, under `stateapi` beside
+`enable`. With `enable: true` alone the state API serves queue reads, but every action, including
+a preview, is refused with `unsupported: operator actions are off; set stateapi.actions: true`.
+Lambe 0.25.x does not have this setting; omit it there.
 
 A workflow is a Markdown file with front matter. The gate decides whether the work is done:
 
@@ -181,7 +190,8 @@ installed is a probe error, not a failure of anything else. Details and requirem
 Lambe's extensions (named workflows, operator actions, multiplexed trackers, non-command trackers)
 are refused when it runs as a strict Symphony implementation with `lambe run --symphony WORKFLOW.md`.
 Under that flag `lambe act add|retry|stop` answers `unsupported: this tracker or daemon mode cannot
-do that`, and a config with named workflows is refused at startup. So everything on this page that
+do that` (or the actions-off message above if the daemon has not set `stateapi.actions: true`), and
+a config with named workflows is refused at startup. So everything on this page that
 uses `abacus queues add|retry|stop` is a Lambe extension and is unavailable in strict Symphony mode.
 Reading queues still works.
 
@@ -189,7 +199,8 @@ Reading queues still works.
 
 One run on 2026-12-30, between a Linux machine (control) and a Mac (daemon), reached over Rex.
 Lambe 0.25.1 from its published release on both machines; Abacus 0.90.5 from its release build with
-the built-in Lambe 0.25.2.
+the built-in Lambe 0.25.2. That run predates Lambe 0.26.0's separate `stateapi.actions` opt-in, so
+its config used only `stateapi.enable: true`.
 
 | Checked | Result |
 |---|---|

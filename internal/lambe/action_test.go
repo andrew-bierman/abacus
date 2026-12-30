@@ -60,6 +60,7 @@ func TestActFailures(t *testing.T) {
 	}{
 		"refused":       {`{"schema":"abacus.action.v1","error":"not_stoppable","message":"m","outcome":"not_applied"}`, 1, nil, false, core.CodeRefused},
 		"changed":       {`{"schema":"abacus.action.v1","error":"state_changed","message":"m","outcome":"not_applied"}`, 1, nil, false, core.CodeChanged},
+		"actions off":   {`{"schema":"abacus.action.v1","error":"unsupported","message":"operator actions are off; set stateapi.actions: true","outcome":"not_applied"}`, 1, nil, false, core.CodeUnsupported},
 		"host timeout":  {`{"schema":"abacus.action.v1","error":"host_timeout","message":"m","outcome":"unknown"}`, 1, nil, true, core.CodeUnknownOutcome},
 		"no outcome":    {`{"schema":"abacus.action.v1","error":"tracker_unavailable","message":"m"}`, 1, nil, true, core.CodeUnknownOutcome},
 		"garbage":       {"boom", 1, nil, true, core.CodeUnknownOutcome},
@@ -77,6 +78,40 @@ func TestActFailures(t *testing.T) {
 		_, err := m.Act(context.Background(), stop)
 		if errors.Is(err, core.ErrOutcomeUnknown) != c.unknown || core.CodeFor(err) != c.code {
 			t.Errorf("%s: %v (%s)", name, err, core.CodeFor(err))
+		}
+	}
+}
+
+func TestActionsOffTellsTheOperatorWhichSetting(t *testing.T) {
+	const lambeSays = `{"schema":"abacus.action.v1","error":"unsupported","message":"operator actions are off; set stateapi.actions: true","outcome":"not_applied"}`
+	const want = "operator actions are off; set stateapi.actions: true"
+	for name, c := range map[string]struct {
+		out string
+		req core.ActionRequest
+	}{
+		"lambe preview": {lambeSays, core.ActionRequest{Action: core.ActionAdd, Issue: "proj-42", Workflow: "build", DryRun: true}},
+		"lambe apply":   {lambeSays, core.ActionRequest{Action: core.ActionAdd, Issue: "proj-42", Workflow: "build", Key: "k"}},
+		"reworded": {
+			`{"schema":"abacus.action.v1","error":"unsupported","message":"operator actions are off.","outcome":"not_applied"}`,
+			core.ActionRequest{Action: core.ActionStop, Issue: "proj-42", Key: "k"},
+		},
+	} {
+		m, _ := actModule(func(a []string) (string, int, error) {
+			if a[0] == "help" {
+				return "", 0, nil
+			}
+			return c.out, 1, nil
+		})
+		_, err := m.Act(context.Background(), c.req)
+		var ae *core.ActionError
+		if !errors.As(err, &ae) {
+			t.Fatalf("%s: not a refusal: %v", name, err)
+		}
+		if ae.Code != "unsupported" || ae.Outcome != core.OutcomeNotApplied || ae.Message != want {
+			t.Errorf("%s: %+v", name, ae)
+		}
+		if core.CodeFor(err) != core.CodeUnsupported || errors.Is(err, core.ErrOutcomeUnknown) {
+			t.Errorf("%s: code %s, unknown %v", name, core.CodeFor(err), errors.Is(err, core.ErrOutcomeUnknown))
 		}
 	}
 }
