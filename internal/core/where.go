@@ -26,7 +26,7 @@ type WhereReport struct {
 var WhereNever = []string{
 	"your repositories: abacus finds the trackers you point it at and never creates one, and changes a tracker only when you confirm a task change",
 	"shell startup files (.zshrc, .bashrc, ...) and your PATH",
-	"anything outside the paths above, and no background process or network port is started",
+	"anything outside the paths above; and no background process or network port is started, unless you run `abacus up`, which listens on a port until you stop it",
 }
 
 // Where builds the report from the resolved app home and the settings.
@@ -47,6 +47,11 @@ func Where(cfg Config) (WhereReport, error) {
 		add(p, "your settings", "read-write", "`config set`, or setup when you confirm a step")
 	}
 	add(filepath.Join(ProjectConfigDir, "config.json")+" (beside a tracker)", "per-project settings", "read", "only by `config set --project` run in that project")
+	if p, err := DefaultDeclarativeConfigPath(); err == nil {
+		add(p, "task sources, hosts and probes (or the file --config or ABACUS_CONFIG names)", "read-write", "written only by `abacus init`; read at start, and by `up`, `probe`, `doctor` and `config validate`")
+		// The same folder as probes.DefaultDropinsDir, which core cannot import; a test keeps the two equal.
+		add(filepath.Join(filepath.Dir(p), "probes.d"), "your own probe scripts: the executable files in it are run, with your rights and environment", "read", "run only by `abacus up`, to answer a request; `doctor` only lists them; never written by abacus")
+	}
 	if p, err := DefaultSavedFiltersPath(); err == nil {
 		add(p, "saved task filters", "read-write", "when you save or delete a filter")
 	}

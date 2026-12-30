@@ -14,6 +14,8 @@ packages=(
   ./internal/graph
   ./internal/agents
   ./internal/core
+  ./internal/probes
+  ./internal/rex
 )
 
 cd "$root"
