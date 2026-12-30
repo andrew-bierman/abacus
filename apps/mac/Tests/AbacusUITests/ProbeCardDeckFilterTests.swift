@@ -111,4 +111,54 @@ import Testing
         #expect(ProbeCardStyle.sparklineDomain(min: 50, max: 10, values: [20, 40]) == nil)
         #expect(ProbeCardStyle.latestSparklineText(values: [12, 18.5], unit: "k/min") == "18.5 k/min")
     }
+
+    @Test func attentionCountAndSeverityOrderingPrioritizeErrorsWarnAndStale() {
+        let okA = makeCard(id: "ok-a", title: "Alpha", host: "macmini", tone: "ok")
+        let stale = makeCard(id: "stale", title: "Stale", host: "nucbox", tone: "ok", stale: true)
+        let warn = makeCard(
+            id: "warn",
+            title: "Warn",
+            host: "nucbox",
+            tone: "ok",
+            blocks: [ProbeCardBlock(type: .badge, label: "High load", tone: "warn")]
+        )
+        let failed = makeCard(id: "err", title: "Error", host: "hetzner", tone: "ok", error: "timeout")
+        let okB = makeCard(id: "ok-b", title: "Beta", host: "macmini", tone: "ok")
+
+        let cards = [okA, stale, warn, failed, okB]
+        #expect(ProbeCardDeckView.attentionCount(in: cards) == 3)
+        #expect(ProbeCardDeckView.ordered(cards: cards).map(\.id) == ["err", "warn", "stale", "ok-a", "ok-b"])
+    }
+
+    @Test func headerMetadataPrettyJSONAndSummaryTextIncludeCardDetails() throws {
+        let card = ProbeCardPayload(
+            id: "tailnet",
+            title: "Tailnet",
+            subtitle: "Peer mesh",
+            tone: "ok",
+            probe: "tailscale",
+            host: "macmini",
+            collectedAt: "2026-12-28T23:55:00Z",
+            stale: true,
+            blocks: [
+                ProbeCardBlock(type: .stat, label: "Online", value: "5/5", unit: "peers"),
+                ProbeCardBlock(type: .badge, label: "Relay", value: "direct", text: "low latency"),
+                ProbeCardBlock(type: .kvList, items: [ProbeCardKVItem(key: "DNS", value: "macmini.ts.net")]),
+            ]
+        )
+        let now = try #require(TimeText.parse("2026-12-29T00:00:00Z"))
+        let meta = ProbeCardView.headerMetadata(for: card, now: now)
+        #expect(meta == "macmini · tailscale · 5m ago")
+
+        let summary = ProbeCardView.summaryText(for: card)
+        #expect(summary.contains("Tailnet — Peer mesh"))
+        #expect(summary.contains("status: out of date"))
+        #expect(summary.contains("- Online: 5/5 peers"))
+        #expect(summary.contains("- Relay: direct (low latency)"))
+        #expect(summary.contains("- DNS: macmini.ts.net"))
+
+        let json = ProbeCardView.prettyJSON(for: card)
+        let decoded = try ProbeCardPayload.decode(from: Data(json.utf8))
+        #expect(decoded == card)
+    }
 }

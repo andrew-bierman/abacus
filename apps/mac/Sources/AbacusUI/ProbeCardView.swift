@@ -1,4 +1,5 @@
 import AbacusKit
+import Foundation
 import SwiftUI
 
 /// Native SwiftUI renderer for an `abacus.card.v1` probe card payload.
@@ -49,6 +50,22 @@ public struct ProbeCardView: View {
         }
         .panel(.card)
         .cardOutline(selected: false)
+        .contextMenu {
+            Button {
+                Pasteboard.copy(Self.summaryText(for: card))
+                PlatformHaptics.success()
+                showFeedback("Copied", tone: .success)
+            } label: {
+                Label("Copy Details", systemImage: "doc.on.doc")
+            }
+            Button {
+                Pasteboard.copy(Self.prettyJSON(for: card))
+                PlatformHaptics.success()
+                showFeedback("Copied", tone: .success)
+            } label: {
+                Label("Copy report", systemImage: "curlybraces")
+            }
+        }
         .confirmationDialog(
             Text(verbatim: confirmTitle),
             isPresented: Binding(
@@ -102,10 +119,104 @@ public struct ProbeCardView: View {
                     Pill("out of date", tone: .warning)
                 }
             }
-            let metaLine = ProbeCardStyle.metadataLine(card)
+            let metaLine = Self.headerMetadata(for: card)
             if !metaLine.isEmpty {
                 Text(verbatim: metaLine)
                     .hint()
+            }
+        }
+    }
+
+    public static func headerMetadata(for card: ProbeCardPayload, now: Date = Date()) -> String {
+        var parts: [String] = []
+        let base = ProbeCardStyle.metadataLine(card)
+        if !base.isEmpty {
+            parts.append(base)
+        }
+        let collected = card.collectedAt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !collected.isEmpty {
+            let rel = Sanitize.line(TimeText.relative(collected, now: now)).trimmingCharacters(in: .whitespaces)
+            if !rel.isEmpty {
+                parts.append(rel)
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    public static func prettyJSON(for card: ProbeCardPayload) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(card),
+              let text = String(data: data, encoding: .utf8) else {
+            return ""
+        }
+        return text
+    }
+
+    public static func summaryText(for card: ProbeCardPayload) -> String {
+        var lines: [String] = []
+        let title = Sanitize.line(card.title).trimmingCharacters(in: .whitespaces)
+        if let subtitle = card.subtitle, !subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append("\(title) — \(Sanitize.line(subtitle).trimmingCharacters(in: .whitespaces))")
+        } else {
+            lines.append(title)
+        }
+        let baseMeta = ProbeCardStyle.metadataLine(card)
+        let collected = Sanitize.line(card.collectedAt).trimmingCharacters(in: .whitespaces)
+        let metaParts = [baseMeta, collected].filter { !$0.isEmpty }
+        if !metaParts.isEmpty {
+            lines.append(metaParts.joined(separator: " · "))
+        }
+        if let err = card.error, !err.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append("error: \(Sanitize.line(err).trimmingCharacters(in: .whitespaces))")
+        }
+        if card.stale == true {
+            lines.append("status: out of date")
+        }
+        appendSummaryLines(for: card.blocks, into: &lines)
+        return lines.joined(separator: "\n")
+    }
+
+    private static func appendSummaryLines(for blocks: [ProbeCardBlock], into lines: inout [String]) {
+        for block in blocks {
+            switch block.type {
+            case .section:
+                if let sectionTitle = block.title, !sectionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    lines.append("[\(Sanitize.line(sectionTitle).trimmingCharacters(in: .whitespaces))]")
+                }
+                if let children = block.blocks {
+                    appendSummaryLines(for: children, into: &lines)
+                }
+            case .stat:
+                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
+                let metric = ProbeCardStyle.metricText(value: block.value, unit: block.unit).trimmingCharacters(in: .whitespaces)
+                if !label.isEmpty || !metric.isEmpty {
+                    lines.append("- \(label): \(metric)")
+                }
+            case .progress:
+                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
+                let maxValue = (block.max ?? 100.0) > 0 ? (block.max ?? 100.0) : 100.0
+                let clamped = min(max(0, block.progress ?? 0), maxValue)
+                let display = ProbeCardStyle.progressDisplay(block.display, pct: (clamped / maxValue) * 100.0)
+                lines.append("- \(label): \(display)")
+            case .badge:
+                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
+                let value = Sanitize.line(block.value ?? "").trimmingCharacters(in: .whitespaces)
+                let text = Sanitize.line(block.text ?? "").trimmingCharacters(in: .whitespaces)
+                let head = !value.isEmpty ? "\(label): \(value)" : label
+                lines.append(text.isEmpty ? "- \(head)" : "- \(head) (\(text))")
+            case .kvList:
+                for item in block.items ?? [] {
+                    lines.append("- \(Sanitize.line(item.key)): \(Sanitize.line(item.value))")
+                }
+            case .sparkline:
+                let label = Sanitize.line(block.label ?? "").trimmingCharacters(in: .whitespaces)
+                let latest = ProbeCardStyle.latestSparklineText(values: block.values ?? [], unit: block.unit)
+                if !latest.isEmpty {
+                    lines.append(label.isEmpty ? "- \(latest)" : "- \(label): \(latest)")
+                }
+            case .table, .action, .unknown:
+                break
             }
         }
     }
@@ -185,6 +296,7 @@ public struct ProbeCardDeckView: View {
     public let onAction: (@MainActor (ProbeCardAction) -> Void)?
 
     @State private var selectedHost: String?
+    @State private var localAttentionOnly = false
 
     public init(
         cards: [ProbeCardPayload],
@@ -248,34 +360,120 @@ public struct ProbeCardDeckView: View {
         }
     }
 
+    public static func attentionCount(in cards: [ProbeCardPayload]) -> Int {
+        cards.reduce(into: 0) { count, card in
+            if ProbeCardStyle.needsAttention(card) {
+                count += 1
+            }
+        }
+    }
+
+    /// Stable priority order placing error/danger cards first, followed by warning, stale, and healthy cards.
+    public static func ordered(cards: [ProbeCardPayload]) -> [ProbeCardPayload] {
+        cards.enumerated().sorted { lhs, rhs in
+            let lRank = severityRank(lhs.element)
+            let rRank = severityRank(rhs.element)
+            if lRank != rRank {
+                return lRank > rRank
+            }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+
+    private static func severityRank(_ card: ProbeCardPayload) -> Int {
+        if let err = card.error, !err.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return 3
+        }
+        let maxTone = maxToneRank(cardTone: ProbeCardStyle.tone(card.tone), blocks: card.blocks)
+        if maxTone >= 2 {
+            return maxTone
+        }
+        if card.stale == true {
+            return 1
+        }
+        return 0
+    }
+
+    private static func maxToneRank(cardTone: Tone, blocks: [ProbeCardBlock]) -> Int {
+        var rank = toneRank(cardTone)
+        for block in blocks {
+            rank = max(rank, toneRank(ProbeCardStyle.tone(block.tone)))
+            if let children = block.blocks {
+                rank = max(rank, maxToneRank(cardTone: .neutral, blocks: children))
+            }
+            if rank == 3 {
+                return 3
+            }
+        }
+        return rank
+    }
+
+    private static func toneRank(_ tone: Tone) -> Int {
+        switch tone {
+        case .danger: 3
+        case .warning: 2
+        case .success, .accent, .neutral, .demo: 0
+        }
+    }
+
     public var body: some View {
         let allHosts = Self.hosts(in: cards)
         let activeHost = allHosts.contains(where: { $0.caseInsensitiveCompare(selectedHost ?? "") == .orderedSame }) ? selectedHost : nil
-        let filtered = Self.filter(cards: cards, query: searchText, host: activeHost, attentionOnly: attentionOnly)
+        let attentionTotal = Self.attentionCount(in: cards)
+        let effectiveAttentionOnly = attentionOnly || localAttentionOnly
+        let filtered = Self.ordered(
+            cards: Self.filter(cards: cards, query: searchText, host: activeHost, attentionOnly: effectiveAttentionOnly)
+        )
+        let showFilterBar = allHosts.count > 1 || (!attentionOnly && attentionTotal > 0)
 
         VStack(alignment: .leading, spacing: Space.md) {
-            if allHosts.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    AbacusGlassContainer(spacing: Space.xs) {
-                        HStack(spacing: Space.xs) {
-                            hostPill(isSelected: activeHost == nil) {
-                                PlatformHaptics.selection()
-                                selectedHost = nil
-                            } label: {
-                                Text("All")
-                            }
+            if showFilterBar {
+                HStack(alignment: .center, spacing: Space.sm) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        AbacusGlassContainer(spacing: Space.xs) {
+                            HStack(spacing: Space.xs) {
+                                if allHosts.count > 1 {
+                                    hostPill(isSelected: activeHost == nil) {
+                                        PlatformHaptics.selection()
+                                        selectedHost = nil
+                                    } label: {
+                                        Text("All")
+                                    }
 
-                            ForEach(allHosts, id: \.self) { host in
-                                let isSelected = activeHost?.caseInsensitiveCompare(host) == .orderedSame
-                                hostPill(isSelected: isSelected) {
-                                    PlatformHaptics.selection()
-                                    selectedHost = isSelected ? nil : host
-                                } label: {
-                                    Text(verbatim: host)
+                                    ForEach(allHosts, id: \.self) { host in
+                                        let isSelected = activeHost?.caseInsensitiveCompare(host) == .orderedSame
+                                        hostPill(isSelected: isSelected) {
+                                            PlatformHaptics.selection()
+                                            selectedHost = isSelected ? nil : host
+                                        } label: {
+                                            Text(verbatim: host)
+                                        }
+                                    }
+                                }
+
+                                if !attentionOnly && attentionTotal > 0 {
+                                    hostPill(isSelected: localAttentionOnly, activeTone: .warning) {
+                                        PlatformHaptics.selection()
+                                        localAttentionOnly.toggle()
+                                    } label: {
+                                        HStack(spacing: Space.xs) {
+                                            Image(systemName: "exclamationmark.triangle.fill")
+                                                .foregroundStyle(Tone.warning.color)
+                                                .accessibilityHidden(true)
+                                            Text("Needs attention")
+                                            Text(verbatim: "\(attentionTotal)")
+                                                .font(.counter)
+                                        }
+                                    }
                                 }
                             }
+                            .padding(.vertical, Space.xxs)
                         }
-                        .padding(.vertical, Space.xxs)
+                    }
+
+                    if filtered.count < cards.count {
+                        Text("Showing \(filtered.count) of \(cards.count)")
+                            .hint()
                     }
                 }
             }
@@ -284,7 +482,17 @@ public struct ProbeCardDeckView: View {
                 if cards.isEmpty {
                     EmptyState("Nothing loaded yet", symbol: "rectangle.stack", detail: "Press Command-R to refresh.")
                 } else {
-                    ContentUnavailableView.search(text: searchText)
+                    VStack(spacing: Space.sm) {
+                        ContentUnavailableView.search(text: searchText)
+                        if activeHost != nil || localAttentionOnly {
+                            Button("Show everything") {
+                                PlatformHaptics.selection()
+                                selectedHost = nil
+                                localAttentionOnly = false
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
                 }
             } else if filtered.count == 1, let only = filtered.first {
                 ProbeCardView(card: only, onAction: onAction)
@@ -301,11 +509,13 @@ public struct ProbeCardDeckView: View {
             }
         }
         .motion(Motion.quick, value: activeHost)
+        .motion(Motion.quick, value: effectiveAttentionOnly)
     }
 
     @ViewBuilder
     private func hostPill<PillLabel: View>(
         isSelected: Bool,
+        activeTone: Tone = .accent,
         action: @escaping () -> Void,
         @ViewBuilder label: () -> PillLabel
     ) -> some View {
@@ -314,10 +524,10 @@ public struct ProbeCardDeckView: View {
         } label: {
             label()
                 .font(.rowDetail.weight(isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? AnyShapeStyle(Tone.accent.color) : AnyShapeStyle(.primary))
+                .foregroundStyle(isSelected ? AnyShapeStyle(activeTone.color) : AnyShapeStyle(.primary))
                 .padding(.horizontal, Space.sm)
                 .padding(.vertical, Space.xs)
-                .liquidGlassCapsule(tone: isSelected ? .accent : nil, interactive: true, prominence: isSelected ? .regular : .subtle)
+                .liquidGlassCapsule(tone: isSelected ? activeTone : nil, interactive: true, prominence: isSelected ? .regular : .subtle)
         }
         .buttonStyle(.plain)
     }
