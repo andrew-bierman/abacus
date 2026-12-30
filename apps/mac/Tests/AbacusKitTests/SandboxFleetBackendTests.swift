@@ -197,6 +197,40 @@ import Testing
         #expect(transport.paths.count == callsBefore)
     }
 
+    @Test func probeCardsForceAndInvalidateBypassAggregatedCacheWithinTTL() async throws {
+        let store = makeStore()
+        _ = try store.addHost(name: "macmini", url: "https://macmini.tail1234.ts.net:9821")
+        let cardsJSON = #"[{"schema":"abacus.card.v1","id":"gpu-card","title":"Mac Mini GPU","collected_at":"2026-12-30T06:00:00Z","blocks":[{"type":"badge","label":"Online","tone":"ok"}]}]"#
+        let transport = StubRemoteTransport([
+            "/v1/cards": RemoteHostHTTPResponse(statusCode: 200, body: Data(cardsJSON.utf8)),
+        ])
+        let fixedNow = Date(timeIntervalSince1970: 1_798_610_400)
+        let backend = SandboxFleetBackend(
+            syncStore: store,
+            probeClient: RemoteHostProbeClient(transport: transport, now: { fixedNow }),
+            githubFetcher: { _, _ in
+                TaskSourceSnapshot(tracker: "github", root: "", readAt: fixedNow, items: [])
+            },
+            cacheTTL: 60,
+            now: { fixedNow }
+        )
+
+        let first = await backend.probeCards()
+        #expect(first.map(\.id) == ["gpu-card"])
+        let afterFirst = transport.paths.count
+        #expect(afterFirst > 0)
+
+        _ = await backend.probeCards()
+        #expect(transport.paths.count == afterFirst)
+
+        _ = await backend.probeCards(force: true)
+        #expect(transport.paths.count == afterFirst * 2)
+
+        await backend.invalidateCache()
+        _ = await backend.probeCards()
+        #expect(transport.paths.count == afterFirst * 3)
+    }
+
     @Test func failingSourceDegradesGracefullyWithoutDroppingHealthySources() async throws {
         let store = makeStore()
         _ = try store.addHost(name: "offline-box", url: "https://offline-box.tail1234.ts.net:9821")
