@@ -131,6 +131,9 @@ public final class AppModel {
     public var selectedAgentID: String?
     public var searchFocusToken = 0
     public var inspectorShown = true
+    /// The window is too narrow for both side panes (see `Layout.twoPaneMinWidth`), and whether the inspector was opened anyway.
+    var narrowWindow = false
+    var narrowInspector = false
     /// The app-wide half: the engine, its connection and the reports that take no query (shared by every window).
     public let store: EngineStore
     /// Where this window starts, for a window opened with a seed and nothing saved (`applyPendingSeed`).

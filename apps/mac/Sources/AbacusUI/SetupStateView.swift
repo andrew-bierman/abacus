@@ -20,7 +20,7 @@ struct SetupStateView: View {
                     }
                     ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
                         RowContainer {
-                            Label { Safe(s.message) } icon: { Image(systemName: Self.symbol(s.state)).foregroundStyle(Self.tone(s.state).color) }
+                            Label { Safe(s.message).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: Self.symbol(s.state)).foregroundStyle(Self.tone(s.state).color) }
                             if let c = s.command, s.state != "done" { Safe(c).font(.code).foregroundStyle(.secondary) }
                             if let onSetup, Self.offered(s) {
                                 Button("Set up...") { onSetup(s.step) }.accessibilityHint("Shows exactly what will happen. Nothing is written yet.")

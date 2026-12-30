@@ -26,13 +26,12 @@ struct ToolbarLayoutTests {
         for (name, text) in try ViewSource.files() { #expect(!text.contains("headerRow()"), "\(name) stacks a header row under the toolbar") }
     }
 
-    /// With the inspector open at the minimum window width the tasks table gets what is left of the window; its core columns
-    /// (mark, ID, Title, Status) must fit there with Title at its full minimum width and room to spare.
+    /// With the inspector open at the minimum window width the sidebar is away and the tasks table gets what is left of the
+    /// window; its core columns (mark, Title, Status) fit there with Title at its full minimum width.
     @Test func coreTaskColumnsFitTheMinimumWindowWithTheInspector() {
-        let pad = ColumnFit.cellPadding
-        let core = [IconSize.tableMark, Column.id.min, Column.title.min, Column.state.min].reduce(0) { $0 + $1 + pad }
-        let table = Layout.windowMinWidth - Layout.sidebar.ideal - Layout.inspector.ideal
-        #expect(core + 80 <= table, "Title keeps 80 points beyond its minimum: core columns need \(core) but the table gets \(table)")
+        let table = TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: true)
+        #expect(TaskColumns.core + TaskColumns.slack <= table, "core columns need \(TaskColumns.core) but the table gets \(table)")
+        #expect(TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: false) >= Layout.contentMinWidth)
     }
 
     /// The whole plan as a string, so a table of cases reads at a glance: P priority, I id, J project, A age, S assignee.
@@ -81,10 +80,10 @@ struct ToolbarLayoutTests {
         }
     }
 
-    /// At the minimum window with the inspector open, All workspaces keeps the Project column and the default sort's column
-    /// (Priority), so the header can show the sort arrow; one workspace also keeps ID.
-    @Test func minimumWindowWithInspectorKeepsProjectAndTheSortedColumn() {
-        let table = TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: true)
+    /// With both panes open in the narrowest window that shows both, All workspaces keeps the Project column and the default
+    /// sort's column (Priority), so the header can show the sort arrow; one workspace also keeps ID.
+    @Test func twoPaneWindowKeepsProjectAndTheSortedColumn() {
+        let table = TaskColumns.tableWidth(window: 1240, inspectorOpen: true)
         let all = TaskColumns(width: table, allWorkspaces: true)
         #expect(all.priority && all.id && all.project)
         let one = TaskColumns(width: table, allWorkspaces: false)
@@ -94,27 +93,28 @@ struct ToolbarLayoutTests {
 
     /// The default sort is Priority, so the table has to draw that column whenever the sorted column is one of the optional ones.
     @Test func headerSortNamesAColumnTheTableDraws() {
-        let c = TaskColumns(width: TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: true), allWorkspaces: true)
+        let c = TaskColumns(width: TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: false), allWorkspaces: true)
         #expect(c.priority, "the default (priority) sort has a column to carry the arrow")
     }
 
-    /// Agent, State, Task and Last activity are never dropped; the rest join Context, Branch, Repo and always fit.
+    /// Agent, State and Task are never dropped; the rest join Last activity, Context, Branch, Repo and always fit.
     @Test func agentsTableKeepsItsCoreColumnsAndNeverOverflows() {
         let core = AgentColumns.core.reduce(0, +) + ColumnFit.slack
         let none = AgentColumns(width: core - 1)
-        #expect(!none.context && !none.branch && !none.repo)
+        #expect(!none.age && !none.context && !none.branch && !none.repo)
         var seen: [String] = []
         for w in stride(from: core, through: 1600, by: 1) {
             let c = AgentColumns(width: w)
-            let p = (c.context ? "C" : "") + (c.branch ? "B" : "") + (c.repo ? "R" : "")
+            let p = (c.age ? "A" : "") + (c.context ? "C" : "") + (c.branch ? "B" : "") + (c.repo ? "R" : "")
             if seen.last != p { seen.append(p) }
         }
-        #expect(seen == ["", "C", "CB", "CBR"])
+        #expect(seen == ["", "A", "AC", "ACB", "ACBR"])
         for window in stride(from: Layout.windowMinWidth, through: 2400, by: 20) {
             for inspector in [false, true] {
                 let table = TaskColumns.tableWidth(window: window, inspectorOpen: inspector)
                 let c = AgentColumns(width: table)
                 var need = AgentColumns.core.reduce(0, +)
+                if c.age { need += ColumnFit.need(Column.age) }
                 if c.context { need += ColumnFit.need(Column.name) }
                 if c.branch { need += ColumnFit.need(Column.branch) }
                 if c.repo { need += ColumnFit.need(Column.person) }

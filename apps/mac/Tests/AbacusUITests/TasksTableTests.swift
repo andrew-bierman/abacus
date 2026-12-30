@@ -57,8 +57,8 @@ import Testing
         #expect(TaskTableLayout.Col.allCases.reduce(0) { $0 + $1.arrowRoom } <= ColumnFit.slack)
     }
 
-    @Test func priorityStaysInTheMinimumWindowWithTheInspectorOpen() {
-        let table = TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: true)
+    @Test func priorityStaysWithBothPanesOpenInAWideWindow() {
+        let table = TaskColumns.tableWidth(window: 1240, inspectorOpen: true)
         #expect(TaskTableLayout.columns(TaskColumns(width: table, allWorkspaces: true)).contains(.priority))
         #expect(TaskTableLayout.columns(TaskColumns(width: table, allWorkspaces: false)).contains(.priority))
     }
@@ -152,7 +152,7 @@ import Testing
     @Test func narrowingTheTableDropsColumnsAndKeepsTitleAndStatus() {
         let (_, t) = make([row(1)], width: 5000)
         #expect(t.tableColumns.count == 8)
-        let narrow = TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: true)
+        let narrow = TaskColumns.tableWidth(window: Layout.windowMinWidth, inspectorOpen: false)
         let (_, n) = make([row(1)], width: narrow)
         let ids = n.tableColumns.map(\.identifier.rawValue)
         #expect(ids.contains("title") && ids.contains("status") && ids.contains("priority"))

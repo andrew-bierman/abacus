@@ -33,9 +33,11 @@ struct TaskColumns: Equatable {
         }
     }
 
-    /// The table's width in a window: what is left of it after the sidebar and, when open, the inspector.
+    /// The table's width in a window: what is left of it after the sidebar and, when open, the inspector (which in a narrow
+    /// window takes the sidebar's place).
     static func tableWidth(window: CGFloat, inspectorOpen: Bool) -> CGFloat {
-        window - Layout.sidebar.ideal - (inspectorOpen ? Layout.inspector.ideal : 0)
+        let sidebarShown = !inspectorOpen || window >= Layout.twoPaneMinWidth
+        return window - (sidebarShown ? Layout.sidebar.ideal : 0) - (inspectorOpen ? Layout.inspector.ideal : 0)
     }
 
     /// `fleet:ac-12` in a table that has a Project column reads `ac-12`.
@@ -183,6 +185,10 @@ struct TasksToolbar: ToolbarContent {
             Button { model.beginNewTask() } label: { Label("New Task", systemImage: "plus") }
                 .help("Create a task. You review the exact change first.")
             ChangeMenu(model: model)
+        }
+        ToolbarItem {
+            Button { model.taskInspectorOpen.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
+                .help("Show or hide the selected task's details")
         }
         RefreshToolbarItem(model: model)
     }

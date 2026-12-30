@@ -196,6 +196,8 @@ window, Shift-Command-N new task, Option-Command-N new post, Shift-Command-F sea
 Shift-Command-B change marked, Option-Command-L list or tree, Option-Command-I inspector. The sidebar section,
 filters, project, scope, inspector, selection and tree/list choice are restored per window (`SceneStorage`; no task text, no marks).
 
+Window width: 700 is the least (`Layout.windowMinWidth`). From 960 (`Layout.twoPaneMinWidth`) the sidebar and the inspector can both be open. Below it the inspector starts closed, opening it hides the sidebar, and asking for the sidebar closes it; the choice made in a wide window is kept (`PaneFit.swift`). Tables leave out their lower-priority columns and the toolbar overflows. `WINDOW_PICTURES=DIR swift test --filter WindowPictures` draws every screen at 700, 900 and 1240 off screen.
+
 Windows: File > New Window (Command-N) opens another window with its own section, selection, filters and inspector; the system's
 Window > Merge All Windows makes them tabs. "Open in New Window" is in the context menu of a task row, a sidebar row and the project
 filter. The title is the section, with the project as the subtitle when the window is filtered to one. All windows share one engine

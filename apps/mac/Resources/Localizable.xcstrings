@@ -1969,6 +1969,17 @@
         }
       }
     },
+    "Inspector" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inspector"
+          }
+        }
+      }
+    },
     "Interface" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2592,17 +2603,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing was changed"
-          }
-        }
-      }
-    },
-    "offline" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "offline"
           }
         }
       }
@@ -3377,17 +3377,6 @@
         }
       }
     },
-    "Search everything, e.g. in:tasks lease" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search everything, e.g. in:tasks lease"
-          }
-        }
-      }
-    },
     "Sections" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3626,6 +3615,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show or Hide Inspector"
+          }
+        }
+      }
+    },
+    "Show or hide the selected task's details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or hide the selected task's details"
           }
         }
       }
@@ -4539,6 +4539,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "n/a"
+          }
+        }
+      }
+    },
+    "offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
           }
         }
       }

@@ -239,14 +239,14 @@ struct QueuesView: View {
     }
 }
 
-/// The agents table's optional columns at a given width. Agent, State, Task and Last activity always stay; Context, then
-/// Branch, then Repo join as the table widens.
+/// The agents table's optional columns at a given width. Agent, State and Task always stay; Last activity, then Context,
+/// Branch and Repo join as the table widens.
 struct AgentColumns: Equatable {
-    let context: Bool, branch: Bool, repo: Bool
-    static var core: [CGFloat] { [Column.agent, Column.state, Column.wide, Column.age].map(ColumnFit.need) }
+    let age: Bool, context: Bool, branch: Bool, repo: Bool
+    static var core: [CGFloat] { [Column.agent, Column.state, Column.wide].map(ColumnFit.need) }
     init(width: CGFloat) {
-        let p = ColumnFit.plan(width: width, core: Self.core, optional: [Column.name, Column.branch, Column.person])
-        context = p[0]; branch = p[1]; repo = p[2]
+        let p = ColumnFit.plan(width: width, core: Self.core, optional: [Column.age, Column.name, Column.branch, Column.person])
+        age = p[0]; context = p[1]; branch = p[2]; repo = p[3]
     }
 }
 
@@ -295,7 +295,7 @@ struct AgentsView: View {
                                     if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(maxWidth: RowMetrics.cellGauge) } else { Text(verbatim: "") }
                                 }.width(Column.name)
                             }
-                            TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age)
+                            if cols.age { TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age) }
                         }
                         .platformNoAlternatingRowBackgrounds()
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
@@ -353,8 +353,8 @@ private struct CompactAgentCardRow: View {
     }
 }
 
-/// A compact strip of the machine's CPU, memory and load. Scrolls horizontally on compact iOS widths
-/// instead of clipping, and hides automatically when no vitals are available.
+/// A compact strip of the machine's CPU, memory and load. Wraps onto more lines where one is too short,
+/// and hides automatically when no vitals are available.
 struct HostStrip: View {
     let host: HostVitals?
     let tokenRate: Double?
@@ -371,22 +371,23 @@ struct HostStrip: View {
         return String(format: "%.2f %.2f %.2f", l[0], l[1], l[2])
     }
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Space.xl) {
-                if let h = host {
-                    if let c = Self.cpuText(h) { item(Text("CPU"), c) }
-                    if let m = Self.memText(h) { item(Text("Memory"), m) }
-                    if let l = Self.loadText(h) { item(Text("Load"), l) }
-                }
-                if let r = tokenRate { item(Text("Token rate"), "\(Int(r)) per minute") }
-            }
-            .font(.callout)
-            .screenInset()
-            .frame(maxWidth: .infinity, alignment: .leading)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.xl) { items }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.fieldWidth), alignment: .leading)], alignment: .leading, spacing: Space.xs) { items }
         }
-        .scrollIndicators(.hidden)
+        .font(.callout)
+        .screenInset()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+    }
+    @ViewBuilder private var items: some View {
+        if let h = host {
+            if let c = Self.cpuText(h) { item(Text("CPU"), c) }
+            if let m = Self.memText(h) { item(Text("Memory"), m) }
+            if let l = Self.loadText(h) { item(Text("Load"), l) }
+        }
+        if let r = tokenRate { item(Text("Token rate"), "\(Int(r)) per minute") }
     }
     private func item(_ title: Text, _ value: String) -> some View {
         HStack(spacing: Space.sm) { title.foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }

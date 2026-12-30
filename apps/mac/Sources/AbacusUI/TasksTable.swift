@@ -32,6 +32,9 @@ enum TaskTableLayout {
         var arrowRoom: CGFloat { (self == .priority || self == .age) ? 10 : 0 }
         /// AppKit puts this much between columns by itself (what `ColumnFit.cellPadding` counts as the table's padding).
         static let columnGap: CGFloat = 2
+        /// Room left free per column: AppKit sometimes puts more than `columnGap` around one (seen: 3 pt), and a table wider
+        /// than its view by even that much scrolls sideways.
+        static let spare: CGFloat = 2
         var minWidth: CGFloat { bounds.min + ColumnFit.cellPadding - Self.columnGap + arrowRoom }
         var idealWidth: CGFloat { bounds.ideal + ColumnFit.cellPadding - Self.columnGap + arrowRoom }
         /// The columns whose header sorts the list (the ones that are one of the engine's keys).
@@ -149,7 +152,7 @@ final class TasksTableHost {
         table.allowsMultipleSelection = true
         table.allowsColumnReordering = false
         table.allowsColumnResizing = true
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle // only Title has the autoresizing mask: it takes up what the table's own spacing leaves
+        table.columnAutoresizingStyle = .noColumnAutoresizing // `applyWidths` sets every width itself; AppKit's resizing grew Title back to an old, wider table
         table.usesAlternatingRowBackgroundColors = false
         table.intercellSpacing = NSSize(width: 0, height: 1)
         table.gridStyleMask = .solidHorizontalGridLineMask
@@ -219,7 +222,9 @@ final class TaskTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
         let shapeChanged = wanted != cols
         if shapeChanged { cols = wanted; rebuildColumns(table) }
         // A table that has not been laid out yet (width infinity) keeps the ideal widths.
-        let w = newWidth.isFinite ? newWidth : wanted.reduce(0) { $0 + $1.idealWidth }
+        // `newWidth` is the whole scroll view; a scroller that is always shown (a Mac with a mouse) takes its own width of it.
+        let scroller = table.enclosingScrollView?.scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let w = newWidth.isFinite ? newWidth - scroller : wanted.reduce(0) { $0 + $1.idealWidth }
         if shapeChanged || w != width { width = w; applyWidths(table) }
 
         if newRows != rows || newMarks != marks || shapeChanged {
@@ -259,14 +264,14 @@ final class TaskTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
             let c = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(col.rawValue))
             c.title = col.header
             c.minWidth = col.minWidth
-            c.resizingMask = col == .mark ? [] : (col == .title ? [.autoresizingMask, .userResizingMask] : .userResizingMask)
+            c.resizingMask = col == .mark ? [] : .userResizingMask
             if let s = col.sortColumn { c.sortDescriptorPrototype = NSSortDescriptor(key: s.rawValue, ascending: true) }
             table.addTableColumn(c)
         }
     }
 
     private func applyWidths(_ table: NSTableView) {
-        for (c, w) in zip(table.tableColumns, TaskTableLayout.widths(cols, available: width)) { c.width = w }
+        for (c, w) in zip(table.tableColumns, TaskTableLayout.widths(cols, available: width - TaskTableLayout.Col.spare * CGFloat(cols.count))) { c.width = w }
     }
 
     // MARK: data
