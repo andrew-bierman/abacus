@@ -11,6 +11,17 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
+// allocBytesPerRun measures the stack-independent heap bytes allocated by one call.
+func allocBytesPerRun(fn func()) int64 {
+	r := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			fn()
+		}
+	})
+	return r.AllocedBytesPerOp()
+}
+
 func TestKanbanLargeColumnWindowsWithoutAllocatingFullSlice(t *testing.T) {
 	const n = 5000
 	cards := make([]core.KanbanCard, n)
@@ -46,6 +57,10 @@ func TestKanbanLargeColumnWindowsWithoutAllocatingFullSlice(t *testing.T) {
 	})
 	if allocs > 600 {
 		t.Errorf("columnBody(%d cards, 18 rows) allocated %.0f times, want <= 600", n, allocs)
+	}
+	bytes := allocBytesPerRun(func() { _ = s.columnBody(col, true, true, 40, 18) })
+	if bytes > 64<<10 {
+		t.Errorf("columnBody(%d cards, 18 rows) allocated %d bytes, want <= %d: it must not allocate O(N) rows", n, bytes, 64<<10)
 	}
 }
 
@@ -92,7 +107,7 @@ func TestKanbanCacheAndPlacementAvoidO_NScans(t *testing.T) {
 
 func TestWholeGraphWindowReusesCachedIndicesAcrossCursorMoves(t *testing.T) {
 	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
-	const n = 400
+	const n = 4000
 	snap := core.TaskSnapshot{ReadAt: now, Issues: make([]core.TaskIssue, n)}
 	for i := 0; i < n; i++ {
 		var deps []core.TaskDep
@@ -147,10 +162,17 @@ func TestWholeGraphWindowReusesCachedIndicesAcrossCursorMoves(t *testing.T) {
 	if allocs > 800 {
 		t.Errorf("wholeWindowLines(%d nodes, 20 rows) allocated %.0f times, want <= 800", n, allocs)
 	}
+	bytes := allocBytesPerRun(func() { _ = s.wholeWindowLines(gv, 80, 20) })
+	if bytes > 64<<10 {
+		t.Errorf("wholeWindowLines(%d nodes, 20 rows) allocated %d bytes, want <= %d: it must not allocate O(N) lines", n, bytes, 64<<10)
+	}
 }
 
 func TestGraphCanvasASCIIRuneSwitchMatchesThemeG(t *testing.T) {
-	th := asciiTheme()
+	th := asciiTheme().WithASCII(true)
+	if !th.ascii {
+		t.Fatal("test theme must have ASCII rendering enabled")
+	}
 	boxRunes := []rune{' ', '─', '━', '│', '┃', '║', '═', '┌', '┐', '└', '┘', '├', '┤', '┬', '┴', '┼', '┏', '┓', '┗', '┛', '┳', '┻', '╔', '╗', '╚', '╝', '╤', '╧'}
 	var b strings.Builder
 	for _, r := range boxRunes {
