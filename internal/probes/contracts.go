@@ -424,16 +424,11 @@ func skipJSONValue(b []byte, i int) int {
 	}
 }
 
+var schemaKeyBytes = []byte("schema")
+
 func isSchemaKey(b []byte) bool {
-	if len(b) != 6 {
-		return false
-	}
-	return (b[0]|0x20) == 's' &&
-		(b[1]|0x20) == 'c' &&
-		(b[2]|0x20) == 'h' &&
-		(b[3]|0x20) == 'e' &&
-		(b[4]|0x20) == 'm' &&
-		(b[5]|0x20) == 'a'
+	// Match encoding/json's struct-tag matching (Unicode simple folding), not only ASCII case.
+	return bytes.EqualFold(b, schemaKeyBytes)
 }
 
 // Validate checks required fields, timestamps, and numeric bounds of QuotaPayload.

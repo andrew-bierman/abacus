@@ -24,6 +24,8 @@ func TestPeekTopLevelSchemaDifferentialAndEdgeCases(t *testing.T) {
 		{"case-insensitive key", `{"Schema":"abacus.tasks.v1","entries":[]}`, SchemaTasksV1, true},
 		{"duplicate schema falls back", `{"schema":"abacus.quota.v1","schema":"abacus.spend.v1"}`, "", false},
 		{"duplicate case-insensitive falls back", `{"Schema":"abacus.quota.v1","schema":"abacus.spend.v1"}`, "", false},
+		{"unicode-folded key", `{"ſchema":"abacus.tasks.v1","entries":[]}`, SchemaTasksV1, true},
+		{"duplicate unicode-folded falls back", `{"schema":"abacus.quota.v1","ſchema":"abacus.spend.v1"}`, "", false},
 		{"escaped key falls back", `{"\u0073chema":"abacus.quota.v1"}`, "", false},
 		{"escaped value falls back", `{"schema":"abacus.quota.\u00761"}`, "", false},
 		{"non-string schema falls back", `{"schema":7}`, "", false},
@@ -53,6 +55,16 @@ func TestPeekTopLevelSchemaDifferentialAndEdgeCases(t *testing.T) {
 	}
 	if _, ok := got.(QuotaPayload); !ok {
 		t.Fatalf("DecodeEnvelope(duplicate schema) = %T, want QuotaPayload", got)
+	}
+
+	// A Unicode-folded duplicate key uses the same last-key-wins precedence as encoding/json.
+	foldDupPayload := []byte(`{"schema":"abacus.quota.v1","ſchema":"abacus.spend.v1","collected_at":"2026-12-28T22:00:00Z","entries":[]}`)
+	got, err = DecodeEnvelope(foldDupPayload)
+	if err != nil {
+		t.Fatalf("DecodeEnvelope(folded duplicate schema): %v", err)
+	}
+	if _, ok := got.(SpendPayload); !ok {
+		t.Fatalf("DecodeEnvelope(folded duplicate schema) = %T, want SpendPayload", got)
 	}
 
 	// Escaped schema value must still decode cleanly via fallback.
