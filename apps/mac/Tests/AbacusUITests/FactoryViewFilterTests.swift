@@ -61,4 +61,30 @@ import Testing
         #expect(byHost.attention.isEmpty)
         #expect(byHost.events.map(\.id) == ["ag-1"])
     }
+
+    @Test func filterPreservesSpendAndOfflineLanes() {
+        var snap = sampleSnapshot()
+        snap = FactorySnapshot(
+            attention: snap.attention,
+            lanes: [
+                FactoryHostLane(host: "nucbox", spendSummary: "$12.50 · 150K", activeCount: 1, stalledCount: 1, items: snap.lanes[0].items),
+                FactoryHostLane(host: "hetzner-5", offline: true),
+            ],
+            events: snap.events,
+            offlineHosts: ["hetzner-5"],
+            totalRuns: snap.totalRuns,
+            totalAgents: snap.totalAgents,
+            needsYouCount: 2,
+            hostCount: 2
+        )
+
+        let attn = FactoryView.filter(snapshot: snap, query: "", attentionOnly: true)
+        #expect(attn.lanes.count == 2)
+        #expect(attn.lanes[0].spendSummary == "$12.50 · 150K")
+        #expect(attn.lanes[1].host == "hetzner-5")
+        #expect(attn.lanes[1].offline == true)
+
+        let byOffline = FactoryView.filter(snapshot: snap, query: "offline", attentionOnly: false)
+        #expect(byOffline.lanes.map(\.host) == ["hetzner-5"])
+    }
 }
