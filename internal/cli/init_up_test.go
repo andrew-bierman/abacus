@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/probes"
@@ -239,5 +242,240 @@ func TestUpCommand_WarnsOnUnsetTokenEnvAndCollectsProbesConcurrently(t *testing.
 	q, err := prod(context.Background())
 	if err != nil || len(q.Entries) != 2 || q.Entries[0].Account != "a1" || q.Entries[1].Account != "a2" {
 		t.Fatalf("unexpected concurrent quota entries: (%+v, %v)", q.Entries, err)
+	}
+}
+
+func TestInitCommand_JoinMergesIntoExistingConfigAndProbesHealthz(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	outPath := filepath.Join(dir, "config.toml")
+	existing := `version = 1
+
+[hub]
+mode = "local"
+listen = "127.0.0.1:8443"
+token_env = "ABACUS_HOST_TOKEN"
+
+[[tasks.localtasks]]
+name = "work"
+path = "` + dir + `"
+kind = "tickets"
+
+[[probes]]
+name = "cswap-quota"
+preset = "cswap"
+contract = "abacus.quota.v1"
+cmd = ["cswap", "status", "--json"]
+ttl = 60
+`
+	if err := os.WriteFile(outPath, []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := initOptions{
+		LookPath: func(string) (string, error) { return "", os.ErrNotExist },
+		Cwd:      func() (string, error) { return dir, nil },
+	}
+
+	joinURL := srv.URL + "?host=macmini&token_env=ABACUS_MACMINI_TOKEN"
+	var out, errOut bytes.Buffer
+	code := runInitWith([]string{"--join", joinURL, "--yes", "--out", outPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts)
+	if code != core.ExitOK {
+		t.Fatalf("join code=%d err=%q", code, errOut.String())
+	}
+	var res struct {
+		Written      bool               `json:"written"`
+		Merged       bool               `json:"merged"`
+		AddedHosts   int                `json:"added_hosts"`
+		UpdatedHosts int                `json:"updated_hosts"`
+		JoinedHost   *joinedHostSummary `json:"joined_host"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("decode join json: %v (%q)", err, out.String())
+	}
+	if !res.Written || !res.Merged || res.AddedHosts != 1 || res.JoinedHost == nil || !res.JoinedHost.Reachable {
+		t.Fatalf("unexpected join report: %+v", res)
+	}
+
+	cfg, err := core.LoadDeclarativeConfig(outPath)
+	if err != nil {
+		t.Fatalf("merged config failed validation: %v", err)
+	}
+	if cfg.Hub.Mode != "hub" {
+		t.Fatalf("expected mode upgraded to hub, got %q", cfg.Hub.Mode)
+	}
+	if len(cfg.Hub.Hosts) != 1 || cfg.Hub.Hosts[0].Name != "macmini" || cfg.Hub.Hosts[0].URL != srv.URL || cfg.Hub.Hosts[0].BearerTokenEnv != "ABACUS_MACMINI_TOKEN" {
+		t.Fatalf("unexpected merged hosts: %+v", cfg.Hub.Hosts)
+	}
+	if len(cfg.Tasks.LocalTasks) != 1 || len(cfg.Probes) != 1 || cfg.Probes[0].Name != "cswap-quota" {
+		t.Fatalf("merge clobbered existing tasks/probes: tasks=%+v probes=%+v", cfg.Tasks.LocalTasks, cfg.Probes)
+	}
+
+	// Joining the same host again updates in place without duplicating.
+	out.Reset()
+	errOut.Reset()
+	code = runInitWith([]string{"--join", srv.URL, "--host", "macmini", "--token-env", "UPDATED_TOKEN", "--yes", "--out", outPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts)
+	if code != core.ExitOK {
+		t.Fatalf("second join code=%d err=%q", code, errOut.String())
+	}
+	cfg, err = core.LoadDeclarativeConfig(outPath)
+	if err != nil || len(cfg.Hub.Hosts) != 1 || cfg.Hub.Hosts[0].BearerTokenEnv != "UPDATED_TOKEN" {
+		t.Fatalf("expected in-place host update, got hosts=%+v err=%v", cfg.Hub.Hosts, err)
+	}
+
+	// Reject unsafe pairing URLs and raw secret token_env values.
+	for _, bad := range []string{
+		"http://user:secret@macmini.ts.net:8443",
+		"file:///etc/passwd",
+		"http://macmini.ts.net:8443?token_env=not-valid-env!",
+		"http://macmini.ts.net:8443?token_env=GITHUB_TOKEN",
+	} {
+		out.Reset()
+		errOut.Reset()
+		if got := runInitWith([]string{"--join", bad, "--yes", "--out", outPath}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts); got != core.ExitUsage {
+			t.Fatalf("expected ExitUsage for bad join URL %q, got %d", bad, got)
+		}
+	}
+}
+
+func TestInitCommand_TailscaleMobileFilterProbeReachableOnlyAndMerge(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	outPath := filepath.Join(dir, "config.toml")
+
+	tsJSON := []byte(`{
+		"Self": {"DNSName": "nucbox.tailnet.ts.net."},
+		"Peer": {
+			"p1": {"HostName": "macmini", "DNSName": "macmini.tailnet.ts.net.", "Online": true, "OS": "macOS"},
+			"p2": {"HostName": "hetzner-5", "DNSName": "hetzner-5.tailnet.ts.net.", "Online": true, "OS": "linux"},
+			"p3": {"HostName": "andrew-iphone", "DNSName": "iphone.tailnet.ts.net.", "Online": true, "OS": "iOS"},
+			"p4": {"HostName": "tablet", "DNSName": "tablet.tailnet.ts.net.", "Online": true, "OS": "android"},
+			"p5": {"HostName": "ip-worker", "DNSName": "", "TailscaleIPs": ["100.64.2.9"], "Online": true, "OS": "linux"}
+		}
+	}`)
+
+	opts := initOptions{
+		LookPath: func(name string) (string, error) {
+			if name == "tailscale" {
+				return "/usr/bin/tailscale", nil
+			}
+			return "", os.ErrNotExist
+		},
+		Cwd:             func() (string, error) { return dir, nil },
+		TailscaleStatus: func(context.Context) ([]byte, error) { return tsJSON, nil },
+		ProbeHealth: func(_ context.Context, baseURL string) (bool, time.Duration) {
+			if baseURL == "http://macmini.tailnet.ts.net:8443" {
+				return true, 12 * time.Millisecond
+			}
+			return false, 0
+		},
+	}
+
+	var out, errOut bytes.Buffer
+	code := runInitWith([]string{"--tailscale", "--probe-peers", "--reachable-only", "--yes", "--out", outPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts)
+	if code != core.ExitOK {
+		t.Fatalf("tailscale probe code=%d err=%q", code, errOut.String())
+	}
+	var res struct {
+		Written           bool            `json:"written"`
+		SkippedMobile     int             `json:"skipped_mobile"`
+		TailscalePeers    []tailscalePeer `json:"tailscale_peers"`
+		BootstrapCommands []string        `json:"bootstrap_commands"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("decode json: %v (%q)", err, out.String())
+	}
+	if !res.Written || res.SkippedMobile != 2 {
+		t.Fatalf("expected written=true and skipped_mobile=2, got %+v", res)
+	}
+	if len(res.TailscalePeers) != 3 {
+		t.Fatalf("expected 3 non-mobile compute peers [hetzner-5, ip-worker, macmini], got %+v", res.TailscalePeers)
+	}
+	if len(res.BootstrapCommands) != 2 {
+		t.Fatalf("expected 2 bootstrap commands for unreachable compute peers, got %+v", res.BootstrapCommands)
+	}
+
+	cfg, err := core.LoadDeclarativeConfig(outPath)
+	if err != nil {
+		t.Fatalf("LoadDeclarativeConfig failed: %v", err)
+	}
+	if len(cfg.Hub.Hosts) != 1 || cfg.Hub.Hosts[0].Name != "macmini" || cfg.Hub.Hosts[0].URL != "http://macmini.tailnet.ts.net:8443" {
+		t.Fatalf("--reachable-only should keep only reachable macmini on probed http URL, got %+v", cfg.Hub.Hosts)
+	}
+
+	// Running with --tailscale --merge --include-mobile adds the remaining peers without wiping macmini.
+	out.Reset()
+	errOut.Reset()
+	code = runInitWith([]string{"--tailscale", "--include-mobile", "--merge", "--yes", "--out", outPath, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"}, opts)
+	if code != core.ExitOK {
+		t.Fatalf("tailscale merge code=%d err=%q", code, errOut.String())
+	}
+	cfg, err = core.LoadDeclarativeConfig(outPath)
+	if err != nil {
+		t.Fatalf("merged config invalid: %v", err)
+	}
+	if len(cfg.Hub.Hosts) != 5 {
+		t.Fatalf("expected all 5 peers after --include-mobile --merge, got %d: %+v", len(cfg.Hub.Hosts), cfg.Hub.Hosts)
+	}
+	// The unprobed merge keeps the probed URL of the host already there.
+	if cfg.Hub.Hosts[0].Name != "macmini" || cfg.Hub.Hosts[0].URL != "http://macmini.tailnet.ts.net:8443" {
+		t.Fatalf("merge replaced a configured host: %+v", cfg.Hub.Hosts[0])
+	}
+}
+
+func TestUpCommand_EmitsJoinCommandRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := "version = 1\n[hub]\nmode = \"hub\"\nlisten = \"127.0.0.1:0\"\ntoken_env = \"ABACUS_TEST_TOKEN\"\n"
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	code := Run([]string{"up", "--config", cfgPath, "--once", "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK {
+		t.Fatalf("up json code=%d err=%q", code, errOut.String())
+	}
+	var payload struct {
+		URL         string `json:"url"`
+		JoinCommand string `json:"join_command"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("decode up json: %v", err)
+	}
+	if !strings.Contains(payload.JoinCommand, "init --join '") || !strings.Contains(payload.JoinCommand, "token_env=ABACUS_TEST_TOKEN") {
+		t.Fatalf("unexpected join_command: %q", payload.JoinCommand)
+	}
+
+	// Extract quoted URL from join_command and verify parseJoinHost round-trips cleanly.
+	start := strings.Index(payload.JoinCommand, "'")
+	end := strings.LastIndex(payload.JoinCommand, "'")
+	if start < 0 || end <= start {
+		t.Fatalf("join_command missing quoted URL: %q", payload.JoinCommand)
+	}
+	joined, err := parseJoinHost(payload.JoinCommand[start+1:end], "", "")
+	if err != nil {
+		t.Fatalf("parseJoinHost round-trip failed: %v", err)
+	}
+	if joined.URL != payload.URL || joined.BearerTokenEnv != "ABACUS_TEST_TOKEN" {
+		t.Fatalf("round-trip mismatch: got %+v want url=%q", joined, payload.URL)
+	}
+
+	// Text mode also surfaces Join from hub hint.
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"up", "--config", cfgPath, "--once", "--no-qr"}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK || !strings.Contains(out.String(), "Join from hub:") {
+		t.Fatalf("expected Join from hub hint in text mode, got code=%d out=%q", code, out.String())
 	}
 }

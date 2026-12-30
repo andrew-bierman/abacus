@@ -76,10 +76,11 @@ func (v *View) List(o ListOptions) core.TaskListReport {
 	if o.Sort.Key == "" {
 		o.Sort = DefaultSort()
 	}
+	matcher := o.Query.Compile(v.now)
 	rows := make([]*row, 0, len(v.rows))
 	for i := range v.rows {
 		r := &v.rows[i]
-		if o.Preset.keeps(r) && (o.Query.Empty() || o.Query.Match(r, v.now)) {
+		if o.Preset.keeps(r) && (matcher.Empty() || matcher.Match(r)) {
 			rows = append(rows, r)
 		}
 	}
