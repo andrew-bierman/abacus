@@ -162,3 +162,28 @@ func TestGraphCanvasASCIIRuneSwitchMatchesThemeG(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphKeysIgnoreStaleCacheWhenDependenciesAreUnknown(t *testing.T) {
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	snap := core.TaskSnapshot{ReadAt: now, Issues: []core.TaskIssue{
+		{ID: "ac-0001", Title: "Focus", Status: "open", UpdatedAt: now, CreatedAt: now},
+		{ID: "ac-0002", Title: "Blocker", Status: "open", UpdatedAt: now, CreatedAt: now,
+			Deps: []core.TaskDep{{Type: "blocks", DependsOn: "ac-0001"}}},
+	}}
+	s := newTasksSection(core.Providers{}, &config{audit: &memAudit{}})
+	s.SetTheme(asciiTheme())
+	s.Update(tea.WindowSizeMsg{Width: 120, Height: 28})
+	s.Update(tasksMsg{report: fixtureTasks()})
+	s.Update(taskSnapshotMsg{snap: snap})
+	s.list.cur = viewGraph
+	_ = s.View() // populate the graph and its selection cache
+	before := s.graph.sel
+	if before == "" {
+		t.Fatal("expected a selected graph node before losing dependency data")
+	}
+	s.list.depsUnknown = true
+	s.graphKeys(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")})
+	if s.graph.sel != before {
+		t.Fatalf("a graph without dependency data moved the selection from %q to %q", before, s.graph.sel)
+	}
+}

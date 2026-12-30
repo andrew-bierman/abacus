@@ -183,7 +183,7 @@ func (s *tasksSection) graphModel() core.GraphView {
 	if gs.focus == "" || gs.focus != gs.gv.Focus {
 		gs.focus = gs.gv.Focus
 	}
-	seq, seqIdx := gs.cachedSeq(graphBoxes(w, gs.whole))
+	seq, seqIdx := gs.cachedSeq(gs.gv, graphBoxes(w, gs.whole))
 	if len(seq) > 0 {
 		if _, ok := seqIdx[gs.sel]; !ok {
 			gs.sel = seq[0]
@@ -246,8 +246,11 @@ func (gs *graphState) rebuildGraphCache() {
 	}
 }
 
-func (gs *graphState) cachedSeq(boxes bool) ([]string, map[string]int) {
-	if gs.gv.Mode == core.GraphNeighborhood && !boxes {
+func (gs *graphState) cachedSeq(gv core.GraphView, boxes bool) ([]string, map[string]int) {
+	if len(gv.Nodes) == 0 {
+		return nil, nil
+	}
+	if gv.Mode == core.GraphNeighborhood && !boxes {
 		return gs.seqOut, gs.seqOutIdx
 	}
 	return gs.seqBoxes, gs.seqBoxesIdx
@@ -305,7 +308,7 @@ func (s *tasksSection) graphKeys(k tea.KeyMsg) (tea.Cmd, bool) {
 	gs := &s.graph
 	gv := s.graphModel()
 	boxes := graphBoxes(s.width(), gs.whole)
-	seq, seqIdx := gs.cachedSeq(boxes)
+	seq, seqIdx := gs.cachedSeq(gv, boxes)
 	at, ok := seqIdx[gs.sel]
 	if !ok {
 		at = -1
