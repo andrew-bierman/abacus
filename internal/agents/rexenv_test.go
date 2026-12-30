@@ -46,14 +46,14 @@ func TestTermOfPrefersRex(t *testing.T) {
 		listed  bool // whether tmux lists pid 400 as a pane
 		want    string
 	}{
-		"rex block":                     {[]string{"bash", "rex", "systemd"}, testBlock, false, core.TermRex},
-		"rex server in a tmux pane":     {[]string{"bash", "rex", "bash", "tmux: server"}, testBlock, true, core.TermRex},
-		"tmux started from rex":         {[]string{"bash", "bash", "tmux: server"}, testBlock, true, core.TermTmux},
-		"tmux without rex":              {[]string{"bash", "bash", "tmux: server"}, "", true, core.TermTmux},
-		"inherited, pane not listed":    {[]string{"tmux", "init"}, testBlock, false, ""},
-		"inherited through screen":      {[]string{"bash", "screen"}, testBlock, false, ""},
-		"macOS login shell":             {[]string{"-zsh", "login", "rex"}, testBlock, false, core.TermRex},
-		"detached from its block":       {[]string{"bash", "code", "systemd"}, testBlock, false, ""},
+		"rex block":                  {[]string{"bash", "rex", "systemd"}, testBlock, false, core.TermRex},
+		"rex server in a tmux pane":  {[]string{"bash", "rex", "bash", "tmux: server"}, testBlock, true, core.TermRex},
+		"tmux started from rex":      {[]string{"bash", "bash", "tmux: server"}, testBlock, true, core.TermTmux},
+		"tmux without rex":           {[]string{"bash", "bash", "tmux: server"}, "", true, core.TermTmux},
+		"inherited, pane not listed": {[]string{"tmux", "init"}, testBlock, false, ""},
+		"inherited through screen":   {[]string{"bash", "screen"}, testBlock, false, ""},
+		"macOS login shell":          {[]string{"-zsh", "login", "rex"}, testBlock, false, core.TermRex},
+		"detached from its block":    {[]string{"bash", "code", "systemd"}, testBlock, false, ""},
 	} {
 		procs := map[int]Proc{500: {PPID: 401, RexBlock: tc.block}}
 		pids := []int{401, 400, 399, 398}
