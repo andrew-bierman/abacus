@@ -205,12 +205,45 @@ def validate_mas_project(root: Path) -> list[str]:
         if snippet not in mas_block:
             problems.append(f"apps/mac/project.yml: AbacusMacAppStore missing {label}")
 
-    if re.search(r"\bSparkle\b", mas_block):
+    mas_no_comments = "\n".join(line.split("#", 1)[0] for line in mas_block.splitlines())
+    if re.search(r"\bSparkle\b", mas_no_comments):
         problems.append("apps/mac/project.yml: AbacusMacAppStore must not depend on Sparkle")
-    if "postCompileScripts:" in mas_block or "Helpers/abacus" in mas_block:
+    if "postCompileScripts:" in mas_no_comments or "Helpers/abacus" in mas_no_comments:
         problems.append("apps/mac/project.yml: AbacusMacAppStore must not embed helper binaries")
     if not re.search(r"^  AbacusMacAppStore:\s*$", text.split("schemes:", 1)[-1], flags=re.MULTILINE):
         problems.append("apps/mac/project.yml: missing AbacusMacAppStore scheme")
+
+    return problems
+
+
+def validate_ios_project(root: Path) -> list[str]:
+    problems: list[str] = []
+    project_yml = root / "apps/mac/project.yml"
+    if not project_yml.is_file():
+        return ["Missing apps/mac/project.yml"]
+    text = project_yml.read_text(encoding="utf-8")
+
+    ios_block = extract_yaml_target_block(text, "AbacusIOS")
+    if ios_block is None:
+        return ["apps/mac/project.yml: missing AbacusIOS target"]
+
+    required_snippets = (
+        ("platform: iOS", "platform: iOS"),
+        ("APP_STORE", "APP_STORE compilation condition"),
+        ("path: Config/Info-iOS.plist", "Config/Info-iOS.plist"),
+        ("path: Config/AbacusIOS.entitlements", "Config/AbacusIOS.entitlements"),
+    )
+    for snippet, label in required_snippets:
+        if snippet not in ios_block:
+            problems.append(f"apps/mac/project.yml: AbacusIOS missing {label}")
+
+    ios_no_comments = "\n".join(line.split("#", 1)[0] for line in ios_block.splitlines())
+    if re.search(r"\bSparkle\b", ios_no_comments):
+        problems.append("apps/mac/project.yml: AbacusIOS must not depend on Sparkle")
+    if "postCompileScripts:" in ios_no_comments or "Helpers/abacus" in ios_no_comments:
+        problems.append("apps/mac/project.yml: AbacusIOS must not embed helper binaries")
+    if not re.search(r"^  AbacusIOS:\s*$", text.split("schemes:", 1)[-1], flags=re.MULTILINE):
+        problems.append("apps/mac/project.yml: missing AbacusIOS scheme")
 
     return problems
 
@@ -236,33 +269,54 @@ def validate_entitlements(root: Path) -> list[str]:
         if any(key.startswith(prefix) for prefix in FORBIDDEN_ENTITLEMENT_PREFIXES):
             problems.append(f"AbacusAppStore.entitlements: forbidden entitlement {key!r}")
 
+    ios_ent_path = root / "apps/mac/Config/AbacusIOS.entitlements"
+    if not ios_ent_path.is_file():
+        problems.append("Missing apps/mac/Config/AbacusIOS.entitlements")
+    else:
+        try:
+            ios_plist = plistlib.loads(ios_ent_path.read_bytes())
+        except Exception as err:  # noqa: BLE001
+            problems.append(f"Invalid plist in apps/mac/Config/AbacusIOS.entitlements: {err}")
+        else:
+            if not isinstance(ios_plist, dict):
+                problems.append("apps/mac/Config/AbacusIOS.entitlements: root must be a dict")
+            else:
+                for key in sorted(ios_plist.keys()):
+                    if any(key.startswith(prefix) for prefix in FORBIDDEN_ENTITLEMENT_PREFIXES):
+                        problems.append(f"AbacusIOS.entitlements: forbidden entitlement {key!r}")
+
+    return problems
+
+
+def _validate_appstore_info_plist(path: Path, label: str) -> list[str]:
+    problems: list[str] = []
+    if not path.is_file():
+        return [f"Missing apps/mac/Config/{label}"]
+    try:
+        plist = plistlib.loads(path.read_bytes())
+    except Exception as err:  # noqa: BLE001
+        return [f"Invalid plist in {label}: {err}"]
+
+    if not isinstance(plist, dict):
+        return [f"{label}: root must be a dict"]
+
+    if plist.get("ITSAppUsesNonExemptEncryption") is not False:
+        problems.append(f"{label}: ITSAppUsesNonExemptEncryption must be false")
+
+    category = plist.get("LSApplicationCategoryType")
+    if not isinstance(category, str) or not category.strip():
+        problems.append(f"{label}: missing LSApplicationCategoryType")
+
+    for key in sorted(plist.keys()):
+        if key.startswith("SU"):
+            problems.append(f"{label}: forbidden Sparkle key {key!r}")
+
     return problems
 
 
 def validate_info_plist(root: Path) -> list[str]:
-    problems: list[str] = []
-    info_path = root / "apps/mac/Config/Info-AppStore.plist"
-    if not info_path.is_file():
-        return ["Missing apps/mac/Config/Info-AppStore.plist"]
-    try:
-        plist = plistlib.loads(info_path.read_bytes())
-    except Exception as err:  # noqa: BLE001
-        return [f"Invalid plist in apps/mac/Config/Info-AppStore.plist: {err}"]
-
-    if not isinstance(plist, dict):
-        return ["apps/mac/Config/Info-AppStore.plist: root must be a dict"]
-
-    if plist.get("ITSAppUsesNonExemptEncryption") is not False:
-        problems.append("Info-AppStore.plist: ITSAppUsesNonExemptEncryption must be false")
-
-    category = plist.get("LSApplicationCategoryType")
-    if not isinstance(category, str) or not category.strip():
-        problems.append("Info-AppStore.plist: missing LSApplicationCategoryType")
-
-    for key in sorted(plist.keys()):
-        if key.startswith("SU"):
-            problems.append(f"Info-AppStore.plist: forbidden Sparkle key {key!r}")
-
+    problems = _validate_appstore_info_plist(root / "apps/mac/Config/Info-AppStore.plist", "Info-AppStore.plist")
+    problems += _validate_appstore_info_plist(root / "apps/mac/Config/Info-iOS.plist", "Info-iOS.plist")
     return problems
 
 
@@ -407,6 +461,7 @@ def validate_all(root: Path = ROOT) -> list[str]:
     return (
         validate_asc_submit(root)
         + validate_mas_project(root)
+        + validate_ios_project(root)
         + validate_entitlements(root)
         + validate_info_plist(root)
         + validate_export_options(root)
@@ -422,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
         for problem in problems:
             print(f"ERROR: {problem}", file=sys.stderr)
         return 1
-    print("validate-release-config: OK (asc-submit, project.yml, entitlements, Info-AppStore, ExportOptions, AppIcon, workflows)")
+    print("validate-release-config: OK (asc-submit, project.yml MAS+iOS, entitlements, Info-AppStore, Info-iOS, ExportOptions, AppIcon, workflows)")
     return 0
 
 
