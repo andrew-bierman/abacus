@@ -81,6 +81,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Queues says when a run daemon could not be read, keeps the runs when only the queue fails, refuses a state API version it does not know, and offers its setup step again after one failed check.
 - `abacus status` reads the Board once instead of twice.
 - `board_url` is a global setting only. A project file `.abacus/config.json` that sets it (a repository you cloned could ship one) is ignored with a note, so it can no longer choose the server the Board CLI is started against with your board credentials. `abacus config set --project board_url` is refused; set it with `abacus config set board_url <url>` or `ABACUS_BOARD_URL`.
+- A host or probe polled over HTTP can no longer have its answer kept for longer than an hour: a very large `max-age` or `ttl_seconds` could show an old quota or spend reading until abacus was restarted.
 
 ## [0.22.4] - 2026-12-20
 
