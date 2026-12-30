@@ -303,10 +303,23 @@ func agentFeedsWithSources(e Env, cfg core.Config, allUsers bool, lambeMod *lamb
 		// fetch quota rate limits exclusively over HTTP/HTTPS via probes.HTTPFetcher and never
 		// shell out to local cswap.
 		ao.Cswap = func(ctx context.Context) ([]core.RateLimit, error) {
-			return mergeRateLimits(
-				fetchHTTPProbeRateLimits(ctx, httpProbes),
-				FetchHubRateLimits(ctx, hubHosts),
-			), nil
+			switch {
+			case len(httpProbes) == 0:
+				return FetchHubRateLimits(ctx, hubHosts), nil
+			case len(hubHosts) == 0:
+				return fetchHTTPProbeRateLimits(ctx, httpProbes), nil
+			default:
+				var probeLims, hubLims []core.RateLimit
+				var wg sync.WaitGroup
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					hubLims = FetchHubRateLimits(ctx, hubHosts)
+				}()
+				probeLims = fetchHTTPProbeRateLimits(ctx, httpProbes)
+				wg.Wait()
+				return mergeRateLimits(probeLims, hubLims), nil
+			}
 		}
 	} else if ao.Cswap == nil && ao.FS == nil && ao.Home == "" && ao.Procs == nil && ao.Panes == nil {
 		// A zero Options is the real machine: prefer Lambe's read-only HTTP/Tailscale GET /api/v1/quota

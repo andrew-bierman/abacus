@@ -131,11 +131,15 @@ func fetchHTTPProbeRateLimits(ctx context.Context, fetchers []namedProbeFetcher)
 	if len(fetchers) == 0 || ctx.Err() != nil {
 		return nil
 	}
-	type result struct {
-		limits []core.RateLimit
+	if len(fetchers) == 1 {
+		lims, err := fetchers[0].fetcher.FetchRateLimits(ctx, fetchers[0].name)
+		if err != nil || len(lims) == 0 {
+			return nil
+		}
+		return mergeRateLimits(lims)
 	}
-	results := make([]result, len(fetchers))
-	sem := make(chan struct{}, maxConcurrentHTTPProbes)
+	results := make([][]core.RateLimit, len(fetchers))
+	sem := make(chan struct{}, min(maxConcurrentHTTPProbes, len(fetchers)))
 	var wg sync.WaitGroup
 loop:
 	for i := range fetchers {
@@ -152,35 +156,61 @@ loop:
 			}()
 			lims, err := fetchers[i].fetcher.FetchRateLimits(ctx, fetchers[i].name)
 			if err == nil && len(lims) > 0 {
-				results[i] = result{limits: lims}
+				results[i] = lims
 			}
 		}(i)
 	}
 	wg.Wait()
-	var batches [][]core.RateLimit
-	for _, r := range results {
-		if len(r.limits) > 0 {
-			batches = append(batches, r.limits)
+	return mergeRateLimits(results...)
+}
+
+func lowerPairKey(a, b string) string {
+	for i := 0; i < len(a); i++ {
+		if a[i] >= 'A' && a[i] <= 'Z' || a[i] >= 0x80 {
+			return strings.ToLower(a + "\x00" + b)
 		}
 	}
-	return mergeRateLimits(batches...)
+	for i := 0; i < len(b); i++ {
+		if b[i] >= 'A' && b[i] <= 'Z' || b[i] >= 0x80 {
+			return strings.ToLower(a + "\x00" + b)
+		}
+	}
+	return a + "\x00" + b
 }
 
 func mergeRateLimits(batches ...[]core.RateLimit) []core.RateLimit {
-	type keyed struct {
-		limit core.RateLimit
-		ts    time.Time
-		order int
+	total := 0
+	for _, batch := range batches {
+		total += len(batch)
 	}
-	byKey := map[string]keyed{}
+	if total == 0 {
+		return nil
+	}
+	type keyed struct {
+		limit    core.RateLimit
+		ts       time.Time
+		tsParsed bool
+		order    int
+	}
+	byKey := make(map[string]keyed, total)
 	seq := 0
 	for _, batch := range batches {
 		for _, rl := range batch {
-			key := strings.ToLower(rl.Harness + "\x00" + rl.Account)
-			ts, _ := time.Parse(time.RFC3339, rl.UpdatedAt)
+			key := lowerPairKey(rl.Harness, rl.Account)
 			prev, exists := byKey[key]
-			if !exists || ts.After(prev.ts) {
-				byKey[key] = keyed{limit: rl, ts: ts, order: seq}
+			if !exists {
+				byKey[key] = keyed{limit: rl, order: seq}
+				seq++
+				continue
+			}
+			if !prev.tsParsed {
+				prev.ts, _ = time.Parse(time.RFC3339, prev.limit.UpdatedAt)
+				prev.tsParsed = true
+				byKey[key] = prev
+			}
+			ts, _ := time.Parse(time.RFC3339, rl.UpdatedAt)
+			if ts.After(prev.ts) {
+				byKey[key] = keyed{limit: rl, ts: ts, tsParsed: true, order: seq}
 				seq++
 			}
 		}
@@ -269,8 +299,18 @@ func FetchHubRateLimits(ctx context.Context, hosts []HubHostClient) []core.RateL
 	if len(hosts) == 0 || ctx.Err() != nil {
 		return nil
 	}
+	if len(hosts) == 1 {
+		if hosts[0].QuotaFetcher == nil {
+			return nil
+		}
+		lims, err := hosts[0].QuotaFetcher.FetchRateLimits(ctx, hosts[0].Name)
+		if err != nil || len(lims) == 0 {
+			return nil
+		}
+		return mergeRateLimits(lims)
+	}
 	results := make([][]core.RateLimit, len(hosts))
-	sem := make(chan struct{}, maxConcurrentHTTPProbes)
+	sem := make(chan struct{}, min(maxConcurrentHTTPProbes, len(hosts)))
 	var wg sync.WaitGroup
 loop:
 	for i := range hosts {
@@ -309,31 +349,44 @@ func FetchHubTasks(ctx context.Context, hosts []HubHostClient) core.TaskSnapshot
 		err error
 	}
 	results := make([]res, len(hosts))
-	sem := make(chan struct{}, maxConcurrentHTTPProbes)
-	var wg sync.WaitGroup
-loop:
-	for i := range hosts {
-		if hosts[i].TasksFetcher == nil {
-			continue
+	if len(hosts) == 1 {
+		if hosts[0].TasksFetcher != nil {
+			s, err := hosts[0].TasksFetcher.FetchTaskSnapshot(ctx, hosts[0].Name)
+			results[0] = res{s: s, err: err}
 		}
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			break loop
+	} else {
+		sem := make(chan struct{}, min(maxConcurrentHTTPProbes, len(hosts)))
+		var wg sync.WaitGroup
+	loop:
+		for i := range hosts {
+			if hosts[i].TasksFetcher == nil {
+				continue
+			}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				break loop
+			}
+			wg.Add(1)
+			go func(i int) {
+				defer func() {
+					<-sem
+					wg.Done()
+				}()
+				s, err := hosts[i].TasksFetcher.FetchTaskSnapshot(ctx, hosts[i].Name)
+				results[i] = res{s: s, err: err}
+			}(i)
 		}
-		wg.Add(1)
-		go func(i int) {
-			defer func() {
-				<-sem
-				wg.Done()
-			}()
-			s, err := hosts[i].TasksFetcher.FetchTaskSnapshot(ctx, hosts[i].Name)
-			results[i] = res{s: s, err: err}
-		}(i)
+		wg.Wait()
 	}
-	wg.Wait()
 
-	byKey := make(map[string]core.TaskIssue)
+	totalIssues := 0
+	for _, r := range results {
+		if r.err == nil {
+			totalIssues += len(r.s.Issues)
+		}
+	}
+	byKey := make(map[string]core.TaskIssue, totalIssues)
 	for i, r := range results {
 		if r.err != nil {
 			snap.Unread = append(snap.Unread, hosts[i].Name)
@@ -350,8 +403,11 @@ loop:
 			}
 		}
 	}
-	for _, it := range byKey {
-		snap.Issues = append(snap.Issues, it)
+	if len(byKey) > 0 {
+		snap.Issues = make([]core.TaskIssue, 0, len(byKey))
+		for _, it := range byKey {
+			snap.Issues = append(snap.Issues, it)
+		}
 	}
 	sort.Slice(snap.Issues, func(i, j int) bool {
 		if snap.Issues[i].Priority != snap.Issues[j].Priority {
@@ -372,46 +428,71 @@ func FetchHubCards(ctx context.Context, hosts []HubHostClient) []probes.CardPayl
 		return nil
 	}
 	results := make([][]probes.CardPayload, len(hosts))
-	sem := make(chan struct{}, maxConcurrentHTTPProbes)
-	var wg sync.WaitGroup
-loop:
-	for i := range hosts {
-		if hosts[i].CardsFetcher == nil {
-			continue
-		}
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			break loop
-		}
-		wg.Add(1)
-		go func(i int) {
-			defer func() {
-				<-sem
-				wg.Done()
-			}()
-			if cards, err := hosts[i].CardsFetcher.FetchCards(ctx); err == nil && len(cards) > 0 {
-				results[i] = cards
+	if len(hosts) == 1 {
+		if hosts[0].CardsFetcher != nil {
+			if cards, err := hosts[0].CardsFetcher.FetchCards(ctx); err == nil && len(cards) > 0 {
+				results[0] = cards
 			}
-		}(i)
+		}
+	} else {
+		sem := make(chan struct{}, min(maxConcurrentHTTPProbes, len(hosts)))
+		var wg sync.WaitGroup
+	loop:
+		for i := range hosts {
+			if hosts[i].CardsFetcher == nil {
+				continue
+			}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				break loop
+			}
+			wg.Add(1)
+			go func(i int) {
+				defer func() {
+					<-sem
+					wg.Done()
+				}()
+				if cards, err := hosts[i].CardsFetcher.FetchCards(ctx); err == nil && len(cards) > 0 {
+					results[i] = cards
+				}
+			}(i)
+		}
+		wg.Wait()
 	}
-	wg.Wait()
 
-	type keyedCard struct {
-		card probes.CardPayload
-		ts   time.Time
+	totalCards := 0
+	for _, list := range results {
+		totalCards += len(list)
 	}
-	byKey := make(map[string]keyedCard)
+	if totalCards == 0 {
+		return nil
+	}
+	type keyedCard struct {
+		card     probes.CardPayload
+		ts       time.Time
+		tsParsed bool
+	}
+	byKey := make(map[string]keyedCard, totalCards)
 	for i, list := range results {
 		for _, c := range list {
 			if c.Host == "" {
 				c.Host = hosts[i].Name
 			}
-			key := strings.ToLower(c.Host + "\x00" + c.ID)
-			ts, _ := time.Parse(time.RFC3339Nano, c.CollectedAt)
+			key := lowerPairKey(c.Host, c.ID)
 			prev, exists := byKey[key]
-			if !exists || ts.After(prev.ts) {
-				byKey[key] = keyedCard{card: c, ts: ts}
+			if !exists {
+				byKey[key] = keyedCard{card: c}
+				continue
+			}
+			if !prev.tsParsed {
+				prev.ts, _ = time.Parse(time.RFC3339Nano, prev.card.CollectedAt)
+				prev.tsParsed = true
+				byKey[key] = prev
+			}
+			ts, _ := time.Parse(time.RFC3339Nano, c.CollectedAt)
+			if ts.After(prev.ts) {
+				byKey[key] = keyedCard{card: c, ts: ts, tsParsed: true}
 			}
 		}
 	}
@@ -459,8 +540,7 @@ func BuildHubFeeds(o cli.Options, e Env) *HubFeeds {
 			}
 			out := make([]*probes.CardPayload, len(raw))
 			for i := range raw {
-				c := raw[i]
-				out[i] = &c
+				out[i] = &raw[i]
 			}
 			return out
 		},

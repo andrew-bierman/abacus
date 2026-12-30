@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -83,30 +84,38 @@ func FetchHubSpend(ctx context.Context, hosts []HubSpendHost) HubSpendSummary {
 		err     error
 	}
 	results := make([]res, len(hosts))
-	sem := make(chan struct{}, maxConcurrentHTTPProbes)
-	var wg sync.WaitGroup
-loop:
-	for i := range hosts {
-		if hosts[i].Fetcher == nil {
-			continue
+	if len(hosts) == 1 {
+		if hosts[0].Fetcher != nil {
+			p, err := hosts[0].Fetcher.FetchSpend(ctx)
+			results[0] = res{payload: p, err: err}
 		}
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			break loop
+	} else {
+		sem := make(chan struct{}, min(maxConcurrentHTTPProbes, len(hosts)))
+		var wg sync.WaitGroup
+	loop:
+		for i := range hosts {
+			if hosts[i].Fetcher == nil {
+				continue
+			}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				break loop
+			}
+			wg.Add(1)
+			go func(i int) {
+				defer func() {
+					<-sem
+					wg.Done()
+				}()
+				p, err := hosts[i].Fetcher.FetchSpend(ctx)
+				results[i] = res{payload: p, err: err}
+			}(i)
 		}
-		wg.Add(1)
-		go func(i int) {
-			defer func() {
-				<-sem
-				wg.Done()
-			}()
-			p, err := hosts[i].Fetcher.FetchSpend(ctx)
-			results[i] = res{payload: p, err: err}
-		}(i)
+		wg.Wait()
 	}
-	wg.Wait()
 
+	summary.Hosts = make([]HubSpendHostSummary, 0, len(hosts))
 	for i, r := range results {
 		if hosts[i].Fetcher == nil {
 			continue
@@ -248,31 +257,38 @@ func FetchHubSpendCards(ctx context.Context, hosts []HubSpendHost) []probes.Card
 		err     error
 	}
 	results := make([]res, len(hosts))
-	sem := make(chan struct{}, maxConcurrentHTTPProbes)
-	var wg sync.WaitGroup
-loop:
-	for i := range hosts {
-		if hosts[i].Fetcher == nil {
-			continue
+	if len(hosts) == 1 {
+		if hosts[0].Fetcher != nil {
+			p, err := hosts[0].Fetcher.FetchSpend(ctx)
+			results[0] = res{payload: p, err: err}
 		}
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			break loop
+	} else {
+		sem := make(chan struct{}, min(maxConcurrentHTTPProbes, len(hosts)))
+		var wg sync.WaitGroup
+	loop:
+		for i := range hosts {
+			if hosts[i].Fetcher == nil {
+				continue
+			}
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				break loop
+			}
+			wg.Add(1)
+			go func(i int) {
+				defer func() {
+					<-sem
+					wg.Done()
+				}()
+				p, err := hosts[i].Fetcher.FetchSpend(ctx)
+				results[i] = res{payload: p, err: err}
+			}(i)
 		}
-		wg.Add(1)
-		go func(i int) {
-			defer func() {
-				<-sem
-				wg.Done()
-			}()
-			p, err := hosts[i].Fetcher.FetchSpend(ctx)
-			results[i] = res{payload: p, err: err}
-		}(i)
+		wg.Wait()
 	}
-	wg.Wait()
 
-	var cards []probes.CardPayload
+	cards := make([]probes.CardPayload, 0, len(hosts))
 	for i, r := range results {
 		if hosts[i].Fetcher == nil || r.err != nil {
 			continue
@@ -298,7 +314,7 @@ func formatFleetTokens(n int64) string {
 	case n >= 1_000:
 		return fmt.Sprintf("%.1fK", float64(n)/1_000)
 	default:
-		return fmt.Sprintf("%d", n)
+		return strconv.FormatInt(n, 10)
 	}
 }
 

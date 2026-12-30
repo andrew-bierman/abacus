@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -328,7 +327,7 @@ func gitConfigPath(dir string) string {
 	}
 	line := strings.TrimSpace(string(raw))
 	const prefix = "gitdir:"
-	if !strings.HasPrefix(strings.ToLower(line), prefix) {
+	if len(line) < len(prefix) || !strings.EqualFold(line[:len(prefix)], prefix) {
 		return ""
 	}
 	gitDir := strings.TrimSpace(line[len(prefix):])
@@ -359,38 +358,37 @@ func parseGitConfigGitHubRemote(cfgPath string) (owner, repo string, ok bool) {
 		return "", "", false
 	}
 	var (
-		section    string
+		inRemote   bool
+		isOrigin   bool
 		firstOwner string
 		firstRepo  string
 	)
-	sc := bufio.NewScanner(strings.NewReader(string(data)))
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
+	rest := string(data)
+	for {
+		rawLine, after, hasNL := strings.Cut(rest, "\n")
+		line := strings.TrimSpace(rawLine)
+		if line != "" && line[0] != '#' && line[0] != ';' {
+			if line[0] == '[' && line[len(line)-1] == ']' {
+				sec := strings.TrimSpace(line[1 : len(line)-1])
+				inRemote = len(sec) >= len("remote ") && strings.EqualFold(sec[:len("remote ")], "remote ")
+				isOrigin = inRemote && strings.EqualFold(sec, `remote "origin"`)
+			} else if inRemote {
+				if k, v, hasEq := strings.Cut(line, "="); hasEq && strings.EqualFold(strings.TrimSpace(k), "url") {
+					if o, r, perr := github.ParseRepoSlug(strings.TrimSpace(v)); perr == nil {
+						if isOrigin {
+							return o, r, true
+						}
+						if firstOwner == "" {
+							firstOwner, firstRepo = o, r
+						}
+					}
+				}
+			}
 		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			section = strings.TrimSpace(line[1 : len(line)-1])
-			continue
+		if !hasNL {
+			break
 		}
-		if !strings.HasPrefix(strings.ToLower(section), "remote ") {
-			continue
-		}
-		k, v, hasEq := strings.Cut(line, "=")
-		if !hasEq || !strings.EqualFold(strings.TrimSpace(k), "url") {
-			continue
-		}
-		o, r, err := github.ParseRepoSlug(strings.TrimSpace(v))
-		if err != nil {
-			continue
-		}
-		// Prefer "origin" when present; otherwise remember the first GitHub remote.
-		if strings.EqualFold(section, `remote "origin"`) {
-			return o, r, true
-		}
-		if firstOwner == "" {
-			firstOwner, firstRepo = o, r
-		}
+		rest = after
 	}
 	if firstOwner != "" {
 		return firstOwner, firstRepo, true
@@ -404,7 +402,38 @@ func readBounded(path string, maxBytes int64) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, maxBytes))
+	capHint := 512
+	if fi, err := f.Stat(); err == nil && fi.Size() > 0 {
+		if fi.Size() < maxBytes {
+			capHint = int(fi.Size()) + 1
+		} else {
+			capHint = int(maxBytes)
+		}
+	}
+	buf := make([]byte, 0, capHint)
+	r := io.LimitReader(f, maxBytes)
+	for {
+		if len(buf) == cap(buf) {
+			if int64(len(buf)) >= maxBytes {
+				return buf, nil
+			}
+			nextCap := cap(buf) * 2
+			if int64(nextCap) > maxBytes {
+				nextCap = int(maxBytes)
+			}
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err == io.EOF {
+			return buf, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 }
 
 func fileExists(path string) bool {
