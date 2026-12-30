@@ -73,6 +73,34 @@ preset = "ccswap"
 	if badMod.Checks[0].Status != core.StatusFail {
 		t.Fatalf("expected StatusFail for unsupported version, got %+v", badMod.Checks[0])
 	}
+
+	// Unset bearer_token_env and unknown probe preset yield actionable StatusWarn.
+	warnCfg := filepath.Join(dir, "warn.toml")
+	if err := os.WriteFile(warnCfg, []byte(`version = 1
+
+[hub]
+token_env = "ABACUS_DOCTOR_HUB_TOK"
+
+[[hub.hosts]]
+name = "macmini"
+url = "http://100.64.0.2:8443"
+bearer_token_env = "ABACUS_DOCTOR_MAC_TOK"
+
+[[probes]]
+name = "mystery"
+preset = "does-not-exist"
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	warnMod := buildProbesDoctorModule(warnCfg, func(string) string { return "" }, look)
+	if warnMod.Checks[0].Status != core.StatusWarn {
+		t.Fatalf("expected StatusWarn for unset tokens & bad preset, got %+v", warnMod.Checks[0])
+	}
+	if !strings.Contains(warnMod.Checks[0].Detail, "$ABACUS_DOCTOR_HUB_TOK") ||
+		!strings.Contains(warnMod.Checks[0].Detail, "$ABACUS_DOCTOR_MAC_TOK") ||
+		!strings.Contains(warnMod.Checks[0].Detail, "invalid probe preset(s)") {
+		t.Fatalf("missing expected warning details: %s", warnMod.Checks[0].Detail)
+	}
 }
 
 func TestBuildCardsProducerFromProbe(t *testing.T) {
