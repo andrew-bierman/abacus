@@ -126,7 +126,7 @@ func TasksToSnapshot(p TasksPayload, fallbackHost string, now time.Time) core.Ta
 	}
 
 	readAt := now
-	if t := parseOptionalRFC3339(p.CollectedAt); !t.IsZero() {
+	if t, ok := parseOptionalRFC3339OK(p.CollectedAt); ok {
 		readAt = t
 	}
 
@@ -185,19 +185,24 @@ func TasksToSnapshot(p TasksPayload, fallbackHost string, now time.Time) core.Ta
 }
 
 func parseOptionalRFC3339(raw string) time.Time {
+	t, _ := parseOptionalRFC3339OK(raw)
+	return t
+}
+
+func parseOptionalRFC3339OK(raw string) (time.Time, bool) {
 	if raw == "" {
-		return time.Time{}
+		return time.Time{}, false
 	}
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return time.Time{}
+		return time.Time{}, false
 	}
 	if t, ok := parseRFC3339Fast(raw); ok {
-		return t
+		return t, true
 	}
 	t, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {
-		return time.Time{}
+		return time.Time{}, false
 	}
-	return t
+	return t, true
 }

@@ -77,3 +77,16 @@ func TestHostServer_TasksEndpoint(t *testing.T) {
 		t.Fatalf("/tasks status = %d, want 200", resp.StatusCode)
 	}
 }
+
+func TestTasksToSnapshotPreservesZeroCollectedAt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	snap := TasksToSnapshot(TasksPayload{
+		Schema:      SchemaTasksV1,
+		CollectedAt: "0001-01-01T00:00:00Z",
+		Entries:     []TaskEntry{{ID: "t-1", Title: "Zero time"}},
+	}, "fallback", now)
+	if !snap.ReadAt.IsZero() {
+		t.Fatalf("ReadAt = %v, want zero time from collected_at", snap.ReadAt)
+	}
+}
