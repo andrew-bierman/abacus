@@ -54,6 +54,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
+- The built-in Lambe is 0.25.2 (was 0.21.0), the first bundled Lambe with `lambe act`: `abacus queues add|retry|stop` and `n`, `t`, `s` on the Factory tab now work with the built-in tool instead of answering `incompatible`.
 - All workspaces: the copy of each tracker kept on disk is a compact, checksummed binary file instead of JSON, and copies are read side by side, so a warm `abacus workspaces` and the first list `abacus serve` paints spend far less time decoding. The first run after the upgrade reads every tracker once more.
 - Ready and blocked follow `bd ready` more closely: a direct child of a deferred parent is not ready, a pinned task neither blocks nor is blocked, a hold is inherited from every parent, and `bd`'s bookkeeping types (gates, molecules and the like) are never ready.
 - `abacus tasks update` (and the serve and TUI equivalents) is refused as changed when the title or priority it would replace is no longer the one the plan was made against, instead of overwriting someone else's edit.
