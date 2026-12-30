@@ -1,6 +1,7 @@
 package localtasks
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,8 +10,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -76,75 +80,91 @@ func (p *Provider) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	}
 
 	type fileResult struct {
-		size     int64
-		issues   []core.TaskIssue
-		warnings []string
-		fatalErr error
+		size      int64
+		modTimeNS int64
+		issues    []core.TaskIssue
+		warnings  []string
+		fatalErr  error
+		cacheMiss bool
 	}
 	results := make([]fileResult, len(disc.Files))
-	if len(disc.Files) > 0 {
-		workers := min(maxLocalTaskWorkers, len(disc.Files))
-		jobs := make(chan int, len(disc.Files))
-		for i := range disc.Files {
-			jobs <- i
-		}
-		close(jobs)
+	// Grab an immutable snapshot of fileCache once so workers never contend on p.mu.
+	p.mu.Lock()
+	cache := p.fileCache
+	p.mu.Unlock()
+	var anyMiss atomic.Bool
 
+	processFile := func(idx int) {
+		if ctx.Err() != nil {
+			return
+		}
+		file := disc.Files[idx]
+		fi, serr := os.Stat(file)
+		if serr != nil {
+			results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), serr)}
+			return
+		}
+		sz, mns := fi.Size(), fi.ModTime().UnixNano()
+		results[idx].size = sz
+		results[idx].modTimeNS = mns
+		if cache != nil {
+			if cached, ok := cache[file]; ok && cached.size == sz && cached.modTimeNS == mns {
+				results[idx].issues = cached.issues
+				results[idx].warnings = cached.warnings
+				return
+			}
+		}
+		sizeHint := int64(0)
+		if fi.Mode().IsRegular() {
+			sizeHint = sz
+		}
+		data, rerr := readBoundedFileSize(file, sizeHint, maxTotalSize)
+		if rerr != nil {
+			results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), rerr)}
+			return
+		}
+		kind, _ := fileKind(file)
+		var parsed []core.TaskIssue
+		var warns []string
+		switch kind {
+		case KindJSONFile, KindJSONLFile:
+			issues, perr := ParseJSON(file, data, fi.ModTime())
+			if perr != nil {
+				results[idx].fatalErr = perr
+				return
+			}
+			parsed = issues
+		case KindMarkdown:
+			issues, mwarns, perr := ParseMarkdown(file, data, fi.ModTime())
+			if perr != nil {
+				results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), perr)}
+				return
+			}
+			warns = mwarns
+			parsed = issues
+		}
+		results[idx].issues = parsed
+		results[idx].warnings = warns
+		results[idx].cacheMiss = true
+		anyMiss.Store(true)
+	}
+
+	if len(disc.Files) == 1 {
+		processFile(0)
+	} else if len(disc.Files) > 1 {
+		workers := min(maxLocalTaskWorkers, len(disc.Files))
+		var nextIdx atomic.Int64
 		var wg sync.WaitGroup
 		for w := 0; w < workers; w++ {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				for idx := range jobs {
-					if ctx.Err() != nil {
+				for {
+					idx := int(nextIdx.Add(1) - 1)
+					if idx >= len(disc.Files) || ctx.Err() != nil {
 						return
 					}
-					file := disc.Files[idx]
-					fi, serr := os.Stat(file)
-					if serr != nil {
-						results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), serr)}
-						continue
-					}
-					sz, mns := fi.Size(), fi.ModTime().UnixNano()
-					results[idx].size = sz
-					if cached, ok := p.lookupFileCache(file, sz, mns); ok {
-						results[idx].issues = cached.issues
-						results[idx].warnings = cached.warnings
-						continue
-					}
-					data, rerr := readBoundedFile(file, maxTotalSize)
-					if rerr != nil {
-						results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), rerr)}
-						continue
-					}
-					kind, _ := fileKind(file)
-					var parsed []core.TaskIssue
-					var warns []string
-					switch kind {
-					case KindJSONFile, KindJSONLFile:
-						issues, perr := ParseJSON(file, data, fi.ModTime())
-						if perr != nil {
-							results[idx].fatalErr = perr
-							continue
-						}
-						parsed = issues
-					case KindMarkdown:
-						issues, mwarns, perr := ParseMarkdown(file, data, fi.ModTime())
-						if perr != nil {
-							results[idx].warnings = []string{fmt.Sprintf("%s: %v", filepath.Base(file), perr)}
-							continue
-						}
-						warns = mwarns
-						parsed = issues
-					}
-					p.storeFileCache(file, cachedFileTasks{
-						size:      sz,
-						modTimeNS: mns,
-						issues:    parsed,
-						warnings:  warns,
-					})
-					results[idx].issues = parsed
-					results[idx].warnings = warns
+					processFile(idx)
 				}
 			}()
 		}
@@ -154,11 +174,39 @@ func (p *Provider) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		return core.TaskSnapshot{}, err
 	}
 
-	p.pruneFileCache(disc.Files)
+	// Copy-on-write batch publish when any file missed or deleted files need pruning.
+	if anyMiss.Load() || (cache != nil && len(cache) > len(disc.Files)) {
+		p.mu.Lock()
+		cur := p.fileCache
+		next := make(map[string]cachedFileTasks, len(disc.Files))
+		for i, f := range disc.Files {
+			r := &results[i]
+			if r.cacheMiss {
+				next[f] = cachedFileTasks{
+					size:      r.size,
+					modTimeNS: r.modTimeNS,
+					issues:    r.issues,
+					warnings:  r.warnings,
+				}
+			} else if cur != nil {
+				if c, ok := cur[f]; ok {
+					next[f] = c
+				}
+			} else if cache != nil {
+				if c, ok := cache[f]; ok {
+					next[f] = c
+				}
+			}
+		}
+		p.fileCache = next
+		p.mu.Unlock()
+	}
 
 	var totalBytes int64
-	seenIDs := make(map[string]struct{})
-	for _, r := range results {
+	totalIssues := 0
+	totalWarnings := 0
+	for i := range results {
+		r := &results[i]
 		totalBytes += r.size
 		if totalBytes > maxTotalSize {
 			return core.TaskSnapshot{}, fmt.Errorf("local tasks exceed %d MiB limit", maxTotalSize>>20)
@@ -166,6 +214,19 @@ func (p *Provider) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		if r.fatalErr != nil {
 			return core.TaskSnapshot{}, r.fatalErr
 		}
+		totalIssues += len(r.issues)
+		totalWarnings += len(r.warnings)
+	}
+
+	if totalWarnings > 0 {
+		snap.Warnings = make([]string, 0, totalWarnings)
+	}
+	seenIDs := make(map[string]struct{}, totalIssues)
+	if totalIssues > 0 {
+		snap.Issues = make([]core.TaskIssue, 0, totalIssues)
+	}
+	for i := range results {
+		r := &results[i]
 		snap.Warnings = append(snap.Warnings, r.warnings...)
 		for _, issue := range r.issues {
 			if _, dup := seenIDs[issue.ID]; dup {
@@ -177,52 +238,13 @@ func (p *Provider) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 		}
 	}
 
-	sort.Slice(snap.Issues, func(i, j int) bool {
-		if snap.Issues[i].Priority != snap.Issues[j].Priority {
-			return snap.Issues[i].Priority < snap.Issues[j].Priority
+	slices.SortFunc(snap.Issues, func(a, b core.TaskIssue) int {
+		if c := cmp.Compare(a.Priority, b.Priority); c != 0 {
+			return c
 		}
-		return snap.Issues[i].ID < snap.Issues[j].ID
+		return cmp.Compare(a.ID, b.ID)
 	})
 	return snap, nil
-}
-
-func (p *Provider) lookupFileCache(path string, size, modTimeNS int64) (cachedFileTasks, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.fileCache == nil {
-		return cachedFileTasks{}, false
-	}
-	c, ok := p.fileCache[path]
-	if !ok || c.size != size || c.modTimeNS != modTimeNS {
-		return cachedFileTasks{}, false
-	}
-	return c, true
-}
-
-func (p *Provider) storeFileCache(path string, entry cachedFileTasks) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.fileCache == nil {
-		p.fileCache = make(map[string]cachedFileTasks)
-	}
-	p.fileCache[path] = entry
-}
-
-func (p *Provider) pruneFileCache(active []string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if len(p.fileCache) <= len(active) {
-		return
-	}
-	keep := make(map[string]struct{}, len(active))
-	for _, f := range active {
-		keep[f] = struct{}{}
-	}
-	for k := range p.fileCache {
-		if _, ok := keep[k]; !ok {
-			delete(p.fileCache, k)
-		}
-	}
 }
 
 // Tasks returns a compact core.TasksReport computed from Snapshot.
@@ -233,10 +255,13 @@ func (p *Provider) Tasks(ctx context.Context) (core.TasksReport, error) {
 	}
 
 	var counts core.TaskCounts
-	closedIDs := make(map[string]bool)
+	var closedIDs map[string]struct{}
 	for _, it := range snap.Issues {
 		if it.Status == "closed" {
-			closedIDs[it.ID] = true
+			if closedIDs == nil {
+				closedIDs = make(map[string]struct{})
+			}
+			closedIDs[it.ID] = struct{}{}
 		}
 	}
 
@@ -246,7 +271,7 @@ func (p *Provider) Tasks(ctx context.Context) (core.TasksReport, error) {
 		switch it.Status {
 		case "open":
 			counts.Open++
-			if !hasUnclosedBlocker(it, closedIDs) {
+			if len(it.Deps) == 0 || !hasUnclosedBlocker(it, closedIDs) {
 				counts.Ready++
 			} else {
 				counts.Blocked++
@@ -335,42 +360,133 @@ func (p *Provider) Fingerprint(ctx context.Context) (string, error) {
 		}
 		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
 	}
-	h := sha256.New()
-	for _, f := range disc.Files {
-		fi, err := os.Stat(f)
-		if err != nil {
-			return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
+	type statEntry struct {
+		size      int64
+		modTimeNS int64
+		err       error
+	}
+	stats := make([]statEntry, len(disc.Files))
+	if len(disc.Files) == 1 {
+		if fi, serr := os.Stat(disc.Files[0]); serr != nil {
+			stats[0].err = serr
+		} else {
+			stats[0].size = fi.Size()
+			stats[0].modTimeNS = fi.ModTime().UnixNano()
 		}
-		rel, err := filepath.Rel(disc.Root, f)
-		if err != nil {
+	} else if len(disc.Files) > 1 {
+		workers := min(maxLocalTaskWorkers, len(disc.Files))
+		var nextIdx atomic.Int64
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					idx := int(nextIdx.Add(1) - 1)
+					if idx >= len(disc.Files) || ctx.Err() != nil {
+						return
+					}
+					if fi, serr := os.Stat(disc.Files[idx]); serr != nil {
+						stats[idx].err = serr
+					} else {
+						stats[idx].size = fi.Size()
+						stats[idx].modTimeNS = fi.ModTime().UnixNano()
+					}
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	rootPrefix := disc.Root
+	if rootPrefix != "" && !strings.HasSuffix(rootPrefix, string(filepath.Separator)) {
+		rootPrefix += string(filepath.Separator)
+	}
+	h := sha256.New()
+	buf := make([]byte, 0, 256)
+	for i, f := range disc.Files {
+		st := stats[i]
+		if st.err != nil {
+			return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, st.err)
+		}
+		var rel string
+		if rootPrefix != "" && strings.HasPrefix(f, rootPrefix) {
+			rel = f[len(rootPrefix):]
+		} else if r, rerr := filepath.Rel(disc.Root, f); rerr == nil {
+			rel = r
+		} else {
 			rel = f
 		}
-		fmt.Fprintf(h, "%s\x00%d\x00%d\n", filepath.ToSlash(rel), fi.Size(), fi.ModTime().UnixNano())
+		buf = append(buf[:0], filepath.ToSlash(rel)...)
+		buf = append(buf, 0)
+		buf = strconv.AppendInt(buf, st.size, 10)
+		buf = append(buf, 0)
+		buf = strconv.AppendInt(buf, st.modTimeNS, 10)
+		buf = append(buf, '\n')
+		_, _ = h.Write(buf)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func hasUnclosedBlocker(it core.TaskIssue, closed map[string]bool) bool {
+func hasUnclosedBlocker(it core.TaskIssue, closed map[string]struct{}) bool {
 	for _, d := range it.Deps {
-		if (d.Type == "" || d.Type == "blocks") && !closed[d.DependsOn] {
-			return true
+		if d.Type == "" || d.Type == "blocks" {
+			if _, ok := closed[d.DependsOn]; !ok {
+				return true
+			}
 		}
 	}
 	return false
 }
 
-func readBoundedFile(path string, limit int64) ([]byte, error) {
+func readBoundedFileSize(path string, sizeHint, limit int64) ([]byte, error) {
+	if sizeHint > limit {
+		return nil, fmt.Errorf("file exceeds %d MiB limit", limit>>20)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil {
-		return nil, err
+	if sizeHint <= 0 {
+		data, err := io.ReadAll(io.LimitReader(f, limit+1))
+		if err != nil {
+			return nil, err
+		}
+		if int64(len(data)) > limit {
+			return nil, fmt.Errorf("file exceeds %d MiB limit", limit>>20)
+		}
+		return data, nil
 	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("file exceeds %d MiB limit", limit>>20)
+	buf := make([]byte, 0, sizeHint+1)
+	r := io.LimitReader(f, limit+1)
+	for {
+		if len(buf) == cap(buf) {
+			nextCap := cap(buf) * 2
+			if int64(nextCap) > limit+1 {
+				nextCap = int(limit + 1)
+			}
+			if nextCap <= cap(buf) {
+				nextCap = cap(buf) + 1
+			}
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if int64(len(buf)) > limit {
+			return nil, fmt.Errorf("file exceeds %d MiB limit", limit>>20)
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, err
+		}
 	}
-	return data, nil
+	return buf, nil
 }

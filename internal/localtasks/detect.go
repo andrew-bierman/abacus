@@ -8,7 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -160,6 +160,6 @@ func collectDirFiles(dir string, match func(string) bool) ([]string, bool) {
 	if err != nil || len(files) == 0 {
 		return nil, false
 	}
-	sort.Strings(files)
+	slices.Sort(files)
 	return files, true
 }

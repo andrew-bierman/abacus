@@ -337,7 +337,11 @@ func readMarkdownFile(path string) ([]byte, os.FileMode, error) {
 	if fi.Size() > maxTotalSize {
 		return nil, 0, fmt.Errorf("file exceeds %d MiB limit", maxTotalSize>>20)
 	}
-	data, err := readBoundedFile(path, maxTotalSize)
+	sizeHint := int64(0)
+	if fi.Mode().IsRegular() {
+		sizeHint = fi.Size()
+	}
+	data, err := readBoundedFileSize(path, sizeHint, maxTotalSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -415,7 +419,7 @@ func parseChecklistDoc(path string, data []byte) checklistDoc {
 		parsed.titleStart += skipped
 		idx++
 		parsed.item.Index = idx
-		parsed.item.ID = fmt.Sprintf("%s-%d", stem, idx)
+		parsed.item.ID = stem + "-" + strconv.Itoa(idx)
 		parsed.item.Line = i + 1
 		parsed.lineIdx = i
 		items = append(items, parsed)
@@ -536,7 +540,7 @@ func splitRawLines(s string) []rawLine {
 	if s == "" {
 		return nil
 	}
-	var lines []rawLine
+	lines := make([]rawLine, 0, strings.Count(s, "\n")+1)
 	start := 0
 	for i := 0; i < len(s); {
 		switch s[i] {
@@ -563,12 +567,16 @@ func splitRawLines(s string) []rawLine {
 }
 
 func joinRawLines(lines []rawLine) []byte {
-	var b strings.Builder
+	total := 0
 	for _, l := range lines {
-		b.WriteString(l.text)
-		b.WriteString(l.eol)
+		total += len(l.text) + len(l.eol)
 	}
-	return []byte(b.String())
+	out := make([]byte, 0, total)
+	for _, l := range lines {
+		out = append(out, l.text...)
+		out = append(out, l.eol...)
+	}
+	return out
 }
 
 func parseChecklistLine(line string) (parsedChecklistLine, bool) {
