@@ -19,10 +19,17 @@ type readIssue struct {
 	Detail string
 }
 
+type cachedRead struct {
+	data  []byte
+	issue *readIssue
+}
+
 // vault confines reads to one repository root and never follows a link outside it.
 type vault struct {
-	root     string // absolute, as supplied (cleaned)
-	realRoot string // symlink-resolved root
+	root        string // absolute, as supplied (cleaned)
+	realRoot    string // symlink-resolved root
+	readCache   map[string]cachedRead
+	existsCache map[string]bool
 }
 
 func newVault(repo string) (*vault, error) {
@@ -44,7 +51,12 @@ func newVault(repo string) (*vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &vault{root: abs, realRoot: real}, nil
+	return &vault{
+		root:        abs,
+		realRoot:    real,
+		readCache:   make(map[string]cachedRead, 16),
+		existsCache: make(map[string]bool, 8),
+	}, nil
 }
 
 // rel turns a repository-relative name into a clean slash path, refusing absolute paths,
@@ -81,6 +93,26 @@ func (v *vault) read(rel string) ([]byte, *readIssue) {
 	if !ok {
 		return nil, &readIssue{Code: "outside", Detail: "path leaves the repository"}
 	}
+	if v.readCache != nil {
+		if c, hit := v.readCache[clean]; hit {
+			return c.data, c.issue
+		}
+	}
+	data, issue := v.readUncached(clean)
+	if v.readCache != nil {
+		v.readCache[clean] = cachedRead{data: data, issue: issue}
+	}
+	if v.existsCache != nil {
+		if issue == nil {
+			v.existsCache[clean] = true
+		} else if issue.Code == "missing" || issue.Code == "outside" || issue.Code == "nonregular" {
+			v.existsCache[clean] = false
+		}
+	}
+	return data, issue
+}
+
+func (v *vault) readUncached(clean string) ([]byte, *readIssue) {
 	full := filepath.Join(v.root, filepath.FromSlash(clean))
 	li, err := os.Lstat(full)
 	if err != nil {
@@ -103,12 +135,15 @@ func (v *vault) read(rel string) ([]byte, *readIssue) {
 	if !within(v.realRoot, real) {
 		return nil, &readIssue{Code: "outside", Detail: "symbolic link leaves the repository"}
 	}
-	fi, err := os.Stat(real)
-	if err != nil {
-		return nil, &readIssue{Code: "unreadable", Detail: "cannot inspect the file"}
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, &readIssue{Code: "nonregular", Detail: "not a regular file"}
+	fi := li
+	if isLink {
+		fi, err = os.Stat(real)
+		if err != nil {
+			return nil, &readIssue{Code: "unreadable", Detail: "cannot inspect the file"}
+		}
+		if !fi.Mode().IsRegular() {
+			return nil, &readIssue{Code: "nonregular", Detail: "not a regular file"}
+		}
 	}
 	if fi.Size() > maxFileBytes {
 		return nil, &readIssue{Code: "large", Detail: "file is too large to audit safely"}
@@ -118,7 +153,7 @@ func (v *vault) read(rel string) ([]byte, *readIssue) {
 		return nil, &readIssue{Code: "unreadable", Detail: "cannot read the file"}
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	data, err := readBoundedBytes(f, fi.Size(), maxFileBytes)
 	if err != nil {
 		return nil, &readIssue{Code: "unreadable", Detail: "cannot read the file"}
 	}
@@ -132,23 +167,73 @@ func (v *vault) read(rel string) ([]byte, *readIssue) {
 	return data, nil
 }
 
+func readBoundedBytes(f *os.File, sizeHint, limit int64) ([]byte, error) {
+	if sizeHint <= 0 {
+		return io.ReadAll(io.LimitReader(f, limit+1))
+	}
+	buf := make([]byte, 0, sizeHint+1)
+	r := io.LimitReader(f, limit+1)
+	for {
+		if len(buf) == cap(buf) {
+			nextCap := cap(buf) * 2
+			if int64(nextCap) > limit+1 {
+				nextCap = int(limit + 1)
+			}
+			if nextCap <= cap(buf) {
+				nextCap = cap(buf) + 1
+			}
+			grown := make([]byte, len(buf), nextCap)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if int64(len(buf)) > limit {
+			return buf, nil
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return buf, nil
+			}
+			return nil, err
+		}
+	}
+}
+
 // exists reports whether a repository-relative path is present as a regular file inside the repo.
 func (v *vault) exists(rel string) bool {
 	clean, ok := safeRel(rel)
 	if !ok {
 		return false
 	}
+	if v.existsCache != nil {
+		if res, hit := v.existsCache[clean]; hit {
+			return res
+		}
+	}
+	res := v.existsUncached(clean)
+	if v.existsCache != nil {
+		v.existsCache[clean] = res
+	}
+	return res
+}
+
+func (v *vault) existsUncached(clean string) bool {
 	full := filepath.Join(v.root, filepath.FromSlash(clean))
 	li, err := os.Lstat(full)
 	if err != nil {
 		return false
 	}
-	if !li.Mode().IsRegular() && li.Mode()&os.ModeSymlink == 0 {
+	isLink := li.Mode()&os.ModeSymlink != 0
+	if !isLink && !li.Mode().IsRegular() {
 		return false
 	}
 	real, err := filepath.EvalSymlinks(full)
 	if err != nil || !within(v.realRoot, real) {
 		return false
+	}
+	if !isLink {
+		return true
 	}
 	fi, err := os.Stat(real)
 	return err == nil && fi.Mode().IsRegular()
@@ -159,13 +244,23 @@ func lineText(data []byte, maxLine int) []string {
 	if maxLine <= 0 {
 		maxLine = 4000
 	}
-	s := strings.ReplaceAll(string(data), "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-	lines := strings.Split(s, "\n")
-	for i, l := range lines {
-		if len(l) > maxLine {
-			lines[i] = l[:maxLine]
+	s := string(data)
+	if strings.IndexByte(s, '\r') >= 0 {
+		s = strings.ReplaceAll(s, "\r\n", "\n")
+		s = strings.ReplaceAll(s, "\r", "\n")
+	}
+	lines := make([]string, 0, strings.Count(s, "\n")+1)
+	rest := s
+	for {
+		line, after, hasNL := strings.Cut(rest, "\n")
+		if len(line) > maxLine {
+			line = line[:maxLine]
 		}
+		lines = append(lines, line)
+		if !hasNL {
+			break
+		}
+		rest = after
 	}
 	return lines
 }

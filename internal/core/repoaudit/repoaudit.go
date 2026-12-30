@@ -317,21 +317,17 @@ func summarizeProblems(n int, first string) string {
 	return fmt.Sprintf("%d problems: %s", n, truncate(first, 300))
 }
 
+var secretScanCandidates = [...]string{
+	"AGENTS.md", "REVIEW.md", "WORKFLOW.md", "STANDARD.md", "limits.json", ".openfactory.json",
+	".mcp.json", "mcp.json", ".claude/settings.json", ".claude/settings.local.json", ".claude.json",
+	".cursor/mcp.json", ".codex/config.toml", ".gemini/settings.json", ".vscode/mcp.json",
+	".env", ".env.local", "opencode.json", ".aider.conf.yml", "config.json",
+}
+
 func (a *auditor) secretsRow(r *Report) {
-	candidates := []string{
-		"AGENTS.md", "REVIEW.md", "WORKFLOW.md", "STANDARD.md", "limits.json", ".openfactory.json",
-		".mcp.json", "mcp.json", ".claude/settings.json", ".claude/settings.local.json", ".claude.json",
-		".cursor/mcp.json", ".codex/config.toml", ".gemini/settings.json", ".vscode/mcp.json",
-		".env", ".env.local", "opencode.json", ".aider.conf.yml", "config.json",
-	}
-	seen := map[string]bool{}
 	scanned := 0
 	var hits []Finding
-	for _, name := range candidates {
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
+	for _, name := range secretScanCandidates {
 		data, issue := a.vault.read(name)
 		if issue != nil {
 			if issue.Code == "missing" {
@@ -475,16 +471,15 @@ func findReviewGate(files []string, data map[string][]byte, standard []byte) (st
 			return 0, false
 		}
 		for i, line := range lineText(content, 8000) {
-			lower := strings.ToLower(line)
-			if negatedReviewLine(lower) {
-				continue
-			}
 			locations := secondAgentRe.FindAllStringIndex(line, -1)
 			if len(locations) == 0 {
 				continue
 			}
 			reviews := reviewWordRe.FindAllStringIndex(line, -1)
 			if len(reviews) == 0 {
+				continue
+			}
+			if negatedReviewLine(strings.ToLower(line)) {
 				continue
 			}
 			for _, a := range locations {
