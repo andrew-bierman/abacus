@@ -113,7 +113,7 @@ import Testing
 
         let setup1 = try await standard.setupState()
         let setup2 = try await standard.setupState()
-        #expect(setup1.steps.count == 1 && setup2.steps.count == 1)
+        #expect(setup1.steps?.count == 1 && setup2.steps?.count == 1)
 
         let cfg1 = try await standard.configShow()
         let cfg2 = try await standard.configShow()
