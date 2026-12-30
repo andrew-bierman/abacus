@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/tui"
 )
 
 func TestProbeTestCommand_HTTPWithGojqMapAndValidation(t *testing.T) {
@@ -208,5 +209,145 @@ url = "` + srv.URL + `/bad"
 	code = Run([]string{"probe", "test", "--all", "--config", emptyCfg}, Deps{Out: &out, Err: &errOut, Version: "t"})
 	if code != core.ExitOK || !strings.Contains(out.String(), "no [[probes]] configured") {
 		t.Fatalf("unexpected empty probe test --all output: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+}
+
+func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
+	cardJSON := `{
+		"schema": "abacus.card.v1",
+		"id": "docker-fleet",
+		"title": "Docker Fleet",
+		"host": "nucbox",
+		"collected_at": "2026-12-29T12:00:00Z",
+		"blocks": [
+			{"type": "stat", "label": "Running", "value": "6", "unit": "containers", "tone": "ok"},
+			{"type": "badge", "label": "Healthy", "tone": "ok"}
+		]
+	}`
+
+	// 1. Stdin rendering with --ascii and --width.
+	var out, errOut bytes.Buffer
+	code := Run([]string{"probe", "render", "-", "--width", "70", "--ascii"}, Deps{
+		In:          strings.NewReader(cardJSON),
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+	})
+	if code != core.ExitOK {
+		t.Fatalf("probe render stdin code=%d err=%q", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "Docker Fleet") || !strings.Contains(out.String(), "Running") {
+		t.Fatalf("expected rendered card output, got:\n%s", out.String())
+	}
+
+	// 2. Local JSON deck file rendering.
+	dir := t.TempDir()
+	deckPath := filepath.Join(dir, "cards.json")
+	deckJSON := `[` + cardJSON + `,{"schema":"abacus.card.v1","id":"nvme","title":"NVMe Health","host":"macmini","collected_at":"2026-12-29T12:00:00Z","blocks":[{"type":"badge","label":"SMART OK","tone":"ok"}]}]`
+	if err := os.WriteFile(deckPath, []byte(deckJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "render", deckPath, "--width", "110", "--ascii"}, Deps{RenderCards: tui.RenderProbeCardsFor, Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK || !strings.Contains(out.String(), "Docker Fleet") || !strings.Contains(out.String(), "NVMe Health") {
+		t.Fatalf("probe render file deck failed: code=%d err=%q out:\n%s", code, errOut.String(), out.String())
+	}
+
+	// 3. Live HTTP /cards endpoint with bearer token env var.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-xyz" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(cardJSON))
+	}))
+	defer srv.Close()
+
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "render", srv.URL + "/cards", "--bearer-env", "CARD_TOK", "--ascii"}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+		Getenv: func(k string) string {
+			if k == "CARD_TOK" {
+				return "tok-xyz"
+			}
+			return ""
+		},
+	})
+	if code != core.ExitOK || !strings.Contains(out.String(), "Docker Fleet") {
+		t.Fatalf("probe render HTTP failed: code=%d err=%q out:\n%s", code, errOut.String(), out.String())
+	}
+
+	// 3b. Configured [[probes]] card entry via --config and probe test support.
+	cfgPath := filepath.Join(dir, "cards.toml")
+	cfgTOML := "version = 1\n\n[[probes]]\nname = \"docker-card\"\ncontract = \"abacus.card.v1\"\nurl = \"" + srv.URL + "/cards\"\nbearer_token_env = \"CARD_TOK\"\n"
+	if err := os.WriteFile(cfgPath, []byte(cfgTOML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "render", "docker-card", "--config", cfgPath, "--ascii"}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+		Getenv: func(k string) string {
+			if k == "CARD_TOK" {
+				return "tok-xyz"
+			}
+			return ""
+		},
+	})
+	if code != core.ExitOK || !strings.Contains(out.String(), "Docker Fleet") {
+		t.Fatalf("probe render configured probe failed: code=%d err=%q out:\n%s", code, errOut.String(), out.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "test", "docker-card", "--config", cfgPath}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+		Getenv: func(k string) string {
+			if k == "CARD_TOK" {
+				return "tok-xyz"
+			}
+			return ""
+		},
+	})
+	if code != core.ExitOK || !strings.Contains(out.String(), "PASS docker-card (abacus.card.v1, 2 entries)") {
+		t.Fatalf("probe test card probe failed: code=%d err=%q out=%q", code, errOut.String(), out.String())
+	}
+
+	// 4. Invalid card payload fails validation cleanly; out-of-range --width returns ExitUsage.
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "render", "-"}, Deps{
+		In:          strings.NewReader(`{"schema":"wrong.v1","id":"x","title":"bad"}`),
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+	})
+	if code != core.ExitFail {
+		t.Fatalf("expected ExitFail for invalid card schema, got %d", code)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "render", "-", "--width", "10"}, Deps{
+		In:          strings.NewReader(cardJSON),
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+	})
+	if code != core.ExitUsage {
+		t.Fatalf("expected ExitUsage for --width 10, got %d", code)
 	}
 }

@@ -159,3 +159,69 @@ func TestFactoryHostAndAttentionFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestFactoryWatchNDJSONAndOfflineOnly(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	d := cli.Deps{
+		Out:    &out,
+		Err:    &errBuf,
+		Getenv: func(string) string { return "" },
+		Build: func(cli.Options) *core.Registry {
+			return core.NewRegistry(lambe.NewDemo(), demo.NewTasks(), demo.NewAgents())
+		},
+	}
+
+	// --watch --count 2 --interval 10ms --ndjson emits 2 valid single-line JSON snapshots.
+	code := cli.Run([]string{"factory", "--demo", "--watch", "--count", "2", "--interval", "10ms", "--ndjson"}, d)
+	if code != core.ExitOK {
+		t.Fatalf("factory --watch --ndjson code=%d err=%q", code, errBuf.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 NDJSON lines, got %d:\n%s", len(lines), out.String())
+	}
+	for i, ln := range lines {
+		var snap core.FactorySnapshot
+		if err := json.Unmarshal([]byte(ln), &snap); err != nil {
+			t.Fatalf("line %d invalid JSON: %v (%q)", i, err, ln)
+		}
+		if snap.HostCount == 0 {
+			t.Fatalf("line %d expected non-zero HostCount, got %+v", i, snap)
+		}
+	}
+
+	// --watch text mode separates frames cleanly.
+	out.Reset()
+	errBuf.Reset()
+	code = cli.Run([]string{"factory", "--demo", "--watch", "--count", "2", "--interval", "10ms"}, d)
+	if code != core.ExitOK || !strings.Contains(out.String(), "---") {
+		t.Fatalf("factory --watch text failed: code=%d err=%q out:\n%s", code, errBuf.String(), out.String())
+	}
+
+	// --offline-only on healthy demo hosts yields empty/idle snapshot.
+	out.Reset()
+	errBuf.Reset()
+	code = cli.Run([]string{"factory", "--demo", "--offline-only", "--json"}, d)
+	if code != core.ExitOK {
+		t.Fatalf("factory --offline-only code=%d err=%q", code, errBuf.String())
+	}
+	var offSnap core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &offSnap); err != nil {
+		t.Fatalf("decode offline-only json: %v", err)
+	}
+	if offSnap.HostCount != 0 {
+		t.Fatalf("expected 0 offline lanes in demo, got %+v", offSnap.Lanes)
+	}
+
+	// Invalid --interval / --count return ExitUsage.
+	out.Reset()
+	errBuf.Reset()
+	if got := cli.Run([]string{"factory", "--watch", "--interval", "1ms"}, d); got != core.ExitUsage {
+		t.Fatalf("expected ExitUsage for --interval 1ms, got %d", got)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if got := cli.Run([]string{"factory", "--watch", "--count", "-1"}, d); got != core.ExitUsage {
+		t.Fatalf("expected ExitUsage for --count -1, got %d", got)
+	}
+}

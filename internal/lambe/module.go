@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -68,8 +69,17 @@ const trackerTTL = 15 * time.Second
 type Module struct {
 	core.Locator
 	o Options
+	// act runs the one command that writes: `lambe act`. Everything else goes through the read-only o.Runner.
+	act core.Runner
+
+	hostsMu sync.Mutex
+	hostsAt time.Time
+	hosts   []hostQueue
+	// hostsStale drops the cached read after an apply, so the refresh shows what it did.
+	hostsStale atomic.Bool
 
 	mu              sync.Mutex
+	actBin          string      // the binary known to have `act`
 	cached          string      // cached `lambe state-dir -json` answer
 	tried           bool        // the state-dir command gave a definite answer since Detect
 	stateDirProbing bool        // a `lambe state-dir -json` subprocess is in flight
@@ -89,7 +99,7 @@ type Module struct {
 
 // allowedArgv is the whole set of lambe argvs this module may run, all read-only:
 // version --json, state-dir -json, global --json [--state-dir DIR], and doctor/status -json with an
-// optional -config FILE.
+// optional -config FILE, `help act` and the hosts read of hostsArgv.
 func allowedArgv(a []string) bool {
 	if len(a) < 2 {
 		return false
@@ -99,7 +109,12 @@ func allowedArgv(a []string) bool {
 		return len(a) == 2 && a[1] == "--json"
 	case "state-dir":
 		return len(a) == 2 && a[1] == "-json"
+	case "help":
+		return len(a) == 2 && a[1] == "act"
 	case "global":
+		if slices.Equal(a, hostsArgv("")) || (len(a) == 7 && a[6] != "" && slices.Equal(a, hostsArgv(a[6]))) {
+			return true
+		}
 		return a[1] == "--json" && (len(a) == 2 || len(a) == 4 && a[2] == "--state-dir" && a[3] != "")
 	case "doctor", "status":
 		return a[1] == "-json" && (len(a) == 2 || len(a) == 4 && a[2] == "-config" && a[3] != "")
@@ -141,8 +156,9 @@ func New(o Options) *Module {
 	if o.Runner == nil {
 		o.Runner = core.ExecRunner{Scrub: core.ScrubBeadsEnv, MaxOut: maxToolOut}
 	}
+	act := o.Runner
 	o.Runner = readOnly{inner: o.Runner}
-	return &Module{o: o}
+	return &Module{o: o, act: act}
 }
 
 func (m *Module) ID() string   { return "lambe" }
@@ -487,6 +503,21 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	if hErr != nil {
 		v.HistoryErr = wrapSourceErr(label, hErr).Error()
 	}
+	var origin core.Origin
+	if s.desc != nil {
+		origin.Instance = s.desc.Instance
+	} else {
+		origin.ReadOnly = ReadOnlyPeer
+	}
+	for i := range v.Snapshot.Runs {
+		v.Snapshot.Runs[i].Origin = origin
+	}
+	for i := range v.Snapshot.NeedsHuman {
+		v.Snapshot.NeedsHuman[i].Origin, v.Snapshot.NeedsHuman[i].Machine = origin, machine
+	}
+	for i := range v.Queue.Rows {
+		v.Queue.Rows[i].Origin, v.Queue.Rows[i].Machine = origin, machine
+	}
 	notes := healthNotes(v, m.now())
 	if label != "" && len(notes) > 0 {
 		prefix := "peer " + core.Sanitize(label) + ": "
@@ -661,7 +692,7 @@ func (m *Module) RexArgv(machine string) []string { return core.HandoffArgv("", 
 // Queues is the Queues domain read. The Source is provider-neutral: a demo is a snapshot,
 // the tracker-only fallback is labelled as such, a live daemon read is live.
 func (m *Module) Queues(ctx context.Context) (core.QueuesReport, error) {
-	v, err := m.Read(ctx)
+	v, err := m.ReadFleet(ctx)
 	if errors.Is(err, ErrNoDaemon) {
 		if g := m.Guide(ctx); g != nil {
 			return core.QueuesReport{}, &core.NeedsSetupError{Guide: *g}
@@ -704,14 +735,15 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	}
 	r.Merged = v.Daemons // several healthy daemons are normal: the summary says so, and nothing is degraded
 	r.Reason = strings.Join(why, "; ")
+	r.OfflineHosts = v.Offline
 	for _, x := range v.Snapshot.Runs {
-		r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow})
+		r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow, Origin: x.Origin})
 	}
 	for _, x := range v.Queue.Rows {
-		r.Queue = append(r.Queue, core.QueueItem{ID: x.ID, Title: x.Title, Blocked: x.Blocked})
+		r.Queue = append(r.Queue, core.QueueItem{ID: x.ID, Title: x.Title, Blocked: x.Blocked, Machine: x.Machine, Origin: x.Origin})
 	}
 	for _, x := range v.Snapshot.NeedsHuman {
-		r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail})
+		r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail, Machine: x.Machine, Origin: x.Origin})
 	}
 	for _, x := range v.History.Runs {
 		// A row from Lambe's projection (stopped, interrupted) carries its result as the phase, with no outcome.

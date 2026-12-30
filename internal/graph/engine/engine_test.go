@@ -350,3 +350,24 @@ func TestLongChainDoesNotOverflowTheStack(t *testing.T) {
 		t.Fatalf("height of the chain head %v", h[0])
 	}
 }
+
+func TestInducedPreservesSortedAdjacencyAndEdgeCount(t *testing.T) {
+	edges := [][2]int{
+		{0, 2}, {0, 1}, {0, 2}, {1, 3}, {2, 3}, {3, 4}, {4, 1}, {2, 2},
+	}
+	g := New(5, edges)
+	keep := []bool{true, true, false, true, true}
+	got := g.Induced(keep)
+	want := New(5, [][2]int{{0, 1}, {1, 3}, {3, 4}, {4, 1}})
+	if got.Edges() != want.Edges() {
+		t.Fatalf("Induced edges=%d, want %d", got.Edges(), want.Edges())
+	}
+	for u := 0; u < 5; u++ {
+		if !slices.Equal(got.Out(u), want.Out(u)) {
+			t.Fatalf("Out(%d)=%v, want %v", u, got.Out(u), want.Out(u))
+		}
+		if !slices.Equal(got.In(u), want.In(u)) {
+			t.Fatalf("In(%d)=%v, want %v", u, got.In(u), want.In(u))
+		}
+	}
+}

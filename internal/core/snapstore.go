@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -11,9 +12,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -541,6 +544,19 @@ type DiskSnapshotStore struct {
 	// FailureTTL is how long a failed read is trusted (0: DiskFailureTTL). A process that stays up and keeps
 	// refreshing sets FailureMemoTTL, so a project that failed once is tried again soon.
 	FailureTTL time.Duration
+	// Slim answers with snapshots without their free text (TaskSnapshot.Slim), which is then not even read from disk.
+	// What is saved is always the whole.
+	Slim bool
+}
+
+// SlimReads is store for a reader that shows no free text: its disk copies come back slim (see DiskSnapshotStore.Slim).
+// A store that is not the disk one is returned as it is.
+func SlimReads(store SnapshotStore) SnapshotStore {
+	if d, ok := store.(DiskSnapshotStore); ok {
+		d.Slim = true
+		return d
+	}
+	return store
 }
 
 // RetrySoon is store for a process that stays up: a failed read kept on disk is trusted only as long as one kept in
@@ -578,7 +594,7 @@ type failFile struct {
 }
 
 func (s DiskSnapshotStore) failPath(dir string) string {
-	return s.path(dir)[:len(s.path(dir))-len(".json")] + ".fail"
+	return strings.TrimSuffix(s.path(dir), snapExt) + ".fail"
 }
 
 // FailedLast reports whether the last read of dir failed with its folder in the state folder: Save removes the file.
@@ -684,51 +700,28 @@ func DiscoverProjectsCached(store SnapshotStore, roots, extra []string) ProjectD
 }
 
 const (
-	// snapFileVersion is the schema of the files this store writes (the shape of TaskSnapshot and what reading a
-	// tracker makes of it). Bump it only when that changes: a snapshot is kept under the tracker's change
+	// snapFileVersion is the schema of the files this store writes (snapcodec.go, the shape of TaskSnapshot and what
+	// reading a tracker makes of it). Bump it only when that changes: a snapshot is kept under the tracker's change
 	// fingerprint, so a new build of abacus reuses it, and a file of another schema is ignored and rewritten.
 	// The failure and discovery memos are short lived and stay tied to the build.
-	snapFileVersion = 2
+	snapFileVersion = 3
 	maxSnapFile     = 32 << 20 // a bigger snapshot is not kept: reading it back would cost about what the tracker read does
+	snapExt         = ".snap"
 )
 
-// snapFile is the file of one snapshot. The snapshot stays the last field: snapHeader is the bytes before it.
-type snapFile struct {
-	V        int          `json:"v"`
-	Dir      string       `json:"dir"`
-	FP       string       `json:"fp"`
-	Snapshot TaskSnapshot `json:"snapshot"`
-}
-
-// snapHeader is how the file of dir's snapshot read at fp begins, so a miss is told without decoding its tasks.
-func snapHeader(dir, fp string) []byte {
-	b, err := json.Marshal(struct {
-		V   int    `json:"v"`
-		Dir string `json:"dir"`
-		FP  string `json:"fp"`
-	}{snapFileVersion, dir, fp})
-	if err != nil {
-		return nil
-	}
-	b[len(b)-1] = ',' // the closing brace: the snapshot follows
-	return b
-}
+// snapNameLen is the length of a kept file's name: 20 hex digits and an extension of five.
+const snapNameLen = 25
 
 func (s DiskSnapshotStore) path(dir string) string {
 	h := sha256.Sum256([]byte(dir))
-	return filepath.Join(s.Dir, hex.EncodeToString(h[:10])+".json")
+	return filepath.Join(s.Dir, hex.EncodeToString(h[:10])+snapExt)
 }
 
 func (s DiskSnapshotStore) Load(dir, fp string) (TaskSnapshot, bool) {
 	if s.Dir == "" || fp == "" {
 		return TaskSnapshot{}, false
 	}
-	p := s.path(dir)
-	fi, err := os.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxSnapFile {
-		return TaskSnapshot{}, false
-	}
-	file, err := os.Open(p)
+	file, size, err := openSnapFile(s.path(dir))
 	if err != nil {
 		return TaskSnapshot{}, false
 	}
@@ -738,21 +731,46 @@ func (s DiskSnapshotStore) Load(dir, fp string) (TaskSnapshot, bool) {
 	if _, err := io.ReadFull(file, head); err != nil || !bytes.Equal(head, want) { // the usual miss: the tracker changed since
 		return TaskSnapshot{}, false
 	}
-	rest := bytes.NewBuffer(make([]byte, 0, fi.Size()+bytes.MinRead))
-	rest.Write(head)
-	if _, err := rest.ReadFrom(file); err != nil {
-		return TaskSnapshot{}, false
+	snap, err := readSnapshotBody(file, want, size-int64(len(want)), s.Slim)
+	return snap, err == nil
+}
+
+// openSnapFile opens a kept file, which is a regular one of at most maxSnapFile bytes, and tells its size.
+func openSnapFile(p string) (*os.File, int64, error) {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return nil, 0, err
 	}
-	var f snapFile
-	if json.Unmarshal(rest.Bytes(), &f) != nil || f.V != snapFileVersion || f.Dir != dir || f.FP != fp {
-		return TaskSnapshot{}, false
+	if !fi.Mode().IsRegular() || fi.Size() > maxSnapFile {
+		return nil, 0, errSnapDamaged
 	}
-	return f.Snapshot, true
+	f, err := os.Open(p)
+	return f, fi.Size(), err
+}
+
+// readKept is the snapshot in the file p, whatever its fingerprint, and the folder it is of.
+func (s DiskSnapshotStore) readKept(p string) (keptSnapshot, error) {
+	f, size, err := openSnapFile(p)
+	if err != nil {
+		return keptSnapshot{}, err
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, maxSnapHeader)
+	h, head, err := readSnapHeader(r)
+	if err != nil {
+		return keptSnapshot{}, err
+	}
+	if s.path(h.Dir) != p {
+		return keptSnapshot{}, errSnapDamaged
+	}
+	snap, err := readSnapshotBody(r, head, size-int64(len(head)), s.Slim)
+	return keptSnapshot{h.Dir, snap}, err
 }
 
 // all is every readable file of this build, whatever its fingerprint, for LastGood. The files of the
 // directories in skip are not read: a client asks while a first read is in flight, and by then most of the
-// files are also in memory, so decoding them again each time was most of the cost of the answer.
+// files are also in memory, so decoding them again each time was most of the cost of the answer. The rest are
+// read side by side: this is what a new process does before it can show anything.
 func (s DiskSnapshotStore) all(skip map[string]bool) []keptSnapshot {
 	if s.Dir == "" {
 		return nil
@@ -765,28 +783,37 @@ func (s DiskSnapshotStore) all(skip map[string]bool) []keptSnapshot {
 	if err != nil {
 		return nil
 	}
-	var out []keptSnapshot
+	var files []string
 	for _, e := range ents {
 		n := e.Name()
-		if !e.Type().IsRegular() || len(n) != 25 || filepath.Ext(n) != ".json" {
-			continue
+		if p := filepath.Join(s.Dir, n); e.Type().IsRegular() && len(n) == snapNameLen && filepath.Ext(n) == snapExt && !skipFile[p] {
+			files = append(files, p)
 		}
-		p := filepath.Join(s.Dir, n)
-		if skipFile[p] {
-			continue
+	}
+	reads := make([]*keptSnapshot, len(files))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(len(files), runtime.GOMAXPROCS(0), maxKeptReaders) {
+		wg.Go(func() {
+			for i := next.Add(1) - 1; i < int64(len(files)); i = next.Add(1) - 1 {
+				if k, err := s.readKept(files[i]); err == nil {
+					reads[i] = &k
+				}
+			}
+		})
+	}
+	wg.Wait()
+	out := make([]keptSnapshot, 0, len(files))
+	for _, k := range reads {
+		if k != nil {
+			out = append(out, *k)
 		}
-		if fi, err := os.Lstat(p); err != nil || fi.Size() > maxSnapFile {
-			continue
-		}
-		b, err := os.ReadFile(p)
-		var f snapFile
-		if err != nil || json.Unmarshal(b, &f) != nil || f.V != snapFileVersion || f.Dir == "" || s.path(f.Dir) != p {
-			continue
-		}
-		out = append(out, keptSnapshot{f.Dir, f.Snapshot})
 	}
 	return out
 }
+
+// maxKeptReaders bounds the files read at once for a first paint.
+const maxKeptReaders = 8
 
 func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 	if s.Dir == "" {
@@ -798,19 +825,21 @@ func (s DiskSnapshotStore) Save(dir, fp string, snap TaskSnapshot) {
 	if fp == "" {
 		return
 	}
-	b, err := json.Marshal(snapFile{V: snapFileVersion, Dir: dir, FP: fp, Snapshot: snap})
-	if err != nil || len(b) > maxSnapFile || os.MkdirAll(s.Dir, 0o700) != nil {
+	b := encodeSnapshot(dir, fp, snap)
+	if b == nil || os.MkdirAll(s.Dir, 0o700) != nil {
 		return
 	}
-	_ = writeAtomic(s.path(dir), b, 0o600)
+	// Not synced: a file a power cut left short or blank fails its length or checksum and is read again, and waiting
+	// for the disk was most of the cost of keeping a small tracker.
+	_ = replaceFile(s.path(dir), b, 0o600, false)
 }
 
 // staleTempAge is how old a writeAtomic temp file (.tmp-*) is before Prune takes it for the leftover of a
 // process that died mid-save; a live save renames or removes its temp within moments.
 const staleTempAge = time.Hour
 
-// Prune removes the files of workspaces that are not in keep, for a scan that finished, and the temp files a
-// killed save left behind. It leaves anything that is not one of its own files alone.
+// Prune removes the files of workspaces that are not in keep, for a scan that finished, the .json files builds
+// before schema 3 kept (nothing reads them any more), and the temp files a killed save left behind. It leaves anything that is not one of its own files alone.
 func (s DiskSnapshotStore) Prune(keep []string) {
 	if s.Dir == "" {
 		return
@@ -827,7 +856,7 @@ func (s DiskSnapshotStore) Prune(keep []string) {
 	}
 	for _, e := range ents {
 		n := e.Name()
-		if e.Type().IsRegular() && len(n) == 25 && (filepath.Ext(n) == ".json" || filepath.Ext(n) == ".fail") && !want[n] {
+		if e.Type().IsRegular() && len(n) == snapNameLen && (filepath.Ext(n) == snapExt || filepath.Ext(n) == ".fail" || filepath.Ext(n) == ".json") && !want[n] {
 			_ = os.Remove(filepath.Join(s.Dir, n))
 		}
 		if e.Type().IsRegular() && strings.HasPrefix(n, ".tmp-") {

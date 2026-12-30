@@ -162,3 +162,19 @@ jobs:
         run: |
           mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
           bun run check:mac
+      # The committed Xcode project has no iOS target, so it is generated here (as testflight.yml does);
+      # nothing else compiles AbacusIOS.
+      - name: iOS simulator build
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --spec apps/mac/project.yml --project apps/mac
+          xcodebuild -quiet -project apps/mac/AbacusMacApp.xcodeproj -scheme AbacusIOS \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios" \
+            CODE_SIGNING_ALLOWED=NO build
+      # Code behind `#if compiler(>=6.2)` (Liquid Glass) is skipped by the pinned Xcode 16.4, yet
+      # TestFlight builds it, so compile the UI once with a newer toolchain.
+      - name: compile AbacusUI with Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          DEVELOPER_DIR="$xcode/Contents/Developer" swift build --package-path apps/mac \
+            --scratch-path "$RUNNER_TEMP/swift26" --target AbacusUI

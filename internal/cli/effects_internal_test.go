@@ -16,7 +16,7 @@ func TestEveryRegisteredCommandIsClassified(t *testing.T) {
 			want = append(want, c)
 		}
 	}
-	for c, verbs := range map[string][]string{"tasks": taskVerbs, "board": boardVerbs, "config": configVerbs, "rex": rexVerbs, "skill": skillVerbs} {
+	for c, verbs := range map[string][]string{"tasks": taskVerbs, "board": boardVerbs, "config": configVerbs, "rex": rexVerbs, "skill": skillVerbs, "queues": queueVerbs} {
 		for _, v := range verbs {
 			want = append(want, c+" "+v)
 		}
@@ -33,7 +33,7 @@ func TestEveryRegisteredCommandIsClassified(t *testing.T) {
 		}
 	}
 	for _, c := range topCommands {
-		if verbCommands[c] != (c == "tasks" || c == "board" || c == "config" || c == "rex" || c == "skill") {
+		if verbCommands[c] != (c == "tasks" || c == "board" || c == "config" || c == "rex" || c == "skill" || c == "queues") {
 			t.Errorf("verbCommands disagrees about %q", c)
 		}
 	}

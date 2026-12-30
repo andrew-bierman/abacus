@@ -187,6 +187,9 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	if cmd == "tasks" && firstOf(rest) == "summary" { // `tasks summary` is `tasks`
 		rest = rest[1:]
 	}
+	if cmd == "queues" && slices.Contains(queueVerbs, firstOf(rest)) {
+		return runQueueWrite(rest[0], rest[1:], d)
+	}
 	if cmd == "tasks" && len(rest) > 0 && (rest[0] == "list" || rest[0] == "show" || rest[0] == "board") {
 		return runTaskView(rest[0], rest[1:], d)
 	}
@@ -284,6 +287,10 @@ func firstOf(a []string) string {
 func refuseUnreadableConfigWrite(d Deps, reg *core.Registry, label string, domain core.DomainID) (int, bool) {
 	if reg == nil || !reg.ConfigUnreadable() {
 		return 0, false
+	}
+	if domain == core.DomainQueues { // the settings say which lambe writes, and nothing on the command line replaces them
+		return failf(d, core.CodeRefused, "%s: the global settings file could not be read (%s); fix it first (nothing was written)\n",
+			label, core.Sanitize(reg.ConfigError().Error())), true
 	}
 	var what, explicit string
 	switch domain {

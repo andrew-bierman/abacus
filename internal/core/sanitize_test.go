@@ -69,3 +69,36 @@ func TestSanitizeStripsEveryInvisibleFormatCharacter(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeTextSinglePassLineEndingsAndControls(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{"plain ascii\nline 2", "plain ascii\nline 2"},
+		{"a\r\nb\rc\r\r\nd", "a\nb\nc\n\nd"},
+		{"col1\tcol2\x00\x1b[31mred\x7f", "col1 col2[31mred"},
+		{"keep\n日本語\u202eok\r\n\tindented", "keep\n日本語ok\n indented"},
+		{"bad\xffutf8\r\nend", "bad\uFFFDutf8\nend"},
+	}
+	for _, tc := range cases {
+		if got := core.SanitizeText(tc.in); got != tc.want {
+			t.Errorf("SanitizeText(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func BenchmarkSanitizeCleanASCII(b *testing.B) {
+	s := "Fix queue worker latency regression on host hetzner-5 (P1)"
+	for i := 0; i < b.N; i++ {
+		if core.Sanitize(s) != s {
+			b.Fatal("unexpected change")
+		}
+	}
+}
+
+func BenchmarkSanitizeTextDirty(b *testing.B) {
+	s := "Line one\r\n\tindented line\x00two\rline three\u200b\r\n"
+	for i := 0; i < b.N; i++ {
+		_ = core.SanitizeText(s)
+	}
+}

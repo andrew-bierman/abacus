@@ -89,7 +89,7 @@ func cheapFingerprint(ctx context.Context, pr core.Providers, timeout time.Durat
 // tasksSince answers which task rows changed since a fingerprint this server handed out. When the tracker's
 // own cheap fingerprint says nothing was written since that state was read, the answer is "unchanged" without
 // reading the tracker at all. Otherwise the tracker is read whole (under the request's deadline, as tasks.list
-// reads it) and compared with the state kept under that fingerprint. The answer is "full", with every row from
+// reads it: see readTracker) and compared with the state kept under that fingerprint. The answer is "full", with every row from
 // the same snapshot, when the fingerprint is empty, unknown or forgotten, when it came from another tracker,
 // when the snapshot holds a task id twice (a by-id comparison would hide a change), and for a tracker with more
 // than maxWatchTasks tasks (too many to keep and compare by task, the watcher's own bound; the size is only
@@ -111,11 +111,10 @@ func (e *Engine) tasksSince(ctx context.Context, raw json.RawMessage) (any, erro
 	if known && cheap != "" && prev.cheap == cheap && (prev.wake.IsZero() || e.cfg.Now().Before(prev.wake)) {
 		return core.TasksSince{Kind: core.SinceDelta, Fingerprint: p.Fingerprint, Rows: []core.TaskRow{}, Removed: []string{}, Total: prev.total, Tracker: prev.tracker, ReadAt: prev.readAt}, nil
 	}
-	snap, err := pr.Source.Snapshot(ctx)
+	snap, _, err := e.readTracker(ctx, pr.Source)
 	if err != nil {
 		return nil, fromErr(err)
 	}
-	e.tasks.Store(int64(len(snap.Issues)))
 	if cheap != "" && cheapFingerprint(ctx, pr, e.cfg.PollSlow) != cheap {
 		cheap = "" // it moved while it was read: the state cannot be tied to that fingerprint
 	}

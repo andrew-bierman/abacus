@@ -197,8 +197,11 @@ workspace under the roots (the `roots` setting or `ABACUS_ROOTS`), merged, with 
 `max_age_ms` (0 to 60000, default 0) on those three says how old a read of the tracker the answer may rest on,
 counted from when that read began. The engine keeps the last whole read of each scope; a request that accepts its age is answered from it, so a change
 of view (a filter, a sort, a tab) does not read every workspace again. 0 reads fresh: the answer rests on a read
-that began after the request arrived, which requests waiting together share. A write drops what is kept, the tasks
-watcher renews it, and nothing is kept longer than 60 seconds. `limit` and `offset` on `tasks.list` window the rows (`limit` 0 is every row from
+that began after the request arrived, which requests waiting together share, or on a kept read when the tracker proved
+after the request arrived that nothing was written since (a Beads tracker with an embedded store can, from its store's
+manifest; `read_at` is then still when it was read). `tasks.show`, `tasks.graph` and `tasks.since` reuse a read only under
+that proof. A write drops what is kept, the tasks
+watcher renews it, and nothing is kept longer than 60 seconds after it was read or last proved. `limit` and `offset` on `tasks.list` window the rows (`limit` 0 is every row from
 `offset`): the report then carries `offset` and `limit`, and `matched` and `total` still count the whole list. The
 order is the engine's and does not vary between calls, so consecutive windows tile the list. Both are additive; a
 negative value is a usage error.
@@ -269,6 +272,7 @@ that is not one of the verb's own is refused.
 | `plan.board.post` | `channel`, `text`, `again` | `board post` |
 | `plan.board.reply` | `id`, `text`, `again` | `board reply` |
 | `plan.setup` | `step` (`workspace`, `queues`, `actor`, `repair`) | one `setup` step, only when `setup.state` offers it (needed, or repair for a half-made workspace); else `refused` |
+| `plan.queue.add`, `plan.queue.retry`, `plan.queue.stop` | `id`, `workflow` (add), `reason` (stop), `host`, `instance`, and to resend `idempotency_key` with `expect_state` | `queues add|retry|stop`: the plan is Lambe's own dry run. The plan carries `idempotency_key`; after an `unknown` outcome, plan again with it, never without |
 | `plan.config.set` | `key`, `value` (text; for `agent_command` also a list of strings) | `config set KEY VALUE` (same validation; a demo plan in demo mode, never applied) |
 | `plan.cancel` | `plan_id` | discards a held plan: `{plan_id, cancelled: true}` |
 

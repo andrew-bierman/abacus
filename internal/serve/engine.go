@@ -294,6 +294,9 @@ func (e *Engine) methods() map[string]method {
 		"plan.board.post":  {fn: e.planBoard(core.BoardPost)},
 		"plan.board.reply": {fn: e.planBoard(core.BoardReply)},
 		"plan.setup":       {fn: e.planSetup},
+		"plan.queue.add":   {fn: e.planQueue(core.ActionAdd)},
+		"plan.queue.retry": {fn: e.planQueue(core.ActionRetry)},
+		"plan.queue.stop":  {fn: e.planQueue(core.ActionStop)},
 		"plan.config.set":  {fn: e.planConfigSet},
 		"plan.cancel":      {fn: e.planCancel},
 		"apply":            {fn: e.apply, write: true, deadline: core.BulkTotalTimeout + 30*time.Second},
@@ -483,11 +486,51 @@ func (e *Engine) snapshot(ctx context.Context) (core.TaskSnapshot, core.Provider
 	if pr.Source == nil {
 		return core.TaskSnapshot{}, pr, failErr(core.CodeNotConnected, "tasks: not connected. %s", core.HowToConnectFor(core.DomainTasks))
 	}
-	snap, err := pr.Source.Snapshot(ctx)
+	snap, _, err := e.readTracker(ctx, pr.Source)
 	if err != nil {
 		return snap, pr, fromErr(err)
 	}
 	return snap, pr, nil
+}
+
+// readTracker is the tracker whole, for every request and the watcher. Reading one runs the tracker's own tool and
+// decodes its export, a second or more for a big one, and most reads find what the last one did: a detail opened from
+// a list, a refresh on a timer, the refetch after a notice whose watcher has just read. So when the source can prove
+// that nothing was written since the kept read (core.ExactFingerprinter), that read is the answer, and from then on
+// counts as begun now. The proof is taken after the call began, so the answer is as fresh as a read would be.
+//
+// What is read is kept for the next one, under the proof only when that did not move meanwhile.
+func (e *Engine) readTracker(ctx context.Context, src core.TaskSource) (core.TaskSnapshot, readMark, error) {
+	mark := e.memo.begin()
+	proof := e.exactFingerprint(ctx, src)
+	if snap, ok := e.memo.renew("this", proof, mark); ok {
+		return snap, mark, nil
+	}
+	snap, err := src.Snapshot(ctx)
+	if err != nil || ctx.Err() != nil { // a merged read cut off part way is no error, but it is not whole
+		return snap, mark, err
+	}
+	if len(snap.Unread) > 0 || (proof != "" && e.exactFingerprint(ctx, src) != proof) {
+		proof = "" // incomplete, or written to while it was read
+	}
+	e.memo.putProven("this", snap, mark, proof)
+	e.tasks.Store(int64(len(snap.Issues)))
+	return snap, mark, nil
+}
+
+// exactFingerprint is src's proof of what it holds now, "" when it has none.
+func (e *Engine) exactFingerprint(ctx context.Context, src core.TaskSource) string {
+	f, ok := src.(core.ExactFingerprinter)
+	if !ok {
+		return ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, e.cfg.PollSlow)
+	defer cancel()
+	fp, err := f.ExactFingerprint(cctx)
+	if err != nil {
+		return ""
+	}
+	return fp
 }
 
 // scopeAll reads the scope parameter of the task reads: "" and "this" mean the one tracker, "all" every
@@ -515,9 +558,9 @@ func (e *Engine) globalRead(ctx context.Context, suggest bool) (core.ProjectDisc
 	}
 	e.reading.Store(&core.ReadingProgress{Total: len(disc.Projects)})
 	defer e.reading.Store(nil)
-	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, e.diskStore()),
+	reads := core.ReadProjectsCached(ctx, disc.Projects, ps.SourceFor, core.NewLayeredStore(slimMemory{&e.snaps}, core.SlimReads(e.diskStore())),
 		func(done, total int) { e.reading.Store(&core.ReadingProgress{Done: done, Total: total}) })
-	for i := range reads { // a copy from disk is whole: nothing here shows the text, so none is kept
+	for i := range reads { // one just read from its tracker is whole: nothing here shows the text, so none is kept
 		reads[i].Snapshot = reads[i].Snapshot.Slim()
 	}
 	dirs := make([]string, len(disc.Projects))
@@ -568,7 +611,7 @@ func (e *Engine) lastGood() (core.TaskSnapshot, bool) {
 	if e.cfg.Demo {
 		return core.TaskSnapshot{}, false
 	}
-	snap, ok := core.LastGood(&e.snaps, e.diskStore(), e.stillWanted())
+	snap, ok := core.LastGood(&e.snaps, core.SlimReads(e.diskStore()), e.stillWanted())
 	if ok && snap.ReadAt.IsZero() {
 		snap.ReadAt = e.cfg.Now()
 	}
@@ -587,9 +630,10 @@ func (e *Engine) stillWanted() func(string) bool {
 	if eff, err := core.LoadEffective(st, cwd); err == nil {
 		rules = eff.Config.ScanRules()
 	}
+	compiled := rules.Compile()
 	return func(dir string) bool {
 		_, err := os.Stat(filepath.Join(dir, ".beads"))
-		return err == nil && !rules.Excluded(dir)
+		return err == nil && !compiled.Excluded(dir)
 	}
 }
 
@@ -646,18 +690,17 @@ func (e *Engine) taskSnapshot(ctx context.Context, scope string, maxAgeMS int, c
 		return s, nil
 	}
 	e.entries(ctx, core.DomainTasks) // the first request prepares the tools, which clears the memo: not during its read
-	mark := e.memo.begin()
 	var snap core.TaskSnapshot
 	if all {
+		mark := e.memo.begin()
 		_, _, snap, err = e.globalRead(ctx, false)
-	} else {
-		snap, _, err = e.snapshot(ctx)
-	}
-	if err == nil && ctx.Err() == nil { // a merged read cut off part way is no error, but it is not whole
-		e.memo.put(key, snap, mark)
-		if !all {
-			e.tasks.Store(int64(len(snap.Issues)))
+		if err == nil && ctx.Err() == nil { // a merged read cut off part way is no error, but it is not whole
+			e.memo.put(key, snap, mark)
 		}
+	} else {
+		snap, _, err = e.snapshot(ctx) // keeps it
+	}
+	if err == nil && ctx.Err() == nil {
 		e.unread.set(snap.Unread)
 	}
 	return snap, err
@@ -686,7 +729,8 @@ type snapMemo struct {
 }
 
 type memoSnap struct {
-	snap core.TaskSnapshot
+	snap  core.TaskSnapshot
+	proof string // what the tracker proved it held at that read (core.ExactFingerprinter); "" when it cannot
 	readMark
 	drop *time.Timer
 }
@@ -733,10 +777,35 @@ func (m *snapMemo) begin() readMark {
 // put keeps a whole read, unless the memo was cleared since it began (the read spans a write) or a read that began
 // later is already kept (the watcher and a request read side by side, and the older may end last).
 func (m *snapMemo) put(key string, s core.TaskSnapshot, mark readMark) {
+	m.putProven(key, s, mark, "")
+}
+
+// putProven is put for a read that the tracker proved to be what it held at mark (see renew).
+func (m *snapMemo) putProven(key string, s core.TaskSnapshot, mark readMark, proof string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if mark.gen == m.gen {
+		m.keep(key, s, mark, proof)
+	}
+}
+
+// renew is the kept read of key when proof, taken after mark, is the one it was read at. It is then kept as a read of
+// mark: the tracker held just that when mark was taken.
+func (m *snapMemo) renew(key, proof string, mark readMark) (core.TaskSnapshot, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.by[key]
+	if !ok || proof == "" || e.proof != proof || mark.gen != m.gen {
+		return core.TaskSnapshot{}, false
+	}
+	m.keep(key, e.snap, mark, proof)
+	return e.snap, true
+}
+
+// keep is putProven for a caller that holds mu and has checked the generation.
+func (m *snapMemo) keep(key string, s core.TaskSnapshot, mark readMark, proof string) {
 	old, had := m.by[key]
-	if mark.gen != m.gen || (had && old.began.After(mark.began)) {
+	if had && old.began.After(mark.began) {
 		return
 	}
 	if had {
@@ -745,7 +814,7 @@ func (m *snapMemo) put(key string, s core.TaskSnapshot, mark readMark) {
 	if m.by == nil {
 		m.by = map[string]memoSnap{}
 	}
-	m.by[key] = memoSnap{s, mark, time.AfterFunc(maxAgeCap-time.Since(mark.began), func() { m.expire(key, mark) })}
+	m.by[key] = memoSnap{s, proof, mark, time.AfterFunc(maxAgeCap-time.Since(mark.began), func() { m.expire(key, mark) })}
 }
 
 // expire lets go of the read kept under key if it is still the one of mark.

@@ -30,6 +30,34 @@ public enum PlatformClipboard {
     }
 }
 
+/// Cross-platform tactile feedback (UIKit haptics on iOS/iPadOS, zero-overhead no-op on macOS).
+@MainActor
+public enum PlatformHaptics {
+    public static func selection() {
+        #if os(iOS)
+        UISelectionFeedbackGenerator().selectionChanged()
+        #endif
+    }
+
+    public static func impact() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+    }
+
+    public static func success() {
+        #if os(iOS)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        #endif
+    }
+
+    public static func warning() {
+        #if os(iOS)
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        #endif
+    }
+}
+
 /// Compile-time capability flags shared by cross-platform SwiftUI views.
 public enum PlatformCapabilities {
     /// True only on unsandboxed macOS desktop builds that can spawn the local `abacus` helper.
@@ -93,12 +121,15 @@ extension View {
     func platformNavigationSubtitle(_ subtitle: String) -> some View {
         #if os(macOS)
         navigationSubtitle(subtitle)
-        #else
+        #elseif compiler(>=6.2)
+        // The iOS 18 SDK marks the modifier unavailable, so `#available` alone does not compile there.
         if #available(iOS 26, *) {
             navigationSubtitle(subtitle)
         } else {
             self
         }
+        #else
+        self
         #endif
     }
 

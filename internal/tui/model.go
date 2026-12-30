@@ -284,6 +284,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			lm, _ := prov.Queues.(*lambe.Module)
 			fs := newFactorySection(lm, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries))
 			fs.readHostSpend = cfg.readFactoryHostSpend
+			fs.audit = cfg.audit
 			sec = fs
 		}
 		var host wsHost

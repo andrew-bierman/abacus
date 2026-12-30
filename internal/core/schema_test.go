@@ -183,7 +183,7 @@ func TestEverySpecHasAUniqueNameAndSchemaVersion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(mustRaw(t, doc, "properties", "schema_version")) != `{"const":1}` {
+		if s.OneOf == nil && string(mustRaw(t, doc, "properties", "schema_version")) != `{"const":1}` {
 			t.Errorf("%s: schema_version", s.Name)
 		}
 	}

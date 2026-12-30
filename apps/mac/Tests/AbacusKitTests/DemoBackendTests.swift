@@ -156,4 +156,32 @@ import Testing
         #expect(events.contains { if case .notification(let n) = $0 { return n.topic == "agents" }; return false })
         #expect(events.last == .state(.stopped))
     }
+
+    @Test func demoProbeCardsValidateAcrossTicksAndCoverAllBlockPrimitives() async throws {
+        let fixed = Date(timeIntervalSince1970: 1_798_567_200)
+        let backend = DemoBackend(tickInterval: nil, clock: { fixed })
+
+        let cards0 = await backend.probeCards()
+        #expect(cards0.count == 3)
+        #expect(Set(cards0.compactMap(\.host)) == ["macmini", "nucbox", "hetzner-1"])
+
+        var seenTypes = Set<ProbeCardBlockType>()
+        for card in cards0 {
+            try card.validate()
+            for block in card.blocks {
+                seenTypes.insert(block.type)
+                for child in block.blocks ?? [] {
+                    seenTypes.insert(child.type)
+                }
+            }
+        }
+        #expect(seenTypes == Set(ProbeCardBlockType.supported))
+
+        await backend.step()
+        let cards1 = await backend.probeCards()
+        for card in cards1 {
+            try card.validate()
+        }
+        #expect(cards1 != cards0)
+    }
 }

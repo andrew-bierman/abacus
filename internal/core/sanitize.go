@@ -18,12 +18,37 @@ func invisible(r rune) bool {
 	return unicode.Is(unicode.Cf, r)
 }
 
+// isCleanASCII reports whether every byte of s is printable ASCII (0x20..0x7e).
+func isCleanASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] >= 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// isCleanASCIIText reports whether every byte of s is printable ASCII or LF ('\n').
+func isCleanASCIIText(s string) bool {
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if (b < 0x20 && b != '\n') || b >= 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 // Sanitize makes text from outside abacus (tracker titles, daemon messages, tool output)
 // safe to print: tab, newline and carriage return become spaces and every other control
 // rune, including C1 controls such as CSI, is dropped (as are bidi and zero-width characters), so a hostile title cannot move the
 // cursor, rewrite the screen or set the terminal title.
 func Sanitize(s string) string {
-	// Fast path for the common case: valid UTF-8 with no control runes is returned as is.
+	// Zero-alloc ASCII fast path covers the overwhelming majority of IDs, titles, hosts, and labels.
+	if isCleanASCII(s) {
+		return s
+	}
+	// Secondary fast path: valid non-ASCII UTF-8 with no control or invisible runes is returned as is.
 	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || invisible(r) }) {
 		return s
 	}
@@ -45,15 +70,42 @@ func Sanitize(s string) string {
 // LF) so the data keeps its shape, tabs become spaces, and every other control and invisible
 // rune is dropped. Renderers flatten or wrap per line.
 func SanitizeText(s string) string {
-	// Fast path: valid UTF-8 whose only control rune is a newline is already clean. Notes and descriptions are the
-	// bulk of a snapshot, and the split and join below copy every one of them.
+	// Zero-alloc ASCII fast path for clean multiline notes and descriptions.
+	if isCleanASCIIText(s) {
+		return s
+	}
+	// Secondary fast path: valid non-ASCII UTF-8 whose only control rune is LF is already clean.
 	if utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return r != '\n' && (unicode.IsControl(r) || invisible(r)) }) {
 		return s
 	}
-	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
-	lines := strings.Split(s, "\n")
-	for i, l := range lines {
-		lines[i] = Sanitize(l)
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		if s[i] < utf8.RuneSelf {
+			c := s[i]
+			switch {
+			case c == '\r':
+				b.WriteByte('\n')
+				if i+1 < len(s) && s[i+1] == '\n' {
+					i += 2
+					continue
+				}
+			case c == '\n':
+				b.WriteByte('\n')
+			case c == '\t':
+				b.WriteByte(' ')
+			case c >= 0x20 && c < 0x7f:
+				b.WriteByte(c)
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		if unicode.IsControl(r) || invisible(r) {
+			continue
+		}
+		b.WriteRune(r)
 	}
-	return strings.Join(lines, "\n")
+	return b.String()
 }

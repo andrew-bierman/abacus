@@ -50,20 +50,28 @@ func (g *Graph) Out(u int) []int32 { return g.out[u] }
 func (g *Graph) In(u int) []int32  { return g.in[u] }
 
 // Induced keeps the nodes where keep is true: same numbering, every edge touching a dropped
-// node removed.
+// node removed. Since g.out is already sorted and unique and u iterates ascending, both out and in
+// adjacency lists are populated directly in sorted order without re-sorting.
 func (g *Graph) Induced(keep []bool) *Graph {
-	var edges [][2]int
+	n := g.N()
+	ig := &Graph{out: make([][]int32, n), in: make([][]int32, n)}
 	for u, vs := range g.out {
-		if !keep[u] {
+		if !keep[u] || len(vs) == 0 {
 			continue
 		}
+		var out []int32
 		for _, v := range vs {
 			if keep[v] {
-				edges = append(edges, [2]int{u, int(v)})
+				out = append(out, v)
+				ig.in[v] = append(ig.in[v], int32(u))
 			}
 		}
+		if len(out) > 0 {
+			ig.out[u] = out
+			ig.edges += len(out)
+		}
 	}
-	return New(g.N(), edges)
+	return ig
 }
 
 // SCCs returns the strongly connected components (Tarjan, iterative so a long chain cannot

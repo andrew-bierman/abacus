@@ -1,5 +1,7 @@
 package lambe
 
+import "github.com/andrew-bierman/abacus/internal/core"
+
 // Wire DTOs for Lambe's state API v1 (docs/api/state-api.md in the Lambe repo).
 // Unknown fields are ignored; absent optional fields decode as their zero value,
 // which this package treats as "unknown". Lists accept null and [] alike.
@@ -31,6 +33,7 @@ type Run struct {
 	Actor          string `json:"actor"`
 	LastActivityAt string `json:"last_activity_at"`
 	Stalled        bool   `json:"stalled"`
+	core.Origin    `json:"-"`
 }
 
 // NeedsHuman is one issue the supervisor has stopped on and a person must handle.
@@ -39,6 +42,9 @@ type NeedsHuman struct {
 	Reason string `json:"reason"`
 	Detail string `json:"detail"`
 	Since  string `json:"since"`
+	// Machine and Origin are filled in by the module from where the item was read.
+	Machine     string `json:"-"`
+	core.Origin `json:"-"`
 }
 
 // Snapshot is the supervisor's status document (schema version 1).
@@ -66,6 +72,9 @@ type QueueRow struct {
 	Reason   string    `json:"reason"`
 	Blocked  bool      `json:"blocked"`
 	Blockers []Blocker `json:"blockers"`
+	// Machine and Origin are filled in by the module from where the row was read.
+	Machine     string `json:"-"`
+	core.Origin `json:"-"`
 }
 
 // Queue is the supervisor's queue document.
@@ -211,6 +220,8 @@ type View struct {
 	// QueueErr is why the queue could not be read ("" when it was): the runs are still shown.
 	QueueErr string
 	Source   string
+	// Offline is the configured hosts that could not be read.
+	Offline []string
 	// Daemons is how many live daemons were merged into this view (0 or 1 for a single one).
 	Daemons int
 	// Skipped is how many more live daemons could not be read, and SkippedErr why the first could not.
