@@ -15,8 +15,8 @@ extension GitHubRESTClient {
         options: [.caseInsensitive, .anchorsMatchLines]
     )
 
-    private static let userProjectV2Query = CompiledRegex.makeProjectV2Query(ownerKind: "user")
-    private static let organizationProjectV2Query = CompiledRegex.makeProjectV2Query(ownerKind: "organization")
+    private static let userProjectV2Query = GitHubRESTClient.makeProjectV2Query(ownerKind: "user")
+    private static let organizationProjectV2Query = GitHubRESTClient.makeProjectV2Query(ownerKind: "organization")
 
     static func projectV2Query(ownerKind: String) -> String {
         ownerKind == "organization" ? organizationProjectV2Query : userProjectV2Query
