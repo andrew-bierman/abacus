@@ -38,13 +38,6 @@ func (s *tasksSection) glyph(status string) string {
 	return s.th.G1(taskGlyph(status))
 }
 
-var (
-	detailBarDoneUni   = [11]string{"", "▰", "▰▰", "▰▰▰", "▰▰▰▰", "▰▰▰▰▰", "▰▰▰▰▰▰", "▰▰▰▰▰▰▰", "▰▰▰▰▰▰▰▰", "▰▰▰▰▰▰▰▰▰", "▰▰▰▰▰▰▰▰▰▰"}
-	detailBarOpenUni   = [11]string{"", "▱", "▱▱", "▱▱▱", "▱▱▱▱", "▱▱▱▱▱", "▱▱▱▱▱▱", "▱▱▱▱▱▱▱", "▱▱▱▱▱▱▱▱", "▱▱▱▱▱▱▱▱▱", "▱▱▱▱▱▱▱▱▱▱"}
-	detailBarDoneASCII = [11]string{"", "#", "##", "###", "####", "#####", "######", "#######", "########", "#########", "##########"}
-	detailBarOpenASCII = [11]string{"", "-", "--", "---", "----", "-----", "------", "-------", "--------", "---------", "----------"}
-)
-
 // progressBar is a fixed-width bar of done of total, with the count after it.
 func progressBar(th Theme, done, total int) string {
 	const w = 10
@@ -52,12 +45,11 @@ func progressBar(th Theme, done, total int) string {
 		return ""
 	}
 	n := max(0, min(done*w/total, w))
-	var fill, empty string
+	done1, open1 := "▰", "▱"
 	if th.ascii {
-		fill, empty = detailBarDoneASCII[n], detailBarOpenASCII[w-n]
-	} else {
-		fill, empty = detailBarDoneUni[n], detailBarOpenUni[w-n]
+		done1, open1 = string('#'), "-"
 	}
+	fill, empty := strings.Repeat(done1, n), strings.Repeat(open1, w-n)
 	return fill + empty + " " + strconv.Itoa(done) + "/" + strconv.Itoa(total)
 }
 
