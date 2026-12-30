@@ -70,8 +70,8 @@ lambe service install  # keeps the daemon running (launchd or systemd)
 Queue actions need Lambe 0.25.0 or newer on both sides (`lambe act` first shipped there). On
 Lambe 0.26.0 and newer the daemon also needs `stateapi.actions: true` (see below). Lambe 0.25.x has
 no `actions` key, rejects it as an unknown config key, and needs only `stateapi.enable: true`.
-Abacus builds from 0.90.5 on carry a Lambe with `lambe act`; earlier builds answer `incompatible`
-for add, retry and stop. Current builds ship Lambe 0.26.0 built in.
+Abacus builds from 0.90.5 on carry Lambe 0.25.2; earlier builds answer `incompatible`
+for add, retry and stop.
 
 Rex is optional. If you use it, install it, pair the machines, and check `rex -S NAME whoami` from
 your machine before you put the name in a config.
