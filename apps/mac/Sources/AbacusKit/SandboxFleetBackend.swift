@@ -99,10 +99,15 @@ public actor SandboxFleetBackend: AbacusAPI {
     // MARK: - Live Aggregation & Fleet Projections
 
     /// Polls all enabled remote hosts, GitHub repositories, and local folder bookmarks concurrently.
-    /// Within `cacheTTL`, returns the cached snapshot unless `force == true`.
+    /// Within `cacheTTL`, returns the cached snapshot unless `force == true` or no sources were
+    /// configured yet (so adding the first source in Settings takes effect immediately).
     public func aggregatedState(force: Bool = false) async -> AggregatedState {
         let timestamp = now()
-        if !force, let cached = cachedState, cacheTTL > 0, timestamp.timeIntervalSince(cached.collectedAt) < cacheTTL {
+        if !force,
+           let cached = cachedState,
+           cached.hasConfiguredSources,
+           cacheTTL > 0,
+           timestamp.timeIntervalSince(cached.collectedAt) < cacheTTL {
             return cached
         }
 
