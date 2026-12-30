@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
@@ -334,5 +335,291 @@ func TestReadFactorySnapshotRunsProvidersConcurrently(t *testing.T) {
 	}
 	if snap.TotalAgents != 1 || len(snap.Events) == 0 {
 		t.Fatalf("unexpected snapshot from concurrent read: %+v", snap)
+	}
+}
+
+func TestFactorySectionHostFilterCyclingAndEsc(t *testing.T) {
+	s := factorySectionWith(sampleFactorySnapshot(), 120, 30)
+	hosts := s.availableHosts()
+	if len(hosts) < 2 {
+		t.Fatalf("expected >= 2 hosts in sample snapshot, got %v", hosts)
+	}
+	v := s.View()
+	if !strings.Contains(v, "hosts:") || !strings.Contains(v, "[All]") {
+		t.Fatalf("expected host filter bar in wide view:\n%s", v)
+	}
+
+	var m tea.Model = s
+	// 'h' cycles to first host.
+	m = press(m, "h")
+	firstHost := hosts[0]
+	if s.hostFilter != firstHost {
+		t.Fatalf("after h, hostFilter = %q, want %q", s.hostFilter, firstHost)
+	}
+	for _, l := range s.filteredLanes() {
+		if !strings.EqualFold(l.Host, firstHost) {
+			t.Fatalf("filteredLanes leaked host %q when filtering for %q", l.Host, firstHost)
+		}
+	}
+	for _, ev := range s.filteredEvents() {
+		if !strings.EqualFold(ev.Host, firstHost) {
+			t.Fatalf("filteredEvents leaked host %q when filtering for %q", ev.Host, firstHost)
+		}
+	}
+	if !strings.Contains(m.View(), "@"+firstHost) {
+		t.Fatalf("expected @%s indicator in filtered view:\n%s", firstHost, m.View())
+	}
+
+	// 'H' cycles backward to All.
+	m = press(m, "H")
+	if s.hostFilter != "" {
+		t.Fatalf("after H from first host, hostFilter = %q, want empty (All)", s.hostFilter)
+	}
+
+	// 'H' from All wraps to last host; 'esc' clears hostFilter.
+	m = press(m, "H")
+	if s.hostFilter != hosts[len(hosts)-1] {
+		t.Fatalf("after H from All, hostFilter = %q, want %q", s.hostFilter, hosts[len(hosts)-1])
+	}
+	m = press(m, "esc")
+	if s.hostFilter != "" {
+		t.Fatalf("esc should clear hostFilter, got %q", s.hostFilter)
+	}
+}
+
+func TestFactorySectionMultiPaneFocusNeedsYouAndEvents(t *testing.T) {
+	s := factorySectionWith(sampleFactorySnapshot(), 120, 30)
+	var m tea.Model = s
+
+	// ']' focuses Needs You rail.
+	m = press(m, "]")
+	if s.pane != factoryPaneAttention {
+		t.Fatalf("after ], pane = %v, want factoryPaneAttention", s.pane)
+	}
+	v := m.View()
+	if !strings.Contains(v, "Needs You / Blocked") || !strings.Contains(v, "focused") || !strings.Contains(v, "Needs You: ") {
+		t.Fatalf("expected focused Needs You rail and inspector:\n%s", v)
+	}
+	desc, reason := s.describeSelected()
+	if reason != "" || desc.title == "" {
+		t.Fatalf("describeSelected in Needs You = (%+v, %q)", desc, reason)
+	}
+
+	// 'o' in Needs You triggers demo rex notice when item has a remote host.
+	m = press(m, "o")
+	if !strings.Contains(s.notice, "rex attach") && !strings.Contains(s.notice, "local") {
+		// Find an attention item with a remote host and try again.
+		m = press(m, "j")
+		m = press(m, "o")
+	}
+
+	// ']' moves to Card Stream pane.
+	m = press(m, "]")
+	if s.pane != factoryPaneEvents {
+		t.Fatalf("after second ], pane = %v, want factoryPaneEvents", s.pane)
+	}
+	v = m.View()
+	if !strings.Contains(v, "Moving Cards") || !strings.Contains(v, "Selected Card:") {
+		t.Fatalf("expected focused Card Stream inspector:\n%s", v)
+	}
+	desc, reason = s.describeSelected()
+	if reason != "" || desc.title == "" {
+		t.Fatalf("describeSelected in Card Stream = (%+v, %q)", desc, reason)
+	}
+
+	// 'enter' on an event whose ID exists in Live Lanes focuses it in Lanes.
+	evs := s.filteredEvents()
+	for i, ev := range evs {
+		if ev.ID == "ac-12" || ev.ID == "ac-19" {
+			s.eventNav.cursor = i
+			break
+		}
+	}
+	wantID := evs[s.eventNav.cursor].ID
+	m = press(m, "enter")
+	if s.pane != factoryPaneLanes {
+		t.Fatalf("enter on active card event should switch to Lanes, got pane=%v", s.pane)
+	}
+	rows := s.laneRows()
+	if s.cursor < 0 || s.cursor >= len(rows) || rows[s.cursor].item.ID != wantID {
+		t.Fatalf("expected cursor on %q after enter from Card Stream, got rows=%+v cursor=%d", wantID, rows, s.cursor)
+	}
+
+	// '[' cycles backward directly to Card Stream; 'esc' returns focus to Lanes without clearing filters.
+	s.hostFilter = "nucbox"
+	s.reanchorAll()
+	m = press(m, "[")
+	if s.pane == factoryPaneLanes && len(s.paneOrder()) > 1 {
+		t.Fatalf("[ should switch away from Lanes")
+	}
+	m = press(m, "esc")
+	if s.pane != factoryPaneLanes || s.hostFilter != "nucbox" {
+		t.Fatalf("esc from non-Lanes pane should restore Lanes without clearing hostFilter: pane=%v host=%q", s.pane, s.hostFilter)
+	}
+}
+
+func TestFactorySectionCollapseExpandHostLane(t *testing.T) {
+	s := factorySectionWith(sampleFactorySnapshot(), 120, 30)
+	var m tea.Model = s
+
+	initialRows := s.laneRows()
+	if len(initialRows) < 2 {
+		t.Fatalf("expected >= 2 lane rows, got %d", len(initialRows))
+	}
+	targetHost := initialRows[0].lane.Host
+
+	// 'c' collapses the first host lane into a selectable summary header row.
+	m = press(m, "c")
+	if !s.collapsedHosts[targetHost] {
+		t.Fatalf("expected %q to be collapsed", targetHost)
+	}
+	rows := s.laneRows()
+	if s.cursor >= len(rows) || !rows[s.cursor].isHeader || rows[s.cursor].lane.Host != targetHost {
+		t.Fatalf("expected cursor on collapsed header for %q, got %+v", targetHost, rows)
+	}
+	v := m.View()
+	if !strings.Contains(v, "[+") || !strings.Contains(v, "Host: "+targetHost) {
+		t.Fatalf("expected collapsed [+N] marker and Host inspector:\n%s", v)
+	}
+	desc, reason := s.describeSelected()
+	if reason != "" || !strings.Contains(desc.title, targetHost) {
+		t.Fatalf("describeSelected on collapsed host = (%+v, %q)", desc, reason)
+	}
+
+	// 'enter' on a collapsed host header expands it back to its items.
+	m = press(m, "enter")
+	if s.collapsedHosts[targetHost] {
+		t.Fatalf("enter on collapsed host header should expand %q", targetHost)
+	}
+	if len(s.laneRows()) != len(initialRows) {
+		t.Fatalf("laneRows after expand = %d, want %d", len(s.laneRows()), len(initialRows))
+	}
+}
+
+func TestFactorySectionCopyIDViaInjectedCopyFn(t *testing.T) {
+	s := factorySectionWith(sampleFactorySnapshot(), 120, 30)
+	var copied string
+	s.copyFn = func(v string) error {
+		copied = v
+		return nil
+	}
+	wantID := s.laneRows()[s.cursor].item.ID
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Y")})
+	if cmd == nil {
+		t.Fatal("expected copy tea.Cmd from Y")
+	}
+	msg := cmd()
+	s.Update(msg)
+	if copied != wantID {
+		t.Fatalf("copied = %q, want %q", copied, wantID)
+	}
+	if !strings.Contains(s.notice, "Copied "+wantID) {
+		t.Fatalf("expected copy notice, got %q", s.notice)
+	}
+}
+
+func TestFactorySectionGoToJumpsAcrossTabsInModel(t *testing.T) {
+	m := sized(New(demoEntries(), WithTheme(asciiTheme()), WithFullView(noFullView)), 120, 32)
+	// Visit Queues and Agents first so their demo snapshots are populated, then open Factory.
+	m = press(m, "4")
+	m = press(m, "5")
+	m = press(m, "6")
+	if got := activeTab(m); got != "Factory" {
+		t.Fatalf("expected Factory tab, got %q", got)
+	}
+
+	mm := m.(*Model)
+	f := inner(mm.tabs[mm.sel].sec).(*factorySection)
+	// Load Factory snapshot with an agent item so 'g' jumps to Agents tab.
+	snap := sampleFactorySnapshot()
+	f.Update(factoryMsg{snap: snap, session: f.session, seq: f.seq})
+
+	// Select the agent item (ag-1) in Live Lanes.
+	rows := f.laneRows()
+	agentIdx := -1
+	for i, r := range rows {
+		if !r.isHeader && r.item.Kind == "agent" {
+			agentIdx = i
+			break
+		}
+	}
+	if agentIdx < 0 {
+		t.Fatalf("expected an agent row in sampleFactorySnapshot, got %+v", rows)
+	}
+	f.cursor = agentIdx
+	f.selected = rows[agentIdx].key
+
+	updated, cmd := mm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("g")})
+	if cmd == nil {
+		t.Fatal("expected tea.Cmd from pressing g in Factory")
+	}
+	jumpMsg := cmd()
+	updated, _ = updated.Update(jumpMsg)
+	if got := activeTab(updated); got != "Agents" {
+		t.Fatalf("g on agent lane item jumped to %q, want Agents", got)
+	}
+}
+
+func TestFactorySectionBindingsNeverCollideWithShellAndNeverOverflowAllStates(t *testing.T) {
+	m0 := sized(New(demoEntries(), WithTheme(asciiTheme()), WithFullView(noFullView)), 120, 32)
+	m0 = press(m0, "6")
+	mm := m0.(*Model)
+	f := inner(mm.tabs[mm.sel].sec).(*factorySection)
+	f.Update(factoryMsg{snap: sampleFactorySnapshot(), session: f.session, seq: f.seq})
+
+	shell := map[string]string{}
+	for name, b := range map[string]key.Binding{
+		"quit": keyQuit, "next": keyNext, "prev": keyPrev, "jump": keyJump,
+		"help": keyHelp, "search": keySearch, "prompt": keyPrompt, "doctor": keyDoctor,
+	} {
+		for _, k := range b.Keys() {
+			shell[k] = name
+		}
+	}
+
+	for _, pane := range []factoryPane{factoryPaneLanes, factoryPaneAttention, factoryPaneEvents} {
+		f.pane = pane
+		for _, w := range []int{60, 120} {
+			mm.w = w
+			f.resize(tea.WindowSizeMsg{Width: w, Height: 28})
+			for _, k := range keyStrings(f.Bindings()) {
+				if g, clash := shell[k]; clash && k != "esc" {
+					t.Errorf("pane=%v w=%d: factory binds %q which collides with shell %s", pane, w, k, g)
+				}
+				if k == "d" || k == "y" {
+					t.Errorf("pane=%v w=%d: factory binds %q which collides with describe/json", pane, w, k)
+				}
+			}
+			seen := map[string]bool{}
+			for _, k := range keyStrings(mm.ShortHelp()) {
+				if seen[k] && k != "esc" {
+					t.Errorf("pane=%v w=%d: ShortHelp lists %q twice", pane, w, k)
+				}
+				seen[k] = true
+			}
+		}
+	}
+
+	// Verify grid overflow invariants with collapsed lane + Needs You focus + Event focus.
+	snap := sampleFactorySnapshot()
+	for _, pane := range []factoryPane{factoryPaneLanes, factoryPaneAttention, factoryPaneEvents} {
+		for _, w := range gridWidths {
+			for _, h := range gridHeights {
+				s := factorySectionWith(snap, w, h)
+				s.pane = pane
+				s.collapsedHosts = map[string]bool{"nucbox": true}
+				s.reanchorAll()
+				v := s.View()
+				ls := strings.Split(strings.TrimRight(v, "\n"), "\n")
+				if h > 0 && len(ls) > h {
+					t.Fatalf("pane=%v %dx%d: rendered %d lines (> %d):\n%s", pane, w, h, len(ls), h, v)
+				}
+				for _, ln := range ls {
+					if lipgloss.Width(ln) > w {
+						t.Fatalf("pane=%v %dx%d: line width %d > %d: %q", pane, w, h, lipgloss.Width(ln), w, ln)
+					}
+				}
+			}
+		}
 	}
 }
