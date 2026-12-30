@@ -82,7 +82,7 @@ import Testing
         """.write(to: todoURL, atomically: true, encoding: .utf8)
         _ = try store.saveFolderBookmark(for: tempDir, bookmarkData: Data("stub".utf8))
 
-        let cardsJSON = #"[{"schema":"abacus.card.v1","id":"gpu-card","title":"Mac Mini GPU","summary":"Healthy","collected_at":"2026-12-30T06:00:00Z","blocks":[{"type":"badge","label":"Online","tone":"ok"}]}]"#
+        let cardsJSON = #"[{"schema":"abacus.card.v1","id":"gpu-card","title":"Mac Mini GPU","subtitle":"Healthy","collected_at":"2026-12-30T06:00:00Z","blocks":[{"type":"badge","label":"Online","tone":"ok"}]}]"#
         let quotaJSON = #"{"schema":"abacus.quota.v1","collected_at":"2026-12-30T06:00:00Z","entries":[{"provider":"claude","active":true,"windows":[{"name":"5h","used_pct":42.0,"window_minutes":300,"resets_at":"2026-12-30T10:00:00Z"},{"name":"7d","used_pct":18.0,"window_minutes":10080}]}]}"#
         let spendJSON = #"{"schema":"abacus.spend.v1","collected_at":"2026-12-30T06:00:00Z","totals":{"cost_usd":4.25,"burn_rate_usd_per_hour":1.10},"entries":[]}"#
         let tasksJSON = #"{"schema":"abacus.tasks.v1","collected_at":"2026-12-30T06:00:00Z","entries":[{"id":"host-1","title":"Remote build task","status":"in_progress","priority":1,"assignee":"agent-1","created_at":"2026-12-30T05:00:00Z"}]}"#

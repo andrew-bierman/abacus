@@ -218,7 +218,7 @@ enum SandboxFleetProjections {
         if allowedDomains.isEmpty || allowedDomains.contains("agents") {
             var cardHits: [SearchResult] = []
             for card in state.fleet.cards {
-                let haystack = [card.id, card.title, card.summary ?? "", card.host ?? "", card.probe ?? ""]
+                let haystack = [card.id, card.title, card.subtitle ?? "", card.host ?? "", card.probe ?? ""]
                     .joined(separator: " ")
                     .lowercased()
                 guard tokens.allSatisfy(haystack.contains) else { continue }
@@ -232,7 +232,7 @@ enum SandboxFleetProjections {
                     age: nil,
                     matched: tokens,
                     meta: card.host,
-                    snippet: card.summary,
+                    snippet: card.subtitle,
                     stale: card.stale,
                     status: card.tone,
                     target: card.id
