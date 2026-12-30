@@ -1,4 +1,5 @@
 import AbacusKit
+import Foundation
 import SwiftUI
 
 /// Pure formatting, semantic-tone, SF Symbol validation, and deep-search helpers for `ProbeCardView` and `ProbeCardDeckView`.
@@ -64,6 +65,15 @@ enum ProbeCardStyle {
         return u.isEmpty ? v : "\(v) \(u)"
     }
 
+    static func badgeHeadline(label: String?, value: String?) -> String {
+        let cleanLabel = Sanitize.line(label ?? "").trimmingCharacters(in: .whitespaces)
+        let cleanValue = Sanitize.line(value ?? "").trimmingCharacters(in: .whitespaces)
+        if !cleanLabel.isEmpty && !cleanValue.isEmpty {
+            return "\(cleanLabel): \(cleanValue)"
+        }
+        return cleanLabel.isEmpty ? cleanValue : cleanLabel
+    }
+
     static func progressDisplay(_ display: String?, pct: Double) -> String {
         if let display, !display.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return Sanitize.line(display)
@@ -84,6 +94,66 @@ enum ProbeCardStyle {
         let formatted = formatNumber(last)
         let u = Sanitize.line(unit ?? "").trimmingCharacters(in: .whitespaces)
         return u.isEmpty ? formatted : "\(formatted) \(u)"
+    }
+
+    static func clampedSparklineIndex(_ raw: Int?, count: Int) -> Int? {
+        guard let raw, count > 0 else { return nil }
+        return min(max(raw, 0), count - 1)
+    }
+
+    static func sparklineReadout(values: [Double], selectedIndex: Int?, unit: String?) -> String {
+        if let idx = clampedSparklineIndex(selectedIndex, count: values.count) {
+            let formatted = formatNumber(values[idx])
+            let u = Sanitize.line(unit ?? "").trimmingCharacters(in: .whitespaces)
+            let valPart = u.isEmpty ? formatted : "\(formatted) \(u)"
+            return "\(valPart) (#\(idx + 1)/\(values.count))"
+        }
+        return latestSparklineText(values: values, unit: unit)
+    }
+
+    static func sparklineRangeText(values: [Double], unit: String?) -> String {
+        guard values.count >= 2, let lo = values.min(), let hi = values.max() else { return "" }
+        let u = Sanitize.line(unit ?? "").trimmingCharacters(in: .whitespaces)
+        let range = "\(formatNumber(lo))–\(formatNumber(hi))"
+        return u.isEmpty ? range : "\(range) \(u)"
+    }
+
+    static func sortedTableRows(_ rows: [[String]], column: Int?, ascending: Bool) -> [[String]] {
+        guard let column, column >= 0, rows.count > 1 else { return rows }
+        return rows.enumerated().sorted { lhs, rhs in
+            let left = column < lhs.element.count ? Sanitize.line(lhs.element[column]).trimmingCharacters(in: .whitespaces) : ""
+            let right = column < rhs.element.count ? Sanitize.line(rhs.element[column]).trimmingCharacters(in: .whitespaces) : ""
+            let cmp: ComparisonResult
+            if let lNum = parseSortableNumber(left), let rNum = parseSortableNumber(right) {
+                if lNum < rNum {
+                    cmp = .orderedAscending
+                } else if lNum > rNum {
+                    cmp = .orderedDescending
+                } else {
+                    cmp = .orderedSame
+                }
+            } else {
+                cmp = left.localizedStandardCompare(right)
+            }
+            if cmp == .orderedSame {
+                return lhs.offset < rhs.offset
+            }
+            return ascending ? (cmp == .orderedAscending) : (cmp == .orderedDescending)
+        }.map(\.element)
+    }
+
+    private static func parseSortableNumber(_ raw: String) -> Double? {
+        guard !raw.isEmpty else { return nil }
+        var cleaned = raw
+        if cleaned.hasPrefix("$") || cleaned.hasPrefix("€") || cleaned.hasPrefix("£") {
+            cleaned.removeFirst()
+        }
+        if cleaned.hasSuffix("%") {
+            cleaned.removeLast()
+        }
+        cleaned = cleaned.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
+        guard !cleaned.isEmpty, let value = Double(cleaned), value.isFinite else { return nil }
+        return value
     }
 
     static func sparklineDomain(min explicitMin: Double?, max explicitMax: Double?, values: [Double]) -> ClosedRange<Double>? {
@@ -118,6 +188,12 @@ enum ProbeCardStyle {
         for block in blocks {
             let t = tone(block.tone)
             if t == .warning || t == .danger { return true }
+            if let items = block.items, items.contains(where: {
+                let itemTone = tone($0.tone)
+                return itemTone == .warning || itemTone == .danger
+            }) {
+                return true
+            }
             if let children = block.blocks, blocksNeedAttention(children) { return true }
         }
         return false
