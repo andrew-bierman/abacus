@@ -482,7 +482,7 @@ func isSimpleBareValue(v string) bool {
 // would split it, and does not start with a comparison ("<5").
 func (p Pred) readsBare() bool {
 	v := p.Values[0]
-	if def, ok := fields[p.Field]; ok && isSimpleBareValue(v) && validate(p.Field, def, p.Op, v) == "" {
+	if def, ok := fields[p.Field]; ok && len(p.Field)+len(p.Op.String())+len(v) <= MaxLen && isSimpleBareValue(v) && validate(p.Field, def, p.Op, v) == "" {
 		return true
 	}
 	q, err := Parse(p.Field + p.Op.String() + v)

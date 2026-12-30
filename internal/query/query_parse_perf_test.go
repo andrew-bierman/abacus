@@ -2,6 +2,7 @@ package query
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -44,5 +45,13 @@ func TestParseAndStringLowAllocAndRoundTrip(t *testing.T) {
 		_ = q.String()
 	}); allocs > 3 {
 		t.Fatalf("Query.String() allocated %.0f times, want <= 3", allocs)
+	}
+}
+
+func TestStringQuotesOversizedHandBuiltValue(t *testing.T) {
+	long := strings.Repeat("a", MaxLen+1)
+	q := Query{Preds: []Pred{{Field: "status", Op: OpEq, Values: []string{long}}}}
+	if got, want := q.String(), `status:"`+long+`"`; got != want {
+		t.Fatalf("String() = %q, want %q", got, want)
 	}
 }

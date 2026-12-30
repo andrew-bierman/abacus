@@ -21,6 +21,9 @@ func TestClipUTF8AndZeroAllocASCIIFastPath(t *testing.T) {
 	}); allocs != 0 {
 		t.Fatalf("clip fast path allocated %.0f times, want 0", allocs)
 	}
+	if got := clip("ab\xffcd", 4); got != "ab\ufffd…" {
+		t.Fatalf("clip(invalid utf8, 4) = %q, want ab\ufffd…", got)
+	}
 }
 
 func TestParseHistoryFastPathAndNullTrim(t *testing.T) {
@@ -39,5 +42,13 @@ func TestParseHistoryFastPathAndNullTrim(t *testing.T) {
 	}
 	if rep.Events[1].Detail != "plain note" {
 		t.Fatalf("unexpected comment detail: %q", rep.Events[1].Detail)
+	}
+	raw = []byte(`[{"event_type":"update","actor":"bob","new_value":" {\"priority\":1,\"title\":\"hi\"}","created_at":"2026-12-08T11:30:00Z"}]`)
+	rep, err = ParseHistory(raw, "ac-1", 10, now)
+	if err != nil || len(rep.Events) != 1 {
+		t.Fatalf("ParseHistory failed: err=%v events=%v", err, rep.Events)
+	}
+	if rep.Events[0].Detail != `priority=1 title="hi"` {
+		t.Fatalf("unexpected leading-space update detail: %q", rep.Events[0].Detail)
 	}
 }

@@ -76,7 +76,7 @@ func eventDetail(r rawEvent) string {
 	if text == "" || text == "null" {
 		return clip(core.Sanitize(r.Comment), maxDetail)
 	}
-	if text[0] == '{' {
+	if trimmed := strings.TrimSpace(text); len(trimmed) > 0 && trimmed[0] == '{' {
 		var fields map[string]any
 		if json.Unmarshal([]byte(text), &fields) == nil && len(fields) > 0 {
 			keys := make([]string, 0, len(fields))
@@ -120,9 +120,18 @@ func clip(s string, n int) string {
 		return s
 	}
 	count := 0
-	for i := range s {
+	invalid := false
+	for i, r := range s {
 		if count == n-1 {
+			if invalid {
+				return string([]rune(s)[:n-1]) + "…"
+			}
 			return s[:i] + "…"
+		}
+		if r == utf8.RuneError {
+			if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
+				invalid = true
+			}
 		}
 		count++
 	}
