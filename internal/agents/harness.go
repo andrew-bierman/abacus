@@ -23,6 +23,8 @@ type Proc struct {
 	// UID is the owner when UIDKnown; a process of another user is hidden unless asked for.
 	UID      int
 	UIDKnown bool
+	// RexBlock is the Rex block the process was started in ("" when none or not read).
+	RexBlock string
 }
 
 // harnessRule recognizes one harness from a process: by executable name, or by a path fragment

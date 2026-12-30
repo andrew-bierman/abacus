@@ -1,0 +1,77 @@
+package agents
+
+import (
+	"encoding/binary"
+	"testing"
+
+	"github.com/andrew-bierman/abacus/internal/core"
+)
+
+const testBlock = "block:01a2c3c9-8a9d-7a14-9bba-be419acdbbfb"
+
+func TestRexBlockOf(t *testing.T) {
+	for env, want := range map[string]string{
+		"HOME=/h\x00REX_BLOCK=" + testBlock + "\x00X=1\x00": testBlock,
+		"REX_BLOCK=" + testBlock:                            testBlock,
+		"REX_BLOCK=block:x; rm -rf ~\x00":                   "",
+		"REX_BLOCK=\x00":                                    "",
+		"NOT_REX_BLOCK=" + testBlock + "\x00":               "",
+		"":                                                  "",
+	} {
+		if got := rexBlockOf([]byte(env)); got != want {
+			t.Errorf("%q: %q, want %q", env, got, want)
+		}
+	}
+}
+
+func TestProcargsEnvironSkipsArguments(t *testing.T) {
+	other := "block:00000000-0000-0000-0000-000000000000"
+	buf := binary.LittleEndian.AppendUint32(nil, 2)
+	buf = append(buf, "/bin/claude\x00\x00\x00claude\x00REX_BLOCK="+other+"\x00REX_BLOCK="+testBlock+"\x00\x00"...)
+	if got := rexBlockOf(procargsEnviron(buf)); got != testBlock {
+		t.Fatalf("got %q", got)
+	}
+	for _, bad := range [][]byte{nil, {1, 0}, {9, 0, 0, 0, 'a', 0, 'b', 0}, {255, 255, 255, 255, 'a', 0}} {
+		if got := procargsEnviron(bad); got != nil {
+			t.Errorf("%v: %q", bad, got)
+		}
+	}
+}
+
+func TestTermOfPrefersRex(t *testing.T) {
+	panes := []Pane{{PID: 400, ID: "%1", Target: "work:0.0"}}
+	for name, tc := range map[string]struct {
+		parents []string // names of the ancestors of the agent (pid 500), nearest first; the second is pid 400
+		block   string
+		want    string
+	}{
+		"rex block":                    {[]string{"bash", "rex", "systemd"}, testBlock, core.TermRex},
+		"rex server in a tmux pane":    {[]string{"bash", "rex", "bash", "tmux: server"}, testBlock, core.TermRex},
+		"tmux started from rex":        {[]string{"bash", "bash", "tmux: server"}, testBlock, core.TermTmux},
+		"tmux without rex":             {[]string{"bash", "bash", "tmux: server"}, "", core.TermTmux},
+		"inherited, pane not listed":   {[]string{"tmux", "init"}, testBlock, ""},
+		"inherited through screen":     {[]string{"bash", "screen"}, testBlock, ""},
+		"rex server under another name": {[]string{"zsh", "Rex Helper"}, testBlock, core.TermRex},
+	} {
+		procs := map[int]Proc{500: {PPID: 401, RexBlock: tc.block}}
+		pids := []int{401, 400, 399, 398}
+		for i, n := range tc.parents {
+			p := Proc{Name: n}
+			if i+1 < len(tc.parents) {
+				p.PPID = pids[i+1]
+			}
+			procs[pids[i]] = p
+		}
+		got := termOf(500, procs, panes)
+		kind := ""
+		if got != nil {
+			kind = got.Kind
+		}
+		if kind != tc.want {
+			t.Errorf("%s: %q, want %q", name, kind, tc.want)
+		}
+		if kind == core.TermRex && (got.Ref != testBlock || got.Command != "rex focus -s "+testBlock+" "+testBlock) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
