@@ -46,18 +46,62 @@ func NewSessionsReport(res rex.TriageResult) SessionsReport {
 		return rep
 	}
 	snap := *res.Snapshot
+	if snap.AwayNote != nil {
+		cp := *snap.AwayNote
+		snap.AwayNote = &cp
+	}
+	if snap.Delta != nil {
+		cp := *snap.Delta
+		snap.Delta = &cp
+	}
+	if snap.Health != nil {
+		cp := *snap.Health
+		snap.Health = &cp
+	}
 	snap.Normalize()
-	b := snap.Buckets()
 	rep.ObservedAt = snap.ObservedAt
 	rep.Counts = snap.Counts
-	rep.NeedsYou = b.NeedsYou
-	rep.Working = b.Working
-	rep.Quiet = b.Quiet
-	rep.Panes = append([]rex.TriagePane{}, snap.Panes...)
+	rep.NeedsYou, rep.Working, rep.Quiet = partitionBuckets(snap.Panes, snap.Counts)
+	if len(snap.Panes) > 0 {
+		// snap.Normalize() already constructs a fresh backing slice for snap.Panes.
+		rep.Panes = snap.Panes
+	}
 	rep.AwayNote = snap.AwayNote
 	rep.Delta = snap.Delta
 	rep.Health = snap.Health
 	return rep
+}
+
+// partitionBuckets splits normalized panes into exact-capacity non-nil bucket slices in one pass,
+// avoiding the incremental slice growth reallocations of TriageSnapshot.Buckets while preserving
+// the non-null JSON slice contract.
+func partitionBuckets(panes []rex.TriagePane, counts rex.TriageCounts) (needsYou, working, quiet []rex.TriagePane) {
+	if counts.NeedsYou > 0 {
+		needsYou = make([]rex.TriagePane, 0, counts.NeedsYou)
+	} else {
+		needsYou = []rex.TriagePane{}
+	}
+	if counts.Working > 0 {
+		working = make([]rex.TriagePane, 0, counts.Working)
+	} else {
+		working = []rex.TriagePane{}
+	}
+	if counts.Quiet > 0 {
+		quiet = make([]rex.TriagePane, 0, counts.Quiet)
+	} else {
+		quiet = []rex.TriagePane{}
+	}
+	for _, p := range panes {
+		switch p.Bucket {
+		case string(rex.BucketNeedsYou):
+			needsYou = append(needsYou, p)
+		case string(rex.BucketWorking):
+			working = append(working, p)
+		case string(rex.BucketQuiet):
+			quiet = append(quiet, p)
+		}
+	}
+	return needsYou, working, quiet
 }
 
 // DemoSessionsReport is the fixture behind `abacus sessions --demo`: three buckets, a worktree
