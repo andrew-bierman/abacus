@@ -19,31 +19,32 @@ private struct PanelModifier: ViewModifier {
     let highlighted: Bool
 
     func body(content: Content) -> some View {
-        content
+        let padded = content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(fill, in: RoundedRectangle(cornerRadius: radius))
+
+        switch style {
+        case .card:
+            padded.liquidGlassCard(prominence: .regular)
+        case .column:
+            padded.liquidGlass(
+                in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous),
+                tone: highlighted ? .accent : nil,
+                prominence: .subtle
+            )
+        case .danger:
+            padded.liquidGlassCard(tone: .danger, prominence: .subtle)
+        case .neutral:
+            padded.background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        case .code:
+            padded.background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+        }
     }
 
     private var padding: CGFloat {
         switch style {
         case .neutral, .danger, .column: Space.md
         case .code, .card: Space.sm
-        }
-    }
-    private var radius: CGFloat {
-        switch style {
-        case .code: Radius.sm
-        case .neutral, .danger, .card: Radius.card
-        case .column: Radius.panel
-        }
-    }
-    private var fill: AnyShapeStyle {
-        switch style {
-        case .neutral, .code: AnyShapeStyle(.quaternary)
-        case .danger: AnyShapeStyle(Tone.danger.color.opacity(Fade.wash))
-        case .card: AnyShapeStyle(.background)
-        case .column: AnyShapeStyle(highlighted ? Tone.accent.color.opacity(Fade.wash) : Color.secondary.opacity(Fade.faint))
         }
     }
 }
@@ -57,7 +58,7 @@ public extension View {
     /// A card's outline: a hairline, or the emphasis line when `selected`.
     func cardOutline(selected: Bool) -> some View {
         overlay(
-            RoundedRectangle(cornerRadius: Radius.card)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .stroke(selected ? Tone.accent.color : Color.secondary.opacity(Fade.border),
                         lineWidth: selected ? Stroke.emphasis : Stroke.hairline)
         )
@@ -75,7 +76,7 @@ public struct PanelGroupBoxStyle: GroupBoxStyle {
             configuration.content
                 .padding(Space.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: Radius.card))
+                .liquidGlassCard(prominence: .subtle)
         }
     }
 }
