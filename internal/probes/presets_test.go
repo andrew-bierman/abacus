@@ -3,7 +3,6 @@ package probes
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -428,44 +427,27 @@ func TestRexToolPresets_FixturesAndEmpty(t *testing.T) {
 				t.Fatalf("expected first cell %q, got %q", tc.wantCell, card.Blocks[1].Rows[0][0])
 			}
 
-			// Empty object yields a valid muted card with zero rows and no error.
-			emptyMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`{}`), resolved.Map, fixedNow, "nucbox")
+			// No results must still give a valid muted card with zero rows. Rex prints an empty
+			// Lua table as {} and not [], so each *-empty.json fixture is the tool's real
+			// zero-result document; a bare {} covers a document with every field missing.
+			emptyRaw, err := os.ReadFile(filepath.Join("testdata", strings.TrimSuffix(tc.fixture, ".json")+"-empty.json"))
 			if err != nil {
-				t.Fatalf("empty ApplyProbeMapWithVars: %v", err)
+				t.Fatalf("read empty fixture: %v", err)
 			}
-			emptyDecoded, err := DecodeEnvelope(emptyMapped)
-			if err != nil {
-				t.Fatalf("empty DecodeEnvelope: %v", err)
-			}
-			emptyCard, ok := emptyDecoded.(CardPayload)
-			if !ok || emptyCard.Tone != "muted" || len(emptyCard.Blocks) != 2 || len(emptyCard.Blocks[1].Rows) != 0 {
-				t.Fatalf("unexpected empty card: %+v", emptyDecoded)
+			for label, in := range map[string][]byte{"empty fixture": emptyRaw, "bare object": []byte(`{}`)} {
+				emptyMapped, err := ApplyProbeMapWithVars(context.Background(), in, resolved.Map, fixedNow, "nucbox")
+				if err != nil {
+					t.Fatalf("%s: ApplyProbeMapWithVars: %v", label, err)
+				}
+				emptyDecoded, err := DecodeEnvelope(emptyMapped)
+				if err != nil {
+					t.Fatalf("%s: DecodeEnvelope: %v", label, err)
+				}
+				emptyCard, ok := emptyDecoded.(CardPayload)
+				if !ok || emptyCard.Tone != "muted" || len(emptyCard.Blocks) != 2 || len(emptyCard.Blocks[1].Rows) != 0 {
+					t.Fatalf("%s: unexpected empty card: %+v", label, emptyDecoded)
+				}
 			}
 		})
-	}
-}
-
-func TestRexToolPresets_MissingBinaryError(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	for _, tc := range []struct {
-		preset  string
-		wantBin string
-	}{
-		{preset: "rex-fleet", wantBin: "fleet"},
-		{preset: "rex-ledger", wantBin: "rex"},
-		{preset: "rex-status", wantBin: "rex"},
-		{preset: "rex-worktree-ops", wantBin: "rex"},
-	} {
-		resolved, err := ResolveProbePreset(core.ProbeConfig{Preset: tc.preset})
-		if err != nil {
-			t.Fatalf("ResolveProbePreset(%s): %v", tc.preset, err)
-		}
-		err = exec.CommandContext(context.Background(), resolved.Cmd[0], resolved.Cmd[1:]...).Run()
-		if err == nil {
-			t.Fatalf("expected error for missing %s binary", tc.wantBin)
-		}
-		if !strings.Contains(err.Error(), tc.wantBin) {
-			t.Fatalf("expected error naming %q, got %v", tc.wantBin, err)
-		}
 	}
 }

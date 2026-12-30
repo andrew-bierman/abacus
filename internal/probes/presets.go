@@ -362,7 +362,8 @@ var builtinPresets = map[string]Preset{
 		Contract:          SchemaCardV1,
 		Cmd:               []string{"fleet", "health", "--json"},
 		DefaultTTLSeconds: 60,
-		// Shape from rex-fleet src/health.rs (HostHealth, health JSON output).
+		// Shape: rex-fleet src/health.rs:165-175 (document) and :34-52, :197-202 (a host).
+		// Read-only: it reads the run records and never calls Rex. Needs a fleet with `health`.
 		Map: `(.hosts // []) as $hosts
 | (if (.failing | type) == "number" then .failing else ([$hosts[] | select(.failing == true or (.failing_streak // 0) > 0)] | length) end) as $failing
 | (($hosts | length) - $failing | if . < 0 then 0 else . end) as $healthy
@@ -418,8 +419,9 @@ var builtinPresets = map[string]Preset{
 		Contract:          SchemaCardV1,
 		Cmd:               []string{"rex", "--autostart=false", "do", "ledger_list", "--json", "limit=20"},
 		DefaultTTLSeconds: 60,
-		// Shape from rex-ledger lua/rex_ledger/actions.lua (ledger_list) and docs/DESIGN.md.
-		Map: `(.entries // []) as $entries
+		// Shape: rex-ledger lua/rex_ledger/actions.lua:487 (document), hooks/ledger.sh:535 (an entry).
+		// Rex prints an empty Lua table as {}, so a list that is not an array counts as empty.
+		Map: `(.entries | if type == "array" then . else [] end) as $entries
 | ([$entries[] | select((.exit // 0) != 0)] | length) as $failed
 | (if $failed > 0 then "warn" elif ($entries | length) > 0 then "ok" else "muted" end) as $tone
 | {
@@ -470,10 +472,12 @@ var builtinPresets = map[string]Preset{
 		Name:              "rex-status",
 		Description:       "Agent-pane triage (needs_you, working, quiet) from the rex-status plugin",
 		Contract:          SchemaCardV1,
-		Cmd:               []string{"rex", "--autostart=false", "do", "rex_status_triage", "--json"},
+		Cmd:               []string{"rex", "--autostart=false", "do", "rex_status_triage", "--json", "update_state=false"},
 		DefaultTTLSeconds: 60,
-		// Shape from rex-status lua/rex_status/triage.lua (mirrored in internal/rex/triage.go).
-		Map: `(.panes // []) as $panes
+		// Shape: rex-status lua/rex_status/triage.lua:439-445 (document), :297-328 (a pane).
+		// update_state=false: without it each run moves the plugin's away-note baseline
+		// (triage.lua:434-437), so a polling probe would eat the note meant for the person.
+		Map: `(.panes | if type == "array" then . else [] end) as $panes
 | (.counts // {}) as $c
 | ($c.needs_you // ([$panes[] | select(.bucket == "needs_you")] | length)) as $needs
 | ($c.working // ([$panes[] | select(.bucket == "working")] | length)) as $working
@@ -488,7 +492,7 @@ var builtinPresets = map[string]Preset{
     icon: "bell",
     tone: $tone,
     probe: "rex-status",
-    source: "rex --autostart=false do rex_status_triage --json",
+    source: "rex --autostart=false do rex_status_triage --json update_state=false",
     host: $host,
     collected_at: $now,
     ttl_seconds: 60,
@@ -534,8 +538,9 @@ var builtinPresets = map[string]Preset{
 		Contract:          SchemaCardV1,
 		Cmd:               []string{"rex", "--autostart=false", "do", "worktree_ports", "--json", "interactive=false"},
 		DefaultTTLSeconds: 60,
-		// Shape from rex-worktree-ops lua/rex_worktree_ops/actions.lua (worktree_ports).
-		Map: `(.worktrees // []) as $wts
+		// Shape: rex-worktree-ops lua/rex_worktree_ops/actions.lua:794-798, :818.
+		// interactive=false: without it the action opens a picker and waits (actions.lua:811-817).
+		Map: `(.worktrees | if type == "array" then . else [] end) as $wts
 | ([$wts[] | select(((.outside_block // []) | length) > 0)] | length) as $outside
 | ([$wts[] | select((((.live // {}) | to_entries | map((.value.ports // [])[]) | length) > 0))] | length) as $listening
 | (if $outside > 0 then "warn" elif ($wts | length) > 0 then "ok" else "muted" end) as $tone
