@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"io"
 	"strings"
 	"testing"
+
+	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 // Every registered command, verb and subverb has a classification, so a new one cannot slip past demo mode.
@@ -48,6 +51,46 @@ func TestEveryRegisteredCommandIsClassified(t *testing.T) {
 	for _, a := range [][]string{{"tasks", "newverb"}, {"newcommand"}, {"board", "newverb"}} {
 		if eff, mutates := mutation(a); !mutates || eff != changes {
 			t.Errorf("%v must fail closed", a)
+		}
+	}
+}
+
+// init and up read and change this machine, so demo mode refuses them even as a --dry-run; of the probe verbs
+// only presets answers from what is built in (list reads the real config.toml, test runs the probes).
+func TestHostCommandsInDemoMode(t *testing.T) {
+	for _, tc := range []struct {
+		args    []string
+		refused bool
+	}{
+		{[]string{"init"}, true},
+		{[]string{"init", "--yes"}, true},
+		{[]string{"init", "--dry-run"}, true},
+		{[]string{"init", "--dry-run", "--tailscale"}, true},
+		{[]string{"up"}, true},
+		{[]string{"up", "--once"}, true},
+		{[]string{"up", "--dry-run"}, true},
+		{[]string{"probe"}, true},
+		{[]string{"probe", "test", "cswap"}, true},
+		{[]string{"probe", "test", "--all"}, true},
+		{[]string{"probe", "newverb"}, true},
+		{[]string{"probe", "list"}, true},
+		{[]string{"probe", "list", "--json"}, true},
+		{[]string{"probe", "--json", "presets"}, true},
+		{[]string{"probe", "presets"}, false},
+		{[]string{"probe", "presets", "--json"}, false},
+	} {
+		demo := Deps{Out: io.Discard, Err: io.Discard, Getenv: func(k string) string {
+			if k == envDemo {
+				return "1"
+			}
+			return ""
+		}}
+		if code, refused := demoGate(demo, tc.args); refused != tc.refused || (refused && code != core.ExitFail) {
+			t.Errorf("%v in demo mode: refused=%v code=%d, want refused=%v", tc.args, refused, code, tc.refused)
+		}
+		live := Deps{Out: io.Discard, Err: io.Discard, Getenv: func(string) string { return "" }}
+		if _, refused := demoGate(live, tc.args); refused {
+			t.Errorf("%v was refused outside demo mode", tc.args)
 		}
 	}
 }

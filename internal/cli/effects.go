@@ -65,6 +65,7 @@ var (
 	configVerbs = []string{"show", "get", "set", "unset", "edit", "list", "schema", "example", "path", "add", "remove"}
 	rexVerbs    = []string{"layout"}
 	skillVerbs  = []string{"show", "path", "install"}
+	probeVerbs  = []string{"test", "presets", "list"} // probe is not in verbCommands: its rule reads the verb itself
 )
 
 // serve is long-lived and classified as reads here so that `serve --demo` starts: the server itself enforces
@@ -79,6 +80,13 @@ var effects = func() map[string]effectRule {
 	// update replaces the binary and has no demo plan; --check only reads
 	m["update"] = effectRule{changes, func(a []string) bool { return !hasFlag(a, "check") }}
 	m["setup"] = effectRule{planned, anyFlag("yes", "repair")}
+	// init detects this machine's tools (and, with --tailscale, runs tailscale) and writes config.toml. Like
+	// `rex layout` there is no demo machine to plan against, so it is refused even with --dry-run.
+	m["init"] = effectRule{changes, nil}
+	m["up"] = effectRule{changes, nil} // starts an HTTP listener and runs the configured probe commands
+	// probe test runs external commands or HTTP requests, and probe list reads the real config.toml, which demo
+	// mode never does: only `presets` (the built-in list) reads
+	m["probe"] = effectRule{changes, func(a []string) bool { return len(a) == 0 || a[0] != "presets" }}
 	for _, v := range []string{"summary", "list", "show", "board", "graph", "history", "export"} {
 		m["tasks "+v] = effectRule{reads, nil}
 	}
