@@ -34,7 +34,7 @@ func (m *Module) Invalidate() { m.invalidate() }
 func (m *Module) invalidate() {
 	m.mu.Lock()
 	m.cache, m.bcache = nil, nil
-	m.inFlight = nil
+	m.inFlight, m.blocksFlight = nil, nil
 	m.gen.Add(1)
 	m.mu.Unlock()
 }
@@ -43,21 +43,26 @@ func (m *Module) invalidate() {
 // Unknown fields are ignored; anything else is not a pane list. A pane whose id is not a pane id
 // is dropped, since the id ends up in a command.
 func parseBlocks(out []byte) ([]block, bool) {
-	var top struct {
-		Blocks []struct {
-			ID    string `json:"block_id"`
-			Label string `json:"label"`
-		} `json:"blocks"`
-	}
 	var raw map[string]json.RawMessage
 	if json.Unmarshal(out, &raw) != nil || raw == nil {
 		return nil, false
 	}
-	if _, ok := raw["blocks"]; !ok || json.Unmarshal(out, &top) != nil {
+	rawBlocks, ok := raw["blocks"]
+	if !ok {
 		return nil, false
 	}
-	var bs []block
-	for _, b := range top.Blocks {
+	var items []struct {
+		ID    string `json:"block_id"`
+		Label string `json:"label"`
+	}
+	if json.Unmarshal(rawBlocks, &items) != nil {
+		return nil, false
+	}
+	if len(items) == 0 {
+		return nil, true
+	}
+	bs := make([]block, 0, min(len(items), maxBlocks))
+	for _, b := range items {
 		if len(bs) >= maxBlocks {
 			break
 		}
@@ -71,21 +76,26 @@ func parseBlocks(out []byte) ([]block, bool) {
 // parseWindows reads `window ls --json`: {"windows": null | [{"label": string, "focused_block_id": string, ...}]}.
 // Only the label and the focused pane are kept; a focused id that is not a pane id is dropped.
 func parseWindows(out []byte) ([]window, bool) {
-	var top struct {
-		Windows []struct {
-			Label   string `json:"label"`
-			Focused string `json:"focused_block_id"`
-		} `json:"windows"`
-	}
 	var raw map[string]json.RawMessage
 	if json.Unmarshal(out, &raw) != nil || raw == nil {
 		return nil, false
 	}
-	if _, ok := raw["windows"]; !ok || json.Unmarshal(out, &top) != nil {
+	rawWindows, ok := raw["windows"]
+	if !ok {
 		return nil, false
 	}
-	var ws []window
-	for _, w := range top.Windows {
+	var items []struct {
+		Label   string `json:"label"`
+		Focused string `json:"focused_block_id"`
+	}
+	if json.Unmarshal(rawWindows, &items) != nil {
+		return nil, false
+	}
+	if len(items) == 0 {
+		return nil, true
+	}
+	ws := make([]window, 0, min(len(items), maxBlocks))
+	for _, w := range items {
 		if len(ws) >= maxBlocks {
 			break
 		}
@@ -99,22 +109,89 @@ func parseWindows(out []byte) ([]window, bool) {
 }
 
 // readBlocks reads the panes of a host's sessions (at most maxBlockSessions, a few at a time) for
-// one workspace read, and their windows (tabs) beside them. It is best effort: a session whose panes cannot be read, or that did not
-// answer within blockReadTime, simply has none, and the read still stands on the session names.
+// one workspace read, and their windows (tabs) beside them. Concurrent cold/expired reads for the
+// same host share one scan. It is best effort: a session whose panes cannot be read, or that did
+// not answer within blockReadTime, simply has none, and the read still stands on the session names.
 func (m *Module) readBlocks(ctx context.Context, host string, ss []session) (map[string][]block, map[string][]window) {
-	if m.o.CacheTTL > 0 {
-		m.mu.Lock()
-		c, ok := m.bcache[host]
-		m.mu.Unlock()
-		ttl := blockCacheTTL
-		if host == "" && !c.partial && m.live.Load() { // as in read: only the local server is watched
-			ttl = liveCacheTTL
-		}
-		if ok && m.o.Now().Sub(c.at) < ttl {
-			return c.by, c.win
-		}
+	if ctx.Err() != nil {
+		return nil, nil
 	}
-	g := m.gen.Load()
+	for {
+		var wait *blocksFlight
+		var owned *blocksFlight
+		var g uint64
+
+		if m.o.CacheTTL > 0 {
+			m.mu.Lock()
+			c, ok := m.bcache[host]
+			ttl := blockCacheTTL
+			if host == "" && !c.partial && m.live.Load() { // as in read: only the local server is watched
+				ttl = liveCacheTTL
+			}
+			if ok && m.o.Now().Sub(c.at) < ttl {
+				m.mu.Unlock()
+				return c.by, c.win
+			}
+			if f := m.blocksFlight[host]; f != nil {
+				wait = f
+			} else {
+				owned = &blocksFlight{done: make(chan struct{})}
+				if m.blocksFlight == nil {
+					m.blocksFlight = map[string]*blocksFlight{}
+				}
+				m.blocksFlight[host] = owned
+				g = m.gen.Load()
+			}
+			m.mu.Unlock()
+		} else {
+			g = m.gen.Load()
+		}
+
+		if wait != nil {
+			select {
+			case <-wait.done:
+				if wait.canceled && ctx.Err() == nil {
+					continue
+				}
+				return wait.by, wait.win
+			case <-ctx.Done():
+				return nil, nil
+			}
+		}
+
+		var (
+			by      map[string][]block
+			win     map[string][]window
+			partial bool
+		)
+		func() {
+			defer func() {
+				if owned == nil {
+					return
+				}
+				canceled := ctx.Err() != nil
+				m.mu.Lock()
+				if m.blocksFlight[host] == owned {
+					delete(m.blocksFlight, host)
+				}
+				if !canceled && m.gen.Load() == g { // a read that was cut short or invalidated is not kept
+					if m.bcache == nil {
+						m.bcache = map[string]cachedBlocks{}
+					}
+					m.bcache[host] = cachedBlocks{at: m.o.Now(), by: by, win: win, partial: partial}
+				}
+				owned.by, owned.win = by, win
+				owned.canceled = canceled
+				close(owned.done)
+				m.mu.Unlock()
+			}()
+			by, win, partial = m.scanBlocks(ctx, host, ss)
+		}()
+		return by, win
+	}
+}
+
+func (m *Module) scanBlocks(ctx context.Context, host string, ss []session) (map[string][]block, map[string][]window, bool) {
 	ctx, cancel := context.WithTimeout(ctx, blockReadTime)
 	defer cancel()
 	var (
@@ -181,17 +258,7 @@ sessionsLoop:
 		}()
 	}
 	wg.Wait()
-	if m.o.CacheTTL > 0 && ctx.Err() == nil { // a read that was cut short is not kept
-		m.mu.Lock()
-		if m.gen.Load() == g {
-			if m.bcache == nil {
-				m.bcache = map[string]cachedBlocks{}
-			}
-			m.bcache[host] = cachedBlocks{at: m.o.Now(), by: by, win: win, partial: bad.Load()}
-		}
-		m.mu.Unlock()
-	}
-	return by, win
+	return by, win, bad.Load()
 }
 
 // targetHost is the machine a write or terminal read for a placement goes to: this one (""), or a

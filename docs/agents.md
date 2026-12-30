@@ -163,10 +163,12 @@ but it must match on a path boundary: `@github/copilot-language-server`, `@githu
   already has a repository is asked, at most 24 directories per read, four at a time, each answer reused
   for 15 seconds. No git, a failure or a timeout is `git` absent. Real hostile-repository tests (a filter
   with `.gitattributes`, a submodule's own fsmonitor, the repository's fsmonitor) check that none runs.
-- *Terminals*: `tmux list-panes -a` (one fixed read-only argv, short deadline, scrubbed environment).
-  The agent's process, or an ancestor, is matched to a pane's process. Every pane id is validated
-  before it is put in a command line a person copies. `cmux surface` and `rex session` exist as
-  `term.kind` values for later; v1 detects tmux only (Rex terminals are reached through the workspace layer, see below).
+- *Terminals*: Rex first, then tmux. For Rex, the one variable `REX_BLOCK` is read from the agent's
+  process environment (`/proc/PID/environ` on Linux, `kern.procargs2` on macOS; the rest is dropped
+  unread, and Windows is not read). For tmux, `tmux list-panes -a` (one fixed read-only argv, short
+  deadline, scrubbed environment); the agent's process, or an ancestor, is matched to a pane's process.
+  Every block and pane id is validated before it is put in a command line a person copies.
+  `cmux surface` exists as a `term.kind` value for later.
 
 - *Gemini CLI*: `~/.gemini/tmp/<project>/chats/session-*.jsonl`, where `<project>` is the slug that
   `~/.gemini/projects.json` gives the process's directory (older installs: the SHA-256 of the directory; a slug that
@@ -243,7 +245,7 @@ Re-pinning the monitor means re-reading its `snapshot.rs` and updating the fixtu
 - Two live processes are never merged into one agent because they share a session id (a resumed session
   can be open twice); records merge on harness and pid first.
 - Terminal lookup through Rex goes by name (the worktree or repository), so it is offered only when one
-  agent carries that name; a tmux pane, matched by the agent's own process, is the exact route and stays
+  agent carries that name; the Rex block or tmux pane found from the agent's own process is the exact route and stays
   in the detail as the line to copy.
 
 - Everything is read only; there is no write path, no network and no new daemon.
@@ -252,28 +254,34 @@ Re-pinning the monitor means re-reading its `snapshot.rs` and updating the fixtu
 - Tests use fixtures and temporary directories only: every outside source (process list, files,
   terminals, the monitor) is injected, so no test reads the real `~/.claude`, `~/.codex` or process list.
 
-## Terminal kinds: tmux detected, rex through the workspace layer, cmux later (design note)
+## Terminal kinds: rex and tmux detected, cmux later (design note)
 
 `term` is `{kind, ref, command}`. `kind` is one of `tmux pane`, `cmux surface`, `rex session`; `ref` is
-the address in that tool's own terms; `command` is a line a person can copy to get there. Only
-`tmux pane` is detected today, from `tmux list-panes -a` matched to the agent's process or an ancestor.
+the address in that tool's own terms; `command` is a line a person can copy to get there.
+`rex session` and `tmux pane` are detected; `tmux pane` comes from `tmux list-panes -a` matched to the
+agent's process or an ancestor.
 
 - **cmux surface**: cmux gives every terminal surface an id and a workspace, and exports them into the
   surface's shell environment. The step is to read those variables from the agent's process (or its
   ancestors) and emit `kind: cmux surface`, `ref: <workspace>/<surface>` and a focus command from
   cmux's own CLI. It is read only, like the tmux match, and needs a verified list of the variable
   names and CLI verbs before it is written; none is guessed here.
-- **rex session**: wired through the workspace layer the other tabs use (verified against Rex
-  0.1.0-preview.25, see `docs/tool-contract.md`), not detected from the agent's process, so `term.kind`
-  never carries it. In Rex's words a session holds tabs (windows) and a tab holds panes (blocks); abacus
-  reads session labels and pane labels (a tab's label is not read yet). An agent is a workspace item of
-  kind `agent`, named by its worktree or else its repository (an agent with neither has none, and
-  nothing is guessed from a path). Where a Rex session or pane is named for that, the detail shows its
-  placement, `w` offers the usual open plan, and `m` brings its pane forward after the same confirm
-  screen. `W` (work on this) is refused on an agent row: it starts a new agent for a task. Two agents in
-  the same repository share a name, so a placement can be ambiguous, and the layer then says so rather
-  than choosing. The tmux line to copy stays in the detail as the fallback; `term.kind` is still only
-  detected for tmux.
+- **rex session**: `ref` is the block id from `REX_BLOCK` and `command` is
+  `rex focus -s BLOCK BLOCK` (a full block id also names its session). It is preferred over tmux, and
+  offered only when the Rex server (a process named `rex`) is an ancestor of the agent with no tmux,
+  screen or zellij process between them: otherwise the variable was only inherited, from wherever a
+  multiplexer's server was started or by something launched from a block and since detached. Limits: `rex focus` moves the focus
+  inside the session; it does not switch a client that is showing another session, and Rex 1.0.1 has no
+  attach verb. The command names no server, so it reaches the default one.
+- Separately, the workspace layer the other tabs use (verified against Rex 0.1.0-preview.25, see
+  `docs/tool-contract.md`) places an agent by name. In Rex's words a session holds tabs (windows) and a
+  tab holds panes (blocks); abacus reads session labels and pane labels (a tab's label is not read yet).
+  An agent is a workspace item of kind `agent`, named by its worktree or else its repository (an agent
+  with neither has none, and nothing is guessed from a path). Where a Rex session or pane is named for
+  that, the detail shows its placement, `w` offers the usual open plan, and `m` brings its pane forward
+  after the same confirm screen. `W` (work on this) is refused on an agent row: it starts a new agent
+  for a task. Two agents in the same repository share a name, so a placement can be ambiguous, and the
+  layer then says so rather than choosing. The `term` line stays in the detail as the exact route.
 - Whatever the kind, abacus never runs `command` itself from the Agents tab, and a ref that does not
   match the kind's expected shape is dropped rather than put in a command line.
 
