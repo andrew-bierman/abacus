@@ -509,3 +509,99 @@ func TestReadAgentsWaitsOnceForFeedsThatHang(t *testing.T) {
 		t.Errorf("agents %v, notes %q", r.Agents, r.Notes)
 	}
 }
+
+func TestCleanAgentTextFastPathAndRedactionEdgeCases(t *testing.T) {
+	// Clean single-spaced inputs preserve exact text.
+	for _, in := range []string{
+		"",
+		"claude-code",
+		"/Users/andrew/Code/abacus",
+		"fix auth token handling",
+		"2026-12-29T19:00:00Z",
+	} {
+		if got := core.CleanAgentText(in, 200); got != in {
+			t.Errorf("CleanAgentText(%q) = %q, want %q", in, got, in)
+		}
+	}
+	// Whitespace collapse (leading, trailing, tabs, newlines, Unicode NBSP).
+	if got := core.CleanAgentText("  hello\t\n  world\u00a0!  ", 200); got != "hello world !" {
+		t.Errorf("collapse got %q, want %q", got, "hello world !")
+	}
+	if got := core.CleanAgentText("   \t\n  ", 200); got != "" {
+		t.Errorf("whitespace-only got %q, want empty", got)
+	}
+	// All 5 secretRE branches, mixed-case, flag/env/URL edge cases (including earlier '=' in string).
+	for _, tc := range []struct {
+		in   string
+		leak string
+	}{
+		{"xoxb-1234567890-abcdef", "1234567890"},
+		{"AKIAIOSFODNN7EXAMPLE", "AKIAIOSFODNN7EXAMPLE"},
+		{"GHU_abcdefghijklmnop1234", "abcdefghijklmnop1234"},
+		{"SK-AbCdEfGhIjKlMnOp", "AbCdEfGhIjKlMnOp"},
+		{"BEARER abcdefghijklmnopqrst", "abcdefghijklmnopqrst"},
+		{"a=1 MY_TOKEN=supersecret123", "supersecret123"},
+		{"cmd -PASS=secret123", "secret123"},
+		{"https://u:p@example.com/path", ":p@"},
+	} {
+		got := core.CleanAgentText(tc.in, 200)
+		if strings.Contains(got, tc.leak) || !strings.Contains(got, "[redacted]") {
+			t.Errorf("CleanAgentText(%q) = %q, leaked %q", tc.in, got, tc.leak)
+		}
+	}
+	// Rune truncation without []rune allocation, including max=1 boundary.
+	if got := core.CleanAgentText("héllo world", 5); got != "héll…" {
+		t.Errorf("trunc(5) = %q, want %q", got, "héll…")
+	}
+	if got := core.CleanAgentText("abc", 1); got != "…" {
+		t.Errorf("trunc(1) = %q, want %q", got, "…")
+	}
+}
+
+func TestMergeAgentsEmptyAndSingleRecordInvalidTimestamp(t *testing.T) {
+	if got := core.MergeAgents(); got == nil || len(got) != 0 {
+		t.Fatalf("empty MergeAgents() = %#v, want non-nil empty slice", got)
+	}
+	got := core.MergeAgents([]core.Agent{{
+		Harness:      core.HarnessClaude,
+		PID:          42,
+		State:        core.AgentRunning,
+		Source:       core.EvidenceMonitor,
+		LastActivity: "not-a-timestamp",
+	}})
+	if len(got) != 1 || got[0].LastActivity != "" || got[0].ID != "claude-code:42" || len(got[0].Sources) != 1 {
+		t.Fatalf("single-record merge = %+v", got)
+	}
+}
+
+func BenchmarkCleanAgentTextClean(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if got := core.CleanAgentText("/Users/andrew/Code/abacus", 200); got == "" {
+			b.Fatal("empty")
+		}
+	}
+}
+
+func BenchmarkMergeAndSortAgents(b *testing.B) {
+	listA := make([]core.Agent, 60)
+	listB := make([]core.Agent, 60)
+	for i := range 60 {
+		ts := time.Date(2026, 12, 29, 10, i%60, 0, 0, time.UTC).Format(time.RFC3339)
+		listA[i] = core.Agent{
+			Harness: core.HarnessClaude, PID: 1000 + i, SessionID: "sess-" + string(rune('a'+i%26)),
+			Repo: "abacus", Branch: "main", Cwd: "/Users/andrew/Code/abacus", Model: "claude-opus-4-6",
+			State: core.AgentStates[i%len(core.AgentStates)], Source: core.EvidenceProcess, LastActivity: ts,
+		}
+		listB[i] = core.Agent{
+			Harness: core.HarnessClaude, PID: 1000 + i, Task: "implement feature optimization",
+			State: core.AgentRunning, Source: core.EvidenceMonitor, LastActivity: ts,
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if got := core.MergeAgents(listA, listB); len(got) != 60 {
+			b.Fatalf("len = %d", len(got))
+		}
+	}
+}
