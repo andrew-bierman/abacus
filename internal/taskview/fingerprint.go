@@ -4,11 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"reflect"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -23,16 +23,58 @@ import (
 // is a change.
 func Changed(prev, cur string) bool { return cur != "" && cur != prev }
 
+// cmpNullPair matches strings.Compare(ak+"\x00"+av, bk+"\x00"+bv) with zero allocations.
+func cmpNullPair(ak, av, bk, bv string) int {
+	if ak == bk {
+		return strings.Compare(av, bv)
+	}
+	na, nb := len(ak)+1+len(av), len(bk)+1+len(bv)
+	n := min(na, nb)
+	for i := 0; i < n; i++ {
+		var ba, bb byte
+		if i < len(ak) {
+			ba = ak[i]
+		} else if i > len(ak) {
+			ba = av[i-len(ak)-1]
+		}
+		if i < len(bk) {
+			bb = bk[i]
+		} else if i > len(bk) {
+			bb = bv[i-len(bk)-1]
+		}
+		if ba != bb {
+			if ba < bb {
+				return -1
+			}
+			return 1
+		}
+	}
+	if na < nb {
+		return -1
+	}
+	if na > nb {
+		return 1
+	}
+	return 0
+}
+
+func cmpTaskDep(a, b core.TaskDep) int {
+	return cmpNullPair(a.Type, a.DependsOn, b.Type, b.DependsOn)
+}
+
 // IssueHash is a digest of everything the snapshot holds about one issue, so two reads of an
 // unchanged issue hash alike and any edited field (including a comment or a dependency) does not.
 func IssueHash(i core.TaskIssue) string {
-	deps := slices.Clone(i.Deps)
-	slices.SortFunc(deps, func(a, b core.TaskDep) int {
-		return strings.Compare(a.Type+"\x00"+a.DependsOn, b.Type+"\x00"+b.DependsOn)
-	})
-	labels := slices.Clone(i.Labels)
-	slices.Sort(labels)
-	i.Labels, i.Deps = labels, deps
+	if len(i.Deps) > 1 && !slices.IsSortedFunc(i.Deps, cmpTaskDep) {
+		deps := slices.Clone(i.Deps)
+		slices.SortFunc(deps, cmpTaskDep)
+		i.Deps = deps
+	}
+	if len(i.Labels) > 1 && !slices.IsSorted(i.Labels) {
+		labels := slices.Clone(i.Labels)
+		slices.Sort(labels)
+		i.Labels = labels
+	}
 	b, _ := json.Marshal(i)
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:8])
@@ -79,6 +121,54 @@ func (c Change) Empty() bool { return len(c.Added)+len(c.Removed)+len(c.Changed)
 // Touched is the ids that exist in the new snapshot and differ from the old.
 func (c Change) Touched() []string { return append(slices.Clone(c.Added), c.Changed...) }
 
+func timeJSONEqual(a, b time.Time) bool {
+	return a.Equal(b) && a.Location() == b.Location()
+}
+
+// taskIssueEqual is a reflection-free sound equality check matching every field serialized by IssueHash.
+// Returning false conservatively falls back to IssueHash comparison.
+func taskIssueEqual(a, b *core.TaskIssue) bool {
+	if a.ID != b.ID ||
+		a.Title != b.Title ||
+		a.Status != b.Status ||
+		a.Priority != b.Priority ||
+		a.Type != b.Type ||
+		a.Assignee != b.Assignee ||
+		a.Workspace != b.Workspace ||
+		a.CloseReason != b.CloseReason ||
+		a.HasDescription != b.HasDescription ||
+		a.CommentCount != b.CommentCount ||
+		a.ReportedDeps != b.ReportedDeps ||
+		a.ReportedComments != b.ReportedComments ||
+		a.HasReportedDeps != b.HasReportedDeps ||
+		a.Description != b.Description ||
+		a.Design != b.Design ||
+		a.Notes != b.Notes ||
+		a.Acceptance != b.Acceptance ||
+		!timeJSONEqual(a.UpdatedAt, b.UpdatedAt) ||
+		!timeJSONEqual(a.CreatedAt, b.CreatedAt) ||
+		!timeJSONEqual(a.ClosedAt, b.ClosedAt) ||
+		!timeJSONEqual(a.DeferUntil, b.DeferUntil) {
+		return false
+	}
+	if (a.Labels == nil) != (b.Labels == nil) || !slices.Equal(a.Labels, b.Labels) {
+		return false
+	}
+	if (a.Deps == nil) != (b.Deps == nil) || !slices.Equal(a.Deps, b.Deps) {
+		return false
+	}
+	if (a.Comments == nil) != (b.Comments == nil) || len(a.Comments) != len(b.Comments) {
+		return false
+	}
+	for i := range a.Comments {
+		ca, cb := &a.Comments[i], &b.Comments[i]
+		if ca.Author != cb.Author || ca.Text != cb.Text || !timeJSONEqual(ca.CreatedAt, cb.CreatedAt) {
+			return false
+		}
+	}
+	return true
+}
+
 // Diff compares two snapshots by issue id and content. The hash decides, but an issue read again unchanged is
 // deeply equal to itself, and on a refresh nearly all are: only the others are hashed.
 func Diff(old, cur core.TaskSnapshot) Change {
@@ -96,7 +186,7 @@ func Diff(old, cur core.TaskSnapshot) Change {
 		switch {
 		case !existed:
 			c.Added = append(c.Added, i.ID)
-		case !reflect.DeepEqual(prev, i) && IssueHash(*prev) != IssueHash(*i):
+		case !taskIssueEqual(prev, i) && IssueHash(*prev) != IssueHash(*i):
 			c.Changed = append(c.Changed, i.ID)
 		default:
 			continue
