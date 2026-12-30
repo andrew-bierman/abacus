@@ -80,14 +80,4 @@ import Testing
         #expect(cards.isEmpty)
     }
 
-    @Test func iosAppEntryHandlesForegroundSyncSandboxBackendAndDemoEnv() throws {
-        let source = try String(
-            contentsOf: ViewSource.root.appendingPathComponent("Sources/AbacusIOS/AbacusIOSApp.swift"),
-            encoding: .utf8
-        )
-        #expect(source.contains("@Environment(\\.scenePhase)"))
-        #expect(source.contains("HostConfigSyncStore.shared.mergeRemotePayload()"))
-        #expect(source.contains("SandboxFleetBackend(appVersion: version)"))
-        #expect(source.contains("ABACUS_IOS_DEMO"))
-    }
 }

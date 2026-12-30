@@ -4,6 +4,13 @@ import Foundation
 /// (such as `DemoBackend` in Demo Mode and sandboxed remote-probe backends).
 public protocol ProbeCardProviding: Sendable {
     func probeCards() async -> [ProbeCardPayload]
+    func probeCards(force: Bool) async -> [ProbeCardPayload]
+}
+
+public extension ProbeCardProviding {
+    func probeCards(force: Bool) async -> [ProbeCardPayload] {
+        await probeCards()
+    }
 }
 
 extension DemoBackend: ProbeCardProviding {}

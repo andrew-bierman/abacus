@@ -69,7 +69,6 @@ private struct IOSWindowRoot: View {
     let onTryDemo: () -> Void
     let onLeaveDemo: () -> Void
     @State private var holder: Holder
-    @State private var hasActivatedOnce = false
     @Environment(\.scenePhase) private var scenePhase
 
     init(store: EngineStore, onTryDemo: @escaping () -> Void, onLeaveDemo: @escaping () -> Void) {
@@ -87,13 +86,14 @@ private struct IOSWindowRoot: View {
 
     var body: some View {
         RootView(model: holder.model, updates: nil, onTryDemo: onTryDemo, onLeaveDemo: onLeaveDemo)
-            .onChange(of: scenePhase) { _, newPhase in
-                guard newPhase == .active else { return }
-                if hasActivatedOnce {
-                    HostConfigSyncStore.shared.mergeRemotePayload()
-                    Task { await holder.model.refreshCurrent() }
-                } else {
-                    hasActivatedOnce = true
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                guard newPhase == .active, oldPhase != .active else { return }
+                HostConfigSyncStore.shared.mergeRemotePayload()
+                Task {
+                    if let backend = holder.model.api as? SandboxFleetBackend {
+                        await backend.invalidateCache()
+                    }
+                    await holder.model.refreshCurrent()
                 }
             }
             .onDisappear { Task { await holder.model.stop() } }

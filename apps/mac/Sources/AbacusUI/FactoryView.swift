@@ -213,8 +213,7 @@ struct FactoryView: View {
                 }
             }
             .refreshable {
-                await model.refreshCurrent()
-                await reloadProbeCards()
+                await refreshFactory()
             }
             .searchable(text: $searchText)
             .overlay {
@@ -275,12 +274,20 @@ struct FactoryView: View {
         return components.url
     }
 
-    private func reloadProbeCards() async {
+    private func refreshFactory() async {
+        if let backend = model.api as? SandboxFleetBackend {
+            await backend.invalidateCache()
+        }
+        await reloadProbeCards(force: true)
+        await model.refreshCurrent()
+    }
+
+    private func reloadProbeCards(force: Bool = false) async {
         guard let provider = model.api as? any ProbeCardProviding else {
             if !probeCards.isEmpty { probeCards = [] }
             return
         }
-        let cards = await provider.probeCards()
+        let cards = await provider.probeCards(force: force)
         guard !Task.isCancelled else { return }
         if cards != probeCards {
             probeCards = cards
@@ -292,8 +299,7 @@ struct FactoryView: View {
         case .refresh:
             PlatformHaptics.selection()
             Task {
-                await model.refreshCurrent()
-                await reloadProbeCards()
+                await refreshFactory()
             }
         case .copy:
             if let value = action.value {
