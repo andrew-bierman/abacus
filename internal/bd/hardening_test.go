@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,10 +48,10 @@ func TestAReadCutOffByTheModulesDeadlineIsATimeout(t *testing.T) {
 }
 
 // cutOff answers the way core.ExecRunner does when the context it was handed ends first.
-type cutOff struct{ calls int }
+type cutOff struct{ calls atomic.Int32 }
 
 func (c *cutOff) Run(ctx context.Context, _ string, _ ...string) ([]byte, int, error) {
-	c.calls++
+	c.calls.Add(1)
 	<-ctx.Done()
 	return nil, -1, fmt.Errorf("%w: %w", core.ErrCanceled, ctx.Err())
 }
@@ -62,8 +63,8 @@ func TestAnExportCutOffByItsOwnDeadlineIsATimeout(t *testing.T) {
 	m.SetFound(core.Found{Bin: "/fake/bd"})
 	m.exportWait = time.Nanosecond
 	_, err := m.Export(context.Background())
-	if r.calls != 1 || !errors.Is(err, core.ErrTimedOut) || !strings.Contains(err.Error(), "bd timed out exporting the tracker") {
-		t.Fatalf("calls=%d err=%v", r.calls, err)
+	if r.calls.Load() != 1 || !errors.Is(err, core.ErrTimedOut) || !strings.Contains(err.Error(), "bd timed out exporting the tracker") {
+		t.Fatalf("calls=%d err=%v", r.calls.Load(), err)
 	}
 }
 
