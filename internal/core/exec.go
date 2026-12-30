@@ -53,9 +53,20 @@ const (
 func (l *limitBuf) Write(p []byte) (int, error) {
 	if l.tail {
 		l.total += len(p)
-		l.b = append(l.b, p...)
-		if len(l.b) > l.max {
-			l.b = append(l.b[:0], l.b[len(l.b)-l.max:]...)
+		if len(p) >= l.max {
+			if cap(l.b) < l.max {
+				l.b = make([]byte, l.max)
+			} else {
+				l.b = l.b[:l.max]
+			}
+			copy(l.b, p[len(p)-l.max:])
+			return len(p), nil
+		}
+		if drop := len(l.b) + len(p) - l.max; drop > 0 {
+			copy(l.b, l.b[drop:])
+			l.b = append(l.b[:len(l.b)-drop], p...)
+		} else {
+			l.b = append(l.b, p...)
 		}
 		return len(p), nil
 	}
@@ -272,18 +283,29 @@ func ExecStream(scrub func([]string) []string) StreamFunc {
 		skipping := false
 		for {
 			chunk, isPrefix, rerr := r.ReadLine()
-			if len(chunk) > 0 && !skipping {
-				if len(line)+len(chunk) > maxStreamLine {
-					skipping, line = true, nil
-				} else {
-					line = append(line, chunk...)
+			if !isPrefix && !skipping && len(line) == 0 {
+				if len(chunk) > 0 && len(chunk) <= maxStreamLine {
+					onLine(chunk)
 				}
-			}
-			if !isPrefix {
-				if !skipping && len(line) > 0 {
-					onLine(line)
+			} else {
+				if len(chunk) > 0 && !skipping {
+					if len(line)+len(chunk) > maxStreamLine {
+						skipping, line = true, line[:0]
+					} else {
+						line = append(line, chunk...)
+					}
 				}
-				line, skipping = nil, false
+				if !isPrefix {
+					if !skipping && len(line) > 0 {
+						onLine(line)
+					}
+					if cap(line) > 64<<10 {
+						line = nil
+					} else {
+						line = line[:0]
+					}
+					skipping = false
+				}
 			}
 			if rerr != nil {
 				break

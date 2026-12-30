@@ -9,10 +9,12 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // HowToConnectBoard is shown when the Board tab has no board to read yet: the Board CLI is built
@@ -246,7 +248,7 @@ func validateBoard(ch BoardChange) error {
 	if strings.TrimSpace(ch.Text) == "" {
 		return errors.New("the message text is empty")
 	}
-	if n := len([]rune(ch.Text)); n > BoardMaxText {
+	if n := utf8.RuneCountInString(ch.Text); n > BoardMaxText {
 		return fmt.Errorf("the message is %d characters; the limit is %d", n, BoardMaxText)
 	}
 	for _, r := range ch.Text {
@@ -282,15 +284,29 @@ func boardKey(target string, ch BoardChange) string {
 	if ch.Op == BoardReply {
 		dest = ch.ID
 	}
-	salt := ch.Nonce
-	if salt == "" {
+	var stack [512]byte
+	buf := stack[:0]
+	buf = append(buf, target...)
+	buf = append(buf, 0)
+	buf = append(buf, ch.Op...)
+	buf = append(buf, 0)
+	buf = append(buf, dest...)
+	buf = append(buf, 0)
+	buf = append(buf, ch.Text...)
+	buf = append(buf, 0)
+	if ch.Nonce != "" {
+		buf = append(buf, ch.Nonce...)
+	} else {
 		boardClockMu.Lock()
 		now := boardClock()
 		boardClockMu.Unlock()
-		salt = fmt.Sprint(now.Unix() / int64(BoardKeyWindow/time.Second))
+		buf = strconv.AppendInt(buf, now.Unix()/int64(BoardKeyWindow/time.Second), 10)
 	}
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s", target, ch.Op, dest, ch.Text, salt)))
-	return "abacus-" + hex.EncodeToString(sum[:8])
+	sum := sha256.Sum256(buf)
+	var out [7 + 16]byte
+	copy(out[:7], "abacus-")
+	hex.Encode(out[7:], sum[:8])
+	return string(out[:])
 }
 
 // PlanBoardChange validates a change and builds its argv and description without side effects.

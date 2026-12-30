@@ -199,6 +199,25 @@ const (
 // ClipRunes cuts s to at most n runes and never splits one (a hostile ten-thousand-character
 // label becomes a short one). Invalid UTF-8 is replaced first.
 func ClipRunes(s string, n int) string {
+	if n == 0 || s == "" {
+		return ""
+	}
+	if n > 0 {
+		limit := min(len(s), n)
+		ascii := true
+		for i := 0; i < limit; i++ {
+			if s[i] >= utf8.RuneSelf {
+				ascii = false
+				break
+			}
+		}
+		if ascii {
+			if len(s) <= n {
+				return s
+			}
+			return s[:n]
+		}
+	}
 	if !utf8.ValidString(s) {
 		s = strings.ToValidUTF8(s, "\uFFFD")
 	}
@@ -213,8 +232,20 @@ func ClipRunes(s string, n int) string {
 
 // PlacementID derives the stable id of an item in a place.
 func PlacementID(it WorkspaceItem, host, session string) string {
-	h := sha256.Sum256([]byte(string(it.Kind) + "\x00" + it.ID + "\x00" + host + "\x00" + session))
-	return "pl-" + hex.EncodeToString(h[:6])
+	var stack [256]byte
+	buf := stack[:0]
+	buf = append(buf, it.Kind...)
+	buf = append(buf, 0)
+	buf = append(buf, it.ID...)
+	buf = append(buf, 0)
+	buf = append(buf, host...)
+	buf = append(buf, 0)
+	buf = append(buf, session...)
+	h := sha256.Sum256(buf)
+	var out [3 + 12]byte
+	copy(out[:3], "pl-")
+	hex.Encode(out[3:], h[:6])
+	return string(out[:])
 }
 
 // cleanHost passes a machine name through only if it needs no change: a name that sanitizing
@@ -280,6 +311,12 @@ rungs:
 func cleanWorkspace(r WorkspaceReport, open func(Placement) OpenPlan) WorkspaceReport {
 	out := WorkspaceReport{State: r.State, Reason: ClipRunes(Sanitize(r.Reason), maxReasonRunes), HowToConnect: ClipRunes(Sanitize(r.HowToConnect), maxHowRunes),
 		Stale: r.Stale, Truncated: r.Truncated}
+	if len(r.Placements) > 0 {
+		out.Placements = make([]Placement, 0, min(len(r.Placements), maxPlacements))
+	}
+	if len(r.Ambiguous) > 0 {
+		out.Ambiguous = make([]Ambiguity, 0, min(len(r.Ambiguous), maxPlacements))
+	}
 	clean := func(p Placement) (Placement, bool) {
 		c, ok := cleanPlacement(p)
 		if ok && open != nil {
@@ -323,6 +360,12 @@ func cleanWorkspace(r WorkspaceReport, open func(Placement) OpenPlan) WorkspaceR
 		}
 		out.Ambiguous = append(out.Ambiguous, c)
 	}
+	if len(out.Placements) == 0 {
+		out.Placements = nil
+	}
+	if len(out.Ambiguous) == 0 {
+		out.Ambiguous = nil
+	}
 	return out
 }
 
@@ -357,8 +400,12 @@ func ReadWorkspaceFrom(ctx context.Context, p WorkspaceProvider, items []Workspa
 // WorkspaceItems lists the rows of the domains a placement can be asked for: runs (with the
 // machine each carries), leases, recent tasks and queued items. Duplicates are dropped.
 func WorkspaceItems(d DomainsReport) []WorkspaceItem {
+	est := min(len(d.Queues.Runs)+len(d.Queues.Queue)+len(d.Leases.Leases)+len(d.Tasks.Recent), maxWorkspaceItems)
 	var items []WorkspaceItem
-	seen := map[WorkspaceItem]bool{}
+	if est > 0 {
+		items = make([]WorkspaceItem, 0, est)
+	}
+	seen := make(map[WorkspaceItem]bool, est)
 	add := func(k WorkspaceKind, id, host string) {
 		it := WorkspaceItem{Kind: k, ID: id, Host: host}
 		if id == "" || seen[it] || len(items) >= maxWorkspaceItems {
@@ -378,6 +425,9 @@ func WorkspaceItems(d DomainsReport) []WorkspaceItem {
 	}
 	for _, t := range d.Tasks.Recent {
 		add(WorkspaceTask, t.ID, "")
+	}
+	if len(items) == 0 {
+		return nil
 	}
 	return items
 }
@@ -404,22 +454,69 @@ func startWorkspaceRead(ctx context.Context, entries []Entry, items []WorkspaceI
 	}
 }
 
+var shellSafe = func() [128]bool {
+	var t [128]bool
+	for c := 'a'; c <= 'z'; c++ {
+		t[c] = true
+	}
+	for c := 'A'; c <= 'Z'; c++ {
+		t[c] = true
+	}
+	for c := '0'; c <= '9'; c++ {
+		t[c] = true
+	}
+	for _, c := range "@+:,./-_" {
+		t[c] = true
+	}
+	return t
+}()
+
+func isShellSafe(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= utf8.RuneSelf || !shellSafe[c] {
+			return false
+		}
+	}
+	return true
+}
+
 // ShellJoin renders an argv as one command a user can paste into a POSIX shell: words made only
 // of safe characters stay bare, anything else is single-quoted. "=" and "%" are not safe: a first
 // word "A=b" would be an assignment, a leading "=" expands in zsh and "%1" is a job.
 func ShellJoin(argv []string) string {
-	parts := make([]string, len(argv))
+	if len(argv) == 0 {
+		return ""
+	}
+	n := len(argv) - 1
+	for _, a := range argv {
+		n += len(a)
+	}
+	var b strings.Builder
+	b.Grow(n)
 	for i, a := range argv {
-		parts[i] = shellWord(a)
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		if isShellSafe(a) {
+			b.WriteString(a)
+			continue
+		}
+		b.WriteByte('\'')
+		for {
+			j := strings.IndexByte(a, '\'')
+			if j < 0 {
+				b.WriteString(a)
+				break
+			}
+			b.WriteString(a[:j])
+			b.WriteString(`'\''`)
+			a = a[j+1:]
+		}
+		b.WriteByte('\'')
 	}
-	return strings.Join(parts, " ")
-}
-
-func shellWord(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("@+:,./-_", r))
-	}) < 0 {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return b.String()
 }

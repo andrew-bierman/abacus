@@ -184,3 +184,47 @@ func TestFileAuditReadsBackAndBoardCLINonceUsesIt(t *testing.T) {
 		t.Errorf("a recorded key is a repeat and the next key is fresh: %s %v", n1, rep)
 	}
 }
+
+func TestShellJoinQuoteAndClipRunesASCIIEdgeCases(t *testing.T) {
+	if got := core.ShellJoin(nil); got != "" {
+		t.Errorf("empty ShellJoin = %q", got)
+	}
+	if got := core.ShellJoin([]string{"echo", "it's", "", "hello world", "a/b@c:1"}); got != `echo 'it'\''s' '' 'hello world' a/b@c:1` {
+		t.Errorf("ShellJoin = %q", got)
+	}
+	// ASCII fast path must match UTF-8 replacement on invalid trailing bytes beyond n and inside n.
+	if got := core.ClipRunes("abc\xff", 2); got != "ab" {
+		t.Errorf("ClipRunes(abc\\xff, 2) = %q, want ab", got)
+	}
+	if got := core.ClipRunes("a\xff", 3); got != "a\ufffd" {
+		t.Errorf("ClipRunes(a\\xff, 3) = %q, want a\\ufffd", got)
+	}
+	// PlacementID stability check.
+	it := core.WorkspaceItem{Kind: core.WorkspaceRun, ID: "ac-1"}
+	id1 := core.PlacementID(it, "nucbox", "sess-1")
+	if !strings.HasPrefix(id1, "pl-") || len(id1) != 15 || id1 != core.PlacementID(it, "nucbox", "sess-1") {
+		t.Errorf("PlacementID = %q", id1)
+	}
+}
+
+func BenchmarkPlanDigestAndShellJoin(b *testing.B) {
+	b.Run("PlanDigest", func(b *testing.B) {
+		b.ReportAllocs()
+		argv := [][]string{{"bd", "update", "ac-1", "--status", "in_progress"}}
+		guards := map[string]string{"if_status": "open", "expect_status": "open"}
+		for b.Loop() {
+			if len(core.PlanDigest("tasks", "update", []string{"ac-1"}, argv, guards)) != 64 {
+				b.Fatal("bad digest")
+			}
+		}
+	})
+	b.Run("ShellJoin", func(b *testing.B) {
+		b.ReportAllocs()
+		argv := []string{"rex", "-S", "macmini", "focus", "session-1", "tab's name"}
+		for b.Loop() {
+			if core.ShellJoin(argv) == "" {
+				b.Fatal("empty")
+			}
+		}
+	})
+}
