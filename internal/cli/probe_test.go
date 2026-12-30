@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -349,5 +350,150 @@ func TestProbeRenderCommand_StdinFileHTTPAndValidation(t *testing.T) {
 	})
 	if code != core.ExitUsage {
 		t.Fatalf("expected ExitUsage for --width 10, got %d", code)
+	}
+}
+
+func TestProbeDropins_ListTestAllAndRender(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell drop-in scripts")
+	}
+
+	dir := t.TempDir()
+	dropinDir := filepath.Join(dir, "probes.d")
+	if err := os.MkdirAll(dropinDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cardScript := "#!/bin/sh\ncat <<'EOF'\n{\"schema\":\"abacus.card.v1\",\"id\":\"gpu-node\",\"title\":\"GPU Fleet\",\"host\":\"nucbox\",\"collected_at\":\"2026-12-30T00:00:00Z\",\"blocks\":[{\"type\":\"badge\",\"label\":\"online\",\"tone\":\"ok\"},{\"type\":\"stat\",\"label\":\"VRAM\",\"value\":\"18\",\"unit\":\"GiB\",\"tone\":\"info\"}]}\nEOF\n"
+	gpuPath := filepath.Join(dropinDir, "gpu.45s.sh")
+	if err := os.WriteFile(gpuPath, []byte(cardScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	quotaScript := "#!/bin/sh\ncat <<'EOF'\n{\"schema\":\"abacus.quota.v1\",\"probe\":\"custom-q\",\"collected_at\":\"2026-12-30T00:00:00Z\",\"entries\":[{\"provider\":\"claude\",\"windows\":[{\"name\":\"5h\",\"used_pct\":25}]}]}\nEOF\n"
+	if err := os.WriteFile(filepath.Join(dropinDir, "custom-q.30s.sh"), []byte(quotaScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	brokenPath := filepath.Join(dropinDir, "broken.30s.sh")
+	if err := os.WriteFile(brokenPath, []byte("#!/bin/sh\necho '{\"schema\":\"abacus.card.v1\"}'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Group/world-writable script must be ignored by DiscoverDropins.
+	unsafePath := filepath.Join(dropinDir, "unsafe.60s.sh")
+	if err := os.WriteFile(unsafePath, []byte(cardScript), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chmod(unsafePath, 0o777)
+
+	// 1. Works even when config.toml does not exist yet.
+	missingCfg := filepath.Join(dir, "config.toml")
+	var out, errOut bytes.Buffer
+	code := Run([]string{"probe", "list", "--config", missingCfg, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK {
+		t.Fatalf("probe list drop-in only failed: code=%d err=%q", code, errOut.String())
+	}
+	var listRes struct {
+		Probes  []core.ProbeConfig `json:"probes"`
+		Dropins []struct {
+			Name       string `json:"name"`
+			Path       string `json:"path"`
+			TTLSeconds int    `json:"ttl_seconds"`
+		} `json:"dropins"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &listRes); err != nil {
+		t.Fatalf("decode list json: %v (%q)", err, out.String())
+	}
+	if len(listRes.Dropins) != 3 {
+		t.Fatalf("expected 3 safe drop-ins (ignoring unsafe), got %+v", listRes.Dropins)
+	}
+	var foundGPU bool
+	for _, dr := range listRes.Dropins {
+		if dr.Name == "unsafe" {
+			t.Fatalf("unsafe 0777 drop-in should have been ignored: %+v", dr)
+		}
+		if dr.Name == "gpu" && dr.TTLSeconds == 45 && dr.Path == gpuPath {
+			foundGPU = true
+		}
+	}
+	if !foundGPU {
+		t.Fatalf("expected gpu drop-in with ttl=45, got %+v", listRes.Dropins)
+	}
+
+	// Text mode lists drop-ins cleanly.
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "list", "--config", missingCfg}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK || !strings.Contains(out.String(), "gpu") || !strings.Contains(out.String(), "drop-in") || !strings.Contains(out.String(), "ttl=45s") {
+		t.Fatalf("probe list text failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+
+	// 2. Single drop-in probe test passes without config.toml.
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "test", "gpu", "--config", missingCfg}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK || !strings.Contains(out.String(), "PASS gpu (abacus.card.v1, 2 entries)") {
+		t.Fatalf("probe test gpu failed: code=%d out=%q err=%q", code, out.String(), errOut.String())
+	}
+
+	// 3. probe render renders a drop-in card script directly.
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "render", "gpu", "--config", missingCfg, "--ascii"}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+	})
+	if code != core.ExitOK || !strings.Contains(out.String(), "GPU Fleet") || !strings.Contains(out.String(), "VRAM") {
+		t.Fatalf("probe render drop-in failed: code=%d err=%q out:\n%s", code, errOut.String(), out.String())
+	}
+
+	// 4. probe render reports actual schema on non-card drop-in.
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "render", "custom-q", "--config", missingCfg, "--ascii"}, Deps{
+		RenderCards: tui.RenderProbeCardsFor,
+		Out:         &out,
+		Err:         &errOut,
+		Version:     "t",
+	})
+	if code != core.ExitFail || !strings.Contains(errOut.String(), `returned "abacus.quota.v1", not "abacus.card.v1"`) {
+		t.Fatalf("expected clear schema mismatch error, got code=%d err=%q", code, errOut.String())
+	}
+
+	// 5. probe test --all runs both configured [[probes]] and probes.d drop-ins.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"schema":"abacus.quota.v1","probe":"http-q","collected_at":"2026-12-30T00:00:00Z","entries":[]}`))
+	}))
+	defer srv.Close()
+	if err := os.WriteFile(missingCfg, []byte("version = 1\n\n[[probes]]\nname = \"http-q\"\ncontract = \"abacus.quota.v1\"\nurl = \""+srv.URL+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "test", "--all", "--config", missingCfg, "--json"}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitFail {
+		t.Fatalf("expected ExitFail with broken drop-in, got %d (out=%q err=%q)", code, out.String(), errOut.String())
+	}
+	var allRes struct {
+		OK      bool `json:"ok"`
+		Results []struct {
+			Name  string `json:"name"`
+			Valid bool   `json:"valid"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &allRes); err != nil || allRes.OK || len(allRes.Results) != 4 {
+		t.Fatalf("unexpected probe test --all json: %q (%v)", out.String(), err)
+	}
+
+	// Removing broken drop-in turns --all green across config + drop-ins.
+	if err := os.Remove(brokenPath); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	code = Run([]string{"probe", "test", "--all", "--config", missingCfg}, Deps{Out: &out, Err: &errOut, Version: "t"})
+	if code != core.ExitOK || !strings.Contains(out.String(), "PASS  http-q") || !strings.Contains(out.String(), "PASS  gpu") {
+		t.Fatalf("expected all green after removing broken drop-in: code=%d out=%q err=%q", code, out.String(), errOut.String())
 	}
 }
