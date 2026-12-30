@@ -52,17 +52,25 @@ abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tail
 
 ### Multi-Host Tailscale Onboarding
 
-1. **On each worker host** (`nucbox`, `macmini`, Linux VPS):
+1. **Choose one shared host token** on your hub machine and export it there (for example in your shell profile, never in `config.toml`):
+
+   ```sh
+   export ABACUS_HOST_TOKEN="$(openssl rand -hex 24)"
+   ```
+
+   Use the same value on every worker: `abacus init --mode hub` and `abacus init --tailscale` both default to `token_env = "ABACUS_HOST_TOKEN"`. For a separate token per host instead, give each worker its own env name (`abacus up --token-env ABACUS_MACMINI_TOKEN`), let `abacus init --join` record it as that host's `bearer_token_env` (or set it in `config.toml`), and export the matching variable on the hub too.
+
+2. **On each worker host** (`nucbox`, `macmini`, Linux VPS):
 
    ```sh
    abacus init --mode hub --yes
-   export ABACUS_HOST_TOKEN="$(openssl rand -hex 24)"
+   export ABACUS_HOST_TOKEN="<the shared token from your hub>"
    abacus up
    ```
 
    `abacus init --mode hub` writes `listen = "0.0.0.0:8443"` and `token_env = "ABACUS_HOST_TOKEN"`. `abacus up` binds to all interfaces, displays a terminal pairing QR code, and prints a ready-to-paste `Join from hub:` command using the Tailscale address.
 
-2. **On your hub machine** (laptop or primary workstation):
+3. **On your hub machine** (laptop or primary workstation):
 
    ```sh
    # Join one host non-destructively (probes its pairing URL and merges into config.toml):
@@ -72,7 +80,7 @@ abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tail
    abacus init --tailscale --probe-peers --reachable-only --merge --yes
    ```
 
-   Mobile/appliance Tailscale devices (phones, tablets, TVs) are skipped automatically during peer discovery, and existing `config.toml` entries are preserved when merging.
+   The hub reads each host's `bearer_token_env` variable (by default `$ABACUS_HOST_TOKEN`) when polling it, so keep the matching token(s) exported in the shell that runs `abacus factory` or `abacus tui`. Mobile/appliance Tailscale devices (phones, tablets, TVs) are skipped automatically during peer discovery, and existing `config.toml` entries are preserved when merging.
 
 ## Rex tool presets
 
@@ -145,16 +153,38 @@ Drop-in scripts may also encode their cache TTL in the filename SwiftBar-style (
 #!/usr/bin/env bash
 set -euo pipefail
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-ccswap list --json | jq --arg now "$now" --arg host "$(hostname -s)" '{
-  schema: "abacus.quota.v1", probe: "ccswap", source: "ccswap list --json",
+host="$(hostname -s)"
+if command -v ccswap >/dev/null 2>&1; then
+  cmd=(ccswap list --json)
+elif command -v cswap >/dev/null 2>&1; then
+  cmd=(cswap list --json)
+else
+  echo "ccswap or cswap is required" >&2
+  exit 127
+fi
+"${cmd[@]}" | jq --arg now "$now" --arg host "$host" --arg probe "${cmd[0]}" --arg source "${cmd[*]}" '{
+  schema: "abacus.quota.v1", probe: $probe, source: $source,
   host: $host, collected_at: $now, ttl_seconds: 60,
   entries: [(if type == "array" then . else (.accounts // .entries // []) end)[] | {
-    provider: (.provider // .harness // "claude"), account: (.alias // .email), plan: .plan, active: .active,
-    updated_at: (.usage_fetched_at // $now),
-    windows: [
-      {name:"5h", window_minutes:300, used_pct:.five_hour.pct, resets_at:.five_hour.resets_at},
-      {name:"7d", window_minutes:10080, used_pct:.seven_day.pct, resets_at:.seven_day.resets_at}
-    ] | map(select(.used_pct != null))
+    provider: ((.provider // .harness // "claude") | if . == "antigravity" then "agy" else . end),
+    account: (.alias // .email // .name // ""), plan: (.plan // ""), active: .active,
+    updated_at: (.usage_fetched_at // .updated_at // $now),
+    windows: (
+      if (.windows | type) == "array" then
+        [.windows[] | {
+          name: (.name // .label),
+          window_minutes: (.window_minutes // 0),
+          used_pct: .used_pct,
+          remaining_pct: .remaining_pct,
+          resets_at: (.resets_at // "")
+        }]
+      else
+        [
+          (if .five_hour.pct != null then {name:"5h", window_minutes:300, used_pct:.five_hour.pct, resets_at:(.five_hour.resets_at // "")} else empty end),
+          (if .seven_day.pct != null then {name:"7d", window_minutes:10080, used_pct:.seven_day.pct, resets_at:(.seven_day.resets_at // "")} else empty end)
+        ]
+      end
+    )
   }]
 }'
 ```

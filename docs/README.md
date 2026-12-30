@@ -4,6 +4,7 @@
 
 - [Install and try the demo](../README.md) walks through your first run.
 - [Install, update, and verify](install.md) covers updates, attestation verification, SBOMs, and Linux packages.
+- [Factory](FACTORY.md) explains how Abacus, Lambe and Rex run agents across machines: setup, what was verified, and the gaps.
 - [Rex integration](rex.md) covers `abacus rex layout`, tab status headers, and the Rex/Amber plugin.
 - [Settings](config.md) lists every setting, where the files are, and how to change them (for people and scripts).
 - [Terminal interface](tui.md) explains the layout, tabs, and keyboard shortcuts.
