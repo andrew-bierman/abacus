@@ -288,12 +288,149 @@ func TestPresets_SampleOutputsValidateThroughMapAndSchema(t *testing.T) {
 			t.Fatalf("unexpected gh-runs table: %+v", card.Blocks[4])
 		}
 	})
+
+	t.Run("gh-prs card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "gh-prs", Preset: "gh-prs"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 || resolved.TTLSeconds != 60 {
+			t.Fatalf("unexpected gh-prs preset: %+v", resolved)
+		}
+		sample := []byte(`[
+  {"number": 544, "title": "feat: pair discovery", "headRefName": "feat/pair", "isDraft": false, "reviewDecision": "APPROVED", "mergeStateStatus": "CLEAN", "statusCheckRollup": [{"conclusion": "SUCCESS", "status": "COMPLETED"}]},
+  {"number": 545, "title": "feat: card blocks", "headRefName": "feat/blocks", "isDraft": false, "reviewDecision": "", "mergeStateStatus": "BLOCKED", "statusCheckRollup": [{"conclusion": "", "status": "QUEUED"}]},
+  {"number": 546, "title": "fix: conflict", "headRefName": "fix/c", "isDraft": false, "reviewDecision": "", "mergeStateStatus": "DIRTY", "statusCheckRollup": []},
+  {"number": 547, "title": "wip: draft", "headRefName": "wip/d", "isDraft": true, "reviewDecision": "", "mergeStateStatus": "CLEAN", "statusCheckRollup": []}
+]`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "gh-open-prs" || card.Tone != "fail" || len(card.Blocks) != 6 {
+			t.Fatalf("unexpected gh-prs card: %+v", decoded)
+		}
+		table := card.Blocks[5]
+		if table.Type != BlockTable || len(table.Rows) != 4 {
+			t.Fatalf("unexpected gh-prs table: %+v", table)
+		}
+		if table.Rows[0][3] != "passing" || table.Rows[1][3] != "pending" || table.Rows[2][3] != "conflict" || table.Rows[3][3] != "draft" {
+			t.Fatalf("unexpected gh-prs status classifications: %+v", table.Rows)
+		}
+
+		// Empty PR list stays muted/clear and valid.
+		emptyMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`[]`), resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("empty gh-prs map: %v", err)
+		}
+		emptyDecoded, err := DecodeEnvelope(emptyMapped)
+		if err != nil {
+			t.Fatalf("empty gh-prs decode: %v", err)
+		}
+		if emptyDecoded.(CardPayload).Tone != "muted" {
+			t.Fatalf("expected muted tone for empty gh-prs, got %+v", emptyDecoded)
+		}
+	})
+
+	t.Run("brew-outdated card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "brew-outdated", Preset: "brew-outdated"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 || resolved.TTLSeconds != 300 {
+			t.Fatalf("unexpected brew-outdated preset: %+v", resolved)
+		}
+		sample := []byte(`{
+  "formulae": [{"name": "gh", "installed_versions": ["2.60.0"], "current_version": "2.63.0"}],
+  "casks": [{"name": "ghostty", "installed_versions": ["1.0.0"], "current_version": "1.1.0"}]
+}`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "macmini")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "brew-outdated" || card.Tone != "warn" || len(card.Blocks) != 4 {
+			t.Fatalf("unexpected brew-outdated card: %+v", decoded)
+		}
+		table := card.Blocks[3]
+		if table.Type != BlockTable || len(table.Rows) != 2 || table.Rows[0][1] != "formula" || table.Rows[1][1] != "cask" {
+			t.Fatalf("unexpected brew-outdated table: %+v", table)
+		}
+
+		// Up-to-date output omits table cleanly with tone=ok.
+		cleanMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`{"formulae":[],"casks":[]}`), resolved.Map, fixedNow, "macmini")
+		if err != nil {
+			t.Fatalf("clean brew map: %v", err)
+		}
+		cleanDecoded, err := DecodeEnvelope(cleanMapped)
+		if err != nil {
+			t.Fatalf("clean brew decode: %v", err)
+		}
+		cleanCard := cleanDecoded.(CardPayload)
+		if cleanCard.Tone != "ok" || len(cleanCard.Blocks) != 3 {
+			t.Fatalf("expected ok tone and 3 blocks when up to date, got %+v", cleanCard)
+		}
+	})
+
+	t.Run("systemd-failed card", func(t *testing.T) {
+		t.Parallel()
+		resolved, err := ResolveProbePreset(core.ProbeConfig{Name: "systemd-failed", Preset: "systemd-failed"})
+		if err != nil {
+			t.Fatalf("ResolveProbePreset: %v", err)
+		}
+		if resolved.Contract != SchemaCardV1 || resolved.TTLSeconds != 60 {
+			t.Fatalf("unexpected systemd-failed preset: %+v", resolved)
+		}
+		sample := []byte(`[
+  {"unit": "caddy.service", "load": "loaded", "active": "failed", "sub": "failed", "description": "Caddy web server"}
+]`)
+		mapped, err := ApplyProbeMapWithVars(context.Background(), sample, resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("ApplyProbeMapWithVars: %v", err)
+		}
+		decoded, err := DecodeEnvelope(mapped)
+		if err != nil {
+			t.Fatalf("DecodeEnvelope: %v", err)
+		}
+		card, ok := decoded.(CardPayload)
+		if !ok || card.ID != "systemd-failed" || card.Tone != "fail" || len(card.Blocks) != 3 {
+			t.Fatalf("unexpected systemd-failed card: %+v", decoded)
+		}
+		if card.Blocks[2].Type != BlockTable || len(card.Blocks[2].Rows) != 1 || card.Blocks[2].Rows[0][0] != "caddy.service" {
+			t.Fatalf("unexpected systemd-failed table: %+v", card.Blocks[2])
+		}
+
+		// Zero failed units yields healthy ok card without empty table.
+		okMapped, err := ApplyProbeMapWithVars(context.Background(), []byte(`[]`), resolved.Map, fixedNow, "nucbox")
+		if err != nil {
+			t.Fatalf("healthy systemd map: %v", err)
+		}
+		okDecoded, err := DecodeEnvelope(okMapped)
+		if err != nil {
+			t.Fatalf("healthy systemd decode: %v", err)
+		}
+		okCard := okDecoded.(CardPayload)
+		if okCard.Tone != "ok" || len(okCard.Blocks) != 2 {
+			t.Fatalf("expected healthy ok card with 2 blocks, got %+v", okCard)
+		}
+	})
 }
 
 func TestPresets_ListAndFallback(t *testing.T) {
 	all := Presets()
-	if len(all) != 7 {
-		t.Fatalf("expected 7 built-in presets, got %d", len(all))
+	if len(all) != 10 {
+		t.Fatalf("expected 10 built-in presets, got %d", len(all))
 	}
 	for _, p := range all {
 		if p.Name == "" || p.Contract == "" || p.Description == "" || len(p.Cmd) == 0 || p.DefaultTTLSeconds <= 0 {

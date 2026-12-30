@@ -356,6 +356,222 @@ var builtinPresets = map[string]Preset{
     actions: [{kind: "refresh", label: "Refresh", target: "gh-runs"}]
   }`,
 	},
+	"gh-prs": {
+		Name:              "gh-prs",
+		Description:       "Open GitHub pull requests with CI and merge state as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"gh", "pr", "list", "--limit", "10", "--json", "number,title,headRefName,isDraft,reviewDecision,mergeStateStatus,statusCheckRollup"},
+		DefaultTTLSeconds: 60,
+		Map: `def check_fail:
+  ((.conclusion // "") | ascii_upcase) as $c | ((.state // "") | ascii_upcase) as $s |
+  ($c == "FAILURE" or $c == "TIMED_OUT" or $c == "STARTUP_FAILURE" or $c == "ACTION_REQUIRED" or $s == "FAILURE" or $s == "ERROR");
+def check_pending:
+  ((.status // "") | ascii_upcase) as $st | ((.state // "") | ascii_upcase) as $s |
+  ($st == "IN_PROGRESS" or $st == "QUEUED" or $st == "PENDING" or $st == "WAITING" or $st == "REQUESTED" or $s == "PENDING");
+def pr_status:
+  (.statusCheckRollup // []) as $checks |
+  if any($checks[]; check_fail) then "failing"
+  elif ((.mergeStateStatus // "") | ascii_upcase) == "DIRTY" or ((.mergeStateStatus // "") | ascii_upcase) == "CONFLICTING" then "conflict"
+  elif ((.reviewDecision // "") | ascii_upcase) == "CHANGES_REQUESTED" then "changes"
+  elif any($checks[]; check_pending) then "pending"
+  elif (.isDraft == true) then "draft"
+  elif ($checks | length) > 0 then "passing"
+  else "open" end;
+(if type == "array" then . else [] end) as $prs
+| ([$prs[] | . + {_status: pr_status}]) as $enriched
+| ([$enriched[] | select(._status == "failing" or ._status == "conflict")] | length) as $failing
+| ([$enriched[] | select(._status == "pending" or ._status == "changes")] | length) as $pending
+| ([$enriched[] | select(._status == "passing")] | length) as $passing
+| ([$enriched[] | select(._status == "draft")] | length) as $drafts
+| (if $failing > 0 then "fail" elif $pending > 0 then "warn" elif $passing > 0 then "ok" else "muted" end) as $tone
+| (if $failing > 0 then "needs fix" elif $pending > 0 then "in review" elif ($enriched | length) > 0 then "ready" else "clear" end) as $label
+| {
+    schema: "abacus.card.v1",
+    id: "gh-open-prs",
+    title: "GitHub Pull Requests",
+    subtitle: "Open pull requests",
+    icon: "arrow.triangle.pull",
+    tone: $tone,
+    probe: "gh-prs",
+    source: "gh pr list --json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: [
+      {
+        type: "badge",
+        label: $label,
+        value: (($enriched | length | tostring) + " open"),
+        tone: $tone
+      },
+      {
+        type: "stat",
+        label: "Passing",
+        value: ($passing | tostring),
+        tone: (if $passing > 0 then "ok" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Failing",
+        value: ($failing | tostring),
+        tone: (if $failing > 0 then "fail" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Pending",
+        value: ($pending | tostring),
+        tone: (if $pending > 0 then "warn" else "muted" end)
+      },
+      {
+        type: "stat",
+        label: "Drafts",
+        value: ($drafts | tostring),
+        tone: "muted"
+      },
+      {
+        type: "table",
+        title: "Open Pull Requests",
+        columns: [
+          {key: "pr", label: "PR"},
+          {key: "branch", label: "Branch"},
+          {key: "title", label: "Title"},
+          {key: "status", label: "Status", align: "right"}
+        ],
+        rows: [$enriched[:20][] | [
+          ("#" + ((.number // 0) | tostring)),
+          (if (.headRefName // "") != "" then (.headRefName | tostring) else "-" end),
+          (if (.title // "") != "" then (.title | tostring) else "untitled" end),
+          ._status
+        ]]
+      }
+    ],
+    actions: [{kind: "refresh", label: "Refresh", target: "gh-prs"}]
+  }`,
+	},
+	"brew-outdated": {
+		Name:              "brew-outdated",
+		Description:       "Outdated Homebrew formulae and casks as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"brew", "outdated", "--json=v2"},
+		DefaultTTLSeconds: 300,
+		Map: `def first_installed:
+  if (.installed_versions | type) == "array" then ((.installed_versions[0] // "-") | tostring)
+  elif (.installed_versions // "") != "" then (.installed_versions | tostring)
+  else "-" end;
+(.formulae // []) as $formulae
+| (.casks // []) as $casks
+| (($formulae | length) + ($casks | length)) as $total
+| (if $total > 0 then "warn" else "ok" end) as $tone
+| (if $total > 0 then "updates available" else "up to date" end) as $label
+| {
+    schema: "abacus.card.v1",
+    id: "brew-outdated",
+    title: "Homebrew",
+    subtitle: "Outdated formulae & casks",
+    icon: "shippingbox",
+    tone: $tone,
+    probe: "brew-outdated",
+    source: "brew outdated --json=v2",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 300,
+    blocks: (
+      [
+        {
+          type: "badge",
+          label: $label,
+          value: (($total | tostring) + " outdated"),
+          tone: $tone
+        },
+        {
+          type: "stat",
+          label: "Formulae",
+          value: (($formulae | length) | tostring),
+          tone: (if ($formulae | length) > 0 then "warn" else "ok" end)
+        },
+        {
+          type: "stat",
+          label: "Casks",
+          value: (($casks | length) | tostring),
+          tone: (if ($casks | length) > 0 then "warn" else "ok" end)
+        }
+      ]
+      + (if $total > 0 then [{
+          type: "table",
+          title: "Outdated Packages",
+          columns: [
+            {key: "name", label: "Package"},
+            {key: "kind", label: "Kind"},
+            {key: "installed", label: "Installed"},
+            {key: "current", label: "Latest", align: "right"}
+          ],
+          rows: (
+            ([$formulae[] | [(.name // "-" | tostring), "formula", first_installed, ((.current_version // "-") | tostring)]]
+            + [$casks[] | [(.name // "-" | tostring), "cask", first_installed, ((.current_version // "-") | tostring)]])[:24]
+          )
+        }] else [] end)
+    ),
+    actions: [{kind: "refresh", label: "Refresh", target: "brew-outdated"}]
+  }`,
+	},
+	"systemd-failed": {
+		Name:              "systemd-failed",
+		Description:       "Failed systemd units on Linux hosts as an abacus.card.v1 card",
+		Contract:          SchemaCardV1,
+		Cmd:               []string{"systemctl", "list-units", "--failed", "--output=json"},
+		DefaultTTLSeconds: 60,
+		Map: `(if type == "array" then . else [] end) as $units
+| ($units | length) as $failed
+| (if $failed > 0 then "fail" else "ok" end) as $tone
+| (if $failed > 0 then "degraded" else "healthy" end) as $label
+| {
+    schema: "abacus.card.v1",
+    id: "systemd-failed",
+    title: "Systemd Units",
+    subtitle: ("Failed services on " + $host),
+    icon: "server.rack",
+    tone: $tone,
+    probe: "systemd-failed",
+    source: "systemctl list-units --failed --output=json",
+    host: $host,
+    collected_at: $now,
+    ttl_seconds: 60,
+    blocks: (
+      [
+        {
+          type: "badge",
+          label: $label,
+          value: (($failed | tostring) + " failed"),
+          tone: $tone
+        },
+        {
+          type: "stat",
+          label: "Failed",
+          value: ($failed | tostring),
+          unit: "units",
+          tone: $tone
+        }
+      ]
+      + (if $failed > 0 then [{
+          type: "table",
+          title: "Failed Units",
+          columns: [
+            {key: "unit", label: "Unit"},
+            {key: "active", label: "Active"},
+            {key: "sub", label: "Sub"},
+            {key: "description", label: "Description"}
+          ],
+          rows: [$units[:24][] | [
+            (if (.unit // "") != "" then (.unit | tostring) else "-" end),
+            (if (.active // "") != "" then (.active | tostring) else "-" end),
+            (if (.sub // "") != "" then (.sub | tostring) else "-" end),
+            (if (.description // "") != "" then (.description | tostring) else "-" end)
+          ]]
+        }] else [] end)
+    ),
+    actions: [{kind: "refresh", label: "Refresh", target: "systemd-failed"}]
+  }`,
+	},
 }
 
 // LookupPreset returns a built-in probe preset by name.
