@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 const (
@@ -33,6 +35,15 @@ type HostServerConfig struct {
 	TasksProducer     func(context.Context) (TasksPayload, error)
 	CardsProducer     func(context.Context) (CardPayload, error)
 	CardsDeckProducer func(context.Context) ([]CardPayload, error)
+	FactoryProducer   func(context.Context) (core.FactorySnapshot, error)
+}
+
+// PairInfo describes public host discovery metadata served at /pair and /v1/pair.
+type PairInfo struct {
+	Host         string   `json:"host"`
+	AuthRequired bool     `json:"auth_required"`
+	TTLSeconds   int      `json:"ttl_seconds"`
+	Endpoints    []string `json:"endpoints"`
 }
 
 type cachedJSON struct {
@@ -124,10 +135,11 @@ func (c *endpointCache) getOrFetch(
 type HostServer struct {
 	cfg HostServerConfig
 
-	quotaCache endpointCache
-	spendCache endpointCache
-	tasksCache endpointCache
-	cardsCache endpointCache
+	quotaCache   endpointCache
+	spendCache   endpointCache
+	tasksCache   endpointCache
+	cardsCache   endpointCache
+	factoryCache endpointCache
 }
 
 // NewHostServer creates a HostServer with sane defaults.
@@ -151,7 +163,7 @@ func (s *HostServer) now() time.Time {
 	return time.Now()
 }
 
-// Handler returns the HTTP handler for /, /healthz, /quota, /v1/quota, /spend, /v1/spend, /tasks, /v1/tasks, /cards, and /v1/cards.
+// Handler returns the HTTP handler for /, /healthz, /pair, /quota, /spend, /tasks, /cards, /factory (and /v1/* aliases).
 func (s *HostServer) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleWebIndex)
@@ -162,6 +174,8 @@ func (s *HostServer) Handler() http.Handler {
 		}
 		writeJSONBytes(w, http.StatusOK, []byte(`{"ok":true}`), 0)
 	})
+	mux.HandleFunc("/pair", s.handlePair)
+	mux.HandleFunc("/v1/pair", s.handlePair)
 	mux.HandleFunc("/quota", s.handleQuota)
 	mux.HandleFunc("/v1/quota", s.handleQuota)
 	mux.HandleFunc("/spend", s.handleSpend)
@@ -170,6 +184,8 @@ func (s *HostServer) Handler() http.Handler {
 	mux.HandleFunc("/v1/tasks", s.handleTasks)
 	mux.HandleFunc("/cards", s.handleCards)
 	mux.HandleFunc("/v1/cards", s.handleCards)
+	mux.HandleFunc("/factory", s.handleFactory)
+	mux.HandleFunc("/v1/factory", s.handleFactory)
 	return mux
 }
 
@@ -281,6 +297,41 @@ func (s *HostServer) handleCards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONCached(w, r, entry, s.ttlSeconds())
+}
+
+func (s *HostServer) handleFactory(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if !s.authorize(r) {
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	entry, err := s.cachedFactory(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSONCached(w, r, entry, s.ttlSeconds())
+}
+
+func (s *HostServer) handlePair(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	body, err := json.Marshal(PairInfo{
+		Host:         s.cfg.Host,
+		AuthRequired: s.cfg.BearerToken != "",
+		TTLSeconds:   s.ttlSeconds(),
+		Endpoints:    []string{"/healthz", "/pair", "/quota", "/spend", "/tasks", "/cards", "/factory"},
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSONBytes(w, http.StatusOK, body, 0)
 }
 
 func (s *HostServer) ttlSeconds() int {
@@ -453,6 +504,32 @@ func (s *HostServer) cachedCards(ctx context.Context) (cachedJSON, error) {
 			return nil, err
 		}
 		return json.Marshal(payload)
+	})
+}
+
+func (s *HostServer) cachedFactory(ctx context.Context) (cachedJSON, error) {
+	return s.factoryCache.getOrFetch(ctx, s.now, s.cfg.DefaultTTL, func(pctx context.Context, now time.Time) ([]byte, error) {
+		var snap core.FactorySnapshot
+		var err error
+		if s.cfg.FactoryProducer != nil {
+			snap, err = s.cfg.FactoryProducer(pctx)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if snap.CollectedAt == "" {
+			snap.CollectedAt = now.UTC().Format(time.RFC3339)
+		}
+		if snap.Attention == nil {
+			snap.Attention = []core.FactoryAttentionItem{}
+		}
+		if snap.Lanes == nil {
+			snap.Lanes = []core.FactoryHostLane{}
+		}
+		if snap.Events == nil {
+			snap.Events = []core.FactoryEvent{}
+		}
+		return json.Marshal(snap)
 	})
 }
 

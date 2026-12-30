@@ -126,17 +126,28 @@ type Module struct {
 	live   atomic.Bool // the change feed is connected
 	// gen counts invalidations: a read that started before one must not be stored after it.
 	gen atomic.Uint64
-	// found are the labels `rex hosts list` printed (HostsFromRex only) and foundAt when they were read.
+	// found are the labels `rex hosts list` printed (HostsFromRex only), allowed is the merged
+	// o.Hosts + found allowlist cached to avoid reparsing per item, and foundAt is when found was read.
 	found   []string
+	allowed []string
 	foundAt time.Time
-	// inFlight coalesces concurrent cold/expired session reads per host; hostsFlight does the same for `hosts list`.
-	inFlight    map[string]*lsFlight
-	hostsFlight *hostsFlight
+	// inFlight coalesces concurrent cold/expired session reads per host; blocksFlight does the same
+	// for pane/window reads, and hostsFlight for `hosts list`.
+	inFlight     map[string]*lsFlight
+	blocksFlight map[string]*blocksFlight
+	hostsFlight  *hostsFlight
 }
 
 type lsFlight struct {
 	done     chan struct{}
 	res      lsResult
+	canceled bool
+}
+
+type blocksFlight struct {
+	done     chan struct{}
+	by       map[string][]block
+	win      map[string][]window
 	canceled bool
 }
 
@@ -191,7 +202,7 @@ func New(o Options) *Module {
 		o.TriageTimeout = triageTimeout
 	}
 	o.LabelConventions = core.ValidConventions(o.LabelConventions)
-	return &Module{run: readOnly{inner: o.Runner}, crun: readOnly{inner: crun}, wrun: writeOnly{inner: o.Runner}, o: o}
+	return &Module{run: readOnly{inner: o.Runner}, crun: readOnly{inner: crun}, wrun: writeOnly{inner: o.Runner}, o: o, allowed: o.Hosts}
 }
 
 func shortHostname() string {
@@ -214,9 +225,9 @@ func (m *Module) Quiet() bool {
 func (m *Module) set(s core.State, server string, rev int, ver string) {
 	m.mu.Lock()
 	m.state, m.server, m.rev, m.ver = s, server, rev, ver
-	m.found, m.foundAt = nil, time.Time{}
+	m.found, m.allowed, m.foundAt = nil, m.o.Hosts, time.Time{}
 	m.cache, m.bcache = nil, nil // a new detection starts from a clean slate
-	m.inFlight, m.hostsFlight = nil, nil
+	m.inFlight, m.blocksFlight, m.hostsFlight = nil, nil, nil
 	m.gen.Add(1)
 	m.mu.Unlock()
 }
@@ -412,24 +423,28 @@ func parseLS(out []byte) (ss []session, truncated bool, err error) {
 	if !ok {
 		return nil, false, errUnrecognized
 	}
-	var list []json.RawMessage
+	var list []struct {
+		SessionID string `json:"session_id"`
+		Label     string `json:"label"`
+	}
 	if json.Unmarshal(raw, &list) != nil { // null is fine: no sessions
 		return nil, false, errUnrecognized
 	}
-	for _, r := range list {
-		if len(ss) >= maxSessions {
-			return ss, true, nil
-		}
-		var s struct {
-			SessionID string `json:"session_id"`
-			Label     string `json:"label"`
-		}
-		if json.Unmarshal(r, &s) != nil || s.SessionID == "" {
+	if len(list) == 0 {
+		return nil, false, nil
+	}
+	if len(list) > maxSessions {
+		truncated = true
+		list = list[:maxSessions]
+	}
+	ss = make([]session, 0, len(list))
+	for _, s := range list {
+		if s.SessionID == "" {
 			return nil, false, errUnrecognized
 		}
 		ss = append(ss, cleanSession(s.SessionID, s.Label))
 	}
-	return ss, false, nil
+	return ss, truncated, nil
 }
 
 // Status summarizes the sessions on the local server; no server is unavailable, not an error.
@@ -642,9 +657,12 @@ func (m *Module) allowedHosts() []string {
 		return m.o.Hosts
 	}
 	m.mu.Lock()
-	found := m.found
+	allowed := m.allowed
 	m.mu.Unlock()
-	return ParseHosts(strings.Join(append(append([]string(nil), m.o.Hosts...), found...), ","))
+	if allowed == nil {
+		return m.o.Hosts
+	}
+	return allowed
 }
 
 // refreshHosts reads Rex's host labels when @rex was asked for and the last read is older than
@@ -691,6 +709,7 @@ func (m *Module) refreshHosts(ctx context.Context) {
 		m.mu.Lock()
 		if ok && !canceled && m.gen.Load() == g {
 			m.found, m.foundAt = labels, m.o.Now()
+			m.allowed = ParseHosts(strings.Join(append(append([]string(nil), m.o.Hosts...), labels...), ","))
 		}
 		if m.hostsFlight == owned {
 			m.hostsFlight = nil

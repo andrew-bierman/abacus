@@ -1,0 +1,72 @@
+package agents
+
+import (
+	"bytes"
+	"encoding/binary"
+	"regexp"
+	"strings"
+)
+
+// Rex exports REX_BLOCK, the id of the block, into every terminal it starts. It is the one variable
+// read from an agent's process environment; everything else in it is dropped unread.
+const rexBlockVar = "REX_BLOCK="
+
+// maxEnviron bounds how much of a process's arguments and environment is read.
+const maxEnviron = 1 << 20
+
+var rexBlockRE = regexp.MustCompile(`^block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// rexBlockOf finds REX_BLOCK in NUL-separated NAME=VALUE entries. A value that is not exactly a Rex
+// block id is dropped, since it is later put in a command line a person copies.
+func rexBlockOf(environ []byte) string {
+	for len(environ) > 0 {
+		var kv []byte
+		kv, environ, _ = bytes.Cut(environ, []byte{0})
+		if v, ok := bytes.CutPrefix(kv, []byte(rexBlockVar)); ok {
+			if rexBlockRE.Match(v) {
+				return string(v)
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// procargsEnviron returns the environment part of macOS's kern.procargs2 buffer: argc, the executable
+// path, NUL padding, argc arguments, then the environment. An argument that looks like REX_BLOCK= is
+// skipped with the others, never taken for the variable.
+func procargsEnviron(buf []byte) []byte {
+	if len(buf) < 4 {
+		return nil
+	}
+	argc := int(int32(binary.LittleEndian.Uint32(buf)))
+	_, rest, ok := bytes.Cut(buf[4:], []byte{0})
+	if !ok || argc < 0 {
+		return nil
+	}
+	rest = bytes.TrimLeft(rest, "\x00")
+	for ; argc > 0; argc-- {
+		if _, rest, ok = bytes.Cut(rest, []byte{0}); !ok {
+			return nil
+		}
+	}
+	return rest
+}
+
+// inRexBlock reports whether the Rex server is a process's ancestor with no tmux, screen or zellij
+// between them. REX_BLOCK is otherwise only inherited (from a multiplexer's server, or by something
+// launched from a block and since detached, such as an editor with its own terminals) and says
+// nothing about where the agent is shown.
+func inRexBlock(pid int, procs map[int]Proc) bool {
+	for cur, i := procs[pid].PPID, 0; cur > 1 && i < 16; i++ {
+		name := strings.ToLower(procs[cur].Name)
+		if name == "rex" {
+			return true
+		}
+		if strings.HasPrefix(name, "tmux") || name == "screen" || strings.HasPrefix(name, "zellij") {
+			return false
+		}
+		cur = procs[cur].PPID
+	}
+	return false
+}
