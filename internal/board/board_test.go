@@ -1101,14 +1101,23 @@ func TestDoctorDoesNotWarnWhenNoBoardIsSelected(t *testing.T) {
 	}
 }
 
-type slowRun struct {
-	delay time.Duration
-	inner *fakeRun
+// barrierRun holds every thread and task read until all of them are in flight: reads made one after
+// another never fill it and fail. No wall-clock bound, so a loaded machine cannot flake it.
+type barrierRun struct {
+	arrived sync.WaitGroup
+	inner   *fakeRun
 }
 
-func (s *slowRun) RunSplit(ctx context.Context, bin string, args ...string) ([]byte, []byte, int, error) {
+func (s *barrierRun) RunSplit(ctx context.Context, bin string, args ...string) ([]byte, []byte, int, error) {
 	if len(args) > 0 && (args[0] == "read" || args[0] == "tasks") {
-		time.Sleep(s.delay)
+		s.arrived.Done()
+		all := make(chan struct{})
+		go func() { s.arrived.Wait(); close(all) }()
+		select {
+		case <-all:
+		case <-time.After(5 * time.Second):
+			return nil, nil, -1, errors.New("the reads did not overlap")
+		}
 	}
 	return s.inner.RunSplit(ctx, bin, args...)
 }
@@ -1124,21 +1133,17 @@ func TestBoardReadsChannelsAndTasksConcurrently(t *testing.T) {
 		f.out["read "+ch+" --json --limit 5"] = `{"threads":[{"message":{"id":"m-` + ch + `","channel":"` + ch + `","text":"hi","createdAt":"2026-12-28T10:00:00Z"},"replies":0}]}`
 	}
 	f.out["tasks --json --limit 20"] = `{"tasks":[]}`
-	m := New(Options{LookPath: look("board"), Runner: &slowRun{delay: 60 * time.Millisecond, inner: f}})
+	run := &barrierRun{inner: f}
+	run.arrived.Add(4)
+	m := New(Options{LookPath: look("board"), Runner: run})
 	if d := m.Detect(context.Background()); d.State != core.Ready {
 		t.Fatalf("Detect = %+v", d)
 	}
-	start := time.Now()
 	rep, err := m.Board(context.Background())
-	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("Board: %v", err)
 	}
-	if len(rep.Threads) != 3 {
-		t.Fatalf("threads = %d, want 3", len(rep.Threads))
-	}
-	// 4 sequential 60ms calls would take >=240ms; concurrent reads finish well under 180ms.
-	if elapsed >= 180*time.Millisecond {
-		t.Fatalf("expected concurrent board channel+task reads (<180ms), took %v", elapsed)
+	if rep.Reason != "" || len(rep.Threads) != 3 {
+		t.Fatalf("threads = %d, reason = %q, want 3 and none", len(rep.Threads), rep.Reason)
 	}
 }
