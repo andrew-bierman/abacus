@@ -637,14 +637,7 @@ public struct ProbeCardPayload: Codable, Equatable, Sendable, Identifiable {
             throw ProbeCardValidationError.missingRequiredField(path: "card", field: path)
         }
         let rfc3339Pattern = #"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$"#
-        guard matches(raw, pattern: rfc3339Pattern) else {
-            throw ProbeCardValidationError.invalidTimestamp(path: path, value: raw)
-        }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = raw.contains(".")
-            ? [.withInternetDateTime, .withFractionalSeconds]
-            : [.withInternetDateTime]
-        guard formatter.date(from: raw) != nil else {
+        guard matches(raw, pattern: rfc3339Pattern), ProbeRFC3339.parse(raw) != nil else {
             throw ProbeCardValidationError.invalidTimestamp(path: path, value: raw)
         }
     }
