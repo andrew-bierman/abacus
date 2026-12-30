@@ -55,7 +55,7 @@ func runAgents(rest []string, d Deps) int {
 	f.Query = strings.Join(words, " ")
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
-	r := core.ReadDomain(ctx, d.detect(ctx, o), core.DomainAgents).Agents
+	r := core.ReadDomain(ctx, d.detectRegistry(ctx, d.Build(o).For(core.DomainAgents)), core.DomainAgents).Agents
 	r = r.Filtered(f)
 	if asJSON {
 		jsonOut(d.Out, r)

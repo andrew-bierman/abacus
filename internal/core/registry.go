@@ -214,14 +214,56 @@ func (r *Registry) For(d DomainID) *Registry {
 	return out
 }
 
+// ForDomains is the registry with only the modules that provide at least one of ds. An empty list
+// keeps the whole registry unchanged.
+func (r *Registry) ForDomains(ds ...DomainID) *Registry {
+	if len(ds) == 0 {
+		return r
+	}
+	if len(ds) == 1 {
+		return r.For(ds[0])
+	}
+	out := &Registry{meta: r.meta}
+	for _, m := range r.mods {
+		for _, d := range ds {
+			if provides(m, d) {
+				out.mods = append(out.mods, m)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// ForWorkspace is the registry with only terminal-workspace modules, so a workspace command
+// neither waits for nor unpacks task, board, lease, queue or agent tools.
+func (r *Registry) ForWorkspace() *Registry {
+	out := &Registry{meta: r.meta}
+	for _, m := range r.mods {
+		if _, ok := m.(WorkspaceProvider); ok {
+			out.mods = append(out.mods, m)
+		}
+	}
+	return out
+}
+
 // Only returns a registry over just the modules with one of these IDs, so a command that reads one
 // tool (for example sessions reading Rex triage) never detects or unpacks any other tool.
 func (r *Registry) Only(ids ...string) *Registry {
+	out := &Registry{meta: r.meta}
+	if len(ids) == 1 {
+		target := ids[0]
+		for _, m := range r.mods {
+			if m.ID() == target {
+				out.mods = append(out.mods, m)
+			}
+		}
+		return out
+	}
 	want := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		want[id] = true
 	}
-	out := &Registry{meta: r.meta}
 	for _, m := range r.mods {
 		if want[m.ID()] {
 			out.mods = append(out.mods, m)
@@ -233,6 +275,9 @@ func (r *Registry) Only(ids ...string) *Registry {
 // provides reports whether m has any capability of the domain (the interfaces ReadDomain and
 // ResolveProviders look for).
 func provides(m Module, d DomainID) bool {
+	if g, ok := m.(Guider); ok && g.Domain() == d {
+		return true
+	}
 	switch d {
 	case DomainTasks:
 		switch m.(type) {
