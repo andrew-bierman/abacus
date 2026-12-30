@@ -83,12 +83,18 @@ public actor ServeBackend: AbacusAPI {
     public func plan(_ change: TaskChange) async throws -> WritePlan {
         let (method, params) = try change.serveCall()
         let p: ServePlan = try await read(method, params)
-        guard p.planDigest.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil, p.planId.hasPrefix("plan_") else {
+        guard Self.isLowercaseHexDigest64(p.planDigest), p.planId.hasPrefix("plan_") else {
             throw AbacusError.malformedOutput("not a plan with an id and a digest")
         }
         return WritePlan(change: change, planID: p.planId, generation: await serve.info?.generation, digest: p.planDigest,
                          lines: p.lines ?? [], context: p.context ?? [], warnings: p.warnings ?? [], argv: p.argv ?? [],
                          items: p.items ?? [], skipped: p.skipped ?? [], expiresAt: p.expiresAt, demo: p.demo == true)
+    }
+
+    static func isLowercaseHexDigest64(_ s: String) -> Bool {
+        let bytes = s.utf8
+        guard bytes.count == 64 else { return false }
+        return bytes.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
     }
 
     public func discard(_ plan: WritePlan) async {

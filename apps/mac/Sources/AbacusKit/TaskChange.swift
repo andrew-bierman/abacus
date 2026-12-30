@@ -31,10 +31,12 @@ public enum TaskChange: Sendable, Equatable {
     case configSet(key: String, value: String)
 
     public static let setupSteps = ["queues", "actor", "repair"]
+    private static let setupStepSet: Set<String> = Set(setupSteps)
     /// The settings the app edits (every one is a key of the engine's `config list`: a contract test checks it).
     /// `agent_command` runs a program: its sheet carries a danger notice. `exclude` and `include` are the project
     /// lists of the all-workspaces view; the engine keeps them global-only and a change only touches the settings file.
     public static let configKeys = ["actor", "board_url", "tracker_dir", "roots", "exclude", "include", "agent_command"] + InterfaceEdit.keys
+    private static let configKeySet: Set<String> = Set(configKeys)
     public static let dangerousConfigKeys: Set<String> = ["agent_command"]
     /// True for the changes that exist only on the serve connection.
     public var needsServe: Bool {
@@ -46,6 +48,7 @@ public enum TaskChange: Sendable, Equatable {
     }
 
     public static let editableStatuses = ["open", "in_progress", "blocked", "deferred"]
+    private static let editableStatusSet: Set<String> = Set(editableStatuses)
     public static let maxBulk = 25
 
     public enum Invalid: Error, Equatable, Sendable {
@@ -69,13 +72,29 @@ public enum TaskChange: Sendable, Equatable {
     /// The project (nil for a bare id) and the bare id, or nil when `s` is neither. The project is a word that cannot
     /// pass for a flag in the spawn fallback's positional slot.
     public static func split(_ s: String) -> (project: String?, id: String)? {
-        let bareRE = #"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z"#
         guard let i = s.lastIndex(of: ":") else {
-            return s.range(of: bareRE, options: .regularExpression) != nil ? (nil, s) : nil
+            return isBareID(s) ? (nil, s) : nil
         }
-        let project = String(s[..<i]), id = String(s[s.index(after: i)...])
-        guard project.utf8.count <= 200, validWord(project), id.range(of: bareRE, options: .regularExpression) != nil else { return nil }
-        return (project, id)
+        let projectSlice = s[..<i]
+        let idSlice = s[s.index(after: i)...]
+        guard projectSlice.utf8.count <= 200, isBareID(idSlice) else { return nil }
+        let project = String(projectSlice)
+        guard validWord(project) else { return nil }
+        return (project, String(idSlice))
+    }
+
+    /// Zero-regex UTF-8 check matching `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z`.
+    private static func isBareID<S: StringProtocol>(_ s: S) -> Bool {
+        let bytes = s.utf8
+        let count = bytes.count
+        guard count >= 1, count <= 64, let first = bytes.first, isASCIIAlnum(first) else { return false }
+        return bytes.dropFirst().allSatisfy { b in
+            isASCIIAlnum(b) || b == 0x2E || b == 0x5F || b == 0x2D
+        }
+    }
+
+    private static func isASCIIAlnum(_ b: UInt8) -> Bool {
+        (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A)
     }
 
     /// A word that goes in a positional slot: abacus parses positionals before flags, so a leading `-` is out.
@@ -99,7 +118,7 @@ public enum TaskChange: Sendable, Equatable {
         case .label(_, let l, _): guard Self.validWord(l) else { throw Invalid.text("label") }
         case .update(_, let t, let s, let p, let d):
             if let t { try Self.nonEmpty(t, "title") }
-            if let s { guard Self.editableStatuses.contains(s) else { throw Invalid.status } }
+            if let s { guard Self.editableStatusSet.contains(s) else { throw Invalid.status } }
             if let p { guard (0...4).contains(p) else { throw Invalid.priority } }
             guard t != nil || s != nil || p != nil || d != nil else { throw Invalid.nothingToChange }
         case .create(let t, _, let p, _, let proj):
@@ -115,15 +134,15 @@ public enum TaskChange: Sendable, Equatable {
             switch op {
             case .close: break
             case .priority: guard let v = value, let p = Int(v), (0...4).contains(p) else { throw Invalid.priority }
-            case .status: guard let v = value, Self.editableStatuses.contains(v) else { throw Invalid.status }
+            case .status: guard let v = value, Self.editableStatusSet.contains(v) else { throw Invalid.status }
             case .labelAdd, .labelRemove: guard let v = value, Self.validWord(v) else { throw Invalid.text("label") }
             case .assign: if !clear { guard let v = value, Self.validWord(v) else { throw Invalid.text("name") } }
             }
         case .boardPost(let c, let t, _): guard Self.validWord(c) else { throw Invalid.text("channel") }; try Self.nonEmpty(t, "message")
         case .boardReply(_, let t, _): try Self.nonEmpty(t, "message")
-        case .setup(let step): guard Self.setupSteps.contains(step) else { throw Invalid.text("step") }
+        case .setup(let step): guard Self.setupStepSet.contains(step) else { throw Invalid.text("step") }
         case .configSet(let key, let value):
-            guard Self.configKeys.contains(key) else { throw Invalid.text("setting") }
+            guard Self.configKeySet.contains(key) else { throw Invalid.text("setting") }
             guard value.utf8.count <= 4096, Sanitize.text(value) == value else { throw Invalid.text("value") }
         }
     }
@@ -254,9 +273,16 @@ public struct WritePlan: Sendable, Equatable, Identifiable {
     public var coreCommand: String { commandLines.joined(separator: "\n") }
 
     static func shellQuote(_ s: String) -> String {
-        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./-_")
-        if !s.isEmpty, s.unicodeScalars.allSatisfy({ safe.contains($0) }) { return s }
+        if !s.isEmpty, s.utf8.allSatisfy(Self.isShellSafeByte) { return s }
         return "'" + Sanitize.text(s).replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static func isShellSafeByte(_ b: UInt8) -> Bool {
+        if (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) { return true }
+        switch b {
+        case 0x40, 0x25, 0x2B, 0x3D, 0x3A, 0x2C, 0x2E, 0x2F, 0x2D, 0x5F: return true // @%+=:,./-_
+        default: return false
+        }
     }
 }
 
