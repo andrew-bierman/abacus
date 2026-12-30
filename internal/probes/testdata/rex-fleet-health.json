@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "state_dir": "/home/alice/.local/share/rex-fleet",
+  "state_dir": "/home/alice/.local/state/rex-fleet",
   "unreadable_lines": 0,
   "since_ms": 1794894500000,
   "until_ms": 1795499300000,
@@ -26,7 +26,7 @@
       "last_failure": {
         "state": "timeout",
         "at_ms": 1795499100000,
-        "run_id": "20261124T010000Z-abcd",
+        "run_id": "01KDQ8Z3M5T7V9X1B3D5F7H9KM",
         "exit_code": null,
         "error": "timed out after 30s",
         "error_kind": "timeout"

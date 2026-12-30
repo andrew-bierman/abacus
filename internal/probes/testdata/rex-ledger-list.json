@@ -17,8 +17,8 @@
       "shell": "bash",
       "pid": 3899326,
       "tty": "/dev/pts/40",
-      "session": "session:01a2",
-      "block": "block:01a2",
+      "session": "",
+      "block": "block:01a2b97b-75a0-7c11-9d2e-3f4a5b6c7d8e",
       "actor": "human",
       "actor_src": "default"
     },
@@ -37,10 +37,10 @@
       "shell": "bash",
       "pid": 3899326,
       "tty": "/dev/pts/40",
-      "session": "session:01a2",
-      "block": "block:01a3",
+      "session": "",
+      "block": "block:01a2b97b-75a1-7e42-8a10-9b8c7d6e5f40",
       "actor": "agent",
-      "actor_src": "env"
+      "actor_src": "env:CLAUDECODE"
     }
   ]
 }

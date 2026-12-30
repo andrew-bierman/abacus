@@ -9,18 +9,20 @@
       "live": {
         "agent": {
           "status": "ok",
-          "ports": []
+          "ports": {}
         },
         "dev": {
           "status": "ok",
-          "ports": [4100]
+          "ports": [
+            4100
+          ]
         },
         "tests": {
           "status": "ok",
-          "ports": []
+          "ports": {}
         }
       },
-      "outside_block": [],
+      "outside_block": {},
       "status": "ready"
     },
     {
@@ -32,21 +34,25 @@
       "live": {
         "agent": {
           "status": "ok",
-          "ports": []
+          "ports": {}
         },
         "dev": {
           "status": "ok",
-          "ports": [4110, 5432]
+          "ports": [
+            4110,
+            5432
+          ]
         },
         "tests": {
           "status": "unavailable",
           "error": "block closed",
-          "ports": []
+          "ports": {}
         }
       },
-      "outside_block": [5432],
+      "outside_block": [
+        5432
+      ],
       "status": "ready"
     }
-  ],
-  "ui_error": null
+  ]
 }
