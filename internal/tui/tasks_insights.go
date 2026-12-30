@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/taskview"
 )
 
 // The Insights view: the graph engine's report as readable sections (next picks, blockers, bottlenecks,
@@ -28,14 +29,26 @@ const (
 
 var insSortNames = [...]string{"rank", "id", "title"}
 
+type insightsCacheKey struct {
+	view  *taskview.View
+	ins   *core.InsightsReport
+	sort  insightSort
+	desc  bool
+	ascii bool
+}
+
 // insightsNav is the Insights cursor. The cursor is a key (section and task), not a row number, so a
 // refresh that reorders the report keeps it on the same task.
 type insightsNav struct {
-	sel  string
-	cur  int
-	top  int
-	sort insightSort
-	desc bool
+	sel        string
+	cur        int
+	top        int
+	sort       insightSort
+	desc       bool
+	cacheValid bool
+	cacheKey   insightsCacheKey
+	cacheSecs  []insightSection
+	cacheFlat  []insightEntry
 }
 
 // insightEntry is one selectable row of a section.
@@ -87,6 +100,24 @@ func insightsNormal(in *core.InsightsReport) bool {
 	return in.State != core.Degraded || in.Reason == "" || len(in.TopPicks)+len(in.Cycles)+len(in.Bottlenecks)+len(in.CriticalPath)+len(in.Blockers)+len(in.Influencers)+len(in.Tracks) > 0 || in.TotalActionable > 0
 }
 
+func (s *tasksSection) cachedInsights() ([]insightSection, []insightEntry) {
+	n := &s.insNav
+	k := insightsCacheKey{
+		view:  s.list.view,
+		ins:   s.insights,
+		sort:  n.sort,
+		desc:  n.desc,
+		ascii: s.th.ascii,
+	}
+	if n.cacheValid && n.cacheKey == k {
+		return n.cacheSecs, n.cacheFlat
+	}
+	secs := s.insightSections()
+	flat := flatInsights(secs)
+	n.cacheValid, n.cacheKey, n.cacheSecs, n.cacheFlat = true, k, secs, flat
+	return secs, flat
+}
+
 // insightSections builds the sections from the report, in the order they are drawn.
 func (s *tasksSection) insightSections() []insightSection {
 	in := s.insights
@@ -95,8 +126,8 @@ func (s *tasksSection) insightSections() []insightSection {
 	}
 	ref := func(id string) (string, string) {
 		if s.list.view != nil {
-			if d, ok := s.list.view.Detail(id); ok {
-				return d.Row.Title, d.Row.Status
+			if r, ok := s.list.view.Row(id); ok {
+				return r.Title, r.Status
 			}
 		}
 		return "", ""
@@ -165,6 +196,34 @@ func (s *tasksSection) insightSections() []insightSection {
 	return s.sortInsights(out)
 }
 
+func cmpLowerASCIIFold(a, b string) int {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		ca, cb := a[i], b[i]
+		if ca >= 0x80 || cb >= 0x80 {
+			return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+		}
+		if ca >= 'A' && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if cb >= 'A' && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			if ca < cb {
+				return -1
+			}
+			return 1
+		}
+	}
+	if len(a) < len(b) {
+		return -1
+	}
+	if len(a) > len(b) {
+		return 1
+	}
+	return 0
+}
+
 // sortInsights applies the chosen order to the sections that are rankings; the rest keep the engine's.
 func (s *tasksSection) sortInsights(secs []insightSection) []insightSection {
 	n := s.insNav
@@ -182,7 +241,7 @@ func (s *tasksSection) sortInsights(secs []insightSection) []insightSection {
 			case insID:
 				c = strings.Compare(a.id, b.id)
 			case insTitle:
-				c = strings.Compare(strings.ToLower(a.title), strings.ToLower(b.title))
+				c = cmpLowerASCIIFold(a.title, b.title)
 			}
 			if n.desc {
 				c = -c
@@ -195,7 +254,11 @@ func (s *tasksSection) sortInsights(secs []insightSection) []insightSection {
 
 // flat is every selectable entry in drawing order.
 func flatInsights(secs []insightSection) []insightEntry {
-	var out []insightEntry
+	total := 0
+	for _, sec := range secs {
+		total += len(sec.entries)
+	}
+	out := make([]insightEntry, 0, total)
 	for _, sec := range secs {
 		out = append(out, sec.entries...)
 	}
@@ -204,6 +267,9 @@ func flatInsights(secs []insightSection) []insightEntry {
 
 // insAnchor puts the cursor back on the entry it was on, by key, else clamps it.
 func (n *insightsNav) anchor(entries []insightEntry) {
+	if n.sel != "" && n.cur >= 0 && n.cur < len(entries) && entries[n.cur].key == n.sel {
+		return
+	}
 	for i, e := range entries {
 		if n.sel != "" && e.key == n.sel {
 			n.cur = i
@@ -219,7 +285,7 @@ func (n *insightsNav) anchor(entries []insightEntry) {
 // insKey handles the keys of the Insights view; it reports whether the key was one of them.
 func (s *tasksSection) insKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	n := &s.insNav
-	entries := flatInsights(s.insightSections())
+	_, entries := s.cachedInsights()
 	n.anchor(entries)
 	move := func(d int) {
 		if len(entries) > 0 {
@@ -240,7 +306,7 @@ func (s *tasksSection) insKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		} else {
 			n.sort = (n.sort + 1) % insightSort(len(insSortNames))
 		}
-		entries = flatInsights(s.insightSections())
+		_, entries = s.cachedInsights()
 		n.anchor(entries)
 	case key.Matches(k, keyInsOpen, keyInsGraph):
 		if n.cur >= len(entries) {
@@ -301,6 +367,11 @@ func metric(v float64) string {
 	return fmt.Sprintf("%.1f", v)
 }
 
+var (
+	insBarUni   = [6]string{"▱▱▱▱▱", "▰▱▱▱▱", "▰▰▱▱▱", "▰▰▰▱▱", "▰▰▰▰▱", "▰▰▰▰▰"}
+	insBarASCII = [6]string{"-----", "#----", "##---", "###--", "####-", "#####"}
+)
+
 // insBar is a five-cell bar of v against the section's largest value (at least one cell for a value above 0).
 func insBar(th Theme, v, top float64) string {
 	const w = 5
@@ -308,7 +379,10 @@ func insBar(th Theme, v, top float64) string {
 	if top > 0 && v > 0 {
 		n = max(1, min(w, int(math.Round(v/top*w))))
 	}
-	return strings.Repeat(th.GS("▰"), n) + strings.Repeat(th.GS("▱"), w-n)
+	if th.ascii {
+		return insBarASCII[n]
+	}
+	return insBarUni[n]
 }
 
 // insightLines draws the sections: a heading per section, one row per entry (the cursor row on the selection
@@ -432,8 +506,7 @@ func (s *tasksSection) insightsView() string {
 	if in := s.insights; insightsNormal(in) {
 		cyc := core.Count(len(in.Cycles), "cycle", "cycles")
 		head = append(head, wrap(th.Text(KindMuted, fmt.Sprintf(s.th.GS("%d actionable · %d blocked · %s · ready "), in.TotalActionable, in.TotalBlocked, cyc))+th.Text(KindOK, fmt.Sprint(c.Ready)), iw)...)
-		secs := s.insightSections()
-		entries := flatInsights(secs)
+		secs, entries := s.cachedInsights()
 		s.insNav.anchor(entries)
 		if len(entries) == 0 && !hasNote(secs) {
 			body = wrap(th.Text(KindMuted, "nothing to rank yet: no open task depends on another"), iw)

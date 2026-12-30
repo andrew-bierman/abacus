@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"path"
 	"strings"
 	"time"
 
@@ -149,6 +150,10 @@ func (m *monitorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.move(0)
 		case key.Matches(msg, keyMonBottom):
 			m.move(len(m.rep.Agents) - 1)
+		case msg.Type == tea.KeyPgUp:
+			m.move(m.sel - max(m.h/2, 1))
+		case msg.Type == tea.KeyPgDown:
+			m.move(m.sel + max(m.h/2, 1))
 		case key.Matches(msg, keyMonTheme):
 			m.themeIdx = (m.themeIdx + 1) % len(MonitorThemes)
 			m.th = monitorTheme(MonitorThemes[m.themeIdx])
@@ -170,9 +175,11 @@ func (m *monitorModel) accept(r core.AgentsReport) {
 	}
 	m.rep, m.loaded, m.notice, m.readAt = r, true, "", m.now()
 	if h := r.Host; h != nil && h.CPUPercent != nil {
-		m.cpu = append(m.cpu, *h.CPUPercent)
-		if len(m.cpu) > monitorHistory {
-			m.cpu = m.cpu[len(m.cpu)-monitorHistory:]
+		if len(m.cpu) < monitorHistory {
+			m.cpu = append(m.cpu, *h.CPUPercent)
+		} else {
+			copy(m.cpu, m.cpu[1:])
+			m.cpu[monitorHistory-1] = *h.CPUPercent
 		}
 	}
 	// keep the cursor on the same agent when a refresh reorders the list
@@ -519,24 +526,6 @@ func (v monitorView) tablePanel(w, h int) []string {
 	if len(agents) == 0 {
 		return fixedPanel(th, title, wrap(th.Text(KindMuted, v.th.GS("no agents detected — start a local coding agent")), iw), w, h, true)
 	}
-	styled := [][]string{monitorHead}
-	plain := [][]string{monitorHead}
-	for _, a := range agents {
-		kind := toneKind(a.State.Tone())
-		st := string(a.State)
-		if a.Guess() {
-			st += "~"
-		}
-		turns := th.GS(spark(a.TurnTokens, 12))
-		cell := func(state, ctx, turn string) []string {
-			return []string{state, san(a.Title()), orDash(agentWhere(a)), orDash(a.Task), orDash(a.Age(v.now)), ctx, turn, orDash(procText(a))}
-		}
-		styled = append(styled, cell(th.Text(kind, th.G(agentGlyph(a.State)))+" "+th.Text(kind, st),
-			gauge(th, a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), th.Text(KindAccent, turns)))
-		plain = append(plain, cell(th.G(agentGlyph(a.State))+" "+st, plainGauge(th, a.ContextPct, 4)+" "+padTo(pctText(a.ContextPct), 3), turns))
-	}
-	// the header row is data to the table (it sizes the columns) but is drawn fixed above the scroll
-	lines := renderRows(th, monitorCols, iw, styled, plain, v.sel+1)
 	rows := max(h-panelChromeH-1, 1)
 	top := 0
 	if v.top != nil {
@@ -552,7 +541,50 @@ func (v monitorView) tablePanel(w, h int) []string {
 	if v.top != nil {
 		*v.top = top
 	}
-	body := append([]string{th.Text(KindMuted, lines[0])}, lines[1+top:min(1+top+rows, len(lines))]...)
+
+	// Measure column widths up to each column's effective cap without allocating cell strings,
+	// then format ONLY the visible viewport rows [top, top+rows).
+	widest := monitorMeasureWidths(agents, v.now)
+	widths := monitorCols.fitWidest(max(iw-2, 1), widest[:])
+	end := min(top+rows, len(agents))
+	body := make([]string, 0, 1+(end-top))
+	body = append(body, th.Text(KindMuted, "  "+monitorCols.rowT(th, widths, monitorHead)))
+	var cells [8]string
+	for i := top; i < end; i++ {
+		a := agents[i]
+		st := string(a.State)
+		if a.Guess() {
+			st += "~"
+		}
+		turns := th.GS(spark(a.TurnTokens, 12))
+		selected := i == v.sel
+		if selected {
+			cells = [8]string{
+				th.G(agentGlyph(a.State)) + " " + st,
+				san(a.Title()),
+				orDash(agentWhere(a)),
+				orDash(a.Task),
+				orDash(a.Age(v.now)),
+				plainGauge(th, a.ContextPct, 4) + " " + padTo(pctText(a.ContextPct), 3),
+				turns,
+				orDash(procText(a)),
+			}
+			body = append(body, th.Selected.Render(padTo(th.Trunc(th.GS("▸ ")+monitorCols.rowT(th, widths, cells[:]), iw), iw)))
+		} else {
+			kind := toneKind(a.State.Tone())
+			cells = [8]string{
+				th.Text(kind, th.G(agentGlyph(a.State))) + " " + th.Text(kind, st),
+				san(a.Title()),
+				orDash(agentWhere(a)),
+				orDash(a.Task),
+				orDash(a.Age(v.now)),
+				gauge(th, a.ContextPct, 4) + " " + padTo(pctText(a.ContextPct), 3),
+				th.Text(KindAccent, turns),
+				orDash(procText(a)),
+			}
+			body = append(body, "  "+monitorCols.rowT(th, widths, cells[:]))
+		}
+	}
 	return fixedPanel(th, title, body, w, h, true)
 }
 
@@ -562,6 +594,184 @@ func fixedPanel(th Theme, title string, body []string, w, h int, focused ...bool
 		body = append(body, "")
 	}
 	return panel(th, title, body, w, h, len(focused) > 0 && focused[0])
+}
+
+func monitorMeasureWidths(agents []core.Agent, now time.Time) [8]int {
+	var widest [8]int
+	for i, h := range monitorHead {
+		widest[i] = len(h)
+	}
+	// Effective cap per column for fitWidest: max when bounded, min when unbounded.
+	caps := [8]int{10, 11, 24, 10, 4, 9, 12, 14}
+	done := 0
+	for i := range widest {
+		if widest[i] >= caps[i] {
+			done++
+		}
+	}
+	for idx := range agents {
+		if done == len(widest) {
+			break
+		}
+		a := &agents[idx]
+		if widest[0] < caps[0] {
+			w := 2 + len(a.State)
+			if a.Guess() {
+				w++
+			}
+			if w > widest[0] {
+				widest[0] = min(w, caps[0])
+				if widest[0] >= caps[0] {
+					done++
+				}
+			}
+		}
+		if widest[1] < caps[1] {
+			if w := sanWidth(a.Title()); w > widest[1] {
+				widest[1] = min(w, caps[1])
+				if widest[1] >= caps[1] {
+					done++
+				}
+			}
+		}
+		if widest[2] < caps[2] {
+			if w := monitorWhereWidth(*a); w > widest[2] {
+				widest[2] = min(w, caps[2])
+				if widest[2] >= caps[2] {
+					done++
+				}
+			}
+		}
+		if widest[3] < caps[3] {
+			w := 1
+			if a.Task != "" {
+				w = sanWidth(a.Task)
+			}
+			if w > widest[3] {
+				widest[3] = min(w, caps[3])
+				if widest[3] >= caps[3] {
+					done++
+				}
+			}
+		}
+		if widest[4] < caps[4] {
+			if w := monitorAgeWidth(a.LastActivity, now); w > widest[4] {
+				widest[4] = min(w, caps[4])
+				if widest[4] >= caps[4] {
+					done++
+				}
+			}
+		}
+		if widest[5] < caps[5] {
+			w := 8
+			if a.ContextPct != nil && (*a.ContextPct >= 99.5 || *a.ContextPct <= -9.5) {
+				w = 9
+			}
+			if w > widest[5] {
+				widest[5] = min(w, caps[5])
+				if widest[5] >= caps[5] {
+					done++
+				}
+			}
+		}
+		if widest[6] < caps[6] {
+			if w := min(len(a.TurnTokens), 12); w > widest[6] {
+				widest[6] = min(w, caps[6])
+				if widest[6] >= caps[6] {
+					done++
+				}
+			}
+		}
+		if widest[7] < caps[7] {
+			if w := monitorProcWidth(*a); w > widest[7] {
+				widest[7] = min(w, caps[7])
+				if widest[7] >= caps[7] {
+					done++
+				}
+			}
+		}
+	}
+	return widest
+}
+
+func sanWidth(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] < ' ' || s[i] > '~' {
+			return cellWidth(san(s))
+		}
+	}
+	return len(s)
+}
+
+func monitorWhereWidth(a core.Agent) int {
+	if a.Repo != "" || a.Branch != "" {
+		w := sanWidth(a.Repo)
+		if a.Branch != "" {
+			w += 1 + sanWidth(a.Branch)
+		}
+		return w
+	}
+	if a.Cwd != "" {
+		return sanWidth(path.Base(a.Cwd))
+	}
+	return 1
+}
+
+func monitorAgeWidth(lastActivity string, now time.Time) int {
+	if lastActivity == "" {
+		return 1
+	}
+	t, err := time.Parse(time.RFC3339, lastActivity)
+	if err != nil || t.IsZero() {
+		return 1
+	}
+	d := now.Sub(t)
+	switch {
+	case d < 0:
+		return 2
+	case d < time.Minute:
+		return intDigits(int(d.Seconds())) + 1
+	case d < time.Hour:
+		return intDigits(int(d.Minutes())) + 1
+	case d < 48*time.Hour:
+		return intDigits(int(d.Hours())) + 1
+	}
+	return intDigits(int(d.Hours()/24)) + 1
+}
+
+func monitorProcWidth(a core.Agent) int {
+	if len(a.Ports) == 0 && len(a.Children) == 0 {
+		return 1
+	}
+	w := 0
+	if len(a.Ports) > 0 {
+		w++ // ":"
+		for i, p := range a.Ports {
+			if i > 0 {
+				w++ // ","
+			}
+			w += intDigits(p.Port)
+		}
+	}
+	if n := len(a.Children); n > 0 {
+		if w > 0 {
+			w++ // " "
+		}
+		w += intDigits(n) + len(" proc")
+	}
+	return w
+}
+
+func intDigits(n int) int {
+	if n < 0 {
+		return 1 + intDigits(-n)
+	}
+	d := 1
+	for n >= 10 {
+		n /= 10
+		d++
+	}
+	return d
 }
 
 // procText is the ports and child processes an agent holds: ":5173,3000 2 proc".
