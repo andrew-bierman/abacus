@@ -691,13 +691,16 @@ func indexPanes(panes []Pane) map[int]Pane {
 	return by
 }
 
-// termOf finds the pane a process runs in: the pane's own process is the process or one of its
-// ancestors.
+// termOf finds the terminal a process runs in. A Rex block wins; otherwise it is the tmux pane whose
+// own process is the process or one of its ancestors.
 func termOf(pid int, procs map[int]Proc, panes []Pane) *core.TermRef {
 	return termOfIndexed(pid, procs, indexPanes(panes))
 }
 
 func termOfIndexed(pid int, procs map[int]Proc, by map[int]Pane) *core.TermRef {
+	if b := procs[pid].RexBlock; b != "" && inRexBlock(pid, procs) {
+		return &core.TermRef{Kind: core.TermRex, Ref: b, Command: "rex focus -s " + b + " " + b}
+	}
 	if len(by) == 0 {
 		return nil
 	}
