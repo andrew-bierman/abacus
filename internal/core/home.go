@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/brand"
 )
@@ -37,7 +38,7 @@ type HomeInfo struct {
 	ConfigDir string `json:"config_dir"` // settings file, saved filters, Lambe config
 	StateDir  string `json:"state_dir"`  // audit log, recent trackers, tree state, search history
 	DataDir   string `json:"data_dir"`   // tools and the fleet workspace
-	// Unused lists folders a move left behind that still hold abacus files: they are not read.
+	// Unused lists abacus folders that are not read: what a move left behind, or a ~/.abacus beside the XDG folders in use.
 	Unused []string `json:"unused,omitempty"`
 }
 
@@ -63,8 +64,28 @@ func (s xdgSpec) dir() (string, bool, error) {
 
 func isDir(p string) bool { fi, err := os.Stat(p); return err == nil && fi.IsDir() }
 
+// earlierConfigDir reports whether the XDG config folder holds files an earlier version kept there.
+// config.toml (with the temp file `abacus init` writes beside it) and probes.d always live in that
+// folder, whatever the app home, so they alone do not make it an earlier install: without this,
+// the first `abacus init` on a ~/.abacus install would switch every later run to the XDG folders.
+func earlierConfigDir(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		n := e.Name()
+		if n == "config.toml" || n == "probes.d" || (strings.HasPrefix(n, ".config-") && strings.HasSuffix(n, ".toml.tmp")) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // ResolveHome decides the app home: ABACUS_HOME, then the global `home` setting, then the XDG
-// folders an earlier install made (or that XDG_*_HOME explicitly names), else ~/.abacus.
+// folders an earlier install made (or that XDG_*_HOME explicitly names), else ~/.abacus. The config
+// folder counts as an earlier install only when it holds more than config.toml and probes.d.
 func ResolveHome() (HomeInfo, error) {
 	var cfgD, stD, dataD string
 	legacy := false
@@ -74,7 +95,11 @@ func ResolveHome() (HomeInfo, error) {
 		d, explicit, err := spec.dir()
 		errs[i] = err
 		*p = d
-		if err == nil && (explicit || isDir(d)) {
+		made := isDir(d)
+		if i == 0 {
+			made = earlierConfigDir(d)
+		}
+		if err == nil && (explicit || made) {
 			legacy = true
 		}
 	}
@@ -116,7 +141,11 @@ func ResolveHome() (HomeInfo, error) {
 		if errs[0] != nil || errs[1] != nil || errs[2] != nil {
 			return HomeInfo{}, errors.New("no home directory")
 		}
-		return HomeInfo{Mode: HomeLegacyXDG, Dir: dataD, ConfigDir: cfgD, StateDir: stD, DataDir: dataD}, nil
+		i := HomeInfo{Mode: HomeLegacyXDG, Dir: dataD, ConfigDir: cfgD, StateDir: stD, DataDir: dataD}
+		if defaultHome != "" && isDir(defaultHome) {
+			i.Unused = append(i.Unused, defaultHome) // a ~/.abacus beside the XDG folders is not read: say so
+		}
+		return i, nil
 	}
 	if defaultHome == "" {
 		return HomeInfo{}, errors.New("no home directory")

@@ -15,9 +15,13 @@ may change behavior, and patch versions are fixes and small additions.
 - Local tasks: `TASKS.md` and `TODO.md` with frontmatter now list their checklist items instead of one ticket.
 - Library only, not yet in any screen or command: a Swift GitHub Issues/Projects client in AbacusKit and a Go Markdown checklist writer (#491).
 - Library only: AbacusKit can read local `.tickets/`, `tasks.json`, `tasks.jsonl` and Markdown task folders without any external tool (#402).
+- `abacus tasks bulk --query Q` changes the tasks `abacus tasks list --query Q` shows, instead of listing them with `--ids`. More than 25 matches are refused with the count; `--limit 25 [--offset N]` takes one part.
 
 ### Fixed
 
+- `abacus init` no longer makes an existing `~/.abacus` stop being read. Writing `~/.config/abacus/config.toml` made the next run treat that folder as an earlier install and take settings and state from the XDG folders. `abacus where` now also lists a `~/.abacus` that XDG folders shadow.
+- The commands and `probes.d` scripts that `abacus up`, `abacus probe test` and `abacus probe render` run no longer get the variables that hold Abacus's own bearer tokens (`[hub] token_env`, `--token-env`, every `bearer_token_env`, `ABACUS_HOST_TOKEN`), nor `DYLD_*`, `LD_*`, `BASH_ENV` and `ENV`. The rest of your environment is unchanged.
+- Demo mode: `abacus init --dry-run --demo` prints a sample `config.toml` and `abacus probe list --demo` lists the built-in presets, both without reading this machine. They were refused.
 - Ctrl-C (or SIGTERM) that arrives just as unpacking a built-in tool finishes is no longer swallowed: abacus stops as it would have without the cleanup, instead of carrying on.
 - The terminal cockpit's once-a-day update check is saved by replacing the file, so another abacus starting at the same moment never reads it half written and asks GitHub again.
 - A task with a `waits-for` gate is no longer offered as ready while the task it waits on has unclosed children, matching `bd ready`.
