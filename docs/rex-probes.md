@@ -50,6 +50,30 @@ abacus up                 # serve TTL-cached /quota, /tasks, /cards + print Tail
 - **SwiftBar-style `probes.d/` drop-ins**: executable scripts in `~/.config/abacus/probes.d/` are discovered automatically and served by `abacus up` (including `/tasks` and `/cards`).
 - **Multi-host fan-out**: add `[[hub.hosts]]` entries in `config.toml` to poll peers concurrently over HTTP/HTTPS into `Factory` and `Cards`.
 
+### Multi-Host Tailscale Onboarding
+
+1. **On each worker host** (`nucbox`, `macmini`, Linux VPS):
+
+   ```sh
+   abacus init --yes
+   export ABACUS_HOST_TOKEN="$(openssl rand -hex 24)"
+   abacus up --tailscale
+   ```
+
+   `abacus up` binds to your Tailscale address, displays a terminal pairing QR code, and prints a ready-to-paste `Join from hub:` command.
+
+2. **On your hub machine** (laptop or primary workstation):
+
+   ```sh
+   # Join one host non-destructively (probes /healthz and merges into config.toml):
+   abacus init --join https://macmini.tailnet.ts.net:8443 --yes
+
+   # Or discover all online Tailscale peers in parallel and keep only reachable Abacus hosts:
+   abacus init --probe-peers --reachable-only --merge --yes
+   ```
+
+   Mobile/appliance Tailscale devices (phones, tablets, TVs) are skipped automatically during peer discovery, and existing `config.toml` entries are preserved when merging.
+
 ## Declarative `rex-probes` Config Example
 
 `rex-probes` combines a declarative config file (`~/.config/rex-probes/config.toml`) with SwiftBar-style executable scripts in `~/.config/rex-probes/probes.d/`:
@@ -90,17 +114,17 @@ Drop-in scripts may also encode their cache TTL in the filename SwiftBar-style (
 
 ## 10-Line Adapter Recipes
 
-### 1. `cswap` (`abacus.quota.v1`)
+### 1. `ccswap` / `cswap` (`abacus.quota.v1`)
 
 ```sh
 #!/usr/bin/env bash
 set -euo pipefail
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-cswap status --json | jq --arg now "$now" --arg host "$(hostname -s)" '{
-  schema: "abacus.quota.v1", probe: "cswap", source: "cswap status --json",
+ccswap list --json | jq --arg now "$now" --arg host "$(hostname -s)" '{
+  schema: "abacus.quota.v1", probe: "ccswap", source: "ccswap list --json",
   host: $host, collected_at: $now, ttl_seconds: 60,
-  entries: [.accounts[] | {
-    provider: "claude", account: (.alias // .email), plan: .plan, active: .active,
+  entries: [(if type == "array" then . else (.accounts // .entries // []) end)[] | {
+    provider: (.provider // .harness // "claude"), account: (.alias // .email), plan: .plan, active: .active,
     updated_at: (.usage_fetched_at // $now),
     windows: [
       {name:"5h", window_minutes:300, used_pct:.five_hour.pct, resets_at:.five_hour.resets_at},
@@ -158,3 +182,37 @@ jq -n --arg now "$now" --arg host "$(hostname -s)" --argjson usd "$used_usd" '{
   entries: [{provider: "openai", period: "today", cost_usd: $usd, budget_usd: 50, meta: {gateway: "corp-proxy"}}]
 }'
 ```
+
+### 5. Custom UI Card (`abacus.card.v1`)
+
+Drop-in scripts and `gojq` maps can emit `abacus.card.v1` cards composed from 8 constrained primitives (`section`, `stat`, `progress`, `badge`, `kv_list`, `table`, `sparkline`, `action`) and 5 sandbox-safe action kinds (`open_url`, `copy`, `refresh`, `pigeon_call`, `rex_focus` — raw shell actions are rejected):
+
+```sh
+#!/usr/bin/env bash
+set -euo pipefail
+now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+host="$(hostname -s)"
+jq -n --arg now "$now" --arg host "$host" '{
+  schema: "abacus.card.v1",
+  id: "host-health",
+  title: "Host Health",
+  subtitle: "NVMe & memory",
+  tone: "ok",
+  probe: "host-health",
+  host: $host,
+  collected_at: $now,
+  ttl_seconds: 60,
+  blocks: [
+    {type: "badge", label: "Status", value: "nominal", tone: "ok"},
+    {type: "stat", label: "Load 1m", value: "1.42", tone: "ok"},
+    {type: "progress", label: "NVMe /", progress: 48, max: 100, display: "48%"},
+    {type: "sparkline", label: "CPU %", unit: "%", values: [18, 22, 19, 25, 21]},
+    {type: "kv_list", title: "Runtime", items: [{key: "Host", value: $host, copyable: true}]}
+  ],
+  actions: [
+    {kind: "refresh", label: "Refresh", target: "host-health"}
+  ]
+}'
+```
+
+Limits enforced by both the Go core and Apple `AbacusKit` validators: max payload `1 MiB`, nesting depth `4`, `128` total blocks, `16` actions, `64` `kv_list` items, `16` table columns, `200` table rows, and `256` sparkline points.

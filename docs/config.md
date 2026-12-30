@@ -17,6 +17,7 @@ Run `abacus config` with no arguments to see where the files are, what is set, a
 | `abacus config path` | The global file's path (`--project` for the project file). |
 | `abacus config schema` | A JSON Schema of the file: every key with its type, default, description and the levels that may set it. |
 | `abacus config example` | A commented example file you can save and edit. |
+| `abacus config validate [PATH] [--json]` | Validate declarative `config.toml` (`version = 1`), sources, hosts, and probes. |
 
 `list`, `show` and `get` take `--global` or `--project` to read one file only. `list --json` is described by `abacus schema config-list`.
 
@@ -78,7 +79,7 @@ The `ui.*` settings are stored as one `ui` object in the file and dotted on the 
 
 For vanilla multi-host setups, Abacus also supports a declarative TOML file at `~/.config/abacus/config.toml` (override with `--config PATH` or `ABACUS_CONFIG`):
 
-- `abacus init [--out PATH] [--yes] [--dry-run] [--force]`: detects installed companion tools (`git`, `gh`, `ccswap`, `cswap`, `ccusage`, `codexbar`, `rex`, `lambe`, `pigeon`, `tk`) and writes a `version = 1` `config.toml`.
-- `abacus config validate [--config PATH]`: validates `version = 1`, task sources (`localtasks`, `github`, `beads`), `[[hub.hosts]]` peers, and `[[probes]]` entries.
+- `abacus init [--out PATH] [--yes] [--dry-run] [--force] [--merge] [--join URL] [--host NAME] [--probe-peers] [--reachable-only]`: detects installed companion tools (`git`, `gh`, `ccswap`, `cswap`, `ccusage`, `codexbar`, `rex`, `lambe`, `pigeon`, `tk`), joins or probes Tailscale `abacus up` peers, and writes or merges a `version = 1` `config.toml`.
+- `abacus config validate [PATH] [--json]`: validates `version = 1`, task sources (`localtasks`, `github`, `beads`), `[[hub.hosts]]` peers, and `[[probes]]` entries.
 - `[[hub.hosts]]`: lists Tailscale/LAN `abacus up` peers (with optional `bearer_token_env`) for concurrent `/quota`, `/tasks`, and `/cards` fan-out in the `Factory` and `Cards` tabs.
 - `[[probes]]`: configures built-in presets (`ccswap`, `cswap`, `ccusage`, `codexbar`) or custom commands with `gojq` `map` expressions and `ttl`. See [Host Telemetry Probes](rex-probes.md).
