@@ -6,9 +6,9 @@ import Testing
 
 @MainActor @Suite struct DemoAndSyncOnboardingTests {
     @Test func appStoreEngineShowsOnboardingThenSwitchesToInProcessDemoBackendOnOneClick() async throws {
-        // 1. Default App Store launch (`demo: false`) uses AppStoreBackend and triggers WelcomeView onboarding.
+        // 1. Default App Store launch (`demo: false`) uses SandboxFleetBackend and triggers WelcomeView onboarding until a source is configured.
         let (initialAPI, runInitial) = AbacusMacApp.makeAppStoreEngine(AppSettings(demo: false), version: "1.0.0")
-        #expect(initialAPI is AppStoreBackend)
+        #expect(initialAPI is SandboxFleetBackend)
         await #expect(throws: AbacusError.self) {
             _ = try await runInitial(["version"])
         }
