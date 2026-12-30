@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -34,6 +35,9 @@ type View struct {
 	heldBy map[string]string   // task -> the nearest ancestor held by an unfinished blocker
 	gated  map[[2]string]bool  // {waiter, spawner} held by a waits-for gate alone: closing the spawner frees nothing
 	ready  int
+
+	forestOnce   sync.Once
+	cachedForest forest
 }
 
 // blocking is whether a dependency type holds the dependent back. Verified against bd 1.3.4 (see
