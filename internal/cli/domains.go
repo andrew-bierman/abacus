@@ -187,6 +187,9 @@ func runDomain(cmd string, rest []string, d Deps) int {
 	if cmd == "tasks" && firstOf(rest) == "summary" { // `tasks summary` is `tasks`
 		rest = rest[1:]
 	}
+	if cmd == "queues" && slices.Contains(queueVerbs, firstOf(rest)) {
+		return runQueueWrite(rest[0], rest[1:], d)
+	}
 	if cmd == "tasks" && len(rest) > 0 && (rest[0] == "list" || rest[0] == "show" || rest[0] == "board") {
 		return runTaskView(rest[0], rest[1:], d)
 	}

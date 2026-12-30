@@ -66,6 +66,9 @@
     "expires_at": {
       "type": "string"
     },
+    "idempotency_key": {
+      "type": "string"
+    },
     "items": {
       "items": {
         "$ref": "#/$defs/BulkDryRunItem"

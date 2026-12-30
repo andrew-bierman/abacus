@@ -228,7 +228,7 @@ func TestCompletionFlagsBelongToTheirCommand(t *testing.T) {
 
 func TestCompletionOffersVerbsAndValues(t *testing.T) {
 	verbs := map[string][]string{
-		"tasks": taskVerbs, "board": boardVerbs, "config": configVerbs, "rex": rexVerbs, "skill": skillVerbs, "probe": probeVerbs,
+		"tasks": taskVerbs, "board": boardVerbs, "queues": queueVerbs, "config": configVerbs, "rex": rexVerbs, "skill": skillVerbs, "probe": probeVerbs,
 		"completion": completionShells, "help": topCommands,
 		"config get": core.ConfigKeys, "config set": core.ConfigKeys, "config unset": core.ConfigKeys,
 	}

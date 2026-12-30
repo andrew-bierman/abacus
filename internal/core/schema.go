@@ -28,6 +28,9 @@ type SchemaSpec struct {
 	Name     string
 	Commands string
 	Type     reflect.Type
+	// OneOf, when set, makes this a wire format of its own (Type is nil): the document is one of these
+	// types, carrying its own schema field instead of schema_version.
+	OneOf []reflect.Type
 }
 
 func typeOf[T any]() reflect.Type { return reflect.TypeFor[T]() }
@@ -35,41 +38,46 @@ func typeOf[T any]() reflect.Type { return reflect.TypeFor[T]() }
 // SchemaSpecs is every exported schema, in documentation order.
 func SchemaSpecs() []SchemaSpec {
 	return []SchemaSpec{
-		{"report", "version, doctor, status", typeOf[Report]()},
-		{"board", "board", typeOf[BoardReport]()},
-		{"tasks", "tasks", typeOf[TasksReport]()},
-		{"leases", "leases", typeOf[LeasesReport]()},
-		{"queues", "queues", typeOf[QueuesReport]()},
-		{"agents", "agents", typeOf[AgentsReport]()},
-		{"factory", "factory", typeOf[FactorySnapshot]()},
-		{"search", "search", typeOf[SearchReport]()},
-		{"workspaces", "workspaces", typeOf[WorkspacesReport]()},
-		{"where", "where", typeOf[WhereReport]()},
-		{"tool-list", "tool list", typeOf[ToolList]()},
-		{"tasks-list", "tasks list", typeOf[TaskListReport]()},
-		{"tasks-tree", "tasks list --tree", typeOf[TaskTreeReport]()},
-		{"tasks-show", "tasks show", typeOf[TaskDetailReport]()},
-		{"tasks-board", "tasks board", typeOf[KanbanReport]()},
-		{"tasks-graph", "tasks graph", typeOf[GraphView]()},
-		{"tasks-history", "tasks history", typeOf[TaskHistoryReport]()},
-		{"serve-tasks-since", "serve tasks.since", typeOf[TasksSince]()},
-		{"setup", "setup", typeOf[SetupReport]()},
-		{"setup-repair", "setup --repair", typeOf[SetupRepairReport]()},
-		{"config-show", "config show", typeOf[ConfigShow]()},
-		{"config-list", "config list", typeOf[ConfigList]()},
-		{"write-dry-run", "every single write with --dry-run", typeOf[WriteDryRun]()},
-		{"write-applied-task", "every tasks write with --yes", typeOf[TaskApplied]()},
-		{"write-applied-board", "board post and reply with --yes", typeOf[BoardApplied]()},
-		{"bulk-dry-run", "tasks bulk --dry-run", typeOf[BulkDryRun]()},
-		{"bulk-result", "tasks bulk --yes", typeOf[BulkReport]()},
-		{"workspace", "status (domains.workspace), serve workspace", typeOf[WorkspaceReport]()},
-		{"serve-initialize", "serve initialize", typeOf[ServeInitialize]()},
-		{"serve-plan", "serve plan.* methods", typeOf[ServePlan]()},
-		{"serve-applied", "serve apply", typeOf[ServeApplied]()},
-		{"serve-error", "serve error.data (the error object plus the plan it concerns; schema_version is not sent there)", typeOf[ServeErrorData]()},
-		{"error", "any command that fails, with --json", typeOf[ErrorDoc]()},
-		{"schema-index", "schema --json", typeOf[SchemaIndex]()},
+		spec("report", "version, doctor, status", typeOf[Report]()),
+		spec("board", "board", typeOf[BoardReport]()),
+		spec("tasks", "tasks", typeOf[TasksReport]()),
+		spec("leases", "leases", typeOf[LeasesReport]()),
+		spec("queues", "queues", typeOf[QueuesReport]()),
+		spec("agents", "agents", typeOf[AgentsReport]()),
+		spec("factory", "factory", typeOf[FactorySnapshot]()),
+		spec("search", "search", typeOf[SearchReport]()),
+		spec("workspaces", "workspaces", typeOf[WorkspacesReport]()),
+		spec("where", "where", typeOf[WhereReport]()),
+		spec("tool-list", "tool list", typeOf[ToolList]()),
+		spec("tasks-list", "tasks list", typeOf[TaskListReport]()),
+		spec("tasks-tree", "tasks list --tree", typeOf[TaskTreeReport]()),
+		spec("tasks-show", "tasks show", typeOf[TaskDetailReport]()),
+		spec("tasks-board", "tasks board", typeOf[KanbanReport]()),
+		spec("tasks-graph", "tasks graph", typeOf[GraphView]()),
+		spec("tasks-history", "tasks history", typeOf[TaskHistoryReport]()),
+		spec("serve-tasks-since", "serve tasks.since", typeOf[TasksSince]()),
+		spec("setup", "setup", typeOf[SetupReport]()),
+		spec("setup-repair", "setup --repair", typeOf[SetupRepairReport]()),
+		spec("config-show", "config show", typeOf[ConfigShow]()),
+		spec("config-list", "config list", typeOf[ConfigList]()),
+		spec("write-dry-run", "every single write with --dry-run", typeOf[WriteDryRun]()),
+		spec("write-applied-task", "every tasks write with --yes", typeOf[TaskApplied]()),
+		spec("write-applied-board", "board post and reply with --yes", typeOf[BoardApplied]()),
+		spec("bulk-dry-run", "tasks bulk --dry-run", typeOf[BulkDryRun]()),
+		spec("bulk-result", "tasks bulk --yes", typeOf[BulkReport]()),
+		spec("workspace", "status (domains.workspace), serve workspace", typeOf[WorkspaceReport]()),
+		spec("serve-initialize", "serve initialize", typeOf[ServeInitialize]()),
+		spec("serve-plan", "serve plan.* methods", typeOf[ServePlan]()),
+		spec("serve-applied", "serve apply", typeOf[ServeApplied]()),
+		spec("serve-error", "serve error.data (the error object plus the plan it concerns; schema_version is not sent there)", typeOf[ServeErrorData]()),
+		spec("error", "any command that fails, with --json", typeOf[ErrorDoc]()),
+		spec("schema-index", "schema --json", typeOf[SchemaIndex]()),
+		{Name: "action", Commands: "queues add, retry and stop: the abacus.action.v1 request, result and error", OneOf: []reflect.Type{typeOf[ActionRequest](), typeOf[ActionResult](), typeOf[ActionError]()}},
 	}
+}
+
+func spec(name, commands string, t reflect.Type) SchemaSpec {
+	return SchemaSpec{Name: name, Commands: commands, Type: t}
 }
 
 // SchemaEnum is implemented by a string type that is a closed set of values.
@@ -78,6 +86,9 @@ type SchemaEnum interface{ SchemaValues() []string }
 // SchemaDoc is the JSON Schema of one spec.
 func SchemaDoc(s SchemaSpec) (map[string]any, error) {
 	g := &schemaGen{defs: map[string]map[string]any{}, owner: map[string]reflect.Type{}}
+	if len(s.OneOf) > 0 {
+		return g.oneOf(s)
+	}
 	root, err := g.object(s.Type, false)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", s.Name, err)
@@ -106,6 +117,25 @@ func SchemaDoc(s SchemaSpec) (map[string]any, error) {
 		root["$defs"] = defs
 	}
 	return root, nil
+}
+
+func (g *schemaGen) oneOf(s SchemaSpec) (map[string]any, error) {
+	var refs []any
+	for _, t := range s.OneOf {
+		ref, err := g.schema(t, false)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", s.Name, err)
+		}
+		refs = append(refs, ref)
+	}
+	defs := map[string]any{}
+	for k, v := range g.defs {
+		defs[k] = v
+	}
+	return map[string]any{
+		"$schema": "https://json-schema.org/draft/2020-12/schema", "x-abacus-schema": SchemaVersion,
+		"title": s.Name, "description": "The documents of: " + s.Commands, "oneOf": refs, "$defs": defs,
+	}, nil
 }
 
 // SchemaJSON is the schema as it is checked in and printed: indented, sorted keys, a final newline.

@@ -48,13 +48,16 @@ type ServePlan struct {
 	PlanID string `json:"plan_id"`
 	// PlanDigest is the same digest `--dry-run --json` prints (see PlanDigest).
 	PlanDigest string `json:"plan_digest"`
-	// Kind is task, bulk, board, setup or config.
+	// Kind is task, bulk, board, setup, config or queue.
 	Kind  string   `json:"kind"`
 	Op    string   `json:"op"`
 	Lines []string `json:"lines"`
 	// Context is read-only context for the confirm step.
 	Context []string `json:"context,omitempty"`
 	Argv    []string `json:"argv,omitempty"`
+	// IdempotencyKey is a queue plan's key: plan it again with this key to resend after an unknown
+	// outcome. Additive.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
 	// Items and Skipped are a batch plan's tasks.
 	Items    []BulkDryRunItem `json:"items,omitempty"`
 	Skipped  []BulkSkip       `json:"skipped,omitempty"`
@@ -64,7 +67,7 @@ type ServePlan struct {
 }
 
 // ServeApplied is the result of an `apply` that ran. A failed apply is an error (see ServeErrorData).
-// Exactly one of Task, Board, Bulk, Setup and Config is set, as Kind says. Outcome is applied, or for a batch partial
+// Exactly one of Task, Board, Bulk, Setup, Config and Queue is set, as Kind says. Outcome is applied, or for a batch partial
 // when some task was not written (read Bulk.Items).
 type ServeApplied struct {
 	PlanID     string           `json:"plan_id"`
@@ -76,6 +79,7 @@ type ServeApplied struct {
 	Bulk       *BulkReport      `json:"bulk,omitempty"`
 	Setup      *ServeStepResult `json:"setup,omitempty"`
 	Config     *ServeStepResult `json:"config,omitempty"`
+	Queue      *ActionResult    `json:"queue,omitempty"`
 }
 
 // ServeStepResult is what an applied setup step or `config set` reports: what it was and the one-line result.
