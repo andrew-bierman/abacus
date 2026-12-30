@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -128,33 +129,92 @@ func (g *GlobalSource) Fingerprint(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	h := sha256.New()
+	projects := disc.Projects
+	fps := make([]string, len(projects))
 	slow := false
-	for _, p := range disc.Projects {
+	readOneFP := func(p Project) (fp string, isSlow bool, err error) {
 		src := g.Source.SourceFor(p)
-		fp := ""
 		if src != nil {
 			fp = fingerprintOf(src, ctx)
 		}
 		if fp == "" && ctx.Err() != nil {
-			return "", fmt.Errorf("%w: %v", ErrFingerprintFailed, ctx.Err())
+			return "", false, fmt.Errorf("%w: %v", ErrFingerprintFailed, ctx.Err())
 		}
 		if fp == "" && DiagnoseTracker(p.Dir, nil).NoDatabase() {
 			fp = FolderFingerprint(p.Dir)
 		}
-		if fp == "" {
-			slow = true
+		return fp, fp == "", nil
+	}
+	if len(projects) < ProjectReaders {
+		for i, p := range projects {
+			fp, isSlow, err := readOneFP(p)
+			if err != nil {
+				return "", err
+			}
+			fps[i] = fp
+			slow = slow || isSlow
 		}
-		h.Write([]byte(p.Dir + "\x00" + fp + "\x00"))
+	} else {
+		var (
+			next     atomic.Int64
+			firstErr error
+			errOnce  sync.Once
+			anySlow  atomic.Bool
+			wg       sync.WaitGroup
+		)
+		workers := min(len(projects), ProjectReaders)
+		wg.Add(workers)
+		for range workers {
+			go func() {
+				defer wg.Done()
+				for {
+					if ctx.Err() != nil {
+						errOnce.Do(func() {
+							firstErr = fmt.Errorf("%w: %v", ErrFingerprintFailed, ctx.Err())
+						})
+						return
+					}
+					idx := int(next.Add(1) - 1)
+					if idx >= len(projects) {
+						return
+					}
+					fp, isSlow, err := readOneFP(projects[idx])
+					if err != nil {
+						errOnce.Do(func() { firstErr = err })
+						return
+					}
+					fps[idx] = fp
+					if isSlow {
+						anySlow.Store(true)
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		if firstErr != nil {
+			return "", firstErr
+		}
+		slow = anySlow.Load()
+	}
+	h := sha256.New()
+	var buf []byte
+	for i, p := range projects {
+		buf = append(buf[:0], p.Dir...)
+		buf = append(buf, 0)
+		buf = append(buf, fps[i]...)
+		buf = append(buf, 0)
+		h.Write(buf)
 	}
 	g.mu.Lock()
 	late, failed := g.late, g.failed
 	g.mu.Unlock()
 	switch {
 	case late: // unread workspaces are waiting: let the next refresh carry on at once
-		h.Write([]byte(g.now().Truncate(time.Second).String()))
+		buf = append(buf[:0], g.now().Truncate(time.Second).String()...)
+		h.Write(buf)
 	case slow || failed:
-		h.Write([]byte(g.now().Truncate(30 * time.Second).String()))
+		buf = append(buf[:0], g.now().Truncate(30*time.Second).String()...)
+		h.Write(buf)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8]), nil
 }
