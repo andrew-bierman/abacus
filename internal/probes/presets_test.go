@@ -1,6 +1,7 @@
 package probes
 
 import (
+	"strings"
 	"context"
 	"os"
 	"testing"
@@ -249,6 +250,11 @@ func TestPresets_SampleOutputsValidateThroughMapAndSchema(t *testing.T) {
 		}
 		if len(zeroDecoded.(CardPayload).Blocks) != 5 {
 			t.Fatalf("expected 5 blocks when Containers == 0, got %+v", zeroDecoded)
+		}
+
+		down := []byte(`{"ContainersRunning":0,"ServerErrors":["Cannot connect to the Docker daemon"]}`)
+		if _, err := ApplyProbeMapWithVars(context.Background(), down, resolved.Map, fixedNow, "nucbox"); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
+			t.Fatalf("unreachable daemon must not render as an idle engine, got err=%v", err)
 		}
 	})
 

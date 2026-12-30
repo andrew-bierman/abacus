@@ -131,7 +131,9 @@ var builtinPresets = map[string]Preset{
 		Contract:          SchemaCardV1,
 		Cmd:               []string{"tailscale", "status", "--json"},
 		DefaultTTLSeconds: 60,
-		Map: `((.Peer // {}) | to_entries | map(.value) | sort_by([(if .Online == true then 0 else 1 end), ((if (.HostName // "") != "" then .HostName else (.DNSName // "") end) | ascii_downcase)])) as $peers
+		// Phones report HostName "localhost", so peers are named by their MagicDNS label first.
+		Map: `def peer_name: if (.DNSName // "") != "" then (.DNSName | split(".")[0]) elif (.HostName // "") != "" then (.HostName | tostring) else "peer" end;
+  ((.Peer // {}) | to_entries | map(.value) | sort_by([(if .Online == true then 0 else 1 end), (peer_name | ascii_downcase)])) as $peers
 | ([$peers[] | select(.Online == true)] | length) as $online
 | (($peers | length) - $online) as $offline
 | (if (.BackendState // "") != "" then (.BackendState | tostring) else "unknown" end) as $state
@@ -192,9 +194,7 @@ var builtinPresets = map[string]Preset{
             {key: "status", label: "Status", align: "right"}
           ],
           rows: [$peers[:24][] | [
-            (if (.HostName // "") != "" then (.HostName | tostring)
-             elif (.DNSName // "") != "" then (.DNSName | tostring | rtrimstr("."))
-             else "peer" end),
+            peer_name,
             (if (.OS // "") != "" then (.OS | tostring) else "-" end),
             (((.TailscaleIPs // [])[0] // "-") | tostring),
             (if .Online == true then "online" else "offline" end)
@@ -214,7 +214,9 @@ var builtinPresets = map[string]Preset{
 		Contract:          SchemaCardV1,
 		Cmd:               []string{"docker", "info", "--format", "{{json .}}"},
 		DefaultTTLSeconds: 60,
-		Map: `(.ContainersRunning // 0) as $running
+		// "docker info" exits 0 with zeroed counts when the daemon is unreachable.
+		Map: `if ((.ServerErrors // []) | length) > 0 then error("docker daemon unreachable: " + (.ServerErrors[0] | tostring)) else . end
+| (.ContainersRunning // 0) as $running
 | (.ContainersPaused // 0) as $paused
 | (.ContainersStopped // 0) as $stopped
 | (.Containers // ($running + $paused + $stopped)) as $total
@@ -293,8 +295,8 @@ var builtinPresets = map[string]Preset{
 		DefaultTTLSeconds: 60,
 		Map: `(if type == "array" then . else [] end) as $runs
 | ([$runs[] | select(.conclusion == "success")] | length) as $passing
-| ([$runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | length) as $failing
-| ([$runs[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting")] | length) as $active
+| ([$runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure")] | length) as $failing
+| ([$runs[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending" or .status == "requested")] | length) as $active
 | (if $failing > 0 then "fail" elif $active > 0 then "warn" elif $passing > 0 then "ok" else "muted" end) as $tone
 | (if $failing > 0 then "failing" elif $active > 0 then "running" elif $passing > 0 then "passing" else "idle" end) as $label
 | {
