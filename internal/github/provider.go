@@ -14,12 +14,21 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
+const maxETagCacheEntries = 256
+
 var (
 	_ core.TaskSource        = (*Provider)(nil)
 	_ core.TaskProvider      = (*Provider)(nil)
 	_ core.TaskReader        = (*Provider)(nil)
 	_ core.TaskFingerprinter = (*Provider)(nil)
 )
+
+type etagCacheEntry struct {
+	etag     string
+	body     []byte
+	headers  http.Header
+	lastUsed uint64
+}
 
 // Provider reads tasks from GitHub REST Issues or GitHub Projects v2 over HTTPS.
 type Provider struct {
@@ -33,9 +42,14 @@ type Provider struct {
 	client        *http.Client
 	now           func() time.Time
 
-	fpMu     sync.Mutex
-	lastETag string
-	lastFP   string
+	fpMu   sync.Mutex
+	lastFP string
+
+	cacheMu     sync.Mutex
+	etagCache   map[string]etagCacheEntry
+	cacheSeq    uint64
+	cacheHits   int
+	cacheMisses int
 }
 
 // New validates cfg and returns a ready GitHub task Provider.
@@ -103,6 +117,7 @@ func New(cfg Config) (*Provider, error) {
 		maxPages:      maxPages,
 		client:        client,
 		now:           nowFn,
+		etagCache:     make(map[string]etagCacheEntry),
 	}, nil
 }
 
@@ -171,6 +186,12 @@ func (p *Provider) Fingerprint(ctx context.Context) (string, error) {
 		return p.fingerprintProject(ctx)
 	}
 	return p.fingerprintRest(ctx)
+}
+
+func (p *Provider) cacheStats() (hits, misses, entries int) {
+	p.cacheMu.Lock()
+	defer p.cacheMu.Unlock()
+	return p.cacheHits, p.cacheMisses, len(p.etagCache)
 }
 
 func (p *Provider) parseIssueID(id string) (owner, repo string, number int, err error) {

@@ -561,3 +561,287 @@ func TestGraphQLProjectsV2UserToOrgFallbackPaginationAndMapping(t *testing.T) {
 		t.Fatalf("project fingerprints = (%q, %v) / (%q, %v)", fp1, err, fp2, err2)
 	}
 }
+
+func TestRestETagCacheAcrossSnapshotAndReadTask(t *testing.T) {
+	t.Parallel()
+	var baseURL string
+	var page2ETag atomic.Int32
+	page2ETag.Store(1)
+	var hitsPage1, hitsPage2, hitsIssue1 atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/octo/demo/issues":
+			page := r.URL.Query().Get("page")
+			if page == "" || page == "1" {
+				hitsPage1.Add(1)
+				if r.Header.Get("If-None-Match") == `"p1-v1"` {
+					// Deliberately omit Link header on 304 to verify cached Link is preserved.
+					w.WriteHeader(http.StatusNotModified)
+					return
+				}
+				w.Header().Set("ETag", `"p1-v1"`)
+				w.Header().Set("Link", `<`+baseURL+`/repos/octo/demo/issues?page=2>; rel="next"`)
+				_ = json.NewEncoder(w).Encode([]map[string]any{
+					{"number": 1, "title": "First", "state": "open", "updated_at": "2026-12-28T20:00:00Z"},
+				})
+				return
+			}
+			hitsPage2.Add(1)
+			v := page2ETag.Load()
+			etag := `"p2-v1"`
+			title := "Second v1"
+			if v == 2 {
+				etag = `"p2-v2"`
+				title = "Second v2"
+			}
+			if r.Header.Get("If-None-Match") == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", etag)
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"number": 2, "title": title, "state": "open", "updated_at": "2026-12-28T21:00:00Z"},
+			})
+		case "/repos/octo/demo/issues/1":
+			hitsIssue1.Add(1)
+			if r.Header.Get("If-None-Match") == `"i1-v1"` {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"i1-v1"`)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"number":     1,
+				"title":      "Single cached issue",
+				"state":      "open",
+				"updated_at": "2026-12-28T20:00:00Z",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	baseURL = srv.URL
+
+	p, err := New(Config{Owner: "octo", Repo: "demo", BaseURL: srv.URL, MaxPages: 5})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	snap1, err := p.Snapshot(context.Background())
+	if err != nil || len(snap1.Issues) != 2 {
+		t.Fatalf("Snapshot 1 = (%d, %v), want 2 issues", len(snap1.Issues), err)
+	}
+	// Second Snapshot gets 304 on both pages and still follows page 2 using cached Link header.
+	snap2, err := p.Snapshot(context.Background())
+	if err != nil || len(snap2.Issues) != 2 || snap2.Issues[1].Title != "Second v1" {
+		t.Fatalf("Snapshot 2 (304) = (%+v, %v)", snap2.Issues, err)
+	}
+
+	// Update only page 2: page 1 stays 304, page 2 refreshes to v2.
+	page2ETag.Store(2)
+	snap3, err := p.Snapshot(context.Background())
+	if err != nil || len(snap3.Issues) != 2 || snap3.Issues[1].Title != "Second v2" {
+		t.Fatalf("Snapshot 3 (page 2 changed) = (%+v, %v)", snap3.Issues, err)
+	}
+
+	// ReadTask caches ETag and reuses 304 response body.
+	t1, err := p.ReadTask(context.Background(), "#1")
+	t2, err2 := p.ReadTask(context.Background(), "#1")
+	if err != nil || err2 != nil || t1.Title != "Single cached issue" || t2.Title != "Single cached issue" {
+		t.Fatalf("ReadTask 304 = (%+v, %v) / (%+v, %v)", t1, err, t2, err2)
+	}
+
+	hits, misses, entries := p.cacheStats()
+	if hits != 4 || misses != 4 || entries != 3 {
+		t.Fatalf("cacheStats = (hits=%d, misses=%d, entries=%d), want (4, 4, 3)", hits, misses, entries)
+	}
+	if hitsPage1.Load() != 3 || hitsPage2.Load() != 3 || hitsIssue1.Load() != 2 {
+		t.Fatalf("server hits = (p1=%d, p2=%d, i1=%d)", hitsPage1.Load(), hitsPage2.Load(), hitsIssue1.Load())
+	}
+}
+
+func TestRestPaginationLoopGuardAndIssueDedupe(t *testing.T) {
+	t.Parallel()
+	var baseURL string
+	var pageCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := pageCalls.Add(1)
+		switch r.URL.Query().Get("page") {
+		case "", "1":
+			w.Header().Set("Link", `<`+baseURL+`/repos/octo/demo/issues?page=2>; rel="next"`)
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"number": 10, "title": "Shifted older", "state": "open", "updated_at": "2026-12-28T20:00:00Z"},
+				{"number": 9, "title": "Nine", "state": "open", "updated_at": "2026-12-28T19:00:00Z"},
+			})
+		case "2":
+			// Repeated Link to page 2 should trip loop guard before MaxPages=5.
+			// Also simulates #9 shifting down from page 1 and #10 appearing fresher.
+			w.Header().Set("Link", `<`+baseURL+`/repos/octo/demo/issues?page=2>; rel="next"`)
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"number": 9, "title": "Nine", "state": "open", "updated_at": "2026-12-28T19:00:00Z"},
+				{"number": 10, "title": "Shifted fresher", "state": "open", "updated_at": "2026-12-28T22:00:00Z"},
+				{"number": 8, "title": "Eight", "state": "open", "updated_at": "2026-12-28T18:00:00Z"},
+			})
+		default:
+			t.Errorf("unexpected extra page call %d", n)
+		}
+	}))
+	defer srv.Close()
+	baseURL = srv.URL
+
+	p, err := New(Config{Owner: "octo", Repo: "demo", BaseURL: srv.URL, MaxPages: 5})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	snap, err := p.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	if pageCalls.Load() != 2 {
+		t.Fatalf("pageCalls = %d, want 2 (stopped by loop guard)", pageCalls.Load())
+	}
+	if len(snap.Warnings) != 1 || !strings.Contains(snap.Warnings[0], "repeated Link") {
+		t.Fatalf("Warnings = %v, want repeated Link warning", snap.Warnings)
+	}
+	if len(snap.Issues) != 3 {
+		t.Fatalf("len(Issues) = %d, want 3 deduped issues: %+v", len(snap.Issues), snap.Issues)
+	}
+	if snap.Issues[0].Title != "Shifted fresher" || snap.Issues[1].ID != "#9" || snap.Issues[2].ID != "#8" {
+		t.Fatalf("deduped issues = %+v", snap.Issues)
+	}
+}
+
+func TestGraphQLProjectsPaginationLoopGuardAndDedupe(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req gqlRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("decode gql: %v", err)
+		}
+		calls.Add(1)
+		cursor, _ := req.Variables["cursor"].(string)
+		if cursor == "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{
+					"user": map[string]any{
+						"projectV2": map[string]any{
+							"title": "Board",
+							"items": map[string]any{
+								"pageInfo": map[string]any{"hasNextPage": true, "endCursor": "c1"},
+								"nodes": []map[string]any{
+									{
+										"id":        "PVTI_1",
+										"updatedAt": "2026-12-28T20:00:00Z",
+										"content": map[string]any{
+											"__typename": "Issue",
+											"number":     42,
+											"title":      "Original",
+											"state":      "OPEN",
+											"updatedAt":  "2026-12-28T20:00:00Z",
+											"repository": map[string]any{"nameWithOwner": "octo/demo"},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			})
+			return
+		}
+		// Page 2 repeats endCursor "c1" and includes duplicate #42 + new #43.
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"user": map[string]any{
+					"projectV2": map[string]any{
+						"title": "Board",
+						"items": map[string]any{
+							"pageInfo": map[string]any{"hasNextPage": true, "endCursor": "c1"},
+							"nodes": []map[string]any{
+								{
+									"id":        "PVTI_1",
+									"updatedAt": "2026-12-28T21:00:00Z",
+									"content": map[string]any{
+										"__typename": "Issue",
+										"number":     42,
+										"title":      "Updated",
+										"state":      "OPEN",
+										"updatedAt":  "2026-12-28T21:00:00Z",
+										"repository": map[string]any{"nameWithOwner": "octo/demo"},
+									},
+								},
+								{
+									"id":        "PVTI_2",
+									"updatedAt": "2026-12-28T21:00:00Z",
+									"content": map[string]any{
+										"__typename": "Issue",
+										"number":     43,
+										"title":      "Second",
+										"state":      "OPEN",
+										"updatedAt":  "2026-12-28T21:00:00Z",
+										"repository": map[string]any{"nameWithOwner": "octo/demo"},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	p, err := New(Config{Owner: "octo", ProjectNumber: 3, Token: "tok", BaseURL: srv.URL, MaxPages: 5})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	snap, err := p.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("gql calls = %d, want 2", calls.Load())
+	}
+	if len(snap.Warnings) != 1 || !strings.Contains(snap.Warnings[0], "repeated GraphQL cursor") {
+		t.Fatalf("Warnings = %v, want repeated GraphQL cursor", snap.Warnings)
+	}
+	if len(snap.Issues) != 2 || snap.Issues[0].Title != "Updated" || snap.Issues[1].ID != "octo/demo#43" {
+		t.Fatalf("Issues = %+v", snap.Issues)
+	}
+}
+
+func TestRestSecondaryRateLimitRetryAfterHint(t *testing.T) {
+	t.Parallel()
+	fixedNow := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/octo/sec403/issues":
+			w.Header().Set("Retry-After", "45")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again."}`))
+		case "/repos/octo/sec429/issues":
+			w.Header().Set("Retry-After", fixedNow.Add(90*time.Second).UTC().Format(http.TimeFormat))
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"message":"Too many requests"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	p403, _ := New(Config{Owner: "octo", Repo: "sec403", BaseURL: srv.URL, Now: func() time.Time { return fixedNow }})
+	_, err403 := p403.Snapshot(context.Background())
+	if err403 == nil || !strings.Contains(err403.Error(), "secondary rate limit exceeded") || !strings.Contains(err403.Error(), "retry after 45s") || !strings.Contains(err403.Error(), "configure a GitHub token") {
+		t.Fatalf("403 secondary rate-limit error = %v", err403)
+	}
+
+	p429, _ := New(Config{Owner: "octo", Repo: "sec429", Token: "tok", BaseURL: srv.URL, Now: func() time.Time { return fixedNow }})
+	_, err429 := p429.Snapshot(context.Background())
+	if err429 == nil || !strings.Contains(err429.Error(), "retry after 90s") || !strings.Contains(err429.Error(), "2026-12-29T12:01:30Z") {
+		t.Fatalf("429 HTTP-date Retry-After error = %v", err429)
+	}
+}

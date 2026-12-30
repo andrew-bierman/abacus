@@ -6,6 +6,11 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+- GitHub task source: REST reads are revalidated with `ETag`, repeated pagination links and cursors stop instead of looping, issues that shift between pages are listed once, and secondary rate limits report `Retry-After`.
+- Local tasks: `TASKS.md` and `TODO.md` with frontmatter now list their checklist items instead of one ticket.
+- Library only, not yet in any screen or command: a Swift GitHub Issues/Projects client in AbacusKit and a Go Markdown checklist writer (#491).
+- Library only: AbacusKit can read local `.tickets/`, `tasks.json`, `tasks.jsonl` and Markdown task folders without any external tool (#402).
+
 ### Fixed
 
 - Ctrl-C (or SIGTERM) that arrives just as unpacking a built-in tool finishes is no longer swallowed: abacus stops as it would have without the cleanup, instead of carrying on.
@@ -55,6 +60,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Large trackers and many projects cost less: `tasks.since` on an unchanged tracker over 5,000 tasks answers an empty delta without a read, requests waiting together share one tracker read, a changed tracker is noticed without decoding its saved copy, insights on large blocked epics take a fraction of a second instead of many, and reading, merging and sorting tasks allocates much less.
 - `abacus serve` counts `max_age_ms` from when a read began, keeps no read longer than 60 seconds, and limits the bytes it queues for a client that stops reading.
 - Finding projects walks all roots together, shallow folders first, so one very large root no longer hides the others.
+- `abacus --help` lists `init`, `up`, `probe` and `where`, and the help of `init`, `up` and `probe` names the program. `abacus completion bash|zsh|fish` now also completes every command's verbs and flags, config keys, and the values of `--format`, `--preset`, `--group`, `--op` and `--theme`; see [Shell completion](docs/install.md#shell-completion). In demo mode `probe presets` is allowed; `init`, `up`, `probe test` and `probe list` are still refused, because they read or change this machine.
 
 ### Fixed
 
@@ -80,6 +86,7 @@ may change behavior, and patch versions are fixes and small additions.
 - Queues says when a run daemon could not be read, keeps the runs when only the queue fails, refuses a state API version it does not know, and offers its setup step again after one failed check.
 - `abacus status` reads the Board once instead of twice.
 - `board_url` is a global setting only. A project file `.abacus/config.json` that sets it (a repository you cloned could ship one) is ignored with a note, so it can no longer choose the server the Board CLI is started against with your board credentials. `abacus config set --project board_url` is refused; set it with `abacus config set board_url <url>` or `ABACUS_BOARD_URL`.
+- A host or probe polled over HTTP can no longer have its answer kept for longer than an hour: a very large `max-age` or `ttl_seconds` could show an old quota or spend reading until abacus was restarted.
 
 ## [0.22.4] - 2026-12-20
 

@@ -149,6 +149,8 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 	projectTitle := ""
 	var issues []core.TaskIssue
 	var warnings []string
+	idxByID := make(map[string]int)
+	seenCursors := map[string]struct{}{"": {}}
 
 	cursor := ""
 	for page := 1; page <= p.maxPages; page++ {
@@ -169,18 +171,24 @@ func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, erro
 				continue
 			}
 			if mapped, ok := p.mapProjectItem(item); ok {
-				issues = append(issues, mapped)
+				issues = appendOrUpdateIssue(issues, idxByID, mapped)
 			}
 		}
 
 		if !proj.Items.PageInfo.HasNextPage || proj.Items.PageInfo.EndCursor == "" {
 			break
 		}
+		nextCursor := proj.Items.PageInfo.EndCursor
+		if _, seen := seenCursors[nextCursor]; seen {
+			warnings = append(warnings, "stopped pagination: repeated GraphQL cursor")
+			break
+		}
 		if page == p.maxPages {
 			warnings = append(warnings, fmt.Sprintf("truncated after %d pages (%d project items loaded)", p.maxPages, len(issues)))
 			break
 		}
-		cursor = proj.Items.PageInfo.EndCursor
+		seenCursors[nextCursor] = struct{}{}
+		cursor = nextCursor
 	}
 
 	tracker := p.TrackerName()
