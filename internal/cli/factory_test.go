@@ -3,6 +3,10 @@ package cli_test
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -223,5 +227,159 @@ func TestFactoryWatchNDJSONAndOfflineOnly(t *testing.T) {
 	errBuf.Reset()
 	if got := cli.Run([]string{"factory", "--watch", "--count", "-1"}, d); got != core.ExitUsage {
 		t.Fatalf("expected ExitUsage for --count -1, got %d", got)
+	}
+}
+
+func TestFactoryRemoteFleetMergeAndErrors(t *testing.T) {
+	nucboxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/factory" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer fleet-secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(core.FactorySnapshot{
+			CollectedAt: "2026-12-30T12:00:00Z",
+			Attention: []core.FactoryAttentionItem{
+				{Kind: "needs-input", ID: "ab-900", Host: "local", Reason: "approve deploy", Tone: core.ToneFail},
+			},
+			Lanes: []core.FactoryHostLane{
+				{
+					Host:         "local",
+					QuotaSummary: "5h 42%",
+					ActiveCount:  1,
+					Items: []core.FactoryLaneItem{
+						{Key: "agent:local:ag-1", Kind: "agent", ID: "abacus", Title: "ship factory", Host: "local", State: "running", Tone: core.ToneOK},
+					},
+				},
+			},
+			Events: []core.FactoryEvent{
+				{ID: "ab-900", Title: "Remote event", FromStage: "In progress", ToStage: "Needs input", Host: "local", At: "2026-12-30T12:00:00Z", Tone: core.ToneFail},
+			},
+		})
+	}))
+	defer nucboxSrv.Close()
+
+	// Legacy host pre-#543 returns 404 on /v1/factory and is skipped gracefully.
+	legacySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer legacySrv.Close()
+
+	// Unhealthy host returns 503 and surfaces as offline lane + unreachable Needs You alert.
+	downSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer downSrv.Close()
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	toml := `version = 1
+
+[hub]
+mode = "hub"
+
+[[hub.hosts]]
+name = "nucbox"
+url = "` + nucboxSrv.URL + `"
+bearer_token_env = "FLEET_TOKEN"
+
+[[hub.hosts]]
+name = "legacy-box"
+url = "` + legacySrv.URL + `"
+
+[[hub.hosts]]
+name = "hetzner-5"
+url = "` + downSrv.URL + `"
+`
+	if err := os.WriteFile(cfgPath, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errBuf bytes.Buffer
+	d := cli.Deps{
+		Out: &out,
+		Err: &errBuf,
+		Getenv: func(k string) string {
+			if k == "FLEET_TOKEN" {
+				return "fleet-secret"
+			}
+			return ""
+		},
+		Build: func(cli.Options) *core.Registry { return core.NewRegistry() },
+	}
+
+	// 1. --config merges remote [[hub.hosts]], rewrites remote "local" -> "nucbox", skips 404, marks 503 offline.
+	code := cli.Run([]string{"factory", "--config", cfgPath, "--json"}, d)
+	if code != core.ExitOK {
+		t.Fatalf("factory --config failed: code=%d err=%q", code, errBuf.String())
+	}
+	var snap core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &snap); err != nil {
+		t.Fatalf("decode merged factory json: %v\n%s", err, out.String())
+	}
+	if snap.HostCount != 2 || snap.TotalAgents != 1 || snap.NeedsYouCount != 2 {
+		t.Fatalf("unexpected merged counts: host=%d agents=%d needs_you=%d snap=%+v", snap.HostCount, snap.TotalAgents, snap.NeedsYouCount, snap)
+	}
+	if len(snap.OfflineHosts) != 1 || snap.OfflineHosts[0] != "hetzner-5" {
+		t.Fatalf("expected hetzner-5 offline (and legacy-box skipped on 404), got %+v", snap.OfflineHosts)
+	}
+	var foundNucbox bool
+	for _, l := range snap.Lanes {
+		if l.Host == "nucbox" {
+			foundNucbox = true
+			if l.QuotaSummary != "5h 42%" || len(l.Items) != 1 || l.Items[0].Host != "nucbox" || l.Items[0].Key != "agent:nucbox:ag-1" {
+				t.Fatalf("expected remote local lane rewritten to nucbox, got %+v", l)
+			}
+		}
+	}
+	if !foundNucbox {
+		t.Fatalf("expected nucbox lane in merged snapshot, got %+v", snap.Lanes)
+	}
+
+	// 2. --offline-only filters merged fleet to hetzner-5 only.
+	out.Reset()
+	errBuf.Reset()
+	code = cli.Run([]string{"factory", "--config", cfgPath, "--offline-only", "--json"}, d)
+	if code != core.ExitOK {
+		t.Fatalf("factory --offline-only failed: code=%d err=%q", code, errBuf.String())
+	}
+	var offSnap core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &offSnap); err != nil {
+		t.Fatalf("decode offline-only json: %v", err)
+	}
+	if offSnap.HostCount != 1 || offSnap.Lanes[0].Host != "hetzner-5" || !offSnap.Lanes[0].Offline {
+		t.Fatalf("expected only hetzner-5 offline lane, got %+v", offSnap)
+	}
+
+	// 3. Ad-hoc --remote with --bearer-env works with zero config file.
+	out.Reset()
+	errBuf.Reset()
+	code = cli.Run([]string{"factory", "--remote", nucboxSrv.URL, "--bearer-env", "FLEET_TOKEN", "--json"}, d)
+	if code != core.ExitOK {
+		t.Fatalf("factory --remote failed: code=%d err=%q", code, errBuf.String())
+	}
+	var adhoc core.FactorySnapshot
+	if err := json.Unmarshal(out.Bytes(), &adhoc); err != nil {
+		t.Fatalf("decode adhoc json: %v", err)
+	}
+	if adhoc.HostCount != 1 || adhoc.TotalAgents != 1 || adhoc.NeedsYouCount != 1 {
+		t.Fatalf("unexpected adhoc remote snapshot: %+v", adhoc)
+	}
+
+	// 4. Usage guards: --demo + --fleet / --remote, and invalid/credentialed --remote URLs fail with ExitUsage.
+	for _, bad := range [][]string{
+		{"factory", "--demo", "--fleet"},
+		{"factory", "--demo", "--remote", nucboxSrv.URL},
+		{"factory", "--remote", "ftp://nucbox:8420"},
+		{"factory", "--remote", "http://user:pass@nucbox:8420"},
+	} {
+		out.Reset()
+		errBuf.Reset()
+		if got := cli.Run(bad, d); got != core.ExitUsage {
+			t.Fatalf("expected ExitUsage for %v, got %d (err=%q)", bad, got, errBuf.String())
+		}
 	}
 }

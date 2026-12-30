@@ -3,27 +3,33 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
-// runFactory handles `factory [--json] [--ndjson] [--watch] [--interval DUR] [--count N] [--demo] [--host HOST] [--attention] [--offline-only]`:
+// runFactory handles `factory [--json] [--ndjson] [--watch] [--interval DUR] [--count N] [--demo] [--host HOST] [--attention] [--offline-only] [--fleet] [--remote URL] [--bearer-env VAR]`:
 // builds the normalized Factory snapshot (Needs You / Blocked rail, Live Host Lanes, and Moving Cards event stream)
-// from Queues, Agents, and Tasks. Read-only.
+// from Queues, Agents, Tasks, and optional remote `/v1/factory` peers. Read-only.
 func runFactory(rest []string, d Deps) int {
 	fs := newFlagSet("factory")
 	fs.SetOutput(d.Err)
 	var o Options
-	var asJSON, asNDJSON, watch, attentionOnly, offlineOnly bool
-	var host string
+	var asJSON, asNDJSON, watch, attentionOnly, offlineOnly, fleet bool
+	var host, bearerEnv string
+	var remoteArgs []string
 	var interval time.Duration
 	var count int
 	jsonVar(d, fs, &asJSON, "print JSON")
@@ -34,6 +40,19 @@ func runFactory(rest []string, d Deps) int {
 	fs.StringVar(&host, "host", "", "only show items and lanes for this host")
 	fs.BoolVar(&attentionOnly, "attention", false, "only show Needs You / blocked / stalled items")
 	fs.BoolVar(&offlineOnly, "offline-only", false, "only show offline host lanes and unreachable alerts")
+	fs.BoolVar(&fleet, "fleet", false, "fetch and merge /v1/factory from [[hub.hosts]] in declarative config.toml")
+	fs.Func("remote", "remote abacus host base URL or /v1/factory URL to merge (repeatable)", func(v string) error {
+		for _, part := range strings.Split(v, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				remoteArgs = append(remoteArgs, trimmed)
+			}
+		}
+		if len(remoteArgs) == 0 {
+			return errors.New("needs a URL (for example http://nucbox:8420)")
+		}
+		return nil
+	})
+	fs.StringVar(&bearerEnv, "bearer-env", "", "env var holding optional bearer token for --remote hosts")
 	o.bind(fs, false, true)
 	o.bindConfig(fs)
 	if fs.Parse(rest) != nil {
@@ -54,6 +73,15 @@ func runFactory(rest []string, d Deps) int {
 	if code, ok := o.resolve(d); !ok {
 		return code
 	}
+	if o.Demo && (fleet || len(remoteArgs) > 0) {
+		fmt.Fprintln(d.Err, "factory: --fleet and --remote cannot be combined with demo mode")
+		return core.ExitUsage
+	}
+
+	remoteTargets, code := resolveRemoteFactoryTargets(o, fleet, remoteArgs, strings.TrimSpace(bearerEnv), d)
+	if code != core.ExitOK {
+		return code
+	}
 
 	hostFilter := strings.TrimSpace(host)
 	baseCtx := d.base
@@ -64,7 +92,7 @@ func runFactory(rest []string, d Deps) int {
 	if !watch {
 		ctx, cancel := d.withTimeout(cliTimeout)
 		defer cancel()
-		snap := readFactoryOnce(ctx, d, o, hostFilter, attentionOnly, offlineOnly, false)
+		snap := readFactoryOnce(ctx, d, o, remoteTargets, hostFilter, attentionOnly, offlineOnly, false)
 		if asNDJSON {
 			return writeFactoryNDJSON(d.Out, snap)
 		}
@@ -84,7 +112,7 @@ func runFactory(rest []string, d Deps) int {
 			return core.ExitOK
 		}
 		ctx, cancel := context.WithTimeout(watchCtx, cliTimeout)
-		snap := readFactoryOnce(ctx, d, o, hostFilter, attentionOnly, offlineOnly, true)
+		snap := readFactoryOnce(ctx, d, o, remoteTargets, hostFilter, attentionOnly, offlineOnly, true)
 		cancel()
 
 		if asNDJSON || asJSON {
@@ -112,13 +140,125 @@ func runFactory(rest []string, d Deps) int {
 	return core.ExitOK
 }
 
-func readFactoryOnce(ctx context.Context, d Deps, o Options, host string, attentionOnly, offlineOnly, stampNow bool) core.FactorySnapshot {
+type remoteFactoryTarget struct {
+	Name        string
+	URL         string
+	BearerToken string
+}
+
+type remoteFactoryResult struct {
+	target  remoteFactoryTarget
+	snap    core.FactorySnapshot
+	skipped bool
+	err     error
+}
+
+func resolveRemoteFactoryTargets(o Options, fleet bool, remoteArgs []string, bearerEnv string, d Deps) ([]remoteFactoryTarget, int) {
+	if o.Demo {
+		return nil, core.ExitOK
+	}
+	var targets []remoteFactoryTarget
+	seenURLs := map[string]bool{}
+	addTarget := func(name, rawURL, token string) error {
+		endpoint, fallbackHost, err := resolveFactoryEndpointURL(rawURL)
+		if err != nil {
+			return err
+		}
+		if seenURLs[endpoint] {
+			return nil
+		}
+		seenURLs[endpoint] = true
+		hostName := strings.TrimSpace(core.Sanitize(name))
+		if hostName == "" {
+			hostName = fallbackHost
+		}
+		targets = append(targets, remoteFactoryTarget{
+			Name:        hostName,
+			URL:         endpoint,
+			BearerToken: token,
+		})
+		return nil
+	}
+
+	if fleet || o.ConfigFile != "" {
+		cfgPath := o.ConfigFile
+		if cfgPath == "" {
+			var err error
+			cfgPath, err = core.DefaultDeclarativeConfigPath()
+			if err != nil {
+				fmt.Fprintf(d.Err, "factory: --fleet: %v\n", err)
+				return nil, core.ExitFail
+			}
+		}
+		cfg, err := core.LoadDeclarativeConfig(cfgPath)
+		if err != nil {
+			if fleet {
+				fmt.Fprintf(d.Err, "factory: load %s: %v\n", core.Sanitize(cfgPath), err)
+				return nil, core.ExitFail
+			}
+		} else {
+			for _, h := range cfg.Hub.Hosts {
+				var tok string
+				if h.BearerTokenEnv != "" {
+					tok = d.getenv(h.BearerTokenEnv)
+				}
+				if err := addTarget(h.Name, h.URL, tok); err != nil {
+					fmt.Fprintf(d.Err, "factory: invalid host %q in %s: %v\n", core.Sanitize(h.Name), core.Sanitize(cfgPath), err)
+					return nil, core.ExitFail
+				}
+			}
+		}
+	}
+
+	var remoteToken string
+	if bearerEnv != "" {
+		remoteToken = d.getenv(bearerEnv)
+	}
+	for _, raw := range remoteArgs {
+		if err := addTarget("", raw, remoteToken); err != nil {
+			fmt.Fprintf(d.Err, "factory: --remote %q: %v\n", core.Sanitize(raw), err)
+			return nil, core.ExitUsage
+		}
+	}
+	return targets, core.ExitOK
+}
+
+func resolveFactoryEndpointURL(raw string) (endpointURL, fallbackHost string, err error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", "", err
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", "", fmt.Errorf("scheme must be http or https (got %q)", u.Scheme)
+	}
+	if u.Host == "" {
+		return "", "", errors.New("missing host")
+	}
+	if u.User != nil {
+		return "", "", errors.New("embedded credentials are forbidden in remote URLs")
+	}
+	u.Fragment = ""
+	trimmedPath := strings.TrimRight(u.Path, "/")
+	switch {
+	case trimmedPath == "":
+		u.Path = "/v1/factory"
+	case strings.HasSuffix(trimmedPath, "/factory"):
+		u.Path = trimmedPath
+	default:
+		u.Path = trimmedPath + "/v1/factory"
+	}
+	return u.String(), strings.TrimSpace(core.Sanitize(u.Hostname())), nil
+}
+
+func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []remoteFactoryTarget, host string, attentionOnly, offlineOnly, stampNow bool) core.FactorySnapshot {
 	reg := d.detect(ctx, o)
 	var (
-		wg sync.WaitGroup
-		q  core.QueuesReport
-		a  core.AgentsReport
-		ts core.TaskSnapshot
+		wg      sync.WaitGroup
+		q       core.QueuesReport
+		a       core.AgentsReport
+		ts      core.TaskSnapshot
+		remotes []remoteFactoryResult
 	)
 	wg.Add(3)
 	go func() {
@@ -143,6 +283,13 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, host string, attent
 			}
 		}
 	}()
+	if len(remoteTargets) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			remotes = fetchRemoteFactorySnapshots(ctx, remoteTargets)
+		}()
+	}
 	wg.Wait()
 	var now time.Time
 	if stampNow {
@@ -158,7 +305,308 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, host string, attent
 		Tasks:  ts,
 		Now:    now,
 	})
+	if len(remotes) > 0 {
+		snap = mergeRemoteFactorySnapshots(snap, remotes)
+	}
 	return filterFactorySnapshotWith(snap, host, attentionOnly, offlineOnly)
+}
+
+func fetchRemoteFactorySnapshots(ctx context.Context, targets []remoteFactoryTarget) []remoteFactoryResult {
+	results := make([]remoteFactoryResult, len(targets))
+	client := &http.Client{Timeout: 5 * time.Second}
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Add(1)
+		go func(idx int, target remoteFactoryTarget) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			results[idx] = fetchOneRemoteFactory(ctx, client, target)
+		}(i, t)
+	}
+	wg.Wait()
+	return results
+}
+
+func fetchOneRemoteFactory(ctx context.Context, client *http.Client, target remoteFactoryTarget) remoteFactoryResult {
+	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target.URL, nil)
+	if err != nil {
+		return remoteFactoryResult{target: target, err: err}
+	}
+	req.Header.Set("Accept", "application/json")
+	if target.BearerToken != "" {
+		req.Header.Set("Authorization", "Bearer "+target.BearerToken)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return remoteFactoryResult{target: target, err: err}
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return remoteFactoryResult{target: target, skipped: true}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return remoteFactoryResult{
+			target: target,
+			err:    fmt.Errorf("HTTP %d (%s)", resp.StatusCode, http.StatusText(resp.StatusCode)),
+		}
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, probes.MaxPayloadBytes+1))
+	if err != nil {
+		return remoteFactoryResult{target: target, err: err}
+	}
+	if len(body) > probes.MaxPayloadBytes {
+		return remoteFactoryResult{target: target, err: probes.ErrPayloadTooLarge}
+	}
+	var snap core.FactorySnapshot
+	if err := json.Unmarshal(body, &snap); err != nil {
+		return remoteFactoryResult{target: target, err: fmt.Errorf("invalid factory JSON: %w", err)}
+	}
+	return remoteFactoryResult{target: target, snap: snap}
+}
+
+func rewriteRemoteFactoryHost(raw, peerName string) string {
+	clean := strings.TrimSpace(core.Sanitize(raw))
+	if clean == "" || strings.EqualFold(clean, "local") {
+		return peerName
+	}
+	return clean
+}
+
+func mergeRemoteFactorySnapshots(base core.FactorySnapshot, remotes []remoteFactoryResult) core.FactorySnapshot {
+	laneByKey := map[string]*core.FactoryHostLane{}
+	laneItemKeys := map[string]map[string]bool{}
+	ensureLane := func(host string) *core.FactoryHostLane {
+		key := strings.ToLower(host)
+		if l, ok := laneByKey[key]; ok {
+			return l
+		}
+		l := &core.FactoryHostLane{Host: host}
+		laneByKey[key] = l
+		laneItemKeys[key] = map[string]bool{}
+		return l
+	}
+	addLaneItem := func(lane *core.FactoryHostLane, it core.FactoryLaneItem) {
+		key := strings.ToLower(lane.Host)
+		if laneItemKeys[key][it.Key] {
+			return
+		}
+		laneItemKeys[key][it.Key] = true
+		lane.Items = append(lane.Items, it)
+	}
+
+	seenAttn := map[string]bool{}
+	var attention []core.FactoryAttentionItem
+	addAttn := func(it core.FactoryAttentionItem) {
+		k := it.Kind + "\x00" + strings.ToLower(it.ID) + "\x00" + strings.ToLower(it.Host) + "\x00" + it.Instance
+		if seenAttn[k] {
+			return
+		}
+		seenAttn[k] = true
+		attention = append(attention, it)
+	}
+
+	seenEvent := map[string]bool{}
+	var events []core.FactoryEvent
+	addEvent := func(ev core.FactoryEvent) {
+		k := ev.ID + "\x00" + ev.FromStage + "\x00" + ev.ToStage + "\x00" + strings.ToLower(ev.Host) + "\x00" + ev.At
+		if seenEvent[k] {
+			return
+		}
+		seenEvent[k] = true
+		events = append(events, ev)
+	}
+
+	offlineByKey := map[string]string{}
+	addOffline := func(host string) {
+		clean := strings.TrimSpace(core.Sanitize(host))
+		if clean == "" {
+			return
+		}
+		key := strings.ToLower(clean)
+		if _, exists := offlineByKey[key]; !exists {
+			offlineByKey[key] = clean
+		}
+		ensureLane(clean).Offline = true
+	}
+
+	for _, l := range base.Lanes {
+		lane := ensureLane(l.Host)
+		if l.QuotaSummary != "" {
+			lane.QuotaSummary = l.QuotaSummary
+		}
+		if l.SpendSummary != "" {
+			lane.SpendSummary = l.SpendSummary
+		}
+		if l.Offline {
+			lane.Offline = true
+		}
+		for _, it := range l.Items {
+			addLaneItem(lane, it)
+		}
+	}
+	for _, it := range base.Attention {
+		addAttn(it)
+	}
+	for _, ev := range base.Events {
+		addEvent(ev)
+	}
+	for _, h := range base.OfflineHosts {
+		addOffline(h)
+	}
+
+	for _, res := range remotes {
+		if res.skipped {
+			continue
+		}
+		peerName := res.target.Name
+		if res.err != nil {
+			addOffline(peerName)
+			addAttn(core.FactoryAttentionItem{
+				Kind:   "unreachable",
+				ID:     peerName,
+				Host:   peerName,
+				Reason: "host unreachable",
+				Detail: strings.TrimSpace(core.Sanitize(res.err.Error())),
+				Tone:   core.ToneFail,
+			})
+			continue
+		}
+
+		for _, l := range res.snap.Lanes {
+			host := rewriteRemoteFactoryHost(l.Host, peerName)
+			lane := ensureLane(host)
+			if lane.QuotaSummary == "" && l.QuotaSummary != "" {
+				lane.QuotaSummary = strings.TrimSpace(core.Sanitize(l.QuotaSummary))
+			}
+			if lane.SpendSummary == "" && l.SpendSummary != "" {
+				lane.SpendSummary = strings.TrimSpace(core.Sanitize(l.SpendSummary))
+			}
+			if l.Offline {
+				lane.Offline = true
+			}
+			for _, it := range l.Items {
+				it.Host = rewriteRemoteFactoryHost(it.Host, host)
+				if strings.Contains(it.Key, ":local:") {
+					it.Key = strings.Replace(it.Key, ":local:", ":"+it.Host+":", 1)
+				} else if it.Key == "" {
+					it.Key = it.Kind + ":" + it.Host + ":" + it.ID
+				}
+				addLaneItem(lane, it)
+			}
+		}
+		for _, it := range res.snap.Attention {
+			it.Host = rewriteRemoteFactoryHost(it.Host, peerName)
+			addAttn(it)
+		}
+		for _, ev := range res.snap.Events {
+			ev.Host = rewriteRemoteFactoryHost(ev.Host, peerName)
+			addEvent(ev)
+		}
+		for _, h := range res.snap.OfflineHosts {
+			addOffline(rewriteRemoteFactoryHost(h, peerName))
+		}
+	}
+
+	lanes := make([]core.FactoryHostLane, 0, len(laneByKey))
+	totalRuns, totalAgents := 0, 0
+	for _, lane := range laneByKey {
+		sort.SliceStable(lane.Items, func(i, j int) bool {
+			if lane.Items[i].Stalled != lane.Items[j].Stalled {
+				return lane.Items[i].Stalled
+			}
+			if lane.Items[i].Kind != lane.Items[j].Kind {
+				return lane.Items[i].Kind == "run"
+			}
+			return lane.Items[i].ID < lane.Items[j].ID
+		})
+		active, blocked, stalled := 0, 0, 0
+		for _, it := range lane.Items {
+			switch it.Kind {
+			case "agent":
+				totalAgents++
+			default:
+				totalRuns++
+			}
+			if it.Stalled {
+				stalled++
+			} else if isAttentionLaneItem(it) {
+				blocked++
+			} else {
+				active++
+			}
+		}
+		lane.ActiveCount = active
+		lane.BlockedCount = blocked
+		lane.StalledCount = stalled
+		lanes = append(lanes, *lane)
+	}
+	sort.Slice(lanes, func(i, j int) bool {
+		if lanes[i].StalledCount != lanes[j].StalledCount {
+			return lanes[i].StalledCount > lanes[j].StalledCount
+		}
+		if lanes[i].BlockedCount != lanes[j].BlockedCount {
+			return lanes[i].BlockedCount > lanes[j].BlockedCount
+		}
+		if lanes[i].ActiveCount != lanes[j].ActiveCount {
+			return lanes[i].ActiveCount > lanes[j].ActiveCount
+		}
+		return lanes[i].Host < lanes[j].Host
+	})
+
+	sort.SliceStable(attention, func(i, j int) bool {
+		pi, pj := factoryAttentionPriority(attention[i].Kind), factoryAttentionPriority(attention[j].Kind)
+		if pi != pj {
+			return pi < pj
+		}
+		if attention[i].ID != attention[j].ID {
+			return attention[i].ID < attention[j].ID
+		}
+		return attention[i].Host < attention[j].Host
+	})
+
+	var offlineHosts []string
+	if len(offlineByKey) > 0 {
+		offlineHosts = make([]string, 0, len(offlineByKey))
+		for _, h := range offlineByKey {
+			offlineHosts = append(offlineHosts, h)
+		}
+		sort.Strings(offlineHosts)
+	}
+
+	return core.FactorySnapshot{
+		CollectedAt:   base.CollectedAt,
+		Attention:     attention,
+		Lanes:         lanes,
+		Events:        events,
+		OfflineHosts:  offlineHosts,
+		TotalRuns:     totalRuns,
+		TotalAgents:   totalAgents,
+		NeedsYouCount: len(attention),
+		HostCount:     len(lanes),
+	}
+}
+
+func factoryAttentionPriority(kind string) int {
+	switch kind {
+	case "needs-input":
+		return 0
+	case "stalled":
+		return 1
+	case "failed":
+		return 2
+	case "blocked":
+		return 3
+	case "quota":
+		return 4
+	default:
+		return 5
+	}
 }
 
 func writeFactoryNDJSON(w io.Writer, snap core.FactorySnapshot) int {
