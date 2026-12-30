@@ -41,7 +41,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Abacus
-        MARKETING_VERSION: "0.0.0"
+        MARKETING_VERSION: "0.85.0"
         CURRENT_PROJECT_VERSION: "0"
         PRODUCT_BUNDLE_IDENTIFIER: local.abacus.mac
         GENERATE_INFOPLIST_FILE: YES
@@ -94,7 +94,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Abacus
-        MARKETING_VERSION: "0.0.0"
+        MARKETING_VERSION: "0.85.0"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.andrewbierman.abacus
         GENERATE_INFOPLIST_FILE: YES
@@ -141,7 +141,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Abacus
-        MARKETING_VERSION: "0.0.0"
+        MARKETING_VERSION: "0.85.0"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.andrewbierman.abacus
         TARGETED_DEVICE_FAMILY: "1,2"
