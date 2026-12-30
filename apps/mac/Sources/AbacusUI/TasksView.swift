@@ -14,15 +14,23 @@ struct TaskColumns: Equatable {
     /// What the always-present columns need: the mark, Title at its minimum, and Status.
     static var core: CGFloat { IconSize.tableMark + ColumnFit.cellPadding + ColumnFit.need(Column.title) + ColumnFit.need(Column.state) }
     static var slack: CGFloat { ColumnFit.slack }
+    private static let optionalSingleWorkspace: [Column.Bounds] = [Column.sortable, Column.id, Column.age, Column.person]
+    private static let optionalAllWorkspaces: [Column.Bounds] = [Column.sortable, Column.id, Column.name, Column.age, Column.person]
 
     init(width: CGFloat, allWorkspaces: Bool) {
-        let optional = [Column.sortable, Column.id] + (allWorkspaces ? [Column.name] : []) + [Column.age, Column.person]
-        var p = ColumnFit.plan(width: width, core: [Self.core], optional: optional)[...]
-        priority = p.removeFirst()
-        id = p.removeFirst()
-        project = allWorkspaces ? p.removeFirst() : false
-        age = p.removeFirst()
-        assignee = p.removeFirst()
+        let optional = allWorkspaces ? Self.optionalAllWorkspaces : Self.optionalSingleWorkspace
+        let p = ColumnFit.plan(width: width, core: [Self.core], optional: optional)
+        priority = p[0]
+        id = p[1]
+        if allWorkspaces {
+            project = p[2]
+            age = p[3]
+            assignee = p[4]
+        } else {
+            project = false
+            age = p[2]
+            assignee = p[3]
+        }
     }
 
     /// The table's width in a window: what is left of it after the sidebar and, when open, the inspector.
@@ -96,24 +104,15 @@ struct TasksView: View {
 
     @ViewBuilder var treeContent: some View {
         DomainScreen(loader: model.tree, waitingFor: waitingFor, notice: { notice($0) }) { r in
+            let marks = Set(model.marks)
             VStack(spacing: Space.none) {
                 List(r.rows ?? [], selection: $model.selectedTaskIDs) { t in
-                    HStack(spacing: Space.sm) {
-                        Image(systemName: model.marks.contains(t.id) ? "checkmark.circle.fill" : t.status.symbol)
-                            .foregroundStyle(model.marks.contains(t.id) ? Tone.accent.color : t.status.tone.color)
-                        Safe(t.title).foregroundStyle(t.context == true ? .secondary : .primary)
-                        Spacer()
-                        Safe(t.id).font(.codeCaption).foregroundStyle(.secondary)
-                        Text("P\(t.priority)").foregroundStyle(.secondary)
-                    }
-                    .padding(.leading, CGFloat(min(t.depth, Layout.treeDepthMax)) * Space.lg)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(A11y.treeRow(t, marked: model.marks.contains(t.id)))
-                    .tag(t.id)
-            }
-            .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
-            .refreshable { await model.refreshCurrent() }
-            Text("Showing \(r.shown) of \(r.total)").hint().footerBar()
+                    TaskTreeRowView(row: t, marked: marks.contains(t.id))
+                        .tag(t.id)
+                }
+                .contextMenu(forSelectionType: String.self) { ids in TaskContextMenu(model: model, ids: ids) }
+                .refreshable { await model.refreshCurrent() }
+                Text("Showing \(r.shown) of \(r.total)").hint().footerBar()
             }
         }
     }
@@ -217,8 +216,16 @@ struct TaskContextMenu: View {
     let model: AppModel
     let ids: Set<String>
     @Environment(\.openWindow) private var openWindow
+
+    private var allMarked: Bool {
+        guard !ids.isEmpty else { return true }
+        guard !model.marks.isEmpty else { return false }
+        let marks = Set(model.marks)
+        return ids.allSatisfy(marks.contains)
+    }
+
     var body: some View {
-        if ids.allSatisfy(model.marks.contains) { Button("Unmark") { model.toggleMarks(ids.sorted()) } }
+        if allMarked { Button("Unmark") { model.toggleMarks(ids.sorted()) } }
         else { Button("Mark") { model.toggleMarks(ids.sorted()) } }
         if ids.count == 1, let id = ids.first {
             Divider()
@@ -304,5 +311,24 @@ extension A11y {
         var parts = [Sanitize.line(t.title), Sanitize.line(t.id), t.status.label, priority(t.priority), "level \(t.depth + 1)"]
         if marked { parts.append("marked") }
         return parts.joined(separator: ", ")
+    }
+}
+
+private struct TaskTreeRowView: View {
+    let row: TaskTreeRow
+    let marked: Bool
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: marked ? "checkmark.circle.fill" : row.status.symbol)
+                .foregroundStyle(marked ? Tone.accent.color : row.status.tone.color)
+            Safe(row.title).foregroundStyle(row.context == true ? .secondary : .primary)
+            Spacer()
+            Safe(row.id).font(.codeCaption).foregroundStyle(.secondary)
+            Text("P\(row.priority)").foregroundStyle(.secondary)
+        }
+        .padding(.leading, CGFloat(min(row.depth, Layout.treeDepthMax)) * Space.lg)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(A11y.treeRow(row, marked: marked))
     }
 }
