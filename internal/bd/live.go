@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -77,7 +79,7 @@ func (m *Module) ExactFingerprint(ctx context.Context) (string, error) {
 
 func fingerprintOf(ctx context.Context, dir string) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
+		return "", fmt.Errorf("%w: %w", core.ErrFingerprintFailed, err)
 	}
 	if !core.UnixSafeguardsAvailable {
 		return "", errGuardedLiveRead
@@ -95,7 +97,7 @@ func fingerprintOf(ctx context.Context, dir string) (string, error) {
 	case r := <-ch:
 		return r.fp, r.err
 	case <-ctx.Done():
-		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, ctx.Err())
+		return "", fmt.Errorf("%w: %w", core.ErrFingerprintFailed, ctx.Err())
 	}
 }
 
@@ -129,6 +131,9 @@ func fingerprint(dir string) (string, error) {
 	return hex.EncodeToString(h[:8]), nil
 }
 
+// maxFingerprintWorkers caps simultaneous per-project manifest reads in ProjectsFingerprint.
+const maxFingerprintWorkers = 8
+
 // ProjectsFingerprint is the change check of the all-projects view, with no process run: it moves when any
 // project's fingerprint moves or the list of projects does. core.ErrNoFingerprint says a tracker is selected,
 // none was found, or one with a database has no cheap fingerprint (server mode), so only a read can tell.
@@ -140,16 +145,64 @@ func (m *Module) ProjectsFingerprint(ctx context.Context) (string, error) {
 	if len(projects) == 0 {
 		return "", core.ErrNoFingerprint
 	}
-	h := sha256.New()
-	for _, p := range projects {
-		fp, err := m.SourceFor(p).(projectSource).Fingerprint(ctx)
+	readOne := func(c context.Context, p core.Project) (string, error) {
+		fp, err := m.SourceFor(p).(projectSource).Fingerprint(c)
 		if errors.Is(err, core.ErrNoFingerprint) && core.DiagnoseTracker(p.Dir, nil).NoDatabase() {
 			fp, err = core.FolderFingerprint(p.Dir), nil // nothing to read until the folder changes
 		}
+		return fp, err
+	}
+	h := sha256.New()
+	if len(projects) == 1 {
+		fp, err := readOne(ctx, projects[0])
 		if err != nil {
 			return "", err
 		}
-		h.Write([]byte(p.Dir + "\x00" + fp + "\x00"))
+		h.Write([]byte(projects[0].Dir + "\x00" + fp + "\x00"))
+		return hex.EncodeToString(h.Sum(nil)[:8]), nil
+	}
+	workCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	fps := make([]string, len(projects))
+	errs := make([]error, len(projects))
+	var next atomic.Int32
+	workers := min(len(projects), maxFingerprintWorkers)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= len(projects) {
+					return
+				}
+				if workCtx.Err() != nil {
+					return
+				}
+				fp, err := readOne(workCtx, projects[i])
+				if err != nil {
+					// Ignore synthetic cancellation caused by a sibling worker's fail-fast cancel().
+					if ctx.Err() == nil && workCtx.Err() != nil && errors.Is(err, context.Canceled) {
+						return
+					}
+					errs[i] = err
+					cancel()
+					return
+				}
+				fps[i] = fp
+			}
+		}()
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
+	}
+	for i, p := range projects {
+		if errs[i] != nil {
+			return "", errs[i]
+		}
+		h.Write([]byte(p.Dir + "\x00" + fps[i] + "\x00"))
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8]), nil
 }
@@ -178,16 +231,43 @@ func readSmall(path string, max int64) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err != nil {
-		return nil, fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
-	} else if !fi.Mode().IsRegular() || fi.Size() > max {
-		return nil, core.ErrNoFingerprint
-	}
-	b, err := io.ReadAll(io.LimitReader(f, max))
+	fi, err = f.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
 	}
-	return b, nil
+	if !fi.Mode().IsRegular() || fi.Size() > max {
+		return nil, core.ErrNoFingerprint
+	}
+	if fi.Size() == 0 {
+		b, err := io.ReadAll(io.LimitReader(f, max))
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", core.ErrFingerprintFailed, err)
+		}
+		return b, nil
+	}
+	buf := make([]byte, min(fi.Size()+1, max))
+	total := 0
+	for total < len(buf) {
+		k, rerr := f.Read(buf[total:])
+		total += k
+		if rerr == io.EOF {
+			return buf[:total], nil
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("%w: %v", core.ErrFingerprintFailed, rerr)
+		}
+	}
+	if int64(total) < max {
+		rest, rerr := io.ReadAll(io.LimitReader(f, max-int64(total)))
+		if rerr != nil {
+			return nil, fmt.Errorf("%w: %v", core.ErrFingerprintFailed, rerr)
+		}
+		if len(rest) > 0 {
+			buf = append(buf[:total], rest...)
+			return buf, nil
+		}
+	}
+	return buf[:total], nil
 }
 
 // SetTrackerDir re-points every module that shares the tracker reference at dir. Core has already
