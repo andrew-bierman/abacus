@@ -93,12 +93,15 @@ extension View {
     func platformNavigationSubtitle(_ subtitle: String) -> some View {
         #if os(macOS)
         navigationSubtitle(subtitle)
-        #else
+        #elseif compiler(>=6.2)
+        // The iOS 18 SDK marks the modifier unavailable, so `#available` alone does not compile there.
         if #available(iOS 26, *) {
             navigationSubtitle(subtitle)
         } else {
             self
         }
+        #else
+        self
         #endif
     }
 
