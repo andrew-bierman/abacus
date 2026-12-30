@@ -754,13 +754,10 @@
           headers.Authorization = "Bearer " + tok;
         }
         const resp = await fetch(path, { headers: headers, cache: "no-store" });
-        if (resp.status === 401) {
-          const err = new Error("unauthorized");
-          err.status = 401;
-          throw err;
-        }
         if (!resp.ok) {
-          throw new Error("HTTP " + resp.status);
+          const err = new Error(resp.status === 401 ? "unauthorized" : "HTTP " + resp.status);
+          err.status = resp.status;
+          throw err;
         }
         return resp.json();
       }
@@ -980,6 +977,7 @@
 
         el.drawerBackdrop.classList.add("open");
         el.detailDrawer.classList.add("open");
+        renderTasks();
       }
 
       function closeDrawer() {
@@ -1471,7 +1469,7 @@
       }
 
       function parseSortableNumber(raw) {
-        const s = String(raw || "").trim();
+        const s = (raw === null || raw === undefined) ? "" : String(raw).trim();
         if (!s) return null;
         const cleaned = s.replace(/^[$€£]/, "").replace(/%$/, "").replace(/,/g, "").trim();
         if (!cleaned) return null;
@@ -1482,8 +1480,10 @@
       function sortCardTableRows(rows, colIndex, asc) {
         if (colIndex === null || colIndex < 0 || rows.length <= 1) return rows;
         return rows.map(function (row, idx) { return { row: row, idx: idx }; }).sort(function (a, b) {
-          const left = String((a.row && a.row[colIndex]) || "").trim();
-          const right = String((b.row && b.row[colIndex]) || "").trim();
+          const leftRaw = a.row ? a.row[colIndex] : undefined;
+          const rightRaw = b.row ? b.row[colIndex] : undefined;
+          const left = (leftRaw === null || leftRaw === undefined) ? "" : String(leftRaw).trim();
+          const right = (rightRaw === null || rightRaw === undefined) ? "" : String(rightRaw).trim();
           const lNum = parseSortableNumber(left);
           const rNum = parseSortableNumber(right);
           let cmp = 0;
