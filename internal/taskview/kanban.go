@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -51,6 +52,15 @@ func card(r *row) core.KanbanCard {
 		BlockedBy: r.BlockedBy, Blocks: r.Blocks, Blocked: r.Blocked, Ready: r.Ready, Workspace: r.Workspace}
 }
 
+var priorityKeys = [...]string{"p0", "p1", "p2", "p3", "p4"}
+
+func priorityKey(p int) string {
+	if p >= 0 && p < len(priorityKeys) {
+		return priorityKeys[p]
+	}
+	return "p" + strconv.Itoa(p)
+}
+
 // Board groups the snapshot into columns (KTD2). Status grouping has a column per stored status
 // (the four working ones always, a custom status when a task holds it, closed last and folded to a
 // count); priority and type grouping have a column per value held. Derived blocked is a badge on
@@ -61,10 +71,11 @@ func (v *View) Board(o BoardOptions) core.KanbanReport {
 		o.Group = GroupStatus
 	}
 	matcher := o.Query.Compile(v.now)
+	empty := matcher.Empty()
 	kept := make([]*row, 0, len(v.rows))
 	for i := range v.rows {
 		r := &v.rows[i]
-		if matcher.Empty() || matcher.Match(r) {
+		if empty || matcher.Match(r) {
 			kept = append(kept, r)
 		}
 	}
@@ -79,7 +90,7 @@ func (v *View) Board(o BoardOptions) core.KanbanReport {
 	key := func(r *row) string { return r.Status }
 	switch o.Group {
 	case GroupPriority:
-		key = func(r *row) string { return fmt.Sprintf("p%d", r.Priority) }
+		key = func(r *row) string { return priorityKey(r.Priority) }
 		title = func(k string) string { return strings.ToUpper(k) }
 	case GroupType:
 		key = func(r *row) string { return orNone(r.Type) }
@@ -116,9 +127,16 @@ func (v *View) Board(o BoardOptions) core.KanbanReport {
 		}
 		sort.Slice(keys, func(i, j int) bool { return groupRank(o.Group, keys[i]) < groupRank(o.Group, keys[j]) })
 	}
+	rep.Columns = make([]core.KanbanColumn, 0, len(keys))
 	for _, k := range keys {
-		c := core.KanbanColumn{Key: k, Title: title(k), Cards: []core.KanbanCard{}}
-		for _, r := range held[k] {
+		group := held[k]
+		foldClosed := o.Group == GroupStatus && k == "closed" && !o.ShowClosed
+		cardCap := len(group)
+		if foldClosed {
+			cardCap = 0
+		}
+		c := core.KanbanColumn{Key: k, Title: title(k), Cards: make([]core.KanbanCard, 0, cardCap)}
+		for _, r := range group {
 			c.Count++
 			if r.Priority <= 1 {
 				c.P0P1++
@@ -126,7 +144,7 @@ func (v *View) Board(o BoardOptions) core.KanbanReport {
 			if r.Blocked {
 				c.Blocked++
 			}
-			if o.Group == GroupStatus && k == "closed" && !o.ShowClosed {
+			if foldClosed {
 				continue
 			}
 			c.Cards = append(c.Cards, card(r))
