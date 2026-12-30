@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,10 +25,19 @@ var (
 )
 
 type etagCacheEntry struct {
-	etag     string
-	body     []byte
-	headers  http.Header
-	lastUsed uint64
+	etag            string
+	body            []byte
+	headers         http.Header
+	parsedIssues    []core.TaskIssue
+	hasParsedIssues bool
+	lastUsed        uint64
+}
+
+type snapshotFlight struct {
+	done chan struct{}
+	snap core.TaskSnapshot
+	err  error
+	cut  bool
 }
 
 // Provider reads tasks from GitHub REST Issues or GitHub Projects v2 over HTTPS.
@@ -44,6 +54,12 @@ type Provider struct {
 
 	fpMu   sync.Mutex
 	lastFP string
+
+	ownerKindMu sync.Mutex
+	ownerKind   string // cached GraphQL owner kind ("user" or "organization") once resolved
+
+	snapMu     sync.Mutex
+	snapFlight *snapshotFlight
 
 	cacheMu     sync.Mutex
 	etagCache   map[string]etagCacheEntry
@@ -143,12 +159,83 @@ func (p *Provider) Root() string {
 	return fmt.Sprintf("github:%s/%s", p.owner, p.repo)
 }
 
-// Snapshot reads a provider-neutral TaskSnapshot from GitHub.
+// Snapshot reads a provider-neutral TaskSnapshot from GitHub. Concurrent calls
+// share one in-flight REST/GraphQL fetch while still honoring per-caller cancellation.
 func (p *Provider) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
-	if p.projectNumber > 0 {
-		return p.snapshotProject(ctx)
+	if err := ctx.Err(); err != nil {
+		return core.TaskSnapshot{}, err
 	}
-	return p.snapshotRest(ctx)
+	for {
+		p.snapMu.Lock()
+		if f := p.snapFlight; f != nil {
+			p.snapMu.Unlock()
+			select {
+			case <-f.done:
+				if f.cut && ctx.Err() == nil {
+					continue
+				}
+				if f.err != nil {
+					return core.TaskSnapshot{}, f.err
+				}
+				return cloneTaskSnapshot(f.snap), nil
+			case <-ctx.Done():
+				return core.TaskSnapshot{}, ctx.Err()
+			}
+		}
+		f := &snapshotFlight{done: make(chan struct{}), cut: true}
+		p.snapFlight = f
+		p.snapMu.Unlock()
+
+		var snap core.TaskSnapshot
+		var err error
+		func() {
+			defer func() {
+				f.snap = snap
+				f.err = err
+				f.cut = err != nil && ctx.Err() != nil
+				p.snapMu.Lock()
+				if p.snapFlight == f {
+					p.snapFlight = nil
+				}
+				p.snapMu.Unlock()
+				close(f.done)
+			}()
+			if p.projectNumber > 0 {
+				snap, err = p.snapshotProject(ctx)
+			} else {
+				snap, err = p.snapshotRest(ctx)
+			}
+		}()
+		if err != nil {
+			return core.TaskSnapshot{}, err
+		}
+		return cloneTaskSnapshot(snap), nil
+	}
+}
+
+func cloneTaskIssue(it core.TaskIssue) core.TaskIssue {
+	it.Labels = slices.Clone(it.Labels)
+	it.Deps = slices.Clone(it.Deps)
+	it.Comments = slices.Clone(it.Comments)
+	return it
+}
+
+func cloneTaskIssues(src []core.TaskIssue) []core.TaskIssue {
+	if src == nil {
+		return nil
+	}
+	out := make([]core.TaskIssue, len(src))
+	for i, it := range src {
+		out[i] = cloneTaskIssue(it)
+	}
+	return out
+}
+
+func cloneTaskSnapshot(s core.TaskSnapshot) core.TaskSnapshot {
+	s.Issues = cloneTaskIssues(s.Issues)
+	s.Warnings = slices.Clone(s.Warnings)
+	s.Unread = slices.Clone(s.Unread)
+	return s
 }
 
 // Tasks returns a compact TasksReport summary derived from a live Snapshot.

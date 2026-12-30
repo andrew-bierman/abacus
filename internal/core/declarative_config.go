@@ -1,8 +1,10 @@
 package core
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,7 +22,6 @@ const (
 
 var (
 	envVarNameRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	githubRepoRE   = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	validContracts = map[string]bool{
 		"abacus.quota.v1": true,
 		"abacus.spend.v1": true,
@@ -126,16 +127,48 @@ func LoadDeclarativeConfig(path string) (DeclarativeConfig, error) {
 	if strings.TrimSpace(path) == "" {
 		return DeclarativeConfig{}, errors.New("config path is required")
 	}
-	fi, err := os.Stat(path)
+	f, err := os.Open(path)
+	if err != nil {
+		return DeclarativeConfig{}, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
 	if err != nil {
 		return DeclarativeConfig{}, err
 	}
 	if fi.Size() > maxDeclarativeConfigBytes {
 		return DeclarativeConfig{}, fmt.Errorf("config.toml exceeds %d bytes", maxDeclarativeConfigBytes)
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return DeclarativeConfig{}, err
+	capHint := 512
+	if sz := fi.Size(); sz > 0 {
+		capHint = int(sz) + 1
+	}
+	data := make([]byte, 0, capHint)
+	r := io.LimitReader(f, maxDeclarativeConfigBytes+1)
+	for {
+		if len(data) == cap(data) {
+			if int64(len(data)) > maxDeclarativeConfigBytes {
+				return DeclarativeConfig{}, fmt.Errorf("config.toml exceeds %d bytes", maxDeclarativeConfigBytes)
+			}
+			nextCap := cap(data) * 2
+			if nextCap > maxDeclarativeConfigBytes+1 {
+				nextCap = maxDeclarativeConfigBytes + 1
+			}
+			grown := make([]byte, len(data), nextCap)
+			copy(grown, data)
+			data = grown
+		}
+		n, rerr := r.Read(data[len(data):cap(data)])
+		data = data[:len(data)+n]
+		if int64(len(data)) > maxDeclarativeConfigBytes {
+			return DeclarativeConfig{}, fmt.Errorf("config.toml exceeds %d bytes", maxDeclarativeConfigBytes)
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return DeclarativeConfig{}, rerr
+		}
 	}
 	cfg, err := ParseDeclarativeTOML(data)
 	if err != nil {
@@ -209,7 +242,7 @@ func (c DeclarativeConfig) Validate() error {
 	}
 
 	for i, gh := range c.Tasks.GitHub {
-		if !githubRepoRE.MatchString(strings.TrimSpace(gh.Repo)) {
+		if !isValidGitHubRepoSlug(strings.TrimSpace(gh.Repo)) {
 			return fmt.Errorf("tasks.github[%d]: repo %q must be owner/name", i, gh.Repo)
 		}
 		if gh.ProjectNumber < 0 {
@@ -292,17 +325,60 @@ func (c DeclarativeConfig) Validate() error {
 	return nil
 }
 
+var rawTokenPrefixes = [...]string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"}
+
+func hasPrefixFoldASCII(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
+func isValidEnvVarName(val string) bool {
+	if len(val) == 0 {
+		return false
+	}
+	c0 := val[0]
+	if !((c0 >= 'A' && c0 <= 'Z') || (c0 >= 'a' && c0 <= 'z') || c0 == '_') {
+		return false
+	}
+	for i := 1; i < len(val); i++ {
+		c := val[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func isValidGitHubRepoSlug(s string) bool {
+	slash := strings.IndexByte(s, '/')
+	if slash <= 0 || slash == len(s)-1 {
+		return false
+	}
+	isSegChar := func(c byte) bool {
+		return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-'
+	}
+	for i := 0; i < slash; i++ {
+		if !isSegChar(s[i]) {
+			return false
+		}
+	}
+	for i := slash + 1; i < len(s); i++ {
+		if !isSegChar(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 func validateEnvVarName(field, val string) error {
 	if val == "" {
 		return nil
 	}
-	lower := strings.ToLower(val)
-	for _, prefix := range []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"} {
-		if strings.HasPrefix(lower, prefix) {
+	for _, prefix := range rawTokenPrefixes {
+		if hasPrefixFoldASCII(val, prefix) {
 			return fmt.Errorf("%s %q must be an environment variable name (never a raw token)", field, val)
 		}
 	}
-	if !envVarNameRE.MatchString(val) {
+	if !isValidEnvVarName(val) {
 		return fmt.Errorf("%s %q must be an environment variable name (never a raw token)", field, val)
 	}
 	return nil
@@ -331,56 +407,60 @@ func validateHTTPURL(raw string) error {
 func ParseDeclarativeTOML(data []byte) (DeclarativeConfig, error) {
 	var cfg DeclarativeConfig
 	section := ""
-	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(string(data), "\r\n", "\n"), "\r", "\n"), "\n")
+	text := string(data)
+	if bytes.IndexByte(data, '\r') >= 0 {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	}
 
-	for idx, rawLine := range lines {
-		lineNum := idx + 1
+	lineNum := 0
+	rest := text
+	for {
+		rawLine, after, hasNL := strings.Cut(rest, "\n")
+		lineNum++
 		line := strings.TrimSpace(stripTOMLComment(rawLine))
-		if line == "" {
-			continue
-		}
-
-		if strings.HasPrefix(line, "[[") && strings.HasSuffix(line, "]]") {
-			name := strings.TrimSpace(line[2 : len(line)-2])
-			switch name {
-			case "tasks.localtasks":
-				cfg.Tasks.LocalTasks = append(cfg.Tasks.LocalTasks, LocalTaskSourceConfig{})
-			case "tasks.github":
-				cfg.Tasks.GitHub = append(cfg.Tasks.GitHub, GitHubTaskSourceConfig{})
-			case "tasks.beads":
-				cfg.Tasks.Beads = append(cfg.Tasks.Beads, BeadsSourceConfig{})
-			case "hub.hosts", "hosts":
-				name = "hub.hosts"
-				cfg.Hub.Hosts = append(cfg.Hub.Hosts, HostConfig{})
-			case "probes":
-				cfg.Probes = append(cfg.Probes, ProbeConfig{})
-			default:
-				return DeclarativeConfig{}, fmt.Errorf("line %d: unknown array table [[%s]]", lineNum, name)
-			}
-			section = name
-			continue
-		}
-
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			name := strings.TrimSpace(line[1 : len(line)-1])
-			switch name {
-			case "tasks", "hub":
+		if line != "" {
+			if strings.HasPrefix(line, "[[") && strings.HasSuffix(line, "]]") {
+				name := strings.TrimSpace(line[2 : len(line)-2])
+				switch name {
+				case "tasks.localtasks":
+					cfg.Tasks.LocalTasks = append(cfg.Tasks.LocalTasks, LocalTaskSourceConfig{})
+				case "tasks.github":
+					cfg.Tasks.GitHub = append(cfg.Tasks.GitHub, GitHubTaskSourceConfig{})
+				case "tasks.beads":
+					cfg.Tasks.Beads = append(cfg.Tasks.Beads, BeadsSourceConfig{})
+				case "hub.hosts", "hosts":
+					name = "hub.hosts"
+					cfg.Hub.Hosts = append(cfg.Hub.Hosts, HostConfig{})
+				case "probes":
+					cfg.Probes = append(cfg.Probes, ProbeConfig{})
+				default:
+					return DeclarativeConfig{}, fmt.Errorf("line %d: unknown array table [[%s]]", lineNum, name)
+				}
 				section = name
-			default:
-				return DeclarativeConfig{}, fmt.Errorf("line %d: unknown section [%s]", lineNum, name)
+			} else if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+				name := strings.TrimSpace(line[1 : len(line)-1])
+				switch name {
+				case "tasks", "hub":
+					section = name
+				default:
+					return DeclarativeConfig{}, fmt.Errorf("line %d: unknown section [%s]", lineNum, name)
+				}
+			} else {
+				eq := strings.IndexByte(line, '=')
+				if eq <= 0 {
+					return DeclarativeConfig{}, fmt.Errorf("line %d: expected key = value", lineNum)
+				}
+				key := strings.TrimSpace(line[:eq])
+				valRaw := strings.TrimSpace(line[eq+1:])
+				if err := assignTOMLKey(&cfg, section, key, valRaw); err != nil {
+					return DeclarativeConfig{}, fmt.Errorf("line %d: %w", lineNum, err)
+				}
 			}
-			continue
 		}
-
-		eq := strings.IndexByte(line, '=')
-		if eq <= 0 {
-			return DeclarativeConfig{}, fmt.Errorf("line %d: expected key = value", lineNum)
+		if !hasNL {
+			break
 		}
-		key := strings.TrimSpace(line[:eq])
-		valRaw := strings.TrimSpace(line[eq+1:])
-		if err := assignTOMLKey(&cfg, section, key, valRaw); err != nil {
-			return DeclarativeConfig{}, fmt.Errorf("line %d: %w", lineNum, err)
-		}
+		rest = after
 	}
 
 	return cfg, nil
@@ -571,6 +651,9 @@ func assignTOMLKey(cfg *DeclarativeConfig, section, key, valRaw string) error {
 }
 
 func stripTOMLComment(line string) string {
+	if strings.IndexByte(line, '#') < 0 {
+		return line
+	}
 	inSingle, inDouble, escaped := false, false, false
 	for i := 0; i < len(line); i++ {
 		c := line[i]
@@ -616,28 +699,24 @@ func parseTOMLStringArray(raw string) ([]string, error) {
 		return nil, nil
 	}
 	var out []string
-	var cur strings.Builder
+	start := 0
 	inSingle, inDouble, escaped := false, false, false
 	for i := 0; i < len(inner); i++ {
 		c := inner[i]
 		if escaped {
-			cur.WriteByte(c)
 			escaped = false
 			continue
 		}
 		if c == '\\' && inDouble {
-			cur.WriteByte(c)
 			escaped = true
 			continue
 		}
 		if c == '\'' && !inDouble {
 			inSingle = !inSingle
-			cur.WriteByte(c)
 		} else if c == '"' && !inSingle {
 			inDouble = !inDouble
-			cur.WriteByte(c)
 		} else if c == ',' && !inSingle && !inDouble {
-			item := strings.TrimSpace(cur.String())
+			item := strings.TrimSpace(inner[start:i])
 			if item != "" {
 				s, err := parseTOMLString(item)
 				if err != nil {
@@ -645,12 +724,10 @@ func parseTOMLStringArray(raw string) ([]string, error) {
 				}
 				out = append(out, s)
 			}
-			cur.Reset()
-		} else {
-			cur.WriteByte(c)
+			start = i + 1
 		}
 	}
-	if tail := strings.TrimSpace(cur.String()); tail != "" {
+	if tail := strings.TrimSpace(inner[start:]); tail != "" {
 		s, err := parseTOMLString(tail)
 		if err != nil {
 			return nil, err
