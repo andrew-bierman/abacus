@@ -10,6 +10,9 @@
 #                             with it. A previous image that cannot be mounted or whose app has another version is skipped with a
 #                             warning, and if delta generation fails altogether the feed is written with the full image only
 #                             (a warning, never a failed release: every update is then a full download, the same as before deltas).
+#   DELTA_TIMEOUT_SECONDS     how long delta generation may take before it is stopped and the feed is written with the
+#                             full image only (default 600). A delta across a large gap in versions is slow and saves
+#                             little: 0.22.4 to 0.101.4 took over 8 minutes for a 140 MB delta of a 205 MB image.
 #   RELEASES_FILE             passed to verify-appcast.sh --releases: the versions that exist as releases.
 #
 # Needs macOS (generate_appcast mounts the image to read the app's version and minimum macOS) and:
@@ -61,9 +64,12 @@ if [ -n "${PREVIOUS_DMG_DIR:-}" ]; then
     done | sort -V | tail -n3)
 fi
 
+delta_limit="${DELTA_TIMEOUT_SECONDS:-600}"
+[[ "$delta_limit" =~ ^[0-9]+$ ]] && [ "$delta_limit" -gt 0 ] || die "bad DELTA_TIMEOUT_SECONDS '$delta_limit'"
 work=""
 trap '[ -z "$work" ] || rm -rf "$work"' EXIT
 # generate: write the feed (and the deltas, when previous images are given) into a fresh work directory.
+# With DELTA_LIMIT set to a number of seconds, generate_appcast is stopped after that long and generate fails.
 generate() {
   [ -z "$work" ] || rm -rf "$work"
   work="$(mktemp -d "${TMPDIR:-/tmp}/abacus-appcast.XXXXXX")"
@@ -74,13 +80,22 @@ generate() {
   printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$gen" --ed-key-file - --embed-release-notes --disable-signing-warning \
     --maximum-versions 1 --maximum-deltas 3 \
     --download-url-prefix "https://github.com/andrew-bierman/abacus/releases/download/v$version/" \
-    -o "$work/appcast.xml" "$work" >&2
+    -o "$work/appcast.xml" "$work" >&2 &
+  local pid=$! rc=0
+  if [ -n "${DELTA_LIMIT:-}" ]; then
+    # The watchdog checks every 5 seconds, so it ends by itself soon after generate_appcast does.
+    ( waited=0
+      while [ "$waited" -lt "$DELTA_LIMIT" ]; do kill -0 "$pid" 2>/dev/null || exit 0; sleep 5; waited=$((waited + 5)); done
+      kill "$pid" 2>/dev/null ) &
+  fi
+  wait "$pid" || rc=$?
+  return "$rc"
 }
 if [ "${#prevs[@]}" = 0 ]; then
   [ -z "${PREVIOUS_DMG_DIR:-}" ] || warn "no earlier disk image to build deltas from: every update is a full download"
   generate
-elif ! generate "${prevs[@]}"; then
-  warn "generate_appcast failed with the earlier disk images; publishing the full disk image only (no deltas)"
+elif ! DELTA_LIMIT="$delta_limit" generate "${prevs[@]}"; then
+  warn "generate_appcast failed with the earlier disk images or took longer than ${delta_limit}s; publishing the full disk image only (no deltas)"
   generate
 fi
 # A feed whose entry is not signed or whose deltas disagree with the files fails the release here.
