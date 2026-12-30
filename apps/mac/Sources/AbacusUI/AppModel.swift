@@ -132,7 +132,13 @@ public final class AppModel {
     public var searchFocusToken = 0
     public var inspectorShown = true
     /// The window is too narrow for both side panes (see `Layout.twoPaneMinWidth`), and whether the inspector was opened anyway.
+    /// A Mac window counts as narrow until it is measured: the inspector must not be in its first layout pass, made at the
+    /// minimum width, where the split view would collapse it and then report that as the user's choice (seen on macOS 15).
+    #if os(macOS)
+    var narrowWindow = true
+    #else
     var narrowWindow = false
+    #endif
     var narrowInspector = false
     /// The app-wide half: the engine, its connection and the reports that take no query (shared by every window).
     public let store: EngineStore
