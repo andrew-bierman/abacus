@@ -107,6 +107,12 @@ struct DiagnosticsView: View {
                                         Text(verbatim: [t.version.map(Sanitize.line), Sanitize.line(t.state)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")).foregroundStyle(.secondary)
                                     } label: { Safe(t.name) }
                                     .accessibilityElement(children: .combine)
+                                    if t.addonTool == true && t.state == "absent" {
+                                        Button("Install \(t.name)") {
+                                            Task { await model.runEngine?(["addon", "install", t.id]); await model.doctor.refresh() }
+                                        }
+                                        .help("Install the pinned, sha256-verified \(t.name) add-on")
+                                    }
                                 }
                                 Text("Abacus version \(Sanitize.line(r.version))").foregroundStyle(.secondary)
                             }
