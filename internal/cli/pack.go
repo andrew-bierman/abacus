@@ -40,6 +40,10 @@ func mustToolsDir() string {
 }
 
 func runPack(rest []string, d Deps) int {
+	if len(rest) == 1 && (rest[0] == "--help" || rest[0] == "-h") {
+		fmt.Fprint(d.Out, packUsage)
+		return core.ExitOK
+	}
 	if len(rest) == 0 {
 		fmt.Fprintln(d.Err, packUsage)
 		return core.ExitFail

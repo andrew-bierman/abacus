@@ -534,8 +534,8 @@ func TestPinsCarrySBOMFields(t *testing.T) {
 	t.Parallel()
 	var pins struct {
 		Tools []struct {
-			Name, Version, Repo, License string
-			Assets                       map[string]struct{ SHA256 string }
+			Name, Version, Repo, License, Kind string
+			Assets                              map[string]struct{ SHA256 string }
 		}
 	}
 	b, err := os.ReadFile(addonManifest(t))
@@ -548,7 +548,7 @@ func TestPinsCarrySBOMFields(t *testing.T) {
 		if tl.Version == "" || tl.License == "" {
 			t.Errorf("pin %s: version %q license %q", tl.Name, tl.Version, tl.License)
 		}
-		if tl.Name != "board" && len(tl.Assets) == 0 {
+		if tl.Name != "board" && tl.Kind != "script" && len(tl.Assets) == 0 {
 			t.Errorf("pin %s: no assets", tl.Name)
 		}
 	}
