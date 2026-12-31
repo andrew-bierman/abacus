@@ -158,8 +158,7 @@ struct FactoryView: View {
     }
 
     var body: some View {
-        screen
-            .screenToolbar(model)
+        filterable
             .task(id: probeReloadKey) {
                 await reloadProbeCards()
             }
@@ -177,6 +176,21 @@ struct FactoryView: View {
                     }
                 )
             }
+    }
+
+    /// The window already has a search field (everything), and a toolbar holds only one: a second `.searchable` makes
+    /// AppKit abort. So the Mac filters this screen with a field of its own, like Tasks does.
+    @ViewBuilder
+    private var filterable: some View {
+        #if os(macOS)
+        screen.screenToolbar(model) {
+            ToolbarItem {
+                TextField("Filter factory", text: $searchText).filterField().accessibilityLabel("Filter factory")
+            }
+        }
+        #else
+        screen.screenToolbar(model).searchable(text: $searchText)
+        #endif
     }
 
     @ViewBuilder
@@ -215,7 +229,6 @@ struct FactoryView: View {
             .refreshable {
                 await refreshFactory()
             }
-            .searchable(text: $searchText)
             .overlay {
                 if snap.attention.isEmpty && snap.lanes.isEmpty && snap.events.isEmpty && probeCards.isEmpty {
                     EmptyState("Factory is idle", symbol: "gearshape.2")
