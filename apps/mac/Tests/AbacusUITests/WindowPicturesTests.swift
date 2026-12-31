@@ -11,8 +11,7 @@ import Testing
 
     private func window(_ model: AppModel, width: CGFloat) async throws -> NSWindow {
         let host = NSHostingController(rootView: RootView(model: model).frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight))
-        // Factory has no toolbar items of its own, and a title bridged into its empty toolbar breaks under the test runner.
-        host.sceneBridgingOptions = model.selection == .factory ? [] : [.toolbars, .title]
+        host.sceneBridgingOptions = [.toolbars, .title]
         host.sizingOptions = []
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: Self.height), styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                          backing: .buffered, defer: false)
