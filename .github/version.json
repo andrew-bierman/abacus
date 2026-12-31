@@ -1,6 +1,6 @@
 {
   "kind": "app",
-  "start": "0.22.5",
+  "start": "0.101.6",
   "files": [
     { "file": "apps/mac/project.yml", "match": "MARKETING_VERSION: \"([^\"]+)\"" },
     { "file": "apps/mac/AbacusMacApp.xcodeproj/project.pbxproj", "match": "MARKETING_VERSION = ([^;]+);" }

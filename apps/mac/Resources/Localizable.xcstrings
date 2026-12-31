@@ -1727,6 +1727,17 @@
         }
       }
     },
+    "Filter factory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter factory"
+          }
+        }
+      }
+    },
     "Filter tasks" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -104,6 +104,12 @@ may change behavior, and patch versions are fixes and small additions.
 - `board_url` is a global setting only. A project file `.abacus/config.json` that sets it (a repository you cloned could ship one) is ignored with a note, so it can no longer choose the server the Board CLI is started against with your board credentials. `abacus config set --project board_url` is refused; set it with `abacus config set board_url <url>` or `ABACUS_BOARD_URL`.
 - A host or probe polled over HTTP can no longer have its answer kept for longer than an hour: a very large `max-age` or `ttl_seconds` could show an old quota or spend reading until abacus was restarted.
 
+## [0.101.6] - 2026-12-30
+
+### Fixed
+
+- Mac app: opening Factory no longer crashes the app. Factory added a second toolbar search field, which macOS does not allow; it now has its own filter field.
+
 ## [0.22.4] - 2026-12-20
 
 The Mac app's Tasks list is a native table that responds faster with many projects, the Agents screen shares one machine scan between requests, and `abacus --version` works.
