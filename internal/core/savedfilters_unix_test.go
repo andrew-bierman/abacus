@@ -3,9 +3,9 @@
 package core_test
 
 import (
-	"syscall"
 	"errors"
 	"os"
+	"syscall"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"

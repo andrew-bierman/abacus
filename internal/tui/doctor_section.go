@@ -41,6 +41,7 @@ type addonInstalledMsg struct {
 	note string
 	err  error
 }
+
 // keyReloadService reinstalls the Queues background service, after a confirmation, when its check asks for it.
 var keyReloadService = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "reload service"))
 
@@ -53,17 +54,17 @@ type serviceReloadedMsg struct {
 }
 
 type doctorLinesKey struct {
-	rev        uint64
-	demo       bool
-	loaded     bool
-	pending    bool
-	advanced   bool
-	confirmSvc bool
-	svcNote    string
+	rev         uint64
+	demo        bool
+	loaded      bool
+	pending     bool
+	advanced    bool
+	confirmSvc  bool
+	svcNote     string
 	installBusy bool
 	installNote string
-	w          int
-	ascii      bool
+	w           int
+	ascii       bool
 }
 
 type doctorLinesCache struct {
@@ -83,15 +84,15 @@ type doctorSection struct {
 	pending  bool // a fetch is in flight: r is ignored until its report arrives
 	// confirmSvc is the "reload the background service?" question, answered with y; svcNote is the last outcome.
 	// svcBusy is a reload that has not answered: neither a second y nor a new question may start another.
-	confirmSvc bool
-	svcBusy    bool
-	svcNote    string
+	confirmSvc  bool
+	svcBusy     bool
+	svcNote     string
 	installBusy bool
 	installNote string
-	seq        int
-	rev        uint64
-	cache      doctorLinesCache
-	th         Theme
+	seq         int
+	rev         uint64
+	cache       doctorLinesCache
+	th          Theme
 	geom
 	off  int // scroll
 	rows int // visible rows at the last draw, for page keys
@@ -216,7 +217,7 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 		s.advanced = !s.advanced
 	case key.Matches(k, keyInstallAddon) && s.advanced && !s.demo && !s.installBusy:
 		if name := s.missingAddon(); name != "" {
-			s.installBusy, s.installNote = true, "Installing " + name + " (pinned, sha256-verified)…"
+			s.installBusy, s.installNote = true, "Installing "+name+" (pinned, sha256-verified)…"
 			return func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 				defer cancel()
@@ -233,11 +234,13 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// missingAddon is the first add-on that is absent and has a pin to install from.
+// missingAddon is the first add-on that is absent and has a downloadable pin.
+// npm-kind pins (board) have no release binary to download, so pressing i
+// must not get stuck on them.
 func (s *doctorSection) missingAddon() string {
 	for _, e := range s.entries {
 		if e.Detection.State == core.Absent {
-			if _, ok := core.LookupAddonPin(e.Module.ID()); ok {
+			if p, ok := core.LookupAddonPin(e.Module.ID()); ok && p.Kind != "npm" {
 				return e.Module.ID()
 			}
 		}
@@ -263,17 +266,17 @@ func (s *doctorSection) view(w, h int) []string {
 
 func (s *doctorSection) cachedLines(w int) []string {
 	k := doctorLinesKey{
-		rev:        s.rev,
-		demo:       s.demo,
-		loaded:     s.loaded,
-		pending:    s.pending,
-		advanced:   s.advanced,
-		confirmSvc: s.confirmSvc,
-		svcNote:    s.svcNote,
+		rev:         s.rev,
+		demo:        s.demo,
+		loaded:      s.loaded,
+		pending:     s.pending,
+		advanced:    s.advanced,
+		confirmSvc:  s.confirmSvc,
+		svcNote:     s.svcNote,
 		installBusy: s.installBusy,
 		installNote: s.installNote,
-		w:          w,
-		ascii:      s.th.ascii,
+		w:           w,
+		ascii:       s.th.ascii,
 	}
 	if s.cache.valid && s.cache.key == k {
 		return s.cache.lines

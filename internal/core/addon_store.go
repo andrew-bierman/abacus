@@ -127,6 +127,13 @@ func checkRoot(root string) error {
 	return nil
 }
 
+// ensureAddonsDir creates (or checks) <ToolsDir>/addons, the parent of every
+// per-add-on directory. downloadAsset and extractMember write temp files there,
+// so it must exist before they run, not only after lockWait's MkdirAll.
+func ensureAddonsDir(root string) error {
+	return ensureDir(filepath.Join(root, "addons"))
+}
+
 // ensureDir creates or checks a per-add-on directory: a real directory (never a link), the
 // user's own, closed to group and others.
 func ensureDir(dir string) error {
@@ -197,8 +204,25 @@ func statInstalled(dir, name string) (os.FileInfo, error) {
 
 var errNotThere = errors.New("not installed yet")
 
-// verifyInstalled checks an installed add-on under the in-use lock and refreshes a missing or
-// stale marker. It returns the path when the file is usable.
+// itoa formats a non-negative int64 without importing strconv in this file.
+func itoa(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	return string(b)
+}
+
+// verifyInstalled checks an installed add-on under the in-use lock. The .ok marker is
+// a cache of the file's hash, size and mtime: when a marker exists and the file's
+// hash differs from it, the file was replaced with different bytes and is refused
+// (the marker is never rewritten to bless new bytes). When the hash matches but
+// size or mtime moved, only the marker is refreshed. A missing marker is written
+// for the file as found.
 func verifyInstalled(dir, name string) (string, error) {
 	if _, err := statInstalled(dir, name); err != nil {
 		return "", err
@@ -209,13 +233,22 @@ func verifyInstalled(dir, name string) (string, error) {
 		if err != nil {
 			return err
 		}
-		want := fmt.Sprintf("v1 %s %d %d", mustHash(path), fi.Size(), fi.ModTime().UnixNano())
-		if mb, err := os.ReadFile(markerOf(path)); err == nil && strings.TrimSpace(string(mb)) == want {
-			return nil
-		}
 		got, err := fileSHA256(path)
 		if err != nil {
 			return fmt.Errorf("could not read %s: %s", path, plainWhy(err))
+		}
+		mb, err := os.ReadFile(markerOf(path))
+		if err == nil {
+			fields := strings.Fields(string(mb))
+			if len(fields) == 4 && fields[0] == "v1" && fields[1] == got {
+				if fields[2] == itoa(fi.Size()) && fields[3] == itoa(fi.ModTime().UnixNano()) {
+					return nil
+				}
+				// Same bytes, new mtime or size bookkeeping: refresh the marker.
+				_ = writeAtomic(markerOf(path), []byte(fmt.Sprintf("v1 %s %d %d\n", got, fi.Size(), fi.ModTime().UnixNano())), 0o600)
+				return nil
+			}
+			return fmt.Errorf("%s was replaced with different bytes since it was verified", path)
 		}
 		_ = writeAtomic(markerOf(path), []byte(fmt.Sprintf("v1 %s %d %d\n", got, fi.Size(), fi.ModTime().UnixNano())), 0o600)
 		return nil
@@ -295,6 +328,9 @@ func installFromFile(ctx context.Context, name, src string) (string, error) {
 		return "", err
 	}
 	if err := ensureRoot(root); err != nil {
+		return "", err
+	}
+	if err := ensureAddonsDir(root); err != nil {
 		return "", err
 	}
 	dir := filepath.Join(root, addonDir(name))
@@ -385,22 +421,19 @@ func InstalledAddon(name string) string {
 }
 
 // CheckInstalled is the cheap re-check run immediately before an installed add-on is executed
-// (type, owner, mode, one stat): a file replaced since it was verified is not run. A path that
-// is not an installed add-on is not this function's business.
+// (type, owner, mode, and the .ok hash): a file replaced since it was verified is not run.
+// A path that is not an installed add-on is not this function's business.
 func CheckInstalled(path string) error {
-	if InstalledAddon(filepath.Base(path)) != path {
-		return nil
+	want, err := AddonPath(filepath.Base(path))
+	if err != nil || want != path {
+		return nil // not an installed add-on location
 	}
-	fi, err := os.Lstat(path)
-	switch {
-	case err != nil:
-		return errors.New(plainWhy(err))
-	case !fi.Mode().IsRegular():
-		return errors.New("not a plain file")
-	case !isMine(fi):
-		return errors.New("belongs to another user")
-	case fi.Mode().Perm()&0o077 != 0 || fi.Mode().Perm()&0o100 == 0:
-		return errors.New("unsafe permissions")
+	root, err := ToolsDir()
+	if err != nil {
+		return err
+	}
+	if _, err := verifyInstalled(filepath.Join(root, addonDir(filepath.Base(path))), filepath.Base(path)); err != nil {
+		return err
 	}
 	return nil
 }
@@ -430,7 +463,9 @@ func removeAddonFile(name string) (bool, error) {
 
 // reuseLegacyCopy finds a copy of name left by an older abacus under <ToolsDir>/<hash>/<name>
 // (the embedded-tool extraction layout), checks it the same way as an installed add-on, and
-// installs it atomically. It returns the installed path, or "" when there is no usable legacy copy.
+// installs it atomically. A copy is reused only when its bytes hash to the compiled-in
+// extracted-binary hash for this platform; any other bytes are ignored, not trusted.
+// It returns the installed path, or "" when there is no usable legacy copy.
 func reuseLegacyCopy(ctx context.Context, name string) (string, error) {
 	root, err := ToolsDir()
 	if err != nil {
@@ -448,9 +483,33 @@ func reuseLegacyCopy(ctx context.Context, name string) (string, error) {
 		if _, err := statInstalled(dir, name); err != nil {
 			continue
 		}
-		if p, err := verifyInstalled(dir, name); err == nil {
+		if p, err := verifyInstalled(dir, name); err == nil && legacyHashMatches(name, p) {
 			return installFromFile(ctx, name, p)
 		}
 	}
 	return "", nil
+}
+
+// legacyHashLookup returns the compiled-in extracted-binary hash for name on
+// platform. It is a variable so tests can pin a known file's hash.
+var legacyHashLookup = func(name, platform string) (string, bool) {
+	pin, ok := LookupAddonPin(name)
+	if !ok {
+		return "", false
+	}
+	h, ok := pin.Extracted[platform]
+	return h, ok
+}
+
+// legacyHashMatches reports whether the file at path hashes to the compiled-in
+// extracted-binary hash for name on this platform. When the pin has no hash for
+// this platform, the marker check in verifyInstalled is the only evidence, so it
+// counts as a match.
+func legacyHashMatches(name, path string) bool {
+	want, ok := legacyHashLookup(name, platformKey())
+	if !ok {
+		return true
+	}
+	got, err := fileSHA256(path)
+	return err == nil && got == want
 }

@@ -36,7 +36,6 @@
       "outputs": ["$TURBO_ROOT$/bin/abacus"]
     },
     "build:release": { "cache": false },
-    "check:embedtools": { "cache": false },
     "check:lock": {
       "inputs": ["package.json", "package-lock.json"],
       "outputs": []
@@ -58,7 +57,7 @@
       "cache": false
     },
     "check": {
-      "dependsOn": ["fmt", "vet", "lint", "test", "check:embedtools", "@abacus/mac#check:fixtures", "@abacus/board-cli#check:lock"]
+      "dependsOn": ["fmt", "vet", "lint", "test", "@abacus/mac#check:fixtures", "@abacus/board-cli#check:lock"]
     },
     "check:mac": {
       "dependsOn": ["test:mac", "build:mac"]

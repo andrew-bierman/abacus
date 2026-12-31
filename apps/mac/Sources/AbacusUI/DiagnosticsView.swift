@@ -30,6 +30,7 @@ struct SettingsScreen: View {
 struct DiagnosticsView: View {
     let model: AppModel
     @State private var showComponents = false
+    @State private var installError: String?
     @State private var reloader = ServiceReloader()
     @State private var confirmReload = false
 
@@ -107,11 +108,29 @@ struct DiagnosticsView: View {
                                         Text(verbatim: [t.version.map(Sanitize.line), Sanitize.line(t.state)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")).foregroundStyle(.secondary)
                                     } label: { Safe(t.name) }
                                     .accessibilityElement(children: .combine)
-                                    if t.addonTool == true && t.state == "absent" {
+                                    if t.addonTool == true && t.state == "absent" && t.id != "board" {
                                         Button("Install \(t.name)") {
-                                            Task { await model.runEngine?(["addon", "install", t.id]); await model.doctor.refresh() }
+                                            Task {
+                                                do {
+                                                    guard let result = try await model.runEngine?(["addon", "install", t.id]) else {
+                                                        installError = "The engine is not running, so \(t.name) could not be installed."
+                                                        return
+                                                    }
+                                                    if result.exitCode != 0 {
+                                                        installError = "Could not install \(t.name): \(result.stderr.isEmpty ? "the engine exited \(result.exitCode)" : result.stderr)"
+                                                    } else {
+                                                        installError = nil
+                                                    }
+                                                } catch {
+                                                    installError = "Could not install \(t.name): \(error.localizedDescription)"
+                                                }
+                                                await model.doctor.refresh()
+                                            }
                                         }
                                         .help("Install the pinned, sha256-verified \(t.name) add-on")
+                                    }
+                                    if let installError {
+                                        Text(verbatim: installError).foregroundStyle(Tone.warning.color)
                                     }
                                 }
                                 Text("Abacus version \(Sanitize.line(r.version))").foregroundStyle(.secondary)

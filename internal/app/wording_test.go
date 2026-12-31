@@ -18,7 +18,7 @@ import (
 // script, or put anything on PATH. Every tool is built in; a problem is described, and the one fix
 // is a folder to write to or a fresh download.
 var (
-	addonFixRE = regexp.MustCompile(`\(or put [^)]+ on PATH\)`)
+	addonFixRE   = regexp.MustCompile(`\(or put [^)]+ on PATH\)`)
 	bannedAdvice = regexp.MustCompile(`(?i)install|dev-bundle|make bundle|npm i|npx|scripts/|re-extract`)
 	bannedPATH   = regexp.MustCompile(`\bPATH\b`)
 	// A provider's name in a tab-facing header. "Board" is the tab's title; "message board" is the

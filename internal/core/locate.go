@@ -16,7 +16,7 @@ import (
 type Source string
 
 const (
-	SourceAddon Source = "addon" // installed by `abacus addon install` into the private tool cache
+	SourceAddon    Source = "addon"    // installed by `abacus addon install` into the private tool cache
 	SourceBundled  Source = "bundled"  // a sidecar folder next to abacus (a development override)
 	SourcePATH     Source = "PATH"     // found on the PATH
 	SourceDemo     Source = "demo"     // fixture data in a demo session: nothing was located

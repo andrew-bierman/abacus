@@ -12,6 +12,12 @@ import (
 func TestReuseLegacyCopy(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv(ToolsDirEnv, root)
+	// Pin the expected hash to this file's own bytes for the test.
+	old := legacyHashLookup
+	legacyHashLookup = func(name, platform string) (string, bool) {
+		return mustHash(filepath.Join(root, "0123456789abcdef", "bd")), true
+	}
+	defer func() { legacyHashLookup = old }()
 	dir := filepath.Join(root, "0123456789abcdef")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -34,24 +40,12 @@ func TestReuseLegacyCopy(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "addons", "bd", "bd")); err != nil {
 		t.Fatalf("legacy copy not installed as an add-on: %v", err)
 	}
-	// A tampered file is re-verified (the marker is rewritten), not rejected:
-	// the marker is a cache, the file itself is the truth.
+	// A tampered file (different bytes than the marker) is refused, not
+	// re-blessed: the marker is never rewritten over different bytes.
 	if err := os.WriteFile(p, []byte("tampered"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := reuseLegacyCopy(context.Background(), "bd"); got == "" || err != nil {
-		t.Fatalf("tampered legacy copy not re-verified: %q, %v", got, err)
+	if got, err := reuseLegacyCopy(context.Background(), "bd"); got != "" || err != nil {
+		t.Fatalf("tampered legacy copy was reused: %q, %v", got, err)
 	}
-}
-
-func itoa(n int64) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
 }

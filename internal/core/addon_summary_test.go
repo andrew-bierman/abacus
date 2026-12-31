@@ -56,11 +56,24 @@ func TestAddonSummaryCountsReadyCopies(t *testing.T) {
 		t.Fatalf("%+v", b)
 	}
 	es[idx("beads-lease")] = absentEntry("beads-lease", "x")
+	if b := sum(es); !b.Complete() || b.Line != "Add-ons: 3 of 5 ready; 1 using your own copy (lambe); 1 not installed yet (beads-lease)" {
+		t.Fatalf("%+v", b)
+	}
+	// A configured-but-absent tool is unusable and blocks Complete.
+	es[idx("beads-lease")] = core.Entry{Module: &modtest.Fake{IDStr: "beads-lease"}, Detection: core.Detection{State: core.Absent, Detail: "x", Configured: true}}
 	if b := sum(es); b.Complete() || b.Line != "Add-ons: 3 of 5 ready; 1 using your own copy (lambe); 1 not installed (beads-lease)" {
 		t.Fatalf("%+v", b)
 	}
 	if b := sum(allTools(core.SourceDemo)); b.Line != "Add-ons: demo data, nothing to check" || !b.Complete() {
 		t.Fatalf("%+v", b)
+	}
+	// All absent, nobody configured: not demo data, and not unusable.
+	var absent []core.Entry
+	for _, id := range core.KnownTools {
+		absent = append(absent, absentEntry(id, "x"))
+	}
+	if b := sum(absent); b.Line != "Add-ons: 0 of 5 ready; 5 not installed yet (bd, lambe, beads-lease, board, abtop)" || len(b.Unusable) != 0 || len(b.NotInstalled) != 5 {
+		t.Fatalf("all-absent summary = %+v", b)
 	}
 }
 
@@ -70,13 +83,22 @@ func TestAbsentAddonSaysHowToAddIt(t *testing.T) {
 		t.Fatalf("%+v", o)
 	}
 	es := allTools(core.SourceAddon)
-	es[idx("lambe")] = absentEntry("lambe", "lambe was not found")
+	es[idx("lambe")] = core.Entry{Module: &modtest.Fake{IDStr: "lambe"}, Detection: core.Detection{State: core.Absent, Detail: "lambe was not found", Configured: true}}
 	o = core.BuildOverview(context.Background(), es)
 	if o.Ready || !strings.Contains(o.Headline, "abacus addon install lambe") {
 		t.Fatalf("%q", o.Headline)
 	}
 	if o.Addons.Line != "Add-ons: 4 of 5 ready; 1 not installed (lambe)" {
 		t.Fatalf("%q", o.Addons.Line)
+	}
+	// An absent tool nobody configured is not a problem at all.
+	es[idx("lambe")] = absentEntry("lambe", "lambe was not found")
+	o = core.BuildOverview(context.Background(), es)
+	if !o.Ready {
+		t.Fatalf("unconfigured absent lambe blocked Ready: %+v", o)
+	}
+	if len(o.Addons.Unusable) != 0 || len(o.Addons.NotInstalled) != 1 {
+		t.Fatalf("addons = %+v", o.Addons)
 	}
 }
 

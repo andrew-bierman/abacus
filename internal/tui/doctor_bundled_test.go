@@ -34,7 +34,7 @@ func doctorView(t *testing.T, es []core.Entry, w int) string {
 }
 
 func TestDoctorLeadsWithWhatFailedAndTheOneFixNotAMissingTool(t *testing.T) {
-	v := doctorView(t, bundledEntries(core.Detection{State: core.Absent, Detail: "lambe is not available (bundled copy ignored: could not write into /x: permission denied)"}), 260)
+	v := doctorView(t, bundledEntries(core.Detection{State: core.Absent, Detail: "lambe is not available (bundled copy ignored: could not write into /x: permission denied)", Configured: true}), 260)
 	for _, want := range []string{"Needs attention", "Add-ons: 4 of 5 ready; 1 not installed (lambe)", "(unavailable)", "abacus addon install lambe"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("missing %q:\n%s", want, v)

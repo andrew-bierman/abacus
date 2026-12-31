@@ -22,7 +22,7 @@ in `turbo.json`, so nothing is sent to a hosted service; run `turbo telemetry di
 
 | Package | Directory | Tasks (each calls `make`) |
 |---|---|---|
-| `@abacus/core` | `packages/core` (the Go module is at the repository root) | `fmt`, `vet`, `lint`, `test`, `build` (dev binary), `build:release`, `check:embedtools`, `check` |
+| `@abacus/core` | `packages/core` (the Go module is at the repository root) | `fmt`, `vet`, `lint`, `test`, `build` (dev binary), `build:release`, `check` |
 | `@abacus/mac` | `apps/mac` | `check:fixtures`, `test:mac`, `build:mac`, `check:mac` |
 | `@abacus/board-cli` | `scripts/board` | `check:lock` (the pinned lockfile still installs; changes nothing) |
 
@@ -35,7 +35,7 @@ npx turbo run check --affected    # only packages changed against the base branc
 npx turbo run check --force       # ignore cached results and run everything
 ```
 
-Task graph: `check` depends on `fmt`, `vet`, `lint`, `test`, `check:embedtools`, `@abacus/mac#check:fixtures` and
+Task graph: `check` depends on `fmt`, `vet`, `lint`, `test`, `@abacus/mac#check:fixtures` and
 `@abacus/board-cli#check:lock`. `check:mac` depends on `test:mac` and `build:mac`; both depend on a fresh
 `@abacus/core#build` (bin/abacus), and `test:mac` also on `check:fixtures`.
 
@@ -49,9 +49,8 @@ What is cached, and why that is correct:
   is the only one. `test:mac` reruns when core's Go sources change, because its conformance tests replay the real
   `bin/abacus`.
 - `build` caches `bin/abacus` as an output and restores it on a hit.
-- Not cached: `build:release` (`make build` fetches pinned tools and needs `gh`), `build:mac` (xcodebuild is
-  incremental on its own and its output is a large app bundle) and `check:embedtools` (its inputs are git-ignored
-  blobs; it usually just reports a skip).
+- Not cached: `build:release` (`make build` fetches pinned tools and needs `gh`) and `build:mac` (xcodebuild is
+  incremental on its own and its output is a large app bundle).
 - Cache keys do not include machine state: strict env mode passes only what `globalPassThroughEnv` lists
   (Go, mise and Xcode variables), and pass-through variables are not part of the hash. They also do not include
   the Go or Xcode version (`go.mod` is an input; a toolchain change is not): use `--force` after upgrading one.

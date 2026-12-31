@@ -60,23 +60,71 @@ func addonStatus(name string) AddonStatus {
 	if p, ok := LookupAddonPin(name); ok {
 		s.Version = p.Version
 	}
-	if p, err := AddonPath(name); err == nil {
-		if _, err := os.Lstat(p); err == nil {
-			s.Installed = true
-			s.Source = "addon"
-			s.Path = p
+	// Resolution order, as in LocateFound: override, installed add-on,
+	// sidecar next to the executable, then PATH.
+	if v := os.Getenv(toolEnvVar(name)); v != "" {
+		if _, err := os.Stat(v); err == nil {
+			s.Installed, s.Source, s.Path = true, "override", v
+			return s
+		}
+		s.Note = "override points at " + v + ", which is not there"
+		return s
+	}
+	if cfg, err := loadDefaultConfig(); err == nil {
+		if v := cfg.ToolPath(name); v != "" {
+			if _, err := os.Stat(v); err == nil {
+				s.Installed, s.Source, s.Path = true, "override", v
+				return s
+			}
+			s.Note = "config " + ToolPathKey(name) + " points at " + v + ", which is not there"
 			return s
 		}
 	}
-	// InstalledAddon verifies (hash marker); a present-but-unverified file still counts as installed.
 	if p := InstalledAddon(name); p != "" {
 		s.Installed, s.Source, s.Path = true, "addon", p
+		return s
+	}
+	if p, _ := sidecar(name); p != "" {
+		s.Installed, s.Source, s.Path = true, "sidecar", p
+		return s
+	}
+	if p, err := exec.LookPath(name); err == nil {
+		s.Installed, s.Source, s.Path = true, "PATH", p
 		return s
 	}
 	if pin, ok := LookupAddonPin(name); ok && pin.Kind == "npm" {
 		s.Note = "no upstream release binary: put board on PATH, or run `npm install -g @vercel/board@" + pin.Version + "`"
 	}
 	return s
+}
+
+// toolEnvVar is the ABACUS_*_BIN override for a tool name.
+func toolEnvVar(name string) string {
+	switch name {
+	case "bd":
+		return "ABACUS_BD_BIN"
+	case "beads-lease":
+		return "ABACUS_BEADSLEASE_BIN"
+	case "lambe":
+		return "ABACUS_LAMBE_BIN"
+	case "board":
+		return "ABACUS_BOARD_BIN"
+	case "abtop":
+		return "ABACUS_ABTOP_BIN"
+	case "rex":
+		return "ABACUS_REX_BIN"
+	}
+	return ""
+}
+
+// loadDefaultConfig loads the global settings file, best-effort: a missing or
+// unreadable file means no config override, not an error.
+func loadDefaultConfig() (Config, error) {
+	p, err := DefaultConfigPath()
+	if err != nil {
+		return Config{}, err
+	}
+	return ConfigStore{Path: p}.Load()
 }
 
 // InstallAddon downloads the pinned release for name and installs it. It is idempotent:
@@ -164,6 +212,11 @@ func downloadAsset(ctx context.Context, pin AddonPin, asset AddonAsset) (string,
 			if r.URL.Scheme != "https" {
 				return errors.New("refusing non-https redirect downloading " + asset.Asset)
 			}
+			// Defense in depth: never send the token to a different host than
+			// the first request's, even if the stdlib would keep it.
+			if len(via) > 0 && r.URL.Host != via[0].URL.Host {
+				r.Header.Del("Authorization")
+			}
 			return nil
 		},
 	}
@@ -186,6 +239,9 @@ func downloadAsset(ctx context.Context, pin AddonPin, asset AddonAsset) (string,
 		return "", err
 	}
 	if err := ensureRoot(root); err != nil {
+		return "", err
+	}
+	if err := ensureAddonsDir(root); err != nil {
 		return "", err
 	}
 	f, err := os.CreateTemp(filepath.Join(root, "addons"), ".download-")
@@ -273,7 +329,7 @@ func extractMember(archivePath string, asset AddonAsset) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("reading %s: %w", asset.Asset, err)
 		}
-		if hdr.Name != asset.Member {
+		if strings.TrimPrefix(hdr.Name, "./") != asset.Member {
 			continue
 		}
 		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
@@ -289,15 +345,24 @@ func extractMember(archivePath string, asset AddonAsset) (string, error) {
 		if err := ensureRoot(root); err != nil {
 			return "", err
 		}
+		if err := ensureAddonsDir(root); err != nil {
+			return "", err
+		}
 		out, err := os.CreateTemp(filepath.Join(root, "addons"), ".extract-")
 		if err != nil {
 			return "", err
 		}
 		tmp := out.Name()
-		if _, err := io.Copy(out, io.LimitReader(tr, maxExtractSize+1)); err != nil {
+		n, err := io.Copy(out, io.LimitReader(tr, maxExtractSize+1))
+		if err != nil {
 			out.Close()
 			os.Remove(tmp)
 			return "", fmt.Errorf("extracting %s: %w", asset.Member, err)
+		}
+		if n > maxExtractSize {
+			out.Close()
+			os.Remove(tmp)
+			return "", fmt.Errorf("%s in %s is too large", asset.Member, asset.Asset)
 		}
 		out.Close()
 		return tmp, nil

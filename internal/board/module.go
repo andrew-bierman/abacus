@@ -58,8 +58,8 @@ type Module struct {
 	core.Locator
 	o Options
 
-	mu       sync.Mutex
-	lastErr  string
+	mu      sync.Mutex
+	lastErr string
 }
 
 // New returns the Board module configured by o.
@@ -152,7 +152,6 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	return m.locate(ctx)
 }
 
-
 // ensure locates the Board CLI the first time it is needed.
 func (m *Module) ensure(ctx context.Context) error {
 	if m.Bin() != "" {
@@ -191,9 +190,9 @@ func (m *Module) locate(ctx context.Context) core.Detection {
 		return core.Detection{State: core.Incompatible, Detail: m.clean("not the Board CLI (" + strings.Join(rejected, "; ") + "). ABACUS_BOARD_BIN must point at the Board CLI")}
 	}
 	if strings.Contains(absentWhy, "ignored: ") { // a sidecar copy that could not be set up says why
-		return core.Detection{State: core.Absent, Detail: absentWhy}
+		return core.Detection{State: core.Absent, Detail: absentWhy, Configured: m.o.Bin != ""}
 	}
-	return core.Detection{State: core.Absent, Detail: "the Board CLI was not found"}
+	return core.Detection{State: core.Absent, Detail: "the Board CLI was not found", Configured: m.o.Bin != ""}
 }
 
 func (m *Module) setErr(err error) {

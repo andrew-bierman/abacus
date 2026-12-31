@@ -144,13 +144,13 @@ jobs:
           export HOME="$work/home" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
           # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal:
           # the add-ons summary is. No tool is bundled, so a fresh HOME has none installed yet;
-          # the summary must still report all five add-ons, none broken.
+          # the summary must still report the known add-ons, none unusable (an absent tool nobody configured is not unusable).
           out="$("$bin" version)"; echo "$out"
           grep -qF "$VERSION" <<<"$out" || { echo "version output lacks $VERSION" >&2; exit 1; }
           "$bin" doctor || true
           "$bin" doctor --json > "$work/doctor.json" || true
           jq -e '[.. | objects | select(has("line") and has("total") and has("verified"))][0]
-                 | .total >= 5 and ((.unusable // []) | length == 0)' \
+                 | .total >= 4 and ((.unusable // []) | length == 0)' \
             "$work/doctor.json" || { echo "add-on summary is wrong in the archive" >&2; exit 1; }
       - name: keep the archives for the next jobs
         if: steps.exists.outputs.exists != 'true'
@@ -434,13 +434,13 @@ jobs:
           export HOME="$work/home" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
           # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal:
           # the add-ons summary is. No tool is bundled, so a fresh HOME has none installed yet;
-          # the summary must still report all five add-ons, none broken.
+          # the summary must still report the known add-ons, none unusable (an absent tool nobody configured is not unusable).
           out="$("$bin" version)"; echo "$out"
           grep -qF "$VERSION" <<<"$out" || { echo "version output lacks $VERSION" >&2; exit 1; }
           "$bin" doctor || true
           "$bin" doctor --json > "$work/doctor.json" || true
           jq -e '[.. | objects | select(has("line") and has("total") and has("verified"))][0]
-                 | .total >= 5 and ((.unusable // []) | length == 0)' \
+                 | .total >= 4 and ((.unusable // []) | length == 0)' \
             "$work/doctor.json" || { echo "add-on summary is wrong in the archive" >&2; exit 1; }
       - name: install native RPM build tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm

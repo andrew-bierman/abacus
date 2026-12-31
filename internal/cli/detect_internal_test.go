@@ -2,8 +2,8 @@ package cli
 
 import (
 	"context"
-	"time"
 	"testing"
+	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"

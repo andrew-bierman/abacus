@@ -68,7 +68,7 @@ isolated status --demo --json | jq -e '.demo == true'
 # no tool is bundled, so a fresh HOME has none installed yet, and none may be broken.
 isolated doctor --json > "$work/doctor.json" || true
 jq -e '
-  .overview.addons | .total >= 5 and ((.unusable // []) | length == 0)
+  .overview.addons | .total >= 4 and ((.unusable // []) | length == 0)
 ' "$work/doctor.json" || { echo "add-on summary is wrong in the app:" >&2; jq -c '.overview.addons' "$work/doctor.json" >&2; exit 1; }
 if [ "${ABACUS_EXPECT_UNIVERSAL:-}" = 1 ] && [ "$(uname -m)" = arm64 ]; then
   if arch -x86_64 /usr/bin/true 2>/dev/null; then

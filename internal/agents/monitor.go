@@ -100,7 +100,7 @@ func (m *Monitor) Name() string { return monitorTool }
 func (m *Monitor) Detect(context.Context) core.Detection {
 	_, absent := m.Find(monitorTool, m.explicit, m.lookup)
 	if absent != "" {
-		return core.Detection{State: core.Absent, Detail: absent}
+		return core.Detection{State: core.Absent, Detail: absent, Configured: m.explicit != ""}
 	}
 	return core.Detection{State: core.Ready}
 }

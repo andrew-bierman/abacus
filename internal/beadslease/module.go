@@ -104,7 +104,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	f, absent := core.LocateFound("beads-lease", m.explicit, m.lookup)
 	bin := f.Bin
 	if absent != "" {
-		return core.Detection{State: core.Absent, Detail: absent}
+		return core.Detection{State: core.Absent, Detail: absent, Configured: m.explicit != ""}
 	}
 	ctx, cancel := context.WithTimeout(ctx, core.ExecTimeout(ctx, m.timeout)) // the retry of a slow detection is given longer
 	defer cancel()

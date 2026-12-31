@@ -60,7 +60,7 @@ func runAddonList(rest []string, d Deps) int {
 	if *asJSON {
 		jsonOut(d.Out, struct {
 			SchemaVersion int                `json:"schema_version"`
-			Addons       []core.AddonStatus `json:"addons"`
+			Addons        []core.AddonStatus `json:"addons"`
 		}{SchemaVersion: core.SchemaVersion, Addons: list})
 		return core.ExitOK
 	}
@@ -123,8 +123,8 @@ func runAddonInstall(rest []string, d Deps) int {
 	if *asJSON {
 		jsonOut(d.Out, struct {
 			SchemaVersion int    `json:"schema_version"`
-			Name         string  `json:"name"`
-			Path        string  `json:"path"`
+			Name          string `json:"name"`
+			Path          string `json:"path"`
 		}{SchemaVersion: core.SchemaVersion, Name: name, Path: p})
 		return core.ExitOK
 	}
@@ -156,8 +156,8 @@ func runAddonRemove(rest []string, d Deps) int {
 	if *asJSON {
 		jsonOut(d.Out, struct {
 			SchemaVersion int    `json:"schema_version"`
-			Name         string `json:"name"`
-			Removed      bool   `json:"removed"`
+			Name          string `json:"name"`
+			Removed       bool   `json:"removed"`
 		}{SchemaVersion: core.SchemaVersion, Name: name, Removed: removed})
 		return core.ExitOK
 	}

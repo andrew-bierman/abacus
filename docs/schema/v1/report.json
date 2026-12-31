@@ -11,6 +11,12 @@
         "line": {
           "type": "string"
         },
+        "not_installed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "preparing": {
           "items": {
             "type": "string"
@@ -517,6 +523,9 @@
       "properties": {
         "api_version": {
           "type": "integer"
+        },
+        "configured": {
+          "type": "boolean"
         },
         "detail": {
           "type": "string"

@@ -1,8 +1,8 @@
 package cli_test
 
 import (
-	"context"
 	"bytes"
+	"context"
 	"strings"
 	"testing"
 
@@ -16,7 +16,7 @@ func addonRegistry() []core.Module {
 	for _, id := range core.KnownTools {
 		det := core.Detection{State: core.Ready, Version: "1.0.0", Source: core.SourceAddon, Path: "/cache/" + id}
 		if id == "lambe" {
-			det = core.Detection{State: core.Absent, Detail: "lambe was not found"}
+			det = core.Detection{State: core.Absent, Detail: "lambe was not found", Configured: true}
 		}
 		if id == "bd" {
 			mods = append(mods, newTaskMod2(det))

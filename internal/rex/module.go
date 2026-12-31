@@ -241,7 +241,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	m.set(core.Absent, "", 0, "")
 	f, why := m.Find("rex", m.o.Bin, m.o.LookPath)
 	if why != "" {
-		return core.Detection{State: core.Absent, Detail: why}
+		return core.Detection{State: core.Absent, Detail: why, Configured: m.o.Bin != ""}
 	}
 	server := ""
 	if m.inRex() {

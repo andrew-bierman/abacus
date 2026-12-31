@@ -45,7 +45,7 @@ sidecar checks (`internal/core/locate.go`) and the release archives, which are t
   time, or a stuck child, is not handled the way it is on Unix.
 - File ownership cannot be read (`ownerUID` always answers "unknown"), so the sidecar-tool checks in `internal/core/locate.go`
   refuse ("ownership cannot be verified"): the safe failure, but it means the checks cannot pass.
-- No tool set exists for it. `go build -tags embedtools` fails for Windows, `bundled-tools.json` pins four platforms, and
+- No tool set exists for it. no add-on pin exists for Windows, and `internal/core/pins.go` pins four platforms, and
   the tools abacus coordinates (the tracker `bd` with its Dolt database, Queues, Leases, the Board CLI, `abtop`, Rex) are
   Unix-first and have no verified Windows build.
 - Only the process list is read there, with an estimated load average.

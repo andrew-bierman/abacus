@@ -9,7 +9,6 @@
     "test": "make -C ../.. test-isolated",
     "build": "make -C ../.. build",
     "build:release": "make -C ../.. build",
-    "check:embedtools": "make -C ../.. check-embedtools-isolated",
     "check": ":"
   }
 }

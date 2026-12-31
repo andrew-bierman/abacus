@@ -12,9 +12,9 @@ import (
 // toolName is a provider's binary name anywhere in a tab body. The domain sentences say "message
 // board" in prose, which is not the tool, so that phrase is removed before the lowercase check.
 var (
-	toolName     = regexp.MustCompile(`(?i)\b(bd|lambe|beads-lease|bv|abtop)\b`)
-	boardTool    = regexp.MustCompile(`\bboard\b`)
-	messageBoard = regexp.MustCompile(`message board`)
+	toolName       = regexp.MustCompile(`(?i)\b(bd|lambe|beads-lease|bv|abtop)\b`)
+	boardTool      = regexp.MustCompile(`\bboard\b`)
+	messageBoard   = regexp.MustCompile(`message board`)
 	addonInstallRE = regexp.MustCompile(`(?s)abacus addon\s+install [a-z-]+`)
 )
 

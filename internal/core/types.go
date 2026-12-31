@@ -46,6 +46,10 @@ type Detection struct {
 	Version    string `json:"version,omitempty"`
 	APIVersion int    `json:"api_version,omitempty"`
 	Detail     string `json:"detail,omitempty"`
+	// Configured says the user pointed at this tool (a *_path config key or an
+	// ABACUS_*_BIN override). An absent tool nobody configured is not a
+	// problem; an absent configured tool is.
+	Configured bool `json:"configured,omitempty"`
 	// Path and Source say which binary was found and where ("addon", "PATH", "override").
 	// Both are additive (schema_version stays 1) and filled in by the registry.
 	Path   string `json:"path,omitempty"`

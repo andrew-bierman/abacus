@@ -24,6 +24,7 @@ func addonManifest(t *testing.T) string {
 	must(t, os.WriteFile(out, b, 0o644))
 	return out
 }
+
 const addonSPDXPrefix = "SPDXRef-Addon-"
 const addonPinComment = "add-on pinned in internal/core/pins.go"
 
@@ -44,7 +45,7 @@ type addonPin struct {
 	Name, Version, License string
 	Assets                 map[string]addonToolDigestPin
 	BunRuntime             map[string]addonToolDigestPin `json:"bun_runtime"`
-	LockfileSHA256         string                          `json:"lockfile_sha256"`
+	LockfileSHA256         string                        `json:"lockfile_sha256"`
 }
 
 func TestSBOMListsEveryAddonTool(t *testing.T) {

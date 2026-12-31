@@ -33,6 +33,16 @@ done
 need() { command -v "$1" >/dev/null 2>&1 || { echo "need $1" >&2; exit 1; }; }
 need go
 need tar
+# sha256_of prints a file's sha256: GNU sha256sum on Linux, BSD shasum on macOS.
+sha256_of() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | cut -d' ' -f1
+	elif command -v shasum >/dev/null 2>&1; then
+		shasum -a 256 "$1" | cut -d' ' -f1
+	else
+		echo "need sha256sum or shasum" >&2; exit 1
+	fi
+}
 # Reproducible builds (docs/reproducible-builds.md): every timestamp is SOURCE_DATE_EPOCH,
 # by default the commit time of the checked-out source (the tag commit in a release).
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
@@ -77,7 +87,7 @@ for p in $platforms; do
   rm -rf "$stage"
 done
 
-( cd "$work/out" && for p in $platforms; do f="abacus_${version}_${p%-*}_${p#*-}.tar.gz"; echo "$(sha256sum "$f" | cut -d' ' -f1)  $f"; done >SHA256SUMS )
+( cd "$work/out" && for p in $platforms; do f="abacus_${version}_${p%-*}_${p#*-}.tar.gz"; echo "$(sha256_of "$f")  $f"; done >SHA256SUMS )
 for f in "$work"/out/*; do mv -f "$f" "$out/"; done
 for p in $platforms; do f="abacus_${version}_${p%-*}_${p#*-}.tar.gz"; echo "   $(du -h "$out/$f" | cut -f1)  $out/$f"; done
 echo "wrote $out/SHA256SUMS"

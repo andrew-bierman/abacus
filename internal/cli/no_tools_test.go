@@ -44,8 +44,11 @@ func TestDoctorWithNoToolsInstalled(t *testing.T) {
 	if addons["total"] != float64(5) || addons["verified"] != float64(0) {
 		t.Fatalf("addons = %v, want total 5 verified 0", addons)
 	}
-	if u, _ := addons["unusable"].([]any); len(u) != 5 {
-		t.Fatalf("unusable = %v, want all five not installed", u)
+	if u, _ := addons["unusable"].([]any); len(u) != 0 {
+		t.Fatalf("unusable = %v, want none: absent tools nobody configured are not unusable", u)
+	}
+	if ni, _ := addons["not_installed"].([]any); len(ni) != 5 {
+		t.Fatalf("not_installed = %v, want all five", ni)
 	}
 	// The human form says how to add one, and does not fail.
 	code, out, _ = run(t, mods, "doctor")
@@ -56,7 +59,6 @@ func TestDoctorWithNoToolsInstalled(t *testing.T) {
 		t.Fatalf("human doctor does not say how to add a tool:\n%s", out)
 	}
 }
-
 
 // With no add-on installed and an empty PATH, a custom-command probe from
 // config.toml still runs: abacus is useful with none of the bundled tools.

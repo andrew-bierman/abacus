@@ -17,10 +17,10 @@ func main() {
 	}
 	type tool struct {
 		Name    string           `json:"name"`
-		Version string            `json:"version"`
-		Repo    string            `json:"repo,omitempty"`
-		License string            `json:"license,omitempty"`
-		Assets  map[string]asset  `json:"assets,omitempty"`
+		Version string           `json:"version"`
+		Repo    string           `json:"repo,omitempty"`
+		License string           `json:"license,omitempty"`
+		Assets  map[string]asset `json:"assets,omitempty"`
 	}
 	tools := make([]tool, 0, len(core.AddonPins))
 	for _, p := range core.AddonPins {

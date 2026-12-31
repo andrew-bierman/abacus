@@ -4,10 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"syscall"
 )
@@ -27,7 +25,7 @@ func IsAddonTool(id string) bool {
 }
 
 // AddonInstallCommand is the one command that adds a tool, or "" when there is none
-// (abtop has no pinned release: it comes from PATH or an override).
+// (board has no pinned release: it comes from PATH or an override).
 func AddonInstallCommand(tool string) string {
 	if _, ok := LookupAddonPin(tool); ok {
 		return "abacus addon install " + tool
@@ -54,12 +52,13 @@ func AddonProblem(tool, why string) string {
 // AddonSummary is the add-on line for Doctor and status: how many are ready, which are
 // using a copy the user supplied, and which are not installed yet.
 type AddonSummary struct {
-	Total     int      `json:"total"`
-	Verified  int      `json:"verified"`
-	Elsewhere []string  `json:"elsewhere,omitempty"`
-	Unusable  []string `json:"unusable,omitempty"`
-	Preparing []string  `json:"preparing,omitempty"`
-	Line      string   `json:"line"`
+	Total        int      `json:"total"`
+	Verified     int      `json:"verified"`
+	Elsewhere    []string `json:"elsewhere,omitempty"`
+	Unusable     []string `json:"unusable,omitempty"`
+	NotInstalled []string `json:"not_installed,omitempty"`
+	Preparing    []string `json:"preparing,omitempty"`
+	Line         string   `json:"line"`
 }
 
 func (s AddonSummary) Complete() bool {
@@ -85,6 +84,12 @@ func SummarizeAddons(mods []ModuleReport) AddonSummary {
 			// demo data (SourceDemo or unset): nothing to check
 		case m.Detection.State == Preparing:
 			s.Preparing = append(s.Preparing, m.ID)
+		case m.Detection.State == Absent && m.Detection.Configured:
+			// Configured but not there: a real problem, counted as unusable.
+			s.Unusable = append(s.Unusable, m.ID)
+		case m.Detection.State == Absent:
+			// Nobody configured this tool: not installed, but not unusable.
+			s.NotInstalled = append(s.NotInstalled, m.ID)
 		case m.Detection.State != Ready:
 			s.Unusable = append(s.Unusable, m.ID)
 		}
@@ -92,7 +97,7 @@ func SummarizeAddons(mods []ModuleReport) AddonSummary {
 			nonDemoReady++
 		}
 	}
-	if s.Total > 0 && len(s.Unusable) == 0 && len(s.Preparing) == 0 && nonDemoReady == 0 {
+	if s.Total > 0 && len(s.Unusable) == 0 && len(s.Preparing) == 0 && nonDemoReady == 0 && len(s.NotInstalled) == 0 && len(s.Elsewhere) == 0 && s.Verified == 0 {
 		s.Line = "Add-ons: demo data, nothing to check"
 		return s
 	}
@@ -110,6 +115,9 @@ func addonLine(s AddonSummary) string {
 	}
 	if len(s.Unusable) > 0 {
 		parts = append(parts, fmt.Sprintf("%d not installed (%s)", len(s.Unusable), strings.Join(s.Unusable, ", ")))
+	}
+	if len(s.NotInstalled) > 0 {
+		parts = append(parts, fmt.Sprintf("%d not installed yet (%s)", len(s.NotInstalled), strings.Join(s.NotInstalled, ", ")))
 	}
 	if len(s.Preparing) > 0 {
 		parts = append(parts, fmt.Sprintf("%d preparing (%s)", len(s.Preparing), strings.Join(s.Preparing, ", ")))
@@ -147,7 +155,7 @@ func AddonExecProblem(path string, exit int, err error) string {
 
 // addonDomain is the domain each add-on tool carries; a tool that backs no domain keeps its tool sentence.
 var addonDomain = map[DomainID]string{
-	DomainTasks:   "bd",
+	DomainTasks:  "bd",
 	DomainLeases: "beads-lease",
 	DomainQueues: "lambe",
 	DomainBoard:  "board",
@@ -171,7 +179,7 @@ var domainNeeds = map[DomainID]string{
 	DomainTasks:  "Tasks need a tracker; run abacus setup.",
 	DomainLeases: "Leases need a shared lease server.",
 	DomainQueues: "Queues need a run daemon.",
-	DomainBoard: "Board needs a message board.",
+	DomainBoard:  "Board needs a message board.",
 }
 
 // unsafeRefused matches refusal text that would name a tool, the PATH advice or an install step;
@@ -231,8 +239,6 @@ var optionalAdds = map[string]string{
 func OptionalAdds(tool string) string { return optionalAdds[tool] }
 
 // CheckInstalled is used by service_reload; see addon_store.go.
-var _ = os.Getenv
-var _ = runtime.GOOS
 
 // refusedMarker separates a refusal from the detail that carries it.
 const refusedMarker = "(copy ignored: "

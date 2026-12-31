@@ -343,7 +343,7 @@ func landedDespiteError(streams ...[]byte) bool {
 
 func (m *Module) Detect(ctx context.Context) core.Detection {
 	if _, absent := m.Find("bd", m.o.Bin, m.o.LookPath); absent != "" {
-		return core.Detection{State: core.Absent, Detail: absent}
+		return core.Detection{State: core.Absent, Detail: absent, Configured: m.o.Bin != ""}
 	}
 	// version needs no tracker, so it never takes -C: a bad tracker dir must not read as a broken install.
 	cctx, cancel := context.WithTimeout(ctx, core.ExecTimeout(ctx, m.o.Timeout)) // the retry of a slow detection is given longer

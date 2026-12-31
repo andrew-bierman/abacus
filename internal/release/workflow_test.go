@@ -585,7 +585,7 @@ func TestReleaseWorkflowVerifiesProducerDigests(t *testing.T) {
 			// Stub gh so the publish block can prove the exact arguments without contacting GitHub.
 			sbom := "abacus_" + version + "_sbom.spdx.json"
 			write("dist/"+sbom, "synthetic SBOM")
-						write("CHANGELOG.md", "# Changelog\n")
+			write("CHANGELOG.md", "# Changelog\n")
 			publishCmd := exec.Command("bash", "-e", "-c", `gh() { printf '%s\n' "$@"; }`+"\n"+runBlock(publish))
 			publishCmd.Dir = root
 			publishCmd.Env = append(cmd.Env, "GITHUB_SHA=test-sha")

@@ -159,13 +159,16 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 		switch {
 		case t.Addon && e.Detection.State == Incompatible: // usable by nobody: Ready needs a reason to wait
 			required = append(required, t.ID+" cannot be used: "+e.Detection.Detail)
-		case t.Addon && e.Detection.State == Absent:
+		case t.Addon && e.Detection.State == Absent && e.Detection.Configured:
 			unusable = append(unusable, t.ID)
 			if t.Optional {
 				optionalGone = append(optionalGone, AbsentSentence(t.ID, e.Detection.Detail))
 			} else {
 				required = append(required, AbsentSentence(t.ID, e.Detection.Detail))
 			}
+		case t.Addon && e.Detection.State == Absent:
+			// Nobody configured this tool: its absence is not a problem,
+			// so it adds no required item and no "Needs attention".
 		}
 		o.Tools = append(o.Tools, t)
 	}
@@ -312,5 +315,3 @@ func contains(l []string, s string) bool {
 	}
 	return false
 }
-
-
