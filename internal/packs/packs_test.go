@@ -17,7 +17,7 @@ func TestLoadAndPreview(t *testing.T) {
 	dir := filepath.Join(root, "demo")
 	_ = os.MkdirAll(dir, 0o750)
 	_ = os.WriteFile(filepath.Join(dir, "pack.json"), []byte(`{"name":"demo","tracker":"files","addons":["tk"]}`), 0o600)
-	m, err := Load(root, "demo")
+	m, err := Load(os.DirFS(root), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,17 +27,17 @@ func TestLoadAndPreview(t *testing.T) {
 	if got := Preview(m); got == "" {
 		t.Fatal("empty preview")
 	}
-	if _, err := Load(root, "nope"); err == nil {
+	if _, err := Load(os.DirFS(root), "nope"); err == nil {
 		t.Fatal("want error for missing pack")
 	}
-	names, err := List(root)
+	names, err := List(os.DirFS(root))
 	if err != nil || len(names) != 1 || names[0] != "demo" {
 		t.Fatalf("list: %v %v", names, err)
 	}
 }
 
 func TestFactoryPackConfiguresLambe(t *testing.T) {
-	m, err := Load("../../packs", "factory")
+	m, err := Load(os.DirFS("../../packs"), "factory")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestInstallWritesLambeConfigAndRemoveTakesIt(t *testing.T) {
 func TestPackNameTraversalRejected(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"../../evil", "../evil", "a/b", "/abs", "", ".hidden", "UPPER", "a b"} {
-		if _, err := Load(root, name); err == nil {
+		if _, err := Load(os.DirFS(root), name); err == nil {
 			t.Errorf("Load(%q) accepted, want error", name)
 		}
 		if _, err := Remove(name); err == nil {
@@ -117,7 +117,7 @@ func TestPackNameTraversalRejected(t *testing.T) {
 	dir := filepath.Join(root, "demo")
 	_ = os.MkdirAll(dir, 0o750)
 	_ = os.WriteFile(filepath.Join(dir, "pack.json"), []byte(`{"name":"../../evil"}`), 0o600)
-	if _, err := Load(root, "demo"); err == nil {
+	if _, err := Load(os.DirFS(root), "demo"); err == nil {
 		t.Fatal("Load accepted manifest name ../../evil")
 	}
 	if _, err := Install(context.Background(), Manifest{Name: "../../evil"}); err == nil {

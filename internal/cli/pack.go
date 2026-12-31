@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/packs"
+	packfiles "github.com/andrew-bierman/abacus/packs"
 )
 
 const packUsage = `usage: abacus pack list [--json]
@@ -21,23 +22,12 @@ checksum-verified add-ons plus config. install previews first and changes
 nothing without --yes; it never overwrites user config or installed tools.
 remove takes out only what the pack added.`
 
-func packRoot() string {
+// packRoot is the built-in packs, or ABACUS_PACKS_DIR for writing your own.
+func packRoot() fs.FS {
 	if v := os.Getenv("ABACUS_PACKS_DIR"); v != "" {
-		return v
+		return os.DirFS(v)
 	}
-	// Repo packs when run from a checkout; installed packs live under ToolsDir.
-	if _, err := os.Stat("packs"); err == nil {
-		return "packs"
-	}
-	return filepath.Join(mustToolsDir(), "packs")
-}
-
-func mustToolsDir() string {
-	d, err := core.ToolsDir()
-	if err != nil {
-		return ""
-	}
-	return d
+	return packfiles.FS
 }
 
 // parsePackArgs splits NAME and flags after a pack verb. Only the flags

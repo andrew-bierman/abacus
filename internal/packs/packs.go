@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -77,16 +79,16 @@ func receiptPath(name string) (string, error) {
 	return filepath.Join(d, name+".json"), nil
 }
 
-// List returns pack names found in the embedded packs directory (packs/).
-func List(root string) ([]string, error) {
-	entries, err := os.ReadDir(root)
+// List returns the pack names under root.
+func List(root fs.FS) ([]string, error) {
+	entries, err := fs.ReadDir(root, ".")
 	if err != nil {
 		return nil, err
 	}
 	var names []string
 	for _, e := range entries {
 		if e.IsDir() {
-			if _, err := os.Stat(filepath.Join(root, e.Name(), "pack.json")); err == nil {
+			if _, err := fs.Stat(root, path.Join(e.Name(), "pack.json")); err == nil {
 				names = append(names, e.Name())
 			}
 		}
@@ -95,12 +97,12 @@ func List(root string) ([]string, error) {
 	return names, nil
 }
 
-func Load(root, name string) (Manifest, error) {
+func Load(root fs.FS, name string) (Manifest, error) {
 	var m Manifest
 	if !validPackName(name) {
 		return m, fmt.Errorf("invalid pack name %q", name)
 	}
-	b, err := os.ReadFile(filepath.Join(root, name, "pack.json"))
+	b, err := fs.ReadFile(root, path.Join(name, "pack.json"))
 	if err != nil {
 		return m, err
 	}
