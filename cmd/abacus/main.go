@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 
+	"github.com/andrew-bierman/abacus/adapters/gc/adapter"
 	"github.com/andrew-bierman/abacus/adapters/lambe/adapter"
 	"github.com/andrew-bierman/abacus/internal/app"
 	"github.com/andrew-bierman/abacus/internal/cli"
@@ -65,6 +66,9 @@ func main() {
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "lambe" {
 		os.Exit(lambe.Run(os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "gc" {
+		os.Exit(gc.Run(os.Args[3:]))
 	}
 	code := cli.Run(os.Args[1:], d)
 	core.CleanupSidecarEnv()

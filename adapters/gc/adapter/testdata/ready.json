@@ -1,0 +1,1 @@
+[{"id":"ISS-1","title":"Blocked task","status":"open","issue_type":"task","created_at":"2026-12-30T08:00:00Z","is_blocked":true,"needs":["ISS-0"]},{"id":"ISS-2","title":"Ready task","status":"open","issue_type":"task","created_at":"2026-12-30T08:00:00Z","is_blocked":false}]
