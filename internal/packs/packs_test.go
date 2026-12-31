@@ -58,7 +58,7 @@ func TestInstallWritesLambeConfigAndRemoveTakesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"type: command", "path: .", `command: ["abacus", "tracker", "serve"]`} {
+	for _, want := range []string{"type: command", "path: ..", `command: ["abacus", "tracker", "serve"]`} {
 		if !strings.Contains(string(b), want) {
 			t.Fatalf("config missing %q:\n%s", want, b)
 		}

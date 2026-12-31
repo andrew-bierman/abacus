@@ -148,7 +148,9 @@ func writeLambeConfig(lc *LambeConfig, r *Receipt, name string) error {
 		return nil
 	}
 	var b strings.Builder
-	b.WriteString("trackers:\n  - name: default\n    type: command\n    path: .\n    command: [")
+	// path is .. because lambe resolves a relative tracker path from the
+	// directory holding this file (.lambe/), not from the project root.
+	b.WriteString("trackers:\n  - name: default\n    type: command\n    path: ..\n    command: [")
 	for i, arg := range lc.Command {
 		if i > 0 {
 			b.WriteString(", ")
