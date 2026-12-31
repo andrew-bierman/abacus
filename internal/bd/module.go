@@ -21,6 +21,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/taskview"
+	"github.com/andrew-bierman/abacus/internal/trackerstore"
 )
 
 // Options configure the module; every process boundary is injectable.
@@ -342,6 +343,17 @@ func landedDespiteError(streams ...[]byte) bool {
 }
 
 func (m *Module) Detect(ctx context.Context) core.Detection {
+	// The default files store needs no bd binary: a .tasks dir in the
+	// working directory is a ready tracker on its own.
+	dir := m.TrackerDir()
+	if dir == "" {
+		if cwd, err := os.Getwd(); err == nil {
+			dir = cwd
+		}
+	}
+	if dir != "" && trackerstore.AdapterOf(dir) == "files" && trackerstore.HasLocalStore(dir) {
+		return core.Detection{State: core.Ready, Detail: "files store"}
+	}
 	if _, absent := m.Find("bd", m.o.Bin, m.o.LookPath); absent != "" {
 		return core.Detection{State: core.Absent, Detail: absent, Configured: m.o.Bin != ""}
 	}
@@ -644,6 +656,27 @@ func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
 // Snapshot reads the whole tracker once (`bd --readonly export`) for the Tasks list and detail.
 // Every view derives from this one read, so they cannot disagree about what is blocked or ready.
 func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	// Non-bd trackers (files default, tk, protocol v1 command) read through
+	// taskstore; bd-dolt keeps the export path, which carries bulk comments,
+	// design/notes/acceptance that taskstore List drops (taskstore#16).
+	// The files default counts only when this dir actually holds a store
+	// (.tasks) or an adapter is configured: a bare subfolder of a bd
+	// project still reads through bd, which walks up to find .beads.
+	dir := m.TrackerDir()
+	if dir == "" {
+		if cwd, err := os.Getwd(); err == nil {
+			dir = cwd
+		}
+	}
+	if dir != "" && trackerstore.AdapterOf(dir) != "bd-dolt" && trackerstore.HasLocalStore(dir) {
+		tasks, err := trackerstore.ListAll(ctx, dir)
+		if err != nil {
+			return core.TaskSnapshot{}, err
+		}
+		snap := trackerstore.ToSnapshot(tasks, time.Now(), filepath.Base(dir))
+		snap.Root, _ = filepath.Abs(dir)
+		return snap, nil
+	}
 	if nc := m.configMissing(); nc != nil {
 		return core.TaskSnapshot{}, nc
 	}
@@ -655,7 +688,7 @@ func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
 	if g := m.Guide(ctx); g != nil {
 		return core.TaskSnapshot{}, &core.NeedsSetupError{Guide: *g}
 	}
-	dir := m.TrackerDir()
+	dir = m.TrackerDir()
 	if noTrackerAt(dir) {
 		return m.allSnapshot(ctx)
 	}

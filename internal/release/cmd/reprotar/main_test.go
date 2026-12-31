@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/andrew-bierman/abacus/internal/testhome"
 )
 
 func stage(t *testing.T, mtime time.Time) string {
@@ -89,3 +91,6 @@ func TestSymlinksAreRefused(t *testing.T) {
 		t.Fatal("a symlink must be refused")
 	}
 }
+
+// Tests run with an isolated HOME and XDG_* dirs (see internal/testhome).
+func TestMain(m *testing.M) { os.Exit(testhome.Isolate(m)) }

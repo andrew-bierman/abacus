@@ -45,6 +45,11 @@ func SchemaSpecs() []SchemaSpec {
 		spec("queues", "queues", typeOf[QueuesReport]()),
 		spec("agents", "agents", typeOf[AgentsReport]()),
 		spec("factory", "factory", typeOf[FactorySnapshot]()),
+		spec("factory-version", "factory adapter version --json", typeOf[FactoryVersion]()),
+		spec("factory-doctor", "factory adapter doctor -json", typeOf[FactoryDoctor]()),
+		spec("factory-lanes", "factory adapter lanes --json", typeOf[FactoryLanesDoc]()),
+		spec("factory-attention", "factory adapter attention --json", typeOf[FactoryAttentionDoc]()),
+		spec("factory-runs", "factory adapter runs --json", typeOf[FactoryRunsDoc]()),
 		spec("search", "search", typeOf[SearchReport]()),
 		spec("workspaces", "workspaces", typeOf[WorkspacesReport]()),
 		spec("where", "where", typeOf[WhereReport]()),
@@ -89,22 +94,40 @@ func SchemaDoc(s SchemaSpec) (map[string]any, error) {
 	if len(s.OneOf) > 0 {
 		return g.oneOf(s)
 	}
-	root, err := g.object(s.Type, false)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", s.Name, err)
+	var root map[string]any
+	var err error
+	if s.Type.Kind() == reflect.Slice { // a bare array root, e.g. doctor -json
+		items, err := g.schema(s.Type.Elem(), true)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", s.Name, err)
+		}
+		root = map[string]any{"type": "array", "items": items}
+	} else {
+		root, err = g.object(s.Type, false)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", s.Name, err)
+		}
 	}
-	props := root["properties"].(map[string]any)
-	props["schema_version"] = map[string]any{"const": SchemaVersion}
-	props["demo"] = map[string]any{"type": "boolean", "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise"}
-	req := append(stringsOf(root["required"]), "schema_version")
-	sort.Strings(req)
-	root["required"] = dedup(req)
+	if _, isObj := root["properties"]; isObj {
+		props := root["properties"].(map[string]any)
+		props["schema_version"] = map[string]any{"const": SchemaVersion}
+		props["demo"] = map[string]any{"type": "boolean", "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise"}
+		// Only require schema_version when the Go field is not omitempty: factory
+		// version --json (lambe, the example) does not send one.
+		req := stringsOf(root["required"])
+		if f, ok := s.Type.FieldByName("SchemaVersion"); !ok || !strings.Contains(f.Tag.Get("json"), "omitempty") {
+			req = append(req, "schema_version")
+		}
+		sort.Strings(req)
+		root["required"] = dedup(req)
+	}
 	root["$schema"] = "https://json-schema.org/draft/2020-12/schema"
 	root["x-abacus-schema"] = SchemaVersion // marks the file as one abacus wrote, so --out only ever replaces its own
 	root["title"] = s.Name
 	root["description"] = "The --json output of: " + s.Commands
 	if s.Type == typeOf[TasksSince]() {
 		root["description"] = "A full task snapshot or a delta from the requested fingerprint."
+		props := root["properties"].(map[string]any)
 		props["fingerprint"].(map[string]any)["description"] = "Opaque token for the snapshot used to produce this response."
 		props["rows"].(map[string]any)["description"] = "All rows for full, or new and changed rows for delta, sorted by id."
 		props["removed"].(map[string]any)["description"] = "IDs removed since the requested fingerprint for delta. Empty for full."

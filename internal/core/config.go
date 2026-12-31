@@ -38,6 +38,8 @@ type Config struct {
 	// AgentCommand is the argv "work on this" runs in a new terminal: the program and its
 	// arguments, with {task_id} and {title} filled in as separate arguments (see agentcmd.go).
 	AgentCommand []string `json:"agent_command,omitempty"`
+	// FactoryAdapter is the argv of one factory/supervisor adapter (factory.v1), e.g. ["lambe"].
+	FactoryAdapter []string `json:"factory_adapter,omitempty"`
 	// Roots are the folders the global view scans for trackers (global level only, see configlevels.go).
 	Roots []string `json:"roots,omitempty"`
 	// Exclude and Include are the user's say over which trackers the all-workspaces view lists (global level
@@ -159,6 +161,12 @@ func (c *Config) Set(key, val string) error {
 			return err
 		}
 		c.AgentCommand = argv
+	case "factory_adapter":
+		argv, err := ParseFactoryAdapter(val)
+		if err != nil {
+			return err
+		}
+		c.FactoryAdapter = argv
 	default:
 		return fmt.Errorf("unknown setting %q (known: %s)", key, strings.Join(ConfigKeys, ", "))
 	}
@@ -166,7 +174,7 @@ func (c *Config) Set(key, val string) error {
 }
 
 // ConfigListKeys are the keys whose value is an argv: they may be given as a list of words as well as text.
-var ConfigListKeys = []string{"agent_command"}
+var ConfigListKeys = []string{"agent_command", "factory_adapter"}
 
 // ConfigListValue is the text form of a list value for an argv key, checked by the parser of that key (so a list
 // and the same JSON text are one value).
@@ -178,7 +186,11 @@ func ConfigListValue(key string, words []string) (string, error) {
 		return "", errors.New(`agent_command is an empty list: only "" clears it`)
 	}
 	val := agentCommandJSON(words)
-	if _, err := ParseAgentCommand(val); err != nil {
+	if key == "factory_adapter" {
+		if _, err := ParseFactoryAdapter(val); err != nil {
+			return "", err
+		}
+	} else if _, err := ParseAgentCommand(val); err != nil {
 		return "", err
 	}
 	return val, nil
@@ -233,6 +245,11 @@ func (c Config) Get(key string) (string, error) {
 			return "", nil
 		}
 		return agentCommandJSON(c.AgentCommand), nil
+	case "factory_adapter":
+		if len(c.FactoryAdapter) == 0 {
+			return "", nil
+		}
+		return agentCommandJSON(c.FactoryAdapter), nil
 	}
 	return "", fmt.Errorf("unknown setting %q (known: %s)", key, strings.Join(ConfigKeys, ", "))
 }

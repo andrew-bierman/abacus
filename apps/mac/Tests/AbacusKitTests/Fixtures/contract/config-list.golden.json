@@ -232,6 +232,18 @@
       "description": "What \"work on this\" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you."
     },
     {
+      "key": "factory_adapter",
+      "value": "",
+      "source": "default",
+      "default": [],
+      "type": "array",
+      "levels": [
+        "global"
+      ],
+      "env": "ABACUS_FACTORY_ADAPTER",
+      "description": "One factory/supervisor adapter as an argv (factory.v1): version, doctor, lanes, attention, runs and act. Global only, so a cloned repository cannot run a program for you."
+    },
+    {
       "key": "roots",
       "value": [],
       "source": "default",

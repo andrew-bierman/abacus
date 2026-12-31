@@ -12,14 +12,16 @@ type AddonAsset struct {
 }
 
 type AddonPin struct {
-	Name    string
-	Version string
-	License string                // SPDX id, for the SBOM
-	Repo    string                // GitHub owner/repo; empty for a non-release add-on
-	Private bool                  // needs a gh login (or GH_TOKEN) to download
-	Kind    string                // "release" (default) or "npm"
-	Package string                // npm package, for Kind == "npm"
-	Assets  map[string]AddonAsset // platform (os-arch) -> asset
+	Name         string
+	Version      string
+	License      string                // SPDX id, for the SBOM
+	Repo         string                // GitHub owner/repo; empty for a non-release add-on
+	Private      bool                  // needs a gh login (or GH_TOKEN) to download
+	Kind         string                // "release" (default), "npm" or "script"
+	ScriptSHA256 string                // sha256 of the raw script file, for Kind == "script"
+	ScriptPath   string                // raw file path in the repo, for Kind == "script"
+	Package      string                // npm package, for Kind == "npm"
+	Assets       map[string]AddonAsset // platform (os-arch) -> asset
 	// Extracted is platform -> sha256 of the extracted binary member inside the
 	// pinned archive. A legacy copy left by an older abacus is reused only when
 	// its bytes hash to this value; the archive hash alone cannot vouch for a
@@ -35,6 +37,7 @@ var AddonPins = []AddonPin{
 	{Name: "beads-lease", Version: "0.3.1", License: "MIT", Repo: "andrew-bierman/beads-lease", Private: true, Assets: map[string]AddonAsset{"darwin-amd64": {Asset: "beads-lease-darwin-amd64.tar.gz", SHA256: "b4a3ace503a711df0a9406b496784dcab29dcfcff923b3f1379f512aa6738133", Member: "beads-lease-darwin-amd64"}, "darwin-arm64": {Asset: "beads-lease-darwin-arm64.tar.gz", SHA256: "b9dc4030e273702ed22605718245f01f741988d7103dd18bc9067f1b11ee1f5e", Member: "beads-lease-darwin-arm64"}, "linux-amd64": {Asset: "beads-lease-linux-amd64.tar.gz", SHA256: "ba53a532222c4fa439a6290211f0db77dda16a97b37ae1cdb9357876dddf3804", Member: "beads-lease-linux-amd64"}, "linux-arm64": {Asset: "beads-lease-linux-arm64.tar.gz", SHA256: "694f7943f0bf786fe6d5d8fa04af47a74d53b7415b3e9d525a0a2c8636c0ae8d", Member: "beads-lease-linux-arm64"}}, Extracted: map[string]string{"darwin-amd64": "e8b936e758318c701af3ccbdf9674bbf86056d43113d8ddb82d2ec3ea764d4bd", "darwin-arm64": "cc96baf2f20f8cf1bc6581f259573243018c994472f409704ff169f3c33d73b0", "linux-amd64": "a40e9af06ebc19033e234c9c70afb515b6b9fcca6887d1da8147b7f91ebb148e", "linux-arm64": "be5d765c46f3c47362d89a06087e4b85e024e184e0659e8bdbe522036068046c"}},
 	{Name: "board", Version: "0.54.0", License: "Apache-2.0", Repo: "vercel/board", Kind: "npm", Package: "@vercel/board"},
 	{Name: "abtop", Version: "0.5.5", License: "MIT", Repo: "graykode/abtop", Assets: map[string]AddonAsset{"darwin-amd64": {Asset: "abtop-x86_64-apple-darwin.tar.xz", SHA256: "d44923a88b3ec214b496e72a16fdb426e2f7aadc0324515c4c2fbb8e93c68a7b", Member: "abtop-x86_64-apple-darwin/abtop"}, "darwin-arm64": {Asset: "abtop-aarch64-apple-darwin.tar.xz", SHA256: "9d0b4554d1efcde099d86197edec48d6dc19e2eea3df133a960ad2ecdfe18703", Member: "abtop-aarch64-apple-darwin/abtop"}, "linux-amd64": {Asset: "abtop-x86_64-unknown-linux-gnu.tar.xz", SHA256: "ae2f264561c11751748b4a6fb254a1648d5951fb541cf6d8e074f2cf75bdedf8", Member: "abtop-x86_64-unknown-linux-gnu/abtop"}, "linux-arm64": {Asset: "abtop-aarch64-unknown-linux-gnu.tar.xz", SHA256: "4820294003933717ec5e906d9bbc475f2f751c03ed079d25eda1ebcd9e2ab58c", Member: "abtop-aarch64-unknown-linux-gnu/abtop"}}, Extracted: map[string]string{"darwin-amd64": "458c4c9da0644250f2dc6ec3c58614e909dc0c7fee7991d991a694ad723b6600", "darwin-arm64": "059b26e8cece31005dd16330aa3b3b1f5ae2f602db60ca6610d402996ea3ddda", "linux-amd64": "be98e8252e3f1e0731e23c4cb871663ae0f1d4c5b8e2cbe0b68715106c741c51", "linux-arm64": "cef750b18d2f3a48851c8c9b4095695c82e827f9de7d42df25625d8088159d09"}},
+	{Name: "tk", Version: "0.3.2", License: "MIT", Repo: "wedow/ticket", Kind: "script", ScriptPath: "ticket", ScriptSHA256: "408f2c113ecc3bc071507593a78386f1b4cc743be6491c9e9f2627efd4d9902b"},
 }
 
 // AddonPin returns the pin for name, if abacus can install it.

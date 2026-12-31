@@ -69,6 +69,8 @@ var configSchema = []ConfigKeyInfo{
 		Description: "Optional columns to leave out of the Tasks list (id, title, status and priority always stay)."},
 	{Key: "agent_command", Array: true, Format: "list of words", Example: `["claude", "Work on {task_id}: {title}"]`,
 		Description: "What \"work on this\" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you."},
+	{Key: "factory_adapter", Array: true, Format: "list of words", Env: "ABACUS_FACTORY_ADAPTER", Example: `["lambe"]`,
+		Description: "One factory/supervisor adapter as an argv (factory.v1): version, doctor, lanes, attention, runs and act. Global only, so a cloned repository cannot run a program for you."},
 	{Key: "roots", Array: true, Format: "list of absolute paths", Env: "ABACUS_ROOTS", Example: `["/path/to/code"]`,
 		Description: fmt.Sprintf("The folders the all-workspaces view scans for trackers (at most %d). Global only, so a cloned repository cannot widen what is read.", MaxRoots)},
 	{Key: "exclude", Array: true, Format: "list of absolute paths or folder names", Example: `["/path/to/code/scratch", "old-*"]`,
@@ -169,6 +171,8 @@ func (c *Config) Unset(key string) error {
 		c.UpdateCheck = ""
 	case "agent_command":
 		c.AgentCommand = nil
+	case "factory_adapter":
+		c.FactoryAdapter = nil
 	case "home":
 		c.Home = ""
 	case "roots":

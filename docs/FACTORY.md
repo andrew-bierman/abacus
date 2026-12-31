@@ -6,6 +6,17 @@ a new machine, what was actually run end to end, and where it falls short of oth
 
 Nothing on this page needs a server you host. Each piece is a single executable and a config file.
 
+## Trackers: the default store, and lambe
+
+The default tracker is taskstore's `files` adapter (`.tasks/`, one JSON file
+per task, no binary or daemon). Abacus reads it through taskstore v0.4.0
+(`internal/trackerstore`); `bd` keeps its `--readonly export` path where
+taskstore would lose data. Lambe today is still bd-only: its tracker is
+`bd` (`internal/tracker/local.go`), so a files-default factory needs lambe to
+gain a taskstore-backed tracker — see the gap issue linked from the PR. Until
+then, `abacus pack install factory --yes` installs lambe and the files default
+is what abacus itself reads.
+
 ## The pieces
 
 | Piece | What it does | Required |

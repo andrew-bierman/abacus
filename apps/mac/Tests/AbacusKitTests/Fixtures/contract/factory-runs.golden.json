@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "runs": [
+    {
+      "id": "example-1",
+      "state": "running",
+      "machine": "example",
+      "actor": "example",
+      "stalled": false
+    }
+  ]
+}

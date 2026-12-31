@@ -1,0 +1,76 @@
+{
+  "$defs": {
+    "FactoryRun": {
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_activity_at": {
+          "type": "string"
+        },
+        "last_event_age": {
+          "type": "string"
+        },
+        "last_event_at": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "stalled": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "state"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: factory adapter runs --json",
+  "properties": {
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/FactoryRun"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "runs",
+    "schema_version"
+  ],
+  "title": "factory-runs",
+  "type": "object",
+  "x-abacus-schema": 1
+}

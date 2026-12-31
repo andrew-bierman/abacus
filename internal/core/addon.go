@@ -142,6 +142,17 @@ func InstallAddon(ctx context.Context, name string) (string, error) {
 	if pin.Kind == "npm" {
 		return "", fmt.Errorf("board has no upstream release binary: put it on PATH, or run `npm install -g %s@%s` (pinned %s)", pin.Package, pin.Version, pin.Version)
 	}
+	if pin.Kind == "script" {
+		if p := InstalledAddon(name); p != "" {
+			return p, nil
+		}
+		tmp, err := downloadScript(ctx, pin)
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(tmp)
+		return installFromFile(ctx, name, tmp)
+	}
 	if p := InstalledAddon(name); p != "" {
 		return p, nil
 	}
@@ -188,6 +199,57 @@ func isKnownTool(name string) bool {
 }
 
 func platformKey() string { return runtime.GOOS + "-" + runtime.GOARCH }
+
+// downloadScript fetches the pinned raw script file and verifies its sha256.
+func downloadScript(ctx context.Context, pin AddonPin) (string, error) {
+	url := fmt.Sprintf("https://raw.githubusercontent.com/%s/v%s/%s", pin.Repo, pin.Version, pin.ScriptPath)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "abacus-addon-install")
+	client := &http.Client{Timeout: 120 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("downloading %s: %w", pin.ScriptPath, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("downloading %s: %s", pin.ScriptPath, resp.Status)
+	}
+	root, err := ToolsDir()
+	if err != nil {
+		return "", err
+	}
+	if err := ensureRoot(root); err != nil {
+		return "", err
+	}
+	if err := ensureAddonsDir(root); err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(filepath.Join(root, "addons"), ".download-")
+	if err != nil {
+		return "", err
+	}
+	tmp := f.Name()
+	h := sha256.New()
+	n, err := io.Copy(f, io.TeeReader(io.LimitReader(resp.Body, maxDownloadSize+1), h))
+	if err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return "", err
+	}
+	f.Close()
+	if n > maxDownloadSize {
+		os.Remove(tmp)
+		return "", fmt.Errorf("downloading %s: too large", pin.ScriptPath)
+	}
+	if hex.EncodeToString(h.Sum(nil)) != pin.ScriptSHA256 {
+		os.Remove(tmp)
+		return "", fmt.Errorf("downloading %s: sha256 mismatch", pin.ScriptPath)
+	}
+	return tmp, nil
+}
 
 func downloadAsset(ctx context.Context, pin AddonPin, asset AddonAsset) (string, error) {
 	url := fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", pin.Repo, pin.Version, asset.Asset)
