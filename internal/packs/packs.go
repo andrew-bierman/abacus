@@ -6,11 +6,14 @@ package packs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -34,12 +37,26 @@ type LambeConfig struct {
 
 // Receipt records what an install added, for remove.
 type Receipt struct {
-	Name      string   `json:"name"`
-	Addons    []string `json:"addons,omitempty"`
-	Config    []string `json:"config,omitempty"` // keys this pack set (only unset ones)
-	Skipped   []string `json:"skipped,omitempty"`
-	LambeFile string   `json:"lambe_file,omitempty"` // .lambe/config.yaml this pack created (only if absent)
+	Name        string            `json:"name"`
+	Addons      []string          `json:"addons,omitempty"`
+	Config      []string          `json:"config,omitempty"` // keys this pack set (only unset ones)
+	ConfigValues map[string]string `json:"config_values,omitempty"` // key -> value this pack set, so remove only clears unchanged keys
+	Skipped     []string          `json:"skipped,omitempty"`
+	LambeFile   string             `json:"lambe_file,omitempty"` // .lambe/config.yaml this pack created (only if absent)
+	LambeSHA256 string             `json:"lambe_sha256,omitempty"` // hash of the content this pack wrote, so remove only deletes it unchanged
 }
+
+// validPackName is the only shape a pack name may take: a single safe
+// basename, so a name can never escape its directory via ".." or "/".
+var packNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+func validPackName(name string) bool { return packNameRE.MatchString(name) }
+
+// installAddon / installedAddon are the add-on edges; tests stub them.
+var (
+	installAddon   = core.InstallAddon
+	installedAddon = core.InstalledAddon
+)
 
 func Dir() (string, error) {
 	root, err := core.ToolsDir()
@@ -50,6 +67,9 @@ func Dir() (string, error) {
 }
 
 func receiptPath(name string) (string, error) {
+	if !validPackName(name) {
+		return "", fmt.Errorf("invalid pack name %q", name)
+	}
 	d, err := Dir()
 	if err != nil {
 		return "", err
@@ -77,6 +97,9 @@ func List(root string) ([]string, error) {
 
 func Load(root, name string) (Manifest, error) {
 	var m Manifest
+	if !validPackName(name) {
+		return m, fmt.Errorf("invalid pack name %q", name)
+	}
 	b, err := os.ReadFile(filepath.Join(root, name, "pack.json"))
 	if err != nil {
 		return m, err
@@ -86,6 +109,9 @@ func Load(root, name string) (Manifest, error) {
 	}
 	if m.Name == "" {
 		m.Name = name
+	}
+	if !validPackName(m.Name) {
+		return m, fmt.Errorf("pack %s: invalid manifest name %q", name, m.Name)
 	}
 	for _, a := range m.Addons {
 		if _, ok := core.LookupAddonPin(a); !ok {
@@ -135,13 +161,14 @@ func writeLambeConfig(lc *LambeConfig, r *Receipt, name string) error {
 	path := filepath.Join(cwd, ".lambe", "config.yaml")
 	if _, err := os.Stat(path); err == nil {
 		r.Skipped = append(r.Skipped, ".lambe/config.yaml (already exists)")
-		// Carry the previous receipt's file forward so a re-install does
-		// not forget which file the pack created.
+		// Carry the previous receipt's file and hash forward so a re-install
+		// does not forget which file the pack created.
 		if p, err := receiptPath(name); err == nil {
 			if b, err := os.ReadFile(p); err == nil {
 				var prev Receipt
 				if json.Unmarshal(b, &prev) == nil && prev.LambeFile == path {
 					r.LambeFile = path
+					r.LambeSHA256 = prev.LambeSHA256
 				}
 			}
 		}
@@ -164,65 +191,101 @@ func writeLambeConfig(lc *LambeConfig, r *Receipt, name string) error {
 	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
+	sum := sha256.Sum256([]byte(b.String()))
 	r.LambeFile = path
+	r.LambeSHA256 = hex.EncodeToString(sum[:])
 	return nil
+}
+
+// writeReceipt persists r, so a failed install still leaves a receipt
+// recording what was already added and remove can take it out.
+func writeReceipt(r Receipt) error {
+	p, err := receiptPath(r.Name)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, b, 0o600)
 }
 
 // Install applies m: installs missing add-ons (never overwrites an
 // installed one), sets config keys only where unset, writes a receipt.
+// The receipt is written after each stage, so a failure part-way leaves
+// a receipt for what already landed.
 func Install(ctx context.Context, m Manifest) (Receipt, error) {
+	if !validPackName(m.Name) {
+		return Receipt{}, fmt.Errorf("invalid pack name %q", m.Name)
+	}
 	var r Receipt
 	r.Name = m.Name
 	for _, a := range m.Addons {
-		if core.InstalledAddon(a) != "" {
+		if installedAddon(a) != "" {
 			r.Skipped = append(r.Skipped, a+" (already installed)")
 			continue
 		}
-		if _, err := core.InstallAddon(ctx, a); err != nil {
+		if _, err := installAddon(ctx, a); err != nil {
+			_ = writeReceipt(r)
 			return r, fmt.Errorf("pack %s: install %s: %w", m.Name, a, err)
 		}
 		r.Addons = append(r.Addons, a)
+		_ = writeReceipt(r) // partial install: record this add-on now
 	}
 	if len(m.Config) > 0 {
 		path, err := core.DefaultConfigPath()
 		if err != nil {
+			_ = writeReceipt(r)
 			return r, err
 		}
 		store := core.ConfigStore{Path: path}
+		// Collect inside Update, commit to r only on success: Update
+		// writes nothing when its callback fails.
+		var setKeys []string
+		values := map[string]string{}
+		var skipped []string
+		keys := make([]string, 0, len(m.Config))
+		for k := range m.Config {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
 		if err := store.Update(func(c *core.Config) error {
-			for k, v := range m.Config {
+			for _, k := range keys {
+				v := m.Config[k]
 				// Only set where unset: never overwrite user config.
 				if cur, err := c.Get(k); err == nil && cur != "" {
-					r.Skipped = append(r.Skipped, k+" (already set)")
+					skipped = append(skipped, k+" (already set)")
 					continue
 				}
 				if err := c.Set(k, v); err != nil {
 					return fmt.Errorf("pack %s: config %s: %w", m.Name, k, err)
 				}
-				r.Config = append(r.Config, k)
+				setKeys = append(setKeys, k)
+				values[k] = v
 			}
 			return nil
 		}); err != nil {
+			_ = writeReceipt(r)
 			return r, err
 		}
+		r.Config = setKeys
+		if len(values) > 0 {
+			r.ConfigValues = values
+		}
+		r.Skipped = append(r.Skipped, skipped...)
+		_ = writeReceipt(r)
 	}
 	if m.Lambe != nil && len(m.Lambe.Command) > 0 {
 		if err := writeLambeConfig(m.Lambe, &r, m.Name); err != nil {
+			_ = writeReceipt(r)
 			return r, err
 		}
 	}
-	p, err := receiptPath(m.Name)
-	if err != nil {
-		return r, err
-	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return r, err
-	}
-	b, err := json.MarshalIndent(r, "", "  ")
-	if err != nil {
-		return r, err
-	}
-	return r, os.WriteFile(p, b, 0o600)
+	return r, writeReceipt(r)
 }
 
 // Remove takes out only what the receipt says the pack added.
@@ -255,15 +318,27 @@ func Remove(name string) (bool, error) {
 		store := core.ConfigStore{Path: path}
 		if err := store.Update(func(c *core.Config) error {
 			for _, k := range r.Config {
-				_ = c.Set(k, "")
+				want, ok := r.ConfigValues[k]
+				if !ok {
+					continue // pre-hash receipt: cannot prove the value is unchanged, leave it
+				}
+				if cur, err := c.Get(k); err == nil && cur == want {
+					_ = c.Set(k, "")
+				}
 			}
 			return nil
 		}); err != nil {
 			return false, err
 		}
 	}
-	if r.LambeFile != "" {
-		_ = os.Remove(r.LambeFile)
+	if r.LambeFile != "" && r.LambeSHA256 != "" {
+		// Only delete the file the pack wrote, and only if unchanged.
+		if data, err := os.ReadFile(r.LambeFile); err == nil {
+			sum := sha256.Sum256(data)
+			if hex.EncodeToString(sum[:]) == r.LambeSHA256 {
+				_ = os.Remove(r.LambeFile)
+			}
+		}
 	}
 	return true, os.Remove(p)
 }
