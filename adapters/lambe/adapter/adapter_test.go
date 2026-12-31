@@ -2,6 +2,7 @@ package lambe
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,6 +61,63 @@ func TestRunLanesFallsBackToCLI(t *testing.T) {
 	out := captureStdout(t, func() { Run([]string{"lanes", "--json"}) })
 	if !strings.Contains(out, `"host":"nucbox"`) || !strings.Contains(out, `"schema_version":1`) {
 		t.Fatalf("lanes = %s", out)
+	}
+}
+
+func TestRunHistoryFallsBackToCLI(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\ncase \"$1\" in\nhistory) printf '%s\\n' '{\"schema_version\":1,\"runs\":[{\"issue\":\"ISS-9\",\"title\":\"done\",\"state\":\"settled\",\"outcome\":\"ok\",\"attempt\":1,\"updated_at\":\"2026-12-31T00:00:00Z\"}]}' ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "lambe"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAMBE_BIN", filepath.Join(dir, "lambe"))
+	t.Setenv("LAMBE_STATE_DIR", filepath.Join(dir, "state"))
+	out := captureStdout(t, func() { Run([]string{"history", "--json"}) })
+	if !strings.Contains(out, `"id":"ISS-9"`) || !strings.Contains(out, `"outcome":"ok"`) {
+		t.Fatalf("history = %s", out)
+	}
+}
+
+// The adapter passes scripts/factory-conformance.sh against a fake lambe:
+// version, doctor, lanes, attention, runs, queue, history and act preview +
+// apply + same-key replay. The fake answers act with a deterministic receipt
+// per key, so replay is exact.
+func TestFactoryConformanceWithFakeLambe(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not available")
+	}
+	dir := t.TempDir()
+	fake := `#!/bin/sh
+case "$1" in
+version) printf '%s\n' '{"version":"v0.25.1","api_version":1}' ;;
+status) printf '%s\n' '{"schema_version":1,"daemon":{"machine":"nucbox"},"runs":[{"issue":"ISS-1","state":"running","machine":"nucbox","actor":"pi"}],"needs_human":[]}' ;;
+queue) printf '%s\n' '{"schema_version":1,"rows":[{"id":"ISS-2","title":"blocked task","blocked":true,"blockers":[{"id":"ISS-1"}]}]}' ;;
+history) printf '%s\n' '{"schema_version":1,"runs":[{"issue":"ISS-9","title":"done","state":"settled","outcome":"ok","attempt":1}]}' ;;
+doctor) printf '%s\n' '[]' ;;
+act)
+  key=""; apply=0
+  while [ $# -gt 0 ]; do case "$1" in --apply) apply=1;; --idempotency-key) shift; key="$1";; esac; shift; done
+  if [ "$apply" = 1 ]; then printf '%s\n' "{\"schema\":\"abacus.action.v1\",\"action\":\"stop\",\"issue\":\"conformance-probe\",\"dry_run\":false,\"applied\":true,\"receipt_id\":\"receipt-$key\",\"at\":\"2026-12-31T00:00:00Z\"}"
+  else printf '%s\n' '{"schema":"abacus.action.v1","action":"stop","issue":"conformance-probe","dry_run":true,"applied":false}'
+  fi ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "lambe"), []byte(fake), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "abacus-adapter")
+	if out, err := exec.Command("go", "build", "-o", bin, "..").CombinedOutput(); err != nil {
+		t.Fatalf("go build adapter: %v\n%s", err, out)
+	}
+	script := filepath.Join("..", "..", "..", "scripts", "factory-conformance.sh")
+	cmd := exec.Command("sh", script, bin)
+	cmd.Env = append(os.Environ(), "LAMBE_BIN="+filepath.Join(dir, "lambe"), "LAMBE_STATE_DIR="+filepath.Join(dir, "state"))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("factory-conformance.sh: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "ok   act resend") {
+		t.Fatalf("conformance output missing act replay:\n%s", out)
 	}
 }
 

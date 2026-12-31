@@ -23,7 +23,7 @@ VERSION=$("$ADAPTER" "$@" version --json 2>/dev/null || true)
 check "version --json is JSON with api_version 1" \
   "printf '%s' \"\$VERSION\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get(\"api_version\")==1 and d.get(\"version\")' 2>/dev/null"
 if [ -n "$VERSION" ]; then
-  for cap in lanes attention runs; do
+  for cap in lanes attention runs queue history; do
     if [ -n "$(has_cap "$cap")" ]; then
       # shellcheck disable=SC2034 # out is expanded by check's eval, not here
       out=$("$ADAPTER" "$@" "$cap" --json 2>/dev/null) || out=""

@@ -102,18 +102,19 @@ type descriptor struct {
 	PID           int    `json:"pid"`
 }
 
-// findDescriptor returns the first live-looking descriptor: schema 1, a
-// token, a loopback address. No liveness probe: a stale descriptor fails
-// the GET and the caller falls back to the CLI.
-func findDescriptor() (descriptor, bool) {
+// findDescriptors returns every live-looking descriptor, in directory
+// order: schema 1, a token, a loopback address. No liveness probe: a stale
+// descriptor fails the GET and the caller tries the next one, then the CLI.
+func findDescriptors() []descriptor {
 	dir := stateDir()
 	if dir == "" {
-		return descriptor{}, false
+		return nil
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "live"))
 	if err != nil {
-		return descriptor{}, false
+		return nil
 	}
+	var out []descriptor
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasPrefix(e.Name(), "stateapi-") || !strings.HasSuffix(e.Name(), ".json") {
 			continue
@@ -133,9 +134,24 @@ func findDescriptor() (descriptor, bool) {
 		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
 			continue
 		}
-		return d, true
+		out = append(out, d)
 	}
-	return descriptor{}, false
+	return out
+}
+
+// tryDescriptors GETs path from each descriptor in turn, returning the first
+// answer whose schema_version is 1.
+func tryDescriptors(ctx context.Context, path string, out any) bool {
+	for _, d := range findDescriptors() {
+		if err := stateGet(ctx, d, path, out); err == nil {
+			if s, ok := out.(interface{ schemaVersion() int }); ok && s.schemaVersion() == 1 {
+				return true
+			}
+			// Fall through on a schema mismatch: a newer daemon may sit
+			// behind a stale descriptor.
+		}
+	}
+	return false
 }
 
 func stateGet(ctx context.Context, d descriptor, path string, out any) error {
@@ -144,7 +160,7 @@ func stateGet(ctx context.Context, d descriptor, path string, out any) error {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+d.BearerToken)
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
@@ -163,6 +179,11 @@ func stateGet(ctx context.Context, d descriptor, path string, out any) error {
 // lambeRun runs the lambe CLI and returns stdout. A non-zero exit with
 // stdout still counts as an answer (doctor reports failures that way).
 func lambeRun(ctx context.Context, args ...string) ([]byte, int, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+	}
 	cmd := exec.CommandContext(ctx, lambeBin(), args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -201,8 +222,15 @@ type lambeNeedsHuman struct {
 
 type lambeSnapshot struct {
 	SchemaVersion int               `json:"schema_version"`
+	Daemon        lambeDaemon       `json:"daemon"`
 	Runs          []lambeRunDoc     `json:"runs"`
 	NeedsHuman    []lambeNeedsHuman `json:"needs_human"`
+}
+
+func (s *lambeSnapshot) schemaVersion() int { return s.SchemaVersion }
+
+type lambeDaemon struct {
+	Machine string `json:"machine"`
 }
 
 type lambeBlocker struct {
@@ -219,8 +247,11 @@ type lambeQueueRow struct {
 
 type lambeQueue struct {
 	SchemaVersion int             `json:"schema_version"`
+	Daemon        lambeDaemon     `json:"daemon"`
 	Rows          []lambeQueueRow `json:"rows"`
 }
+
+func (q *lambeQueue) schemaVersion() int { return q.SchemaVersion }
 
 type lambeHistoryRun struct {
 	Issue     string `json:"issue"`
@@ -234,44 +265,81 @@ type lambeHistoryRun struct {
 
 type lambeHistory struct {
 	SchemaVersion int               `json:"schema_version"`
+	Daemon        lambeDaemon       `json:"daemon"`
 	Runs          []lambeHistoryRun `json:"runs"`
+}
+
+func (h *lambeHistory) schemaVersion() int { return h.SchemaVersion }
+
+// fillDaemonMachine attributes runs with no machine of their own to the
+// daemon that reported them, as the in-process read does.
+func fillDaemonMachine(s *lambeSnapshot) {
+	if s.Daemon.Machine == "" {
+		return
+	}
+	for i := range s.Runs {
+		if s.Runs[i].Machine == "" {
+			s.Runs[i].Machine = s.Daemon.Machine
+		}
+	}
 }
 
 // readSnapshot prefers the state API, falls back to `lambe status -json`.
 func readSnapshot(ctx context.Context) (lambeSnapshot, error) {
-	if d, ok := findDescriptor(); ok {
-		var s lambeSnapshot
-		if err := stateGet(ctx, d, "/api/v1/state", &s); err == nil && s.SchemaVersion == 1 {
-			return s, nil
-		}
+	var s lambeSnapshot
+	if tryDescriptors(ctx, "/api/v1/state", &s) {
+		fillDaemonMachine(&s)
+		return s, nil
 	}
 	out, _, err := lambeRun(ctx, "status", "-json")
 	if err != nil {
 		return lambeSnapshot{}, err
 	}
-	var s lambeSnapshot
 	if err := json.Unmarshal(out, &s); err != nil {
 		return lambeSnapshot{}, err
 	}
+	if s.SchemaVersion != 1 {
+		return lambeSnapshot{}, fmt.Errorf("status: schema_version %d, want 1", s.SchemaVersion)
+	}
+	fillDaemonMachine(&s)
 	return s, nil
 }
 
 func readQueue(ctx context.Context) (lambeQueue, error) {
-	if d, ok := findDescriptor(); ok {
-		var q lambeQueue
-		if err := stateGet(ctx, d, "/api/v1/queue", &q); err == nil && q.SchemaVersion == 1 {
-			return q, nil
-		}
+	var q lambeQueue
+	if tryDescriptors(ctx, "/api/v1/queue", &q) {
+		return q, nil
 	}
 	out, _, err := lambeRun(ctx, "queue", "--json")
 	if err != nil {
 		return lambeQueue{}, err
 	}
-	var q lambeQueue
 	if err := json.Unmarshal(out, &q); err != nil {
 		return lambeQueue{}, err
 	}
+	if q.SchemaVersion != 1 {
+		return lambeQueue{}, fmt.Errorf("queue: schema_version %d, want 1", q.SchemaVersion)
+	}
 	return q, nil
+}
+
+// readHistory prefers the state API, falls back to `lambe history --json`.
+func readHistory(ctx context.Context) (lambeHistory, error) {
+	var h lambeHistory
+	if tryDescriptors(ctx, "/api/v1/history", &h) {
+		return h, nil
+	}
+	out, _, err := lambeRun(ctx, "history", "--json")
+	if err != nil {
+		return lambeHistory{}, err
+	}
+	if err := json.Unmarshal(out, &h); err != nil {
+		return lambeHistory{}, err
+	}
+	if h.SchemaVersion != 1 {
+		return lambeHistory{}, fmt.Errorf("history: schema_version %d, want 1", h.SchemaVersion)
+	}
+	return h, nil
 }
 
 // --- verbs ------------------------------------------------------------------
@@ -496,7 +564,7 @@ func buildAttention(snap lambeSnapshot, q lambeQueue) []attentionItem {
 		if reason == "" {
 			reason = "needs input"
 		}
-		add(attentionItem{Kind: "needs-input", ID: strings.TrimSpace(nh.Issue),
+		add(attentionItem{Kind: "needs-input", ID: strings.TrimSpace(nh.Issue), Host: strings.TrimSpace(snap.Daemon.Machine),
 			Reason: reason, Detail: strings.TrimSpace(nh.Detail), Since: strings.TrimSpace(nh.Since), Tone: "fail"})
 	}
 	for _, r := range snap.Runs {
@@ -525,7 +593,7 @@ func buildAttention(snap lambeSnapshot, q lambeQueue) []attentionItem {
 				detail = "blocked by " + strings.Join(ids, ", ")
 			}
 		}
-		add(attentionItem{Kind: "blocked", ID: strings.TrimSpace(row.ID), Reason: "blocked", Detail: detail, Tone: "warn"})
+		add(attentionItem{Kind: "blocked", ID: strings.TrimSpace(row.ID), Host: strings.TrimSpace(q.Daemon.Machine), Reason: "blocked", Detail: detail, Tone: "warn"})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if pi, pj := attentionPriority(out[i].Kind), attentionPriority(out[j].Kind); pi != pj {
@@ -640,12 +708,9 @@ func runHistory(args []string) int {
 		UpdatedAt string `json:"updated_at,omitempty"`
 	}
 	items := []item{}
-	if d, ok := findDescriptor(); ok {
-		var h lambeHistory
-		if err := stateGet(context.Background(), d, "/api/v1/history", &h); err == nil && h.SchemaVersion == 1 {
-			for _, r := range h.Runs {
-				items = append(items, item{ID: r.Issue, Title: r.Title, State: r.State, Phase: r.Phase, Outcome: r.Outcome, Attempt: r.Attempt, UpdatedAt: r.UpdatedAt})
-			}
+	if h, err := readHistory(context.Background()); err == nil {
+		for _, r := range h.Runs {
+			items = append(items, item{ID: r.Issue, Title: r.Title, State: r.State, Phase: r.Phase, Outcome: r.Outcome, Attempt: r.Attempt, UpdatedAt: r.UpdatedAt})
 		}
 	}
 	emit(map[string]any{"schema_version": 1, "history": items})
