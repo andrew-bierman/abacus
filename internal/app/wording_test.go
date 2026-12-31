@@ -93,6 +93,9 @@ func assertNoAdvice(t *testing.T, state, out string, allowPATH bool) {
 		line = strings.ReplaceAll(line, "abacus addon install", "ADDON")
 		line = strings.ReplaceAll(line, "is not installed", "is absent")
 		line = strings.ReplaceAll(line, "not installed", "absent")
+		line = strings.ReplaceAll(line, `"not_installed"`, `"absent"`) // a JSON key, not advice
+		// Board has no release binary: its one honest fix is the pinned npm command.
+		line = strings.ReplaceAll(line, "Put board on PATH, or run `npm install -g @vercel/board@0.54.0`", "ADDON")
 		line = addonFixRE.ReplaceAllString(line, "")
 		if m := bannedAdvice.FindString(line); m != "" {
 			t.Errorf("%s: %q appears in %q", state, m, line)
@@ -230,6 +233,7 @@ func TestBuiltInSentencesCarryNoAdvice(t *testing.T) {
 				s := core.AddonProblem(tool, why)
 				s = strings.ReplaceAll(s, "`abacus addon install "+tool+"`", "")
 				s = strings.ReplaceAll(s, "(or put "+tool+" on PATH)", "")
+				s = strings.ReplaceAll(s, "Put board on PATH, or run `npm install -g @vercel/board@0.54.0`", "") // board's one honest fix
 				s = strings.ReplaceAll(s, "is not installed", "is absent")
 				if bannedAdvice.MatchString(s) || bannedPATH.MatchString(s) {
 					t.Errorf("%q", s)
