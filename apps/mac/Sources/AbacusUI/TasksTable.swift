@@ -163,6 +163,9 @@ final class TasksTableHost {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(c, selector: #selector(TaskTableCoordinator.clipResized(_:)),
+                                               name: NSView.frameDidChangeNotification, object: scroll.contentView)
     }
 }
 
@@ -267,7 +270,14 @@ final class TaskTableCoordinator: NSObject, NSTableViewDataSource, NSTableViewDe
         }
     }
 
+    /// The clip view changes after the columns were sized when the window is laid out or a scroller starts to take room.
+    @objc func clipResized(_ note: Notification) {
+        if let table, width > 0 { applyWidths(table) }
+    }
+
     private func applyWidths(_ table: NSTableView) {
+        let clip = table.enclosingScrollView?.contentView.bounds.width ?? 0
+        let width = clip > 0 ? min(self.width, clip) : self.width
         for (c, w) in zip(table.tableColumns, TaskTableLayout.widths(cols, available: width)) { c.width = w }
         // What AppKit puts around and between columns differs between macOS versions, so measure where the last one ends and
         // take what is over off the columns with room to give.

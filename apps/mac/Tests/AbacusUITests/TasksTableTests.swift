@@ -63,6 +63,22 @@ import Testing
         #expect(TaskTableLayout.columns(TaskColumns(width: table, allWorkspaces: false)).contains(.priority))
     }
 
+    @Test func theColumnsFollowTheClipViewWhenAScrollerStartsToTakeRoom() throws {
+        let host = TasksTableHost()
+        let scroll = host.scroll
+        scroll.scrollerStyle = .overlay
+        scroll.frame = NSRect(x: 0, y: 0, width: 479, height: 300)
+        scroll.tile()
+        host.coordinator.update(rows: (0..<40).map { row($0) }, marks: [], selection: .constant([]), sort: [], onSort: { _ in },
+                                columns: TaskColumns(width: 479, allWorkspaces: false), width: 479,
+                                actions: TaskTableActions(toggleMarks: { _ in }, begin: { _, _ in }, showHistory: { _ in }, openInNewWindow: { _ in }))
+        scroll.scrollerStyle = .legacy
+        scroll.tile()
+        let table = try #require(scroll.documentView)
+        #expect(scroll.contentView.bounds.width < 479)
+        #expect(table.frame.width <= scroll.contentView.bounds.width + 0.5, "\(table.frame.width) in \(scroll.contentView.bounds.width)")
+    }
+
     // MARK: menu
 
     @Test func theMenuOffersTheSameVerbsAsTheSwiftUIMenu() {
