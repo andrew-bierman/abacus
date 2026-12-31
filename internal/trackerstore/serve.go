@@ -1,9 +1,14 @@
 // Serve implements the task-store protocol v1 (one JSON request on stdin,
 // one JSON response on stdout) over taskstore's files adapter. It is the
-// bridge lambe's `tracker.kind: command` profile and taskstore's command
-// adapter both speak: no new spec, no lambe-specific code. The store lives
-// in <dir>/.tasks, one JSON file per task, exactly as taskstore's files
-// adapter writes it.
+// bridge a command tracker (or taskstore's command adapter) speaks: no
+// new spec, no tracker-specific code. The store lives in <dir>/.tasks,
+// one JSON file per task, exactly as taskstore's files adapter writes it.
+//
+// taskstore v0.4.0 has no multi-op transaction or conditional update:
+// each TaskStore call locks .tasks/.lock separately, so a guard read
+// followed by a write can race another process. Serve therefore takes
+// one lock (see acquireServeLock) around the whole dispatch, making
+// guarded operations and attempt writes atomic across processes.
 package trackerstore
 
 import (
@@ -29,6 +34,19 @@ func OpenWritable(dir, actor string) (taskstore.TaskStore, error) {
 		Adapter:  taskstore.AdapterFiles,
 		Files:    &taskstore.FilesConfig{Dir: filepath.Join(dir, ".tasks")},
 		ReadOnly: false,
+		Actor:    actor,
+		Timeout:  30 * time.Second,
+	})
+}
+
+// OpenReadOnly opens the files store in dir read-only: it creates
+// nothing, so read methods never leave a .tasks directory behind.
+func OpenReadOnly(dir, actor string) (taskstore.TaskStore, error) {
+	return taskstore.Open(taskstore.Config{
+		Path:     dir,
+		Adapter:  taskstore.AdapterFiles,
+		Files:    &taskstore.FilesConfig{Dir: filepath.Join(dir, ".tasks")},
+		ReadOnly: true,
 		Actor:    actor,
 		Timeout:  30 * time.Second,
 	})
@@ -69,6 +87,11 @@ func Serve(ctx context.Context, dir string, in io.Reader, out io.Writer) error {
 		_, _ = fmt.Fprintln(out, `{"version":1,"error":{"code":"unsupported","message":"protocol version must be 1"}}`)
 		return nil
 	}
+	unlock, err := acquireServeLock(ctx, dir)
+	if err != nil {
+		return fmt.Errorf("tracker serve: lock: %w", err)
+	}
+	defer unlock()
 	resp := dispatch(ctx, dir, req)
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
@@ -90,7 +113,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 			"metadata": true, "mutable_labels": true, "revision": true,
 		})
 	case "dispatchable":
-		// Lambe nests the query: {"query": {Statuses, IDs, ...}}.
+		// Callers nest the query: {"query": {Statuses, IDs, ...}}.
 		var wrapped struct {
 			Query *struct {
 				Statuses      []string          `json:"Statuses"`
@@ -128,9 +151,16 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 				return t.DeferUntil != nil && t.DeferUntil.After(now)
 			})
 		}
+		// Blocker status must be judged against every task, not just the
+		// filtered result: a blocker filtered out by Statuses would
+		// otherwise look closed and mark a blocked task dispatchable.
+		all, err := listAllFor(ctx, dir)
+		if err != nil {
+			return errResp("tracker_response", err.Error())
+		}
 		out := make([]wireIssue, 0, len(tasks))
 		for _, t := range tasks {
-			out = append(out, toWire(t, tasks))
+			out = append(out, toWire(t, all))
 		}
 		return okResp(out)
 	case "claim":
@@ -148,7 +178,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err != nil {
 			return claimErr(err)
 		}
-		return okResp(toWire(t, nil))
+		return okResp(wireFor(ctx, dir, t))
 	case "release", "heartbeat":
 		var p struct {
 			ID string `json:"id"`
@@ -188,7 +218,9 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		}
 		cutoff := time.Now().Add(-time.Duration(p.OlderThanMS) * time.Millisecond)
 		for _, t := range tasks {
-			if t.Status != taskstore.StatusInProgress || (t.UpdatedAt != nil && !t.UpdatedAt.Before(cutoff)) {
+			// Unknown age (nil UpdatedAt) is not stale: only reclaim a
+			// task whose last touch is provably before the cutoff.
+			if t.Status != taskstore.StatusInProgress || t.UpdatedAt == nil || !t.UpdatedAt.Before(cutoff) {
 				continue
 			}
 			if len(p.IDs) > 0 && !contains(p.IDs, t.ID) {
@@ -241,8 +273,8 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 			return errResp("tracker_request", err.Error())
 		}
 		if p.Key != "" {
-			if tasks, err := store.List(ctx, taskstore.ListQuery{IncludeClosed: true, Metadata: map[string]string{"lambe_key": p.Key}}); err == nil && len(tasks) > 0 {
-				return okResp(toWire(tasks[0], tasks))
+			if tasks, err := store.List(ctx, taskstore.ListQuery{IncludeClosed: true, Metadata: map[string]string{"key": p.Key}}); err == nil && len(tasks) > 0 {
+				return okResp(wireFor(ctx, dir, tasks[0]))
 			}
 		}
 		meta := map[string]string{}
@@ -250,7 +282,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 			meta[k] = v
 		}
 		if p.Key != "" {
-			meta["lambe_key"] = p.Key
+			meta["key"] = p.Key
 		}
 		var prio *int
 		if p.Spec.Priority != 0 {
@@ -261,7 +293,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
-		return okResp(toWire(t, nil))
+		return okResp(wireFor(ctx, dir, t))
 	case "put_attempt":
 		var p struct {
 			Attempt attemptWire `json:"attempt"`
@@ -323,7 +355,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
-		return okResp(toWire(t, nil))
+		return okResp(wireFor(ctx, dir, t))
 	case "rename_task":
 		var p struct {
 			ID         string `json:"id"`
@@ -383,6 +415,9 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err := params(&p); err != nil {
 			return errResp("tracker_response", err.Error())
 		}
+		if !validTaskID(p.ID) {
+			return errResp("tracker_request", fmt.Sprintf("invalid task id %q", p.ID))
+		}
 		store, err := OpenWritable(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
@@ -401,7 +436,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 				}
 			}
 		}
-		if err := os.Remove(filepath.Join(dir, ".tasks", p.ID+".json")); err != nil {
+		if err := os.Remove(taskFilePath(dir, p.ID)); err != nil {
 			return errResp("tracker_request", err.Error())
 		}
 		return okResp(map[string]any{})
@@ -438,7 +473,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err := params(&p); err != nil {
 			return errResp("tracker_response", err.Error())
 		}
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
@@ -455,7 +490,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err := params(&p); err != nil {
 			return errResp("tracker_response", err.Error())
 		}
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
@@ -533,10 +568,10 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if _, err := store.Update(ctx, p.ID, taskstore.UpdateInput{Status: &nh}); err != nil {
 			return writeErr(err)
 		}
-		if err := store.SetMetadata(ctx, p.ID, "lambe_needs_human_reason", p.Reason); err != nil {
+		if err := store.SetMetadata(ctx, p.ID, "needs_human_reason", p.Reason); err != nil {
 			return writeErr(err)
 		}
-		if err := store.SetMetadata(ctx, p.ID, "lambe_last_gate_output", p.LastGateOutput); err != nil {
+		if err := store.SetMetadata(ctx, p.ID, "last_gate_output", p.LastGateOutput); err != nil {
 			return writeErr(err)
 		}
 		return okResp(map[string]any{})
@@ -551,7 +586,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
-		if err := store.SetMetadata(ctx, p.ID, "lambe_tombstone", "1"); err != nil {
+		if err := store.SetMetadata(ctx, p.ID, "tombstone", "1"); err != nil {
 			return writeErr(err)
 		}
 		return okResp(map[string]any{})
@@ -562,11 +597,11 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err := params(&p); err != nil {
 			return errResp("tracker_response", err.Error())
 		}
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
-		v, err := store.GetMetadata(ctx, p.ID, "lambe_tombstone")
+		v, err := store.GetMetadata(ctx, p.ID, "tombstone")
 		if err != nil {
 			return writeErr(err)
 		}
@@ -578,7 +613,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err := params(&p); err != nil {
 			return errResp("tracker_response", err.Error())
 		}
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
@@ -595,7 +630,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if err := params(&p); err != nil {
 			return errResp("tracker_response", err.Error())
 		}
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
@@ -625,7 +660,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		// Idempotent no-op: the files store has no formula registry.
 		return okResp(map[string]any{})
 	case "revision":
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
@@ -645,7 +680,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if len(p.StateNames) == 0 {
 			return okResp([]any{})
 		}
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
 		}
@@ -660,7 +695,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 				continue
 			}
 			row := toSymphony(t, tasks)
-			// Echo the requested name: lambe rejects rows whose state
+			// Echo the requested name: callers reject rows whose state
 			// was not requested, and the files store has no native names
 			// beyond taskstore statuses.
 			row.State = name
@@ -677,9 +712,13 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 		if len(p.IssueIDs) == 0 {
 			return okResp([]any{})
 		}
-		store, err := OpenWritable(dir, req.Actor)
+		store, err := OpenReadOnly(dir, req.Actor)
 		if err != nil {
 			return errResp("tracker_request", err.Error())
+		}
+		all, err := listAllFor(ctx, dir)
+		if err != nil {
+			return errResp("tracker_response", err.Error())
 		}
 		out := []symphonyIssue{}
 		for _, id := range p.IssueIDs {
@@ -687,7 +726,7 @@ func dispatch(ctx context.Context, dir string, req serveRequest) serveResponse {
 			if err != nil {
 				continue // invisible IDs are omitted
 			}
-			out = append(out, toSymphony(t, nil))
+			out = append(out, toSymphony(t, all))
 		}
 		return okResp(out)
 	default:
@@ -765,10 +804,10 @@ func writeErr(err error) serveResponse {
 	}
 }
 
-// listFor reads tasks matching the lambe dispatchable query. Statuses are
+// listFor reads tasks matching a dispatchable query. Statuses are
 // matched against the normalized status; "ready" selects open tasks.
 func listFor(ctx context.Context, dir string, statuses, ids, labels []string, metadata map[string]string, includeClosed bool) ([]taskstore.Task, error) {
-	store, err := OpenWritable(dir, "")
+	store, err := OpenReadOnly(dir, "")
 	if err != nil {
 		return nil, err
 	}
@@ -783,6 +822,61 @@ func listFor(ctx context.Context, dir string, statuses, ids, labels []string, me
 		}
 	}
 	return store.List(ctx, q)
+}
+
+// listAllFor returns every task, closed included, for blocker lookups.
+// It is read-only and creates nothing.
+func listAllFor(ctx context.Context, dir string) ([]taskstore.Task, error) {
+	store, err := OpenReadOnly(dir, "")
+	if err != nil {
+		return nil, err
+	}
+	return store.List(ctx, taskstore.ListQuery{IncludeClosed: true})
+}
+
+// wireFor renders t with blocker status judged against the full store.
+func wireFor(ctx context.Context, dir string, t taskstore.Task) wireIssue {
+	if all, err := listAllFor(ctx, dir); err == nil {
+		return toWire(t, all)
+	}
+	return toWire(t, nil)
+}
+
+// validTaskID mirrors taskstore's files adapter ID rules, so a delete
+// can never escape .tasks/ via "../" or a separator.
+func validTaskID(id string) bool {
+	if id == "" || id == "." || id == ".." || strings.HasSuffix(id, ".") || strings.HasSuffix(id, " ") {
+		return false
+	}
+	for _, r := range id {
+		if r < ' ' || r == 0x7f {
+			return false
+		}
+	}
+	return !strings.ContainsAny(id, "/\\:<>|?*")
+}
+
+func taskFilePath(dir, id string) string {
+	return filepath.Join(dir, ".tasks", id+".json")
+}
+
+// isDispatchable: open and no blocker still non-closed. A non-nil all
+// (even empty) is the full store; nil falls back to "no blockers".
+func isDispatchable(t taskstore.Task, all []taskstore.Task) bool {
+	if all == nil {
+		return t.Status == taskstore.StatusOpen && len(t.BlockedBy) == 0
+	}
+	if t.Status != taskstore.StatusOpen {
+		return false
+	}
+	for _, b := range t.BlockedBy {
+		for _, o := range all {
+			if o.ID == b.ID && o.Status != taskstore.StatusClosed {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 type wireBlocker struct {
@@ -818,19 +912,7 @@ func toWire(t taskstore.Task, all []taskstore.Task) wireIssue {
 	for _, b := range t.BlockedBy {
 		blocked = append(blocked, wireBlocker{ID: b.ID, Title: b.Title})
 	}
-	// Dispatchable: open and no blocker still open. Without the full
-	// list, fall back to "no blockers recorded".
-	dispatchable := t.Status == taskstore.StatusOpen && len(t.BlockedBy) == 0
-	if len(all) > 0 {
-		dispatchable = t.Status == taskstore.StatusOpen
-		for _, b := range t.BlockedBy {
-			for _, o := range all {
-				if o.ID == b.ID && o.Status != taskstore.StatusClosed {
-					dispatchable = false
-				}
-			}
-		}
-	}
+	dispatchable := isDispatchable(t, all)
 	return wireIssue{
 		ID: t.ID, Title: t.Title, Status: string(t.Status), State: string(t.Status),
 		Assignee: t.Assignee, Revision: t.Revision, Metadata: t.Metadata,
@@ -857,7 +939,7 @@ type attemptWire struct {
 }
 
 func attemptsPath(dir string) string {
-	return filepath.Join(dir, ".lambe", "attempts.json")
+	return filepath.Join(dir, ".tracker", "attempts.json")
 }
 
 func readAttempts(dir string) ([]attemptWire, error) {
@@ -907,7 +989,26 @@ func writeAttempts(dir string, all []attemptWire) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, b, 0o644)
+	// Atomic rename: readers never see a torn file. Callers hold the
+	// serve lock, so the read-modify-write in putAttempt is atomic too.
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".attempts-")
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Rename(tmp.Name(), p); err != nil {
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	return nil
 }
 
 type symphonyIssue struct {
@@ -937,17 +1038,7 @@ func toSymphony(t taskstore.Task, all []taskstore.Task) symphonyIssue {
 	for _, b := range t.BlockedBy {
 		blocked = append(blocked, wireBlocker{ID: b.ID, Title: b.Title})
 	}
-	dispatchable := t.Status == taskstore.StatusOpen && len(t.BlockedBy) == 0
-	if len(all) > 0 {
-		dispatchable = t.Status == taskstore.StatusOpen
-		for _, b := range t.BlockedBy {
-			for _, o := range all {
-				if o.ID == b.ID && o.Status != taskstore.StatusClosed {
-					dispatchable = false
-				}
-			}
-		}
-	}
+	dispatchable := isDispatchable(t, all)
 	var desc *string
 	if t.Description != "" {
 		desc = &t.Description
