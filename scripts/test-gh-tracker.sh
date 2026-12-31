@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fake-gh test for scripts/gh-tracker. No network, no real issues.
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+unset CDPATH
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 TMP=${TMPDIR:-"$HOME/.cache/abacus-addons/tmp"}/gh-tracker-test
 rm -rf "$TMP"; mkdir -p "$TMP/bin"
 cat > "$TMP/bin/gh" <<'FAKE'
