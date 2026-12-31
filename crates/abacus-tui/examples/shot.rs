@@ -27,7 +27,7 @@ fn main() {
         Box::new(BoardTab::demo()),
         Box::new(tasks),
         Box::new(LeasesTab::demo()),
-        Box::new(QueuesTab::demo_placeholder()),
+        Box::new(QueuesTab::demo()),
         Box::new(AgentsTab::demo_placeholder()),
         Box::new(FactoryTab::demo_placeholder()),
     ];

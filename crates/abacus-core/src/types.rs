@@ -271,6 +271,14 @@ pub struct QueueRun {
     pub stalled: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub workflow: String,
+    #[serde(skip, default)]
+    pub session: String,
+    #[serde(skip, default)]
+    pub attempt: i64,
+    #[serde(skip, default)]
+    pub actor: String,
+    #[serde(skip, default)]
+    pub last_event_age: String,
     #[serde(flatten)]
     pub origin: Origin,
 }

@@ -563,6 +563,10 @@ pub fn queues_report() -> QueuesReport {
                 phase: "gating".into(),
                 machine: "operators-mac".into(),
                 workflow: "general".into(),
+                session: "ses-t1".into(),
+                attempt: 2,
+                actor: "lambe@operators-mac".into(),
+                last_event_age: "30s".into(),
                 ..Default::default()
             },
             QueueRun {
@@ -570,6 +574,9 @@ pub fn queues_report() -> QueuesReport {
                 state: "deferred".into(),
                 phase: "deferred".into(),
                 machine: "operators-mac".into(),
+                attempt: 1,
+                actor: "lambe@operators-mac".into(),
+                last_event_age: "n/a".into(),
                 ..Default::default()
             },
             QueueRun {
@@ -579,6 +586,9 @@ pub fn queues_report() -> QueuesReport {
                 machine: "operators-mac".into(),
                 stalled: true,
                 workflow: "review".into(),
+                attempt: 1,
+                actor: "lambe@operators-mac".into(),
+                last_event_age: "12m".into(),
                 ..Default::default()
             },
         ],

@@ -1,102 +1,253 @@
-//! The Queues tab: runs, queue, attention and history.
-//!
-//! Demo data matches `abacus-go queues --demo --json`.
+//! The Queues tab: supervised runs, the waiting queue, attention and history.
 
+use abacus_core::{QueueRun, QueuesReport, WorkspaceItem, WorkspaceReport, demo_workspace, queues_report};
+use tui_kit::ratatui::Frame;
 use tui_kit::ratatui::crossterm::event::{KeyCode, KeyEvent};
-use tui_kit::{Binding, Cursor, Flow, Row, Sidebar, blank, bold, line, seg, selectable};
+use tui_kit::ratatui::layout::Rect;
+use tui_kit::ratatui::style::Style;
+use tui_kit::ratatui::text::{Line, Span};
+use tui_kit::{Binding, Flow, MUTED, PINK, TEXT};
+use unicode_width::UnicodeWidthStr;
 
-use crate::{Tab, TabView};
-use crate::render::run_glyph;
-
-#[derive(Clone, Debug)]
-pub struct Run {
-    pub issue: String,
-    pub state: String,
-    pub phase: String,
-    pub machine: String,
-    pub workflow: Option<String>,
-    pub stalled: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct QueueItem {
-    pub id: String,
-    pub title: String,
-    pub blocked: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct Attention {
-    pub issue: String,
-    pub reason: String,
-    pub detail: String,
-}
-
-#[derive(Clone, Debug)]
-pub struct HistoryItem {
-    pub issue: String,
-    pub title: Option<String>,
-    pub outcome: String,
-    pub updated_at: String,
-}
+use crate::Tab;
+use crate::render::{draw_lines, pane, run_glyph, split_panes};
 
 pub struct QueuesTab {
-    runs: Vec<Run>,
-    queue: Vec<QueueItem>,
-    attention: Vec<Attention>,
-    history: Vec<HistoryItem>,
-    cursor: Cursor,
-    show_detail: bool,
+    report: QueuesReport,
+    workspace: WorkspaceReport,
+    cursor: usize,
+    scroll: usize,
 }
 
 impl QueuesTab {
-    pub fn demo_placeholder() -> Self { Self::demo() }
-
     pub fn demo() -> Self {
+        let report = queues_report();
+        let items: Vec<WorkspaceItem> = report
+            .runs
+            .iter()
+            .map(|r| WorkspaceItem {
+                kind: "run".into(),
+                id: r.issue.clone(),
+                host: r.machine.clone(),
+            })
+            .collect();
+        let workspace = demo_workspace(&items);
         QueuesTab {
-            runs: vec![
-                Run { issue: "T-1".into(), state: "running".into(), phase: "gating".into(), machine: "operators-mac".into(), workflow: Some("general".into()), stalled: false },
-                Run { issue: "T-2".into(), state: "deferred".into(), phase: "deferred".into(), machine: "operators-mac".into(), workflow: None, stalled: false },
-                Run { issue: "T-3".into(), state: "running".into(), phase: "running".into(), machine: "operators-mac".into(), workflow: Some("review".into()), stalled: true },
-            ],
-            queue: vec![
-                QueueItem { id: "Q-1".into(), title: "ready task".into(), blocked: false },
-                QueueItem { id: "Q-2".into(), title: "blocked task".into(), blocked: true },
-            ],
-            attention: vec![Attention {
-                issue: "T-2".into(),
-                reason: "gate_failed".into(),
-                detail: "gh:pr rejected: merge conflict".into(),
-            }],
-            history: vec![
-                HistoryItem { issue: "H-2".into(), title: Some("gate red task".into()), outcome: "stopped: gate red".into(), updated_at: "2026-11-19T12:00:00Z".into() },
-                HistoryItem { issue: "H-1".into(), title: Some("restart interrupted task".into()), outcome: "interrupted".into(), updated_at: "2026-11-19T11:00:00Z".into() },
-                HistoryItem { issue: "H-3".into(), title: None, outcome: "completed".into(), updated_at: "2026-11-19T10:00:00Z".into() },
-            ],
-            cursor: Cursor::default(),
-            show_detail: false,
+            report,
+            workspace,
+            cursor: 0,
+            scroll: 0,
         }
     }
 
-    fn detail(&self, idx: usize) -> Vec<Row> {
-        let r = &self.runs[idx];
-        let mut out = vec![
-            line(bold(&r.issue, tui_kit::TEXT)),
-            line(seg(format!("{} {} · phase {}", run_glyph(&r.state), r.state, r.phase), tui_kit::MUTED)),
-            blank(),
-            Row::new(vec![seg(format!("{:<13}", "machine"), tui_kit::MUTED), seg(r.machine.clone(), tui_kit::TEXT)]),
-            Row::new(vec![seg(format!("{:<13}", "workflow"), tui_kit::MUTED), seg(r.workflow.clone().unwrap_or_else(|| "-".into()), tui_kit::TEXT)]),
-            Row::new(vec![seg(format!("{:<13}", "stalled"), tui_kit::MUTED), seg(if r.stalled { "yes" } else { "no" }.to_string(), tui_kit::TEXT)]),
-        ];
-        if !self.attention.is_empty() {
-            out.push(blank());
-            out.push(line(bold("Needs attention", tui_kit::FAINT)));
-            for a in &self.attention {
-                out.push(line(seg(format!("{}  {}  {}", a.issue, a.reason, a.detail), tui_kit::TEXT)));
+    fn run_item(run: &QueueRun) -> WorkspaceItem {
+        WorkspaceItem {
+            kind: "run".into(),
+            id: run.issue.clone(),
+            host: run.machine.clone(),
+        }
+    }
+
+    fn list_lines(&self, width: usize) -> Vec<Line<'static>> {
+        let r = &self.report;
+        let mut out: Vec<Line<'static>> = Vec::new();
+        if r.runs.is_empty() {
+            out.push(Line::from(Span::styled("no runs yet", Style::new().fg(MUTED))));
+        } else {
+            let issue_w = r.runs.iter().map(|x| x.issue.width()).max().unwrap_or(1);
+            let state_cell = |x: &QueueRun| {
+                let state = if x.state.is_empty() { "-" } else { &x.state };
+                format!("{} {}", run_glyph(&x.state), state)
+            };
+            let state_w = r.runs.iter().map(|x| state_cell(x).width()).max().unwrap_or(1);
+            let any_stalled = r.runs.iter().any(|x| x.stalled);
+            let flag_w = if any_stalled { 9 } else { 0 };
+            let phase_w = r
+                .runs
+                .iter()
+                .map(|x| if x.phase.is_empty() { 1 } else { x.phase.width() })
+                .max()
+                .unwrap_or(1);
+            let machine_w = r
+                .runs
+                .iter()
+                .map(|x| if x.machine.is_empty() { 1 } else { x.machine.width() })
+                .max()
+                .unwrap_or(1);
+            let workflow_w = r
+                .runs
+                .iter()
+                .map(|x| if x.workflow.is_empty() { 1 } else { x.workflow.width() })
+                .max()
+                .unwrap_or(1);
+            for (i, run) in r.runs.iter().enumerate() {
+                let selected = i == self.cursor;
+                let marker = if selected { "▸ " } else { "  " };
+                let flag = if run.stalled {
+                    if selected {
+                        "(stalled)".to_string()
+                    } else {
+                        " stalled ".to_string()
+                    }
+                } else {
+                    String::new()
+                };
+                let phase = if run.phase.is_empty() { "-" } else { &run.phase };
+                let machine = if run.machine.is_empty() { "-" } else { &run.machine };
+                let workflow = if run.workflow.is_empty() { "-" } else { &run.workflow };
+                let last = if run.last_event_age.is_empty() { "-" } else { &run.last_event_age };
+                let mut line = format!(
+                    "{marker}{:<issue_w$}  {:<state_w$}  ",
+                    run.issue,
+                    state_cell(run),
+                );
+                if any_stalled {
+                    line.push_str(&format!("{flag:<flag_w$}  "));
+                }
+                line.push_str(&format!(
+                    "{phase:<phase_w$}  {machine:<machine_w$}  {workflow:<workflow_w$}  {last}"
+                ));
+                let line = fit_line(line, width);
+                let style = if selected {
+                    Style::new().fg(PINK)
+                } else {
+                    Style::new().fg(TEXT)
+                };
+                out.push(Line::from(Span::styled(line, style)));
+            }
+        }
+        if !r.queue.is_empty() {
+            let id_w = r.queue.iter().map(|q| q.id.width()).max().unwrap_or(1);
+            out.push(Line::default());
+            out.push(Line::from(Span::styled(
+                format!("Queue {}", r.queue.len()),
+                Style::new().fg(TEXT),
+            )));
+            for q in &r.queue {
+                let state = if q.blocked {
+                    format!(" {:<7} ", "blocked")
+                } else {
+                    "ready".to_string()
+                };
+                out.push(Line::from(Span::styled(
+                    fit_line(
+                        format!(
+                            "  {:<id_w$}  {:<9}  {}",
+                            q.id, state, q.title
+                        ),
+                        width,
+                    ),
+                    Style::new().fg(if q.blocked { MUTED } else { TEXT }),
+                )));
+            }
+        }
+        if !r.attention.is_empty() {
+            let issue_w = r.attention.iter().map(|a| a.issue.width()).max().unwrap_or(1);
+            let reason_w = r.attention.iter().map(|a| a.reason.width()).max().unwrap_or(1);
+            out.push(Line::default());
+            out.push(Line::from(Span::styled(
+                format!("Needs attention {}", r.attention.len()),
+                Style::new().fg(TEXT),
+            )));
+            for a in &r.attention {
+                out.push(Line::from(Span::styled(
+                    fit_line(
+                        format!(
+                            "  {:<issue_w$}  {:<reason_w$}  {}",
+                            a.issue, a.reason, a.detail
+                        ),
+                        width,
+                    ),
+                    Style::new().fg(TEXT),
+                )));
             }
         }
         out
     }
+
+    fn detail_lines(&self, run: &QueueRun) -> Vec<Line<'static>> {
+        let field = |label: &str, value: &str| {
+            Line::from(vec![
+                Span::styled(format!("{label:<11}"), Style::new().fg(MUTED)),
+                Span::styled(
+                    if value.is_empty() { "-".to_string() } else { value.to_string() },
+                    Style::new().fg(TEXT),
+                ),
+            ])
+        };
+        let state = if run.state.is_empty() { "-" } else { &run.state };
+        let head = if run.stalled {
+            format!("{}  {state}  stalled", run.issue)
+        } else {
+            format!("{}  {state}", run.issue)
+        };
+        let attempt = run.attempt.to_string();
+        let mut out = vec![
+            Line::from(Span::styled(head, Style::new().fg(TEXT))),
+            Line::default(),
+            field("phase", &run.phase),
+            field("workflow", &run.workflow),
+            field("session", &run.session),
+            field("attempt", &attempt),
+            field("machine", &run.machine),
+            field("actor", &run.actor),
+            field("last event", &run.last_event_age),
+        ];
+        let item = Self::run_item(run);
+        let (placed, cands) = self.workspace.for_item(&item);
+        if let Some(p) = placed {
+            out.push(Line::default());
+            let where_text = if p.label.is_empty() { &p.session } else { &p.label };
+            out.push(field("where", where_text));
+            if !p.host.is_empty() {
+                out.push(field("host", &p.host));
+            }
+            if !p.session.is_empty() && p.session != p.label {
+                out.push(field("session", &p.session));
+            }
+            if !p.tab.is_empty() {
+                out.push(field("tab", &p.tab));
+            }
+            let word = match p.r#match.as_str() {
+                "exact" => "exact",
+                "label" => "by label",
+                "host-not-configured" => "machine not configured",
+                other => other,
+            };
+            out.push(field("match", word));
+        } else if !cands.is_empty() {
+            out.push(Line::default());
+            out.push(field("where", &format!("ambiguous: {} claim it", cands.len())));
+            for c in cands {
+                let where_text = if c.label.is_empty() { &c.session } else { &c.label };
+                out.push(Line::from(Span::styled(
+                    format!("  {where_text}"),
+                    Style::new().fg(TEXT),
+                )));
+            }
+        }
+        for a in &self.report.attention {
+            if a.issue == run.issue {
+                out.push(Line::default());
+                out.push(Line::from(Span::styled(
+                    format!("needs attention: {}", a.reason),
+                    Style::new().fg(tui_kit::AMBER),
+                )));
+                out.push(Line::from(Span::styled(
+                    format!("  {}", a.detail),
+                    Style::new().fg(TEXT),
+                )));
+            }
+        }
+        out
+    }
+}
+
+fn fit_line(mut line: String, width: usize) -> String {
+    if line.width() > width {
+        line = tui_kit::fit(&line, width);
+    }
+    line
 }
 
 impl Tab for QueuesTab {
@@ -108,75 +259,57 @@ impl Tab for QueuesTab {
         "Queues"
     }
 
-    fn render(&mut self, w: u16, _h: u16) -> TabView {
-        self.cursor.clamp(self.runs.len());
-        let mut body: Vec<Row> = Vec::new();
-        for (i, r) in self.runs.iter().enumerate() {
-            let mut left = vec![
-                seg(format!("{}  ", r.issue), tui_kit::TEXT),
-                seg(format!("{} {}", run_glyph(&r.state), r.state), tui_kit::TEXT),
-            ];
-            if r.stalled {
-                left.push(seg("  (stalled)", tui_kit::AMBER));
+    fn direct(&self) -> bool {
+        true
+    }
+
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
+        self.cursor = self.cursor.min(self.report.runs.len().saturating_sub(1));
+        let mut title = format!("Runs {}", self.report.runs.len());
+        if self.report.runs.is_empty() {
+            title = "Queues".into();
+        }
+        if self.report.header.reason.contains("demo data") {
+            title.push_str(" · demo data");
+        }
+        let (left, right) = split_panes(area);
+        let inner = pane(frame, left, &title, true);
+        let width = inner.width as usize;
+        let mut lines = self.list_lines(width);
+        let skip = self.scroll.min(lines.len().saturating_sub(1));
+        lines = lines.split_off(skip.min(lines.len()));
+        draw_lines(frame, inner, lines);
+        if let Some(right) = right {
+            let inner = pane(frame, right, "Run", false);
+            if let Some(run) = self.report.runs.get(self.cursor) {
+                draw_lines(frame, inner, self.detail_lines(run));
             }
-            body.push(selectable(Row::new(left), i == self.cursor.at));
         }
-        body.push(blank());
-        body.push(line(bold(format!("Queue {}", self.queue.len()), tui_kit::FAINT)));
-        for q in &self.queue {
-            body.push(line(seg(
-                format!("{}  {}  {}", q.id, if q.blocked { "(blocked)" } else { "ready" }, q.title),
-                tui_kit::TEXT,
-            )));
-        }
-        body.push(blank());
-        body.push(line(bold(format!("Needs attention {}", self.attention.len()), tui_kit::FAINT)));
-        for a in &self.attention {
-            body.push(line(seg(format!("{}  {}  {}", a.issue, a.reason, a.detail), tui_kit::TEXT)));
-        }
-        body.push(blank());
-        body.push(line(bold(format!("History {}", self.history.len()), tui_kit::FAINT)));
-        for h in &self.history {
-            body.push(line(seg(
-                format!("{}  {}  {}", h.issue, h.outcome, h.title.as_deref().unwrap_or("-")),
-                tui_kit::MUTED,
-            )));
-        }
-        let detail = self.runs.get(self.cursor.at).map(|_| self.detail(self.cursor.at)).unwrap_or_default();
-        TabView {
-            sidebar: Sidebar {
-                header: vec![line(seg(format!("{} runs · demo data", self.runs.len()), tui_kit::MUTED))],
-                body,
-                selected: self.cursor.at,
-                footer: Vec::new(),
-            },
-            detail,
-            show_detail: tui_kit::is_narrow(w) && self.show_detail,
-            scroll: 0,
-        }
+    }
+
+    fn render(&mut self, _w: u16, _h: u16) -> crate::TabView {
+        crate::TabView::default()
     }
 
     fn key(&mut self, key: KeyEvent) -> Flow {
         match key.code {
-            KeyCode::Char('j') | KeyCode::Down => self.cursor.down(1, self.runs.len()),
-            KeyCode::Char('k') | KeyCode::Up => self.cursor.up(1),
-            KeyCode::Enter => self.show_detail = !self.show_detail,
-            KeyCode::Esc => self.show_detail = false,
+            KeyCode::Char('j') | KeyCode::Down => {
+                if self.cursor + 1 < self.report.runs.len() {
+                    self.cursor += 1;
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::PageDown => self.scroll = self.scroll.saturating_add(8),
+            KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(8),
             _ => {}
         }
         Flow::Continue
     }
 
     fn bindings(&self) -> Vec<Binding<()>> {
-        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| Binding { action: (), keys, show, short, help };
-        vec![
-            b(&["j", "down"], "↑↓", "move", "move between runs"),
-            b(&["enter"], "enter", "details", "open the selected run"),
-            b(&["r"], "r", "refresh", "refresh the queues"),
-        ]
-    }
-
-    fn header_right(&self) -> Vec<tui_kit::ratatui::text::Span<'static>> {
-        vec![seg(format!("{} runs · demo data", self.runs.len()), tui_kit::MUTED)]
+        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
+            Binding { action: (), keys, show, short, help }
+        };
+        vec![b(&["j", "down"], "↑/↓", "move", "move between runs")]
     }
 }
