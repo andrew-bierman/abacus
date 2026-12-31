@@ -189,6 +189,9 @@ func lambeRun(ctx context.Context, args ...string) ([]byte, int, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
 	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return stdout.Bytes(), ee.ExitCode(), nil
+		}
 		if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
 			return nil, -1, fmt.Errorf("%s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 		}
@@ -759,20 +762,34 @@ func runAct(args []string) int {
 		return 2
 	}
 	argv := []string{"act", verb, id, "--json"}
+	hasHost, hasStateDir := false, false
 	for i := 2; i < len(args); i++ {
 		switch args[i] {
 		case "--apply", "--json":
 			argv = append(argv, args[i])
-		case "--idempotency-key", "--expect-state", "--workflow", "--reason", "--host", "--instance", "--via":
+		case "--idempotency-key", "--expect-state", "--workflow", "--reason", "--host", "--instance", "--via", "--timeout", "--state-dir", "--config":
 			if i+1 >= len(args) {
 				fmt.Fprintf(os.Stderr, "%s needs a value\n", args[i])
 				return 2
 			}
 			argv = append(argv, args[i], args[i+1])
+			if args[i] == "--host" {
+				hasHost = true
+			}
+			if args[i] == "--state-dir" {
+				hasStateDir = true
+			}
 			i++
 		default:
 			fmt.Fprintf(os.Stderr, "unknown flag: %s\n", args[i])
 			return 2
+		}
+	}
+	// On another machine lambe uses that host's configured state directories;
+	// locally, honour $LAMBE_STATE_DIR when the caller did not say one.
+	if !hasHost && !hasStateDir {
+		if d := os.Getenv("LAMBE_STATE_DIR"); d != "" {
+			argv = append(argv, "--state-dir", d)
 		}
 	}
 	out, exit, err := lambeRun(context.Background(), argv...)

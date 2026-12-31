@@ -128,6 +128,12 @@ func newFactorySection(
 		s.rexArgv = lm.RexArgv
 		s.actor = lm
 	}
+	if !demo {
+		if argv := tuiFactoryAdapterArgv(); len(argv) > 0 {
+			// Writes go through the adapter's `act` (factory.v1).
+			s.actor = core.NewFactoryActor(argv)
+		}
+	}
 	s.read = func(ctx context.Context) (core.FactorySnapshot, error) {
 		return readFactorySnapshot(ctx, lm, readAgents, readTasks, s.readHostSpend, demo)
 	}

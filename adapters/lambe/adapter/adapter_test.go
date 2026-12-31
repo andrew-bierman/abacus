@@ -136,3 +136,35 @@ func captureStdout(t *testing.T, fn func()) string {
 	n, _ := r.Read(buf)
 	return string(buf[:n])
 }
+
+func TestRunActForwardsAllFlags(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FAKE_LAMBE_LOG\"\nprintf '%s\\n' '{\"schema\":\"abacus.action.v1\",\"action\":\"stop\",\"issue\":\"ISS-1\",\"dry_run\":false,\"applied\":true,\"receipt_id\":\"r1\"}'\n"
+	if err := os.WriteFile(filepath.Join(dir, "lambe"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(dir, "argv.log")
+	t.Setenv("LAMBE_BIN", filepath.Join(dir, "lambe"))
+	t.Setenv("LAMBE_STATE_DIR", filepath.Join(dir, "state"))
+	t.Setenv("FAKE_LAMBE_LOG", log)
+	out := captureStdout(t, func() {
+		if code := Run([]string{"act", "stop", "ISS-1", "--json", "--apply", "--idempotency-key", "k1", "--expect-state", "running", "--reason", "done", "--host", "nucbox", "--instance", "i1", "--via", "cli", "--timeout", "30s"}); code != 0 {
+			t.Fatalf("act exit = %d", code)
+		}
+	})
+	if !strings.Contains(out, `"receipt_id":"r1"`) {
+		t.Fatalf("act output = %s", out)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"act stop ISS-1 --json", "--apply", "--idempotency-key k1", "--expect-state running", "--reason done", "--host nucbox", "--instance i1", "--via cli", "--timeout 30s"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("argv missing %q:\n%s", want, raw)
+		}
+	}
+	if strings.Contains(string(raw), "--state-dir") {
+		t.Fatalf("host given, --state-dir should not be added:\n%s", raw)
+	}
+}

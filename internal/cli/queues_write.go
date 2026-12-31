@@ -88,6 +88,11 @@ func runQueueWrite(verb string, rest []string, d Deps) int {
 		return code
 	}
 	actor, _ := core.ResolveProviders(d.detectRegistry(ctx, reg.For(core.DomainQueues))).Queues.(core.QueueActor)
+	if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
+		// Writes go through the adapter's `act` (factory.v1), not the
+		// in-process lambe module, so every supervisor speaks one contract.
+		actor = core.NewFactoryActor(argv)
+	}
 	if actor == nil {
 		return failf(d, core.CodeNotConnected, "queues: not connected. %s\n", core.HowToConnectFor(core.DomainQueues))
 	}
