@@ -187,15 +187,7 @@ func Build(o cli.Options, e Env) *core.Registry {
 		choice.Source = "flag"
 	}
 	ref := core.NewTrackerRef(choice.Dir)
-	lambeCfg := o.LambeConfig
-	if lambeCfg == "" {
-		lambeCfg = e.Getenv("ABACUS_LAMBE_CONFIG")
-	}
-	if lambeCfg == "" && cfg.LambeConfig != "" {
-		if fi, err := os.Stat(cfg.LambeConfig); err == nil && fi.Mode().IsRegular() {
-			lambeCfg = cfg.LambeConfig
-		}
-	}
+	lambeCfg := resolveLambeConfig(e, o, cfg)
 	// A new workspace tracker is never offered by default: abacus finds the trackers in your
 	// projects. ABACUS_NEW_WORKSPACE=1 (advanced) offers it, and a half-made one is still repaired.
 	offer := choice.Offer

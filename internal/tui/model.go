@@ -117,7 +117,8 @@ type config struct {
 	readProbeCards       func(context.Context) []*probes.CardPayload
 	readFactoryTasks     func(context.Context) core.TaskSnapshot
 	readFactoryHostSpend func(context.Context) map[string]string
-	sessionID            uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
+	factoryAdapter       func() []string // resolves the factory.v1 adapter argv; nil means the registry Queues read
+	sessionID            uint64          // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
 
 // withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
@@ -193,6 +194,22 @@ func WithFactoryTasks(read func(context.Context) core.TaskSnapshot) Option {
 // surfaced on FactoryHostLane headers in the Factory tab.
 func WithFactoryHostSpend(read func(context.Context) map[string]string) Option {
 	return func(c *config) { c.readFactoryHostSpend = read }
+}
+
+// WithFactoryAdapter resolves the factory.v1 adapter argv for the Factory
+// and Queues tabs (app.LambeAdapterArgv in production). Without it the tabs
+// read the registry Queues provider and writes have no actor.
+func WithFactoryAdapter(f func() []string) Option {
+	return func(c *config) { c.factoryAdapter = f }
+}
+
+// factoryAdapterArgv is the resolved adapter argv, or nil when no resolver
+// is set or it found no adapter.
+func (c *config) factoryAdapterArgv() []string {
+	if c.factoryAdapter == nil {
+		return nil
+	}
+	return c.factoryAdapter()
 }
 
 // New builds the cockpit from detection entries.
@@ -280,13 +297,14 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			sec = ag
 		}
 		if d == core.DomainFactory {
+			adapterArgv := cfg.factoryAdapterArgv()
 			var readQueues func(context.Context) (core.QueuesReport, error)
-			if isDemo(entries) || len(tuiFactoryAdapterArgvEnv()) == 0 {
+			if isDemo(entries) || len(adapterArgv) == 0 {
 				readQueues = func(ctx context.Context) (core.QueuesReport, error) {
 					return core.ReadDomain(ctx, entries, core.DomainQueues).Queues, nil
 				}
 			}
-			fs := newFactorySection(readQueues, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries))
+			fs := newFactorySection(readQueues, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries), adapterArgv)
 			fs.readHostSpend = cfg.readFactoryHostSpend
 			fs.audit = cfg.audit
 			sec = fs
@@ -368,7 +386,7 @@ func domainSection(d core.DomainID, p core.Providers, handoff func([]string) tea
 		}
 	case core.DomainQueues:
 		if p.Queues != nil {
-			return newLambeSection(queuesReaderFor(entries), isDemo(entries), handoff)
+			return newLambeSection(queuesReaderFor(entries, cfg.factoryAdapterArgv()), isDemo(entries), handoff)
 		}
 	}
 	h, ok := p.Missing[d]

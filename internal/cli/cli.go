@@ -69,6 +69,9 @@ type Deps struct {
 	Getenv func(string) string
 	// Update is where `abacus update` looks for releases; the zero value means GitHub.
 	Update UpdateSource
+	// FactoryAdapter resolves the factory.v1 adapter argv (the built-in lambe
+	// adapter, or a configured one); nil means the default resolution.
+	FactoryAdapter func(o Options) []string
 	// AddonList, InstallAddon and RemoveAddon are the add-on edges; nil means core's.
 	AddonList    func() []core.AddonStatus
 	InstallAddon func(context.Context, string) (string, error)
@@ -171,6 +174,9 @@ func Run(args []string, d Deps) int {
 	}
 	if d.Out == nil {
 		d.Out = io.Discard
+	}
+	if d.FactoryAdapter == nil {
+		d.FactoryAdapter = func(o Options) []string { return defaultFactoryAdapterArgv(d, o) }
 	}
 	defer bufferOutputs(&d, args)()
 	s, o := &sink{w: d.Err}, &counter{w: d.Out}

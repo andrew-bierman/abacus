@@ -78,14 +78,14 @@ const noDaemonReason = "The supervisor is not running, so there are no live runs
 const queuesStartHint = "Start it yourself with: lambe run  (abacus never starts it for you). Its state API must be on to show live runs."
 
 // queuesReaderFor is the Queues tab's read: demo fixtures, else the factory
-// adapter when one is configured, else the registry's Queues provider.
-func queuesReaderFor(entries []core.Entry) func(context.Context) (queuesView, error) {
+// adapter when one is resolved, else the registry's Queues provider.
+func queuesReaderFor(entries []core.Entry, adapterArgv []string) func(context.Context) (queuesView, error) {
 	return func(ctx context.Context) (queuesView, error) {
 		if isDemo(entries) {
 			return demoQueuesView()
 		}
-		if argv := tuiFactoryAdapterArgv(); len(argv) > 0 {
-			if v, err := fetchAdapterQueuesView(ctx, argv); err == nil {
+		if len(adapterArgv) > 0 {
+			if v, err := fetchAdapterQueuesView(ctx, adapterArgv); err == nil {
 				return v, nil
 			}
 		}

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -120,6 +118,7 @@ func newFactorySection(
 	readTasks func(context.Context) core.TaskSnapshot,
 	handoff func([]string) tea.Cmd,
 	demo bool,
+	adapterArgv []string,
 ) *factorySection {
 	s := &factorySection{
 		th:      DefaultTheme(),
@@ -128,12 +127,10 @@ func newFactorySection(
 		demo:    demo,
 	}
 	s.rexArgv = func(machine string) []string { return core.HandoffArgv("", machine) }
-	if !demo {
-		if argv := tuiFactoryAdapterArgv(); len(argv) > 0 {
-			// Writes go through the adapter's `act` (factory.v1).
-			s.actor = core.NewFactoryActor(argv)
-			s.adapterArgv = argv
-		}
+	if !demo && len(adapterArgv) > 0 {
+		// Writes go through the adapter's `act` (factory.v1).
+		s.actor = core.NewFactoryActor(adapterArgv)
+		s.adapterArgv = adapterArgv
 	}
 	s.read = func(ctx context.Context) (core.FactorySnapshot, error) {
 		return readFactorySnapshot(ctx, s.adapterArgv, readQueues, readAgents, readTasks, s.readHostSpend, demo)
@@ -238,35 +235,6 @@ func readFactoryAdapterInput(ctx context.Context, argv []string, now time.Time) 
 		return core.FactoryInput{}, false
 	}
 	return core.FactoryInputFromAdapter(runs, queue, history, attn, now), true
-}
-
-// tuiFactoryAdapterArgv resolves the factory.v1 adapter for the TUI: the
-// ABACUS_FACTORY_ADAPTER env list, else the built-in lambe adapter when lambe
-// is on PATH. Demo mode never uses an adapter.
-// tuiFactoryAdapterArgvEnv is the adapter argv from ABACUS_FACTORY_ADAPTER only: the
-// factory read uses the adapter when it is explicitly configured, and the registry read
-// otherwise (the built-in lambe-on-PATH fallback is for writes, where it is cheap).
-func tuiFactoryAdapterArgvEnv() []string {
-	if v := os.Getenv("ABACUS_FACTORY_ADAPTER"); v != "" {
-		return strings.Fields(v)
-	}
-	return nil
-}
-
-func tuiFactoryAdapterArgv() []string {
-	if v := strings.TrimSpace(os.Getenv("ABACUS_FACTORY_ADAPTER")); v != "" {
-		if argv, err := core.ParseFactoryAdapter(v); err == nil {
-			return argv
-		}
-		return nil
-	}
-	if _, err := exec.LookPath("lambe"); err != nil {
-		return nil
-	}
-	if self, err := os.Executable(); err == nil && self != "" {
-		return []string{self, "adapter", "lambe"}
-	}
-	return nil
 }
 
 func (s *factorySection) SetTheme(t Theme)     { s.th = t }
