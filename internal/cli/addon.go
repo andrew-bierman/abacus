@@ -95,6 +95,20 @@ func runAddonInstall(rest []string, d Deps) int {
 		return core.ExitUsage
 	}
 	name := fs.Arg(0)
+	if pin, ok := core.LookupAddonPin(name); ok && pin.Kind == "npm" {
+		// No upstream release binary and no hash to verify: say the exact command, do not pretend to download.
+		msg := fmt.Sprintf("%s has no upstream release binary: put it on PATH, or run `npm install -g %s@%s` (pinned %s)", name, pin.Package, pin.Version, pin.Version)
+		if *asJSON {
+			jsonOut(d.Out, struct {
+				SchemaVersion int    `json:"schema_version"`
+				Name          string `json:"name"`
+				Note          string `json:"note"`
+			}{SchemaVersion: core.SchemaVersion, Name: name, Note: msg})
+			return core.ExitOK
+		}
+		fmt.Fprintln(d.Out, msg)
+		return core.ExitOK
+	}
 	ctx, cancel := d.withTimeout(cliTimeout)
 	defer cancel()
 	install := d.InstallAddon

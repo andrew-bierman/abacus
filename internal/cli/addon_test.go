@@ -90,3 +90,12 @@ func TestAddonListInstallRemove(t *testing.T) {
 		t.Fatalf("install without name code=%d", code)
 	}
 }
+
+// board has no upstream release binary: install prints the pinned npm command, exit 0.
+func TestAddonInstallBoardPrintsNpmCommand(t *testing.T) {
+	var o, e bytes.Buffer
+	d := cli.Deps{Out: &o, Err: &e, Version: "1.2.3"}
+	if code := cli.Run([]string{"addon", "install", "board"}, d); code != 0 || !strings.Contains(o.String(), "npm install -g @vercel/board@0.54.0") {
+		t.Fatalf("code=%d out=%q err=%q", code, o.String(), e.String())
+	}
+}
