@@ -658,7 +658,7 @@ fn status_rank(s: &str) -> i64 {
     }
 }
 
-fn cmp_rows(a: &TaskRow, b: &TaskRow, key: SortKey) -> std::cmp::Ordering {
+pub(crate) fn cmp_rows(a: &TaskRow, b: &TaskRow, key: SortKey) -> std::cmp::Ordering {
     match key {
         SortKey::Priority => a.priority.cmp(&b.priority),
         SortKey::Created => a.created_at.cmp(&b.created_at),

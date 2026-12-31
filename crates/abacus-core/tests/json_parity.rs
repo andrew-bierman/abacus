@@ -207,3 +207,26 @@ fn slim_drops_text_keeps_counts() {
     assert!(hb.has_description);
     assert_eq!(hb.comment_count, 2);
 }
+
+#[test]
+fn tree_shows_epic_first_with_children() {
+    let snap = task_snapshot(fixed_now());
+    let view = View::build(snap, fixed_now());
+    let rep = view.tree("open", Sort::default_sort(), "", &std::collections::HashSet::new());
+    assert_eq!(rep.matched, 12);
+    assert_eq!(rep.rows[0].row.id, "ac-01");
+    assert_eq!(rep.rows[0].depth, 0);
+    assert!(rep.rows[0].has_children);
+    // children of ac-01 appear under it, depth 1
+    let child = rep.rows.iter().find(|r| r.row.id == "ac-12").unwrap();
+    assert_eq!(child.depth, 1);
+    assert!(!child.guide.is_empty());
+    // folding ac-01 hides its children
+    let mut folded = std::collections::HashSet::new();
+    folded.insert("ac-01".to_string());
+    let rep2 = view.tree("open", Sort::default_sort(), "", &folded);
+    assert_eq!(rep2.rows[0].row.id, "ac-01");
+    assert!(rep2.rows[0].folded);
+    assert!(rep2.rows[0].hidden > 0);
+    assert!(!rep2.rows.iter().any(|r| r.row.id == "ac-12"));
+}
