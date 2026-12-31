@@ -18,6 +18,8 @@ pub struct BoardTab {
     report: BoardReport,
     cursor: usize,
     scroll: usize,
+    narrow: bool,
+    drilled: bool,
 }
 
 impl BoardTab {
@@ -26,6 +28,8 @@ impl BoardTab {
             report: board_report(),
             cursor: 0,
             scroll: 0,
+            narrow: false,
+            drilled: false,
         }
     }
 
@@ -181,6 +185,14 @@ impl Tab for BoardTab {
         self.cursor = self.cursor.min(self.report.threads.len().saturating_sub(1));
         let now = Utc::now();
         let (left, right) = split_panes(area);
+        self.narrow = right.is_none();
+        if self.narrow && self.drilled {
+            let inner = pane(frame, left, "Thread", true);
+            if let Some(thread) = self.report.threads.get(self.cursor) {
+                draw_wrapped(frame, inner, self.detail_lines(thread));
+            }
+            return;
+        }
         let inner = pane(frame, left, "Board", true);
         let width = inner.width as usize;
         let mut lines = self.left_lines(width, now);
@@ -210,6 +222,9 @@ impl Tab for BoardTab {
             KeyCode::PageDown => self.scroll = self.scroll.saturating_add(8),
             KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(8),
             KeyCode::Home => self.scroll = 0,
+            KeyCode::Enter if self.narrow => self.drilled = true,
+            KeyCode::Esc => self.drilled = false,
+            KeyCode::Char('r') => self.scroll = 0,
             _ => {}
         }
         Flow::Continue
@@ -220,8 +235,39 @@ impl Tab for BoardTab {
             Binding { action: (), keys, show, short, help }
         };
         vec![
+            b(&["n"], "n", "new thread", "start a new thread"),
+            b(&["c"], "c", "reply", "reply to the selected thread"),
             b(&["j", "down"], "↑/↓", "move", "move between threads"),
-            b(&["pgdown"], "pgup/pgdn", "scroll", "scroll the board"),
+            b(&["enter"], "enter", "details", "open the thread detail"),
+            b(&["esc"], "esc", "back", "back to the board"),
+            b(&["r"], "r", "refresh", "refresh the board"),
+            b(&["pgup", "pgdown"], "pgup/pgdn", "scroll", "scroll the board"),
+            b(&["/"], "/", "filter", "filter threads and tasks"),
+            b(&["ctrl+s", "ctrl+o"], "ctrl+s/o", "save/apply filter", "save or apply the current filter"),
         ]
+    }
+
+    fn bindings_for(&self, width: usize) -> Vec<Binding<()>> {
+        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
+            Binding { action: (), keys, show, short, help }
+        };
+        let stacked = width < 100;
+        let has_threads = !self.report.threads.is_empty();
+        let mut out = vec![
+            b(&["n"], "n", "new thread", "start a new thread"),
+            b(&["c"], "c", "reply", "reply to the selected thread"),
+            b(&["j", "down"], "↑/↓", "move", "move between threads"),
+        ];
+        if stacked && !self.drilled && has_threads {
+            out.push(b(&["enter"], "enter", "details", "open the thread detail"));
+        }
+        if self.drilled {
+            out.push(b(&["esc"], "esc", "back", "back to the board"));
+        }
+        out.push(b(&["r"], "r", "refresh", "refresh the board"));
+        out.push(b(&["pgup", "pgdown"], "pgup/pgdn", "scroll", "scroll the board"));
+        out.push(b(&["/"], "/", "filter", "filter threads and tasks"));
+        out.push(b(&["ctrl+s", "ctrl+o"], "ctrl+s/o", "save/apply filter", "save or apply the current filter"));
+        out
     }
 }

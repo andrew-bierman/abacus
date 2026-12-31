@@ -48,6 +48,11 @@ pub trait Tab {
     fn bindings(&self) -> Vec<Binding<()>> {
         Vec::new()
     }
+    /// Key bindings enabled for a terminal of `width` columns (the footer's view).
+    fn bindings_for(&self, width: usize) -> Vec<Binding<()>> {
+        let _ = width;
+        self.bindings()
+    }
     /// Text pinned to the right of the header for this tab, e.g. counts.
     fn header_right(&self) -> Vec<tui_kit::ratatui::text::Span<'static>> {
         Vec::new()

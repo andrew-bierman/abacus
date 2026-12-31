@@ -152,26 +152,35 @@ impl Cockpit {
 
     fn footer_line(&self, width: usize) -> String {
         let mut parts: Vec<String> = vec!["? help".into(), "q quit".into()];
-        // Global navigation first, then the tab's own keys, as the Go footer does.
-        for b in GLOBAL {
-            if b.show == "tab/→" {
+        let mut own = self
+            .tabs
+            .get(self.active)
+            .map(|t| t.bindings_for(width))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|b| b.show != "?" && b.show != "q")
+            .collect::<Vec<_>>();
+        if width < 100 {
+            // Stacked layout: enter and esc are the only way to the detail and
+            // back, so the shell names them before the navigation keys.
+            let (drill, rest): (Vec<_>, Vec<_>) = own
+                .into_iter()
+                .partition(|b| b.show == "enter" || b.show == "esc");
+            own = rest;
+            for b in drill {
                 parts.push(format!("{} {}", b.show, b.short));
             }
-        }
-        if let Some(tab) = self.tabs.get(self.active) {
-            for b in tab.bindings() {
-                if b.show == "?" || b.show == "q" {
-                    continue;
-                }
-                // The footer uses the compact help forms, one key per hint.
+            parts.push("tab/→ next tab".into());
+            parts.push(": command".into());
+            for b in own {
                 parts.push(format!("{} {}", b.show, b.short));
             }
-        }
-        for b in GLOBAL {
-            if b.show == "?" || b.show == "q" || b.show == "tab/→" {
-                continue;
+        } else {
+            parts.push("tab/→ next tab".into());
+            parts.push(": command".into());
+            for b in own {
+                parts.push(format!("{} {}", b.show, b.short));
             }
-            parts.push(format!("{} {}", b.show, b.short));
         }
         // Greedy hint fit: keep whole hints and end with an ellipsis, as Go does.
         let mut out = String::new();

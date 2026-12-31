@@ -17,6 +17,8 @@ pub struct QueuesTab {
     workspace: WorkspaceReport,
     cursor: usize,
     scroll: usize,
+    narrow: bool,
+    drilled: bool,
 }
 
 impl QueuesTab {
@@ -37,6 +39,8 @@ impl QueuesTab {
             workspace,
             cursor: 0,
             scroll: 0,
+            narrow: false,
+            drilled: false,
         }
     }
 
@@ -273,6 +277,14 @@ impl Tab for QueuesTab {
             title.push_str(" · demo data");
         }
         let (left, right) = split_panes(area);
+        self.narrow = right.is_none();
+        if self.narrow && self.drilled {
+            let inner = pane(frame, left, "Run", true);
+            if let Some(run) = self.report.runs.get(self.cursor) {
+                draw_lines(frame, inner, self.detail_lines(run));
+            }
+            return;
+        }
         let inner = pane(frame, left, &title, true);
         let width = inner.width as usize;
         let mut lines = self.list_lines(width);
@@ -301,6 +313,8 @@ impl Tab for QueuesTab {
             KeyCode::Char('k') | KeyCode::Up => self.cursor = self.cursor.saturating_sub(1),
             KeyCode::PageDown => self.scroll = self.scroll.saturating_add(8),
             KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(8),
+            KeyCode::Enter if self.narrow => self.drilled = true,
+            KeyCode::Esc => self.drilled = false,
             _ => {}
         }
         Flow::Continue
@@ -310,6 +324,28 @@ impl Tab for QueuesTab {
         let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
             Binding { action: (), keys, show, short, help }
         };
-        vec![b(&["j", "down"], "↑/↓", "move", "move between runs")]
+        vec![
+            b(&["j", "down"], "↑/↓", "move", "move between runs"),
+            b(&["enter"], "enter", "details", "show the run detail"),
+            b(&["esc"], "esc", "back", "back to the runs list"),
+            b(&["/"], "/", "filter", "filter runs and queue rows"),
+            b(&["o"], "o", "open session", "open the run's session"),
+        ]
+    }
+
+    fn bindings_for(&self, width: usize) -> Vec<Binding<()>> {
+        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
+            Binding { action: (), keys, show, short, help }
+        };
+        let mut out = vec![b(&["j", "down"], "↑/↓", "move", "move between runs")];
+        if width < 100 && !self.drilled && !self.report.runs.is_empty() {
+            out.push(b(&["enter"], "enter", "details", "show the run detail"));
+        }
+        if self.drilled {
+            out.push(b(&["esc"], "esc", "back", "back to the runs list"));
+        }
+        out.push(b(&["/"], "/", "filter", "filter runs and queue rows"));
+        out.push(b(&["o"], "o", "open session", "open the run's session"));
+        out
     }
 }

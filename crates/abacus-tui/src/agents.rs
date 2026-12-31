@@ -874,12 +874,45 @@ impl Tab for AgentsTab {
         };
         vec![
             b(&["j", "down"], "↑/↓", "move", "move between agents"),
+            b(&["enter"], "enter", "details", "show the agent detail"),
+            b(&["esc"], "esc", "back", "clear filters or leave the detail"),
             b(&["/"], "/", "filter", "filter agents by words"),
             b(&["f"], "f", "state", "cycle state filter"),
             b(&["H"], "H", "harness", "cycle harness filter"),
             b(&["s"], "s", "sort", "cycle sort order"),
             b(&["J", "K"], "J/K", "scroll detail", "scroll the detail pane"),
             b(&["p"], "p", "preset", "cycle handover preset"),
+            b(&["h"], "h", "handover", "copy a handover command"),
+            b(&["r"], "r", "refresh", "refresh agents"),
         ]
+    }
+
+    fn bindings_for(&self, width: usize) -> Vec<Binding<()>> {
+        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
+            Binding { action: (), keys, show, short, help }
+        };
+        let count = self.visible().len();
+        let mut out = vec![b(&["j", "down"], "↑/↓", "move", "move between agents")];
+        if width < 100 && !self.drilled && count > 0 {
+            out.push(b(&["enter"], "enter", "details", "show the agent detail"));
+        }
+        let can_back = self.drilled
+            || !self.query.is_empty()
+            || self.state_filter.is_some()
+            || self.harness_filter.is_some();
+        if can_back {
+            out.push(b(&["esc"], "esc", "back", "clear filters or leave the detail"));
+        }
+        out.extend([
+            b(&["/"], "/", "filter", "filter agents by words"),
+            b(&["f"], "f", "state", "cycle state filter"),
+            b(&["H"], "H", "harness", "cycle harness filter"),
+            b(&["s"], "s", "sort", "cycle sort order"),
+            b(&["J", "K"], "J/K", "scroll detail", "scroll the detail pane"),
+            b(&["p"], "p", "preset", "cycle handover preset"),
+            b(&["h"], "h", "handover", "copy a handover command"),
+            b(&["r"], "r", "refresh", "refresh agents"),
+        ]);
+        out
     }
 }

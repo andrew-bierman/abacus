@@ -17,6 +17,8 @@ pub struct LeasesTab {
     workspace: WorkspaceReport,
     cursor: usize,
     scroll: usize,
+    narrow: bool,
+    drilled: bool,
 }
 
 impl LeasesTab {
@@ -33,6 +35,8 @@ impl LeasesTab {
             workspace,
             cursor: 0,
             scroll: 0,
+            narrow: false,
+            drilled: false,
         }
     }
 
@@ -162,6 +166,14 @@ impl Tab for LeasesTab {
         self.cursor = self.cursor.min(self.report.leases.len().saturating_sub(1));
         let title = format!("Leases · {}", self.report.header.summary);
         let (left, right) = split_panes(area);
+        self.narrow = right.is_none();
+        if self.narrow && self.drilled {
+            let inner = pane(frame, left, "Lease", true);
+            if let Some(lease) = self.report.leases.get(self.cursor) {
+                draw_lines(frame, inner, self.detail_lines(lease));
+            }
+            return;
+        }
         let inner = pane(frame, left, &title, true);
         let width = inner.width as usize;
         let mut lines = self.list_lines(width);
@@ -190,6 +202,8 @@ impl Tab for LeasesTab {
             KeyCode::Char('k') | KeyCode::Up => self.cursor = self.cursor.saturating_sub(1),
             KeyCode::PageDown => self.scroll = self.scroll.saturating_add(8),
             KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(8),
+            KeyCode::Enter if self.narrow => self.drilled = true,
+            KeyCode::Esc => self.drilled = false,
             _ => {}
         }
         Flow::Continue
@@ -199,6 +213,26 @@ impl Tab for LeasesTab {
         let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
             Binding { action: (), keys, show, short, help }
         };
-        vec![b(&["j", "down"], "↑/↓", "move", "move between leases")]
+        vec![
+            b(&["j", "down"], "↑/↓", "move", "move between leases"),
+            b(&["enter"], "enter", "details", "show the lease detail"),
+            b(&["esc"], "esc", "back", "back to the leases list"),
+            b(&["w"], "w", "workspace", "open the lease in its workspace"),
+        ]
+    }
+
+    fn bindings_for(&self, width: usize) -> Vec<Binding<()>> {
+        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
+            Binding { action: (), keys, show, short, help }
+        };
+        let mut out = vec![b(&["j", "down"], "↑/↓", "move", "move between leases")];
+        if width < 100 && !self.drilled && !self.report.leases.is_empty() {
+            out.push(b(&["enter"], "enter", "details", "show the lease detail"));
+        }
+        if self.drilled {
+            out.push(b(&["esc"], "esc", "back", "back to the leases list"));
+        }
+        out.push(b(&["w"], "w", "workspace", "open the lease in its workspace"));
+        out
     }
 }
