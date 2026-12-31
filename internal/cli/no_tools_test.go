@@ -2,7 +2,9 @@ package cli_test
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,3 +57,30 @@ func TestDoctorWithNoToolsInstalled(t *testing.T) {
 	}
 }
 
+
+// With no add-on installed and an empty PATH, a custom-command probe from
+// config.toml still runs: abacus is useful with none of the bundled tools.
+func TestCustomCommandProbeWithNoToolsInstalled(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	home := t.TempDir()
+	empty := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	t.Setenv("PATH", empty)
+	t.Setenv("ABACUS_TOOLS_DIR", filepath.Join(home, "tools"))
+	cfg := filepath.Join(home, "config.toml")
+	script := `printf '%s' '{"schema":"abacus.quota.v1","collected_at":"2026-12-30T00:00:00Z","entries":[{"provider":"custom","account":"mine","windows":[]}]}'`
+	toml := "version = 1\n\n[[probes]]\nname = \"custom\"\ncontract = \"abacus.quota.v1\"\ncmd = [\"/bin/sh\", \"-c\", " + strconv.Quote(script) + "]\n"
+	if err := os.WriteFile(cfg, []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := run(t, nil, "probe", "test", "custom", "--config", cfg)
+	if code != core.ExitOK || !strings.Contains(out, "PASS custom") {
+		t.Fatalf("probe test code=%d out=%q err=%q", code, out, errOut)
+	}
+}
