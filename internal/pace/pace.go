@@ -337,7 +337,7 @@ func RenderLines(r Report) []string {
 		capLines += 2 + 3*len(r.Limits) // blank, header, then line/note/why per limit
 	}
 	if len(r.Alerts) > 0 {
-		capLines += 1 + len(r.Alerts) // header plus one line per alert
+		capLines += 2 + len(r.Alerts) // blank, header, plus one line per alert
 	}
 	lines := make([]string, 0, capLines)
 	lines = append(lines,

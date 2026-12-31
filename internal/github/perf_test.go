@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +24,54 @@ func BenchmarkMapRestIssue(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = mapRestIssue(in, "")
+	}
+}
+
+func BenchmarkMapProjectItem(b *testing.B) {
+	p := &Provider{owner: "acme", repo: "widgets"}
+	item := gqlProjectItem{UpdatedAt: "2026-12-28T20:00:00Z", Content: &gqlItemContent{
+		TypeName: "Issue", Number: 42, Title: "Fix thing", Body: "Blocked by #7",
+		State: "open", CreatedAt: "2026-12-28T20:00:00Z", UpdatedAt: "2026-12-28T20:00:00Z",
+	}}
+	item.Content.Repository.NameWithOwner = "acme/widgets"
+	item.Content.Labels.Nodes = []restLabel{{Name: "p1"}, {Name: "bug"}}
+	b.ReportAllocs()
+	for b.Loop() {
+		_, _ = p.mapProjectItem(item)
+	}
+}
+
+func BenchmarkSummarizeSnapshot(b *testing.B) {
+	snap := core.TaskSnapshot{Issues: make([]core.TaskIssue, 0, 100)}
+	for i := range 100 {
+		snap.Issues = append(snap.Issues, core.TaskIssue{
+			ID: "#" + strconv.Itoa(i), Status: "open", UpdatedAt: time.Unix(int64(i), 0).UTC(),
+		})
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = summarizeSnapshot(snap)
+	}
+}
+
+func TestSummarizeSnapshotCapsRecentAndOrdersByUpdatedAt(t *testing.T) {
+	t.Parallel()
+	issues := make([]core.TaskIssue, 0, 25)
+	for i := range 25 {
+		issues = append(issues, core.TaskIssue{
+			ID: "#" + strconv.Itoa(i), Status: "open",
+			UpdatedAt: time.Unix(int64(i), 0).UTC(),
+		})
+	}
+	rep := summarizeSnapshot(core.TaskSnapshot{Issues: issues})
+	if len(rep.Recent) != recentTasksSummaryCap {
+		t.Fatalf("Recent len = %d, want %d", len(rep.Recent), recentTasksSummaryCap)
+	}
+	if rep.Recent[0].ID != "#24" || rep.Recent[len(rep.Recent)-1].ID != "#5" {
+		t.Fatalf("Recent order = %s..%s, want #24..#5", rep.Recent[0].ID, rep.Recent[len(rep.Recent)-1].ID)
+	}
+	if rep.Counts.Total != 25 || rep.Counts.Open != 25 || rep.Counts.Ready != 25 {
+		t.Fatalf("Counts = %+v, want Total/Open/Ready 25", rep.Counts)
 	}
 }
 

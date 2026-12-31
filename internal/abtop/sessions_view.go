@@ -26,12 +26,36 @@ func RenderSessionsText(w io.Writer, rep SessionsReport) {
 		return
 	}
 	bp := renderBufPool.Get().(*[]byte)
-	buf := appendSessionsText((*bp)[:0], rep)
+	buf := (*bp)[:0]
+	if cap(buf) < sessionsTextCap(rep) {
+		buf = make([]byte, 0, sessionsTextCap(rep))
+	}
+	buf = appendSessionsText(buf, rep)
 	_, _ = w.Write(buf)
 	if cap(buf) <= maxPooledRenderBuf {
 		*bp = buf[:0]
 		renderBufPool.Put(bp)
 	}
+}
+
+// sessionsTextCap estimates the rendered size so a large report does not regrow
+// the pooled buffer repeatedly. It is an upper bound only: fixed chrome plus a
+// per-pane allowance for headline, detail, and session lines.
+func sessionsTextCap(rep SessionsReport) int {
+	capBytes := 1024
+	if !rep.Available {
+		return capBytes
+	}
+	for _, panes := range [][]rex.TriagePane{rep.NeedsYou, rep.Working, rep.Quiet} {
+		capBytes += 256 * len(panes)
+	}
+	if rep.Delta != nil {
+		capBytes += 128 * (len(rep.Delta.Finished) + len(rep.Delta.NeedsYou))
+	}
+	if rep.AwayNote != nil || rep.Health != nil {
+		capBytes += 256
+	}
+	return capBytes
 }
 
 func appendSessionsText(buf []byte, rep SessionsReport) []byte {
@@ -195,7 +219,8 @@ func appendRepoTag(buf []byte, repo, branch string) []byte {
 }
 
 func deltaLine(p rex.TriageDeltaPane) string {
-	return string(appendDeltaLine(make([]byte, 0, 64), p))
+	capBytes := len(p.Harness) + len(p.Repo) + len(p.Branch) + len(p.SessionID) + len(p.BlockID) + len(p.Reason) + 16
+	return string(appendDeltaLine(make([]byte, 0, capBytes), p))
 }
 
 func appendDeltaLine(buf []byte, p rex.TriageDeltaPane) []byte {
@@ -234,7 +259,30 @@ func appendDeltaLine(buf []byte, p rex.TriageDeltaPane) []byte {
 }
 
 func paneDetail(p rex.TriagePane) string {
-	return string(appendPaneDetail(make([]byte, 0, 64), p))
+	return string(appendPaneDetail(make([]byte, 0, paneDetailCap(p)), p))
+}
+
+// paneDetailCap sizes the detail buffer for the branch appendPaneDetail will
+// take: a choice prompt, the joined background tasks, or a single field.
+func paneDetailCap(p rex.TriagePane) int {
+	if p.ResetAt != "" {
+		return len(p.ResetAt) + len(p.Reason) + 16
+	}
+	if c := p.Choice; c != nil && (c.Question != "" || len(c.Options) > 0) {
+		n := len(c.Question) + 2
+		for _, o := range c.Options {
+			n += len(o.Label) + len(o.What) + 8 // number, colon, separator
+		}
+		return n
+	}
+	if p.Bucket == string(rex.BucketWorking) && len(p.BackgroundTasks) > 0 {
+		n := len("background: ")
+		for _, task := range p.BackgroundTasks {
+			n += len(task) + 2 // separator
+		}
+		return n
+	}
+	return max(len(p.Ask), len(p.Reason), len(p.State)) + 1
 }
 
 func appendPaneDetail(buf []byte, p rex.TriagePane) []byte {
