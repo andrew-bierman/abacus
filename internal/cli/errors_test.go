@@ -122,7 +122,14 @@ func TestErrorDocumentGoldens(t *testing.T) {
 		{"error-not-connected", nil, []string{"tasks", "list", "--json"}},
 		{"error-unknown-outcome", []core.Module{unknown}, []string{"tasks", "close", "t-1", "--yes", "--json"}},
 	} {
+		// Run outside this repository: its .beads workspace would change the wording.
+		wd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(t.TempDir())
 		_, out, _ := contractRun(t, c.mods, c.args...)
+		t.Chdir(wd)
 		checkContract(t, c.name, out)
 	}
 }

@@ -130,7 +130,6 @@ func TestVersionJSONCarriesTheAddonSummary(t *testing.T) {
 }
 
 func TestDomainProblemNamesTheNeedNotTheTool(t *testing.T) {
-	t.Chdir(t.TempDir()) // no .beads workspace: the setup wording
 	for _, c := range []struct {
 		d       core.DomainID
 		refused string
