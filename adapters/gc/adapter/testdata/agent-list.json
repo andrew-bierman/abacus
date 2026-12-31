@@ -1,0 +1,1 @@
+{"schema_version":"1","city_path":"/home/u/my-city","city_name":"my-city","agents":[{"name":"worker-1","qualified_name":"my-city/worker-1","suspended":false,"work_query":"status:open","sling_query":"status:open"},{"name":"worker-2","qualified_name":"my-city/worker-2","suspended":true,"work_query":"status:open","sling_query":"status:open"}]}
