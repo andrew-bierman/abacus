@@ -1,118 +1,27 @@
-//! The Tasks tab: flat list, epic tree, kanban, detail, filter and sort.
+//! The Tasks tab: epic tree (default), flat list, kanban, detail.
 //!
-//! Renders typed task rows. Until `abacus-core` lands its demo snapshot,
-//! [`demo_tasks`] carries the same 14 rows `/opt/ref/abacus-go tasks list
-//! --demo --preset all --json` prints; the tab only reads fields, so the
-//! fixture can be swapped for core types without touching the rendering.
+//! Renders `abacus-core`'s typed reports only: `View::list` for rows,
+//! `View::detail` for the detail pane, `View::kanban` for the board.
+//! Demo data comes from `demo_snapshot()`; live mode starts empty until a
+//! real tracker read lands in core.
 
 use std::collections::{HashMap, HashSet};
 
+use abacus_core::{Sort, TaskRow, TaskSnapshot, View, demo_snapshot, sort_rows};
+use chrono::Utc;
 use tui_kit::ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tui_kit::{
-    Binding, Cursor, Flow, Row, Sidebar, blank, bold, line, seg, selectable,
-};
+use tui_kit::{Binding, Cursor, Flow, Row, Sidebar, blank, bold, line, seg, selectable, wrap};
 
-use crate::TabView;
+use crate::{Tab, TabView};
 
-use crate::Tab;
-
-/// One task row, as the Go `tasks list --json` report carries it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TaskRow {
-    pub id: String,
-    pub title: String,
-    pub status: String,
-    pub priority: u8,
-    pub kind: String,
-    pub assignee: Option<String>,
-    pub labels: Vec<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub age: String,
-    pub blocked_by: usize,
-    pub blocks: usize,
-    pub blocked: bool,
-    pub ready: bool,
-    pub parent: Option<String>,
-    pub child_done: usize,
-    pub child_total: usize,
-    pub comments: usize,
-    pub defer_until: Option<String>,
-}
-
-impl TaskRow {
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        id: &str,
-        title: &str,
-        status: &str,
-        priority: u8,
-        kind: &str,
-        assignee: Option<&str>,
-        labels: &[&str],
-        created_at: &str,
-        updated_at: &str,
-        age: &str,
-    ) -> Self {
-        TaskRow {
-            id: id.into(),
-            title: title.into(),
-            status: status.into(),
-            priority,
-            kind: kind.into(),
-            assignee: assignee.map(str::to_string),
-            labels: labels.iter().map(|s| s.to_string()).collect(),
-            created_at: created_at.into(),
-            updated_at: updated_at.into(),
-            age: age.into(),
-            blocked_by: 0,
-            blocks: 0,
-            blocked: false,
-            ready: false,
-            parent: None,
-            child_done: 0,
-            child_total: 0,
-            comments: 0,
-            defer_until: None,
-        }
-    }
-}
-
-/// The demo fleet, matching `abacus-go tasks list --demo --preset all --json`.
-pub fn demo_tasks() -> Vec<TaskRow> {
-    let mut t = vec![
-        TaskRow::new("ac-12", "wire the lease heartbeat", "in_progress", 0, "bug", Some("ada"), &["core", "leases"], "2026-12-22T04:32:02Z", "2026-12-28T04:32:02Z", "9d"),
-        TaskRow::new("ac-01", "Fleet workspace", "open", 1, "epic", Some("mei"), &["workspace"], "2026-12-01T04:32:02Z", "2026-12-21T04:32:02Z", "30d"),
-        TaskRow::new("ac-15", "lease holder column", "open", 1, "feature", Some("mei"), &["leases", "ui"], "2026-12-25T04:32:02Z", "2026-12-29T04:32:02Z", "6d"),
-        TaskRow::new("ac-20", "split graph source from export", "in_progress", 1, "task", Some("ada"), &["core"], "2026-12-27T04:32:02Z", "2026-12-29T20:32:02Z", "4d"),
-        TaskRow::new("ac-04", "document the write gate", "closed", 2, "chore", Some("mei"), &[], "2026-12-13T04:37:36Z", "2026-12-25T04:37:36Z", "18d"),
-        TaskRow::new("ac-09", "queue attention digest", "open", 2, "feature", None, &["queues"], "2026-12-19T04:32:02Z", "2026-12-27T04:32:02Z", "12d"),
-        TaskRow::new("ac-16", "stale lease warning", "open", 2, "task", None, &["leases"], "2026-12-26T04:32:02Z", "2026-12-29T12:32:02Z", "5d"),
-        TaskRow::new("ac-21", "export reader", "open", 2, "task", None, &["core"], "2026-12-27T04:32:02Z", "2026-12-29T20:32:02Z", "4d"),
-        TaskRow::new("ac-25", "doctor: stale export warning", "blocked", 2, "bug", Some("ada"), &["doctor"], "2026-12-28T04:32:02Z", "2026-12-30T04:32:02Z", "3d"),
-        TaskRow::new("ac-03", "retire the old poller", "closed", 3, "task", Some("ada"), &["core"], "2026-12-11T04:37:36Z", "2026-12-24T12:37:36Z", "20d"),
-        TaskRow::new("ac-27", "board thread digest", "blocked", 3, "feature", None, &["later"], "2026-12-29T04:32:02Z", "2026-12-30T12:32:02Z", "2d"),
-        TaskRow::new("ac-30", "saved filters", "open", 3, "feature", None, &["later", "ui"], "2026-12-29T04:32:02Z", "2026-12-30T12:32:02Z", "2d"),
-        TaskRow::new("ac-33", "help overlay per view", "in_progress", 3, "task", Some("mei"), &["ui"], "2026-12-29T22:32:02Z", "2026-12-30T18:32:02Z", "1d"),
-        TaskRow::new("ac-36", "verify tool flags against help", "deferred", 3, "chore", Some("mei"), &["later"], "2026-11-21T04:32:02Z", "2026-12-17T20:32:02Z", "40d"),
-    ];
-    let patch = |tasks: &mut Vec<TaskRow>, id: &str, f: &mut dyn FnMut(&mut TaskRow)| {
-        if let Some(t) = tasks.iter_mut().find(|t| t.id == id) {
-            f(t);
-        }
-    };
-    patch(&mut t, "ac-12", &mut |t| { t.blocks = 1; t.parent = Some("ac-01".into()); t.comments = 2; });
-    patch(&mut t, "ac-01", &mut |t| { t.ready = true; t.child_done = 1; t.child_total = 5; });
-    patch(&mut t, "ac-15", &mut |t| { t.blocks = 1; t.ready = true; t.parent = Some("ac-01".into()); });
-    patch(&mut t, "ac-20", &mut |t| { t.blocked_by = 1; t.blocks = 1; t.blocked = true; });
-    patch(&mut t, "ac-09", &mut |t| { t.blocked_by = 1; t.blocked = true; t.parent = Some("ac-01".into()); });
-    patch(&mut t, "ac-16", &mut |t| { t.blocked_by = 1; t.blocked = true; t.parent = Some("ac-01".into()); });
-    patch(&mut t, "ac-21", &mut |t| { t.blocked_by = 1; t.blocks = 1; t.blocked = true; });
-    patch(&mut t, "ac-03", &mut |t| { t.parent = Some("ac-01".into()); });
-    patch(&mut t, "ac-30", &mut |t| { t.ready = true; });
-    patch(&mut t, "ac-36", &mut |t| { t.defer_until = Some("2027-01-14T04:32:02Z".into()); });
-    t
-}
+const PRESETS: [&str; 5] = ["open", "ready", "blocked", "closed", "all"];
+const KANBAN_COLUMNS: [(&str, &str); 5] = [
+    ("open", "Open"),
+    ("in_progress", "In progress"),
+    ("blocked", "Blocked"),
+    ("deferred", "Deferred"),
+    ("closed", "Closed"),
+];
 
 fn status_glyph(status: &str) -> &'static str {
     match status {
@@ -125,307 +34,124 @@ fn status_glyph(status: &str) -> &'static str {
     }
 }
 
-fn status_rank(status: &str) -> u8 {
-    match status {
-        "open" => 0,
-        "in_progress" => 1,
-        "blocked" => 2,
-        "deferred" => 3,
-        "closed" => 4,
-        _ => 5,
-    }
-}
-
-const QUICK_FILTERS: [&str; 5] = ["open", "ready", "blocked", "closed", "all"];
-const SORT_KEYS: [&str; 8] = ["priority", "title", "status", "type", "created", "updated", "deps", "deferred"];
-const KANBAN_COLUMNS: [(&str, &str); 5] = [
-    ("open", "Open"),
-    ("in_progress", "In progress"),
-    ("blocked", "Blocked"),
-    ("deferred", "Deferred"),
-    ("closed", "Closed"),
-];
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum View {
-    List,
-    Kanban,
-}
-
 pub struct TasksTab {
-    tasks: Vec<TaskRow>,
     view: View,
-    tree: bool,
-    cursor: Cursor,
-    quick: usize,
+    preset: usize,
+    sort: Sort,
     query: String,
     editing: bool,
-    sort: usize,
-    reverse: bool,
+    tree: bool,
+    kanban: bool,
+    cursor: Cursor,
     folded: HashSet<String>,
     detail_focus: bool,
     show_detail: bool,
     detail_scroll: usize,
     width: u16,
+    status_override: HashMap<String, String>,
 }
 
 impl TasksTab {
-    pub fn new(tasks: Vec<TaskRow>) -> Self {
+    pub fn new(snapshot: TaskSnapshot) -> Self {
         TasksTab {
-            tasks,
-            view: View::List,
-            tree: false,
-            cursor: Cursor::default(),
-            quick: 0,
+            view: View::build(snapshot, Utc::now()),
+            preset: 0,
+            sort: Sort::default_sort(),
             query: String::new(),
             editing: false,
-            sort: 0,
-            reverse: false,
+            tree: true,
+            kanban: false,
+            cursor: Cursor::default(),
             folded: HashSet::new(),
             detail_focus: false,
             show_detail: false,
             detail_scroll: 0,
             width: 80,
+            status_override: HashMap::new(),
         }
     }
 
     pub fn demo() -> Self {
-        TasksTab::new(demo_tasks())
+        TasksTab::new(demo_snapshot())
     }
 
-    fn matches_quick(&self, t: &TaskRow) -> bool {
-        match QUICK_FILTERS[self.quick] {
-            "open" => t.status != "closed",
-            "ready" => t.ready,
-            "blocked" => t.blocked,
-            "closed" => t.status == "closed",
+    pub fn empty() -> Self {
+        TasksTab::new(TaskSnapshot::default())
+    }
+
+    fn preset_name(&self) -> &'static str {
+        PRESETS[self.preset]
+    }
+
+    fn passes(&self, r: &TaskRow) -> bool {
+        let keep = match self.preset_name() {
+            "open" => r.status != "closed",
+            "ready" => r.ready,
+            "blocked" => r.blocked || r.status == "blocked",
+            "closed" => r.status == "closed",
             _ => true,
+        };
+        if !keep {
+            return false;
         }
-    }
-
-    fn matches_query(&self, t: &TaskRow) -> bool {
         if self.query.is_empty() {
             return true;
         }
         let q = self.query.to_lowercase();
-        t.id.to_lowercase().contains(&q)
-            || t.title.to_lowercase().contains(&q)
-            || t.labels.iter().any(|l| l.to_lowercase().contains(&q))
+        r.id.to_lowercase().contains(&q)
+            || r.title.to_lowercase().contains(&q)
+            || r.labels.iter().any(|l| l.to_lowercase().contains(&q))
     }
 
-    fn passes(&self, t: &TaskRow) -> bool {
-        self.matches_quick(t) && self.matches_query(t)
+    /// All rows passing preset + query, sorted by the current sort.
+    fn filtered(&self) -> Vec<TaskRow> {
+        let mut rows: Vec<TaskRow> = self.view.rows().iter().filter(|r| self.passes(r)).cloned().collect();
+        sort_rows(&mut rows, self.sort);
+        rows
     }
 
-    fn compare(&self, a: &TaskRow, b: &TaskRow) -> std::cmp::Ordering {
-        use std::cmp::Ordering;
-        let ord = match SORT_KEYS[self.sort] {
-            "priority" => a.priority.cmp(&b.priority),
-            "title" => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
-            "status" => status_rank(&a.status).cmp(&status_rank(&b.status)),
-            "type" => a.kind.cmp(&b.kind),
-            "created" => b.created_at.cmp(&a.created_at), // newest first
-            "updated" => b.updated_at.cmp(&a.updated_at), // newest first
-            "deps" => (b.blocked_by + b.blocks).cmp(&(a.blocked_by + a.blocks)),
-            "deferred" => b.defer_until.is_some().cmp(&a.defer_until.is_some()),
-            _ => Ordering::Equal,
-        };
-        let ord = if self.reverse { ord.reverse() } else { ord };
-        ord.then_with(|| a.id.cmp(&b.id))
-    }
-
-    /// Indices into `tasks` passing filters, in display order.
-    fn visible(&self) -> Vec<usize> {
-        let mut idx: Vec<usize> = self.tasks.iter().enumerate().filter(|(_, t)| self.passes(t)).map(|(i, _)| i).collect();
-        idx.sort_by(|&a, &b| self.compare(&self.tasks[a], &self.tasks[b]));
-        idx
-    }
-
-    fn selected(&self) -> Option<usize> {
-        if self.view == View::Kanban {
-            return self.kanban_cards().get(self.cursor.at).copied();
+    fn selected_row(&self) -> Option<TaskRow> {
+        if self.kanban {
+            return self.kanban_cards().get(self.cursor.at).and_then(|id| self.view.row(id));
         }
         if self.tree {
-            return self.tree_rows().get(self.cursor.at).map(|r| r.task);
+            return self.tree_rows().get(self.cursor.at).map(|r| r.row.clone());
         }
-        self.visible().get(self.cursor.at).copied()
+        self.filtered().get(self.cursor.at).cloned()
     }
 
     fn clamp_cursor(&mut self) {
-        let len = match self.view {
-            View::List => {
-                if self.tree { self.tree_rows().len() } else { self.visible().len() }
-            }
-            View::Kanban => self.kanban_cards().len(),
+        let len = if self.kanban {
+            self.kanban_cards().len()
+        } else if self.tree {
+            self.tree_rows().len()
+        } else {
+            self.filtered().len()
         };
         self.cursor.clamp(len);
     }
 
-    fn row_for(&self, idx: usize, selected: bool, width: usize) -> Row {
-        let t = &self.tasks[idx];
-        let mut left = vec![
-            seg(format!("{:<6} ", t.id), tui_kit::TEXT),
-            seg(format!("{} ", status_glyph(&t.status)), tui_kit::TEXT),
-        ];
-        let title = if t.child_total > 0 {
-            format!("{} {}/{}", t.title, t.child_done, t.child_total)
-        } else {
-            t.title.clone()
-        };
-        left.push(seg(title, tui_kit::TEXT));
-        let mut row = Row::new(left);
-        if width >= 40 {
-            let dep = if t.blocked_by > 0 {
-                format!("⊘{}", t.blocked_by)
-            } else if t.blocks > 0 {
-                format!("→{}", t.blocks)
-            } else {
-                String::new()
-            };
-            let right = vec![seg(
-                format!("{dep}  {:<7} {:<4} {}", t.kind, t.age, t.assignee.as_deref().unwrap_or("-")),
-                tui_kit::MUTED,
-            )];
-            row = row.right(right);
-        } else {
-            row = row.right(vec![seg(format!("P{}", t.priority), tui_kit::MUTED)]);
-        }
-        selectable(row, selected)
-    }
-
-    fn sidebar_header(&self) -> Vec<Row> {
-        let strip = if self.view == View::Kanban {
-            Row::new(vec![
-                seg("List  ", tui_kit::MUTED),
-                bold("Kanban", tui_kit::PINK),
-            ])
-        } else if self.tree {
-            Row::new(vec![
-                bold("[Tree]", tui_kit::PINK),
-                seg("  Kanban", tui_kit::MUTED),
-            ])
-        } else {
-            Row::new(vec![
-                bold("[List]", tui_kit::PINK),
-                seg("  Kanban", tui_kit::MUTED),
-            ])
-        };
-        let matched = self.visible().len();
-        let filter_line = if self.editing {
-            Row::new(vec![seg(format!("/ {}", self.query), tui_kit::TEXT)])
-        } else if !self.query.is_empty() {
-            Row::new(vec![
-                seg(format!("[{}] ", QUICK_FILTERS[self.quick]), tui_kit::TEXT),
-                seg(format!("/ {}", self.query), tui_kit::TEXT),
-            ])
-        } else {
-            Row::new(vec![
-                seg(format!("[{}] ", QUICK_FILTERS[self.quick]), tui_kit::TEXT),
-                seg("/ to filter", tui_kit::FAINT),
-            ])
-        };
-        let counts = Row::new(vec![seg(
-            format!("{} of {} · sort: {} {}", matched, self.tasks.len(), SORT_KEYS[self.sort], if self.reverse { "↓" } else { "↑" }),
-            tui_kit::MUTED,
-        )]);
-        vec![strip, filter_line, counts]
-    }
-
-    fn sidebar_footer(&self) -> Vec<Row> {
-        vec![
-            line(seg("▾ open ▹ folded", tui_kit::FAINT)),
-            line(seg("○ open ◐ active ● blocked ■ closed ◇ deferred", tui_kit::FAINT)),
-        ]
-    }
-
-    fn detail_rows(&self, idx: usize) -> Vec<Row> {
-        let t = &self.tasks[idx];
-        let mut out = vec![
-            line(bold(&t.title, tui_kit::TEXT)),
-            line(seg(format!("{} · {} · P{}", t.id, t.status, t.priority), tui_kit::MUTED)),
-            blank(),
-        ];
-        let field = |name: &str, value: String| {
-            Row::new(vec![
-                seg(format!("{name:<13}"), tui_kit::MUTED),
-                seg(value, tui_kit::TEXT),
-            ])
-        };
-        out.push(field("type", t.kind.clone()));
-        out.push(field("assignee", t.assignee.clone().unwrap_or_else(|| "-".into())));
-        out.push(field("labels", if t.labels.is_empty() { "-".into() } else { t.labels.join(", ") }));
-        out.push(field("parent", t.parent.clone().unwrap_or_else(|| "-".into())));
-        out.push(field("age", t.age.clone()));
-        out.push(field("created", t.created_at.clone()));
-        out.push(field("updated", t.updated_at.clone()));
-        out.push(field("blocked by", t.blocked_by.to_string()));
-        out.push(field("blocks", t.blocks.to_string()));
-        out.push(field("comments", t.comments.to_string()));
-        if t.child_total > 0 {
-            out.push(field("children", format!("{}/{} done", t.child_done, t.child_total)));
-        }
-        if let Some(d) = &t.defer_until {
-            out.push(field("defer until", d.clone()));
-        }
-        out
-    }
-
-    fn kanban_cards(&self) -> Vec<usize> {
-        let mut out = Vec::new();
-        for (status, _) in KANBAN_COLUMNS {
-            let mut col: Vec<usize> = self.tasks.iter().enumerate()
-                .filter(|(_, t)| t.status == status && self.passes(t))
-                .map(|(i, _)| i).collect();
-            col.sort_by(|&a, &b| self.compare(&self.tasks[a], &self.tasks[b]));
-            out.extend(col);
-        }
-        out
-    }
-
-    fn kanban_detail(&self) -> Vec<Row> {
-        let mut out = Vec::new();
-        for (status, label) in KANBAN_COLUMNS {
-            let cards: Vec<usize> = self.tasks.iter().enumerate()
-                .filter(|(_, t)| t.status == status && self.passes(t))
-                .map(|(i, _)| i).collect();
-            out.push(line(bold(format!("{label} ({})", cards.len()), tui_kit::TEXT)));
-            if cards.is_empty() {
-                out.push(line(seg("  (none)", tui_kit::FAINT)));
-            }
-            for idx in cards {
-                let t = &self.tasks[idx];
-                out.push(line(seg(format!("  {}  {}  P{}", t.id, t.title, t.priority), tui_kit::TEXT)));
-            }
-            out.push(blank());
-        }
-        out
-    }
-
     fn tree_rows(&self) -> Vec<TreeRow> {
-        // Children map over all tasks; roots are tasks whose parent is absent.
+        let rows = self.filtered();
         let mut children: HashMap<&str, Vec<usize>> = HashMap::new();
         let mut roots: Vec<usize> = Vec::new();
-        for (i, t) in self.tasks.iter().enumerate() {
-            match &t.parent {
-                Some(p) if self.tasks.iter().any(|x| &x.id == p) => children.entry(p).or_default().push(i),
-                _ => roots.push(i),
+        for (i, r) in rows.iter().enumerate() {
+            if !r.parent.is_empty() && rows.iter().any(|x| x.id == r.parent) {
+                children.entry(r.parent.as_str()).or_default().push(i);
+            } else {
+                roots.push(i);
             }
         }
-        let mut sorted_roots = roots;
-        sorted_roots.sort_by(|&a, &b| self.compare(&self.tasks[a], &self.tasks[b]));
         let mut out = Vec::new();
-        for &root in &sorted_roots {
-            self.walk_tree(root, 0, String::new(), true, &children, &mut out);
+        for &root in &roots {
+            self.walk_tree(root, 0, String::new(), true, &children, &rows, &mut out);
         }
-        // With a query active, folds are paused and only matches plus their
-        // ancestors (marked dimmed) are shown.
         if !self.query.is_empty() {
-            out.retain(|r| self.passes(&self.tasks[r.task]) || r.dimmed);
+            out.retain(|r| self.passes(&r.row) || r.context);
         }
         out
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn walk_tree(
         &self,
         idx: usize,
@@ -433,46 +159,204 @@ impl TasksTab {
         prefix: String,
         last: bool,
         children: &HashMap<&str, Vec<usize>>,
+        rows: &[TaskRow],
         out: &mut Vec<TreeRow>,
     ) {
-        let t = &self.tasks[idx];
+        let r = &rows[idx];
         let query_active = !self.query.is_empty();
-        let is_context = !self.passes(t) && query_active;
+        let context = !self.passes(r) && query_active;
         let mut row_prefix = prefix.clone();
         if depth > 0 {
             row_prefix.push_str(if last { "└─ " } else { "├─ " });
         }
-        let kids = children.get(t.id.as_str()).cloned().unwrap_or_default();
+        let kids = children.get(r.id.as_str()).cloned().unwrap_or_default();
         let has_kids = !kids.is_empty();
-        let folded = self.folded.contains(&t.id) && !query_active;
+        let folded = self.folded.contains(&r.id) && !query_active;
         out.push(TreeRow {
-            task: idx,
+            row: r.clone(),
             depth,
             prefix: row_prefix,
-            dimmed: is_context,
+            context,
             parent: has_kids,
             folded,
         });
         if has_kids && !folded {
             let mut sorted = kids;
-            sorted.sort_by(|&a, &b| self.compare(&self.tasks[a], &self.tasks[b]));
+            sorted.sort_by(|&a, &b| {
+                let (x, y) = (&rows[a], &rows[b]);
+                x.id.cmp(&y.id)
+            });
             let n = sorted.len();
             for (j, &kid) in sorted.iter().enumerate() {
                 let mut child_prefix = prefix.clone();
                 if depth > 0 {
                     child_prefix.push_str(if last { "    " } else { "│   " });
                 }
-                self.walk_tree(kid, depth + 1, child_prefix, j + 1 == n, children, out);
+                self.walk_tree(kid, depth + 1, child_prefix, j + 1 == n, children, rows, out);
             }
         }
+    }
+
+    fn kanban_cards(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (status, _) in KANBAN_COLUMNS {
+            let mut col: Vec<TaskRow> = self.view.rows().iter()
+                .filter(|r| {
+                    let st = self.status_override.get(&r.id).map(String::as_str).unwrap_or(&r.status);
+                    st == status && self.passes(r)
+                })
+                .cloned()
+                .collect();
+            sort_rows(&mut col, self.sort);
+            out.extend(col.into_iter().map(|r| r.id));
+        }
+        out
+    }
+
+    fn table_header(&self, w: usize) -> Row {
+        let _ = w;
+        Row::new(vec![seg(
+            format!("{:<7} {:<width$}  st P  dep type    age who", "id", "title", width = 1),
+            tui_kit::FAINT,
+        )])
+    }
+
+    fn table_row(&self, r: &TaskRow, selected: bool, w: usize) -> Row {
+        // Columns: id(7) title(flex) st(2) P(3) dep(4) type(8) age(4) who(8)
+        let fixed = 7 + 2 + 3 + 4 + 8 + 4 + 8 + 6; // separators
+        let title_w = w.saturating_sub(fixed).max(8);
+        let title = if r.child_total > 0 {
+            format!("{} {}/{}", r.title, r.child_done, r.child_total)
+        } else {
+            r.title.clone()
+        };
+        let title = tui_kit::fit(&title, title_w);
+        let dep = if r.blocked_by > 0 {
+            format!("⊘{}", r.blocked_by)
+        } else if r.blocks > 0 {
+            format!("→{}", r.blocks)
+        } else {
+            String::new()
+        };
+        let who = if r.assignee.is_empty() { "-" } else { r.assignee.as_str() };
+        let text = format!(
+            "{:<7} {:<title_w$}  {} P{} {:<4} {:<8} {:<4} {:<8}",
+            r.id,
+            title,
+            status_glyph(&r.status),
+            r.priority,
+            dep,
+            r.type_,
+            r.age,
+            who,
+            title_w = title_w,
+        );
+        selectable(line(seg(text, tui_kit::TEXT)), selected)
+    }
+
+    fn detail_rows(&self, id: &str, w: usize) -> Vec<Row> {
+        let Some(d) = self.view.detail(id) else {
+            return vec![line(seg("No detail for this task.", tui_kit::MUTED))];
+        };
+        let r = &d.row;
+        let mut out = vec![
+            line(bold(&r.title, tui_kit::TEXT)),
+            line(seg(format!("{} · {} · P{} · {}", r.id, r.status, r.priority, r.type_), tui_kit::MUTED)),
+            blank(),
+        ];
+        let field = |name: &str, value: String| Row::new(vec![
+            seg(format!("{name:<13}"), tui_kit::MUTED),
+            seg(value, tui_kit::TEXT),
+        ]);
+        out.push(field("assignee", if r.assignee.is_empty() { "-".into() } else { r.assignee.clone() }));
+        out.push(field("labels", if r.labels.is_empty() { "-".into() } else { r.labels.join(", ") }));
+        out.push(field("parent", if r.parent.is_empty() { "-".into() } else { r.parent.clone() }));
+        out.push(field("age", r.age.clone()));
+        out.push(field("created", r.created_at.clone()));
+        out.push(field("updated", r.updated_at.clone()));
+        if !d.blocked_by.is_empty() {
+            out.push(blank());
+            out.push(line(bold("Blocked by", tui_kit::FAINT)));
+            for b in &d.blocked_by {
+                out.push(line(seg(format!("{}  {}  {}", b.id, b.title, b.status), tui_kit::TEXT)));
+            }
+        }
+        if !d.blocks.is_empty() {
+            out.push(blank());
+            out.push(line(bold("Blocks", tui_kit::FAINT)));
+            for b in &d.blocks {
+                out.push(line(seg(format!("{}  {}  {}", b.id, b.title, b.status), tui_kit::TEXT)));
+            }
+        }
+        if !d.children.is_empty() || r.child_total > 0 {
+            out.push(blank());
+            out.push(line(bold("Children", tui_kit::FAINT)));
+            if r.child_total > 0 {
+                let pct = if r.child_total > 0 { r.child_done as f64 / r.child_total as f64 * 100.0 } else { 0.0 };
+                out.push(line(seg(
+                    format!("{}  {}/{} done", crate::render::gauge(Some(pct), 4), r.child_done, r.child_total),
+                    tui_kit::TEXT,
+                )));
+            }
+            for c in &d.children {
+                out.push(line(seg(format!("{}  {}  {}", c.id, c.title, c.status), tui_kit::TEXT)));
+            }
+        }
+        if !d.description.is_empty() {
+            out.push(blank());
+            out.push(line(bold("Description", tui_kit::FAINT)));
+            for l in wrap(&d.description, w.saturating_sub(4).max(20), 40) {
+                out.push(line(seg(l, tui_kit::TEXT)));
+            }
+        }
+        if !d.comments.is_empty() {
+            out.push(blank());
+            out.push(line(bold("Comments", tui_kit::FAINT)));
+            for c in &d.comments {
+                out.push(line(seg(format!("{} · {} · {}", c.author, c.age, c.text), tui_kit::TEXT)));
+            }
+        }
+        out
+    }
+
+    fn sidebar_header(&self) -> Vec<Row> {
+        let strip = if self.kanban {
+            Row::new(vec![seg("List  ", tui_kit::MUTED), bold("Kanban", tui_kit::PINK)])
+        } else if self.tree {
+            Row::new(vec![bold("[Tree]", tui_kit::PINK), seg("  Kanban", tui_kit::MUTED)])
+        } else {
+            Row::new(vec![bold("[List]", tui_kit::PINK), seg("  Kanban", tui_kit::MUTED)])
+        };
+        let matched = if self.kanban { self.kanban_cards().len() } else { self.filtered().len() };
+        let filter_line = if self.editing {
+            Row::new(vec![seg(format!("/ {}", self.query), tui_kit::TEXT)])
+        } else if !self.query.is_empty() {
+            Row::new(vec![
+                seg(format!("[{}] ", self.preset_name()), tui_kit::TEXT),
+                seg(format!("/ {}", self.query), tui_kit::TEXT),
+            ])
+        } else {
+            Row::new(vec![
+                seg(format!("[{}] ", self.preset_name()), tui_kit::TEXT),
+                seg("/ to filter", tui_kit::FAINT),
+            ])
+        };
+        vec![
+            strip,
+            filter_line,
+            Row::new(vec![seg(
+                format!("{} of {} · sort: {} {}", matched, self.view.total(), self.sort.key, if self.sort.desc { "↓" } else { "↑" }),
+                tui_kit::MUTED,
+            )]),
+        ]
     }
 }
 
 struct TreeRow {
-    task: usize,
+    row: TaskRow,
     depth: usize,
     prefix: String,
-    dimmed: bool,
+    context: bool,
     parent: bool,
     folded: bool,
 }
@@ -490,60 +374,95 @@ impl Tab for TasksTab {
         self.width = w;
         self.clamp_cursor();
         let narrow = tui_kit::is_narrow(w);
-        let (sidebar_body, detail, show_detail) = if self.view == View::Kanban {
+        if self.kanban {
             let cards = self.kanban_cards();
             let body: Vec<Row> = KANBAN_COLUMNS.iter().map(|(status, label)| {
-                let n = self.tasks.iter().filter(|t| t.status == *status && self.passes(t)).count();
+                let n = cards.iter().filter(|id| {
+                    self.view.row(id).map(|r| {
+                        self.status_override.get(&r.id).map(String::as_str).unwrap_or(&r.status)
+                    }) == Some(*status)
+                }).count();
                 line(seg(format!("{label}: {n}"), tui_kit::MUTED))
             }).collect();
-            let _ = cards;
-            (body, self.kanban_detail(), narrow && self.show_detail)
-        } else if self.tree {
-            let rows = self.tree_rows();
-            let body: Vec<Row> = rows.iter().enumerate().map(|(i, r)| {
-                let t = &self.tasks[r.task];
-                let marker = if r.parent {
-                    if r.folded { "▹ " } else { "▾ " }
+            let mut detail: Vec<Row> = Vec::new();
+            for (status, label) in KANBAN_COLUMNS {
+                let col: Vec<TaskRow> = self.view.rows().iter()
+                    .filter(|r| {
+                        self.status_override.get(&r.id).map(String::as_str).unwrap_or(&r.status) == status && self.passes(r)
+                    })
+                    .cloned()
+                    .collect();
+                detail.push(line(bold(format!("{label} ({})", col.len()), tui_kit::TEXT)));
+                if col.is_empty() {
+                    detail.push(line(seg("  (none)", tui_kit::FAINT)));
+                }
+                for r in &col {
+                    detail.push(line(seg(format!("  {}  {}  P{}", r.id, r.title, r.priority), tui_kit::TEXT)));
+                }
+                detail.push(blank());
+            }
+            return TabView {
+                sidebar: Sidebar {
+                    header: self.sidebar_header(),
+                    body,
+                    selected: self.cursor.at,
+                    footer: Vec::new(),
+                },
+                detail,
+                show_detail: narrow && self.show_detail,
+                scroll: 0,
+            };
+        }
+        // List / tree: full-width table.
+        let mut full: Vec<Row> = Vec::new();
+        full.push(self.table_header(w as usize));
+        if self.tree {
+            for (i, tr) in self.tree_rows().iter().enumerate() {
+                let marker = if tr.parent {
+                    if tr.folded { "▹ " } else { "▾ " }
                 } else {
                     "  "
                 };
-                let mut row = Row::new(vec![
-                    seg(format!("{}{}", r.prefix, marker), tui_kit::FAINT),
-                    seg(format!("{:<6} ", t.id), tui_kit::TEXT),
-                    seg(format!("{} ", status_glyph(&t.status)), tui_kit::TEXT),
-                    seg(t.title.clone(), tui_kit::TEXT),
-                ]);
-                if r.dimmed {
-                    row = Row::new(vec![
-                        seg(format!("{}{}", r.prefix, marker), tui_kit::FAINT),
-                        seg(format!("{:<6} ", t.id), tui_kit::FAINT),
-                        seg(format!("{} ", status_glyph(&t.status)), tui_kit::FAINT),
-                        seg(t.title.clone(), tui_kit::FAINT),
-                    ]);
+                let mut row = self.table_row(&tr.row, i == self.cursor.at, w as usize);
+                // Prepend branch prefix + fold marker to the id column.
+                if !tr.prefix.is_empty() || tr.parent {
+                    let first = row.left.first().cloned().unwrap_or_default();
+                    let _ = first;
+                    row.left.insert(0, seg(format!("{}{}", tr.prefix, marker), tui_kit::FAINT));
                 }
-                selectable(row, i == self.cursor.at)
-            }).collect();
-            let detail = self.selected().map(|i| self.detail_rows(i)).unwrap_or_default();
-            (body, detail, narrow && self.show_detail)
+                if tr.context {
+                    for s in &mut row.left {
+                        s.style.fg = Some(tui_kit::FAINT);
+                    }
+                }
+                full.push(row);
+            }
         } else {
-            let visible = self.visible();
-            let body: Vec<Row> = visible.iter().enumerate().map(|(i, &idx)| {
-                self.row_for(idx, i == self.cursor.at, w as usize)
-            }).collect();
-            let detail = self.selected().map(|i| self.detail_rows(i)).unwrap_or_default();
-            (body, detail, narrow && self.show_detail)
-        };
-        let scroll = if self.detail_focus { self.detail_scroll } else { 0 };
+            for (i, r) in self.filtered().iter().enumerate() {
+                full.push(self.table_row(r, i == self.cursor.at, w as usize));
+            }
+        }
+        full.push(line(seg("▾ open ▹ folded", tui_kit::FAINT)));
+        full.push(line(seg("○ open ◐ active ● blocked ■ closed ◇ deferred", tui_kit::FAINT)));
+        if self.detail_focus || (narrow && self.show_detail) {
+            if let Some(r) = self.selected_row() {
+                let detail = self.detail_rows(&r.id, w as usize);
+                let skip = self.detail_scroll.min(detail.len().saturating_sub(1));
+                return TabView {
+                    sidebar: Sidebar::default(),
+                    detail: detail.into_iter().skip(skip).collect(),
+                    show_detail: true,
+                    scroll: 0,
+                    full: None,
+                };
+            }
+        }
         TabView {
-            sidebar: Sidebar {
-                header: self.sidebar_header(),
-                body: sidebar_body,
-                selected: self.cursor.at,
-                footer: self.sidebar_footer(),
-            },
-            detail,
-            show_detail,
-            scroll,
+            sidebar: Sidebar::default(),
+            detail: Vec::new(),
+            show_detail: false,
+            scroll: 0,
+            full: Some(full),
         }
     }
 
@@ -558,12 +477,10 @@ impl Tab for TasksTab {
                 KeyCode::Backspace => {
                     self.query.pop();
                 }
-                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                    self.query.push(c);
-                }
+                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => self.query.push(c),
                 _ => {}
             }
-            self.clamp_cursor();
+            self.cursor.at = 0;
             return Flow::Continue;
         }
         if self.detail_focus {
@@ -579,84 +496,66 @@ impl Tab for TasksTab {
         }
         match key.code {
             KeyCode::Char('j') | KeyCode::Down => {
-                let len = match self.view {
-                    View::List => if self.tree { self.tree_rows().len() } else { self.visible().len() },
-                    View::Kanban => self.kanban_cards().len(),
-                };
+                let len = if self.kanban { self.kanban_cards().len() } else if self.tree { self.tree_rows().len() } else { self.filtered().len() };
                 self.cursor.down(1, len);
             }
             KeyCode::Char('k') | KeyCode::Up => self.cursor.up(1),
-            KeyCode::Char('T') => {
-                if self.view == View::List {
-                    self.tree = !self.tree;
-                    self.cursor.at = 0;
-                }
+            KeyCode::Char('T') if !self.kanban => {
+                self.tree = !self.tree;
+                self.cursor.at = 0;
             }
             KeyCode::Char('v') => {
-                self.view = match self.view {
-                    View::List => View::Kanban,
-                    View::Kanban => View::List,
-                };
+                self.kanban = !self.kanban;
                 self.cursor.at = 0;
             }
             KeyCode::Char('f') => {
-                self.quick = (self.quick + 1) % QUICK_FILTERS.len();
+                self.preset = (self.preset + 1) % PRESETS.len();
                 self.cursor.at = 0;
             }
             KeyCode::Char('/') => self.editing = true,
             KeyCode::Char('s') => {
-                self.sort = (self.sort + 1) % SORT_KEYS.len();
+                self.sort = self.sort.next();
                 self.cursor.at = 0;
             }
-            KeyCode::Char('S') => self.reverse = !self.reverse,
-            KeyCode::Char('r') => {
-                // Demo data is static; refresh re-derives the visible list.
-                self.clamp_cursor();
-            }
+            KeyCode::Char('S') => self.sort = self.sort.flip(),
+            KeyCode::Char('r') => self.clamp_cursor(),
             KeyCode::Char('+') if self.tree => self.folded.clear(),
             KeyCode::Char('-') if self.tree => {
-                for t in &self.tasks {
-                    if self.tasks.iter().any(|x| x.parent.as_deref() == Some(t.id.as_str())) {
-                        self.folded.insert(t.id.clone());
+                for r in self.view.rows() {
+                    if self.view.rows().iter().any(|x| x.parent == r.id) {
+                        self.folded.insert(r.id.clone());
                     }
                 }
             }
             KeyCode::Char('h') if self.tree => {
-                if let Some(idx) = self.selected() {
-                    if self.folded.insert(self.tasks[idx].id.clone()) {
-                        // was not folded: fold it
-                    } else {
-                        // already folded: go to parent
-                        if let Some(p) = self.tasks[idx].parent.clone()
-                            && let Some(pos) = self.tree_rows().iter().position(|r| self.tasks[r.task].id == p)
-                        {
+                if let Some(r) = self.selected_row() {
+                    if self.folded.insert(r.id.clone()) {
+                        // was expanded: now folded
+                    } else if !r.parent.is_empty() {
+                        if let Some(pos) = self.tree_rows().iter().position(|tr| tr.row.id == r.parent) {
                             self.cursor.at = pos;
                         }
                     }
                 }
             }
             KeyCode::Char('l') if self.tree => {
-                if let Some(idx) = self.selected() {
-                    if self.folded.remove(&self.tasks[idx].id) {
-                        // unfolded: stay
-                    } else if let Some(pos) = self.tree_rows().iter().position(|r| self.tasks[r.task].id == self.tasks[idx].id) {
-                        // go to first child
+                if let Some(r) = self.selected_row() {
+                    if self.folded.remove(&r.id) {
+                        // was folded: now expanded
+                    } else if let Some(pos) = self.tree_rows().iter().position(|tr| tr.row.id == r.id) {
                         let rows = self.tree_rows();
-                        if let Some(next) = rows.get(pos + 1)
-                            && next.depth > self.tree_rows().get(pos).map(|r| r.depth).unwrap_or(0)
-                        {
-                            self.cursor.at = pos + 1;
+                        if let Some(next) = rows.get(pos + 1) {
+                            if next.depth > rows.get(pos).map(|tr| tr.depth).unwrap_or(0) {
+                                self.cursor.at = pos + 1;
+                            }
                         }
                     }
                 }
             }
-            KeyCode::Char('h') if self.view == View::Kanban => {
-                // Previous column: select first card of previous non-empty column.
-                self.move_column(-1);
-            }
-            KeyCode::Char('l') if self.view == View::Kanban => self.move_column(1),
-            KeyCode::Char('H') if self.view == View::Kanban => self.move_card(-1),
-            KeyCode::Char('L') if self.view == View::Kanban => self.move_card(1),
+            KeyCode::Char('h') if self.kanban => self.move_column(-1),
+            KeyCode::Char('l') if self.kanban => self.move_column(1),
+            KeyCode::Char('H') if self.kanban => self.move_card(-1),
+            KeyCode::Char('L') if self.kanban => self.move_card(1),
             KeyCode::Enter => {
                 if tui_kit::is_narrow(self.width) {
                     self.show_detail = !self.show_detail;
@@ -694,11 +593,10 @@ impl Tab for TasksTab {
     }
 
     fn header_right(&self) -> Vec<tui_kit::ratatui::text::Span<'static>> {
-        let ready = self.tasks.iter().filter(|t| t.ready).count();
-        let blocked = self.tasks.iter().filter(|t| t.blocked).count();
+        let counts = self.view.counts();
         vec![
-            seg(format!("fleet · {} tasks · {} ready", self.tasks.len(), ready), tui_kit::MUTED),
-            seg(format!("  × {} blocked", blocked), tui_kit::MUTED),
+            seg(format!("fleet · {} tasks · {} ready", counts.total, counts.ready), tui_kit::MUTED),
+            seg(format!("  × {} blocked", counts.blocked), tui_kit::MUTED),
         ]
     }
 }
@@ -709,16 +607,25 @@ impl TasksTab {
         if cards.is_empty() {
             return;
         }
-        let cur = cards.get(self.cursor.at).copied();
-        let cur_col = cur.and_then(|idx| KANBAN_COLUMNS.iter().position(|(s, _)| *s == self.tasks[idx].status)).unwrap_or(0);
+        let cur = cards.get(self.cursor.at).cloned();
+        let cur_col = cur.and_then(|id| {
+            self.view.row(&id).and_then(|r| {
+                KANBAN_COLUMNS.iter().position(|(s, _)| {
+                    *s == self.status_override.get(&r.id).map(String::as_str).unwrap_or(&r.status)
+                })
+            })
+        }).unwrap_or(0);
         let mut col = cur_col as isize;
         loop {
             col += dir;
             if col < 0 || col >= KANBAN_COLUMNS.len() as isize {
                 return;
             }
-            let status = KANBAN_COLUMNS[col as usize].0;
-            if let Some(pos) = cards.iter().position(|&i| self.tasks[i].status == status) {
+            if let Some(pos) = cards.iter().position(|id| {
+                self.view.row(id).map(|r| {
+                    self.status_override.get(&r.id).map(String::as_str).unwrap_or(&r.status)
+                }) == Some(KANBAN_COLUMNS[col as usize].0)
+            }) {
                 self.cursor.at = pos;
                 return;
             }
@@ -726,15 +633,17 @@ impl TasksTab {
     }
 
     fn move_card(&mut self, dir: isize) {
-        let Some(idx) = self.selected() else { return };
-        let col = KANBAN_COLUMNS.iter().position(|(s, _)| *s == self.tasks[idx].status).unwrap_or(0);
-        let next = col as isize + dir;
+        let Some(id) = self.kanban_cards().get(self.cursor.at).cloned() else { return };
+        let Some(r) = self.view.row(&id) else { return };
+        let cur = KANBAN_COLUMNS.iter().position(|(s, _)| {
+            *s == self.status_override.get(&r.id).map(String::as_str).unwrap_or(&r.status)
+        }).unwrap_or(0);
+        let next = cur as isize + dir;
         if next < 0 || next >= KANBAN_COLUMNS.len() as isize {
             return;
         }
-        self.tasks[idx].status = KANBAN_COLUMNS[next as usize].0.to_string();
-        // Keep selection on the moved card.
-        if let Some(pos) = self.kanban_cards().iter().position(|&i| i == idx) {
+        self.status_override.insert(id.clone(), KANBAN_COLUMNS[next as usize].0.to_string());
+        if let Some(pos) = self.kanban_cards().iter().position(|x| x == &id) {
             self.cursor.at = pos;
         }
     }
