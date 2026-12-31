@@ -1727,6 +1727,17 @@
         }
       }
     },
+    "Filter factory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter factory"
+          }
+        }
+      }
+    },
     "Filter tasks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2592,17 +2603,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing was changed"
-          }
-        }
-      }
-    },
-    "offline" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "offline"
           }
         }
       }
@@ -4539,6 +4539,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "n/a"
+          }
+        }
+      }
+    },
+    "offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
           }
         }
       }
