@@ -24,6 +24,13 @@ ABACUS_FACTORY_ADAPTER='["/path/to/factory-adapter.sh"]' abacus factory --json
 builds. A missing verb is hidden, never an error: if `version --json` does not claim a
 capability, the caller does not call it.
 
+The lambe adapter ships in the abacus binary as `abacus adapter lambe` (source in
+`adapters/lambe/`), so existing users need no config change: when `lambe` is on PATH and
+no adapter is configured, `abacus factory` and the TUI run it. It reads lambe's state
+API when a descriptor is live, else the `lambe` CLI (`status`, `queue`, `history`,
+`doctor`, `act`). The write path still goes through the in-process lambe module, so
+`act` safety is unchanged.
+
 ## Verbs
 
 | Verb | Returns |
@@ -105,13 +112,15 @@ Verified read-only against installed lambe v0.25.1 (`version --json`, `help act`
   Blockers feed attention derivation; the contract's `queue` verb carries them.
 - `runs list --json` → `{runs: []}` (empty here; shape unverified against a live daemon).
   `runs status|output|cancel` have **no contract verb** yet.
-- `history` has no CLI verb: it comes from the state API (`GET /api/v1/history`), so an
-  adapter without a live descriptor reports an empty history, not an error.
+- `history` comes from the state API (`GET /api/v1/history`) when a descriptor is
+  live, else from `lambe history --json`; an adapter with neither reports an empty
+  history, not an error.
 - `quota`/`spend` have no CLI verb either: they come from `GET /api/v1/quota` and are
   reported as lane summaries by the in-process read until an adapter reads the state API.
   The `quota` and `spend` capabilities stay unclaimed by the lambe adapter.
 - `act` → `abacus.action.v1` exactly, including `daemon_unavailable` with `not_applied`
-  when no daemon runs. `--via`, `--timeout`, `--state-dir`, `--config` are lambe flags
+  when no daemon runs, so `scripts/factory-conformance.sh` act checks need a live
+  daemon (or a fake `lambe` answering `act`) to pass; the read verbs pass either way. `--via`, `--timeout`, `--state-dir`, `--config` are lambe flags
   with no contract home yet; `--via` is the only one worth carrying (audit label).
 - `doctor -json` → bare array of `{name, status, detail, fix?}`. Expressible as-is.
 - `status --json` run fields `last_event_age: "n/a"`, `phase`, `workflow`, `machine` are

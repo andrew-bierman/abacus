@@ -310,6 +310,9 @@ func (c *FactoryClient) Act(ctx context.Context, req ActionRequest) (ActionResul
 	if req.Instance != "" {
 		args = append(args, "--instance", req.Instance)
 	}
+	if req.Via != "" {
+		args = append(args, "--via", req.Via)
+	}
 	if req.ExpectState != "" {
 		args = append(args, "--expect-state", req.ExpectState)
 	}
