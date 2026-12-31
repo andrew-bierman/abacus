@@ -8,9 +8,10 @@ import (
 )
 
 // A legacy copy under <ToolsDir>/<hash>/<name> whose bytes hash to the
-// compiled-in extracted pin is adopted on resolution, with no network:
-// override > installed add-on > PATH all miss, then the legacy copy is used.
-func TestLocateAdoptsLegacyCopyWithMatchingHash(t *testing.T) {
+// compiled-in extracted pin is reported on resolution, with no network
+// and no write: detection is a read, so the copy stays in its hash dir
+// until an explicit install adopts it.
+func TestLocateReportsLegacyCopyWithMatchingHash(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv(ToolsDirEnv, root)
 	SidecarDirs = func() []string { return []string{filepath.Join(root, "empty")} }
@@ -30,15 +31,11 @@ func TestLocateAdoptsLegacyCopyWithMatchingHash(t *testing.T) {
 	defer func() { legacyHashLookup = old }()
 
 	f, detail := LocateFound("bd", "", func(string) (string, error) { return "", errors.New("no") })
-	if detail != "" || f.Bin == "" || f.Src != SourceAddon {
-		t.Fatalf("LocateFound = %+v, %q; want adopted installed add-on", f, detail)
+	if detail != "" || f.Bin != p || f.Src != SourceAddon {
+		t.Fatalf("LocateFound = %+v, %q; want legacy copy %s", f, detail, p)
 	}
-	want := filepath.Join(root, "addons", "bd", "bd")
-	if f.Bin != want {
-		t.Fatalf("adopted path = %q, want %q", f.Bin, want)
-	}
-	if InstalledAddon("bd") != want {
-		t.Fatalf("adopted copy is not an installed add-on: %q", InstalledAddon("bd"))
+	if _, err := os.Stat(filepath.Join(root, "addons", "bd", "bd")); !os.IsNotExist(err) {
+		t.Fatalf("LocateFound wrote into addons/: %v", err)
 	}
 }
 
