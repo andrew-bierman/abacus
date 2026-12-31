@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -622,5 +624,30 @@ func TestFactorySectionBindingsNeverCollideWithShellAndNeverOverflowAllStates(t 
 				}
 			}
 		}
+	}
+}
+
+// WithFactoryAdapter wires the resolved adapter into the Factory tab: the
+// section acts through it instead of the registry Queues provider.
+func TestFactorySectionUsesInjectedAdapter(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "adapter.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ncase \"$1\" in\nversion) printf '%s\\n' '{\"version\":\"fake-1\",\"api_version\":1,\"capabilities\":{\"actions\":true}}' ;;\nact) printf '%s\\n' '{\"schema\":\"abacus.action.v1\",\"action\":\"stop\",\"issue\":\"ISS-1\",\"dry_run\":true,\"applied\":false}' ;;\nesac\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m := New(nil, WithFactoryAdapter(func() []string { return []string{script} }))
+	sec := m.build(core.DomainFactory)
+	fs, ok := sec.sec.(*factorySection)
+	if !ok {
+		t.Fatalf("factory tab = %T, want *factorySection", sec)
+	}
+	if fs.actor == nil {
+		t.Fatal("factory section has no actor; the injected adapter was not used")
+	}
+	if len(fs.adapterArgv) != 1 || fs.adapterArgv[0] != script {
+		t.Fatalf("adapterArgv = %v, want [%s]", fs.adapterArgv, script)
+	}
+	if err := fs.actor.ActionsSupported(context.Background()); err != nil {
+		t.Fatalf("actor ActionsSupported: %v", err)
 	}
 }
