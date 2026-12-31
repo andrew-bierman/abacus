@@ -8,7 +8,7 @@ import (
 )
 
 // A legacy copy under <ToolsDir>/<hash>/<name> (the old embedded layout) is reused
-// instead of downloaded, when its marker hash still matches the file.
+// instead of downloaded, when its bytes hash to the compiled-in extracted-binary hash.
 func TestReuseLegacyCopy(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv(ToolsDirEnv, root)

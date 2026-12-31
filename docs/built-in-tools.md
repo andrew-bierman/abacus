@@ -33,8 +33,9 @@ First match wins, one resolver for all tools:
 
 If the add-on copy cannot be set up, the tool is unavailable and Doctor says
 why. A tool previously extracted by an older abacus under
-`<ToolsDir>/<hash>/<name>` is reused when its marker hash still matches the
-file, so updating does not re-download it.
+`<ToolsDir>/<hash>/<name>` is reused only when its bytes hash to the
+compiled-in extracted-binary hash for this platform; any other bytes are
+ignored, not trusted.
 
 ## Commands
 
@@ -59,11 +60,21 @@ nothing else depends on it.
 
 ## Write your own
 
-Any program that meets the [tool contract](tool-contract.md) plugs in by
-config alone — no abacus code change. See
-[docs/tool-contract.md](tool-contract.md) and the tiny example in
-`examples/tools/hello-tool.sh`: point a `[[tools]]` entry (or a `*_path`
-setting) at it and abacus runs it as a subprocess, exactly like bd or lambe.
+A program that meets the [tool contract](tool-contract.md) can replace a
+known tool by config alone — no abacus code change. Set the matching
+`*_path` setting (for example `bd_path`, or `ABACUS_BD_BIN`) to the program
+and abacus runs it as a subprocess, exactly like bd or lambe. The example in
+`examples/tools/hello-tool.sh` proves this for the bd-shaped tracker surface
+(`version`, `status`, `list`, `doctor`): `TestExampleToolPlugsInByConfigThroughRealCommands`
+configures it through `bd_path` only and drives the real `abacus doctor` and
+`abacus tasks` commands.
+
+Plainly, what config alone cannot express yet: there is no `[[tools]]`
+entry and no way to register a brand-new tool name or a new domain. The
+five known tools (`bd`, `lambe`, `beads-lease`, `board`, `abtop`) each have a
+`*_path` key; a sixth tool, or a tool for a new domain, needs a code change
+to add its key and its module. The fuller GitHub Issues proof is a later
+PR.
 
 ## License policy
 

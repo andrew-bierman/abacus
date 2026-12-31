@@ -24,8 +24,9 @@ func IsAddonTool(id string) bool {
 	return false
 }
 
-// AddonInstallCommand is the one command that adds a tool, or "" when there is none
-// (board has no pinned release: it comes from PATH or an override).
+// AddonInstallCommand is the one command that adds a tool, or "" when there is no
+// pinned add-on for it. `abacus addon install board` is still a valid command, but
+// it only prints the npm command: board has no upstream release binary to download.
 func AddonInstallCommand(tool string) string {
 	if _, ok := LookupAddonPin(tool); ok {
 		return "abacus addon install " + tool
@@ -34,7 +35,12 @@ func AddonInstallCommand(tool string) string {
 }
 
 // AddonFix is the one fix for a tool that could not be used: install it, or point at it.
+// An npm-kind pin (board) has no release binary, so its fix is the pinned npm command,
+// not a download that does not exist.
 func AddonFix(tool, why string) string {
+	if pin, ok := LookupAddonPin(tool); ok && pin.Kind == "npm" {
+		return "Put " + tool + " on PATH, or run `npm install -g " + pin.Package + "@" + pin.Version + "`."
+	}
 	if cmd := AddonInstallCommand(tool); cmd != "" {
 		return "Run `" + cmd + "` (or put " + tool + " on PATH)."
 	}

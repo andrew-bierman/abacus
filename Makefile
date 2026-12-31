@@ -73,7 +73,7 @@ vet:
 
 # lint: shellcheck always; actionlint when it is installed (CI's hosted image may not have it).
 lint:
-	shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh apps/mac/scripts/*.sh
+	@bash -c 'shopt -s nullglob; shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh apps/mac/scripts/*.sh'
 	@if command -v actionlint >/dev/null 2>&1; then actionlint; else echo "lint: actionlint not installed, skipped"; fi
 
 # check: what CI runs.

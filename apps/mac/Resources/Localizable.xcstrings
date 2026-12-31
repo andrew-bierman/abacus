@@ -1991,6 +1991,28 @@
         }
       }
     },
+    "Install %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install %@"
+          }
+        }
+      }
+    },
+    "Install the pinned, sha256-verified %@ add-on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install the pinned, sha256-verified %@ add-on"
+          }
+        }
+      }
+    },
     "Interface" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -17,7 +17,6 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-root="$(cd "$(dirname "$0")/../../.." && pwd)"
 app="$input"
 if [[ "$input" == *.dmg ]]; then
   hdiutil verify "$input"

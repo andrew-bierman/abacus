@@ -143,6 +143,14 @@ func TestBundledSummaryNeedsLookAndRefusedReason(t *testing.T) {
 	if fix := core.AddonFix("bd", "permission denied"); !strings.Contains(fix, "abacus addon install bd") {
 		t.Fatalf("AddonFix = %q", fix)
 	}
+	// board has no upstream release binary: its fix is the pinned npm command,
+	// not a download that does not exist.
+	if fix := core.AddonFix("board", ""); !strings.Contains(fix, "npm install -g @vercel/board@0.54.0") || strings.Contains(fix, "abacus addon install board") {
+		t.Fatalf("AddonFix(board) = %q", fix)
+	}
+	if p := core.AddonProblem("board", ""); !strings.Contains(p, "npm install -g @vercel/board@0.54.0") {
+		t.Fatalf("AddonProblem(board) = %q", p)
+	}
 
 	cases := []struct {
 		name string
