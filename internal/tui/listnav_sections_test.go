@@ -9,7 +9,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // The four list sections share listNav but keep two selection policies when the chosen row
@@ -39,11 +38,11 @@ func TestLeasesPinTheSelectionWhenItsRowVanishes(t *testing.T) {
 }
 
 func TestQueuesPinTheSelectionWhenItsRunVanishes(t *testing.T) {
-	runs := []lambe.Run{{Issue: "A", Session: "1"}, {Issue: "B", Session: "1"}, {Issue: "C", Session: "1"}}
-	view := func(r ...lambe.Run) lambeViewMsg {
-		return lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: r}}}
+	runs := []queueRun{{Issue: "A", Session: "1"}, {Issue: "B", Session: "1"}, {Issue: "C", Session: "1"}}
+	view := func(r ...queueRun) lambeViewMsg {
+		return lambeViewMsg{view: queuesView{Runs: r}}
 	}
-	s := newLambeSection(lambe.NewDemo(), nil)
+	s := newLambeSection(emptyQueuesReader, true, nil)
 	s.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	s.Update(view(runs...))
 	s.Update(downKey())
@@ -119,9 +118,9 @@ func TestTasksFollowTheClampedRowWhenItsRowVanishes(t *testing.T) {
 }
 
 func TestEscPeelsTheDetailBeforeTheFilter(t *testing.T) {
-	s := newLambeSection(lambe.NewDemo(), nil)
+	s := newLambeSection(emptyQueuesReader, true, nil)
 	s.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
-	s.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A", Session: "1"}}}}})
+	s.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A", Session: "1"}}}})
 	s.filter = "a"
 	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if !s.drilled {

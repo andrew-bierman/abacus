@@ -8,7 +8,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // sessionIdentityLeaseFake is a real (non-demo) lease provider for the live side of the switch tests.
@@ -36,7 +35,7 @@ func sessionIdentityLiveEntries(t *testing.T) []core.Entry {
 			Leases: []core.Lease{{Resource: "ac-1", State: core.LeaseHeld, Holder: "alice"}},
 		},
 	}
-	queues := lambe.New(lambe.Options{StateDir: t.TempDir()})
+	queues := DemoQueuesModule{}
 	return []core.Entry{
 		{Module: board, Detection: board.Det},
 		{Module: leases, Detection: leases.Det},

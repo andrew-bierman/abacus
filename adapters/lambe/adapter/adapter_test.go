@@ -136,3 +136,98 @@ func captureStdout(t *testing.T, fn func()) string {
 	n, _ := r.Read(buf)
 	return string(buf[:n])
 }
+
+func TestRunActForwardsAllFlags(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FAKE_LAMBE_LOG\"\nprintf '%s\\n' '{\"schema\":\"abacus.action.v1\",\"action\":\"stop\",\"issue\":\"ISS-1\",\"dry_run\":false,\"applied\":true,\"receipt_id\":\"r1\"}'\n"
+	if err := os.WriteFile(filepath.Join(dir, "lambe"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(dir, "argv.log")
+	t.Setenv("LAMBE_BIN", filepath.Join(dir, "lambe"))
+	t.Setenv("LAMBE_STATE_DIR", filepath.Join(dir, "state"))
+	t.Setenv("FAKE_LAMBE_LOG", log)
+	out := captureStdout(t, func() {
+		if code := Run([]string{"act", "stop", "ISS-1", "--json", "--apply", "--idempotency-key", "k1", "--expect-state", "running", "--reason", "done", "--host", "nucbox", "--instance", "i1", "--via", "cli", "--timeout", "30s"}); code != 0 {
+			t.Fatalf("act exit = %d", code)
+		}
+	})
+	if !strings.Contains(out, `"receipt_id":"r1"`) {
+		t.Fatalf("act output = %s", out)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"act stop ISS-1 --json", "--apply", "--idempotency-key k1", "--expect-state running", "--reason done", "--host nucbox", "--instance i1", "--via cli", "--timeout 30s"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("argv missing %q:\n%s", want, raw)
+		}
+	}
+	if strings.Contains(string(raw), "--state-dir") {
+		t.Fatalf("host given, --state-dir should not be added:\n%s", raw)
+	}
+}
+
+// The resolved binary and config arrive as leading flags, so the adapter
+// runs the same lambe abacus resolved even when it is not on PATH.
+func TestRunUsesLambeBinAndConfigFlags(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "argv.log")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$LAMBE_LOG\"\ncase \"$1\" in\nstatus) printf '%s\\n' '{\"schema_version\":1,\"runs\":[],\"needs_human\":[]}' ;;\nact) printf '%s\\n' '{\"schema\":\"abacus.action.v1\",\"action\":\"stop\",\"issue\":\"ISS-1\",\"dry_run\":true,\"applied\":false}' ;;\nesac\n"
+	bin := filepath.Join(dir, "lambe")
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAMBE_LOG", log)
+	t.Setenv("LAMBE_STATE_DIR", filepath.Join(dir, "state"))
+	cfg := filepath.Join(dir, "queues.yaml")
+	if err := os.WriteFile(cfg, []byte("queues: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() {
+		if code := Run([]string{"--lambe-bin", bin, "--lambe-config", cfg, "lanes", "--json"}); code != 0 {
+			t.Fatalf("lanes exit = %d", code)
+		}
+	})
+	if !strings.Contains(out, `"schema_version":1`) {
+		t.Fatalf("lanes = %s", out)
+	}
+	out = captureStdout(t, func() {
+		if code := Run([]string{"--lambe-bin=" + bin, "--lambe-config=" + cfg, "act", "stop", "ISS-1", "--json"}); code != 0 {
+			t.Fatalf("act exit = %d", code)
+		}
+	})
+	if !strings.Contains(out, `"dry_run":true`) {
+		t.Fatalf("act = %s", out)
+	}
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "status -json") {
+		t.Fatalf("lanes did not run the flagged binary:\n%s", raw)
+	}
+	if !strings.Contains(string(raw), "act stop ISS-1 --json") || !strings.Contains(string(raw), "--config "+cfg) {
+		t.Fatalf("act did not forward the flagged config:\n%s", raw)
+	}
+}
+
+// A flagged state dir wins over LAMBE_STATE_DIR for descriptor lookup.
+func TestRunLambeStateDirFlag(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "lambe")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' '{\"schema_version\":1,\"runs\":[],\"needs_human\":[]}'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAMBE_STATE_DIR", filepath.Join(dir, "env-state"))
+	t.Setenv("LAMBE_BIN", bin)
+	out := captureStdout(t, func() {
+		if code := Run([]string{"--lambe-state-dir", filepath.Join(dir, "flag-state"), "lanes", "--json"}); code != 0 {
+			t.Fatalf("lanes exit = %d", code)
+		}
+	})
+	if !strings.Contains(out, `"lanes":[]`) {
+		t.Fatalf("lanes = %s", out)
+	}
+}

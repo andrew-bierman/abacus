@@ -286,6 +286,12 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
+		if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
+			if rep, ok := readFactoryAdapterQueues(ctx, argv); ok {
+				q = rep
+				return
+			}
+		}
 		q = core.ReadDomain(ctx, reg, core.DomainQueues).Queues
 	}()
 	go func() {
@@ -330,11 +336,6 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	})
 	if len(remotes) > 0 {
 		snap = mergeRemoteFactorySnapshots(snap, remotes)
-	}
-	if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
-		if lanes, attn, ok := readFactoryAdapter(ctx, argv); ok {
-			snap = core.MergeAdapterReads(snap, lanes, attn)
-		}
 	}
 	return filterFactorySnapshotWith(snap, host, attentionOnly, offlineOnly)
 }
@@ -688,48 +689,105 @@ func mergeRemoteFactorySnapshots(base core.FactorySnapshot, remotes []remoteFact
 	}
 }
 
-// factoryAdapterArgv is the configured factory.v1 adapter argv: ABACUS_FACTORY_ADAPTER
-// (a JSON list of words) wins, else the factory_adapter setting. With neither set, the
-// built-in lambe adapter runs when lambe is on PATH, so existing users need no
-// config change. Demo mode never uses an adapter.
+// factoryAdapterArgv is the factory.v1 adapter argv for this run: the
+// wiring's resolver (app.LambeAdapterArgv in production), or the default
+// below when Deps carries none. Demo mode never uses an adapter.
 func factoryAdapterArgv(d Deps, o Options) []string {
 	if o.Demo {
 		return nil
 	}
+	if d.FactoryAdapter != nil {
+		return d.FactoryAdapter(o)
+	}
+	return defaultFactoryAdapterArgv(d, o)
+}
+
+// defaultFactoryAdapterArgv is the fallback when no wiring resolver is set
+// (tests): ABACUS_FACTORY_ADAPTER (a JSON list of words) wins, else the
+// factory_adapter setting, else the built-in lambe adapter when lambe is
+// found the way the rest of abacus finds it — ABACUS_LAMBE_BIN, then the
+// lambe_path setting, then an installed add-on, a legacy hash-dir copy, or
+// PATH. The resolved binary and config are passed to the adapter, so it runs
+// the same lambe abacus resolved.
+func defaultFactoryAdapterArgv(d Deps, o Options) []string {
 	if v := strings.TrimSpace(d.getenv("ABACUS_FACTORY_ADAPTER")); v != "" {
 		if argv, err := core.ParseFactoryAdapter(v); err == nil {
 			return argv
 		}
 		return nil
 	}
-	st, err := configStore(d)
-	if err == nil {
-		if c, err := st.Load(); err == nil && len(c.FactoryAdapter) > 0 {
-			return c.FactoryAdapter
+	var cfg core.Config
+	if st, err := configStore(d); err == nil {
+		if c, err := st.Load(); err == nil {
+			cfg = c
 		}
 	}
-	if _, err := exec.LookPath("lambe"); err == nil {
-		if self, err := os.Executable(); err == nil && self != "" {
-			return []string{self, "adapter", "lambe"}
-		}
+	if len(cfg.FactoryAdapter) > 0 {
+		return cfg.FactoryAdapter
 	}
-	return nil
+	explicit := d.getenv("ABACUS_LAMBE_BIN")
+	if explicit == "" {
+		explicit = cfg.LambePath
+	}
+	f, _ := core.LocateFound("lambe", explicit, exec.LookPath)
+	if f.Bin == "" {
+		return nil
+	}
+	self, err := os.Executable()
+	if err != nil || self == "" {
+		return nil
+	}
+	argv := []string{self, "adapter", "lambe", "--lambe-bin", f.Bin}
+	if cfgPath := lambeConfigDefault(d, o, cfg); cfgPath != "" {
+		argv = append(argv, "--lambe-config", cfgPath)
+	}
+	if d := d.getenv("ABACUS_LAMBE_STATE_DIR"); d != "" {
+		argv = append(argv, "--lambe-state-dir", d)
+	}
+	return argv
 }
 
-// readFactoryAdapter reads one adapter's lanes and attention. Both must succeed
-// for the adapter to replace the in-process run read; a partial answer keeps
-// the snapshot as built, never a half-merged one.
-func readFactoryAdapter(ctx context.Context, argv []string) (core.FactoryLanesDoc, core.FactoryAttentionDoc, bool) {
+// lambeConfigDefault is the lambe config the default resolver passes: the
+// --lambe-config flag, then ABACUS_LAMBE_CONFIG, then the saved lambe_config
+// when its file is still there.
+func lambeConfigDefault(d Deps, o Options, cfg core.Config) string {
+	if o.LambeConfig != "" {
+		return o.LambeConfig
+	}
+	if v := d.getenv("ABACUS_LAMBE_CONFIG"); v != "" {
+		return v
+	}
+	if cfg.LambeConfig != "" {
+		if fi, err := os.Stat(cfg.LambeConfig); err == nil && fi.Mode().IsRegular() {
+			return cfg.LambeConfig
+		}
+	}
+	return ""
+}
+
+// readFactoryAdapterQueues reads one adapter's runs, queue, history and
+// attention and builds the Queues report from them. All four must succeed
+// for the adapter to replace the in-process Queues read; a partial answer
+// falls back to the in-process read, never a half-merged one.
+func readFactoryAdapterQueues(ctx context.Context, argv []string) (core.QueuesReport, bool) {
 	client := core.NewFactoryClient(argv)
-	lanes, err := client.Lanes(ctx)
+	runs, err := client.Runs(ctx)
 	if err != nil {
-		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+		return core.QueuesReport{}, false
+	}
+	queue, err := client.Queue(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
+	}
+	history, err := client.History(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
 	}
 	attn, err := client.Attention(ctx)
 	if err != nil {
-		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+		return core.QueuesReport{}, false
 	}
-	return lanes, attn, true
+	return core.QueuesReportFromAdapter(runs, queue, history, attn), true
 }
 
 func factoryAttentionPriority(kind string) int {

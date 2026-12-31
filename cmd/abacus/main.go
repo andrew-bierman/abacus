@@ -28,6 +28,9 @@ func main() {
 		Out: os.Stdout, Err: os.Stderr, In: os.Stdin, Version: version, Build: build,
 		RunMonitor: tui.RunMonitor, MonitorSnapshot: tui.MonitorSnapshot,
 		RenderCards: tui.RenderProbeCardsFor,
+		FactoryAdapter: func(o cli.Options) []string {
+			return app.LambeAdapterArgv(app.DefaultEnv(), o)
+		},
 	}
 	// The cockpit asks (in the background, at most daily) whether a newer release exists; see cli.UpdateHint.
 	d.RunTUI = func(entries []core.Entry, tab string) error {
@@ -55,6 +58,9 @@ func main() {
 				opts = append(opts, tui.WithProbeCards(hub.ReadCards))
 			}
 		}
+		opts = append(opts, tui.WithFactoryAdapter(func() []string {
+			return app.LambeAdapterArgv(app.DefaultEnv(), cli.Options{})
+		}))
 		return tui.Run(entries, tab, opts...)
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "lambe" {

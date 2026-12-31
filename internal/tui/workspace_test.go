@@ -11,7 +11,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // fakeWS is a scripted workspace provider: it contacts nothing.
@@ -363,9 +362,9 @@ func TestWorkspaceItemsRefuseAnUnsafeMachineName(t *testing.T) {
 func TestQueuesOKeepsItsBehaviorWithoutWorkspaceDataAndUsesThePlanWithIt(t *testing.T) {
 	// No layer data: the legacy handoff for the run's machine.
 	rec := &wsRecorder{}
-	var s tea.Model = newLambeSection(lambe.NewDemo(), rec.handoff)
+	var s tea.Model = newLambeSection(emptyQueuesReader, true, rec.handoff)
 	s.(*lambeSection).setWorkspace(newWsLayer("Queues", nil, false, rec.handoff))
-	s, _ = s.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A-1", Machine: "mac-one"}}}}})
+	s, _ = s.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A-1", Machine: "mac-one"}}}})
 	s.Update(runeKey("o"))
 	if len(rec.calls) != 1 || strings.Join(rec.calls[0], " ") != "rex -S mac-one" {
 		t.Fatalf("legacy o: %v", rec.calls)
@@ -375,10 +374,10 @@ func TestQueuesOKeepsItsBehaviorWithoutWorkspaceDataAndUsesThePlanWithIt(t *test
 	it := core.WorkspaceItem{Kind: core.WorkspaceRun, ID: "A-1", Host: "mac-one"}
 	pl := core.Placement{ID: "p", Item: it, Host: "mac-one", Session: "s", Label: "Lambe · A-1", Match: core.MatchExact}
 	prov := fakeWS{rep: okReport(pl), open: func(core.Placement) core.OpenPlan { return rungPlan("mac-one") }}
-	ls := newLambeSection(lambe.NewDemo(), rec.handoff)
+	ls := newLambeSection(emptyQueuesReader, true, rec.handoff)
 	ls.setWorkspace(newWsLayer("Queues", prov, false, rec.handoff))
 	s = ls
-	s, cmd := s.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A-1", Machine: "mac-one"}}}}})
+	s, cmd := s.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A-1", Machine: "mac-one"}}}})
 	s = drive(t, s, cmd)
 	s.Update(runeKey("o"))
 	if len(rec.calls) != 1 || strings.Join(rec.calls[0], " ") != "rex -S mac-one" {
@@ -406,7 +405,7 @@ func demoWorkspaceModel(t *testing.T, th Theme, rec *wsRecorder, w, h int) tea.M
 	t.Helper()
 	var m tea.Model = NewWithHandoff(demoEntries(), rec.handoff, WithTheme(th), WithFullView(noFullView), WithAudit(&memAudit{}))
 	m = sized(m, w, h)
-	l := lambe.NewDemo()
+	l := DemoQueuesModule{}
 	v, err := l.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -477,10 +476,10 @@ func TestQueuesOOnAnAmbiguousRunShowsCandidatesNotTheLegacyHandoff(t *testing.T)
 	}
 	rep := core.WorkspaceReport{State: core.Connected, Ambiguous: []core.Ambiguity{{Item: it, Candidates: []core.Placement{mk("one"), mk("two")}}}}
 	rec := &wsRecorder{}
-	ls := newLambeSection(lambe.NewDemo(), rec.handoff)
+	ls := newLambeSection(emptyQueuesReader, true, rec.handoff)
 	ls.setWorkspace(newWsLayer("Queues", fakeWS{rep: rep, open: func(core.Placement) core.OpenPlan { return rungPlan("mac-one") }}, false, rec.handoff))
 	var s tea.Model = ls
-	s, cmd := s.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A-1", Machine: "mac-one"}}}}})
+	s, cmd := s.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A-1", Machine: "mac-one"}}}})
 	s = drive(t, s, cmd)
 	s, _ = s.Update(runeKey("o"))
 	if v := s.View(); len(rec.calls) != 0 || !strings.Contains(v, "2 places claim A-1") {
@@ -514,10 +513,10 @@ func TestQueuesODoublePressRunsOnceKnownPlacementAndLegacy(t *testing.T) {
 		"legacy":          nil,
 	} {
 		rec := &wsRecorder{ret: opens()}
-		ls := newLambeSection(lambe.NewDemo(), rec.handoff)
+		ls := newLambeSection(emptyQueuesReader, true, rec.handoff)
 		ls.setWorkspace(newWsLayer("Queues", prov, false, rec.handoff))
 		var s tea.Model = ls
-		s, cmd := s.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A-1", Machine: "mac-one"}}}}})
+		s, cmd := s.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A-1", Machine: "mac-one"}}}})
 		s = drive(t, s, cmd)
 		s, _ = s.Update(runeKey("o"))
 		s, _ = s.Update(runeKey("o"))
@@ -535,10 +534,10 @@ func TestQueuesODoublePressRunsOnceKnownPlacementAndLegacy(t *testing.T) {
 func TestLegacyQueuesORefusesAnUnsafeMachineName(t *testing.T) {
 	for _, bad := range []string{"mac\x1b[2J --evil", "-oProxyCommand=x", "mac one", "mac\n", "a;b", "-S"} {
 		rec := &wsRecorder{ret: opens()}
-		ls := newLambeSection(lambe.NewDemo(), rec.handoff)
+		ls := newLambeSection(emptyQueuesReader, true, rec.handoff)
 		ls.setWorkspace(newWsLayer("Queues", nil, false, rec.handoff))
 		var s tea.Model = ls
-		s, _ = s.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A-1", Machine: bad}}}}})
+		s, _ = s.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A-1", Machine: bad}}}})
 		s, _ = s.Update(runeKey("o"))
 		if len(rec.calls) != 0 || !strings.Contains(s.View(), "not safe to pass on") || strings.Contains(s.View(), "\x1b") {
 			t.Fatalf("%q: calls %v\n%s", bad, rec.calls, s.View())

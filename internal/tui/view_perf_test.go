@@ -10,7 +10,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // What a frame costs. Bubble Tea calls View after every message, ticks included, so this is paid while
@@ -23,7 +22,7 @@ func perfModel(tb testing.TB, th Theme) *Model {
 	ag := demo.NewAgents()
 	en := append(demoEntries(), core.Entry{Module: ag, Detection: ag.Detect(context.Background())})
 	m := New(en, WithTheme(th), WithFullView(noFullView), WithAudit(&memAudit{}))
-	v, err := lambe.NewDemo().Read(context.Background())
+	v, err := DemoQueuesModule{}.Read(context.Background())
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -129,17 +128,17 @@ func bigLeases(n int) core.LeasesReport {
 	return r
 }
 
-func bigRuns(tb testing.TB, n int) lambe.View {
-	v, err := lambe.NewDemo().Read(context.Background())
+func bigRuns(tb testing.TB, n int) queuesView {
+	v, err := demoQueuesView()
 	if err != nil {
 		tb.Fatal(err)
 	}
-	base := v.Snapshot.Runs
-	v.Snapshot.Runs = nil
+	base := v.Runs
+	v.Runs = nil
 	for i := 0; i < n; i++ {
 		r := base[i%len(base)]
 		r.Issue = fmt.Sprintf("run-%d", i)
-		v.Snapshot.Runs = append(v.Snapshot.Runs, r)
+		v.Runs = append(v.Runs, r)
 	}
 	return v
 }

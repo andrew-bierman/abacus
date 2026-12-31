@@ -10,7 +10,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 	"github.com/andrew-bierman/abacus/internal/tui"
 )
 
@@ -65,7 +64,7 @@ func entries(mods ...*modtest.Fake) []core.Entry {
 func TestDemoRendersFixtureData(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", "")
-	demo := lambe.NewDemo()
+	demo := tui.DemoQueues()
 	en := []core.Entry{{Module: demo, Detection: demo.Detect(context.Background())}}
 	var m tea.Model = tui.New(en)
 	m = drain(m, m.Init())

@@ -24,9 +24,39 @@ import (
 // Run dispatches one adapter verb: version, doctor, lanes, attention, runs,
 // queue, history or act. Exit 0 even for structured errors, 1 for a failed
 // check or command, 2 for usage.
+//
+// Leading flags name the lambe abacus resolved (see internal/app):
+// --lambe-bin, --lambe-config and --lambe-state-dir, in either
+// "--flag value" or "--flag=value" form. They beat LAMBE_BIN,
+// LAMBE_CONFIG and LAMBE_STATE_DIR, so the subprocess runs the same lambe
+// abacus found, not whatever PATH happens to give it.
 func Run(args []string) int {
+	flagLambeBin, flagLambeConfig, flagLambeStateDir = "", "", ""
+	for len(args) > 0 && strings.HasPrefix(args[0], "--lambe-") {
+		name, value, ok := strings.Cut(args[0], "=")
+		if !ok {
+			if len(args) < 2 {
+				fmt.Fprintf(os.Stderr, "%s needs a value\n", name)
+				return 2
+			}
+			value = args[1]
+			args = args[1:]
+		}
+		switch name {
+		case "--lambe-bin":
+			flagLambeBin = value
+		case "--lambe-config":
+			flagLambeConfig = value
+		case "--lambe-state-dir":
+			flagLambeStateDir = value
+		default:
+			fmt.Fprintf(os.Stderr, "unknown flag: %s\n", name)
+			return 2
+		}
+		args = args[1:]
+	}
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe <version|doctor|lanes|attention|runs|queue|history|act> ...")
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe [--lambe-bin BIN] [--lambe-config PATH] [--lambe-state-dir DIR] <version|doctor|lanes|attention|runs|queue|history|act> ...")
 		return 2
 	}
 	switch args[0] {
@@ -72,18 +102,33 @@ func emit(v any) {
 
 // --- lambe access -----------------------------------------------------------
 
+// flagLambeBin, flagLambeConfig and flagLambeStateDir are the --lambe-*
+// flags Run parsed before the verb; they beat the LAMBE_* environment.
+var flagLambeBin, flagLambeConfig, flagLambeStateDir string
+
 func lambeBin() string {
+	if flagLambeBin != "" {
+		return flagLambeBin
+	}
 	if v := os.Getenv("LAMBE_BIN"); v != "" {
 		return v
 	}
 	return "lambe"
 }
 
-func lambeConfig() string { return os.Getenv("LAMBE_CONFIG") }
+func lambeConfig() string {
+	if flagLambeConfig != "" {
+		return flagLambeConfig
+	}
+	return os.Getenv("LAMBE_CONFIG")
+}
 
 // stateDir is lambe's documented default: $LAMBE_STATE_DIR, else
 // ~/.local/state/lambe (lambe never reads XDG_STATE_HOME).
 func stateDir() string {
+	if flagLambeStateDir != "" {
+		return flagLambeStateDir
+	}
 	if d := os.Getenv("LAMBE_STATE_DIR"); d != "" {
 		return d
 	}
@@ -189,6 +234,9 @@ func lambeRun(ctx context.Context, args ...string) ([]byte, int, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
 	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return stdout.Bytes(), ee.ExitCode(), nil
+		}
 		if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
 			return nil, -1, fmt.Errorf("%s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 		}
@@ -759,20 +807,44 @@ func runAct(args []string) int {
 		return 2
 	}
 	argv := []string{"act", verb, id, "--json"}
+	hasHost, hasStateDir, hasConfig := false, false, false
 	for i := 2; i < len(args); i++ {
 		switch args[i] {
 		case "--apply", "--json":
 			argv = append(argv, args[i])
-		case "--idempotency-key", "--expect-state", "--workflow", "--reason", "--host", "--instance", "--via":
+		case "--idempotency-key", "--expect-state", "--workflow", "--reason", "--host", "--instance", "--via", "--timeout", "--state-dir", "--config":
 			if i+1 >= len(args) {
 				fmt.Fprintf(os.Stderr, "%s needs a value\n", args[i])
 				return 2
 			}
 			argv = append(argv, args[i], args[i+1])
+			if args[i] == "--host" {
+				hasHost = true
+			}
+			if args[i] == "--state-dir" {
+				hasStateDir = true
+			}
+			if args[i] == "--config" {
+				hasConfig = true
+			}
 			i++
 		default:
 			fmt.Fprintf(os.Stderr, "unknown flag: %s\n", args[i])
 			return 2
+		}
+	}
+	// The resolved config is the one abacus set up; pass it unless the
+	// caller already named one.
+	if !hasConfig {
+		if cfg := lambeConfig(); cfg != "" {
+			argv = append(argv, "--config", cfg)
+		}
+	}
+	// On another machine lambe uses that host's configured state directories;
+	// locally, honour $LAMBE_STATE_DIR when the caller did not say one.
+	if !hasHost && !hasStateDir {
+		if d := os.Getenv("LAMBE_STATE_DIR"); d != "" {
+			argv = append(argv, "--state-dir", d)
 		}
 	}
 	out, exit, err := lambeRun(context.Background(), argv...)

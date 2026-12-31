@@ -9,7 +9,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // The golden bytes are the Rex docs' own example shapes: msg is base64 of one line of text.
@@ -117,7 +116,7 @@ func TestProgramStatusOfTheShell(t *testing.T) {
 		t.Fatalf("red doctor = %+v", got)
 	}
 	m.health.level = core.HealthOK
-	lam.view.Snapshot.NeedsHuman = []lambe.NeedsHuman{{Issue: "a"}, {Issue: "b"}}
+	lam.view.Attention = []queueAttention{{Issue: "a"}, {Issue: "b"}}
 	if got := m.programStatus(); got != (progStatus{"blocked", "question", "2 need attention"}) {
 		t.Fatalf("attention = %+v", got)
 	}
@@ -141,7 +140,7 @@ func TestProgramStatusOfTheMonitor(t *testing.T) {
 // The Queues tab may sit behind a guard; the status must still find it.
 func TestProgramStatusFindsQueuesInARealDemoShell(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	v, err := lambe.NewDemo().Read(context.Background())
+	v, err := DemoQueuesModule{}.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 	"github.com/andrew-bierman/abacus/internal/query"
 	"github.com/andrew-bierman/abacus/internal/taskview"
 )
@@ -231,12 +230,12 @@ func (s *lambeSection) searchFeed() core.SearchFeed {
 	switch {
 	case !s.loaded:
 		return core.SearchFeed{Domain: core.DomainQueues, State: core.SearchLoading}
-	case errors.Is(s.err, lambe.ErrNoDaemon):
+	case errors.Is(s.err, errNoDaemon):
 		return core.SearchFeed{Domain: core.DomainQueues, State: core.SearchNotConnected}
 	case s.err != nil:
 		return core.SearchFeed{Domain: core.DomainQueues, State: core.SearchDegraded, Reason: core.Sanitize(s.err.Error())}
 	}
-	rep := lambe.QueuesReportOf(s.view, false) // the demo's own note is not a reduction
+	rep := queuesViewReport(s.view) // the demo's own note is not a reduction
 	return core.SearchFeed{Domain: core.DomainQueues, ReadAt: s.readAt, PollEvery: pollEvery, Docs: core.QueuesSearchDocs(rep), Reason: rep.Reason}
 }
 

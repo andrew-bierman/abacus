@@ -8,7 +8,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 func doctorOpen(m tea.Model) bool { return m.(*Model).diagnosticsOpen() }
@@ -130,7 +129,7 @@ func TestHealthIndicatorIsAbsentUntilReadAndInADemo(t *testing.T) {
 	if strings.ContainsAny(head(m), "●!×") {
 		t.Errorf("an unread health is drawn: %q", head(m))
 	}
-	demo := lambe.NewDemo()
+	demo := DemoQueuesModule{demo: true}
 	d := New([]core.Entry{{Module: demo, Detection: demo.Detect(t.Context())}}, WithTheme(asciiTheme()))
 	if d.healthCmd() != nil {
 		t.Error("a demo session reads no health")

@@ -20,7 +20,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
 
@@ -118,7 +117,8 @@ type config struct {
 	readProbeCards       func(context.Context) []*probes.CardPayload
 	readFactoryTasks     func(context.Context) core.TaskSnapshot
 	readFactoryHostSpend func(context.Context) map[string]string
-	sessionID            uint64 // internal: set by adopt so a rebuilt model has a strictly newer ID
+	factoryAdapter       func() []string // resolves the factory.v1 adapter argv; nil means the registry Queues read
+	sessionID            uint64          // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
 
 // withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
@@ -194,6 +194,22 @@ func WithFactoryTasks(read func(context.Context) core.TaskSnapshot) Option {
 // surfaced on FactoryHostLane headers in the Factory tab.
 func WithFactoryHostSpend(read func(context.Context) map[string]string) Option {
 	return func(c *config) { c.readFactoryHostSpend = read }
+}
+
+// WithFactoryAdapter resolves the factory.v1 adapter argv for the Factory
+// and Queues tabs (app.LambeAdapterArgv in production). Without it the tabs
+// read the registry Queues provider and writes have no actor.
+func WithFactoryAdapter(f func() []string) Option {
+	return func(c *config) { c.factoryAdapter = f }
+}
+
+// factoryAdapterArgv is the resolved adapter argv, or nil when no resolver
+// is set or it found no adapter.
+func (c *config) factoryAdapterArgv() []string {
+	if c.factoryAdapter == nil {
+		return nil
+	}
+	return c.factoryAdapter()
 }
 
 // New builds the cockpit from detection entries.
@@ -273,7 +289,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 	}
 	m.audit = cfg.audit
 	m.build = func(d core.DomainID) tab {
-		sec := domainSection(d, prov, handoff, cfg)
+		sec := domainSection(d, prov, handoff, cfg, entries)
 		if d == core.DomainAgents {
 			ag := newAgentsSection(func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) })
 			ag.withHandover(handoff, cfg.handoverMachine)
@@ -281,8 +297,14 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			sec = ag
 		}
 		if d == core.DomainFactory {
-			lm, _ := prov.Queues.(*lambe.Module)
-			fs := newFactorySection(lm, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries))
+			adapterArgv := cfg.factoryAdapterArgv()
+			var readQueues func(context.Context) (core.QueuesReport, error)
+			if isDemo(entries) || len(adapterArgv) == 0 {
+				readQueues = func(ctx context.Context) (core.QueuesReport, error) {
+					return core.ReadDomain(ctx, entries, core.DomainQueues).Queues, nil
+				}
+			}
+			fs := newFactorySection(readQueues, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries), adapterArgv)
 			fs.readHostSpend = cfg.readFactoryHostSpend
 			fs.audit = cfg.audit
 			sec = fs
@@ -345,7 +367,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 
 // domainSection picks the section for a domain: the real one when a provider is usable,
 // otherwise the not-connected one.
-func domainSection(d core.DomainID, p core.Providers, handoff func([]string) tea.Cmd, cfg *config) section {
+func domainSection(d core.DomainID, p core.Providers, handoff func([]string) tea.Cmd, cfg *config, entries []core.Entry) section {
 	switch d {
 	case core.DomainBoard:
 		if p.Board != nil {
@@ -363,8 +385,8 @@ func domainSection(d core.DomainID, p core.Providers, handoff func([]string) tea
 			return newLeasesSection(func(ctx context.Context) leasesRead { return readLeases(ctx, p.Leases) })
 		}
 	case core.DomainQueues:
-		if lm, ok := p.Queues.(*lambe.Module); ok {
-			return newLambeSection(lm, handoff)
+		if p.Queues != nil {
+			return newLambeSection(queuesReaderFor(entries, cfg.factoryAdapterArgv()), isDemo(entries), handoff)
 		}
 	}
 	h, ok := p.Missing[d]
@@ -431,7 +453,7 @@ func (m *Model) programStatus() progStatus {
 	busy := m.healthBusy
 	for _, t := range m.tabs {
 		if l, ok := inner(t.sec).(*lambeSection); ok {
-			if n := len(l.view.Snapshot.NeedsHuman); n > 0 {
+			if n := len(l.view.Attention); n > 0 {
 				return progStatus{"blocked", "question", fmt.Sprintf("%d need attention", n)}
 			}
 			busy = busy || l.busy
