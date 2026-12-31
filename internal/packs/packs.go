@@ -29,7 +29,7 @@ type Manifest struct {
 
 // LambeConfig configures lambe's tracker as a protocol v1 command.
 type LambeConfig struct {
-	Command []string `json:"command"` // e.g. ["abacus", "tracker", "serve"]
+	Command []string `json:"command"` // argv for the tracker executable
 }
 
 // Receipt records what an install added, for remove.
