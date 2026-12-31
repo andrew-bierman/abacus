@@ -73,7 +73,7 @@ var (
 // through the same gate as the commands'.
 var effects = func() map[string]effectRule {
 	m := map[string]effectRule{}
-	for _, c := range []string{"version", "doctor", "pace", "status", "tui", "leases", "queues", "agents", "factory", "sessions", "monitor", "search", "workspaces", "where", "licenses", "completion", "help", "tasks", "board", "serve"} {
+	for _, c := range []string{"version", "doctor", "pace", "status", "tui", "leases", "queues", "agents", "factory", "sessions", "monitor", "search", "workspaces", "where", "licenses", "completion", "help", "tasks", "board", "serve", "mcp"} {
 		m[c] = effectRule{reads, nil}
 	}
 	// tracker serve executes mutating protocol methods (claim, close, ...)

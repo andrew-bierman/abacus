@@ -131,6 +131,7 @@ first run:
   config      settings: list|get|set|unset|edit|schema|example|path; plain config says where the files are
   schema      the JSON Schemas of every --json output, for clients; --out DIR writes them
   serve       --stdio: a line-delimited JSON-RPC server for a native client (no network port)
+  mcp         stdio JSON-RPC 2.0 MCP server: tools generated from the operation registry (see docs/mcp.md)
 
 diagnostics:
   version     print versions and which providers were detected
@@ -268,6 +269,8 @@ func dispatch(args []string, d Deps) int {
 		return runTracker(rest, d)
 	case "serve":
 		return runServe(rest, d)
+	case "mcp":
+		return runMCP(rest, d)
 	case "licenses":
 		return runLicenses(rest, d)
 	case "completion":
