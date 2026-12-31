@@ -46,7 +46,13 @@ func newFleet() fleetMod {
 // what it was before the workspace capability existed: the golden was generated on main, before
 // this change, and a mutant that always emits "workspace" must fail here.
 func TestStatusJSONIsByteIdenticalWithoutAWorkspaceProvider(t *testing.T) {
-	golden := filepath.Join("testdata", "status-no-workspace.golden.json")
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden := filepath.Join(wd, "testdata", "status-no-workspace.golden.json")
+	// Run outside this repository: its .beads workspace would change the wording.
+	t.Chdir(t.TempDir())
 	_, got, _ := run(t, []core.Module{newFleet()}, "status", "--json")
 	if *updateGolden {
 		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
