@@ -13,6 +13,18 @@ import (
 	"testing"
 )
 
+// clearLeakyEnv drops caller-set ABACUS_HOME, ABACUS_BD_DIR and every
+// ABACUS_*_BIN override: any of them can point at the real user's home
+// and defeat the isolated HOME/XDG_* dirs below.
+func clearLeakyEnv() {
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if k == "ABACUS_HOME" || k == "ABACUS_BD_DIR" || (strings.HasPrefix(k, "ABACUS_") && strings.HasSuffix(k, "_BIN")) {
+			_ = os.Unsetenv(k)
+		}
+	}
+}
+
 // Isolate points HOME, all XDG_* dirs and ABACUS_TOOLS_DIR at a fresh temp
 // root for the whole test process. Call it from TestMain before m.Run.
 func Isolate(m *testing.M) int {
@@ -20,6 +32,7 @@ func Isolate(m *testing.M) int {
 	if err != nil {
 		panic("testhome: " + err.Error())
 	}
+	clearLeakyEnv()
 	_ = os.Setenv("HOME", root)
 	_ = os.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
@@ -55,5 +68,17 @@ func AssertIsolated(t *testing.T) {
 	tools := os.Getenv("ABACUS_TOOLS_DIR")
 	if tools == "" || !filepath.IsAbs(tools) || !strings.HasPrefix(tools, home+string(os.PathSeparator)) {
 		t.Fatalf("ABACUS_TOOLS_DIR %q is not under HOME %q", tools, home)
+	}
+	if v := os.Getenv("ABACUS_HOME"); v != "" {
+		t.Fatalf("ABACUS_HOME %q was not cleared by Isolate", v)
+	}
+	if v := os.Getenv("ABACUS_BD_DIR"); v != "" {
+		t.Fatalf("ABACUS_BD_DIR %q was not cleared by Isolate", v)
+	}
+	for _, kv := range os.Environ() {
+		k, v, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "ABACUS_") && strings.HasSuffix(k, "_BIN") && v != "" {
+			t.Fatalf("%s %q was not cleared by Isolate", k, v)
+		}
 	}
 }
