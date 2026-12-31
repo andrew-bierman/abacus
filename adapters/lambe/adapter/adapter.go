@@ -225,6 +225,9 @@ type lambeSnapshot struct {
 	Daemon        lambeDaemon       `json:"daemon"`
 	Runs          []lambeRunDoc     `json:"runs"`
 	NeedsHuman    []lambeNeedsHuman `json:"needs_human"`
+	// stateAPI is true when read from a live state API, not the CLI
+	// tracker subset: only then do runs/attention carry a daemon machine.
+	stateAPI bool
 }
 
 func (s *lambeSnapshot) schemaVersion() int { return s.SchemaVersion }
@@ -249,6 +252,7 @@ type lambeQueue struct {
 	SchemaVersion int             `json:"schema_version"`
 	Daemon        lambeDaemon     `json:"daemon"`
 	Rows          []lambeQueueRow `json:"rows"`
+	stateAPI      bool
 }
 
 func (q *lambeQueue) schemaVersion() int { return q.SchemaVersion }
@@ -288,6 +292,7 @@ func fillDaemonMachine(s *lambeSnapshot) {
 func readSnapshot(ctx context.Context) (lambeSnapshot, error) {
 	var s lambeSnapshot
 	if tryDescriptors(ctx, "/api/v1/state", &s) {
+		s.stateAPI = true
 		fillDaemonMachine(&s)
 		return s, nil
 	}
@@ -301,13 +306,16 @@ func readSnapshot(ctx context.Context) (lambeSnapshot, error) {
 	if s.SchemaVersion != 1 {
 		return lambeSnapshot{}, fmt.Errorf("status: schema_version %d, want 1", s.SchemaVersion)
 	}
-	fillDaemonMachine(&s)
+	// No fill here: the tracker subset has no machine on its runs, and the
+	// in-process read leaves them on the local lane. Filling from the
+	// daemon would split one run across two lanes when merged.
 	return s, nil
 }
 
 func readQueue(ctx context.Context) (lambeQueue, error) {
 	var q lambeQueue
 	if tryDescriptors(ctx, "/api/v1/queue", &q) {
+		q.stateAPI = true
 		return q, nil
 	}
 	out, _, err := lambeRun(ctx, "queue", "--json")
@@ -559,16 +567,33 @@ func buildAttention(snap lambeSnapshot, q lambeQueue) []attentionItem {
 		seen[k] = true
 		out = append(out, it)
 	}
+	// A run's attention host is its machine, empty when it has none: the
+	// in-process read does not invent "local" for attention, only for lanes.
+	runHost := func(id string) string {
+		for _, r := range snap.Runs {
+			if strings.TrimSpace(r.Issue) == id && strings.TrimSpace(r.Machine) != "" {
+				return strings.TrimSpace(r.Machine)
+			}
+		}
+		return ""
+	}
 	for _, nh := range snap.NeedsHuman {
 		reason := strings.TrimSpace(nh.Reason)
 		if reason == "" {
 			reason = "needs input"
 		}
-		add(attentionItem{Kind: "needs-input", ID: strings.TrimSpace(nh.Issue), Host: strings.TrimSpace(snap.Daemon.Machine),
+		host := ""
+		if snap.stateAPI {
+			host = strings.TrimSpace(snap.Daemon.Machine)
+		}
+		if host == "" {
+			host = runHost(strings.TrimSpace(nh.Issue))
+		}
+		add(attentionItem{Kind: "needs-input", ID: strings.TrimSpace(nh.Issue), Host: host,
 			Reason: reason, Detail: strings.TrimSpace(nh.Detail), Since: strings.TrimSpace(nh.Since), Tone: "fail"})
 	}
 	for _, r := range snap.Runs {
-		host := hostOf(r.Machine)
+		host := strings.TrimSpace(r.Machine)
 		if r.Stalled {
 			add(attentionItem{Kind: "stalled", ID: strings.TrimSpace(r.Issue), Host: host,
 				Reason: "stalled", Detail: strings.TrimSpace(r.Phase), Since: strings.TrimSpace(r.LastEventAge), Tone: "fail"})
@@ -593,7 +618,11 @@ func buildAttention(snap lambeSnapshot, q lambeQueue) []attentionItem {
 				detail = "blocked by " + strings.Join(ids, ", ")
 			}
 		}
-		add(attentionItem{Kind: "blocked", ID: strings.TrimSpace(row.ID), Host: strings.TrimSpace(q.Daemon.Machine), Reason: "blocked", Detail: detail, Tone: "warn"})
+		blockedHost := ""
+		if q.stateAPI {
+			blockedHost = strings.TrimSpace(q.Daemon.Machine)
+		}
+		add(attentionItem{Kind: "blocked", ID: strings.TrimSpace(row.ID), Host: blockedHost, Reason: "blocked", Detail: detail, Tone: "warn"})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if pi, pj := attentionPriority(out[i].Kind), attentionPriority(out[j].Kind); pi != pj {
