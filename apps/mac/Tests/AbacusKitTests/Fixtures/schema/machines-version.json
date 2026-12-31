@@ -1,0 +1,48 @@
+{
+  "$defs": {
+    "MachinesCapabilities": {
+      "properties": {
+        "discovery": {
+          "type": "boolean"
+        },
+        "exec": {
+          "type": "boolean"
+        },
+        "machines": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: machines adapter version --json",
+  "properties": {
+    "api_version": {
+      "type": "integer"
+    },
+    "capabilities": {
+      "$ref": "#/$defs/MachinesCapabilities"
+    },
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "api_version",
+    "version"
+  ],
+  "title": "machines-version",
+  "type": "object",
+  "x-abacus-schema": 1
+}

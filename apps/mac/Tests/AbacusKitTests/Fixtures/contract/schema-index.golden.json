@@ -72,6 +72,21 @@
       "file": "factory-history.json"
     },
     {
+      "name": "machines-version",
+      "commands": "machines adapter version --json",
+      "file": "machines-version.json"
+    },
+    {
+      "name": "machines",
+      "commands": "machines adapter machines --json",
+      "file": "machines.json"
+    },
+    {
+      "name": "machine-exec",
+      "commands": "machines adapter exec --json",
+      "file": "machine-exec.json"
+    },
+    {
       "name": "search",
       "commands": "search",
       "file": "search.json"
