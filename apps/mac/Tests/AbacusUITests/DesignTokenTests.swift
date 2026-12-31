@@ -25,9 +25,13 @@ struct DesignTokenTests {
         #expect(Tone.usage(nil) == .neutral && Tone.usage(10) == .success && Tone.usage(60) == .warning && Tone.usage(85) == .danger)
     }
 
-    @Test func windowMinimumFitsTheWidestScreen() {
-        // sidebar + inspector + the agents table's column minimums (70+90+60+70+90+70+70) with room for gaps.
-        #expect(Layout.windowMinWidth >= Layout.sidebar.min + Layout.inspector.min + 520 + 3 * Space.xl)
+    @Test func windowMinimumFitsOnePaneAndTwoPanesStartWhereTheyFit() {
+        // A narrow window holds the sidebar or the inspector beside the content, never both.
+        #expect(Layout.windowMinWidth <= 700)
+        #expect(Layout.windowMinWidth >= Layout.sidebar.ideal + Layout.contentMinWidth)
+        #expect(Layout.windowMinWidth >= Layout.inspector.ideal + TaskColumns.core + TaskColumns.slack)
+        #expect(Layout.twoPaneMinWidth == Layout.sidebar.ideal + Layout.inspector.ideal + Layout.contentMinWidth)
+        #expect(Layout.sheetMinWidth < Layout.windowMinWidth && Layout.settingsWidth < Layout.windowMinWidth)
     }
 
     @Test func glassAndCompactProbeCardTokensStayWithinBounds() {
