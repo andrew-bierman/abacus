@@ -40,17 +40,17 @@ var configSchema = []ConfigKeyInfo{
 	{Key: "board_url", Format: "URL", Env: "ABACUS_BOARD_URL", Example: `"http://localhost:8080"`,
 		Description: "The team board to read and post to. A URL with credentials in it is refused. Global only, so a cloned repository cannot point the board (and its credentials) at a URL it chooses."},
 	{Key: "bd_path", Format: "absolute path", Env: "ABACUS_BD_BIN", Example: `"/path/to/bd"`,
-		Description: "Use your own copy of bd instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+		Description: "Use your own copy of bd instead of the add-on one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
 	{Key: "beads_lease_path", Format: "absolute path", Env: "ABACUS_BEADSLEASE_BIN", Example: `"/path/to/beads-lease"`,
-		Description: "Use your own copy of beads-lease instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+		Description: "Use your own copy of beads-lease instead of the add-on one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
 	{Key: "lambe_path", Format: "absolute path", Env: "ABACUS_LAMBE_BIN", Example: `"/path/to/lambe"`,
-		Description: "Use your own copy of lambe instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+		Description: "Use your own copy of lambe instead of the add-on one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
 	{Key: "board_path", Format: "absolute path", Env: "ABACUS_BOARD_BIN", Example: `"/path/to/board"`,
-		Description: "Use your own copy of board instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+		Description: "Use your own copy of board instead of the add-on one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
 	{Key: "abtop_path", Format: "absolute path", Env: "ABACUS_ABTOP_BIN", Example: `"/path/to/abtop"`,
-		Description: "Use your own copy of abtop instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+		Description: "Use your own copy of abtop instead of the add-on one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
 	{Key: "rex_path", Format: "absolute path", Env: "ABACUS_REX_BIN", Example: `"/path/to/rex"`,
-		Description: "Use your own copy of rex instead of the built-in one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
+		Description: "Use your own copy of rex instead of the add-on one. abacus keeps working with another version and says so when it is one it was not tested with. Global only, so a cloned repository cannot choose a program for you."},
 	{Key: "search_history", Format: "on or off", Enum: []string{"on", "off"}, Default: "on", Example: `"off"`,
 		Description: "off keeps no search history (queries are stored in plain text on this machine)."},
 	{Key: "update_check", Format: "on or off", Enum: []string{"on", "off"}, Default: "on", Env: "ABACUS_UPDATE_CHECK", Example: `"off"`,
@@ -69,6 +69,8 @@ var configSchema = []ConfigKeyInfo{
 		Description: "Optional columns to leave out of the Tasks list (id, title, status and priority always stay)."},
 	{Key: "agent_command", Array: true, Format: "list of words", Example: `["claude", "Work on {task_id}: {title}"]`,
 		Description: "What \"work on this\" runs in a new terminal: the program and its arguments, with {task_id} and {title} filled in. Global only, so a cloned repository cannot run a command for you."},
+	{Key: "factory_adapter", Array: true, Format: "list of words", Env: "ABACUS_FACTORY_ADAPTER", Example: `["lambe"]`,
+		Description: "One factory/supervisor adapter as an argv (factory.v1): version, doctor, lanes, attention, runs and act. Global only, so a cloned repository cannot run a program for you."},
 	{Key: "roots", Array: true, Format: "list of absolute paths", Env: "ABACUS_ROOTS", Example: `["/path/to/code"]`,
 		Description: fmt.Sprintf("The folders the all-workspaces view scans for trackers (at most %d). Global only, so a cloned repository cannot widen what is read.", MaxRoots)},
 	{Key: "exclude", Array: true, Format: "list of absolute paths or folder names", Example: `["/path/to/code/scratch", "old-*"]`,
@@ -169,6 +171,8 @@ func (c *Config) Unset(key string) error {
 		c.UpdateCheck = ""
 	case "agent_command":
 		c.AgentCommand = nil
+	case "factory_adapter":
+		c.FactoryAdapter = nil
 	case "home":
 		c.Home = ""
 	case "roots":

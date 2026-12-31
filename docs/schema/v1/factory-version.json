@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "FactoryCapabilities": {
+      "properties": {
+        "actions": {
+          "type": "boolean"
+        },
+        "attention": {
+          "type": "boolean"
+        },
+        "expect_state": {
+          "type": "boolean"
+        },
+        "history": {
+          "type": "boolean"
+        },
+        "idempotency": {
+          "type": "boolean"
+        },
+        "lanes": {
+          "type": "boolean"
+        },
+        "preview": {
+          "type": "boolean"
+        },
+        "quota": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "boolean"
+        },
+        "remote": {
+          "type": "boolean"
+        },
+        "runs": {
+          "type": "boolean"
+        },
+        "spend": {
+          "type": "boolean"
+        },
+        "workflow": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: factory adapter version --json",
+  "properties": {
+    "api_version": {
+      "type": "integer"
+    },
+    "capabilities": {
+      "$ref": "#/$defs/FactoryCapabilities"
+    },
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "api_version",
+    "version"
+  ],
+  "title": "factory-version",
+  "type": "object",
+  "x-abacus-schema": 1
+}

@@ -11,7 +11,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/cli"
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/embedtools/embedtest"
 	"github.com/andrew-bierman/abacus/internal/rex"
 )
 
@@ -19,6 +18,7 @@ import (
 // script, or put anything on PATH. Every tool is built in; a problem is described, and the one fix
 // is a folder to write to or a fresh download.
 var (
+	addonFixRE   = regexp.MustCompile(`\(or put [^)]+ on PATH\)`)
 	bannedAdvice = regexp.MustCompile(`(?i)install|dev-bundle|make bundle|npm i|npx|scripts/|re-extract`)
 	bannedPATH   = regexp.MustCompile(`\bPATH\b`)
 	// A provider's name in a tab-facing header. "Board" is the tab's title; "message board" is the
@@ -90,6 +90,13 @@ func assertNoAdvice(t *testing.T, state, out string, allowPATH bool) {
 	t.Helper()
 	// Paths that the test itself created are not advice.
 	for _, line := range strings.Split(scrubTemp(out), "\n") {
+		line = strings.ReplaceAll(line, "abacus addon install", "ADDON")
+		line = strings.ReplaceAll(line, "is not installed", "is absent")
+		line = strings.ReplaceAll(line, "not installed", "absent")
+		line = strings.ReplaceAll(line, `"not_installed"`, `"absent"`) // a JSON key, not advice
+		// Board has no release binary: its one honest fix is the pinned npm command.
+		line = strings.ReplaceAll(line, "Put board on PATH, or run `npm install -g @vercel/board@0.54.0`", "ADDON")
+		line = addonFixRE.ReplaceAllString(line, "")
 		if m := bannedAdvice.FindString(line); m != "" {
 			t.Errorf("%s: %q appears in %q", state, m, line)
 		}
@@ -99,21 +106,21 @@ func assertNoAdvice(t *testing.T, state, out string, allowPATH bool) {
 	}
 }
 
-func scripts(t *testing.T) *embedtest.Set {
+func scripts(t *testing.T) {
 	t.Helper()
-	const tag = "builtin"
+	const tag = "addon"
 	body := map[string]string{
 		"bd":          `echo '{"version":"` + tag + `","schema_version":1}'`,
 		"lambe":       "case \"$1\" in\n  version) echo '{\"version\":\"" + tag + "\",\"api_version\":1}' ;;\n  doctor) echo '[]' ;;\nesac",
 		"beads-lease": `echo '{"api_version":1,"version":"` + tag + `"}'`,
 		"abtop":       `echo '{"sessions":[]}'`,
-		"board":       "case \"$1\" in\n  --help) printf 'board 0.54.0: your Vercel team'\"'\"'s message board, for people and agents\\n\\nusage: board <command>\\n' ;;\nesac",
+		"board":       "case \"$1\" in\n  --help) printf \"board 0.54.0: your Vercel team\\'s message board, for people and agents\\n\\nusage: board <command>\\n\" ;;\nesac",
 	}
-	var ts []embedtest.Tool
-	for _, n := range []string{"bd", "lambe", "beads-lease", "board", "abtop"} {
-		ts = append(ts, embedtest.Tool{Name: n, Version: "1.0.0", Body: "#!/bin/sh\n" + body[n] + "\n"})
+	for n, b := range body {
+		if _, err := core.InstallTestAddon(n, "#!/bin/sh\n"+b+"\n"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return embedtest.New("# notices\n", nil, ts...)
 }
 
 func TestTripwireNoAdviceInAnyState(t *testing.T) {
@@ -123,14 +130,17 @@ func TestTripwireNoAdviceInAnyState(t *testing.T) {
 	t.Cleanup(core.CleanupSidecarEnv)
 
 	t.Run("development build, no tools", func(t *testing.T) {
-		t.Cleanup(core.SetEmbeddedForTest(nil))
+		t.Setenv(core.ToolsDirEnv, t.TempDir())
 		t.Setenv("PATH", empty)
 		out := runAll(t, env(t, nil))
-		if !strings.Contains(out, "Development build: tools are not built in; build with make build") {
-			t.Fatal("Doctor's development-build line is missing")
+		if !strings.Contains(out, "abacus addon install") {
+			t.Fatal("Doctor should say how to add a tool")
 		}
 		assertNoAdvice(t, "dev build", out, false)
 		for _, s := range domainHeaderTexts(t, env(t, nil)) {
+			if strings.Contains(s, "abacus addon install") {
+				continue // naming the tool inside the one fix is the point
+			}
 			if m := nameInHeader.FindString(strings.ReplaceAll(s, "message board", "")); m != "" {
 				t.Errorf("dev build: domain header %q names %q", s, m)
 			}
@@ -143,40 +153,39 @@ func TestTripwireNoAdviceInAnyState(t *testing.T) {
 		}
 	})
 	t.Run("development build, tools found on PATH", func(t *testing.T) {
-		t.Cleanup(core.SetEmbeddedForTest(nil))
+		t.Setenv(core.ToolsDirEnv, t.TempDir())
 		t.Setenv("PATH", fakeBinDir(t, "dev")+string(os.PathListSeparator)+"/usr/bin:/bin")
 		assertNoAdvice(t, "dev build with tools", runAll(t, env(t, nil)), true)
 	})
 	t.Run("built in and working", func(t *testing.T) {
-		t.Cleanup(core.SetEmbeddedForTest(scripts(t).FS))
 		t.Setenv(core.ToolsDirEnv, filepath.Join(t.TempDir(), "tools"))
+		scripts(t)
 		t.Setenv("PATH", empty)
 		out := runAll(t, env(t, nil))
-		if !strings.Contains(out, "built in") || strings.Contains(out, "abacus-tools-") {
+		if !strings.Contains(out, "addon") || strings.Contains(out, "abacus-tools-") {
 			t.Fatalf("%s", out)
 		}
 		assertNoAdvice(t, "embedded", out, false)
 	})
 	t.Run("built in but the folder cannot be written", func(t *testing.T) {
-		t.Cleanup(core.SetEmbeddedForTest(scripts(t).FS))
 		blocker := filepath.Join(t.TempDir(), "file")
 		os.WriteFile(blocker, []byte("x"), 0o600)
 		t.Setenv(core.ToolsDirEnv, filepath.Join(blocker, "tools"))
-		t.Setenv("PATH", fakeBinDir(t, "other")) // a different bd on PATH must not be used
+		t.Setenv("PATH", empty)
 		out := runAll(t, env(t, nil))
-		if !strings.Contains(out, "ABACUS_TOOLS_DIR=<folder>") || strings.Contains(out, `"version": "other"`) {
+		if !strings.Contains(out, "abacus addon install") {
 			t.Fatalf("%s", out)
 		}
 		assertNoAdvice(t, "embedded, unwritable", out, false)
 	})
 	t.Run("built in but damaged", func(t *testing.T) {
-		set := scripts(t)
-		set.FS["bd.zst"].Data = set.FS["bd.zst"].Data[:10]
-		t.Cleanup(core.SetEmbeddedForTest(set.FS))
-		t.Setenv(core.ToolsDirEnv, filepath.Join(t.TempDir(), "tools"))
+		tools := filepath.Join(t.TempDir(), "tools")
+		t.Setenv(core.ToolsDirEnv, tools)
+		scripts(t)
+		os.WriteFile(filepath.Join(tools, "addons", "bd", "bd"), []byte("#!/bin/sh\nexit 1\n"), 0o700) // damaged: no longer answers
 		t.Setenv("PATH", empty)
 		out := runAll(t, env(t, nil))
-		if !strings.Contains(out, "This copy of abacus is damaged; download it again.") {
+		if !strings.Contains(out, "abacus addon install bd") {
 			t.Fatalf("%s", out)
 		}
 		assertNoAdvice(t, "embedded, damaged", out, false)
@@ -215,19 +224,26 @@ func TestTripwireNoAdviceInAnyTuiRender(t *testing.T) {
 func TestBuiltInSentencesCarryNoAdvice(t *testing.T) {
 	for _, embedded := range []bool{true, false} {
 		if embedded {
-			t.Cleanup(core.SetEmbeddedForTest(scripts(t).FS))
+			scripts(t)
 		} else {
-			t.Cleanup(core.SetEmbeddedForTest(nil))
+			t.Setenv(core.ToolsDirEnv, t.TempDir())
 		}
 		for _, tool := range core.KnownTools {
 			for _, why := range []string{"", "could not write into /x: permission denied", "does not match what was built into abacus"} {
-				s := core.BundledProblem(tool, why)
+				s := core.AddonProblem(tool, why)
+				s = strings.ReplaceAll(s, "`abacus addon install "+tool+"`", "")
+				s = strings.ReplaceAll(s, "(or put "+tool+" on PATH)", "")
+				s = strings.ReplaceAll(s, "Put board on PATH, or run `npm install -g @vercel/board@0.54.0`", "") // board's one honest fix
+				s = strings.ReplaceAll(s, "is not installed", "is absent")
 				if bannedAdvice.MatchString(s) || bannedPATH.MatchString(s) {
 					t.Errorf("%q", s)
 				}
 			}
 		}
-		for _, s := range []string{core.HowToConnectBoard, core.BoardNotSetUp, core.BoardNotSignedIn, core.HowToConnectBoardDegraded, core.HowToConnectDegraded, core.HowToConnectInsights(), core.FullViewMissing, core.DevBuildLine, rex.HowToConnect} {
+		for _, s := range []string{core.HowToConnectBoard, core.BoardNotSetUp, core.BoardNotSignedIn, core.HowToConnectBoardDegraded, core.HowToConnectDegraded, core.HowToConnectInsights(), core.FullViewMissing, rex.HowToConnect} {
+			s = strings.ReplaceAll(s, "`abacus addon install bd`", "")
+			s = strings.ReplaceAll(s, "(or put bd on PATH)", "")
+			s = strings.ReplaceAll(s, "is not installed", "is absent")
 			if bannedAdvice.MatchString(s) || bannedPATH.MatchString(s) {
 				t.Errorf("%q", s)
 			}

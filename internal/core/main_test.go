@@ -3,11 +3,10 @@ package core
 import (
 	"os"
 	"testing"
+
+	"github.com/andrew-bierman/abacus/internal/testhome"
 )
 
-// These tests describe a development build (no tools built in) unless a test sets up a fake tool
-// set itself, so they pass under -tags embedtools too.
-func TestMain(m *testing.M) {
-	SetEmbeddedForTest(nil)
-	os.Exit(m.Run())
-}
+// Tests run with an isolated HOME and XDG_* dirs (see internal/testhome),
+// so no test writes into the real ~/.local/share/abacus.
+func TestMain(m *testing.M) { os.Exit(testhome.Isolate(m)) }

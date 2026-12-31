@@ -53,9 +53,10 @@ func (p *Provider) snapshotRest(ctx context.Context) (core.TaskSnapshot, error) 
 	q.Set("direction", "desc")
 	nextURL := fmt.Sprintf("%s/repos/%s/%s/issues?%s", p.baseURL.String(), url.PathEscape(p.owner), url.PathEscape(p.repo), q.Encode())
 
-	var issues []core.TaskIssue
+	// A page holds at most defaultPerPage issues; pre-size for the first page.
+	issues := make([]core.TaskIssue, 0, defaultPerPage)
 	var warnings []string
-	idxByID := make(map[string]int)
+	idxByID := make(map[string]int, defaultPerPage)
 	visited := make(map[string]struct{}, p.maxPages)
 
 	for page := 1; page <= p.maxPages && nextURL != ""; page++ {

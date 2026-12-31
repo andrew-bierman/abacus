@@ -11,7 +11,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "skill", "setup", "init", "up", "probe", "config", "schema", "serve", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "addon", "pack", "skill", "setup", "init", "up", "probe", "config", "schema", "serve", "tracker", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "export", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
@@ -48,12 +48,18 @@ var subHelp = map[string]string{
 	"schema":         "usage: abacus schema [NAME] [--out DIR [--force]] [--json]\n\nWith no NAME, list the schemas of the --json outputs (JSON Schema, draft 2020-12; every document carries schema_version 1).\nWith a NAME, print that schema. With --out DIR, write every schema to DIR as NAME.json. Writes only into DIR, and never over a symbolic link or a file that is not an abacus schema (--force replaces the latter).",
 	"monitor":        monitorUsage,
 	"serve":          serveUsage,
+	"tracker":        trackerUsage,
+	"tracker serve":  "usage: abacus tracker serve [--dir DIR]\n\nServe the default files tracker over task-store protocol v1: one JSON request on stdin, one JSON response on stdout. This is the executable a lambe command tracker points at.",
 	"init":           programUsage(initUsage),
 	"up":             programUsage(upUsage),
 	"probe":          programUsage(probeUsage),
 	"licenses":       "usage: abacus licenses\n\nPrints the third-party notices and license texts carried in this file.",
 	"completion":     "usage: abacus completion " + strings.Join(completionShells, "|") + "\n\nPrints a shell completion script, for example: source <(abacus completion bash)",
 	"update":         "usage: abacus update [--check] [--version vX.Y.Z] [--checksum-only]\n\nDownloads the latest release (or the one named), checks its sha256 against the release's SHA256SUMS, verifies its build attestation (it must come from this project's release workflow at that tag) and replaces this binary. It runs only when you type it; abacus never checks for updates on its own.\n--check only reports whether a newer release exists. --checksum-only skips the attestation check, for a release that has none (before 0.14.0); a failed verification is always refused. A copy installed by Homebrew is not changed: run `brew upgrade abacus`.",
+	"addon":          addonUsage,
+	"addon list":     "usage: abacus addon list [--json]",
+	"addon install":  "usage: abacus addon install NAME [--json]",
+	"addon remove":   "usage: abacus addon remove NAME [--json]",
 	"tool":           toolUsage,
 	"tool list":      "usage: abacus tool list [--json]",
 	"skill":          skillUsage,

@@ -39,7 +39,7 @@ func TestNoConfigAnywhereOffersTheQueuesSetupStep(t *testing.T) {
 	if got, ok := core.AsNeedsSetup(err); !ok || got.Step != core.StepQueues {
 		t.Fatalf("%v", err)
 	}
-	f.resp["doctor -json"] = result{out: doctorWithConfig}
+	f.setResp("doctor -json", result{out: doctorWithConfig})
 	m.mu.Lock()
 	m.guideAt = m.guideAt.Add(-guideTTL * 2) // a "needs setup" answer goes stale
 	m.mu.Unlock()

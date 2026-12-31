@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "FactoryHostLane": {
+      "properties": {
+        "active_count": {
+          "type": "integer"
+        },
+        "blocked_count": {
+          "type": "integer"
+        },
+        "host": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/FactoryLaneItem"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "offline": {
+          "type": "boolean"
+        },
+        "quota_summary": {
+          "type": "string"
+        },
+        "spend_summary": {
+          "type": "string"
+        },
+        "stalled_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "active_count",
+        "blocked_count",
+        "host",
+        "items",
+        "stalled_count"
+      ],
+      "type": "object"
+    },
+    "FactoryLaneItem": {
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "duration": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "read_only": {
+          "type": "string"
+        },
+        "ssh_host": {
+          "type": "string"
+        },
+        "stalled": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "type": "string"
+        },
+        "workflow": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "id",
+        "key",
+        "kind",
+        "state",
+        "tone"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: factory adapter lanes --json",
+  "properties": {
+    "collected_at": {
+      "type": "string"
+    },
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "lanes": {
+      "items": {
+        "$ref": "#/$defs/FactoryHostLane"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "lanes",
+    "schema_version"
+  ],
+  "title": "factory-lanes",
+  "type": "object",
+  "x-abacus-schema": 1
+}

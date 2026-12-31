@@ -1,7 +1,7 @@
 {
   "name": "@abacus/board-cli",
   "private": true,
-  "description": "Build-time only: pins the Vercel Board CLI and its whole dependency tree for scripts/embed-tools.sh. Re-pin with scripts/update-bundled-tools.sh board VERSION.",
+  "description": "Build-time only: pins the Vercel Board CLI and its whole dependency tree. Re-pin with the board version in internal/core/pins.go.",
   "scripts": {
     "check:lock": "npm ci --dry-run --workspaces=false --ignore-scripts --no-audit --no-fund"
   },

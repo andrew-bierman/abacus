@@ -11,21 +11,21 @@ type ToolLine struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	State   State  `json:"state"`
-	Where   string `json:"where"` // built-in, bundled, PATH, override, demo or missing
+	Where   string `json:"where"` // addon, bundled, PATH, override, demo or missing
 	Version string `json:"version,omitempty"`
 	Path    string `json:"path,omitempty"`
 	Detail  string `json:"detail,omitempty"`
-	// Note is an informational line: a bundled copy that was refused (and what ran instead), or a
+	// Note is an informational line: a copy that was refused (and what ran instead), or a
 	// version that differs from the pinned one. It never blocks anything.
 	Note string `json:"note,omitempty"`
-	// Bundled is true for the tools abacus ships itself; Optional for a tool it does not ship and
-	// does not need (the Vercel Board CLI): its absence is not a problem.
-	Bundled  bool `json:"bundled_tool,omitempty"`
+	// Addon is true for a tool abacus can install as an add-on; Optional for a tool it does not
+	// need (the Vercel Board CLI): its absence is not a problem.
+	Addon    bool `json:"addon_tool,omitempty"`
 	Optional bool `json:"optional,omitempty"`
 }
 
 // Label is the one word shown for where a tool came from. A tool that was not located is never
-// "missing" to the user: abacus's own copy is "unavailable" (and Note says what to do), and an
+// "missing" to the user: an add-on is "unavailable" (and Note says what to do), and an
 // optional tool is "optional". Where keeps the raw value for JSON consumers.
 func (t ToolLine) Label() string {
 	if t.State == Preparing {
@@ -34,13 +34,13 @@ func (t ToolLine) Label() string {
 	if t.Where == "" && t.State == Ready {
 		return "found"
 	}
-	if t.Where == string(SourceEmbedded) {
-		return "built in"
+	if t.Where == string(SourceAddon) {
+		return "addon"
 	}
 	if t.Where != "missing" && t.Where != "" {
 		return t.Where
 	}
-	if t.Bundled {
+	if t.Addon {
 		return "unavailable"
 	}
 	if t.Optional {
@@ -70,9 +70,8 @@ type Overview struct {
 	Attention  []string     `json:"attention,omitempty"`
 	Domains    []DomainLine `json:"domain_lines"`
 	Tools      []ToolLine   `json:"tools"`
-	// Bundled is the self-contained check: how many of the tools abacus ships were found as its
-	// own verified copies. Additive. Ready needs bd, lambe and beads-lease usable.
-	Bundled BundledSummary `json:"bundled"`
+	// Addons is the self-contained check: how many add-on tools are ready. Additive.
+	Addons AddonSummary `json:"addons"`
 	// Unreadable is "project: why" for each project the Tasks read found but could not read; the text form
 	// lists them under `doctor --verbose` and otherwise counts them in the Tasks line. Additive.
 	Unreadable []string `json:"unreadable,omitempty"`
@@ -90,7 +89,7 @@ const (
 	HealthOK        HealthLevel = "ok"
 	HealthAttention HealthLevel = "attention"
 	HealthBlocked   HealthLevel = "blocked"
-	// HealthPreparing is first run: a built-in tool is still starting. It is neither a problem nor a
+	// HealthPreparing is first run: an add-on is still starting. It is neither a problem nor a
 	// success, so a front-end shows it neutral and without a count.
 	HealthPreparing HealthLevel = "preparing"
 	// HealthSetup is before onboarding is done: nothing is broken, setup has not been finished. A
@@ -118,9 +117,8 @@ func (o Overview) Health() (HealthLevel, int) {
 }
 
 // BuildOverview reads each domain (without graph insights, which Doctor does not need) and
-// summarizes it. Ready means Tasks works, no tool is broken, and abacus's own bd, lambe and
-// beads-lease are usable; the other domains are optional and only add
-// attention items.
+// summarizes it. Ready means Tasks works and no tool is broken; the other domains are
+// optional and only add attention items.
 func BuildOverview(ctx context.Context, entries []Entry) Overview {
 	return overviewFrom(entries, readDomainsLite(ctx, entries))
 }
@@ -144,7 +142,7 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 			continue
 		}
 		t := ToolLine{ID: e.Module.ID(), Name: e.Module.Name(), State: e.Detection.State, Where: string(e.Detection.Source),
-			Version: e.Detection.Version, Path: e.Detection.Path, Detail: e.Detection.Detail, Bundled: IsBundledTool(e.Module.ID())}
+			Version: e.Detection.Version, Path: e.Detection.Path, Detail: e.Detection.Detail, Addon: IsAddonTool(e.Module.ID())}
 		_, t.Optional = optionalAdds[t.ID]
 		if e.Detection.State == Absent {
 			t.Where = "missing"
@@ -159,19 +157,22 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 			required = append(required, t.Name+" cannot run: "+e.Detection.Detail)
 		}
 		switch {
-		case t.Bundled && e.Detection.State == Incompatible: // usable by nobody: Ready needs a reason to wait
+		case t.Addon && e.Detection.State == Incompatible: // usable by nobody: Ready needs a reason to wait
 			required = append(required, t.ID+" cannot be used: "+e.Detection.Detail)
-		case t.Bundled && e.Detection.State == Absent:
+		case t.Addon && e.Detection.State == Absent && e.Detection.Configured:
 			unusable = append(unusable, t.ID)
 			if t.Optional {
 				optionalGone = append(optionalGone, AbsentSentence(t.ID, e.Detection.Detail))
 			} else {
 				required = append(required, AbsentSentence(t.ID, e.Detection.Detail))
 			}
+		case t.Addon && e.Detection.State == Absent:
+			// Nobody configured this tool: its absence is not a problem,
+			// so it adds no required item and no "Needs attention".
 		}
 		o.Tools = append(o.Tools, t)
 	}
-	o.Bundled = SummarizeBundled(shown)
+	o.Addons = SummarizeAddons(shown)
 	// First run: no tracker yet and no tool fault (every fault so far is in required or broken).
 	onboarding := len(required) == 0 && !broken && len(preparing) == 0 &&
 		(d.Tasks.Header.State == NeedsSetup || d.Tasks.Header.State == NotConnected)
@@ -205,7 +206,7 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 		if l.State == Connected {
 			continue
 		}
-		if tool, ok := bundledOwner(l.Domain); ok && l.State == NotConnected && contains(unusable, tool) {
+		if tool, ok := addonOwner(l.Domain); ok && l.State == NotConnected && contains(unusable, tool) {
 			continue // the bundled-tool line above already says what is wrong and how to fix it
 		}
 		item := l.Title + ": " + l.Line
@@ -230,7 +231,7 @@ func overviewFrom(entries []Entry, d DomainsReport) Overview {
 		o.Headline = "Finish setup: " + setupItem
 	case len(preparing) > 0: // a tool still starting is a reason to wait, not a problem to fix
 		o.Ready = false
-		o.Headline = "Still preparing the built-in tools (first run only): " + strings.Join(preparing, ", ")
+		o.Headline = "Still preparing the add-ons (first run only): " + strings.Join(preparing, ", ")
 	case len(required) > 0 || broken:
 		o.Ready = false
 		o.Headline = "Needs attention: " + required[0]
@@ -274,9 +275,10 @@ func domainLine(h Header, connected func() string) DomainLine {
 
 func trimV(v string) string { return strings.TrimPrefix(strings.TrimSpace(v), "v") }
 
-// toolNote explains, in plain words, a tool that is not abacus's own built-in copy: a built-in
-// tool that is unavailable (and the one fix), one the user chose with an ABACUS_*_BIN override,
-// and, only informationally, a version that differs from the one built in.
+// toolNote explains, in plain words, a tool that is not abacus's own installed copy: an
+// add-on that is unavailable (and the one fix), one the user chose with an ABACUS_*_BIN
+// override, a sidecar copy that was not used, and, only informationally, a version that
+// differs from the pinned one.
 func toolNote(e Entry, where string, pinned map[string]string) string {
 	d, id := e.Detection, e.Module.ID()
 	var parts []string
@@ -284,15 +286,15 @@ func toolNote(e Entry, where string, pinned map[string]string) string {
 		if s := AbsentSentence(id, d.Detail); s != d.Detail {
 			parts = append(parts, s)
 		}
-	} else if IsBundledTool(id) {
-		if n := bundledNote(id, d); n != "" {
+	} else if IsAddonTool(id) && where == string(SourceAddon) {
+		if n := addonNote(id, d); n != "" {
 			parts = append(parts, n)
 		}
 	}
-	if p := pinned[id]; where == string(SourceEmbedded) && p != "" && d.Version != "" && trimV(d.Version) != trimV(p) {
-		parts = append(parts, fmt.Sprintf("version %s differs from the built-in %s (informational)", trimV(d.Version), trimV(p)))
+	if d.Ignored != "" {
+		parts = append(parts, "the copy next to abacus was not used ("+d.Ignored+")")
 	}
-	if p := pinned[id]; p != "" && d.State == Ready && where != string(SourceEmbedded) && where != string(SourceDemo) && where != "missing" {
+	if p := pinned[id]; p != "" && d.State == Ready && where != string(SourceAddon) && where != string(SourceDemo) && where != "missing" {
 		if n := UntestedNote(d.Version, p); n != "" {
 			parts = append(parts, n)
 		}
@@ -300,13 +302,9 @@ func toolNote(e Entry, where string, pinned map[string]string) string {
 	return strings.Join(parts, "; ")
 }
 
-func bundledOwner(d DomainID) (string, bool) {
-	for tool, dom := range bundledDomain {
-		if dom == d {
-			return tool, true
-		}
-	}
-	return "", false
+func addonOwner(d DomainID) (string, bool) {
+	tool, ok := addonDomain[d]
+	return tool, ok
 }
 
 func contains(l []string, s string) bool {
@@ -317,7 +315,3 @@ func contains(l []string, s string) bool {
 	}
 	return false
 }
-
-// PinnedVersions is tool -> the version built into this binary (empty in a development build).
-// It is only ever used for an informational note.
-func PinnedVersions() map[string]string { return EmbeddedVersions() }

@@ -38,7 +38,7 @@ func TestAHungToolDoesNotHoldEveryRequest(t *testing.T) {
 	told := make(chan struct{}, 4)
 	e := newEngine(Config{EntryTTL: time.Minute, Build: func() *core.Registry { return core.NewRegistry(ok, h) }}, func(n core.ServeNotice) bool {
 		if n.Topic == "engine" {
-			if !strings.HasPrefix(n.Reason, "the built-in tools are ready") { // what the Mac app looks for
+			if !strings.HasPrefix(n.Reason, "the add-on tools are ready") { // what the Mac app looks for
 				t.Errorf("reason %q", n.Reason)
 			}
 			told <- struct{}{}

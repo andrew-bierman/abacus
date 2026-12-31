@@ -4,12 +4,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/testhome"
 )
 
-// These tests describe a development build (no tools built in) unless a test sets up a fake tool
-// set itself, so they pass under -tags embedtools too, where the real blobs would otherwise be seen.
-func TestMain(m *testing.M) {
-	core.SetEmbeddedForTest(nil)
-	os.Exit(m.Run())
-}
+// Tests use an isolated ABACUS_TOOLS_DIR (set by the test harness), so no installed add-on leaks in.
+// Tests run with an isolated HOME and XDG_* dirs (see internal/testhome),
+// so no test writes into the real ~/.local/share/abacus.
+func TestMain(m *testing.M) { os.Exit(testhome.Isolate(m)) }

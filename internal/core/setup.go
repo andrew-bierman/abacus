@@ -468,6 +468,10 @@ func (s *Setup) Steps(ctx context.Context) []StepInfo {
 				if n := len(s.existingTrackers()); n > 0 {
 					info.Message = fmt.Sprintf("%d projects found, showing all", n)
 				}
+			} else if id == StepQueues {
+				if gate, ok := s.queuesGateIssue(ctx); ok {
+					info = gate
+				}
 			}
 		case g.Step == StepRepair: // never part of `setup --yes`: only `setup --repair` applies it
 			info.Step, info.State, info.Message = StepRepair, StepRepairing, g.CLILine()
@@ -487,6 +491,40 @@ func (s *Setup) Steps(ctx context.Context) []StepInfo {
 		out = append(out, info)
 	}
 	return out
+}
+
+// queuesGateIssue reuses the Queues module's own Doctor check so setup and doctor agree on
+// whether a completion gate is still missing after a supervisor config is present.
+func (s *Setup) queuesGateIssue(ctx context.Context) (StepInfo, bool) {
+	dm, ok := s.guiders[DomainQueues].(interface{ Doctor(context.Context) []Check })
+	if !ok {
+		return StepInfo{}, false
+	}
+	for _, c := range dm.Doctor(ctx) {
+		if c.Name == ProductLabel("lambe", "gates") && c.Status == StatusFail {
+			return completionGateStep(c), true
+		}
+	}
+	return StepInfo{}, false
+}
+
+func completionGateStep(c Check) StepInfo {
+	lines := []string{
+		"add a [gate] table to a *.formula.toml file in that formulas directory (abacus does not write one automatically):",
+		"[gate]",
+		`type = "shell"`,
+		`command = "<your test or check command>"`,
+	}
+	if fix := Sanitize(c.Fix); fix != "" {
+		lines = append(lines, fix)
+	}
+	return StepInfo{
+		Step:    StepQueues,
+		Domain:  DomainQueues,
+		State:   StepBlocked,
+		Message: ProductTitle("lambe", "Queues") + ": " + ProductLabel("lambe", c.Name) + ": " + Sanitize(c.Detail),
+		Lines:   lines,
+	}
 }
 
 // StepDomain is the domain a step belongs to.

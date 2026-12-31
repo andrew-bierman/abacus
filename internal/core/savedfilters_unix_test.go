@@ -5,6 +5,7 @@ package core_test
 import (
 	"errors"
 	"os"
+	"syscall"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -33,4 +34,17 @@ func TestSavedFiltersStartupRespectsTheConfigLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertSavedStartup(t, f, "one", "label:ui")
+}
+
+// flockExclusive takes an exclusive flock on path and returns the open file.
+func flockExclusive(t *testing.T, path string) *os.File {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	return f
 }

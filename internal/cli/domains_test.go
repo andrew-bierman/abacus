@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -195,9 +197,39 @@ func TestUpdateAndValidationErrorsExitTwoWithoutRunning(t *testing.T) {
 }
 
 func TestWriteWithNoTaskProviderExplainsHowToConnect(t *testing.T) {
+	// A .beads dir means a tracker is detected, so the files default does
+	// not apply and there is still no writer.
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".beads", "metadata.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ABACUS_BD_DIR", dir)
+	t.Chdir(dir)
 	code, _, errOut, _ := runIn(t, "", nil, "tasks", "create", "--title", "x", "--yes")
 	if code != 1 || !strings.Contains(errOut, "not connected") {
 		t.Fatalf("code=%d err=%q", code, errOut)
+	}
+}
+
+// With nothing configured or detected, create writes through taskstore's
+// files adapter into .tasks/ in the current directory.
+func TestCreateWithNoProviderUsesFilesStore(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ABACUS_BD_DIR", dir)
+	t.Chdir(dir)
+	code, out, errOut, _ := runIn(t, "", nil, "tasks", "create", "--title", "files task", "--yes")
+	if code != 0 {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	ents, err := filepath.Glob(filepath.Join(dir, ".tasks", "*.json"))
+	if err != nil || len(ents) != 1 {
+		t.Fatalf(".tasks files: %v %v", ents, err)
+	}
+	if !strings.Contains(out, "files task") {
+		t.Fatalf("out missing title: %q", out)
 	}
 }
 
@@ -281,6 +313,17 @@ func TestJSONFailurePrintsOnlyTheErrorDocument(t *testing.T) {
 	if code != 1 || errorCode(out) != "failed" || !strings.Contains(errOut, "boom") {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
+	// A .beads dir means a tracker is detected, so the files default does
+	// not apply and there is still no writer.
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".beads", "metadata.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ABACUS_BD_DIR", dir)
+	t.Chdir(dir)
 	code, out, _, _ = runIn(t, "", nil, "tasks", "create", "--title", "x", "--yes", "--json")
 	if code != 1 || errorCode(out) != "not_connected" {
 		t.Fatalf("not connected under --json: code=%d out=%q", code, out)
@@ -525,7 +568,7 @@ func TestBoardWriteFailsClosedAndSaysUnknownOutcomeHonestly(t *testing.T) {
 	if strings.Contains(e, "not applied") || !strings.Contains(e, "result unknown") {
 		t.Fatalf("%s", e)
 	}
-	if code, _, e, _ := runIn(t, "", nil, "board", "post", "dev", "hi", "--yes"); code == 0 || !strings.Contains(e, "board is not available") || strings.Contains(e, "npm") {
+	if code, _, e, _ := runIn(t, "", nil, "board", "post", "dev", "hi", "--yes"); code == 0 || !strings.Contains(e, "Board needs a message board") || strings.Contains(e, "npm") {
 		t.Fatalf("not connected says how: %d %s", code, e)
 	}
 }

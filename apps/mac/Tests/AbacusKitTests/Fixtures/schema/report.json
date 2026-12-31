@@ -1,5 +1,48 @@
 {
   "$defs": {
+    "AddonSummary": {
+      "properties": {
+        "elsewhere": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "line": {
+          "type": "string"
+        },
+        "not_installed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "preparing": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "unusable": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "verified": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "line",
+        "total",
+        "verified"
+      ],
+      "type": "object"
+    },
     "Agent": {
       "properties": {
         "branch": {
@@ -421,47 +464,6 @@
       ],
       "type": "object"
     },
-    "BundledSummary": {
-      "properties": {
-        "elsewhere": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "embedded": {
-          "type": "boolean"
-        },
-        "line": {
-          "type": "string"
-        },
-        "preparing": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "total": {
-          "type": "integer"
-        },
-        "unusable": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "verified": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "embedded",
-        "line",
-        "total",
-        "verified"
-      ],
-      "type": "object"
-    },
     "Check": {
       "properties": {
         "detail": {
@@ -521,6 +523,9 @@
       "properties": {
         "api_version": {
           "type": "integer"
+        },
+        "configured": {
+          "type": "boolean"
         },
         "detail": {
           "type": "string"
@@ -905,14 +910,14 @@
     },
     "Overview": {
       "properties": {
+        "addons": {
+          "$ref": "#/$defs/AddonSummary"
+        },
         "attention": {
           "items": {
             "type": "string"
           },
           "type": "array"
-        },
-        "bundled": {
-          "$ref": "#/$defs/BundledSummary"
         },
         "domain_lines": {
           "items": {
@@ -955,7 +960,7 @@
         }
       },
       "required": [
-        "bundled",
+        "addons",
         "domain_lines",
         "headline",
         "ready",
@@ -1549,7 +1554,7 @@
     },
     "ToolLine": {
       "properties": {
-        "bundled_tool": {
+        "addon_tool": {
           "type": "boolean"
         },
         "detail": {
@@ -1742,8 +1747,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "The --json output of: version, doctor, status",
   "properties": {
-    "bundled": {
-      "$ref": "#/$defs/BundledSummary"
+    "addons": {
+      "$ref": "#/$defs/AddonSummary"
     },
     "contract": {
       "$ref": "#/$defs/Contract"

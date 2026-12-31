@@ -158,7 +158,7 @@ func TestInsightsNotConnectedSaysWhatIsWrongNotToInstall(t *testing.T) {
 	r := newTasksRig(t)
 	m, _ := r.m.Update(insightsMsg{report: core.InsightsReport{Header: core.Header{State: core.NotConnected, HowToConnect: core.HowToConnectInsights()}}})
 	m = press(m, "V") // the Insights view (the last view)
-	if v := m.View(); !strings.Contains(v, "development") || strings.Contains(v, "install") || !strings.Contains(v, "not connected") {
+	if v := m.View(); !strings.Contains(v, "Graph insights need a tracker") || strings.Contains(v, "install") || !strings.Contains(v, "not connected") {
 		t.Fatalf("%s", v)
 	}
 }

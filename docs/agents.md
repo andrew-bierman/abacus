@@ -209,7 +209,7 @@ but it must match on a path boundary: `@github/copilot-language-server`, `@githu
   reader cannot tell a turn in progress from a finished one.
 
 **Live monitor** (built in, optional): a pinned release of `abtop` (MIT) is carried inside abacus
-like the other built-in tools (pinned version and sha256 per platform in `bundled-tools.json`, its
+like the other add-on tools (pinned version and sha256 per platform in `internal/core/pins.go`, its
 license shipped verbatim). It adds the real process behind a session, context use, rate limits, child
 processes and the ports they hold, subagents, and orphaned ports. abacus runs exactly one argv,
 `--json`, with a deadline, an 8 MiB output cap and an environment cut to the variables it needs to find

@@ -6,6 +6,17 @@ a new machine, what was actually run end to end, and where it falls short of oth
 
 Nothing on this page needs a server you host. Each piece is a single executable and a config file.
 
+## Trackers: the default store, and lambe
+
+The default tracker is taskstore's `files` adapter (`.tasks/`, one JSON file
+per task, no binary or daemon). Abacus reads it through taskstore v0.4.0
+(`internal/trackerstore`); `bd` keeps its `--readonly export` path where
+taskstore would lose data. Lambe today is still bd-only: its tracker is
+`bd` (`internal/tracker/local.go`), so a files-default factory needs lambe to
+gain a taskstore-backed tracker — see the gap issue linked from the PR. Until
+then, `abacus pack install factory --yes` installs lambe and the files default
+is what abacus itself reads.
+
 ## The pieces
 
 | Piece | What it does | Required |
@@ -50,11 +61,11 @@ Lambe refuses `transport: rex` together with `worker: true`. There are two shape
 On every machine:
 
 ```sh
-# Abacus (ships Lambe, bd and beads-lease built in)
+# Abacus (add-ons are opt-in: abacus addon install bd, then lambe, then beads-lease)
 curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash
 # or: brew install andrew-bierman/tap/abacus
 
-abacus doctor          # every built-in tool should read ready
+abacus doctor          # add-ons are optional; install the ones you use
 ```
 
 On a machine that will run agents, also install Lambe on the login `PATH` (the other machine's

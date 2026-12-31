@@ -434,13 +434,13 @@ func notConnected(d DomainID, reason string) Header {
 	return h
 }
 
-// absentReason is what a domain shows for an absent built-in provider: the domain's own sentence,
-// never the tool's. A built-in that backs no domain keeps its tool sentence.
+// absentReason is what a domain shows for an absent add-on provider: the domain's own sentence,
+// never the tool's. An add-on that backs no domain keeps its tool sentence.
 func absentReason(tool, detail string) string {
-	if d, ok := bundledDomain[tool]; ok {
-		return DomainProblem(d, refusedReason(detail))
+	if d, ok := domainOfTool(tool); ok {
+		return DomainProblem(d, RefusedReason(detail))
 	}
-	return bundledWhat(tool, refusedReason(detail))
+	return addonWhat(tool, RefusedReason(detail))
 }
 
 // pick finds the provider for a domain. It returns the first ready module that implements
@@ -455,7 +455,7 @@ func pick[P any](entries []Entry) (p P, reason string, ok bool) {
 		case Ready:
 			return prov, "", true
 		case Absent:
-			if id := e.Module.ID(); reason == "" && IsBundledTool(id) {
+			if id := e.Module.ID(); reason == "" && IsAddonTool(id) {
 				reason = absentReason(id, e.Detection.Detail)
 			}
 		default:

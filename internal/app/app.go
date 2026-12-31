@@ -145,7 +145,7 @@ func boardURL(e Env, cfg core.Config) (url, source, bad string) {
 }
 
 // Build constructs the registry. Binary precedence is each module's own: an ABACUS_*_BIN
-// override, then a verified bundled sidecar, then PATH. The tracker is --tracker, ABACUS_BD_DIR, a tracker
+// override, then an installed add-on, then a verified sidecar, then PATH. The tracker is --tracker, ABACUS_BD_DIR, a tracker
 // at or above the working directory, the saved tracker_dir, then an existing managed workspace;
 // failing all of those the managed workspace is offered, and a saved tracker_dir that has gone
 // missing is reported rather than replaced. Queues reads, in order, --lambe-config,

@@ -506,3 +506,37 @@ func TestFoundTrackersMakeTheWorkspaceStepDoneInfo(t *testing.T) {
 	}
 	t.Fatal("no workspace step")
 }
+
+func TestSetupReportsMissingCompletionGateFromDoctorCheck(t *testing.T) {
+	e := newSetupEnv(t)
+	e.lambe.needs = false
+	e.lambe.Checks = []core.Check{{
+		Name:   "completion gates",
+		Status: core.StatusFail,
+		Detail: "no completion gate configured in /proj/.beads/formulas; add a [gate] table with a check that proves completion before starting Lambe",
+		Fix:    "add a [gate] table to a formula in the directory reported above",
+	}}
+	find := func() core.StepInfo {
+		for _, st := range e.s.Steps(context.Background()) {
+			if st.Step == core.StepQueues {
+				return st
+			}
+		}
+		t.Fatal("no queues step")
+		return core.StepInfo{}
+	}
+	st := find()
+	joined := strings.Join(st.Lines, "\n")
+	if st.State != core.StepBlocked ||
+		!strings.Contains(st.Message, "completion gates: no completion gate configured in /proj/.beads/formulas") ||
+		!strings.Contains(joined, "[gate]") ||
+		!strings.Contains(joined, `type = "shell"`) ||
+		!strings.Contains(joined, "command = ") {
+		t.Fatalf("unexpected step: %+v", st)
+	}
+	// Once doctor reports the gate OK, setup reports done.
+	e.lambe.Checks = []core.Check{{Name: "completion gates", Status: core.StatusOK, Detail: "1 completion gate(s) in the tracker formulas"}}
+	if st := find(); st.State != core.StepDone {
+		t.Fatalf("want done when gates check passes, got %+v", st)
+	}
+}

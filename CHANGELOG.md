@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Tools are opt-in add-ons, not built in. `abacus addon list|install|remove <name>` installs a pinned, sha256-verified release (pins in `internal/core/pins.go`); resolution is config/env override, then installed add-on, then `PATH`. `make build` is a plain `go build` and the release archives contain only `abacus` and `LICENSE`. With no tool installed, `doctor` exits 0 and says how to add one; the Board CLI is an add-on too (no upstream release binary: put it on `PATH` or set `board_path`). A copy an older abacus extracted under `~/.abacus/tools` is reused when its hash still matches. Any program meeting the [tool contract](docs/tool-contract.md) plugs in by config alone; see `examples/tools/hello-tool.sh`.
+
 ### Added
 
 - Probes: opt-in `abacus.card.v1` presets `rex-fleet`, `rex-ledger`, `rex-status`, and `rex-worktree-ops` (see [Rex tool presets](docs/rex-probes.md#rex-tool-presets)).
@@ -20,6 +24,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- `abacus setup` now reuses the Queues `gates` doctor check and lists a missing completion gate as a remaining `blocked` step with a `[gate]` formula example instead of reporting nothing left to set up (#613).
 - Mac app: the window can be made 700 wide instead of 1240 at the least. Below 960 the detail panel closes by itself and opening it (the new toolbar button, or Show or Hide Inspector) puts the sidebar away; your choice comes back when the window is wide again. The Agents table drops Last activity first when space runs out.
 - `abacus init` no longer makes an existing `~/.abacus` stop being read. Writing `~/.config/abacus/config.toml` made the next run treat that folder as an earlier install and take settings and state from the XDG folders. `abacus where` now also lists a `~/.abacus` that XDG folders shadow.
 - The commands and `probes.d` scripts that `abacus up`, `abacus probe test` and `abacus probe render` run no longer get the variables that hold Abacus's own bearer tokens (`[hub] token_env`, `--token-env`, every `bearer_token_env`, `ABACUS_HOST_TOKEN`), nor `DYLD_*`, `LD_*`, `BASH_ENV` and `ENV`. The rest of your environment is unchanged.

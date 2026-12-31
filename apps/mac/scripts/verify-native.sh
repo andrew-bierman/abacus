@@ -17,7 +17,6 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-root="$(cd "$(dirname "$0")/../../.." && pwd)"
 app="$input"
 if [[ "$input" == *.dmg ]]; then
   hdiutil verify "$input"
@@ -64,15 +63,12 @@ isolated() (
 )
 isolated version --json | jq -e --arg version "$version" '.version == $version'
 isolated status --demo --json | jq -e '.demo == true'
-# A fresh workspace needs setup. The structured built-in summary is the acceptance signal.
+# A fresh workspace needs setup. The structured add-on summary is the acceptance signal:
+# no tool is bundled, so a fresh HOME has none installed yet, and none may be broken.
 isolated doctor --json > "$work/doctor.json" || true
-# doctor counts only the built-in tools the workspace uses: in this empty directory tasks come from the
-# built-in local store, so bd is not listed and the count is one less than bundled-tools.json.
-expected="$(jq '.tools | length' "$root/bundled-tools.json")"
-jq -e --argjson expected "$expected" '
-  .overview.bundled | .embedded == true and .total >= ($expected - 1) and .total <= $expected
-  and .verified == .total and ((.unusable // []) | length == 0)
-' "$work/doctor.json" || { echo "built-in tools are not all ready in the app:" >&2; jq -c '.overview.bundled' "$work/doctor.json" >&2; exit 1; }
+jq -e '
+  .overview.addons | .total >= 4 and ((.unusable // []) | length == 0)
+' "$work/doctor.json" || { echo "add-on summary is wrong in the app:" >&2; jq -c '.overview.addons' "$work/doctor.json" >&2; exit 1; }
 if [ "${ABACUS_EXPECT_UNIVERSAL:-}" = 1 ] && [ "$(uname -m)" = arm64 ]; then
   if arch -x86_64 /usr/bin/true 2>/dev/null; then
     export ABACUS_RUN_PREFIX="arch -x86_64"

@@ -367,6 +367,7 @@ public actor SandboxFleetBackend: AbacusAPI {
             version: appVersion,
             modules: [],
             bundled: nil,
+            addons: nil,
             overview: nil,
             domains: nil,
             contract: ContractInfo(schemaVersion: Contract.supportedSchemaVersion, errorCodes: nil, planDigest: false, serve: false, capabilities: []),
@@ -421,6 +422,7 @@ public actor SandboxFleetBackend: AbacusAPI {
             onboarding: !state.hasConfiguredSources,
             attention: attention.isEmpty ? nil : attention,
             bundled: Bundled(embedded: true, line: "Sandboxed native sources", total: 0, verified: 0, elsewhere: nil, unusable: nil),
+            addons: nil,
             domainLines: [
                 DomainLine(
                     domain: "tasks",
@@ -447,6 +449,7 @@ public actor SandboxFleetBackend: AbacusAPI {
             version: appVersion,
             modules: [module],
             bundled: overview.bundled,
+            addons: nil,
             overview: overview,
             domains: nil,
             contract: nil,

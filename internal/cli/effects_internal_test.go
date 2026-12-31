@@ -16,7 +16,7 @@ func TestEveryRegisteredCommandIsClassified(t *testing.T) {
 			want = append(want, c)
 		}
 	}
-	for c, verbs := range map[string][]string{"tasks": taskVerbs, "board": boardVerbs, "config": configVerbs, "rex": rexVerbs, "skill": skillVerbs, "queues": queueVerbs} {
+	for c, verbs := range map[string][]string{"tasks": taskVerbs, "board": boardVerbs, "config": configVerbs, "rex": rexVerbs, "skill": skillVerbs, "queues": queueVerbs, "addon": []string{"list", "install", "remove"}, "pack": []string{"list", "show", "install", "remove"}} {
 		for _, v := range verbs {
 			want = append(want, c+" "+v)
 		}
@@ -33,7 +33,7 @@ func TestEveryRegisteredCommandIsClassified(t *testing.T) {
 		}
 	}
 	for _, c := range topCommands {
-		if verbCommands[c] != (c == "tasks" || c == "board" || c == "config" || c == "rex" || c == "skill" || c == "queues") {
+		if verbCommands[c] != (c == "tasks" || c == "board" || c == "config" || c == "rex" || c == "skill" || c == "queues" || c == "addon" || c == "pack") {
 			t.Errorf("verbCommands disagrees about %q", c)
 		}
 	}
@@ -95,6 +95,16 @@ func TestHostCommandsInDemoMode(t *testing.T) {
 		if _, refused := demoGate(live, tc.args); refused {
 			t.Errorf("%v was refused outside demo mode", tc.args)
 		}
+	}
+}
+
+// tracker serve mutates the store (claim, close, ...), so it is not read-only.
+func TestTrackerServeIsChanges(t *testing.T) {
+	if eff, mutates := mutation([]string{"tracker", "serve"}); !mutates || eff != changes {
+		t.Fatalf("tracker serve: eff=%v mutates=%v, want changes", eff, mutates)
+	}
+	if _, mutates := mutation([]string{"tracker"}); !mutates {
+		t.Fatal("tracker alone must be mutating")
 	}
 }
 

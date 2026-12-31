@@ -297,6 +297,7 @@ public actor DemoBackend: AbacusAPI {
                 elsewhere: nil,
                 unusable: nil
             ),
+            addons: nil,
             overview: nil,
             domains: nil,
             contract: ContractInfo(
@@ -336,6 +337,7 @@ public actor DemoBackend: AbacusAPI {
                     elsewhere: nil,
                     unusable: nil
                 ),
+                addons: nil,
                 domainLines: [
                     DomainLine(domain: "board", title: "Board", state: .connected, line: "2 demo threads", guide: nil),
                     DomainLine(domain: "tasks", title: "Tasks", state: .connected, line: "\(cards.count) demo cards", guide: nil),
@@ -365,6 +367,7 @@ public actor DemoBackend: AbacusAPI {
             version: "demo-in-process",
             modules: [],
             bundled: nil,
+            addons: nil,
             overview: nil,
             domains: domains,
             contract: nil,

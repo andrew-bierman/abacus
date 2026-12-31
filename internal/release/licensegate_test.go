@@ -21,7 +21,7 @@ type licensePolicy struct {
 }
 
 // checkLicenses returns one violation per problem. linked maps each module linked into the binary to
-// its version; tools maps each built-in tool to the license string in bundled-tools.json.
+// its version; tools maps each add-on tool to the license string in internal/core/pins.go.
 func checkLicenses(policy licensePolicy, linked map[string]string, tools map[string]string) []string {
 	var out []string
 	check := func(what, expr string) {
@@ -124,7 +124,9 @@ func TestLicenseGate_Repo(t *testing.T) {
 	var policy licensePolicy
 	must(t, json.Unmarshal(raw, &policy))
 
-	b, err := os.ReadFile(filepath.Join("..", "..", "bundled-tools.json"))
+	cmd := exec.Command("go", "run", "./internal/release/cmd/pins")
+	cmd.Dir = filepath.Join("..", "..")
+	b, err := cmd.Output()
 	must(t, err)
 	var pinned struct {
 		Tools []struct {

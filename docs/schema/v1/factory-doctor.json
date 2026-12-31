@@ -1,0 +1,34 @@
+{
+  "$defs": {
+    "Check": {
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "detail",
+        "name",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: factory adapter doctor -json",
+  "items": {
+    "$ref": "#/$defs/Check"
+  },
+  "title": "factory-doctor",
+  "type": "array",
+  "x-abacus-schema": 1
+}

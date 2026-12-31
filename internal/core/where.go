@@ -74,7 +74,7 @@ func Where(cfg Config) (WhereReport, error) {
 		add(p, "search history (off with search_history=false)", "read-write", "when you search")
 	}
 	if p, err := ToolsDir(); err == nil {
-		add(p, "the built-in tools, unpacked from this program", "write", "the first time a tool is needed; kept between versions")
+		add(p, "installed add-ons (abacus addon install)", "write", "when you install an add-on; kept between versions")
 	}
 	if p, err := DefaultWorkspaceDir(); err == nil && HasOwnTracker(p) {
 		add(p, "a fleet workspace tracker made by an earlier version; still read, never created now", "read-write", "only when you change a task in it")

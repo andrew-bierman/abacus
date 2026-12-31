@@ -47,7 +47,7 @@ Detection has five states, and one exit-code rule covers all of them:
 |---|---|---|---|
 | `absent` | the binary is not found | nothing (listed by `version` only) | 0 |
 | `broken` | found, but `version` errors, exits non-zero or times out | a failing `tool` check | 1 |
-| `preparing` | a built-in tool unpacked moments ago has not answered its first start yet (the system checks a new program before it runs) | a `tool` warning ("Starting for the first time"); `doctor`, `version`, `status` and `tui` wait for it, up to 60 s | 0 |
+| `preparing` | an add-on installed moments ago has not answered its first start yet (the system checks a new program before it runs) | a `tool` warning ("Starting for the first time"); `doctor`, `version`, `status` and `tui` wait for it, up to 60 s | 0 |
 | `incompatible` | runs, but the `api_version` is unsupported or the output is unreadable | a `compatibility` warning | 0 |
 | `ready` | usable | the tool's own checks | 1 only if one is `fail` |
 
@@ -58,24 +58,21 @@ is shown with an `unavailable` reason and does not change the exit code (a label
 read, below, is not unavailable). Every tool subprocess
 has a 10s deadline.
 
-First-run timing: every command that detects does the same two steps. First the built-in tools are unpacked,
-under their own 5 minute deadline that also bounds the wait for the extraction lock (one lock acquisition covers all
-tools; a second abacus waits for the first). Unpacking time is never charged to the command's own deadline, and
-Ctrl-C or SIGTERM stops it, removes the partial file and ends the process with the signal's exit status (130 for
-Ctrl-C). Only then does detection start: each tool gets up to 8 s; a tool that has not answered is tried once more
+Detection: each tool gets up to 8 s; a tool that has not answered is tried once more
 for up to 25 s, with its subprocess deadline raised to match. Only if it is still silent is it classified:
-`preparing` when its built-in copy was unpacked within the last 2 minutes (by this or another abacus), else `broken`
-("detection timed out"). `preparing` is additive in `--json` (`detection.state`, `bundled.preparing`; schema
-version stays 1) and is never a failure (a `tool` warning, exit 0).
+`preparing` when its add-on was installed within the last 2 minutes (by this or another abacus), else `broken`
+("detection timed out"). `preparing` is additive in `--json` (`detection.state`; schema
+version stays 1) and is never a failure (a `tool` warning, exit 0). Add-ons are installed on demand
+(`abacus addon install`), never unpacked at detection, so there is no first-run unpacking step.
 
 Waiting for `preparing` tools is for people only: `doctor`, `version`, `status` and `tui` at a terminal re-detect
 until they settle, with one global bound of 60 s that includes the detections themselves (a re-detection cut off by it is
 dropped and the answer stays `preparing`). `--json` output and non-terminal stdout never wait: they report
-`preparing` at once and exit 0. `abacus serve` never blocks on unpacking: requests during it get `preparing` for
-every provider, and a notification on topic `engine` ("the built-in tools are ready") says when to refresh.
+`preparing` at once and exit 0. `abacus serve` never blocks on installs: requests during a background install get `preparing` for
+every provider, and a notification on topic `engine` ("the add-on tools are ready") says when to refresh.
 
-Known limits: the extraction lock is a no-op on Windows (two simultaneous first starts may both unpack; the atomic
-rename keeps the result safe); how long macOS takes to scan a freshly unpacked program on first run is not measured,
+Known limits: the install lock is a no-op on Windows (two simultaneous installs may both download; the atomic
+rename keeps the result safe); how long macOS takes to scan a freshly installed program on first run is not measured,
 which is why the classification uses an age window rather than a fixed delay.
 
 All text that originates outside abacus (tracker titles, daemon messages, tool output) has
@@ -209,29 +206,32 @@ held, stale or free.
 - Override the binary with `ABACUS_BEADSLEASE_BIN`. The tool reads the coordination hub named
   in its own config, so run abacus with the environment you would use for beads-lease itself.
 
-## Built-in tools: one resolver
+## Add-on tools: one resolver
 
-bd, lambe, beads-lease and the Board CLI are inside the binary (`internal/embedtools`, linked with
-`-tags embedtools`). `core.LocateFound` is the one resolver, first match wins: an explicit
-`ABACUS_BD_BIN`, `ABACUS_LAMBE_BIN`, `ABACUS_BEADSLEASE_BIN` or `ABACUS_BOARD_BIN`; the built-in
-copy, extracted to `$ABACUS_TOOLS_DIR/<content hash>/<name>` (default
-`$XDG_DATA_HOME/abacus/tools`, directory 0700, files 0700, owned by the user) and checked on every
-start; then, in a build without embedded tools only, the sidecar folders next to the executable and
-the `PATH`. An embedded build never reaches the sidecar or the `PATH` for a built-in tool: a failed
-extraction is an absent tool with the reason. Extraction is atomic and serialized by a lock file, and
-a hash mismatch against the manifest inside the binary fails closed. Child tools run with a private
-directory of links to the verified built-in copies first on `PATH`, so a tool that runs another
-finds the built-in one. `abacus licenses` prints the notices and license texts built into the file.
+bd, lambe, beads-lease, the Board CLI and abtop are opt-in add-ons, not built into the
+binary. `core.LocateFound` is the one resolver, first match wins: an explicit
+`ABACUS_BD_BIN`, `ABACUS_LAMBE_BIN`, `ABACUS_BEADSLEASE_BIN` or `ABACUS_BOARD_BIN` (or the
+matching `*_path` config key); an installed add-on (`abacus addon install <name>`, pinned
+and sha256-verified against `internal/core/pins.go`, stored under
+`$XDG_DATA_HOME/abacus/tools/addons/`); then the `PATH`. The Board CLI is the one
+exception: it has no upstream release binary, so it comes from `PATH` or an
+override only, and `abacus addon install board` prints the pinned
+`npm install -g @vercel/board@0.54.0` command instead of downloading. A copy an older abacus extracted
+under `<ToolsDir>/<content hash>/<name>` is reused when its hash still matches the pin.
+Installs are atomic and serialized by a lock file, and a hash mismatch fails closed.
+Child tools run with a private directory of links to the verified add-on copies first on
+`PATH`, so a tool that runs another finds the add-on one. `abacus licenses` prints the
+notices and license texts for the add-ons. See [add-ons](built-in-tools.md).
 
-## Vercel Board (`board`, built in)
+## Vercel Board (`board`, add-on)
 
 Verified against `@vercel/board` 0.54.0 (Apache-2.0) with its own `--help`, and its real `--json`
 output (`internal/board/testdata`). Provides the Board domain (read) and Board post/reply (write).
 
 - Identity (run with an environment that has no tokens, no team and no board setting): `board --help` must start with `board X.Y.Z: your Vercel team's message board` and
   contain `usage: board <command>` and the version must be 0.54.0 or newer; anything else is
-  reported as not Vercel Board and never run again. The check runs on the extracted built-in
-  binary with a token-free environment. Lookup: `ABACUS_BOARD_BIN`, else the built-in `board`. The
+  reported as not Vercel Board and never run again. The check runs on the installed add-on
+  binary with a token-free environment. Lookup: `ABACUS_BOARD_BIN`, else the installed add-on, else `PATH`. The
   unrelated npm package `vb` is never looked for or run.
 - Read argvs, element by element, optionally followed by `--url URL`: `channels list --json
   --limit N [--after CURSOR]`, `read CHANNEL --json --limit N`, `read ID --json`, `tasks --json --limit N`

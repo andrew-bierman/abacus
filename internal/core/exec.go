@@ -116,7 +116,7 @@ const waitDelay = 2 * time.Second
 
 // ExecRunner is the production Runner. A zero Timeout means DefaultExecTimeout; a non-empty
 // Dir is the working directory of the command. Commands see the sidecar directories first on
-// PATH (so a tool that runs another finds the bundled one) and the variables Env returns, if set, on top of the
+// PATH (so a tool that runs another finds the installed one) and the variables Env returns, if set, on top of the
 // process environment.
 type ExecRunner struct {
 	Timeout time.Duration
@@ -140,7 +140,7 @@ type SplitRunner interface {
 	RunSplit(ctx context.Context, name string, args ...string) (stdout, stderr []byte, exit int, err error)
 }
 
-// Run runs name with args and returns its combined output and exit code. Built-in tools are re-verified first.
+// Run runs name with args and returns its combined output and exit code. Installed add-ons are re-verified first.
 func (r ExecRunner) Run(ctx context.Context, name string, args ...string) ([]byte, int, error) {
 	out, _, exit, err := r.RunSplit(ctx, name, args...)
 	return out, exit, err
@@ -163,7 +163,7 @@ func (r ExecRunner) RunSplit(ctx context.Context, name string, args ...string) (
 	if ctx.Err() != nil { // a dead context means nothing can start: not an unknown outcome
 		return nil, nil, -1, ErrNotStarted
 	}
-	if err := CheckBuiltIn(name); err != nil { // a built-in copy replaced since it was checked is not run
+	if err := CheckInstalled(name); err != nil { // an installed copy replaced since it was checked is not run
 		return nil, nil, -1, err
 	}
 	timeout := r.Timeout
@@ -247,7 +247,7 @@ const maxStreamLine = 256 << 10
 // front-end that exits never leaves it behind. stderr is discarded.
 func ExecStream(scrub func([]string) []string) StreamFunc {
 	return func(ctx context.Context, name string, args []string, onLine func([]byte)) (int, error) {
-		if err := CheckBuiltIn(name); err != nil {
+		if err := CheckInstalled(name); err != nil {
 			return -1, err
 		}
 		cmd := exec.CommandContext(ctx, name, args...)
