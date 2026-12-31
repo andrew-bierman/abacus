@@ -286,6 +286,12 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
+		if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
+			if rep, ok := readFactoryAdapterQueues(ctx, argv); ok {
+				q = rep
+				return
+			}
+		}
 		q = core.ReadDomain(ctx, reg, core.DomainQueues).Queues
 	}()
 	go func() {
@@ -330,11 +336,6 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	})
 	if len(remotes) > 0 {
 		snap = mergeRemoteFactorySnapshots(snap, remotes)
-	}
-	if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
-		if lanes, attn, ok := readFactoryAdapter(ctx, argv); ok {
-			snap = core.MergeAdapterReads(snap, lanes, attn)
-		}
 	}
 	return filterFactorySnapshotWith(snap, host, attentionOnly, offlineOnly)
 }
@@ -716,20 +717,29 @@ func factoryAdapterArgv(d Deps, o Options) []string {
 	return nil
 }
 
-// readFactoryAdapter reads one adapter's lanes and attention. Both must succeed
-// for the adapter to replace the in-process run read; a partial answer keeps
-// the snapshot as built, never a half-merged one.
-func readFactoryAdapter(ctx context.Context, argv []string) (core.FactoryLanesDoc, core.FactoryAttentionDoc, bool) {
+// readFactoryAdapterQueues reads one adapter's runs, queue, history and
+// attention and builds the Queues report from them. All four must succeed
+// for the adapter to replace the in-process Queues read; a partial answer
+// falls back to the in-process read, never a half-merged one.
+func readFactoryAdapterQueues(ctx context.Context, argv []string) (core.QueuesReport, bool) {
 	client := core.NewFactoryClient(argv)
-	lanes, err := client.Lanes(ctx)
+	runs, err := client.Runs(ctx)
 	if err != nil {
-		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+		return core.QueuesReport{}, false
+	}
+	queue, err := client.Queue(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
+	}
+	history, err := client.History(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
 	}
 	attn, err := client.Attention(ctx)
 	if err != nil {
-		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+		return core.QueuesReport{}, false
 	}
-	return lanes, attn, true
+	return core.QueuesReportFromAdapter(runs, queue, history, attn), true
 }
 
 func factoryAttentionPriority(kind string) int {

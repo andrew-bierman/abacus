@@ -11,13 +11,15 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
-// A configured factory.v1 adapter replaces the run read: its lanes and
+// A configured factory.v1 adapter replaces the run read: its runs and
 // attention show up in `abacus factory --json` with no lambe module at all.
 func TestFactoryUsesConfiguredAdapter(t *testing.T) {
 	dir := t.TempDir()
 	script := `#!/bin/sh
 case "$1" in
-lanes) printf '%s\n' '{"schema_version":1,"lanes":[{"host":"nucbox","active_count":1,"blocked_count":0,"stalled_count":0,"items":[{"key":"run:nucbox:ISS-1","kind":"run","id":"ISS-1","host":"nucbox","state":"running","tone":"ok"}]}]}' ;;
+runs) printf '%s\n' '{"schema_version":1,"runs":[{"id":"ISS-1","state":"running","machine":"nucbox"}]}' ;;
+queue) printf '%s\n' '{"schema_version":1,"queue":[]}' ;;
+history) printf '%s\n' '{"schema_version":1,"history":[]}' ;;
 attention) printf '%s\n' '{"schema_version":1,"attention":[{"kind":"needs-input","id":"ISS-1","host":"nucbox","reason":"needs input","tone":"fail"}]}' ;;
 esac
 `
