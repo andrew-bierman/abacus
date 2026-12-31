@@ -295,3 +295,52 @@ func TestSetupRepairJSONFailuresCarryAnErrorObject(t *testing.T) {
 		t.Errorf("a success has no error object: %s", out)
 	}
 }
+
+type gateOnlyQueues struct{ *modtest.Fake }
+
+func (gateOnlyQueues) Domain() core.DomainID         { return core.DomainQueues }
+func (gateOnlyQueues) Guide(context.Context) *core.Guide { return nil }
+
+type doneGuider struct {
+	*modtest.Fake
+	d core.DomainID
+}
+
+func (g doneGuider) Domain() core.DomainID             { return g.d }
+func (g doneGuider) Guide(context.Context) *core.Guide { return nil }
+
+func TestSetupYesListsMissingCompletionGateAndNeverClaimsDone(t *testing.T) {
+	root := t.TempDir()
+	cfg := core.ConfigStore{Path: filepath.Join(root, "config.json")}
+	q := gateOnlyQueues{ready("lambe")}
+	q.Checks = []core.Check{{
+		Name:   "completion gates",
+		Status: core.StatusFail,
+		Detail: "no completion gate configured in " + filepath.Join(root, ".beads", "formulas") + "; add a [gate] table with a check that proves completion before starting Lambe",
+		Fix:    "add a [gate] table to a formula in the directory reported above",
+	}}
+	var o, e bytes.Buffer
+	code := cli.Run([]string{"setup", "--yes"}, cli.Deps{Out: &o, Err: &e, Version: "test", Config: cfg, Audit: &memAudit{},
+		Build: func(cli.Options) *core.Registry {
+			return core.NewRegistry(
+				doneGuider{ready("bd"), core.DomainTasks},
+				q,
+				doneGuider{ready("beads-lease"), core.DomainLeases},
+			)
+		},
+		Setup: func(en []core.Entry) *core.Setup {
+			return core.NewSetup(en, core.SetupOptions{Config: cfg, Audit: &memAudit{}})
+		}})
+	out := o.String()
+	if code != core.ExitOK {
+		t.Fatalf("exit %d, want 0\n%s%s", code, out, e.String())
+	}
+	if strings.Contains(out, "Nothing left to set up.") {
+		t.Fatalf("setup must not claim nothing is left:\n%s", out)
+	}
+	for _, want := range []string{"1 step(s) remaining:", "blocked", "completion gates:", "[gate]", `type = "shell"`, "command = "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
