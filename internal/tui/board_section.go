@@ -72,8 +72,10 @@ type boardSection struct {
 	mine      map[string]bool   // threads the person just wrote to: their own change is not "new"
 	detailOff int               // scroll of the message panel
 
-	// rowCache memoizes unselected thread/task rows; rev is bumped on every
-	// report arrival, which is also when markCell's new/seen state changes.
+	// rowCache memoizes unselected task rows only: thread rows show a wall-clock
+	// age (ageText), which changes between reports, so caching them would
+	// freeze the age. rev is bumped on every report arrival, on every refilter
+	// (the visible row set is a fit input), and when markSeen changes a mark.
 	rowCache *RenderCache
 	rev      uint64
 
@@ -476,8 +478,9 @@ func (s *boardSection) markSeen() {
 	}
 	if s.cursor < s.rowCount() {
 		id := s.rowAt(s.cursor).id
-		if v, ok := s.stamp[id]; ok {
+		if v, ok := s.stamp[id]; ok && s.seen[id] != v {
 			s.seen[id] = v
+			s.rev++ // the row's mark changed: cached lines still show the old one
 		}
 	}
 }
@@ -587,10 +590,11 @@ func (s *boardSection) markCell(th Theme, row, id string) (styled, plain string)
 }
 
 // threadRows and taskRows are the board's two tables. The id cell is led by a one-cell mark and the hash.
+// Threads are never cached: their age cell depends on the wall clock, so a cached line would freeze it
+// between reports. Tasks carry no age, so they use the cache.
 func (s *boardSection) threadRows(ts []core.BoardThread) lazyRows {
 	th := s.th
-	return lazyRows{tb: threadCols, cursor: s.cursor, cache: s.rowCache, revision: s.rev,
-		cacheKey: func(i int) string { return "t:" + ts[i].Root.ID },
+	return lazyRows{tb: threadCols, cursor: s.cursor,
 		raw: func(i, c int) (string, int) {
 			t := &ts[i]
 			switch c {

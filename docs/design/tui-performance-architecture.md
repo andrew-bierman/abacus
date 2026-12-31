@@ -66,6 +66,7 @@ type renderCacheKey struct {
     width    int   // inner display width in terminal cells
     revision  uint64 // bumped whenever a row's content can change
     theme     uint64 // ThemeHash(th)
+    count     int   // rows the line was fitted against (fit measures every row)
 }
 ```
 
@@ -89,11 +90,14 @@ type renderCacheKey struct {
   (`Stats`: hits, misses, evictions, entries, bytes) are cumulative and are
   not reset by `Clear`.
 - **Wiring.** `boardSection` owns a `rowCache` and a `rev` counter bumped on
-  every `boardMsg` (report arrival, which is also when the new/seen marks
-  `markCell` reads change). `threadRows` and `taskRows` pass it to
-  `lazyRows` with stable `t:`/`k:` keys. Sections whose row text depends on
-  wall-clock age (e.g. agents) do not use the cache, so cached rows cannot
-  freeze an age.
+  every `boardMsg` (report arrival), on every `refilter` (a filter change
+  replaces the visible row set, and `fit` measures every row in it, so a line
+  fitted against the old set is wrong for the new one), and by `markSeen`
+  when it actually changes a seen mark. `taskRows` passes the cache to
+  `lazyRows` with stable `k:` keys. `threadRows` does not use the cache: its
+  age cell is `ageText(activityAt(t))`, which depends on the wall clock, so
+  a cached line would freeze the age between reports. Sections whose row text
+  depends on wall-clock age (e.g. agents) likewise do not use the cache.
 
 ## Layer 3: `internal/abtop` report and text pipeline
 

@@ -37,6 +37,10 @@ type renderCacheKey struct {
 	width    int
 	revision uint64
 	theme    uint64
+	// count is the number of rows the line was fitted against: fit measures
+	// every row, so the same row at the same width can need a different
+	// line when the row set around it changes size.
+	count int
 }
 
 type renderCacheEntry struct {
@@ -72,16 +76,16 @@ func (c *RenderCache) initLocked() {
 // Get returns the cached text for the key, reporting whether it was present.
 // A hit makes the entry most recently used.
 func (c *RenderCache) Get(id string, width int, revision uint64, th Theme) (string, bool) {
-	return c.getWithHash(id, width, revision, ThemeHash(th))
+	return c.getWithHash(id, width, revision, ThemeHash(th), 0)
 }
 
 // getWithHash is Get with the theme hash already computed, so a frame that
 // looks up many rows pays ThemeHash once instead of once per row.
-func (c *RenderCache) getWithHash(id string, width int, revision uint64, theme uint64) (string, bool) {
+func (c *RenderCache) getWithHash(id string, width int, revision uint64, theme uint64, count int) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.initLocked()
-	key := renderCacheKey{id: id, width: width, revision: revision, theme: theme}
+	key := renderCacheKey{id: id, width: width, revision: revision, theme: theme, count: count}
 	if el, ok := c.entries[key]; ok {
 		c.order.MoveToFront(el)
 		c.hits++
@@ -96,14 +100,14 @@ func (c *RenderCache) getWithHash(id string, width int, revision uint64, theme u
 // larger than the byte budget on its own is not stored at all; if it replaces
 // an existing entry, that entry is dropped rather than kept stale.
 func (c *RenderCache) Set(id string, width int, revision uint64, th Theme, value string) {
-	c.setWithHash(id, width, revision, ThemeHash(th), value)
+	c.setWithHash(id, width, revision, ThemeHash(th), value, 0)
 }
 
-func (c *RenderCache) setWithHash(id string, width int, revision uint64, theme uint64, value string) {
+func (c *RenderCache) setWithHash(id string, width int, revision uint64, theme uint64, value string, count int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.initLocked()
-	key := renderCacheKey{id: id, width: width, revision: revision, theme: theme}
+	key := renderCacheKey{id: id, width: width, revision: revision, theme: theme, count: count}
 	if c.maxBytes > 0 && len(value) > c.maxBytes {
 		if el, ok := c.entries[key]; ok {
 			c.removeLocked(el)

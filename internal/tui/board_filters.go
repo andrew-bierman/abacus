@@ -26,6 +26,9 @@ func (s *boardSection) visibleReport() core.BoardReport {
 }
 
 func (s *boardSection) refilter() {
+	// The visible row set is a fit input: a line fitted against one set is
+	// wrong for another, even at the same width and revision.
+	s.rev++
 	s.filter.visible = s.report.Filter(s.filter.q, nowFn())
 	ids := s.ids()
 	before := s.selected

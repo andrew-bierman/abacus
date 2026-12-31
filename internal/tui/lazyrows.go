@@ -13,10 +13,11 @@ type lazyRows struct {
 	// cells are a row's finished cells: the plain ones when it is selected, else the styled ones.
 	cells func(row int, selected bool) []string
 	// cache, when set with cacheKey, memoizes non-cursor rows by stable row id,
-	// width, revision and theme hash. The cursor row is never cached: its
-	// selected styling differs from the unselected form. revision must be
-	// bumped whenever a row's rendered content can change (data, marks, theme
-	// is covered by the hash); a stale revision serves stale rows.
+	// width, revision, theme hash and row-set size. The cursor row is never
+	// cached: its selected styling differs from the unselected form. revision
+	// must be bumped whenever a row's rendered content can change (data, marks,
+	// or the row set itself, since fit measures every row); a stale revision
+	// serves stale rows.
 	cache    *RenderCache
 	cacheKey func(row int) string
 	revision uint64
@@ -40,14 +41,14 @@ func (r lazyRows) draw(th Theme, iw int, dst []string, lo, hi int) {
 			continue
 		}
 		if cached {
-			if line, ok := r.cache.getWithHash(r.cacheKey(i), iw, r.revision, themeHash); ok {
+			if line, ok := r.cache.getWithHash(r.cacheKey(i), iw, r.revision, themeHash, len(dst)); ok {
 				dst[i] = line
 				continue
 			}
 		}
 		line := "  " + r.tb.rowT(th, widths, r.cells(i, false))
 		if cached {
-			r.cache.setWithHash(r.cacheKey(i), iw, r.revision, themeHash, line)
+			r.cache.setWithHash(r.cacheKey(i), iw, r.revision, themeHash, line, len(dst))
 		}
 		dst[i] = line
 	}
