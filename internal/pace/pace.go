@@ -130,6 +130,8 @@ func Sparkline(days []int) string {
 		}
 	}
 	var b strings.Builder
+	// Each day renders as one rune (at most 3 bytes), so this avoids regrowth.
+	b.Grow(len(days) * 4)
 	for _, v := range days {
 		if v < 0 {
 			b.WriteRune(' ')
@@ -310,7 +312,8 @@ func Render(r Report) string { return strings.Join(RenderLines(r), "\n") }
 // RenderLines is Render split into lines suitable for a TUI panel.
 func RenderLines(r Report) []string {
 	if !r.Available || r.Error != "" {
-		lines := []string{"pace: " + core.Sanitize(r.Error)}
+		lines := make([]string, 0, 3)
+		lines = append(lines, "pace: "+core.Sanitize(r.Error))
 		if r.Repo != "" {
 			lines = append(lines, "  repo: "+core.Sanitize(r.Repo))
 		}
@@ -321,10 +324,26 @@ func RenderLines(r Report) []string {
 	}
 	name := repoName(r.Repo)
 	branch := core.Sanitize(r.Branch)
-	lines := []string{
+	// Pre-size for the fixed header/rows/sparkline plus the optional sections, so
+	// the appends below do not regrow the slice. The cap is an upper bound only.
+	capLines := 9 // header, blank, 5 rows, blank, sparkline line
+	if r.Partial {
+		capLines++
+	}
+	if r.LimitsError != "" {
+		capLines += 2
+	}
+	if len(r.Limits) > 0 {
+		capLines += 2 + 3*len(r.Limits) // blank, header, then line/note/why per limit
+	}
+	if len(r.Alerts) > 0 {
+		capLines += 1 + len(r.Alerts) // header plus one line per alert
+	}
+	lines := make([]string, 0, capLines)
+	lines = append(lines,
 		fmt.Sprintf("%s on %s: the last 7 days and the 7 before", name, branch),
 		"",
-	}
+	)
 	rows := [][4]string{
 		{"Changes shipped", fmt.Sprint(r.Now.Shipped), fmt.Sprint(r.Before.Shipped), movedCount(r.Now.Shipped, r.Before.Shipped)},
 		{"Pull requests", fmt.Sprint(r.Now.PRs), fmt.Sprint(r.Before.PRs), movedCount(r.Now.PRs, r.Before.PRs)},

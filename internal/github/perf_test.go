@@ -14,6 +14,18 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
+func BenchmarkMapRestIssue(b *testing.B) {
+	in := restIssue{
+		Number: 42, Title: "Fix thing", Body: "Blocked by #7 and depends on owner/repo#9",
+		State: "open", Labels: []restLabel{{Name: "p1"}, {Name: "bug"}, {Name: "p1"}},
+		Assignee: &restUser{Login: "ada"}, CreatedAt: "2026-12-28T20:00:00Z", UpdatedAt: "2026-12-28T20:00:00Z",
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = mapRestIssue(in, "")
+	}
+}
+
 func TestSnapshotCoalescesConcurrentRequests(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
