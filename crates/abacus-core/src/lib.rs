@@ -7,6 +7,7 @@
 
 pub mod demo;
 pub mod factory;
+pub mod graph;
 pub mod json;
 pub mod snapshot;
 pub mod tree;
@@ -18,6 +19,7 @@ pub use demo::{
     leases_report, queues_report, task_history_at, task_snapshot, tasks_report,
 };
 pub use factory::{build_factory_snapshot, FactoryInput};
+pub use graph::*;
 pub use json::report_json;
 pub use snapshot::{
     KanbanCard, KanbanColumn, KanbanReport, ReadingProgress, TaskComment, TaskCommentView,
@@ -26,4 +28,4 @@ pub use snapshot::{
 };
 pub use tree::guide;
 pub use types::*;
-pub use view::{age, Sort, SortKey, View};
+pub use view::{age, sort_rows, Sort, SortKey, View};

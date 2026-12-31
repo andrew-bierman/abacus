@@ -180,8 +180,8 @@ impl crate::view::View {
             }
         }
         let mut ctx = vec![false; n];
-        for u in 0..n {
-            if !matched[u] {
+        for (u, &is_matched) in matched.iter().enumerate() {
+            if !is_matched {
                 continue;
             }
             let mut p = f.parent[u];
@@ -241,6 +241,7 @@ impl crate::view::View {
             ..Default::default()
         };
         // Emit rows depth-first, tracking ancestor last-flags for guides.
+        #[allow(clippy::too_many_arguments)]
         fn emit(
             view: &crate::view::View,
             f: &Forest,
@@ -272,7 +273,6 @@ impl crate::view::View {
                 hidden: if is_folded { size[u] } else { 0 },
                 context: !matched[u],
                 guide: guide_str,
-                ..Default::default()
             };
             rep.rows.push(tr);
             if is_folded {
