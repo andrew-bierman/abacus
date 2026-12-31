@@ -6,12 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/trackerstore"
 )
 
 // jsonOut prints v with schema_version added (core.ReportJSON), so every standalone command is versioned
@@ -405,6 +407,20 @@ func runTaskWrite(verb string, rest []string, d Deps) int {
 	}
 	entries := d.detectRegistry(ctx, reg.For(core.DomainTasks))
 	w := core.ResolveProviders(entries).Writer
+	if op == core.TaskCreate && w == nil {
+		// The default files tracker has no bd writer: create through
+		// taskstore's files adapter when nothing is configured or detected
+		// (no .beads/.tickets, no adapter env). bd keeps its path otherwise.
+		dir := o.Tracker
+		if dir == "" {
+			if cwd, err := os.Getwd(); err == nil {
+				dir = cwd
+			}
+		}
+		if dir != "" && trackerstore.IsDefault(dir) {
+			w = filesWriter{dir: dir}
+		}
+	}
 	if w == nil {
 		return failf(d, core.CodeNotConnected, "tasks: not connected. %s\n", core.HowToConnectFor(core.DomainTasks))
 	}
