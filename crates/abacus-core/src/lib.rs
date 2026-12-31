@@ -9,6 +9,7 @@ pub mod demo;
 pub mod factory;
 pub mod json;
 pub mod snapshot;
+pub mod tree;
 pub mod types;
 pub mod view;
 
@@ -23,5 +24,6 @@ pub use snapshot::{
     TaskDep, TaskDetailReport, TaskHistoryEvent, TaskHistoryReport, TaskIssue, TaskListReport,
     TaskRef, TaskRow, TaskSnapshot, TaskTreeReport, TaskTreeRow,
 };
+pub use tree::guide;
 pub use types::*;
 pub use view::{age, Sort, SortKey, View};

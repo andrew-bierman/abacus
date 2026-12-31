@@ -259,6 +259,9 @@ pub struct TaskTreeRow {
     pub hidden: i64,
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub context: bool,
+    /// Drawing prefix (branch lines and fold mark); a render hint, not JSON.
+    #[serde(skip, default)]
+    pub guide: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

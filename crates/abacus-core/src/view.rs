@@ -46,18 +46,18 @@ const NOT_WORK: &[&str] = &[
 ];
 
 pub struct View {
-    snap: TaskSnapshot,
-    now: DateTime<Utc>,
-    rows: Vec<TaskRow>,
-    by_id: std::collections::HashMap<String, usize>,
-    blk_by: std::collections::HashMap<String, Vec<String>>,
-    blks: std::collections::HashMap<String, Vec<String>>,
-    kids: std::collections::HashMap<String, Vec<String>>,
-    parent: std::collections::HashMap<String, String>,
-    above: std::collections::HashMap<String, Vec<String>>,
-    open: Vec<i64>,
-    held_by: std::collections::HashMap<String, String>,
-    ready: i64,
+    pub(crate) snap: TaskSnapshot,
+    pub(crate) now: DateTime<Utc>,
+    pub(crate) rows: Vec<TaskRow>,
+    pub(crate) by_id: std::collections::HashMap<String, usize>,
+    pub(crate) blk_by: std::collections::HashMap<String, Vec<String>>,
+    pub(crate) blks: std::collections::HashMap<String, Vec<String>>,
+    pub(crate) kids: std::collections::HashMap<String, Vec<String>>,
+    pub(crate) parent: std::collections::HashMap<String, String>,
+    pub(crate) above: std::collections::HashMap<String, Vec<String>>,
+    pub(crate) open: Vec<i64>,
+    pub(crate) held_by: std::collections::HashMap<String, String>,
+    pub(crate) ready: i64,
 }
 
 impl View {
@@ -307,7 +307,7 @@ impl View {
         c
     }
 
-    fn matches_query(&self, r: &TaskRow, words: &[String]) -> bool {
+    pub(crate) fn matches_query(&self, r: &TaskRow, words: &[String]) -> bool {
         if words.is_empty() {
             return true;
         }
@@ -658,7 +658,7 @@ fn status_rank(s: &str) -> i64 {
     }
 }
 
-fn cmp_rows(a: &TaskRow, b: &TaskRow, key: SortKey) -> std::cmp::Ordering {
+pub(crate) fn cmp_rows(a: &TaskRow, b: &TaskRow, key: SortKey) -> std::cmp::Ordering {
     match key {
         SortKey::Priority => a.priority.cmp(&b.priority),
         SortKey::Created => a.created_at.cmp(&b.created_at),
