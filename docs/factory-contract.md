@@ -31,6 +31,12 @@ API when a descriptor is live, else the `lambe` CLI (`status`, `queue`, `history
 `doctor`, `act`). The write path still goes through the in-process lambe module, so
 `act` safety is unchanged.
 
+The gc adapter ships the same way as `abacus adapter gc` (source in `adapters/gc/`),
+but it is **config-only**: nothing resolves it by default, so point `factory_adapter`
+at it (`["<abacus>", "adapter", "gc"]`, or `ABACUS_FACTORY_ADAPTER`) and it shows up
+by config only. It is read-only — `version` claims `lanes`, `attention`, `runs` and
+`read_only`, and `actions` stays false.
+
 ## Verbs
 
 | Verb | Returns |
@@ -90,6 +96,46 @@ same-key replay. Verbs a capability does not claim are skipped, not failed.
 `examples/factory-adapter.sh` is a tiny adapter with no lambe and no gc: one lane, one run,
 one attention item, preview-only `act`. Point `factory_adapter` at it and it shows up in
 `abacus factory` by config only.
+
+## What gc's real output expresses — and what it does not
+
+Derived from gastownhall/gascity source (shallow clone, read-only; **unverified
+against a live gc** — the owner shut the gc/dolt services down, so the fixtures
+in `adapters/gc/adapter/testdata/` record the documented shapes and the adapter
+is proven against a fake `gc` plus a stub HTTP API, not a running supervisor):
+
+- `gc version --json` → `{schema_version: "1", version, commit, date, long}`
+  (`cmd/gc/cmd_version.go`): `schema_version` is a string, so the adapter maps
+  `version` only and reports `api_version: 1` itself.
+- `gc doctor --json` → an object `{passed, warned, failed, blocking_failed,
+  fixed, results: [{name, status, severity, message, fix_hint, details}]}` —
+  not the contract's bare array (`cmd/gc/cmd_doctor.go`). A blocking failure
+  wraps the same object in an envelope with `ok`/`error`. The adapter translates:
+  `ok`→`ok`, `warning`→`warn`, `error`→`fail`; `message` (+ `details`) becomes
+  `detail`, `fix_hint` becomes `fix`; exit 1 iff any check is `error`.
+- Runs live only on the supervisor HTTP API: `GET /v0/cities` →
+  `{items: [{name, path, running, status, error}], total}`
+  (`internal/api/supervisor.go`, `huma_handlers_supervisor.go`) and
+  `GET /v0/city/{city}/runs` → `{runs: [{run_id, formula, title, status, target,
+  started_at, updated_at, last_error}], status_counts}`
+  (`internal/api/huma_types_runs.go`). There is no `gc runs` CLI verb. The
+  adapter reads them when `GC_API_URL` (or `--api-url`) names the supervisor;
+  the supervisor's default port is 8372 (`internal/supervisor/config.go`
+  `PortOrDefault`), not a fixed 42892 — that number is a local config fact.
+  Without an API URL, `runs` is empty and `lanes` falls back to
+  `gc agent list --json` (`cmd/gc/cmd_agent.go`: `{schema_version, city_name,
+  agents: [{name, qualified_name, suspended, …}]}`).
+- gc has **no needs-attention concept** (no `needs_attention` in `cmd/gc` or
+  `internal/api`). Attention is derived: `failed`/`waiting` runs from the API,
+  plus blocked work from `gc ready --json` (a bare array in bd's row shape,
+  `internal/readywork/row.go`).
+- `act` does not fit gc: `gc sling` has no idempotency key, `--expect-state`
+  or retry/stop verb, and per-run stop is HTTP-only
+  (`POST /v0/city/{city}/runs/{run_id}/cancel`, 202). So `actions` stays false
+  and `act` is a usage error (exit 2) until a second implementation proves a
+  generic write shape. `queue` and `history` are likewise unclaimed: `gc ready`
+  is claimable work, not the contract's blocked-queue shape, and there is no
+  finished-runs verb.
 
 ## What lambe's real output expresses — and what it does not
 

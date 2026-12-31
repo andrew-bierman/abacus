@@ -84,8 +84,15 @@ func TestAdapterIsOutOfProcess(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The adapter itself: stdlib only.
-	err := filepath.WalkDir(filepath.Join(root, "adapters", "lambe"), func(path string, d os.DirEntry, err error) error {
+	// Each adapter itself: stdlib only.
+	for _, adapter := range []string{"lambe", "gc"} {
+		checkAdapterStdlibOnly(t, filepath.Join(root, "adapters", adapter))
+	}
+}
+
+func checkAdapterStdlibOnly(t *testing.T, dir string) {
+	t.Helper()
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || filepath.Base(path) == "main.go" {
 			return err
 		}
@@ -105,4 +112,5 @@ func TestAdapterIsOutOfProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 }
