@@ -116,6 +116,28 @@ func ValidateDeclarativeConfigSemantic(cfg core.DeclarativeConfig, getenv func(s
 		}
 	}
 
+	// Env-var references that are unset at validate time: the config is
+	// structurally fine, but the hub/probe will run unauthenticated.
+	if getenv != nil {
+		checkEnv := func(path, envName string) {
+			if strings.TrimSpace(envName) != "" && strings.TrimSpace(getenv(envName)) == "" {
+				add(SeverityWarning, "unset-env", path,
+					fmt.Sprintf("%s references unset env %s", path, envName),
+					"export "+envName+"=... before running")
+			}
+		}
+		checkEnv("hub.token_env", cfg.Hub.TokenEnv)
+		for i, h := range cfg.Hub.Hosts {
+			checkEnv(fmt.Sprintf("hub.hosts[%d].bearer_token_env", i), h.BearerTokenEnv)
+		}
+		for i, p := range cfg.Probes {
+			checkEnv(fmt.Sprintf("probes[%d].bearer_token_env", i), p.BearerTokenEnv)
+		}
+		for i, g := range cfg.Tasks.GitHub {
+			checkEnv(fmt.Sprintf("tasks.github[%d].token_env", i), g.TokenEnv)
+		}
+	}
+
 	// Hub peers: canonical endpoint overlap and self-reference via listen.
 	seenEndpoints := make(map[string]string)
 	for i, h := range cfg.Hub.Hosts {
@@ -132,11 +154,11 @@ func ValidateDeclarativeConfigSemantic(cfg core.DeclarativeConfig, getenv func(s
 				} else {
 					seenEndpoints[key] = fmt.Sprintf("hub.hosts[%d] (%s)", i, h.Name)
 				}
-				if listenKey, ok := canonicalEndpoint("http://" + strings.TrimSpace(cfg.Hub.Listen)); ok && listenKey == key {
-					add(SeverityError, "host-overlap", path+".url",
-						fmt.Sprintf("host %q points at this hub's own listen address %s", h.Name, key),
-						"remove the self-reference or change hub.listen")
-				}
+			}
+			if listenOverlapsHost(cfg.Hub.Listen, raw) {
+				add(SeverityError, "host-overlap", path+".url",
+					fmt.Sprintf("host %q points at this hub's own listen address %s", h.Name, strings.TrimSpace(cfg.Hub.Listen)),
+					"remove the self-reference or change hub.listen")
 			}
 		}
 	}
@@ -182,7 +204,80 @@ func checkConfigURL(raw string) string {
 			return fmt.Sprintf("invalid port %q", port)
 		}
 	}
+	// SSRF-risky targets, as in validatePairingEndpoint: a hub fetching a
+	// loopback/unspecified/link-local URL reaches itself (or the cloud
+	// metadata service), not a peer. Shorthand numeric IPv4 forms
+	// (127.1, 2130706433, 0x7f000001) parse as loopback too.
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip := parsePairingIP(host); ip != nil {
+		switch {
+		case ip.IsUnspecified():
+			return "host must not be the unspecified address (0.0.0.0 or ::)"
+		case ip.IsLoopback():
+			return "host must not be loopback: it resolves to this machine, not a peer"
+		case ip.IsLinkLocalUnicast() && ip.To4() != nil:
+			return "host must not be link-local (169.254.0.0/16, including the cloud metadata address)"
+		}
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return "host must not be localhost: it resolves to this machine, not a peer"
+	}
 	return ""
+}
+
+// listenOverlapsHost reports whether a hub.listen address and a host URL
+// can be the same socket: same port, and either the same host, both
+// loopback, or a wildcard listen (:8443, 0.0.0.0:8443, [::]:8443) facing a
+// local host (loopback, unspecified, or localhost). A wildcard listen
+// binds every interface, so a loopback peer on the same port is the hub
+// itself even though the canonical host strings differ.
+func listenOverlapsHost(listen, rawURL string) bool {
+	listenHost, listenPort, err := net.SplitHostPort(strings.TrimSpace(listen))
+	if err != nil || listenPort == "" {
+		return false
+	}
+	if i := strings.IndexByte(listenHost, '%'); i >= 0 {
+		listenHost = listenHost[:i]
+	}
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	hostPort := u.Port()
+	if hostPort == "" {
+		if strings.EqualFold(u.Scheme, "https") {
+			hostPort = "443"
+		} else {
+			hostPort = "80"
+		}
+	}
+	if listenPort != hostPort {
+		return false
+	}
+	listenHost = strings.TrimSuffix(strings.ToLower(listenHost), ".")
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if listenHost == "" || listenHost == "0.0.0.0" || listenHost == "::" {
+		return isLocalHostName(host)
+	}
+	if listenHost == host {
+		return true
+	}
+	if ip := parsePairingIP(listenHost); ip != nil && ip.IsLoopback() {
+		if other := parsePairingIP(host); other != nil && other.IsLoopback() {
+			return true
+		}
+	}
+	return false
+}
+
+func isLocalHostName(host string) bool {
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	if ip := parsePairingIP(host); ip != nil {
+		return ip.IsLoopback() || ip.IsUnspecified()
+	}
+	return false
 }
 
 // canonicalEndpoint normalizes scheme://host:port (lowercase, default port

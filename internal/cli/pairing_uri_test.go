@@ -127,6 +127,30 @@ func TestPairingURI_ParseRejects(t *testing.T) {
 	}
 }
 
+func TestParseJoinHost_PairingURI(t *testing.T) {
+	t.Parallel()
+	encoded, err := (PairingURI{Version: PairingURIVersion, Host: "macmini", URL: "https://macmini.tailnet.ts.net:8443", Token: "tok_abc123", Probes: []string{"quota"}}).Encode()
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	joined, err := parseJoinHost(encoded, "", "")
+	if err != nil {
+		t.Fatalf("parseJoinHost(pairing URI): %v", err)
+	}
+	if joined.Name != "macmini" || joined.URL != "https://macmini.tailnet.ts.net:8443" || joined.BearerTokenEnv != defaultHostTokenEnv {
+		t.Fatalf("unexpected join from pairing URI: %+v", joined)
+	}
+	// --host and --token-env override the URI's display name and env choice.
+	joined, err = parseJoinHost(encoded, "alias", "MY_TOKEN")
+	if err != nil || joined.Name != "alias" || joined.BearerTokenEnv != "MY_TOKEN" {
+		t.Fatalf("overrides: %+v, %v", joined, err)
+	}
+	// A malformed pairing URI is rejected, not treated as a plain URL.
+	if _, err := parseJoinHost("abacus://pair?v=2&host=h&url=https%3A%2F%2Fh.example%3A8443", "", ""); err == nil {
+		t.Fatal("expected version error for v=2 pairing URI")
+	}
+}
+
 func TestPairingURI_SchemeAndHostAreCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	p, err := ParsePairingURI("ABACUS://PAIR?v=1&host=h&url=https%3A%2F%2Fh.example%3A8443")

@@ -147,7 +147,9 @@ func runUp(rest []string, d Deps) int {
 	pairURL := buildPairingURL(boundAddr)
 	// Prefer the canonical abacus://pair URI (token redacted in logs, QR
 	// carries the real token) when the endpoint is scannable from another
-	// device; fall back to the plain endpoint URL for loopback-only binds.
+	// device. Any Encode failure — loopback-only bind, bad probe name, or
+	// a URI over the QR byte cap — falls back to the plain endpoint URL,
+	// and says so instead of silently dropping the pairing URI.
 	pairURI, qrPayload := "", pairURL
 	if encoded, err := (PairingURI{
 		Version: PairingURIVersion,
@@ -158,6 +160,8 @@ func runUp(rest []string, d Deps) int {
 	}).Encode(); err == nil {
 		pairURI = encoded
 		qrPayload = encoded
+	} else {
+		fmt.Fprintf(d.Err, "up: pairing URI unavailable (%s); using plain URL\n", core.Sanitize(err.Error()))
 	}
 	redactedPairingURI := ""
 	if pairURI != "" {

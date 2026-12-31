@@ -34,8 +34,12 @@ abacus://pair?v=1&host=<host>&url=<endpoint>[&token=<token>][&probes=<a,b,c>]
 
 Flow: `abacus up` builds the URI from the bound address (wildcard binds
 resolve to the Tailscale/LAN address first), prints the redacted form, and
-QR-encodes the full form. iOS/iPadOS camera scan and macOS Add Host parse
-with `ParsePairingURI` and re-encode to confirm canonical form before use.
+QR-encodes the full form. `abacus init --join <pairing URI>` parses it with
+`ParsePairingURI` (Go); iOS/iPadOS camera scan and macOS Add Host parse the
+same canonical form in Swift and re-encode to confirm it before use. Any
+`Encode` failure — loopback-only bind, bad probe name, or a URI over the
+271-byte cap — falls back to the plain endpoint URL with a warning on
+stderr, not silently.
 
 ## 2. Semantic `config.toml` validation
 
@@ -54,15 +58,21 @@ Rules:
   case-insensitively after trimming whitespace.
 - `ttl-bounds`: probe `ttl` over 1h warns, over 24h errors.
 - `probe-url` / `host-url`: `http(s)` only, no embedded credentials, valid
-  port.
+  port, and no SSRF-risky host: loopback (including shorthand forms
+  `127.1`, `2130706433`, `0x7f000001`), unspecified (`0.0.0.0`, `::`),
+  `localhost`, or link-local `169.254.0.0/16` (the cloud metadata address).
 - `host-overlap`: `[[hub.hosts]]` endpoints are canonicalized
   (lowercase scheme/host, trailing dot stripped, default port filled in)
   before comparison; duplicates and a peer pointing at the hub's own
-  `hub.listen` are errors.
+  `hub.listen` are errors. A wildcard listen (`:8443`, `0.0.0.0:8443`,
+  `[::]:8443`) matches a loopback/unspecified/localhost peer on the same
+  port, since it binds every interface.
 - `inline-secret`: a literal `ghp_`/`github_pat_` token in a probe command
   warns — secrets belong in environment variables.
 - `hub-mode`: `client` with `hub.listen`, `local` with hosts, and hosts with
   no mode are flagged.
+- `unset-env`: a `*_env` reference whose variable is unset at validate
+  time warns (the hub/probe would run unauthenticated).
 
 ## 3. Migration
 

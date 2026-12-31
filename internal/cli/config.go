@@ -532,12 +532,15 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 		}
 	}
 
-	cfg, err := core.LoadDeclarativeConfig(path)
+	// Parse without core.Validate first: it rejects version 0 / != 1, which
+	// would hide the semantic schema-version hint/error from the CLI.
+	data, err := os.ReadFile(path)
+	var cfg core.DeclarativeConfig
+	if err == nil {
+		cfg, err = core.ParseDeclarativeTOML(data)
+	}
 	var warnings []string
 	var issues []ValidationIssue
-	if err == nil {
-		err = validateDeclarativeProbes(cfg)
-	}
 	if err == nil {
 		issues = ValidateDeclarativeConfigSemantic(cfg, d.getenv)
 		for _, issue := range issues {
@@ -548,6 +551,12 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 				warnings = append(warnings, fmt.Sprintf("%s [%s]: %s", issue.Path, issue.Code, issue.Message))
 			}
 		}
+	}
+	if err == nil {
+		err = cfg.Validate()
+	}
+	if err == nil {
+		err = validateDeclarativeProbes(cfg)
 	}
 	if err == nil {
 		warnings = append(warnings, collectDeclarativeConfigWarnings(cfg, d.getenv)...)
@@ -579,6 +588,9 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 		return core.ExitOK
 	}
 
+	for _, w := range warnings {
+		fmt.Fprintf(d.Err, "config validate: warning: %s\n", core.Sanitize(w))
+	}
 	if err != nil {
 		fmt.Fprintf(d.Err, "config validate: %s: %v\n", core.Sanitize(path), err)
 		return core.ExitFail
@@ -591,9 +603,6 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 		len(cfg.Hub.Hosts),
 		len(cfg.Probes),
 	)
-	for _, w := range warnings {
-		fmt.Fprintf(d.Err, "config validate: warning: %s\n", core.Sanitize(w))
-	}
 	return core.ExitOK
 }
 
