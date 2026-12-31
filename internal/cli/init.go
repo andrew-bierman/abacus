@@ -100,6 +100,9 @@ type initOptions struct {
 	Cwd             func() (string, error)
 	TailscaleStatus func(context.Context) ([]byte, error)
 	ProbeHealth     func(ctx context.Context, baseURL string) (bool, time.Duration)
+	// SelfArgv is the argv prefix for the `adapter tailscale` subprocess
+	// (default: this executable). Tests point it at a built abacus.
+	SelfArgv []string
 }
 
 func runInit(rest []string, d Deps) int {
@@ -465,11 +468,12 @@ func detectCompanions(lookPath func(string) (string, error)) (detected []compani
 	return detected, missing
 }
 
-func discoverTailscalePeers(opts initOptions, detected []companionTool) []tailscalePeer {
-	peers, _ := discoverTailscalePeersWith(opts, detected, false)
-	return peers
-}
-
+// discoverTailscalePeersWith asks the machines.v1 tailscale adapter
+// (`abacus adapter tailscale machines --json`) for online peers and maps
+// its machines back to peers. Discovery lives in the adapter; this
+// function only derives each peer's :8443 URL, as before. When
+// opts.TailscaleStatus is set (tests), its raw `tailscale status --json`
+// is handed to the adapter via --status-file instead of the binary.
 func discoverTailscalePeersWith(opts initOptions, detected []companionTool, includeMobile bool) ([]tailscalePeer, int) {
 	hasTS := false
 	for _, t := range detected {
@@ -478,75 +482,62 @@ func discoverTailscalePeersWith(opts initOptions, detected []companionTool, incl
 			break
 		}
 	}
-	statusFn := opts.TailscaleStatus
-	if statusFn == nil {
-		if !hasTS {
-			return nil, 0
-		}
-		statusFn = func(ctx context.Context) ([]byte, error) {
-			return exec.CommandContext(ctx, "tailscale", "status", "--json").Output()
-		}
+	if opts.TailscaleStatus == nil && !hasTS {
+		return nil, 0
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	raw, err := statusFn(ctx)
-	if err != nil || len(raw) == 0 {
+	argv := opts.SelfArgv
+	if len(argv) == 0 {
+		self, err := os.Executable()
+		if err != nil {
+			return nil, 0
+		}
+		argv = []string{self}
+	}
+	args := append(append([]string{}, argv...), "adapter", "tailscale")
+	if includeMobile {
+		args = append(args, "--include-mobile")
+	}
+	if opts.TailscaleStatus != nil {
+		raw, err := opts.TailscaleStatus(ctx)
+		if err != nil || len(raw) == 0 {
+			return nil, 0
+		}
+		dir, err := os.MkdirTemp("", "abacus-tailscale-status-*")
+		if err != nil {
+			return nil, 0
+		}
+		defer os.RemoveAll(dir)
+		statusFile := filepath.Join(dir, "status.json")
+		if err := os.WriteFile(statusFile, raw, 0o600); err != nil {
+			return nil, 0
+		}
+		args = append(args, "--status-file", statusFile)
+	}
+	args = append(args, "machines", "--json")
+	out, err := exec.CommandContext(ctx, args[0], args[1:]...).Output()
+	if err != nil || len(out) == 0 {
 		return nil, 0
 	}
-	return parseTailscalePeersJSONWith(raw, includeMobile)
-}
-
-func isMobileOrApplianceOS(osName string) bool {
-	switch strings.ToLower(strings.TrimSpace(osName)) {
-	case "ios", "android", "tvos", "watchos":
-		return true
-	default:
-		return false
+	var doc struct {
+		Machines []struct {
+			Name    string   `json:"name"`
+			DNSName string   `json:"dns_name"`
+			IPs     []string `json:"ips"`
+			OS      string   `json:"os"`
+		} `json:"machines"`
+		SkippedMobile int `json:"skipped_mobile"`
 	}
-}
-
-func parseTailscalePeersJSON(raw []byte) []tailscalePeer {
-	peers, _ := parseTailscalePeersJSONWith(raw, false)
-	return peers
-}
-
-func parseTailscalePeersJSONWith(raw []byte, includeMobile bool) ([]tailscalePeer, int) {
-	var payload struct {
-		Self struct {
-			DNSName string `json:"DNSName"`
-		} `json:"Self"`
-		Peer map[string]struct {
-			HostName     string   `json:"HostName"`
-			DNSName      string   `json:"DNSName"`
-			TailscaleIPs []string `json:"TailscaleIPs"`
-			Online       bool     `json:"Online"`
-			OS           string   `json:"OS"`
-		} `json:"Peer"`
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
+	if err := json.Unmarshal(out, &doc); err != nil {
 		return nil, 0
 	}
-	selfDNS := strings.TrimSuffix(strings.TrimSpace(payload.Self.DNSName), ".")
 	var peers []tailscalePeer
-	seen := make(map[string]bool)
-	skippedMobile := 0
-	for _, p := range payload.Peer {
-		if !p.Online {
-			continue
-		}
-		osClean := core.Sanitize(strings.TrimSpace(p.OS))
-		if !includeMobile && isMobileOrApplianceOS(osClean) {
-			skippedMobile++
-			continue
-		}
-		dns := strings.TrimSuffix(core.Sanitize(strings.TrimSpace(p.DNSName)), ".")
-		if dns != "" && strings.EqualFold(dns, selfDNS) {
-			continue
-		}
-		addr := dns
+	for _, m := range doc.Machines {
+		addr := m.DNSName
 		scheme := "https"
 		if addr == "" {
-			for _, ipStr := range p.TailscaleIPs {
+			for _, ipStr := range m.IPs {
 				if ip := net.ParseIP(strings.TrimSpace(ipStr)); ip != nil && ip.To4() != nil {
 					addr = ip.String()
 					scheme = "http"
@@ -557,23 +548,15 @@ func parseTailscalePeersJSONWith(raw []byte, includeMobile bool) ([]tailscalePee
 		if addr == "" {
 			continue
 		}
-		name := core.Sanitize(strings.TrimSpace(p.HostName))
-		if name == "" {
-			name, _, _ = strings.Cut(addr, ".")
-		}
-		if name == "" || seen[strings.ToLower(name)] {
-			continue
-		}
-		seen[strings.ToLower(name)] = true
 		peers = append(peers, tailscalePeer{
-			Name:    name,
-			DNSName: dns,
+			Name:    m.Name,
+			DNSName: m.DNSName,
 			URL:     scheme + "://" + addr + ":8443",
-			OS:      osClean,
+			OS:      m.OS,
 		})
 	}
 	sort.Slice(peers, func(i, j int) bool { return peers[i].Name < peers[j].Name })
-	return peers, skippedMobile
+	return peers, doc.SkippedMobile
 }
 
 func probeTailscalePeers(ctx context.Context, peers []tailscalePeer, probeFn func(context.Context, string) (bool, time.Duration)) []tailscalePeer {
