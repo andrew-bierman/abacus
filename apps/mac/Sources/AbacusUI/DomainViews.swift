@@ -239,15 +239,21 @@ struct QueuesView: View {
     }
 }
 
-/// The agents table's optional columns at a given width. Agent, State, Task and Last activity always stay; Context, then
-/// Branch, then Repo join as the table widens.
-struct AgentColumns: Equatable {
-    let context: Bool, branch: Bool, repo: Bool
-    static var core: [CGFloat] { [Column.agent, Column.state, Column.wide, Column.age].map(ColumnFit.need) }
+/// The agents table's optional columns at a given width. Agent, State and Task always stay; Last activity, then Context,
+/// Branch and Repo join as the table widens.
+struct AgentColumns: Hashable {
+    let age: Bool, context: Bool, branch: Bool, repo: Bool
+    static var core: [CGFloat] { [Column.agent, Column.state, Column.wide].map(ColumnFit.need) }
     init(width: CGFloat) {
-        let p = ColumnFit.plan(width: width, core: Self.core, optional: [Column.name, Column.branch, Column.person])
-        context = p[0]; branch = p[1]; repo = p[2]
+        let p = ColumnFit.plan(width: width, core: Self.core, optional: [Column.age, Column.name, Column.branch, Column.person])
+        age = p[0]; context = p[1]; branch = p[2]; repo = p[3]
+        let shown = [Column.agent, Column.state, Column.wide] + zip([Column.age, Column.name, Column.branch, Column.person], p).filter(\.1).map(\.0)
+        tight = width < shown.reduce(ColumnFit.slack) { $0 + $1.ideal + ColumnFit.cellPadding }
     }
+    /// Too narrow for every shown column at its preferred width: each then asks for its least. macOS 15 does not shrink a
+    /// table's columns from the preferred width by itself.
+    let tight: Bool
+    func ideal(_ b: Column.Bounds) -> CGFloat { tight ? b.min : b.ideal }
 }
 
 struct AgentsView: View {
@@ -285,19 +291,20 @@ struct AgentsView: View {
                         .refreshable { await model.refreshCurrent() }
                     } else {
                         Table(r.agents, selection: $model.selectedAgentID) {
-                            TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(Column.agent)
-                            TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(Column.state)
-                            if cols.repo { TableColumn("Repo") { a in Safe(a.repo, selectable: false).lineLimit(1) }.width(Column.person) }
-                            if cols.branch { TableColumn("Branch") { a in Safe(a.branch, selectable: false).lineLimit(1) }.width(Column.branch) }
-                            TableColumn("Task") { a in Safe(a.task, selectable: false).lineLimit(1).truncationMode(.tail) }.width(Column.wide)
+                            TableColumn("Agent") { a in Safe(a.harness).accessibilityLabel(A11y.agent(a)).lineLimit(1) }.width(min: Column.agent.min, ideal: cols.ideal(Column.agent))
+                            TableColumn("State") { a in StatusBadge(verbatim: a.state.label, symbol: a.state.symbol, tone: a.state.tone) }.width(min: Column.state.min, ideal: cols.ideal(Column.state))
+                            if cols.repo { TableColumn("Repo") { a in Safe(a.repo, selectable: false).lineLimit(1) }.width(min: Column.person.min, ideal: cols.ideal(Column.person)) }
+                            if cols.branch { TableColumn("Branch") { a in Safe(a.branch, selectable: false).lineLimit(1) }.width(min: Column.branch.min, ideal: cols.ideal(Column.branch)) }
+                            TableColumn("Task") { a in Safe(a.task, selectable: false).lineLimit(1).truncationMode(.tail) }.width(min: Column.wide.min, ideal: cols.ideal(Column.wide))
                             if cols.context {
                                 TableColumn("Context") { a in
                                     if let p = a.contextPct { ContextBar(pct: p, tokens: a.contextTokens, window: a.contextWindow).frame(maxWidth: RowMetrics.cellGauge) } else { Text(verbatim: "") }
-                                }.width(Column.name)
+                                }.width(min: Column.name.min, ideal: cols.ideal(Column.name))
                             }
-                            TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(Column.age)
+                            if cols.age { TableColumn("Last activity") { a in a.lastActivity.map { Text(verbatim: Sanitize.line(TimeText.relative($0))).lineLimit(1).help(Sanitize.line($0)) } }.width(min: Column.age.min, ideal: cols.ideal(Column.age)) }
                         }
                         .platformNoAlternatingRowBackgrounds()
+                        .id(cols) // a table keeps the widths it was made with, so a different set of columns is a new table
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
                     }
                 }
@@ -353,8 +360,8 @@ private struct CompactAgentCardRow: View {
     }
 }
 
-/// A compact strip of the machine's CPU, memory and load. Scrolls horizontally on compact iOS widths
-/// instead of clipping, and hides automatically when no vitals are available.
+/// A compact strip of the machine's CPU, memory and load. Wraps onto more lines where one is too short,
+/// and hides automatically when no vitals are available.
 struct HostStrip: View {
     let host: HostVitals?
     let tokenRate: Double?
@@ -371,22 +378,23 @@ struct HostStrip: View {
         return String(format: "%.2f %.2f %.2f", l[0], l[1], l[2])
     }
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Space.xl) {
-                if let h = host {
-                    if let c = Self.cpuText(h) { item(Text("CPU"), c) }
-                    if let m = Self.memText(h) { item(Text("Memory"), m) }
-                    if let l = Self.loadText(h) { item(Text("Load"), l) }
-                }
-                if let r = tokenRate { item(Text("Token rate"), "\(Int(r)) per minute") }
-            }
-            .font(.callout)
-            .screenInset()
-            .frame(maxWidth: .infinity, alignment: .leading)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.xl) { items }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.fieldWidth), alignment: .leading)], alignment: .leading, spacing: Space.xs) { items }
         }
-        .scrollIndicators(.hidden)
+        .font(.callout)
+        .screenInset()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+    }
+    @ViewBuilder private var items: some View {
+        if let h = host {
+            if let c = Self.cpuText(h) { item(Text("CPU"), c) }
+            if let m = Self.memText(h) { item(Text("Memory"), m) }
+            if let l = Self.loadText(h) { item(Text("Load"), l) }
+        }
+        if let r = tokenRate { item(Text("Token rate"), "\(Int(r)) per minute") }
     }
     private func item(_ title: Text, _ value: String) -> some View {
         HStack(spacing: Space.sm) { title.foregroundStyle(.secondary); Text(verbatim: value).monospacedDigit() }
@@ -398,22 +406,36 @@ struct HostStrip: View {
 struct RateLimitStrip: View {
     let limits: [RateLimit]
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: Space.lg) {
-                ForEach(limits, id: \.harness) { l in
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: Space.sm) {
-                            HStack { Safe(l.harness).font(.sectionTitle); if l.stale == true { Pill("out of date", tone: .warning) } }
-                            LimitGauge(title: "5 hours", pct: l.fiveHourPct, resets: l.fiveHourResetsAt, stale: l.stale == true)
-                            LimitGauge(title: Self.windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
-                        }.frame(width: Layout.gaugeCard)
-                    }
+        // Scroll only when the cards don't fit: an always-visible scroll bar ignores `.scrollIndicators(.hidden)`
+        // and would otherwise cover the foot of the cards.
+        ViewThatFits(in: .horizontal) {
+            cards
+            ScrollView(.horizontal) { cards.padding(.bottom, Self.scrollBarRoom) }
+                .scrollIndicators(.hidden)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true) // as tall as its cards, so the table below keeps the room
+    }
+    private var cards: some View {
+        HStack(alignment: .top, spacing: Space.lg) {
+            ForEach(limits, id: \.harness) { l in
+                GroupBox {
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        HStack { Safe(l.harness).font(.sectionTitle); if l.stale == true { Pill("out of date", tone: .warning) } }
+                        LimitGauge(title: "5 hours", pct: l.fiveHourPct, resets: l.fiveHourResetsAt, stale: l.stale == true)
+                        LimitGauge(title: Self.windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
+                    }.frame(width: Layout.gaugeCard)
                 }
             }
-            .screenInset()
         }
-        .scrollIndicators(.hidden)
-        .fixedSize(horizontal: false, vertical: true) // as tall as its cards, so the table below keeps the room
+        .screenInset()
+    }
+    private static var scrollBarRoom: CGFloat {
+        #if os(macOS)
+        NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        #else
+        0
+        #endif
     }
     nonisolated static func windowTitle(_ minutes: Int?) -> String {
         guard let m = minutes else { return "7 days" }

@@ -25,6 +25,8 @@ public struct RootView: View {
     var onTryDemo: (() -> Void)?
     var onLeaveDemo: (() -> Void)?
     var updates: UpdateModel?
+    /// The sidebar as the user left it; a narrow window with the inspector open hides it without forgetting this.
+    @State private var sidebarChoice = NavigationSplitViewVisibility.all
 
     public init(model: AppModel, updates: UpdateModel? = nil, onTryDemo: (() -> Void)? = nil, onLeaveDemo: (() -> Void)? = nil) {
         self.model = model
@@ -60,7 +62,7 @@ public struct RootView: View {
             regularBody
             #endif
         }
-        .searchable(text: $model.globalQuery, placement: .toolbar, prompt: "Search everything, e.g. in:tasks lease")
+        .searchable(text: $model.globalQuery, placement: .toolbar, prompt: "Search everything") // short, so a narrow window shows all of it; the Search screen explains `in:`
         .searchFocused($searchFocused)
         .onSubmit(of: .search) {
             model.selection = .search
@@ -95,8 +97,21 @@ public struct RootView: View {
         .onChange(of: model.restoration) { restored = model.restorationJSON }
     }
 
+    private var sidebarVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { model.narrowWindow && inspectorShown.wrappedValue ? .detailOnly : sidebarChoice },
+            set: { new in
+                if model.narrowWindow && inspectorShown.wrappedValue {
+                    guard new != .detailOnly else { return } // the split view repeating what it was told
+                    inspectorShown.wrappedValue = false // asking for the sidebar puts the inspector away
+                }
+                sidebarChoice = new
+            }
+        )
+    }
+
     private var regularBody: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: sidebarVisibility) {
             List(selection: sidebarSelection) {
                 sidebarSection("Work", AppSection.work)
                 sidebarSection("Fleet", AppSection.fleet)
@@ -117,6 +132,9 @@ public struct RootView: View {
         } detail: {
             detailContainer
         }
+        #if os(macOS)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.windowWidthChanged($0) }
+        #endif
     }
 
     private var detailContainer: some View {
@@ -250,14 +268,14 @@ public struct RootView: View {
             get: {
                 if model.showsWelcome { return false }
                 switch model.selection {
-                case .tasks: return model.inspectorShown
+                case .tasks: return model.taskInspectorOpen
                 case .agents: return model.selectedAgentID != nil
                 default: return false
                 }
             },
             set: { shown in
                 switch model.selection {
-                case .tasks: model.inspectorShown = shown
+                case .tasks: model.taskInspectorOpen = shown
                 // Dismissing the agent panel (a sheet on iPhone) clears the selection, or it would not close.
                 case .agents: if !shown { model.selectedAgentID = nil }
                 default: break
@@ -462,7 +480,7 @@ public struct AbacusCommands: Commands {
             Button("Search Everything") { model?.focusSearch() }.keyboardShortcut(Shortcuts.searchAll.keyboardShortcut).disabled(model == nil)
             Divider()
             Button("List or Tree") { if let m = model { m.tasksMode = m.tasksMode == .list ? .tree : .list } }.keyboardShortcut(Shortcuts.listOrTree.keyboardShortcut).disabled(model == nil)
-            Button("Show or Hide Inspector") { model?.inspectorShown.toggle() }.keyboardShortcut(Shortcuts.inspector.keyboardShortcut).disabled(model == nil)
+            Button("Show or Hide Inspector") { model?.taskInspectorOpen.toggle() }.keyboardShortcut(Shortcuts.inspector.keyboardShortcut).disabled(model == nil)
         }
         CommandGroup(after: .help) {
             Button("Doctor") { model?.showDiagnostics() }.keyboardShortcut(Shortcuts.diagnostics.keyboardShortcut).disabled(model == nil)

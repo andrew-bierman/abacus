@@ -77,13 +77,18 @@ public enum RowMetrics {
 
 /// Window, column and control widths. One place, so the screens agree on their minimums.
 public enum Layout {
-    public static let windowMinWidth: CGFloat = 1240
+    public static let windowMinWidth: CGFloat = 700
     public static let windowMinHeight: CGFloat = 600
     public static let windowDefaultWidth: CGFloat = 1300
     public static let windowDefaultHeight: CGFloat = 720
     public static let sidebar: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 220, 260)
     /// Task and agent details use the same inspector width.
     public static let inspector: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (280, 320, 520)
+    /// The least a screen needs between the panes to show its content whole.
+    public static let contentMinWidth: CGFloat = 420
+    /// Below this window width there is no room for the sidebar and the inspector at once: the inspector starts closed, and
+    /// opening it puts the sidebar away.
+    public static let twoPaneMinWidth: CGFloat = sidebar.ideal + inspector.ideal + contentMinWidth
     /// Filter and id fields in a toolbar or header row.
     public static let fieldWidth: CGFloat = 180
     /// A toolbar field shrinks to this before a button is pushed out of the toolbar, and grows no wider than the max.

@@ -159,7 +159,7 @@ import Testing
         let r = ScriptedRunner([.json(J.taskList(ids: ["a-1"]), exit: 0), .json(J.taskList(ids: ["b-2"]), exit: 0)], gate: gate)
         let m = AppModel(settings: .init(), api: AbacusClient(runner: r), pollInterval: nil)
         let first = Task { await m.refreshTasks() }
-        try await Task.sleep(for: .milliseconds(100))
+        #expect(await eventually { await r.requests.count == 1 }) // not a fixed wait: a busy runner starts the read late
         #expect(m.tasks.isLoading)
         m.searchText = "x"
         await m.refreshTasks()          // returns at once: one in flight
