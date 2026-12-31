@@ -34,6 +34,30 @@ func TestLogicPackagesImportNoUI(t *testing.T) {
 	}
 }
 
+// The front ends read lambe only through the factory.v1 adapter (or the
+// registry's Queues provider): no production file in core, cli or tui may
+// import internal/lambe. The package itself is the registry provider
+// internal/app wires in; tests may still use its demo fixtures.
+func TestFrontEndsImportNoLambePackage(t *testing.T) {
+	for _, dir := range []string{".", "../cli", "../tui"} {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			af, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, imp := range af.Imports {
+				if strings.Contains(imp.Path.Value, "internal/lambe") {
+					t.Errorf("%s imports %s; read lambe through the factory.v1 adapter", f, imp.Path.Value)
+				}
+			}
+		}
+	}
+}
+
 // The lambe adapter is an out-of-process program: no package under
 // internal/ (core, CLI, TUI, app, serve) may import it, and it imports no
 // internal/ package itself. The contract is the only meeting point.
