@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 var bridgeNow = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
@@ -126,6 +128,113 @@ func TestFactoryBridgeNilMalformedAndControlChars(t *testing.T) {
 	// Input View is not mutated.
 	if v.Snapshot.Runs[0].Issue != "ac\x01-1\n" {
 		t.Fatalf("input mutated: %q", v.Snapshot.Runs[0].Issue)
+	}
+}
+
+func TestFactoryBridgeHostFallsBackToSSHHost(t *testing.T) {
+	v := View{Snapshot: Snapshot{Runs: []Run{
+		{Issue: "ac-1", State: "running", Origin: core.Origin{SSHHost: "peerhost"}},
+		{Issue: "ac-2", State: "running", Machine: "", Origin: core.Origin{SSHHost: ""}},
+	}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	byIssue := map[string]FactoryStep{}
+	for _, s := range res.Steps {
+		byIssue[s.Issue] = s
+	}
+	if byIssue["ac-1"].Host != "peerhost" || byIssue["ac-2"].Host != "local" {
+		t.Fatalf("host fallback: %+v", res.Steps)
+	}
+	if len(res.Transitions) != 2 {
+		t.Fatalf("transitions: %+v", res.Transitions)
+	}
+	for _, tr := range res.Transitions {
+		if tr.Issue == "ac-1" && tr.Host != "peerhost" {
+			t.Fatalf("transition host fallback: %+v", res.Transitions)
+		}
+	}
+	if len(res.Snapshot.Lanes) != 2 {
+		t.Fatalf("lanes should agree with steps: %+v", res.Snapshot.Lanes)
+	}
+}
+
+func TestFactoryBridgeSanitizedKeysMatchRawLookups(t *testing.T) {
+	v := View{Snapshot: Snapshot{Runs: []Run{
+		{Issue: "ac\x01-1\n", State: "running", Machine: "h1", Actor: "ada", LastEventAt: ago(3 * time.Minute)},
+	}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	if len(res.Snapshot.Lanes) != 1 || len(res.Snapshot.Lanes[0].Items) != 1 {
+		t.Fatalf("lanes: %+v", res.Snapshot.Lanes)
+	}
+	item := res.Snapshot.Lanes[0].Items[0]
+	if item.Duration != "3m" || item.Actor != "ada" {
+		t.Fatalf("raw-key lookup missed sanitized map: %+v", item)
+	}
+}
+
+func TestFactoryBridgeHistoryPhaseCrashLoop(t *testing.T) {
+	v := View{History: History{Runs: []HistoryRun{
+		{Issue: "ac-1", Phase: "stopped: gate red", Attempt: 1, UpdatedAt: ago(3 * time.Hour)},
+		{Issue: "ac-1", Phase: "interrupted", Attempt: 2, UpdatedAt: ago(2 * time.Hour)},
+		{Issue: "ac-1", Phase: "stopped: gate red", Attempt: 3, UpdatedAt: ago(time.Hour)},
+		{Issue: "ac-2", Phase: "stopped: gate red", Attempt: 3, UpdatedAt: ago(time.Hour)}, // one row, attempt 3
+		{Issue: "ac-3", Phase: "interrupted", Attempt: 1, UpdatedAt: ago(time.Hour)},       // only one failure
+	}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	var loops []FactoryAnomaly
+	for _, a := range res.Anomalies {
+		if a.Kind == "crash_loop" {
+			loops = append(loops, a)
+		}
+	}
+	if len(loops) != 2 {
+		t.Fatalf("want 2 crash loops, got %+v (all %+v)", loops, res.Anomalies)
+	}
+	for _, l := range loops {
+		if l.Issue == "ac-1" && l.Duration != "2h" { // span first->last failure, not age since first
+			t.Fatalf("ac-1 duration should be the loop span: %+v", l)
+		}
+	}
+}
+
+func TestFactoryBridgeFutureLastEventFallsBackToActivity(t *testing.T) {
+	v := View{Snapshot: Snapshot{Runs: []Run{
+		{Issue: "ac-1", State: "running", LastEventAt: bridgeNow.Add(10 * time.Minute).Format(time.RFC3339), LastActivityAt: ago(10 * time.Minute)},
+	}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	if len(res.Steps) != 1 || res.Steps[0].Age != "10m" {
+		t.Fatalf("future event should fall back to activity: %+v", res.Steps)
+	}
+	if len(res.Anomalies) != 1 || res.Anomalies[0].Kind != "stale_run" || res.Anomalies[0].Duration != "10m" {
+		t.Fatalf("want stale_run from activity age: %+v", res.Anomalies)
+	}
+}
+
+func TestFactoryBridgeDedupIncludesHost(t *testing.T) {
+	v := View{Snapshot: Snapshot{Runs: []Run{
+		{Issue: "ac-1", State: "failed", Machine: "h1"},
+		{Issue: "ac-1", State: "failed", Machine: "h2"},
+	}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	if len(res.Anomalies) != 2 {
+		t.Fatalf("same issue on two hosts should give two anomalies: %+v", res.Anomalies)
+	}
+}
+
+func TestFactoryBridgeStaleFromLastEventAgeString(t *testing.T) {
+	stale := BuildFactoryBridge(View{Snapshot: Snapshot{Runs: []Run{
+		{Issue: "ac-1", State: "running", LastEventAge: "10m"}}}}, bridgeNow)
+	if len(stale.Anomalies) != 1 || stale.Anomalies[0].Kind != "stale_run" || stale.Anomalies[0].Duration != "10m" {
+		t.Fatalf("age string past stall threshold should flag: %+v", stale.Anomalies)
+	}
+	fresh := BuildFactoryBridge(View{Snapshot: Snapshot{Runs: []Run{
+		{Issue: "ac-1", State: "running", LastEventAge: "1m"}}}}, bridgeNow)
+	if len(fresh.Anomalies) != 0 {
+		t.Fatalf("fresh age string flagged: %+v", fresh.Anomalies)
+	}
+	unknown := BuildFactoryBridge(View{Snapshot: Snapshot{Runs: []Run{
+		{Issue: "ac-1", State: "running", LastEventAge: "n/a"}}}}, bridgeNow)
+	if len(unknown.Anomalies) != 0 {
+		t.Fatalf("unparseable age flagged: %+v", unknown.Anomalies)
 	}
 }
 

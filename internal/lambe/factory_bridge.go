@@ -99,9 +99,13 @@ func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
 				continue
 			}
 			if age := runAge(r, now); age != "" {
+				// BuildFactorySnapshot looks these maps up by the raw issue id
+				// from QueuesReportOf, so key by both raw and cleaned forms.
+				in.RunAge[r.Issue] = age
 				in.RunAge[id] = age
 			}
 			if a := clean(r.Actor); a != "" {
+				in.RunActor[r.Issue] = a
 				in.RunActor[id] = a
 			}
 		}
@@ -110,6 +114,7 @@ func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
 		in.AttentionSince = make(map[string]string, len(v.Snapshot.NeedsHuman))
 		for _, nh := range v.Snapshot.NeedsHuman {
 			if id, since := clean(nh.Issue), clean(nh.Since); id != "" && since != "" {
+				in.AttentionSince[nh.Issue] = since
 				in.AttentionSince[id] = since
 			}
 		}
@@ -127,6 +132,7 @@ func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
 				}
 			}
 			if id := clean(row.ID); id != "" && len(ids) > 0 {
+				in.QueueBlockers[row.ID] = ids
 				in.QueueBlockers[id] = ids
 			}
 		}
@@ -140,13 +146,14 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 	in := FactoryInputFromView(v, now)
 	res := FactoryBridgeResult{Input: in, Snapshot: core.BuildFactorySnapshot(in)}
 	stall := stallThreshold(v.Snapshot.StallAfterSeconds)
-	seen := map[string]bool{} // "kind\x00issue" dedupes run vs history crash loops
+	seen := map[string]bool{} // "kind\x00host\x00issue" dedupes run vs history crash loops
 	add := func(a FactoryAnomaly) {
 		if a.Issue != "" {
-			if k := a.Kind + "\x00" + a.Issue; seen[k] {
+			k := a.Kind + "\x00" + a.Host + "\x00" + a.Issue
+			if seen[k] {
 				return
 			}
-			seen[a.Kind+"\x00"+a.Issue] = true
+			seen[k] = true
 		}
 		res.Anomalies = append(res.Anomalies, a)
 	}
@@ -154,14 +161,14 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 	if at, err := time.Parse(time.RFC3339, clean(v.Snapshot.TickAt)); err == nil && !now.IsZero() {
 		if age := now.Sub(at); age > heartbeatThreshold(v.Snapshot.StallAfterSeconds) {
 			add(FactoryAnomaly{Kind: "stale_heartbeat", Code: "daemon_tick_stale", Severity: SeverityHigh,
-				Host: hostOf(v.Snapshot.Daemon.Machine), Reason: "supervisor loop heartbeat is stale",
+				Host: hostOf(v.Snapshot.Daemon.Machine, core.Origin{}), Reason: "supervisor loop heartbeat is stale",
 				Detail: "last tick " + ageString(age), Since: clean(v.Snapshot.TickAt), Duration: ageString(age),
 				Hint: "check the supervisor loop; restart the daemon if it has wedged"})
 		}
 	}
 
 	for _, r := range v.Snapshot.Runs {
-		issue, host := clean(r.Issue), hostOf(r.Machine)
+		issue, host := clean(r.Issue), hostOf(r.Machine, r.Origin)
 		if issue == "" {
 			continue
 		}
@@ -198,7 +205,7 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 	for _, nh := range v.Snapshot.NeedsHuman {
 		if issue := clean(nh.Issue); issue != "" {
 			add(FactoryAnomaly{Kind: "needs_human", Code: "human_gate", Severity: SeverityHigh,
-				Issue: issue, Host: hostOf(nh.Machine), Reason: clean(nh.Reason),
+				Issue: issue, Host: hostOf(nh.Machine, nh.Origin), Reason: clean(nh.Reason),
 				Detail: clean(nh.Detail), Since: clean(nh.Since),
 				Hint: "a person must decide: approve, answer, or release the gate"})
 		}
@@ -220,7 +227,7 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 		}
 		if id := clean(row.ID); id != "" {
 			add(FactoryAnomaly{Kind: "blocked_queue", Code: "queue_blocked", Severity: SeverityWarn,
-				Issue: id, Host: hostOf(row.Machine), Reason: "blocked", Detail: detail,
+				Issue: id, Host: hostOf(row.Machine, row.Origin), Reason: "blocked", Detail: detail,
 				Hint: "clear the blocker(s) before this can start"})
 		}
 	}
@@ -228,6 +235,7 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 	// Crash loops visible only in history: same issue failed repeatedly.
 	type histAgg struct {
 		failures    int
+		maxAttempt  int
 		first, last string
 	}
 	byIssue := map[string]*histAgg{}
@@ -239,6 +247,9 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 				byIssue[id] = a
 			}
 			a.failures++
+			if h.Attempt > a.maxAttempt {
+				a.maxAttempt = h.Attempt
+			}
 			if a.first == "" || clean(h.UpdatedAt) < a.first {
 				a.first = clean(h.UpdatedAt)
 			}
@@ -246,10 +257,16 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 		}
 	}
 	for id, a := range byIssue {
-		if a.failures >= FactoryCrashLoopFailures {
+		if a.failures >= FactoryCrashLoopFailures || a.maxAttempt >= FactoryCrashLoopFailures {
+			dur := ageStringFrom(a.first, now)
+			if first, ok1 := parseRFC3339(a.first); ok1 {
+				if last, ok2 := parseRFC3339(a.last); ok2 && !last.Before(first) {
+					dur = ageString(last.Sub(first)) // how long the loop ran, not how long ago it started
+				}
+			}
 			add(FactoryAnomaly{Kind: "crash_loop", Code: "repeated_failures", Severity: SeverityCritical,
 				Issue: id, Reason: fmt.Sprintf("crash loop: %d failed runs in history", a.failures),
-				Since: a.first, Duration: ageStringFrom(a.first, now),
+				Since: a.first, Duration: dur,
 				Hint: "inspect the failing phase before retrying; repeated attempts rarely fix themselves"})
 		}
 	}
@@ -268,8 +285,11 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 }
 
 func clean(s string) string { return strings.TrimSpace(core.Sanitize(s)) }
-func hostOf(s string) string {
-	if h := clean(s); h != "" {
+func hostOf(machine string, o core.Origin) string {
+	if h := clean(machine); h != "" {
+		return h
+	}
+	if h := clean(o.SSHHost); h != "" {
 		return h
 	}
 	return "local"
@@ -306,24 +326,32 @@ func isFailedOutcome(h HistoryRun) bool {
 			return true
 		}
 	}
-	return false
+	// Projection rows (stopped, interrupted) carry the result as the phase, with no state/outcome.
+	phase := strings.ToLower(clean(h.Phase))
+	return strings.Contains(phase, "fail") || strings.Contains(phase, "error") ||
+		strings.Contains(phase, "stopped") || strings.Contains(phase, "interrupted")
 }
 
 // parseAge returns the age of a run's last event/activity, preferring the
-// timestamp fields over the daemon's own age string.
+// timestamp fields over the daemon's own age string. A future timestamp is
+// not an age: fall through to the next signal instead of reporting 0s.
 func parseAge(r Run, now time.Time) (time.Duration, bool) {
-	if now.IsZero() {
-		return 0, false
-	}
-	for _, raw := range []string{r.LastEventAt, r.LastActivityAt} {
-		if at, err := time.Parse(time.RFC3339, clean(raw)); err == nil {
-			if d := now.Sub(at); d > 0 {
-				return d, true
+	if !now.IsZero() {
+		for _, raw := range []string{r.LastEventAt, r.LastActivityAt} {
+			if at, ok := parseRFC3339(raw); ok && now.Sub(at) > 0 {
+				return now.Sub(at), true
 			}
-			return 0, true
 		}
 	}
+	if d, err := time.ParseDuration(clean(r.LastEventAge)); err == nil && d > 0 {
+		return d, true
+	}
 	return 0, false
+}
+
+func parseRFC3339(raw string) (time.Time, bool) {
+	at, err := time.Parse(time.RFC3339, clean(raw))
+	return at, err == nil
 }
 
 func runAge(r Run, now time.Time) string {

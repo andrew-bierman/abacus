@@ -33,8 +33,8 @@ severity (critical > high > warn > info), then host, issue, code.
 | Kind | Code | Severity | Trigger |
 |---|---|---|---|
 | `stale_heartbeat` | `daemon_tick_stale` | high | `tick_at` older than the heartbeat threshold |
-| `stale_run` | `run_stalled` / `run_stale` | high / warn | `Stalled` flag, or a running/pending run silent past the stall threshold |
-| `crash_loop` | `repeated_failures` | critical | ≥3 attempts on a stalled/failed live run, or ≥3 failed history runs for one issue |
+| `stale_run` | `run_stalled` / `run_stale` | high / warn | `Stalled` flag, or a running/pending run silent past the stall threshold (from `last_event_at`/`last_activity_at`, else the daemon's `last_event_age` string) |
+| `crash_loop` | `repeated_failures` | critical | ≥3 attempts on a stalled/failed live run, or ≥3 failed history runs for one issue (failure read from `state`/`outcome`, else the `phase` — `stopped: …`, `interrupted` — or a single history row with `attempt` ≥ 3) |
 | `needs_human` | `human_gate` | high | one `NeedsHuman` gate |
 | `failed_run` | `run_failed` | high | a run in `failed` state (not already a crash loop) |
 | `blocked_queue` | `queue_blocked` | warn | a blocked queue row, detail naming its blockers |
