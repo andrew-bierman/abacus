@@ -213,7 +213,10 @@ binary. `core.LocateFound` is the one resolver, first match wins: an explicit
 `ABACUS_BD_BIN`, `ABACUS_LAMBE_BIN`, `ABACUS_BEADSLEASE_BIN` or `ABACUS_BOARD_BIN` (or the
 matching `*_path` config key); an installed add-on (`abacus addon install <name>`, pinned
 and sha256-verified against `internal/core/pins.go`, stored under
-`$XDG_DATA_HOME/abacus/tools/addons/`); then the `PATH`. A copy an older abacus extracted
+`$XDG_DATA_HOME/abacus/tools/addons/`); then the `PATH`. The Board CLI is the one
+exception: it has no upstream release binary, so it comes from `PATH` or an
+override only, and `abacus addon install board` prints the pinned
+`npm install -g @vercel/board@0.54.0` command instead of downloading. A copy an older abacus extracted
 under `<ToolsDir>/<content hash>/<name>` is reused when its hash still matches the pin.
 Installs are atomic and serialized by a lock file, and a hash mismatch fails closed.
 Child tools run with a private directory of links to the verified add-on copies first on

@@ -173,7 +173,7 @@ func (m *Module) InitDir() string {
 // Domain and Guide make bd the Tasks guider: with no tracker to read it offers the workspace.
 func (m *Module) Domain() core.DomainID { return core.DomainTasks }
 
-// writeBlocked refuses a write when the bundled bd exists but was rejected as unsafe and a PATH
+// writeBlocked refuses a write when the installed bd exists but was rejected as unsafe and a PATH
 // bd was used for reading instead: a write never silently falls back to a different binary.
 func (m *Module) writeBlocked() error {
 	if f := m.Located(); f.Src == core.SourcePATH && f.Ignored != "" {

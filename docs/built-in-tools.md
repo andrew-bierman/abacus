@@ -10,7 +10,7 @@ installed, abacus still works (demo data, local tasks, your own commands).
 | bd, [Beads](https://github.com/steveyegge/beads) | 1.3.4 | MIT | `abacus addon install bd` |
 | [Lambe](https://github.com/andrew-bierman/lambe) | 0.25.2 | GPL-3.0 | `abacus addon install lambe` |
 | [beads-lease](https://github.com/andrew-bierman/beads-lease) | 0.3.1 | MIT | `abacus addon install beads-lease` |
-| Vercel Board CLI, [`@vercel/board`](https://github.com/vercel/board) | 0.54.0 | Apache-2.0 | `abacus addon install board` (needs a build; see below) |
+| Vercel Board CLI, [`@vercel/board`](https://github.com/vercel/board) | 0.54.0 | Apache-2.0 | `PATH` / `board_path` (no upstream release binary; see below) |
 | [abtop](https://github.com/graykode/abtop) (optional: the Agents tab works without it) | 0.5.5 | MIT | `abacus addon install abtop` |
 
 Pins (version, download URL, sha256) are compiled into abacus in
@@ -50,11 +50,12 @@ through `abacus serve` / `abacus doctor --json` (`overview.addons`).
 
 ## The Board CLI
 
-`board` has no upstream release binary, so it is not downloaded like the
-others. Put `board` on your `PATH` (or set `ABACUS_BOARD_BIN` / `board_path`),
-or build it from the pinned npm package and install the result with
-`abacus addon install board` once a release asset exists. When it is absent,
-Board features say how to add it; nothing else depends on it.
+`board` has no upstream release binary, so there is nothing to download and no
+sha256 to check. Put `board` on your `PATH` (or set `ABACUS_BOARD_BIN` /
+`board_path`), or run `npm install -g @vercel/board@0.54.0` (the pinned
+version). `abacus addon install board` prints that command instead of
+pretending to download. When it is absent, Board features say how to add it;
+nothing else depends on it.
 
 ## Write your own
 

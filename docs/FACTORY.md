@@ -50,7 +50,7 @@ Lambe refuses `transport: rex` together with `worker: true`. There are two shape
 On every machine:
 
 ```sh
-# Abacus (add-ons are opt-in: abacus addon install bd lambe beads-lease)
+# Abacus (add-ons are opt-in: abacus addon install bd, then lambe, then beads-lease)
 curl -fsSL https://raw.githubusercontent.com/andrew-bierman/abacus/main/scripts/install.sh | bash
 # or: brew install andrew-bierman/tap/abacus
 

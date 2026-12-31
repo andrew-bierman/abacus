@@ -190,7 +190,7 @@ func (m *Module) locate(ctx context.Context) core.Detection {
 	if len(rejected) > 0 {
 		return core.Detection{State: core.Incompatible, Detail: m.clean("not the Board CLI (" + strings.Join(rejected, "; ") + "). ABACUS_BOARD_BIN must point at the Board CLI")}
 	}
-	if strings.Contains(absentWhy, "ignored: ") { // a built-in copy that could not be set up says why
+	if strings.Contains(absentWhy, "ignored: ") { // a sidecar copy that could not be set up says why
 		return core.Detection{State: core.Absent, Detail: absentWhy}
 	}
 	return core.Detection{State: core.Absent, Detail: "the Board CLI was not found"}
