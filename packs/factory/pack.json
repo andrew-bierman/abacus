@@ -2,6 +2,9 @@
   "name": "factory",
   "tracker": "files",
   "addons": ["lambe"],
+  "lambe": {
+    "command": ["abacus", "tracker", "serve"]
+  },
   "config": {},
-  "notes": "Default files tracker (taskstore files adapter, .tasks/) plus lambe. No bd, no daemon. Agent choice is yours: set agent_command in config."
+  "notes": "Default files tracker (taskstore files adapter, .tasks/) plus lambe. Install writes .lambe/lambe.yaml (only if absent) pointing lambe's command tracker at `abacus tracker serve`, so lambe consumes the default store without bd. Agent choice is yours: set agent_command in config."
 }

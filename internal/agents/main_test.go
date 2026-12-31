@@ -3,11 +3,11 @@ package agents
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/testhome"
 )
 
 // The real process list and terminals are never read by tests: every test builds its feed from
@@ -25,6 +25,6 @@ func TestMain(m *testing.M) {
 	realHost = func() func(context.Context) core.HostVitals {
 		return func(context.Context) core.HostVitals { panic("a test sampled the real machine") }
 	}
-	os.Setenv("ABACUS_TOOLS_DIR", filepath.Join(os.TempDir(), "abacus-agents-test-tools"))
-	os.Exit(m.Run())
+	// Isolate HOME/XDG_* before running (see internal/testhome).
+	os.Exit(testhome.Isolate(m))
 }

@@ -3,6 +3,7 @@ package packs
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -27,5 +28,18 @@ func TestLoadAndPreview(t *testing.T) {
 	names, err := List(root)
 	if err != nil || len(names) != 1 || names[0] != "demo" {
 		t.Fatalf("list: %v %v", names, err)
+	}
+}
+
+func TestFactoryPackConfiguresLambe(t *testing.T) {
+	m, err := Load("../../packs", "factory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Lambe == nil || len(m.Lambe.Command) != 3 || m.Lambe.Command[0] != "abacus" || m.Lambe.Command[1] != "tracker" || m.Lambe.Command[2] != "serve" {
+		t.Fatalf("factory lambe command: %+v", m.Lambe)
+	}
+	if got := Preview(m); !strings.Contains(got, "lambe") || !strings.Contains(got, "abacus tracker serve") {
+		t.Fatalf("preview missing lambe command: %s", got)
 	}
 }

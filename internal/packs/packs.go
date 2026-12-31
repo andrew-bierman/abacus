@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 )
@@ -22,15 +23,22 @@ type Manifest struct {
 	Tracker string            `json:"tracker,omitempty"` // taskstore adapter this pack prefers (files, tk, ...)
 	Addons  []string          `json:"addons,omitempty"`  // add-on names, pinned in core.AddonPins
 	Config  map[string]string `json:"config,omitempty"`  // applied only where the key is unset
+	Lambe   *LambeConfig      `json:"lambe,omitempty"`   // lambe command tracker, written to .lambe/lambe.yaml
 	Notes   string            `json:"notes,omitempty"`
+}
+
+// LambeConfig configures lambe's tracker as a protocol v1 command.
+type LambeConfig struct {
+	Command []string `json:"command"` // e.g. ["abacus", "tracker", "serve"]
 }
 
 // Receipt records what an install added, for remove.
 type Receipt struct {
-	Name    string   `json:"name"`
-	Addons  []string `json:"addons,omitempty"`
-	Config  []string `json:"config,omitempty"` // keys this pack set (only unset ones)
-	Skipped []string `json:"skipped,omitempty"`
+	Name      string   `json:"name"`
+	Addons    []string `json:"addons,omitempty"`
+	Config    []string `json:"config,omitempty"` // keys this pack set (only unset ones)
+	Skipped   []string `json:"skipped,omitempty"`
+	LambeFile string   `json:"lambe_file,omitempty"` // .lambe/lambe.yaml this pack created (only if absent)
 }
 
 func Dir() (string, error) {
@@ -110,7 +118,42 @@ func Preview(m Manifest) string {
 		sort.Strings(keys)
 		s += fmt.Sprint(keys)
 	}
+	if m.Lambe != nil {
+		s += "\n  lambe: command tracker " + strings.Join(m.Lambe.Command, " ") + " (writes .lambe/lambe.yaml only if absent)"
+	}
 	return s
+}
+
+// writeLambeConfig writes <cwd>/.lambe/lambe.yaml pointing lambe's tracker
+// at the pack's command, only when no file is there yet. It records the
+// path in the receipt so remove takes out only what the pack added.
+func writeLambeConfig(lc *LambeConfig, r *Receipt) error {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(cwd, ".lambe", "lambe.yaml")
+	if _, err := os.Stat(path); err == nil {
+		r.Skipped = append(r.Skipped, ".lambe/lambe.yaml (already exists)")
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString("trackers:\n  - name: default\n    type: command\n    path: .\n    command: [")
+	for i, arg := range lc.Command {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(fmt.Sprintf("%q", arg))
+	}
+	b.WriteString("]\n")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		return err
+	}
+	r.LambeFile = path
+	return nil
 }
 
 // Install applies m: installs missing add-ons (never overwrites an
@@ -148,6 +191,11 @@ func Install(ctx context.Context, m Manifest) (Receipt, error) {
 			}
 			return nil
 		}); err != nil {
+			return r, err
+		}
+	}
+	if m.Lambe != nil && len(m.Lambe.Command) > 0 {
+		if err := writeLambeConfig(m.Lambe, &r); err != nil {
 			return r, err
 		}
 	}
@@ -201,6 +249,9 @@ func Remove(name string) (bool, error) {
 		}); err != nil {
 			return false, err
 		}
+	}
+	if r.LambeFile != "" {
+		_ = os.Remove(r.LambeFile)
 	}
 	return true, os.Remove(p)
 }
