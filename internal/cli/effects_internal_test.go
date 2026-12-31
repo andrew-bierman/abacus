@@ -98,6 +98,16 @@ func TestHostCommandsInDemoMode(t *testing.T) {
 	}
 }
 
+// tracker serve mutates the store (claim, close, ...), so it is not read-only.
+func TestTrackerServeIsChanges(t *testing.T) {
+	if eff, mutates := mutation([]string{"tracker", "serve"}); !mutates || eff != changes {
+		t.Fatalf("tracker serve: eff=%v mutates=%v, want changes", eff, mutates)
+	}
+	if _, mutates := mutation([]string{"tracker"}); !mutates {
+		t.Fatal("tracker alone must be mutating")
+	}
+}
+
 // serve is long-lived: the gate lets `serve --demo` start (it reads), and the server itself refuses every
 // plan and apply in demo mode (see internal/serve TestDemoModeServesReadsAndRefusesEveryWrite).
 func TestServeIsClassifiedAsReads(t *testing.T) {

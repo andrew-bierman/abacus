@@ -73,9 +73,11 @@ var (
 // through the same gate as the commands'.
 var effects = func() map[string]effectRule {
 	m := map[string]effectRule{}
-	for _, c := range []string{"version", "doctor", "pace", "status", "tui", "leases", "queues", "agents", "factory", "sessions", "monitor", "search", "workspaces", "where", "licenses", "completion", "help", "tasks", "board", "serve", "tracker"} {
+	for _, c := range []string{"version", "doctor", "pace", "status", "tui", "leases", "queues", "agents", "factory", "sessions", "monitor", "search", "workspaces", "where", "licenses", "completion", "help", "tasks", "board", "serve"} {
 		m[c] = effectRule{reads, nil}
 	}
+	// tracker serve executes mutating protocol methods (claim, close, ...)
+	m["tracker"] = effectRule{changes, nil}
 	m["schema"] = effectRule{changes, anyFlag("out")} // `schema --out DIR` writes files
 	// update replaces the binary and has no demo plan; --check only reads
 	m["update"] = effectRule{changes, func(a []string) bool { return !hasFlag(a, "check") }}

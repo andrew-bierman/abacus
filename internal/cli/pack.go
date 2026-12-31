@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,6 +40,39 @@ func mustToolsDir() string {
 	return d
 }
 
+// parsePackArgs splits NAME and flags after a pack verb. Only the flags
+// named in allowed are accepted; anything else is a usage error, not a
+// silent preview.
+func parsePackArgs(rest []string, allowed ...string) (name string, flags map[string]bool, ok bool) {
+	flags = map[string]bool{}
+	for _, a := range rest {
+		if len(a) > 0 && a[0] == '-' {
+			found := false
+			for _, f := range allowed {
+				if a == "--"+f {
+					flags[f] = true
+					found = true
+				}
+			}
+			if !found {
+				return "", flags, false
+			}
+			continue
+		}
+		if name != "" {
+			return "", flags, false
+		}
+		name = a
+	}
+	return name, flags, true
+}
+
+func packJSON(d Deps, v any) {
+	enc := json.NewEncoder(d.Out)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
 func runPack(rest []string, d Deps) int {
 	if len(rest) == 1 && (rest[0] == "--help" || rest[0] == "-h") {
 		fmt.Fprint(d.Out, packUsage)
@@ -46,74 +80,104 @@ func runPack(rest []string, d Deps) int {
 	}
 	if len(rest) == 0 {
 		fmt.Fprintln(d.Err, packUsage)
-		return core.ExitFail
+		return core.ExitUsage
 	}
 	switch rest[0] {
 	case "list":
+		name, flags, ok := parsePackArgs(rest[1:], "json")
+		if !ok || name != "" {
+			fmt.Fprintln(d.Err, packUsage)
+			return core.ExitUsage
+		}
 		names, err := packs.List(packRoot())
 		if err != nil {
 			fmt.Fprintf(d.Err, "pack list: %s\n", core.Sanitize(err.Error()))
 			return core.ExitFail
 		}
+		if flags["json"] {
+			if names == nil {
+				names = []string{}
+			}
+			packJSON(d, names)
+			return core.ExitOK
+		}
 		for _, n := range names {
-			fmt.Fprintln(d.Out, n)
+			fmt.Fprintln(d.Out, core.Sanitize(n))
 		}
 		return core.ExitOK
 	case "show":
-		if len(rest) != 2 {
+		name, flags, ok := parsePackArgs(rest[1:], "json")
+		if !ok || name == "" {
 			fmt.Fprintln(d.Err, packUsage)
+			return core.ExitUsage
+		}
+		m, err := packs.Load(packRoot(), name)
+		if err != nil {
+			fmt.Fprintf(d.Err, "pack show %s: %s\n", core.Sanitize(name), core.Sanitize(err.Error()))
 			return core.ExitFail
 		}
-		m, err := packs.Load(packRoot(), rest[1])
-		if err != nil {
-			fmt.Fprintf(d.Err, "pack show %s: %s\n", rest[1], core.Sanitize(err.Error()))
-			return core.ExitFail
+		if flags["json"] {
+			packJSON(d, m)
+			return core.ExitOK
 		}
 		fmt.Fprintln(d.Out, packs.Preview(m))
 		return core.ExitOK
 	case "install":
-		if len(rest) < 2 || len(rest) > 3 {
+		name, flags, ok := parsePackArgs(rest[1:], "yes", "json")
+		if !ok || name == "" {
 			fmt.Fprintln(d.Err, packUsage)
-			return core.ExitFail
+			return core.ExitUsage
 		}
-		yes := len(rest) == 3 && rest[2] == "--yes"
-		m, err := packs.Load(packRoot(), rest[1])
+		m, err := packs.Load(packRoot(), name)
 		if err != nil {
-			fmt.Fprintf(d.Err, "pack install %s: %s\n", rest[1], core.Sanitize(err.Error()))
+			fmt.Fprintf(d.Err, "pack install %s: %s\n", core.Sanitize(name), core.Sanitize(err.Error()))
 			return core.ExitFail
 		}
-		fmt.Fprintln(d.Out, packs.Preview(m))
-		if !yes {
-			fmt.Fprintln(d.Out, "preview only: re-run with --yes to install")
+		if !flags["yes"] {
+			if flags["json"] {
+				packJSON(d, map[string]any{"name": core.Sanitize(name), "preview": packs.Preview(m), "installed": false})
+			} else {
+				fmt.Fprintln(d.Out, packs.Preview(m))
+				fmt.Fprintln(d.Out, "preview only: re-run with --yes to install")
+			}
 			return core.ExitOK
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), cliTimeout)
 		defer cancel()
 		r, err := packs.Install(ctx, m)
 		if err != nil {
-			fmt.Fprintf(d.Err, "pack install %s: %s\n", rest[1], core.Sanitize(err.Error()))
+			fmt.Fprintf(d.Err, "pack install %s: %s\n", core.Sanitize(name), core.Sanitize(err.Error()))
 			return core.ExitFail
 		}
-		fmt.Fprintf(d.Out, "pack %s installed (%d add-ons, %d config keys)\n", r.Name, len(r.Addons), len(r.Config))
+		if flags["json"] {
+			packJSON(d, r)
+			return core.ExitOK
+		}
+		fmt.Fprintf(d.Out, "pack %s installed (%d add-ons, %d config keys)\n", core.Sanitize(r.Name), len(r.Addons), len(r.Config))
 		return core.ExitOK
 	case "remove":
-		if len(rest) != 2 {
+		name, flags, ok := parsePackArgs(rest[1:], "json")
+		if !ok || name == "" {
 			fmt.Fprintln(d.Err, packUsage)
-			return core.ExitFail
+			return core.ExitUsage
 		}
-		ok, err := packs.Remove(rest[1])
+		removed, err := packs.Remove(name)
 		if err != nil {
-			fmt.Fprintf(d.Err, "pack remove %s: %s\n", rest[1], core.Sanitize(err.Error()))
+			fmt.Fprintf(d.Err, "pack remove %s: %s\n", core.Sanitize(name), core.Sanitize(err.Error()))
 			return core.ExitFail
 		}
-		if ok {
-			fmt.Fprintf(d.Out, "pack %s removed\n", rest[1])
+		if flags["json"] {
+			packJSON(d, map[string]any{"name": core.Sanitize(name), "removed": removed})
+			return core.ExitOK
+		}
+		if removed {
+			fmt.Fprintf(d.Out, "pack %s removed\n", core.Sanitize(name))
 		} else {
-			fmt.Fprintf(d.Out, "pack %s was not installed\n", rest[1])
+			fmt.Fprintf(d.Out, "pack %s was not installed\n", core.Sanitize(name))
 		}
 		return core.ExitOK
 	default:
 		fmt.Fprintf(d.Err, "pack: unknown verb %q (list, show, install or remove)\n", core.Sanitize(rest[0]))
-		return core.ExitFail
+		return core.ExitUsage
 	}
 }
