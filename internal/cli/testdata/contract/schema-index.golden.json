@@ -37,6 +37,31 @@
       "file": "factory.json"
     },
     {
+      "name": "factory-version",
+      "commands": "factory adapter version --json",
+      "file": "factory-version.json"
+    },
+    {
+      "name": "factory-doctor",
+      "commands": "factory adapter doctor -json",
+      "file": "factory-doctor.json"
+    },
+    {
+      "name": "factory-lanes",
+      "commands": "factory adapter lanes --json",
+      "file": "factory-lanes.json"
+    },
+    {
+      "name": "factory-attention",
+      "commands": "factory adapter attention --json",
+      "file": "factory-attention.json"
+    },
+    {
+      "name": "factory-runs",
+      "commands": "factory adapter runs --json",
+      "file": "factory-runs.json"
+    },
+    {
       "name": "search",
       "commands": "search",
       "file": "search.json"

@@ -330,6 +330,9 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	if len(remotes) > 0 {
 		snap = mergeRemoteFactorySnapshots(snap, remotes)
 	}
+	if argv := factoryAdapterArgv(d); len(argv) > 0 {
+		mergeFactoryAdapter(ctx, &snap, argv)
+	}
 	return filterFactorySnapshotWith(snap, host, attentionOnly, offlineOnly)
 }
 
@@ -679,6 +682,53 @@ func mergeRemoteFactorySnapshots(base core.FactorySnapshot, remotes []remoteFact
 		TotalAgents:   totalAgents,
 		NeedsYouCount: len(attention),
 		HostCount:     len(lanes),
+	}
+}
+
+// factoryAdapterArgv is the configured factory.v1 adapter argv: ABACUS_FACTORY_ADAPTER
+// (a JSON list of words) wins, else the factory_adapter setting. Empty means no adapter.
+func factoryAdapterArgv(d Deps) []string {
+	if v := strings.TrimSpace(d.getenv("ABACUS_FACTORY_ADAPTER")); v != "" {
+		if argv, err := core.ParseFactoryAdapter(v); err == nil {
+			return argv
+		}
+		return nil
+	}
+	st, err := configStore(d)
+	if err != nil {
+		return nil
+	}
+	c, err := st.Load()
+	if err != nil {
+		return nil
+	}
+	return c.FactoryAdapter
+}
+
+// mergeFactoryAdapter adds one adapter's lanes and attention to the snapshot. Missing verbs
+// are hidden, never errors: a failed or absent read leaves the snapshot as it was.
+func mergeFactoryAdapter(ctx context.Context, snap *core.FactorySnapshot, argv []string) {
+	client := core.NewFactoryClient(argv)
+	if doc, err := client.Lanes(ctx); err == nil {
+		for _, lane := range doc.Lanes {
+			if lane.Host == "" {
+				continue
+			}
+			found := false
+			for i := range snap.Lanes {
+				if strings.EqualFold(snap.Lanes[i].Host, lane.Host) {
+					snap.Lanes[i].Items = append(snap.Lanes[i].Items, lane.Items...)
+					found = true
+					break
+				}
+			}
+			if !found {
+				snap.Lanes = append(snap.Lanes, lane)
+			}
+		}
+	}
+	if doc, err := client.Attention(ctx); err == nil {
+		snap.Attention = append(snap.Attention, doc.Attention...)
 	}
 }
 

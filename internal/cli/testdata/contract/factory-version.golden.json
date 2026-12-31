@@ -1,0 +1,16 @@
+{
+  "version": "example-1.0.0",
+  "api_version": 1,
+  "schema_version": 1,
+  "capabilities": {
+    "lanes": true,
+    "attention": true,
+    "runs": true,
+    "actions": true,
+    "preview": true,
+    "idempotency": true,
+    "expect_state": true,
+    "reason": true,
+    "workflow": true
+  }
+}

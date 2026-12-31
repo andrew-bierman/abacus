@@ -65,7 +65,8 @@ func TestSchemaCommandListsPrintsAndWrites(t *testing.T) {
 var goldenSchema = map[string]string{
 	"version": "report", "doctor": "report", "doctor-demo": "report", "status": "report", "board": "board", "tasks": "tasks", "leases": "leases",
 	"queues": "queues", "agents": "agents", "factory": "factory", "search": "search", "workspaces": "workspaces", "tasks-history": "tasks-history", "config-show": "config-show", "config-list": "config-list", "setup": "setup",
-	"setup-applied": "setup", "dry-run-bulk": "bulk-dry-run", "applied-bulk": "bulk-result", "applied-update": "write-applied-task",
+	"setup-applied":   "setup",
+	"factory-version": "factory-version", "factory-doctor": "factory-doctor", "factory-lanes": "factory-lanes", "factory-attention": "factory-attention", "factory-runs": "factory-runs", "dry-run-bulk": "bulk-dry-run", "applied-bulk": "bulk-result", "applied-update": "write-applied-task",
 	"applied-board-post": "write-applied-board", "error-usage": "error", "error-not-connected": "error",
 	"error-unknown-outcome": "error", "schema-index": "schema-index",
 }
@@ -93,6 +94,9 @@ func TestContractGoldensValidateAgainstTheSchemas(t *testing.T) {
 	files := map[string]string{}
 	for g, s := range goldenSchema {
 		files[filepath.Join("testdata", "contract", g+".golden.json")] = s
+		usedMu.Lock()
+		usedGolden[g] = true
+		usedMu.Unlock()
 	}
 	for g, s := range map[string]string{"tasks-list": "tasks-list", "tasks-tree": "tasks-tree", "tasks-show": "tasks-show", "tasks-board": "tasks-board",
 		"tasks-graph": "tasks-graph", "tasks-graph-whole": "tasks-graph", "search": "search", "search-excerpt": "search", "search-limit": "search", "status-no-workspace": "report"} {
