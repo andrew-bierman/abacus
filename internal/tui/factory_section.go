@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -220,10 +222,51 @@ func readFactorySnapshot(
 	in.HostSpend = hostSpend
 
 	snap := core.BuildFactorySnapshot(in)
+	if !demo {
+		if argv := tuiFactoryAdapterArgv(); len(argv) > 0 {
+			if lanes, attn, ok := readTUIAdapter(ctx, argv); ok {
+				snap = core.MergeAdapterReads(snap, lanes, attn)
+			}
+		}
+	}
 	if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {
 		readErr = nil
 	}
 	return snap, readErr
+}
+
+// tuiFactoryAdapterArgv resolves the factory.v1 adapter for the TUI: the
+// ABACUS_FACTORY_ADAPTER env list, else the built-in lambe adapter when lambe
+// is on PATH. Demo mode never uses an adapter.
+func tuiFactoryAdapterArgv() []string {
+	if v := strings.TrimSpace(os.Getenv("ABACUS_FACTORY_ADAPTER")); v != "" {
+		if argv, err := core.ParseFactoryAdapter(v); err == nil {
+			return argv
+		}
+		return nil
+	}
+	if _, err := exec.LookPath("lambe"); err != nil {
+		return nil
+	}
+	if self, err := os.Executable(); err == nil && self != "" {
+		return []string{self, "adapter", "lambe"}
+	}
+	return nil
+}
+
+// readTUIAdapter reads one adapter's lanes and attention; both must succeed
+// for the adapter to replace the in-process run read.
+func readTUIAdapter(ctx context.Context, argv []string) (core.FactoryLanesDoc, core.FactoryAttentionDoc, bool) {
+	client := core.NewFactoryClient(argv)
+	lanes, err := client.Lanes(ctx)
+	if err != nil {
+		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+	}
+	attn, err := client.Attention(ctx)
+	if err != nil {
+		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+	}
+	return lanes, attn, true
 }
 
 func (s *factorySection) SetTheme(t Theme)     { s.th = t }

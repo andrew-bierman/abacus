@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sort"
@@ -330,8 +331,10 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	if len(remotes) > 0 {
 		snap = mergeRemoteFactorySnapshots(snap, remotes)
 	}
-	if argv := factoryAdapterArgv(d); len(argv) > 0 {
-		mergeFactoryAdapter(ctx, &snap, argv)
+	if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
+		if lanes, attn, ok := readFactoryAdapter(ctx, argv); ok {
+			snap = core.MergeAdapterReads(snap, lanes, attn)
+		}
 	}
 	return filterFactorySnapshotWith(snap, host, attentionOnly, offlineOnly)
 }
@@ -686,8 +689,13 @@ func mergeRemoteFactorySnapshots(base core.FactorySnapshot, remotes []remoteFact
 }
 
 // factoryAdapterArgv is the configured factory.v1 adapter argv: ABACUS_FACTORY_ADAPTER
-// (a JSON list of words) wins, else the factory_adapter setting. Empty means no adapter.
-func factoryAdapterArgv(d Deps) []string {
+// (a JSON list of words) wins, else the factory_adapter setting. With neither set, the
+// built-in lambe adapter runs when lambe is on PATH, so existing users need no
+// config change. Demo mode never uses an adapter.
+func factoryAdapterArgv(d Deps, o Options) []string {
+	if o.Demo {
+		return nil
+	}
 	if v := strings.TrimSpace(d.getenv("ABACUS_FACTORY_ADAPTER")); v != "" {
 		if argv, err := core.ParseFactoryAdapter(v); err == nil {
 			return argv
@@ -695,41 +703,33 @@ func factoryAdapterArgv(d Deps) []string {
 		return nil
 	}
 	st, err := configStore(d)
-	if err != nil {
-		return nil
-	}
-	c, err := st.Load()
-	if err != nil {
-		return nil
-	}
-	return c.FactoryAdapter
-}
-
-// mergeFactoryAdapter adds one adapter's lanes and attention to the snapshot. Missing verbs
-// are hidden, never errors: a failed or absent read leaves the snapshot as it was.
-func mergeFactoryAdapter(ctx context.Context, snap *core.FactorySnapshot, argv []string) {
-	client := core.NewFactoryClient(argv)
-	if doc, err := client.Lanes(ctx); err == nil {
-		for _, lane := range doc.Lanes {
-			if lane.Host == "" {
-				continue
-			}
-			found := false
-			for i := range snap.Lanes {
-				if strings.EqualFold(snap.Lanes[i].Host, lane.Host) {
-					snap.Lanes[i].Items = append(snap.Lanes[i].Items, lane.Items...)
-					found = true
-					break
-				}
-			}
-			if !found {
-				snap.Lanes = append(snap.Lanes, lane)
-			}
+	if err == nil {
+		if c, err := st.Load(); err == nil && len(c.FactoryAdapter) > 0 {
+			return c.FactoryAdapter
 		}
 	}
-	if doc, err := client.Attention(ctx); err == nil {
-		snap.Attention = append(snap.Attention, doc.Attention...)
+	if _, err := exec.LookPath("lambe"); err == nil {
+		if self, err := os.Executable(); err == nil && self != "" {
+			return []string{self, "adapter", "lambe"}
+		}
 	}
+	return nil
+}
+
+// readFactoryAdapter reads one adapter's lanes and attention. Both must succeed
+// for the adapter to replace the in-process run read; a partial answer keeps
+// the snapshot as built, never a half-merged one.
+func readFactoryAdapter(ctx context.Context, argv []string) (core.FactoryLanesDoc, core.FactoryAttentionDoc, bool) {
+	client := core.NewFactoryClient(argv)
+	lanes, err := client.Lanes(ctx)
+	if err != nil {
+		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+	}
+	attn, err := client.Attention(ctx)
+	if err != nil {
+		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
+	}
+	return lanes, attn, true
 }
 
 func factoryAttentionPriority(kind string) int {
