@@ -42,7 +42,7 @@ func start(t *testing.T, stdin any, args ...string) *proc {
 	cmd := exec.Command(os.Args[0], args...)
 	cmd.Dir = home
 	cmd.Env = []string{"ABACUS_TEST_AS_MAIN=1", "HOME=" + home, "XDG_STATE_HOME=" + home + "/s", "XDG_CONFIG_HOME=" + home + "/c", "XDG_DATA_HOME=" + home + "/d",
-		"PATH=/usr/bin:/bin"}
+		"PATH=/usr/bin:/bin", "ABACUS_TOOLS_DIR=" + home + "/tools"}
 	p := &proc{cmd: cmd, stderr: &bytes.Buffer{}, home: home}
 	cmd.Stderr = p.stderr
 	var err error
@@ -196,7 +196,7 @@ func TestServeIgnoresSIGPIPE(t *testing.T) {
 	home := t.TempDir()
 	cmd := exec.Command(os.Args[0], "serve", "--stdio", "--demo")
 	cmd.Dir = home
-	cmd.Env = []string{"ABACUS_TEST_AS_MAIN=1", "HOME=" + home, "XDG_STATE_HOME=" + home + "/s", "XDG_CONFIG_HOME=" + home + "/c", "XDG_DATA_HOME=" + home + "/d", "PATH=/usr/bin:/bin"}
+	cmd.Env = []string{"ABACUS_TEST_AS_MAIN=1", "HOME=" + home, "XDG_STATE_HOME=" + home + "/s", "XDG_CONFIG_HOME=" + home + "/c", "XDG_DATA_HOME=" + home + "/d", "PATH=/usr/bin:/bin", "ABACUS_TOOLS_DIR=" + home + "/tools"}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	in, _ := cmd.StdinPipe()

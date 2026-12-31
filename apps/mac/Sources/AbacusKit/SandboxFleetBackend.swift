@@ -421,6 +421,7 @@ public actor SandboxFleetBackend: AbacusAPI {
             onboarding: !state.hasConfiguredSources,
             attention: attention.isEmpty ? nil : attention,
             bundled: Bundled(embedded: true, line: "Sandboxed native sources", total: 0, verified: 0, elsewhere: nil, unusable: nil),
+            addons: nil,
             domainLines: [
                 DomainLine(
                     domain: "tasks",

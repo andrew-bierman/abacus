@@ -439,7 +439,7 @@ public final class AppModel {
         }
     }
 
-    static let toolsReady = "the built-in tools are ready"
+    static let toolsReady = "the add-on tools are ready"
     private var pending = LiveChanges()
 
     /// Notifications say "something changed", and at most which ids: coalesce a burst into one refetch of what is visible.

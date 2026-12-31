@@ -4,7 +4,7 @@ import Testing
 @testable import AbacusKit
 
 /// Protocol conformance against the REAL `abacus serve --stdio --demo`. Skipped when the binary is absent:
-/// set ABACUS_BIN, or have a development build at <repo>/bin/abacus (make build-dev). Demo data only, an empty
+/// set ABACUS_BIN, or have a development build at <repo>/bin/abacus (make build). Demo data only, an empty
 /// temporary HOME/XDG, no tracker, hub or board. Demo refuses every plan, so writes are covered by
 /// transcripts (ServeBackendTests), not here.
 enum Real {

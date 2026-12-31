@@ -7,7 +7,7 @@
     "vet": "make -C ../.. vet",
     "lint": "make -C ../.. lint",
     "test": "make -C ../.. test-isolated",
-    "build": "make -C ../.. build-dev",
+    "build": "make -C ../.. build",
     "build:release": "make -C ../.. build",
     "check:embedtools": "make -C ../.. check-embedtools-isolated",
     "check": ":"

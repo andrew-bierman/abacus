@@ -1,6 +1,6 @@
 # Reproducible builds
 
-The release archives are reproducible: the same source commit and the same pinned tools give the same bytes, so
+The release archives are reproducible: the same source commit gives the same bytes, so
 anyone can rebuild an archive and compare its sha256 with the one in `SHA256SUMS`.
 
 ## What makes it so
@@ -12,7 +12,7 @@ anyone can rebuild an archive and compare its sha256 with the one in `SHA256SUMS
 | Symbol and debug tables, linker build ID | `-ldflags "-s -w"`; Go derives the build ID from the content |
 | cgo, host C toolchain | `CGO_ENABLED=0` |
 | Time in the archive | `SOURCE_DATE_EPOCH` (default: the commit time of the checked-out source, which in a release is the tag commit); `scripts/package-release.sh` writes the archives with `internal/release/cmd/reprotar`: entries sorted by name, every mtime the epoch, no owner, no gzip name or time (bsdtar and GNU tar differ in all of these) |
-| The built-in tools | Each is a pinned release file checked against its sha256 in `bundled-tools.json`; the Board CLI is compiled by bun from the committed lockfile and the verified bun runtime (also pinned). They are compressed by `internal/embedtools/packer` with a fixed encoder, so the same inputs give the same blobs |
+| Add-ons | Not in the archive: installed on demand, each pinned and sha256-verified in `internal/core/pins.go` |
 
 What is not covered: the Go toolchain version (use the one in `go.mod`; a different compiler can emit different code),
 and the signed macOS files. A macOS archive and the Mac app's disk image carry an Apple code signature and a notarization
@@ -22,8 +22,7 @@ byte for byte. Their unsigned inputs are reproducible: compare the unsigned darw
 
 ## Check it yourself
 
-From a clean checkout of the release tag (the Go version from `go.mod`, plus `jq`, `bun` at the version in
-`bundled-tools.json` and `npm`):
+From a clean checkout of the release tag (the Go version from `go.mod`):
 
 ```sh
 git checkout vX.Y.Z

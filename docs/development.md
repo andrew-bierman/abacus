@@ -81,22 +81,13 @@ tmux). The header health indicator does not appear in demo mode, so it is descri
 ## Building from source
 
 ```
-make build-dev               # go build -o bin/abacus ./cmd/abacus: quick, no tools built in
-make build                   # bin/abacus with every tool inside (needs gh, npm, bun)
-./bin/abacus doctor          # check built-in tools and provider connections
+make build                   # bin/abacus (plain go build; add-ons are installed on demand)
+./bin/abacus doctor          # check add-ons and provider connections
 ```
 
-`make build` fetches and verifies the pinned tools into `.cache/` and `internal/embedtools/blobs/`
-(both git-ignored), so `make build-dev` and `go test ./...` need none of that.
+`make build` is a plain `go build`; `go test ./...` needs no tools installed.
 
-The tagged build is checked too: `make check` runs gofmt, vet, shellcheck and the tests, then
-`scripts/check-embedtools.sh`, which (when `internal/embedtools/blobs/<os>-<arch>/` exists, that is
-after `make build`) runs `go vet -tags embedtools ./...`, builds `-tags embedtools` for every platform
-that has blobs, and runs `go test -tags embedtools` for the core, embedtools and board packages.
-Without blobs it says so and skips (hosted CI does this). The unit tests describe a development build
-(each package's `TestMain` sets the tool set to none) and use fake tool sets, so they pass with or
-without the tag. `ABACUS_REAL_SIZE=1 go test ./internal/core -run RealSize -v` runs a 100 MB blob
-through the real extraction path and logs its timings.
+`make check` runs gofmt, vet, shellcheck and the tests. The unit tests use fake tool sets, so they pass with no add-ons installed.
 
 Merging to `main` tags the next version and publishes nothing (`version.yml`; see CONTRIBUTING.md, "Releasing"). You can
 push an annotated tag with `git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z` to build, verify, and
@@ -119,8 +110,7 @@ Lambe's own process-liveness logic per platform, and merging them would drift fr
 Without this, the macOS archives ship unsigned and the release notes say so (a browser download then needs
 `xattr -dr com.apple.quarantine <folder>`). With it, the `release` workflow signs `abacus` with the Developer ID
 Application certificate (hardened runtime, secure timestamp) and has Apple notarize it, so Gatekeeper accepts a
-downloaded archive with no extra step. Only `abacus` is in the archive as a program: the built-in tools are
-compressed inside it and are extracted at run time (no quarantine flag, each already ad-hoc signed), so they need
+downloaded archive with no extra step. Only `abacus` is in the archive as a program: add-ons are installed on demand with `abacus addon install`, so they need
 no signing and hardened runtime needs no entitlements (checked with a signed build: `abacus doctor` and
 `abacus tui --demo` run). A command-line binary cannot be stapled, so there is no ticket in the archive;
 Gatekeeper checks the notarization online on first run.
@@ -273,5 +263,5 @@ When planning, queueing, or landing changes in automated or multi-agent workflow
 2. **Use clean worktrees and explicit staging.** Branch from `origin/main` into a dedicated worktree (for example under `~/.cache/abacus-worktrees/`) and stage only intended files (`git add <path>`). Never run `git add -A` in a rig checkout that may contain untracked workflow artifacts or local state.
 3. **Require all four shipping gates on `gasgrid-auto` beads.** Every queued implementation bead must pass: (a) isolated repo checks, (b) commit, push, and PR creation, (c) CI green and PR merge, and (d) temporary worktree cleanup.
 4. **Check open beads before filing new work.** Inspect existing open beads (such as `aba-nxm`) before creating new issues so in-flight or queued work is referenced rather than duplicated or disturbed.
-5. **Isolate test environments off `/tmp`.** Run `gofmt -l .`, `go vet ./...`, `shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh`, `go test ./...`, and `scripts/check-embedtools.sh` with `HOME`, `XDG_*`, and `TMPDIR` rooted under `~/.cache/abacus-tests` rather than `/tmp`.
+5. **Isolate test environments off `/tmp`.** Run `gofmt -l .`, `go vet ./...`, `shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh`, `go test ./...`, with `HOME`, `XDG_*`, and `TMPDIR` rooted under `~/.cache/abacus-tests` rather than `/tmp`.
 6. **Cross-check `CHANGELOG.md` and recent merged PRs on `origin/main`.** Do not rely solely on `docs/ROADMAP.md` when scoping follow-up work; check `CHANGELOG.md` and recent merged PRs so partially shipped items (such as PR #142 Go-module SPDX SBOM or PR #139 `abacus update` SHA-256 verification) are scoped to their exact remaining delta.

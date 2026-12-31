@@ -512,6 +512,7 @@ public struct ToolInfo: Codable, Sendable, Equatable, Identifiable {
     public var state: String
     public var `where`: String
     public var bundledTool: Bool?
+    public var addonTool: Bool?
     public var detail: String?
     public var note: String?
     public var optional: Bool?
@@ -525,9 +526,18 @@ public struct Overview: Codable, Sendable, Equatable {
     /// True before first-run setup is finished and nothing is broken: Doctor shows "Finish setup", not a failure.
     public var onboarding: Bool?
     public var attention: [String]?
-    public var bundled: Bundled
+    /// Legacy: Go no longer emits `bundled` (tools are opt-in add-ons); kept optional for old reports.
+    public var bundled: Bundled?
+    public var addons: AddonSummary?
     public var domainLines: [DomainLine]
     public var tools: [ToolInfo]
+}
+
+public struct AddonSummary: Codable, Sendable, Equatable {
+    public var total: Int
+    public var verified: Int
+    public var elsewhere: [String]?
+    public var unusable: [String]?
 }
 
 public struct WorkspaceItem: Codable, Sendable, Equatable {

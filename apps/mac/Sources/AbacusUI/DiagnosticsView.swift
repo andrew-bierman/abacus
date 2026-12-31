@@ -101,7 +101,7 @@ struct DiagnosticsView: View {
                     if let tools = r.overview?.tools, !tools.isEmpty {
                         // Advanced: the tools behind the areas, with versions. Closed unless one needs a look.
                         Section {
-                            DisclosureGroup("Built-in components", isExpanded: $showComponents) {
+                            DisclosureGroup("Add-on tools", isExpanded: $showComponents) {
                                 ForEach(tools) { t in
                                     LabeledContent {
                                         Text(verbatim: [t.version.map(Sanitize.line), Sanitize.line(t.state)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")).foregroundStyle(.secondary)
@@ -165,7 +165,7 @@ public enum DiagnosticsText {
         }
         if let tools = r.overview?.tools, !tools.isEmpty {
             out.append("")
-            out.append("Built-in components")
+            out.append("Add-on tools")
             for t in tools { out.append("  \(Sanitize.line(t.name)): \([t.version.map(Sanitize.line), Sanitize.line(t.state)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))") }
         }
         return out.joined(separator: "\n")
