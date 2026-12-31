@@ -691,6 +691,27 @@ func parseJoinHost(rawURL, hostOverride, tokenEnvOverride string) (core.HostConf
 	if core.Sanitize(raw) != raw {
 		return core.HostConfig{}, fmt.Errorf("pairing URL contains control characters")
 	}
+	if strings.HasPrefix(strings.ToLower(raw), "abacus://") {
+		// A scanned abacus://pair URI: parse it strictly, then join the
+		// endpoint it carries (the token is one-time, so it becomes the
+		// default bearer-token env name unless --token-env overrides it).
+		p, err := ParsePairingURI(raw)
+		if err != nil {
+			return core.HostConfig{}, err
+		}
+		name := strings.TrimSpace(hostOverride)
+		if name == "" {
+			name = p.Host
+		}
+		tokenEnv := strings.TrimSpace(tokenEnvOverride)
+		if tokenEnv == "" && p.Token != "" {
+			tokenEnv = defaultHostTokenEnv
+		}
+		if tokenEnv != "" && !initEnvVarNameRE.MatchString(tokenEnv) {
+			return core.HostConfig{}, fmt.Errorf("token_env %q must be an environment variable name (e.g. ABACUS_HOST_TOKEN)", core.Sanitize(tokenEnv))
+		}
+		return core.HostConfig{Name: name, URL: p.URL, BearerTokenEnv: tokenEnv}, nil
+	}
 	u, err := url.Parse(raw)
 	if err != nil {
 		return core.HostConfig{}, fmt.Errorf("invalid URL: %w", err)
