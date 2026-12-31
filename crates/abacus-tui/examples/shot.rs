@@ -28,7 +28,7 @@ fn main() {
         Box::new(tasks),
         Box::new(LeasesTab::demo()),
         Box::new(QueuesTab::demo()),
-        Box::new(AgentsTab::demo_placeholder()),
+        Box::new(AgentsTab::demo()),
         Box::new(FactoryTab::demo_placeholder()),
     ];
     let idx = match tab_name {

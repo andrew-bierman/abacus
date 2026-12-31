@@ -23,12 +23,12 @@ fn leases_shows_held_stale_free() {
 }
 
 #[test]
-fn queues_shows_runs_queue_attention_history() {
+fn queues_shows_runs_queue_and_attention() {
     let text = render(QueuesTab::demo());
     assert!(text.contains("T-1"), "{text}");
-    assert!(text.contains("Q-2"), "{text}");
+    assert!(text.contains("Queue 2"), "{text}");
     assert!(text.contains("gate_failed"), "{text}");
-    assert!(text.contains("H-2"), "{text}");
+    assert!(text.contains("Needs attention 1"), "{text}");
 }
 
 #[test]
