@@ -14,11 +14,10 @@ fail=0
 check() { # check NAME CONDITION...
   if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
 }
-json() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(d))' 2>/dev/null; }
 has_cap() { # has_cap CAP  (reads $VERSION)
-  python3 -c 'import json,sys
+  printf '%s' "$VERSION" | python3 -c 'import json,sys
 d=json.load(sys.stdin); caps=d.get("capabilities") or {}
-print("1" if caps.get(sys.argv[1]) else "")' "$1" <<<"$VERSION"
+print("1" if caps.get(sys.argv[1]) else "")' "$1"
 }
 VERSION=$("$ADAPTER" "$@" version --json 2>/dev/null || true)
 check "version --json is JSON with api_version 1" \
@@ -26,6 +25,7 @@ check "version --json is JSON with api_version 1" \
 if [ -n "$VERSION" ]; then
   for cap in lanes attention runs; do
     if [ -n "$(has_cap "$cap")" ]; then
+      # shellcheck disable=SC2034 # out is expanded by check's eval, not here
       out=$("$ADAPTER" "$@" "$cap" --json 2>/dev/null) || out=""
       check "$cap --json is JSON with schema_version 1" \
         "printf '%s' \"\$out\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get(\"schema_version\")==1' 2>/dev/null"
@@ -34,11 +34,13 @@ if [ -n "$VERSION" ]; then
     fi
   done
 fi
+# shellcheck disable=SC2034 # DOC is expanded by check's eval, not here
 DOC=$("$ADAPTER" "$@" doctor -json 2>/dev/null || true)
 check "doctor -json is a JSON array of {name,status,detail}" \
   "printf '%s' \"\$DOC\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list) and all(set(x)>={\"name\",\"status\",\"detail\"} for x in d)' 2>/dev/null"
 # act: preview must be dry_run and write nothing; apply needs a key; same key replays.
 if [ -n "$(has_cap actions 2>/dev/null || true)" ]; then
+  # shellcheck disable=SC2034 # PREV is expanded by check's eval, not here
   PREV=$("$ADAPTER" "$@" act stop conformance-probe --json 2>/dev/null) || PREV=""
   check "act preview is dry_run" \
     "printf '%s' \"\$PREV\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get(\"dry_run\") is True' 2>/dev/null"
