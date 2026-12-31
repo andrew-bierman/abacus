@@ -62,6 +62,12 @@ impl Cockpit {
         self.tabs.get(self.active).map(|t| t.id())
     }
 
+    /// Open with the help overlay up (the `doctor`/`diagnostics` stand-in).
+    pub fn doctor(mut self) -> Self {
+        self.help = true;
+        self
+    }
+
     fn next(&mut self) {
         if !self.tabs.is_empty() {
             self.active = (self.active + 1) % self.tabs.len();
@@ -251,9 +257,15 @@ impl App for Cockpit {
 }
 
 /// The six domain tabs, in header order.
-pub const TAB_IDS: [&str; 6] = ["board", "tasks", "leases", "queues", "agents", "factory"];
+pub const TAB_IDS: [&str; 7] = ["board", "tasks", "leases", "queues", "agents", "factory", "cards"];
 
-/// Index of `name` in [`TAB_IDS`], or `None` for an unknown tab.
+/// Index of `name` in [`TAB_IDS`], case-insensitively, or `None` for an
+/// unknown tab. `doctor` and `diagnostics` open the first tab (Board) with
+/// the help overlay up, standing in for Settings > Doctor until it lands.
 pub fn tab_index(name: &str) -> Option<usize> {
-    TAB_IDS.iter().position(|id| *id == name)
+    let lower = name.to_lowercase();
+    if lower == "doctor" || lower == "diagnostics" {
+        return Some(0);
+    }
+    TAB_IDS.iter().position(|id| *id == lower)
 }

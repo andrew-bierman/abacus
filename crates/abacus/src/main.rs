@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use abacus_tui::{Cockpit, PlaceholderTab, Tab, TasksTab, tab_index};
+use abacus_tui::{AgentsTab, BoardTab, Cockpit, FactoryTab, LeasesTab, PlaceholderTab, QueuesTab, Tab, TasksTab, tab_index};
 use clap::{CommandFactory, Parser, Subcommand};
 
 #[derive(Parser, Debug)]
@@ -37,9 +37,7 @@ fn main() -> ExitCode {
         Some(name) => match tab_index(name) {
             Some(idx) => idx,
             None => {
-                eprintln!(
-                    "abacus: unknown tab {name:?} (expected one of: board, tasks, leases, queues, agents, factory)"
-                );
+                eprintln!("tui: --tab takes board, tasks, leases, queues, agents, factory, cards or doctor (or diagnostics)");
                 return ExitCode::from(2);
             }
         },
@@ -54,13 +52,20 @@ fn main() -> ExitCode {
     ];
     let mut tabs: Vec<Box<dyn Tab>> = Vec::new();
     for (id, title) in titles {
-        if id == "tasks" {
-            tabs.push(Box::new(TasksTab::demo()));
-        } else {
-            tabs.push(Box::new(PlaceholderTab::new(id, title)));
+        match id {
+            "board" => tabs.push(Box::new(BoardTab::demo())),
+            "tasks" => tabs.push(Box::new(TasksTab::demo())),
+            "leases" => tabs.push(Box::new(LeasesTab::demo())),
+            "queues" => tabs.push(Box::new(QueuesTab::demo())),
+            "agents" => tabs.push(Box::new(AgentsTab::demo())),
+            "factory" => tabs.push(Box::new(FactoryTab::demo())),
+            _ => tabs.push(Box::new(PlaceholderTab::new(id, title))),
         }
     }
     let mut cockpit = Cockpit::new(tabs, initial, demo);
+    if tab.as_deref().is_some_and(|t| t.eq_ignore_ascii_case("doctor") || t.eq_ignore_ascii_case("diagnostics")) {
+        cockpit = cockpit.doctor();
+    }
     if let Err(err) = tui_kit::run(&mut cockpit) {
         eprintln!("abacus: {err}");
         return ExitCode::FAILURE;
