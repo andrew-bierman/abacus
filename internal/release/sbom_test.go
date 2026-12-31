@@ -535,7 +535,7 @@ func TestPinsCarrySBOMFields(t *testing.T) {
 	var pins struct {
 		Tools []struct {
 			Name, Version, Repo, License, Kind string
-			Assets                              map[string]struct{ SHA256 string }
+			Assets                             map[string]struct{ SHA256 string }
 		}
 	}
 	b, err := os.ReadFile(addonManifest(t))
