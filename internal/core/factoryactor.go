@@ -108,9 +108,9 @@ func (a *FactoryActor) Act(ctx context.Context, r ActionRequest) (ActionResult, 
 	}
 	var doc struct {
 		ActionResult
-		Code    string         `json:"error"`
-		Message string         `json:"message"`
-		Outcome ActionOutcome  `json:"outcome"`
+		Code      string        `json:"error"`
+		Message   string        `json:"message"`
+		Outcome   ActionOutcome `json:"outcome"`
 		Workflows []string      `json:"workflows"`
 	}
 	if json.Unmarshal(out, &doc) != nil || doc.Schema != ActionSchema {

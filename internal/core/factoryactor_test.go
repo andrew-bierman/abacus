@@ -112,7 +112,7 @@ func TestFactoryActorUnknownOutcomeOnTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := NewFactoryActor([]string{p})
-		ctx, cancel := context.WithTimeout(context.Background(), 200*1000*1000)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*1000*1000)
 	defer cancel()
 	_, err := a.Act(ctx, ActionRequest{Action: ActionStop, Issue: "ISS-1", DryRun: false, Key: "k1"})
 	if !errors.Is(err, ErrOutcomeUnknown) {
