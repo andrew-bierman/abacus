@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -137,13 +138,15 @@ func scrubGitEnv(env []string) []string {
 
 func sanitizedGitEnv(env []string) []string {
 	out := scrubGitEnv(env)
+	out = slices.Grow(out, len(safeGitEnv))
 	return append(out, safeGitEnv...)
 }
 
 // safeGitEnvFor adds a ceiling on repo discovery so a plain directory that is not a repository
 // cannot silently read a repository above it.
 func safeGitEnvFor(repo string) []string {
-	out := append([]string{}, safeGitEnv...)
+	out := make([]string, 0, len(safeGitEnv)+1)
+	out = append(out, safeGitEnv...)
 	if repo != "" {
 		out = append(out, "GIT_CEILING_DIRECTORIES="+filepath.Dir(repo))
 	}

@@ -242,6 +242,9 @@ func taskFromIssue(it core.TaskIssue) core.Task {
 	}
 	for _, dep := range it.Deps {
 		if dep.Type == "blocks" {
+			if t.DependsOn == nil {
+				t.DependsOn = make([]string, 0, len(it.Deps))
+			}
 			t.DependsOn = append(t.DependsOn, dep.DependsOn)
 		}
 	}

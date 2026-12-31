@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -93,18 +94,28 @@ type result struct {
 }
 
 type fakeRunner struct {
+	mu    sync.Mutex
 	resp  map[string]result
 	calls []string
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) ([]byte, int, error) {
 	key := strings.Join(args, " ")
+	f.mu.Lock()
 	f.calls = append(f.calls, name+" "+key)
 	r, ok := f.resp[key]
+	f.mu.Unlock()
 	if !ok {
 		return nil, -1, fmt.Errorf("unexpected command %q", key)
 	}
 	return []byte(r.out), r.exit, r.err
+}
+
+// setResp replaces one canned answer; safe while background probes may Run.
+func (f *fakeRunner) setResp(key string, r result) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resp[key] = r
 }
 
 func found(string) (string, error) { return "/fake/lambe", nil }
