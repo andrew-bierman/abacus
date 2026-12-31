@@ -2,8 +2,8 @@ package tui
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -65,20 +65,60 @@ func (s *tasksSection) restoreKanbanStartup() {
 // is never changed after it is built, and whose clock is fixed then) and the options. Nothing drawn is
 // kept, so the theme and the size are not part of it.
 type boardCache struct {
-	view *taskview.View
-	opts taskview.BoardOptions
-	rep  core.KanbanReport
+	view  *taskview.View
+	opts  taskview.BoardOptions
+	rep   core.KanbanReport
+	shown []core.KanbanColumn
+	byID  map[string][2]int // card ID -> [colIdx, rowIdx] in shown
+}
+
+func queryEqual(a, b query.Query) bool {
+	if len(a.Words) != len(b.Words) || len(a.Preds) != len(b.Preds) {
+		return false
+	}
+	for i := range a.Words {
+		if a.Words[i] != b.Words[i] {
+			return false
+		}
+	}
+	for i := range a.Preds {
+		ap, bp := a.Preds[i], b.Preds[i]
+		if ap.Field != bp.Field || ap.Neg != bp.Neg || ap.Op != bp.Op || ap.Col != bp.Col || !slices.Equal(ap.Values, bp.Values) {
+			return false
+		}
+	}
+	return true
+}
+
+func boardOptsEqual(a, b taskview.BoardOptions) bool {
+	return a.Group == b.Group && a.ShowClosed == b.ShowClosed && queryEqual(a.Query, b.Query)
+}
+
+func (s *tasksSection) ensureBoardCache() *boardCache {
+	c := &s.kb.cache
+	o := taskview.BoardOptions{Query: s.currentQuery().q, Group: s.kb.group, ShowClosed: s.kb.showClosed}
+	if c.view == nil || c.view != s.list.view || !boardOptsEqual(c.opts, o) {
+		rep := s.list.view.Board(o)
+		shown := shownColumns(rep)
+		totalCards := 0
+		for _, col := range shown {
+			totalCards += len(col.Cards)
+		}
+		byID := make(map[string][2]int, totalCards)
+		for ci, col := range shown {
+			for ri := range col.Cards {
+				byID[col.Cards[ri].ID] = [2]int{ci, ri}
+			}
+		}
+		*c = boardCache{view: s.list.view, opts: o, rep: rep, shown: shown, byID: byID}
+	}
+	return c
 }
 
 // board is the board as it now stands. The footer, the view and every key ask for it, so it is built once
 // per snapshot and set of options; callers must not change it.
 func (s *tasksSection) board() core.KanbanReport {
-	c := &s.kb.cache
-	o := taskview.BoardOptions{Query: s.currentQuery().q, Group: s.kb.group, ShowClosed: s.kb.showClosed}
-	if c.view == nil || c.view != s.list.view || !reflect.DeepEqual(c.opts, o) {
-		*c = boardCache{view: s.list.view, opts: o, rep: s.list.view.Board(o)}
-	}
-	return c.rep
+	return s.ensureBoardCache().rep
 }
 
 // shownColumns are the columns drawn: folded ones (closed, until Z) are a count in the query line.
@@ -100,11 +140,24 @@ func (s *tasksSection) place(cols []core.KanbanColumn) (ci, ri int, card core.Ka
 		return 0, 0, core.KanbanCard{}, false
 	}
 	if k.sel != "" {
-		for i, c := range cols {
-			for j := range c.Cards {
-				if c.Cards[j].ID == k.sel {
-					k.col, k.row = i, j
-					return i, j, c.Cards[j], true
+		// O(1) fast path: selection is still at its remembered (col, row).
+		if k.col >= 0 && k.col < len(cols) && k.row >= 0 && k.row < len(cols[k.col].Cards) && cols[k.col].Cards[k.row].ID == k.sel {
+			return k.col, k.row, cols[k.col].Cards[k.row], true
+		}
+		// O(1) cache lookup when cols comes from the cached board.
+		if loc, found := k.cache.byID[k.sel]; found && loc[0] < len(cols) && loc[1] < len(cols[loc[0]].Cards) && cols[loc[0]].Cards[loc[1]].ID == k.sel {
+			k.col, k.row = loc[0], loc[1]
+			return loc[0], loc[1], cols[loc[0]].Cards[loc[1]], true
+		}
+		// If cols is the exact cached slice and the ID wasn't in byID, it isn't present.
+		sameCached := len(cols) == len(k.cache.shown) && len(cols) > 0 && &cols[0] == &k.cache.shown[0]
+		if !sameCached {
+			for i, c := range cols {
+				for j := range c.Cards {
+					if c.Cards[j].ID == k.sel {
+						k.col, k.row = i, j
+						return i, j, c.Cards[j], true
+					}
 				}
 			}
 		}
@@ -132,7 +185,7 @@ func (s *tasksSection) place(cols []core.KanbanColumn) (ci, ri int, card core.Ka
 // kanbanKey handles the board's keys; false means the key is not the board's.
 func (s *tasksSection) kanbanKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	l := &s.list
-	cols := shownColumns(s.board())
+	cols := s.ensureBoardCache().shown
 	ci, ri, card, has := s.place(cols)
 	kb := &s.kb
 	switch {
@@ -305,15 +358,17 @@ func cardMarks(th Theme, k core.KanbanCard) string {
 	var p string
 	switch {
 	case k.BlockedBy > 0:
-		p = th.G("⊘") + fmt.Sprint(k.BlockedBy)
+		p = th.G("⊘") + strconv.Itoa(k.BlockedBy)
 	case k.Blocked:
 		p = th.G("⊘") + th.G("↑")
 	}
 	if k.Blocks > 0 {
-		p += th.G("→") + fmt.Sprint(k.Blocks)
+		p += th.G("→") + strconv.Itoa(k.Blocks)
 	}
 	return p
 }
+
+var kbPrioTags = [10]string{"P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9"}
 
 // cardLines are a card's two lines, styled (and plain, which the selected card is drawn from).
 func (s *tasksSection) cardLines(k core.KanbanCard, byStatus bool) (styled1, plain1, title string) {
@@ -322,7 +377,13 @@ func (s *tasksSection) cardLines(k core.KanbanCard, byStatus bool) (styled1, pla
 	if !byStatus {
 		head = th.G1(taskGlyph(k.Status)) + " " + head
 	}
-	prio, marks := fmt.Sprintf("P%d", k.Priority), cardMarks(th, k)
+	var prio string
+	if k.Priority >= 0 && k.Priority < len(kbPrioTags) {
+		prio = kbPrioTags[k.Priority]
+	} else {
+		prio = "P" + strconv.Itoa(k.Priority)
+	}
+	marks := cardMarks(th, k)
 	plain1, styled1 = head+prio, head+prio
 	if pk, ok := taskPriorityKind(k.Priority); ok {
 		styled1 = head + th.Text(pk, prio)
@@ -343,14 +404,21 @@ func (s *tasksSection) cardLines(k core.KanbanCard, byStatus bool) (styled1, pla
 }
 
 // columnBody is one column's content: its counts, then three rows per card (two lines and a gap),
-// windowed around the selected card when it is the active column. Only the cards in the window are drawn.
+// windowed around the selected card when it is the active column. Only the visible window is
+// allocated and drawn, even when a column holds tens of thousands of cards.
 func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw, rows int) []string {
 	th := s.th
-	var lines []string
+	summaryLine := ""
+	first := 0
 	if sum := columnSummary(th, c); sum != "" {
-		lines = append(lines, th.Text(KindMuted, s.th.Trunc(sum, iw)))
+		summaryLine = th.Text(KindMuted, s.th.Trunc(sum, iw))
+		first = 1
 	}
 	if len(c.Cards) == 0 {
+		var lines []string
+		if first == 1 {
+			lines = append(lines, summaryLine)
+		}
 		if s.currentQuery().text != "" { // the query is the only filter the board takes: esc clears it
 			lines = append(lines, emptyFilterHint(th, "cards", "esc to clear it", iw)...)
 		} else {
@@ -359,34 +427,55 @@ func (s *tasksSection) columnBody(c core.KanbanColumn, byStatus, active bool, iw
 		return clipLines(th, lines, rows)
 	}
 	const cardRows = 3
-	first, cursor, top := len(lines), 0, 0
+	cursor, top := 0, 0
 	if active {
 		top = s.kb.top
-		for i := range c.Cards {
-			if c.Cards[i].ID == s.kb.sel {
-				cursor = first + cardRows*i + 1
+		if s.kb.row >= 0 && s.kb.row < len(c.Cards) && c.Cards[s.kb.row].ID == s.kb.sel {
+			cursor = first + cardRows*s.kb.row + 1
+		} else {
+			for i := range c.Cards {
+				if c.Cards[i].ID == s.kb.sel {
+					cursor = first + cardRows*i + 1
+					break
+				}
 			}
 		}
 	}
-	lines = append(lines, make([]string, cardRows*len(c.Cards))...)
-	lo, hi := windowSpan(len(lines), cursor, rows, top)
+	totalLines := first + cardRows*len(c.Cards)
+	lo, hi := windowSpan(totalLines, cursor, rows, top)
+	if active {
+		s.kb.top = lo
+	}
+	vis := make([]string, hi-lo, hi-lo+1)
+	if first == 1 && lo == 0 && hi > 0 {
+		vis[0] = summaryLine
+	}
 	for i := max(lo-first, 0) / cardRows; i < len(c.Cards) && first+cardRows*i < hi; i++ {
-		k, at := c.Cards[i], lines[first+cardRows*i:]
+		k := c.Cards[i]
+		y0 := first + cardRows*i
 		st, pl, title := s.cardLines(k, byStatus)
+		var r0, r1 string
 		if active && k.ID == s.kb.sel {
-			at[0], at[1] = th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+pl, iw), iw)), th.Selected.Render(padTo(s.th.Trunc("  "+title, iw), iw))
+			r0 = th.Selected.Render(padTo(s.th.Trunc(s.th.GS("▸ ")+pl, iw), iw))
+			r1 = th.Selected.Render(padTo(s.th.Trunc("  "+title, iw), iw))
 		} else {
 			t := "  " + title
 			if k.Status == "closed" {
 				t = th.Text(KindMuted, t)
 			}
-			at[0], at[1] = "  "+st, t
+			r0, r1 = "  "+st, t
+		}
+		if y0 >= lo && y0 < hi {
+			vis[y0-lo] = r0
+		}
+		if y1 := y0 + 1; y1 >= lo && y1 < hi {
+			vis[y1-lo] = r1
 		}
 	}
-	if active {
-		return windowLines(th, lines, cursor, rows, &s.kb.top)
+	if hidden := totalLines - (hi - lo); hidden > 0 && rows >= 2 {
+		vis = append(vis, th.moreMarker(hidden))
 	}
-	return clipLines(th, lines, rows)
+	return vis
 }
 
 // columnSummary is the WIP counts of a column: urgent (P0 and P1) and held by a dependency.
@@ -493,14 +582,15 @@ func (s *tasksSection) kanbanView() (out string) {
 	}()
 	th, w := s.th, s.width()
 	l := &s.list
-	rep := s.board()
+	bc := s.ensureBoardCache()
+	rep := bc.rep
 	h := s.bodyH(s.noticeText())
 	panelH := h
 	if h > 0 {
 		panelH = max(h-2, 1)
 	}
 	body := []string{s.strip(w), s.kbQueryLine(rep, w)}
-	cols := shownColumns(rep)
+	cols := bc.shown
 	ci, _, card, has := s.place(cols)
 	byStatus := rep.Group == taskview.GroupStatus
 	rowsOf := func(ph int) int { // content rows of a panel panelH tall
@@ -557,13 +647,26 @@ func joinPanels(ps [][]string) []string {
 	if len(ps) == 0 {
 		return nil
 	}
+	if len(ps) == 1 {
+		return ps[0]
+	}
 	out := make([]string, len(ps[0]))
-	for _, p := range ps {
-		for i := range out {
+	var b strings.Builder
+	for i := range out {
+		total := 0
+		for _, p := range ps {
 			if i < len(p) {
-				out[i] += p[i]
+				total += len(p[i])
 			}
 		}
+		b.Reset()
+		b.Grow(total)
+		for _, p := range ps {
+			if i < len(p) {
+				b.WriteString(p[i])
+			}
+		}
+		out[i] = b.String()
 	}
 	return out
 }
