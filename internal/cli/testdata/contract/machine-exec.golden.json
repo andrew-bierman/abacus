@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "host": "macmini.tailnet.ts.net",
+  "argv": [
+    "echo",
+    "hi"
+  ],
+  "exit": 0,
+  "stdout": "hi\n",
+  "stderr": "",
+  "duration_ms": 12
+}
