@@ -490,6 +490,33 @@ func reuseLegacyCopy(ctx context.Context, name string) (string, error) {
 	return "", nil
 }
 
+// findLegacyCopy reports a verified legacy hash-dir copy of name, read-only:
+// addonStatus must never write, so unlike reuseLegacyCopy it does not install
+// the copy into addons/<name>.
+func findLegacyCopy(name string) string {
+	root, err := ToolsDir()
+	if err != nil {
+		return ""
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !hashDirRE.MatchString(e.Name()) {
+			continue
+		}
+		dir := filepath.Join(root, e.Name())
+		if _, err := statInstalled(dir, name); err != nil {
+			continue
+		}
+		if p, err := verifyInstalled(dir, name); err == nil && legacyHashMatches(name, p) {
+			return p
+		}
+	}
+	return ""
+}
+
 // legacyHashLookup returns the compiled-in extracted-binary hash for name on
 // platform. It is a variable so tests can pin a known file's hash.
 var legacyHashLookup = func(name, platform string) (string, bool) {

@@ -92,7 +92,7 @@ func addonStatus(name string) AddonStatus {
 		s.Installed, s.Source, s.Path = true, "PATH", p
 		return s
 	}
-	if p, err := reuseLegacyCopy(context.Background(), name); err == nil && p != "" {
+	if p := findLegacyCopy(name); p != "" {
 		s.Installed, s.Source, s.Path = true, "addon", p
 		return s
 	}
