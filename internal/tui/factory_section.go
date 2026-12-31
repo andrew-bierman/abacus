@@ -222,7 +222,7 @@ func readFactorySnapshot(
 	in.HostSpend = hostSpend
 
 	snap := core.BuildFactorySnapshot(in)
-	if !demo {
+	if !demo && lm != nil {
 		if argv := tuiFactoryAdapterArgv(); len(argv) > 0 {
 			if lanes, attn, ok := readTUIAdapter(ctx, argv); ok {
 				snap = core.MergeAdapterReads(snap, lanes, attn)
