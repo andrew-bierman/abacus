@@ -282,6 +282,13 @@ func TestCompletionScriptsParse(t *testing.T) {
 			if err != nil {
 				t.Skipf("%s is not installed", sh)
 			}
+			// A mise shim (fish on this machine) needs its global config
+			// from the real HOME; under testhome isolation it reports no
+			// version set. Skip shells that cannot even start, rather
+			// than fail on the shim's config lookup.
+			if err := exec.Command(bin, "--version").Run(); err != nil {
+				t.Skipf("%s is not runnable under the isolated HOME: %v", sh, err)
+			}
 			file := filepath.Join(t.TempDir(), "abacus."+sh)
 			if err := os.WriteFile(file, []byte(completionFor(t, sh)), 0o600); err != nil {
 				t.Fatal(err)
