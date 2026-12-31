@@ -196,6 +196,62 @@ func TestFactoryBridgeHistoryPhaseCrashLoop(t *testing.T) {
 	}
 }
 
+func TestFactoryBridgeHistoryNewestFirstDuration(t *testing.T) {
+	// History is naturally newest-first: the span must still be first->last,
+	// not the last row seen.
+	v := View{History: History{Runs: []HistoryRun{
+		{Issue: "ac-1", State: "failed", UpdatedAt: ago(time.Hour)},
+		{Issue: "ac-1", State: "failed", UpdatedAt: ago(2 * time.Hour)},
+		{Issue: "ac-1", State: "failed", UpdatedAt: ago(3 * time.Hour)},
+	}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	if len(res.Anomalies) != 1 || res.Anomalies[0].Kind != "crash_loop" || res.Anomalies[0].Duration != "2h" || res.Anomalies[0].Since != ago(3*time.Hour) {
+		t.Fatalf("newest-first history span: %+v", res.Anomalies)
+	}
+}
+
+func TestFactoryBridgeRunVsHistoryCrashLoopDedupes(t *testing.T) {
+	v := View{Snapshot: Snapshot{Runs: []Run{{Issue: "ac-1", State: "failed", Phase: "ci", Machine: "h1", Attempt: 3, LastEventAt: ago(time.Minute)}}},
+		History: History{Runs: []HistoryRun{
+			{Issue: "ac-1", State: "failed", UpdatedAt: ago(time.Hour)},
+			{Issue: "ac-1", State: "failed", UpdatedAt: ago(2 * time.Hour)},
+			{Issue: "ac-1", State: "failed", UpdatedAt: ago(3 * time.Hour)},
+		}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	var loops []FactoryAnomaly
+	for _, a := range res.Anomalies {
+		if a.Kind == "crash_loop" {
+			loops = append(loops, a)
+		}
+	}
+	if len(loops) != 1 || loops[0].Host != "h1" {
+		t.Fatalf("live + history crash loop should dedupe to one on h1: %+v (all %+v)", loops, res.Anomalies)
+	}
+}
+
+func TestFactoryBridgeHistoryPhaseIsTerminalOnly(t *testing.T) {
+	v := View{History: History{Runs: []HistoryRun{
+		// Stage names containing fail/error words are not failures.
+		{Issue: "ac-1", Phase: "error handling", Attempt: 1, UpdatedAt: ago(time.Hour)},
+		{Issue: "ac-1", Phase: "failover", Attempt: 1, UpdatedAt: ago(2 * time.Hour)},
+		{Issue: "ac-1", Phase: "terror", Attempt: 1, UpdatedAt: ago(3 * time.Hour)},
+		// Terminal phases, newest first, do form a loop with the right span.
+		{Issue: "ac-2", Phase: "failed: ci", Attempt: 1, UpdatedAt: ago(time.Hour)},
+		{Issue: "ac-2", Phase: "failed: ci", Attempt: 2, UpdatedAt: ago(2 * time.Hour)},
+		{Issue: "ac-2", Phase: "failed: ci", Attempt: 3, UpdatedAt: ago(3 * time.Hour)},
+	}}}
+	res := BuildFactoryBridge(v, bridgeNow)
+	var loops []FactoryAnomaly
+	for _, a := range res.Anomalies {
+		if a.Kind == "crash_loop" {
+			loops = append(loops, a)
+		}
+	}
+	if len(loops) != 1 || loops[0].Issue != "ac-2" || loops[0].Duration != "2h" {
+		t.Fatalf("only terminal phases should loop: %+v (all %+v)", loops, res.Anomalies)
+	}
+}
+
 func TestFactoryBridgeFutureLastEventFallsBackToActivity(t *testing.T) {
 	v := View{Snapshot: Snapshot{Runs: []Run{
 		{Issue: "ac-1", State: "running", LastEventAt: bridgeNow.Add(10 * time.Minute).Format(time.RFC3339), LastActivityAt: ago(10 * time.Minute)},

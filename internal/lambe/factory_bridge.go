@@ -250,10 +250,25 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 			if h.Attempt > a.maxAttempt {
 				a.maxAttempt = h.Attempt
 			}
-			if a.first == "" || clean(h.UpdatedAt) < a.first {
-				a.first = clean(h.UpdatedAt)
+			if updated := clean(h.UpdatedAt); updated != "" {
+				if a.first == "" || updated < a.first {
+					a.first = updated
+				}
+				if updated > a.last {
+					a.last = updated
+				}
 			}
-			a.last = clean(h.UpdatedAt)
+		}
+	}
+	// History rows carry no host, so a history crash loop inherits the host
+	// of a live run for the same issue: the dedup key (kind, host, issue)
+	// then collapses the live and history reports into one anomaly.
+	liveHost := make(map[string]string, len(v.Snapshot.Runs))
+	for _, r := range v.Snapshot.Runs {
+		if id := clean(r.Issue); id != "" {
+			if _, ok := liveHost[id]; !ok {
+				liveHost[id] = hostOf(r.Machine, r.Origin)
+			}
 		}
 	}
 	for id, a := range byIssue {
@@ -265,7 +280,7 @@ func BuildFactoryBridge(v View, now time.Time) FactoryBridgeResult {
 				}
 			}
 			add(FactoryAnomaly{Kind: "crash_loop", Code: "repeated_failures", Severity: SeverityCritical,
-				Issue: id, Reason: fmt.Sprintf("crash loop: %d failed runs in history", a.failures),
+				Issue: id, Host: liveHost[id], Reason: fmt.Sprintf("crash loop: %d failed runs in history", a.failures),
 				Since: a.first, Duration: dur,
 				Hint: "inspect the failing phase before retrying; repeated attempts rarely fix themselves"})
 		}
@@ -327,9 +342,22 @@ func isFailedOutcome(h HistoryRun) bool {
 		}
 	}
 	// Projection rows (stopped, interrupted) carry the result as the phase, with no state/outcome.
-	phase := strings.ToLower(clean(h.Phase))
-	return strings.Contains(phase, "fail") || strings.Contains(phase, "error") ||
-		strings.Contains(phase, "stopped") || strings.Contains(phase, "interrupted")
+	// Only a terminal phase counts: a bare token ("interrupted") or a token
+	// followed by detail ("stopped: gate red", "failed: ci"). A phase merely
+	// containing a word ("error handling", "failover", "terror") is a stage
+	// name, not a failure.
+	fields := strings.Fields(strings.ToLower(clean(h.Phase)))
+	if len(fields) == 0 {
+		return false
+	}
+	first := fields[0]
+	hadPunct := strings.HasSuffix(first, ":") || strings.HasSuffix(first, ".") || strings.HasSuffix(first, "!")
+	first = strings.TrimRight(first, ":.!;")
+	switch first {
+	case "failed", "failure", "error", "stopped", "interrupted":
+		return len(fields) == 1 || hadPunct
+	}
+	return false
 }
 
 // parseAge returns the age of a run's last event/activity, preferring the
