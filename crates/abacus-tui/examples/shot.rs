@@ -29,7 +29,7 @@ fn main() {
         Box::new(LeasesTab::demo()),
         Box::new(QueuesTab::demo()),
         Box::new(AgentsTab::demo()),
-        Box::new(FactoryTab::demo_placeholder()),
+        Box::new(FactoryTab::demo()),
     ];
     let idx = match tab_name {
         "board" => 0,

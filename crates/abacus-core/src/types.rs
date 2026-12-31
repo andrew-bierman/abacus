@@ -292,6 +292,8 @@ pub struct QueueItem {
     pub blocked: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine: String,
+    #[serde(skip, default)]
+    pub blockers: Vec<String>,
     #[serde(flatten)]
     pub origin: Origin,
 }
@@ -305,6 +307,8 @@ pub struct Attention {
     pub detail: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine: String,
+    #[serde(skip, default)]
+    pub since: String,
     #[serde(flatten)]
     pub origin: Origin,
 }

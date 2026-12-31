@@ -602,6 +602,7 @@ pub fn queues_report() -> QueuesReport {
                 id: "Q-2".into(),
                 title: "blocked task".into(),
                 blocked: true,
+                blockers: vec!["api-9".into()],
                 ..Default::default()
             },
         ],
@@ -609,6 +610,7 @@ pub fn queues_report() -> QueuesReport {
             issue: "T-2".into(),
             reason: "gate_failed".into(),
             detail: "gh:pr rejected: merge conflict".into(),
+            since: "2026-11-19T11:00:00Z".into(),
             ..Default::default()
         }],
         history: vec![

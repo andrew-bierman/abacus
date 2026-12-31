@@ -43,7 +43,9 @@ fn agents_shows_attention_sort_and_rate_limits() {
 #[test]
 fn factory_shows_needs_you_and_lanes() {
     let text = render(FactoryTab::demo());
-    assert!(text.contains("T-2"), "{text}");
+    assert!(text.contains("Needs You / Blocked (5)"), "{text}");
+    assert!(text.contains("Live Lanes 8 · 2 hosts"), "{text}");
     assert!(text.contains("operators-mac"), "{text}");
-    assert!(text.contains("needs you"), "{text}");
+    assert!(text.contains("blocked by api-9"), "{text}");
+    assert!(text.contains("Card Stream"), "{text}");
 }
