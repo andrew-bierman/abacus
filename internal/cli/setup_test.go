@@ -298,7 +298,7 @@ func TestSetupRepairJSONFailuresCarryAnErrorObject(t *testing.T) {
 
 type gateOnlyQueues struct{ *modtest.Fake }
 
-func (gateOnlyQueues) Domain() core.DomainID         { return core.DomainQueues }
+func (gateOnlyQueues) Domain() core.DomainID             { return core.DomainQueues }
 func (gateOnlyQueues) Guide(context.Context) *core.Guide { return nil }
 
 type doneGuider struct {
