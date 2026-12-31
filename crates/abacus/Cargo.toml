@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 abacus-core.workspace = true
 abacus-tui.workspace = true
+tui-kit.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde_json.workspace = true
