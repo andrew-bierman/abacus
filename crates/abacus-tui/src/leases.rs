@@ -1,59 +1,147 @@
-//! The Leases tab: held, stale and free leases.
-//!
-//! Demo data matches `abacus-go leases --demo --json`.
+//! The Leases tab: held, stale and free leases, with workspace placements.
 
+use abacus_core::{Lease, LeasesReport, WorkspaceItem, WorkspaceReport, demo_workspace, leases_report};
+use tui_kit::ratatui::Frame;
 use tui_kit::ratatui::crossterm::event::{KeyCode, KeyEvent};
-use tui_kit::{Binding, Cursor, Flow, Row, Sidebar, blank, bold, line, seg, selectable};
+use tui_kit::ratatui::layout::Rect;
+use tui_kit::ratatui::style::Style;
+use tui_kit::ratatui::text::{Line, Span};
+use tui_kit::{Binding, Flow, MUTED, PINK, TEXT};
+use unicode_width::UnicodeWidthStr;
 
-use crate::{Tab, TabView};
-
-#[derive(Clone, Debug)]
-pub struct Lease {
-    pub resource: String,
-    pub state: String,
-    pub holder: Option<String>,
-    pub expires_at: Option<String>,
-}
+use crate::Tab;
+use crate::render::{draw_lines, pane, split_panes};
 
 pub struct LeasesTab {
-    leases: Vec<Lease>,
-    cursor: Cursor,
-    show_detail: bool,
+    report: LeasesReport,
+    workspace: WorkspaceReport,
+    cursor: usize,
+    scroll: usize,
 }
 
 impl LeasesTab {
-    pub fn demo_placeholder() -> Self { Self::demo() }
-
     pub fn demo() -> Self {
+        let report = leases_report();
+        let items: Vec<WorkspaceItem> = report
+            .leases
+            .iter()
+            .map(|l| WorkspaceItem::new("lease", &l.resource))
+            .collect();
+        let workspace = demo_workspace(&items);
         LeasesTab {
-            leases: vec![
-                Lease { resource: "dm-zoj".into(), state: "held".into(), holder: Some("bot-scheduler-01".into()), expires_at: Some("12m".into()) },
-                Lease { resource: "dm-00h".into(), state: "held".into(), holder: Some("agent-notebook-1".into()), expires_at: Some("3m".into()) },
-                Lease { resource: "dm-1k2".into(), state: "stale".into(), holder: Some("claude-mac".into()), expires_at: None },
-                Lease { resource: "ac-9x1".into(), state: "free".into(), holder: None, expires_at: None },
-            ],
-            cursor: Cursor::default(),
-            show_detail: false,
+            report,
+            workspace,
+            cursor: 0,
+            scroll: 0,
         }
     }
 
-    fn counts(&self) -> (usize, usize, usize) {
-        (
-            self.leases.iter().filter(|l| l.state == "held").count(),
-            self.leases.iter().filter(|l| l.state == "stale").count(),
-            self.leases.iter().filter(|l| l.state == "free").count(),
-        )
+    fn item(lease: &Lease) -> WorkspaceItem {
+        WorkspaceItem::new("lease", &lease.resource)
     }
 
-    fn detail(&self, idx: usize) -> Vec<Row> {
-        let l = &self.leases[idx];
-        vec![
-            line(bold(&l.resource, tui_kit::TEXT)),
-            line(seg(format!("state: {}", l.state), tui_kit::MUTED)),
-            blank(),
-            Row::new(vec![seg(format!("{:<13}", "holder"), tui_kit::MUTED), seg(l.holder.clone().unwrap_or_else(|| "-".into()), tui_kit::TEXT)]),
-            Row::new(vec![seg(format!("{:<13}", "expires"), tui_kit::MUTED), seg(l.expires_at.clone().unwrap_or_else(|| "-".into()), tui_kit::TEXT)]),
-        ]
+    fn list_lines(&self, width: usize) -> Vec<Line<'static>> {
+        let leases = &self.report.leases;
+        if leases.is_empty() {
+            return vec![Line::from(Span::styled("no leases held", Style::new().fg(MUTED)))];
+        }
+        let state_w = leases.iter().map(|l| l.state.width()).max().unwrap_or(0).max(4) + 2;
+        let res_w = leases.iter().map(|l| l.resource.width()).max().unwrap_or(0);
+        let mut out = Vec::new();
+        for (i, l) in leases.iter().enumerate() {
+            let marker = if i == self.cursor { "▸ " } else { "  " };
+            let badge = format!(" {:<w$} ", l.state, w = state_w - 2);
+            let holder = l.holder.as_str();
+            let expiry = l.expires_at.as_str();
+            let prefix = format!(
+                "{marker}{badge}  {:<res_w$}  {holder}",
+                l.resource,
+            );
+            let mut line = prefix;
+            if !expiry.is_empty() {
+                let pad = width.saturating_sub(line.width() + expiry.width());
+                if pad > 0 {
+                    line.push_str(&" ".repeat(pad));
+                }
+                line.push_str(expiry);
+            }
+            let style = if i == self.cursor {
+                Style::new().fg(PINK)
+            } else {
+                Style::new().fg(TEXT)
+            };
+            out.push(Line::from(Span::styled(line, style)));
+        }
+        out
+    }
+
+    fn detail_lines(&self, lease: &Lease) -> Vec<Line<'static>> {
+        let item = Self::item(lease);
+        let field = |label: &str, value: &str| {
+            Line::from(vec![
+                Span::styled(format!("{label:<12}"), Style::new().fg(MUTED)),
+                Span::styled(
+                    if value.is_empty() { "-".to_string() } else { value.to_string() },
+                    Style::new().fg(TEXT),
+                ),
+            ])
+        };
+        let holder_label = if lease.state == "stale" {
+            "last holder"
+        } else {
+            "holder"
+        };
+        let mut out = vec![
+            Line::from(Span::styled(
+                format!(
+                    "{}  {}",
+                    if lease.resource.is_empty() { "-" } else { &lease.resource },
+                    lease.state
+                ),
+                Style::new().fg(TEXT),
+            )),
+            Line::default(),
+            field(holder_label, &lease.holder),
+            field("expires", &lease.expires_at),
+        ];
+        let (placed, cands) = self.workspace.for_item(&item);
+        out.push(Line::default());
+        if let Some(p) = placed {
+            let where_text = if p.label.is_empty() { &p.session } else { &p.label };
+            out.push(field("where", where_text));
+            if !p.host.is_empty() {
+                out.push(field("host", &p.host));
+            }
+            if !p.session.is_empty() && p.session != p.label {
+                out.push(field("session", &p.session));
+            }
+            if !p.tab.is_empty() {
+                out.push(field("tab", &p.tab));
+            }
+            let word = match p.r#match.as_str() {
+                "exact" => "exact",
+                "label" => "by label",
+                "host-not-configured" => "machine not configured",
+                other => other,
+            };
+            out.push(field("match", word));
+        } else if !cands.is_empty() {
+            out.push(field("where", &format!("ambiguous: {} claim it", cands.len())));
+            for c in cands {
+                let where_text = if c.label.is_empty() { &c.session } else { &c.label };
+                let mut line = format!("  {where_text}");
+                if !c.host.is_empty() {
+                    line.push_str(&format!(" @ {}", c.host));
+                }
+                out.push(Line::from(Span::styled(line, Style::new().fg(TEXT))));
+            }
+        } else {
+            out.push(Line::from(vec![
+                Span::styled(format!("{:<12}", "where"), Style::new().fg(MUTED)),
+                Span::styled("not placed", Style::new().fg(MUTED)),
+            ]));
+        }
+        out
     }
 }
 
@@ -66,66 +154,51 @@ impl Tab for LeasesTab {
         "Leases"
     }
 
-    fn render(&mut self, w: u16, _h: u16) -> TabView {
-        self.cursor.clamp(self.leases.len());
-        let (held, stale, free) = self.counts();
-        let body: Vec<Row> = self
-            .leases
-            .iter()
-            .enumerate()
-            .map(|(i, l)| {
-                let mut left = vec![
-                    seg(format!("({})  ", l.state), tui_kit::MUTED),
-                    seg(l.resource.clone(), tui_kit::TEXT),
-                ];
-                if let Some(holder) = &l.holder {
-                    left.push(seg(format!("  {holder}"), tui_kit::MUTED));
-                }
-                if let Some(exp) = &l.expires_at {
-                    left.push(seg(format!("  {exp}"), tui_kit::MUTED));
-                }
-                selectable(Row::new(left), i == self.cursor.at)
-            })
-            .collect();
-        let detail = self.leases.get(self.cursor.at).map(|_| self.detail(self.cursor.at)).unwrap_or_default();
-        TabView {
-            sidebar: Sidebar {
-                header: vec![line(seg(
-                    format!("{held} held, {stale} stale, {free} free"),
-                    tui_kit::MUTED,
-                ))],
-                body,
-                selected: self.cursor.at,
-                footer: Vec::new(),
-            },
-            detail,
-            show_detail: tui_kit::is_narrow(w) && self.show_detail,
-            scroll: 0,
+    fn direct(&self) -> bool {
+        true
+    }
+
+    fn draw(&mut self, frame: &mut Frame, area: Rect) {
+        self.cursor = self.cursor.min(self.report.leases.len().saturating_sub(1));
+        let title = format!("Leases · {}", self.report.header.summary);
+        let (left, right) = split_panes(area);
+        let inner = pane(frame, left, &title, true);
+        let width = inner.width as usize;
+        let mut lines = self.list_lines(width);
+        let skip = self.scroll.min(lines.len().saturating_sub(1));
+        lines = lines.split_off(skip.min(lines.len()));
+        draw_lines(frame, inner, lines);
+        if let Some(right) = right {
+            let inner = pane(frame, right, "Lease", false);
+            if let Some(lease) = self.report.leases.get(self.cursor) {
+                draw_lines(frame, inner, self.detail_lines(lease));
+            }
         }
+    }
+
+    fn render(&mut self, _w: u16, _h: u16) -> crate::TabView {
+        crate::TabView::default()
     }
 
     fn key(&mut self, key: KeyEvent) -> Flow {
         match key.code {
-            KeyCode::Char('j') | KeyCode::Down => self.cursor.down(1, self.leases.len()),
-            KeyCode::Char('k') | KeyCode::Up => self.cursor.up(1),
-            KeyCode::Enter => self.show_detail = !self.show_detail,
-            KeyCode::Esc => self.show_detail = false,
+            KeyCode::Char('j') | KeyCode::Down => {
+                if self.cursor + 1 < self.report.leases.len() {
+                    self.cursor += 1;
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::PageDown => self.scroll = self.scroll.saturating_add(8),
+            KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(8),
             _ => {}
         }
         Flow::Continue
     }
 
     fn bindings(&self) -> Vec<Binding<()>> {
-        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| Binding { action: (), keys, show, short, help };
-        vec![
-            b(&["j", "down"], "↑↓", "move", "move between leases"),
-            b(&["enter"], "enter", "details", "open the selected lease"),
-            b(&["r"], "r", "refresh", "refresh the leases"),
-        ]
-    }
-
-    fn header_right(&self) -> Vec<tui_kit::ratatui::text::Span<'static>> {
-        let (held, stale, free) = self.counts();
-        vec![seg(format!("{held} held · {stale} stale · {free} free"), tui_kit::MUTED)]
+        let b = |keys: &'static [&'static str], show: &'static str, short: &'static str, help: &'static str| {
+            Binding { action: (), keys, show, short, help }
+        };
+        vec![b(&["j", "down"], "↑/↓", "move", "move between leases")]
     }
 }

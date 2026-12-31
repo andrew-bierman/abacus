@@ -13,6 +13,7 @@ pub mod snapshot;
 pub mod tree;
 pub mod types;
 pub mod view;
+pub mod workspace;
 
 pub use demo::{
     agents_at, board_report, demo_agents, demo_snapshot, factory_at, insights_report,
@@ -29,3 +30,4 @@ pub use snapshot::{
 pub use tree::guide;
 pub use types::*;
 pub use view::{age, sort_rows, Sort, SortKey, View};
+pub use workspace::*;

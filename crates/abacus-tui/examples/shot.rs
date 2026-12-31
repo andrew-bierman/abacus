@@ -26,7 +26,7 @@ fn main() {
     let tabs: Vec<Box<dyn Tab>> = vec![
         Box::new(BoardTab::demo()),
         Box::new(tasks),
-        Box::new(LeasesTab::demo_placeholder()),
+        Box::new(LeasesTab::demo()),
         Box::new(QueuesTab::demo_placeholder()),
         Box::new(AgentsTab::demo_placeholder()),
         Box::new(FactoryTab::demo_placeholder()),
