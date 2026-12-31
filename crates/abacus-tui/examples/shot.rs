@@ -24,7 +24,7 @@ fn main() {
     let tasks = TasksTab::demo();
     let summary = format!("fleet · {}", tasks.summary());
     let tabs: Vec<Box<dyn Tab>> = vec![
-        Box::new(BoardTab::demo_placeholder()),
+        Box::new(BoardTab::demo()),
         Box::new(tasks),
         Box::new(LeasesTab::demo_placeholder()),
         Box::new(QueuesTab::demo_placeholder()),
