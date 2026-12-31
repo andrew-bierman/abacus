@@ -406,22 +406,36 @@ struct HostStrip: View {
 struct RateLimitStrip: View {
     let limits: [RateLimit]
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: Space.lg) {
-                ForEach(limits, id: \.harness) { l in
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: Space.sm) {
-                            HStack { Safe(l.harness).font(.sectionTitle); if l.stale == true { Pill("out of date", tone: .warning) } }
-                            LimitGauge(title: "5 hours", pct: l.fiveHourPct, resets: l.fiveHourResetsAt, stale: l.stale == true)
-                            LimitGauge(title: Self.windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
-                        }.frame(width: Layout.gaugeCard)
-                    }
+        // Scroll only when the cards don't fit: an always-visible scroll bar ignores `.scrollIndicators(.hidden)`
+        // and would otherwise cover the foot of the cards.
+        ViewThatFits(in: .horizontal) {
+            cards
+            ScrollView(.horizontal) { cards.padding(.bottom, Self.scrollBarRoom) }
+                .scrollIndicators(.hidden)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true) // as tall as its cards, so the table below keeps the room
+    }
+    private var cards: some View {
+        HStack(alignment: .top, spacing: Space.lg) {
+            ForEach(limits, id: \.harness) { l in
+                GroupBox {
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        HStack { Safe(l.harness).font(.sectionTitle); if l.stale == true { Pill("out of date", tone: .warning) } }
+                        LimitGauge(title: "5 hours", pct: l.fiveHourPct, resets: l.fiveHourResetsAt, stale: l.stale == true)
+                        LimitGauge(title: Self.windowTitle(l.longWindowMinutes), pct: l.sevenDayPct, resets: l.sevenDayResetsAt, stale: l.stale == true)
+                    }.frame(width: Layout.gaugeCard)
                 }
             }
-            .screenInset()
         }
-        .scrollIndicators(.hidden)
-        .fixedSize(horizontal: false, vertical: true) // as tall as its cards, so the table below keeps the room
+        .screenInset()
+    }
+    private static var scrollBarRoom: CGFloat {
+        #if os(macOS)
+        NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        #else
+        0
+        #endif
     }
     nonisolated static func windowTitle(_ minutes: Int?) -> String {
         guard let m = minutes else { return "7 days" }

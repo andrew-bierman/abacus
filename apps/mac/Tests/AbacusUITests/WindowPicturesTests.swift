@@ -107,6 +107,8 @@ import Testing
         expectFits(w, width: Layout.windowMinWidth, "inspector-700")
         try picture(w, "tasks-700-inspector")
         model.taskInspectorOpen = false
+        try await settle(w)
+        expectFits(w, width: Layout.windowMinWidth, "inspector-closed-again") // the sidebar's return must not widen the window
         w.setContentSize(NSSize(width: 1240, height: Self.height))
         try await settle(w)
         #expect(!model.narrowWindow && model.taskInspectorOpen)

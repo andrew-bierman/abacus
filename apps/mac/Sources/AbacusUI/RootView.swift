@@ -27,6 +27,8 @@ public struct RootView: View {
     var updates: UpdateModel?
     /// The sidebar as the user left it; a narrow window with the inspector open hides it without forgetting this.
     @State private var sidebarChoice = NavigationSplitViewVisibility.all
+    /// True while the inspector takes room, including while it slides away.
+    @State private var inspectorTakesRoom = false
 
     public init(model: AppModel, updates: UpdateModel? = nil, onTryDemo: (() -> Void)? = nil, onLeaveDemo: (() -> Void)? = nil) {
         self.model = model
@@ -97,11 +99,15 @@ public struct RootView: View {
         .onChange(of: model.restoration) { restored = model.restorationJSON }
     }
 
+    /// A narrow window has no room for the sidebar beside the inspector. It stays away until a closing inspector has
+    /// gone, or the window would widen itself to hold all three panes for that moment.
+    private var sidebarHidden: Bool { model.narrowWindow && (inspectorShown.wrappedValue || inspectorTakesRoom) }
+
     private var sidebarVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(
-            get: { model.narrowWindow && inspectorShown.wrappedValue ? .detailOnly : sidebarChoice },
+            get: { sidebarHidden ? .detailOnly : sidebarChoice },
             set: { new in
-                if model.narrowWindow && inspectorShown.wrappedValue {
+                if sidebarHidden {
                     guard new != .detailOnly else { return } // the split view repeating what it was told
                     inspectorShown.wrappedValue = false // asking for the sidebar puts the inspector away
                 }
@@ -131,6 +137,13 @@ public struct RootView: View {
             }
         } detail: {
             detailContainer
+        }
+        .task(id: inspectorShown.wrappedValue) {
+            if !inspectorShown.wrappedValue {
+                try? await Task.sleep(for: Motion.paneClose)
+                if Task.isCancelled { return }
+            }
+            inspectorTakesRoom = inspectorShown.wrappedValue
         }
         #if os(macOS)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.windowWidthChanged($0) }
