@@ -20,11 +20,12 @@ func main() {
 		Version string           `json:"version"`
 		Repo    string           `json:"repo,omitempty"`
 		License string           `json:"license,omitempty"`
+		Kind    string           `json:"kind,omitempty"`
 		Assets  map[string]asset `json:"assets,omitempty"`
 	}
 	tools := make([]tool, 0, len(core.AddonPins))
 	for _, p := range core.AddonPins {
-		t := tool{Name: p.Name, Version: p.Version, Repo: p.Repo, License: p.License}
+		t := tool{Name: p.Name, Version: p.Version, Repo: p.Repo, License: p.License, Kind: p.Kind}
 		if len(p.Assets) > 0 {
 			t.Assets = map[string]asset{}
 			for k, a := range p.Assets {

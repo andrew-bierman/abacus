@@ -2,12 +2,12 @@ package lambe
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
+
+	"github.com/andrew-bierman/abacus/internal/testhome"
 )
 
 // Tests use an isolated ABACUS_TOOLS_DIR (set by the test harness), so no installed add-on leaks in.
-func TestMain(m *testing.M) {
-	os.Setenv("ABACUS_TOOLS_DIR", filepath.Join(os.TempDir(), "abacus-test-tools-"+filepath.Base(os.Args[0])))
-	os.Exit(m.Run())
-}
+// Tests run with an isolated HOME and XDG_* dirs (see internal/testhome),
+// so no test writes into the real ~/.local/share/abacus.
+func TestMain(m *testing.M) { os.Exit(testhome.Isolate(m)) }

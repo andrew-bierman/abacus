@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/andrew-bierman/abacus/internal/testhome"
 )
 
 // The tests below run the real program: the test binary starts itself as abacus (see TestMain), with an
@@ -23,7 +25,9 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
-	code := m.Run()
+	// Isolated HOME/XDG_* for the parent run (see internal/testhome);
+	// child processes get their own isolated homes from the harnesses.
+	code := testhome.Isolate(m)
 	removeBuiltAbacus()
 	os.Exit(code)
 }
