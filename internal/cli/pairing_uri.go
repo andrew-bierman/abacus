@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 )
 
@@ -91,8 +92,8 @@ func ParsePairingURI(raw string) (PairingURI, error) {
 	if err != nil {
 		return p, fmt.Errorf("invalid pairing URI: %w", err)
 	}
-	if !strings.EqualFold(u.Scheme, "abacus") {
-		return p, fmt.Errorf("pairing URI scheme must be %q, got %q", "abacus", u.Scheme)
+	if !strings.EqualFold(u.Scheme, brand.Name) {
+		return p, fmt.Errorf("pairing URI scheme must be %q, got %q", brand.Name, u.Scheme)
 	}
 	if !strings.EqualFold(u.Host, "pair") {
 		return p, fmt.Errorf("pairing URI host must be %q, got %q", "pair", u.Host)
