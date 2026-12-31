@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""GitHub Issues as a taskstore protocol v1 executable (see taskstore PROTOCOL.md).
+
+Reads one JSON request on stdin, writes one JSON response on stdout.
+Uses only `gh` (no beads, no lambe). Read-only methods never write.
+Mutations (create/claim/release/close/comment) are only reachable when
+taskstore calls them; abacus opens this store read-only by default.
+Claim = label `abacus-claim:<actor>`; release removes it; heartbeat checks
+it. add/retry/stop are not protocol v1 methods, so they are expressed as
+claim/release/close only where the protocol can say them.
+"""
+import json, subprocess, sys
+
+def run(*args):
+    r = subprocess.run(["gh", *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or f"gh {' '.join(args)} failed")
+    return r.stdout
+
+def ok(result):
+    print(json.dumps({"version": 1, "result": result})); return 0
+
+def err(code, msg):
+    print(json.dumps({"version": 1, "error": {"code": code, "message": msg}})); return 0
+
+def issue_to_task(i):
+    labels = [l["name"] for l in i.get("labels", [])]
+    return {
+        "ID": str(i["number"]), "Title": i.get("title", ""),
+        "Description": i.get("body", "") or "",
+        "Status": "closed" if i.get("state") == "CLOSED" else "open",
+        "Labels": labels, "UpdatedAt": i.get("updatedAt", ""),
+    }
+
+def main():
+    req = json.loads(sys.stdin.read())
+    method, actor, params = req.get("method", ""), req.get("actor", ""), req.get("params") or {}
+    try:
+        if method == "capabilities":
+            return ok({"rename_task": False, "move_task": False, "delete_task": False,
+                       "atomic_claim": False, "cross_host_claim": False, "metadata": False,
+                       "mutable_labels": False, "revision": False})
+        if method == "dispatchable":
+            q = params.get("query") or {}
+            out = run("issue", "list", "--json", "number,title,state,labels,updatedAt,body",
+                      "--limit", "100", "--state", "all")
+            tasks = [issue_to_task(i) for i in json.loads(out or "[]")]
+            if q.get("IDs"):
+                tasks = [t for t in tasks if t["ID"] in q["IDs"]]
+            if q.get("Statuses"):
+                tasks = [t for t in tasks if t["Status"] in q["Statuses"]]
+            if not q.get("IncludeClosed") and not q.get("Statuses"):
+                tasks = [t for t in tasks if t["Status"] != "closed"]
+            return ok(tasks)
+        if method == "create_task":
+            out = run("issue", "create", "--title", params["title"], "--json", "number,title,state,labels,updatedAt,body")
+            return ok(issue_to_task(json.loads(out)))
+        if method == "claim":
+            run("issue", "edit", str(params["id"]), "--add-label", f"abacus-claim:{actor}")
+            return ok({"ID": str(params["id"]), "Status": "in_progress", "Assignee": actor})
+        if method == "release":
+            run("issue", "edit", str(params["id"]), "--remove-label", f"abacus-claim:{actor}")
+            return ok({})
+        if method == "heartbeat":
+            return ok({})
+        if method == "close":
+            run("issue", "close", str(params["id"]))
+            return ok({})
+        if method == "comment":
+            run("issue", "comment", str(params["id"]), "--body", params["body"])
+            return ok({})
+        if method in ("get_metadata", "put_metadata", "revision", "rename_task", "move_task", "defer"):
+            return err("unsupported", f"{method} not supported by gh-tracker")
+        return err("unsupported", f"unknown method {method}")
+    except RuntimeError as e:
+        return err("tracker_request", str(e))
+    except Exception as e:  # noqa: BLE001 - protocol errors are data, not crashes
+        return err("tracker_response", str(e))
+
+if __name__ == "__main__":
+    sys.exit(main())

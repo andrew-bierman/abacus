@@ -11,7 +11,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "addon", "skill", "setup", "init", "up", "probe", "config", "schema", "serve", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "addon", "pack", "skill", "setup", "init", "up", "probe", "config", "schema", "serve", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "export", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}

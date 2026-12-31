@@ -1,0 +1,7 @@
+{
+  "name": "github",
+  "tracker": "command",
+  "addons": [],
+  "config": {},
+  "notes": "Plain GitHub Issues via gh, as a taskstore protocol v1 executable (scripts/gh-tracker). Set ABACUS_TRACKER_COMMAND to it. Read-only by default; add/retry/stop only where the protocol can express them."
+}

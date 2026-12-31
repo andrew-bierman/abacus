@@ -1,0 +1,7 @@
+{
+  "name": "factory",
+  "tracker": "files",
+  "addons": ["lambe"],
+  "config": {},
+  "notes": "Default files tracker (taskstore files adapter, .tasks/) plus lambe. No bd, no daemon. Agent choice is yours: set agent_command in config."
+}

@@ -121,6 +121,7 @@ first run:
   probe       test NAME runs a configured probe or preset (test --all: every one); presets | list show them
   tool        run an add-on tool as it is: list | NAME [--project NAME] ARGS... (bd, beads-lease, lambe, board, abtop, rex); for agents
   addon       opt-in tools: list | install NAME | remove NAME (pinned, sha256-verified; none is required)
+  pack        declarative packs: list | show NAME | install NAME [--yes] | remove NAME
   skill       the agent skill: show | path | install
   rex         layout: open the cockpit tabs in a terminal workspace (optional); --new NAME
   config      settings: list|get|set|unset|edit|schema|example|path; plain config says where the files are
@@ -242,6 +243,8 @@ func dispatch(args []string, d Deps) int {
 		return runRex(rest, d)
 	case "addon":
 		return runAddon(rest, d)
+	case "pack":
+		return runPack(rest, d)
 	case "tool":
 		return runTool(rest, d)
 	case "skill":

@@ -74,6 +74,8 @@ func completionVerbs(cmd string) []string {
 		return probeVerbs
 	case "addon":
 		return []string{"list", "install", "remove"}
+	case "pack":
+		return []string{"list", "show", "install", "remove"}
 	case "tool":
 		names := []string{"list"}
 		for _, t := range core.BridgeTools {

@@ -133,7 +133,21 @@ Run with no arguments, `abacus` prints this same short list first.
 
 Doctor checks connections and finds setup steps. It lives in Settings, not in a tab: a health indicator at the right of the TUI's tab bar shows when something needs attention, and `D` (or `:doctor`) opens Settings > Doctor (in the Mac app: the Health item at the foot of the sidebar, or Help > Doctor, Shift-Command-D). `abacus doctor` is unchanged, and `--tab doctor` and `--section=doctor` work everywhere (`diagnostics` is still accepted as an alias). Until first-run setup is done (no tracker is connected yet) it shows "Finish setup" instead of a failure count, and the parts you have not set up yet are listed as `skip` with the next step. `abacus doctor` exits 1 only when a check really fails (a broken tool, an unreadable or invalid config file, a tool that cannot run); an unfinished setup alone exits 0.
 
-The release is just the `abacus` binary. Beads, Lambe, beads-lease, the Vercel Board CLI and abtop are opt-in add-ons: `abacus addon install <name>` (pinned, sha256-verified), or put a copy on your `PATH`. See [add-ons](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
+The release is just the `abacus` binary.
+
+## Trackers, through taskstore
+
+Abacus reaches trackers through [taskstore](https://github.com/andrew-bierman/taskstore)
+v0.4.0 — one Go interface over `bd`, `br`, `tk`, a protocol v1 executable, or the
+dependency-free `files` adapter (one JSON file per task). Abacus invents no task
+spec of its own; taskstore's is the spec. `files` is the default only where
+nothing is configured or detected (no `.beads/`, no `.tickets/`, no
+`ABACUS_TRACKER_ADAPTER`/`ABACUS_TRACKER_COMMAND`). `bd` keeps its own
+`--readonly export` path where taskstore would lose data (bulk comments,
+design/notes/acceptance — taskstore#16); everything else goes through taskstore,
+read-only, with a scrubbed environment. `tk` (wedow/ticket, MIT) is an optional
+add-on, pinned and checksum-verified. See [write your own tracker](docs/write-your-own-tracker.md)
+and `abacus pack` for declarative packs. Beads, Lambe, beads-lease, the Vercel Board CLI and abtop are opt-in add-ons: `abacus addon install <name>` (pinned, sha256-verified), or put a copy on your `PATH`. See [add-ons](docs/built-in-tools.md) and [agent monitoring](docs/agents.md).
 
 ### All workspaces
 

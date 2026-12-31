@@ -21,6 +21,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/taskview"
+	"github.com/andrew-bierman/abacus/internal/trackerstore"
 )
 
 // Options configure the module; every process boundary is injectable.
@@ -644,6 +645,18 @@ func (m *Module) allTasks(ctx context.Context) (core.TasksReport, error) {
 // Snapshot reads the whole tracker once (`bd --readonly export`) for the Tasks list and detail.
 // Every view derives from this one read, so they cannot disagree about what is blocked or ready.
 func (m *Module) Snapshot(ctx context.Context) (core.TaskSnapshot, error) {
+	// Non-bd trackers (files default, tk, protocol v1 command) read through
+	// taskstore; bd-dolt keeps the export path, which carries bulk comments,
+	// design/notes/acceptance that taskstore List drops (taskstore#16).
+	if dir := m.TrackerDir(); dir != "" && !trackerstore.IsDefault(dir) && trackerstore.AdapterOf(dir) != "bd-dolt" {
+		tasks, err := trackerstore.ListAll(ctx, dir)
+		if err != nil {
+			return core.TaskSnapshot{}, err
+		}
+		snap := trackerstore.ToSnapshot(tasks, time.Now(), filepath.Base(dir))
+		snap.Root, _ = filepath.Abs(dir)
+		return snap, nil
+	}
 	if nc := m.configMissing(); nc != nil {
 		return core.TaskSnapshot{}, nc
 	}
