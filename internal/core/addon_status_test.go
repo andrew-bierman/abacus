@@ -34,3 +34,54 @@ func TestAddonStatusReportsOverrideAndPATH(t *testing.T) {
 		t.Fatalf("absent status = %+v", s)
 	}
 }
+
+// #11: addonStatus must not call a bad installed file "installed" (the
+// InstalledAddon check behind it refuses symlinks and group-writable files),
+// and a verified sidecar copy must be reported as source "sidecar".
+func TestAddonStatusRefusesBadInstalledFileAndReportsSidecar(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(ToolsDirEnv, root)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("PATH", t.TempDir())
+	dst, err := InstallTestAddon("bd", "#!/bin/sh\necho real\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := addonStatus("bd"); !s.Installed || s.Source != "addon" || s.Path != dst {
+		t.Fatalf("good installed status = %+v", s)
+	}
+	if err := os.Chmod(dst, 0o770); err != nil {
+		t.Fatal(err)
+	}
+	if s := addonStatus("bd"); s.Installed || s.Source != "" {
+		t.Fatalf("group-writable installed file reported as installed: %+v", s)
+	}
+	if err := os.Chmod(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dst); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(root, "real-bd")
+	if err := os.WriteFile(src, []byte("#!/bin/sh\necho real\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if s := addonStatus("bd"); s.Installed || s.Source != "" {
+		t.Fatalf("symlinked installed file reported as installed: %+v", s)
+	}
+	// Sidecar: a verified copy next to the executable, PATH empty.
+	side := t.TempDir()
+	if err := os.WriteFile(filepath.Join(side, "lambe"), []byte("#!/bin/sh\necho lambe\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := SidecarDirs
+	SidecarDirs = func() []string { return []string{side} }
+	t.Cleanup(func() { SidecarDirs = old })
+	if s := addonStatus("lambe"); !s.Installed || s.Source != "sidecar" {
+		t.Fatalf("sidecar status = %+v", s)
+	}
+}
