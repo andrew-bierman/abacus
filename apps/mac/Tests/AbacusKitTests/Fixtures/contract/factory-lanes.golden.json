@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "lanes": [
+    {
+      "host": "example",
+      "active_count": 1,
+      "blocked_count": 0,
+      "stalled_count": 0,
+      "items": [
+        {
+          "key": "example-1",
+          "kind": "run",
+          "id": "example-1",
+          "host": "example",
+          "state": "running",
+          "tone": "ok"
+        }
+      ]
+    }
+  ]
+}
