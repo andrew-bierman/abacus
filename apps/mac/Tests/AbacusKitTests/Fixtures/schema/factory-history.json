@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "FactoryHistoryItem": {
+      "properties": {
+        "attempt": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: factory adapter history --json",
+  "properties": {
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/FactoryHistoryItem"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "history",
+    "schema_version"
+  ],
+  "title": "factory-history",
+  "type": "object",
+  "x-abacus-schema": 1
+}
