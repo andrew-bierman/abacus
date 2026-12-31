@@ -10,7 +10,8 @@ use std::collections::HashSet;
 use abacus_core::types::InsightsReport;
 use abacus_core::{
     GraphView, KanbanReport, Sort, TaskDetailReport, TaskListReport, TaskRef, TaskRow,
-    TaskSnapshot, TaskTreeReport, View, age, demo_snapshot,
+    TaskSnapshot, TaskTreeReport, View, WorkspaceItem, WorkspaceReport, age, demo_snapshot,
+    demo_workspace,
 };
 use chrono::{DateTime, Utc};
 use tui_kit::ratatui::Frame;
@@ -101,6 +102,7 @@ fn title_with_progress(r: &TaskRow) -> String {
 
 pub struct TasksTab {
     view: View,
+    workspace: Option<WorkspaceReport>,
     insights: Option<InsightsReport>,
     preset: usize,
     sort: Sort,
@@ -126,6 +128,7 @@ impl TasksTab {
     pub fn new(snapshot: TaskSnapshot) -> Self {
         TasksTab {
             view: View::build(snapshot, Utc::now()),
+            workspace: None,
             insights: None,
             preset: 0,
             sort: Sort::default_sort(),
@@ -150,7 +153,13 @@ impl TasksTab {
 
     pub fn demo() -> Self {
         let snap = demo_snapshot();
+        let ws_items: Vec<WorkspaceItem> = snap
+            .issues
+            .iter()
+            .map(|i| WorkspaceItem::new("task", &i.id))
+            .collect();
         let mut t = TasksTab::new(snap);
+        t.workspace = Some(demo_workspace(&ws_items));
         t.insights = Some(abacus_core::demo::insights_report());
         t
     }
@@ -463,7 +472,7 @@ impl TasksTab {
         }
     }
 
-    fn draw_detail(&self, frame: &mut Frame, area: Rect, d: Option<TaskDetailReport>) {
+    fn draw_detail(&mut self, frame: &mut Frame, area: Rect, d: Option<TaskDetailReport>) {
         let Some(d) = d else {
             draw_line(frame, area, text("No detail for this task.", MUTED));
             return;
@@ -609,17 +618,64 @@ impl TasksTab {
                 }
             }
         }
+        if let Some(ws) = &self.workspace {
+            let item = WorkspaceItem::new("task", &r.id);
+            let label = |name: &str, value: String, color| {
+                Line::from(vec![
+                    seg(format!("{name:<8}"), MUTED),
+                    seg(value, color),
+                ])
+            };
+            lines.push(Line::from(""));
+            lines.push(section_line("Workspace"));
+            if let Some(p) = ws.placements.iter().find(|p| p.item == item) {
+                let where_text = if p.label.is_empty() { p.session.clone() } else { p.label.clone() };
+                lines.push(label("where", where_text, TEXT));
+                if !p.host.is_empty() {
+                    lines.push(label("host", p.host.clone(), TEXT));
+                }
+                if !p.session.is_empty() && p.session != p.label {
+                    lines.push(label("session", p.session.clone(), TEXT));
+                }
+                if !p.tab.is_empty() {
+                    lines.push(label("tab", p.tab.clone(), TEXT));
+                }
+                let word = match p.r#match.as_str() {
+                    "exact" => "exact",
+                    "label" => "by label",
+                    "host-not-configured" => "machine not configured",
+                    other => other,
+                };
+                lines.push(label("match", word.to_string(), MUTED));
+            } else if let Some(a) = ws.ambiguous.iter().find(|a| a.item == item) {
+                lines.push(label("where", format!("ambiguous: {} claim it", a.candidates.len()), AMBER));
+                for c in &a.candidates {
+                    let where_text = if c.label.is_empty() { &c.session } else { &c.label };
+                    let mut line = format!("  {where_text}");
+                    if !c.host.is_empty() {
+                        line.push_str(&format!(" @ {}", c.host));
+                    }
+                    lines.push(text(line, TEXT));
+                }
+            } else {
+                lines.push(label("where", "not placed".to_string(), MUTED));
+            }
+        }
         let height = area.height as usize;
         let total = lines.len();
-        let scroll = self.detail_scroll.min(total.saturating_sub(1));
-        let mut visible: Vec<Line<'static>> = lines.into_iter().skip(scroll).take(height).collect();
-        if total > height
-            && scroll + height < total
-            && let Some(last) = visible.last_mut()
-        {
-            let hidden = total - height - scroll;
-            *last = faint(format!("  ↕ +{hidden} more"));
-        }
+        let scroll = self.detail_scroll.min(total.saturating_sub(height));
+        self.detail_scroll = scroll;
+        let visible: Vec<Line<'static>> = if total <= height {
+            lines
+        } else if scroll + height >= total {
+            lines.into_iter().skip(scroll).take(height).collect()
+        } else {
+            let n = height.saturating_sub(1).max(1);
+            let hidden = total - scroll - n;
+            let mut vis: Vec<Line<'static>> = lines.into_iter().skip(scroll).take(n).collect();
+            vis.push(faint(format!("  ↕ +{hidden} more")));
+            vis
+        };
         draw_lines(frame, area, visible);
     }
 
@@ -654,7 +710,7 @@ impl TasksTab {
                 let r = Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(1));
                 let title = format!("{}  {}", c.title, c.count);
                 let inner = pane(frame, r, &title, true);
-                let lines = self.column_lines(c, ci, inner.width as usize, true);
+                let lines = self.column_lines(c, ci, inner.width as usize);
                 let rows = inner.height as usize;
                 let visible = window_slice(lines, self.cursor, rows);
                 draw_lines(frame, inner, visible);
@@ -674,7 +730,7 @@ impl TasksTab {
             let title = format!("{} {}", col.title, col.count);
             let inner = pane(frame, r, &title, ci == self.kanban_col);
             x += w;
-            let lines = self.column_lines(col, ci, inner.width as usize, false);
+            let lines = self.column_lines(col, ci, inner.width as usize);
             let rows = inner.height as usize;
             let visible = window_slice(lines, self.cursor, rows);
             draw_lines(frame, inner, visible);
@@ -686,7 +742,6 @@ impl TasksTab {
         col: &abacus_core::KanbanColumn,
         ci: usize,
         inner_w: usize,
-        active_only: bool,
     ) -> Vec<Line<'static>> {
         let mut lines: Vec<Line<'static>> = Vec::new();
         let mut note = Vec::new();
@@ -709,8 +764,7 @@ impl TasksTab {
         for (i, card) in col.cards.iter().enumerate() {
             let sel = ci == self.kanban_col
                 && i == self.cursor.min(col.cards.len().saturating_sub(1));
-            let active = !active_only || sel;
-            let marker = if active { "▸ " } else { "  " };
+            let marker = if sel { "▸ " } else { "  " };
             let dep = {
                 let mut s = String::new();
                 if card.blocked_by > 0 {
@@ -1617,8 +1671,16 @@ impl Tab for TasksTab {
         Flow::Continue
     }
 
+    fn bindings_for(&self, _width: usize) -> Vec<Binding<()>> {
+        let mut out = self.bindings();
+        if self.mode == ViewMode::Kanban {
+            out.retain(|b| !b.keys.contains(&"esc"));
+        }
+        out
+    }
+
     fn bindings(&self) -> Vec<Binding<()>> {
-        match self.mode {
+        let mut out = match self.mode {
             ViewMode::List => vec![
                 binding(&["/"], "/", "filter", "filter tasks"),
                 binding(&["h", "l"], "h/l", "fold", "fold or unfold the selected epic"),
@@ -1630,31 +1692,40 @@ impl Tab for TasksTab {
                 binding(&["f"], "f", "preset", "cycle quick filter"),
             ],
             ViewMode::Kanban => vec![
-                binding(&["/"], "/", "filter", "filter cards"),
-                binding(&["h", "l"], "h/l", "column", "previous or next column"),
                 binding(&["H", "L"], "H/L", "move card", "move card (read only in demo)"),
-                binding(&["v"], "v", "view", "cycle list, kanban, graph, insights"),
-                binding(&["g"], "g", "group", "group cards"),
+                binding(&["h", "l"], "h/l", "column", "previous or next column"),
+                binding(&["j", "k"], "↑/↓", "move", "move between cards"),
+                binding(&["enter"], "enter", "details", "toggle card details"),
+                binding(&["s"], "s", "group", "group cards"),
                 binding(&["Z"], "Z", "closed", "show or hide closed cards"),
-                binding(&["s", "S"], "s/S", "sort", "next sort key; S reverses"),
+                binding(&["g"], "g", "graph", "open the graph view"),
+                binding(&["/"], "/", "filter", "filter cards"),
+                binding(&["v"], "v", "view", "cycle list, kanban, graph, insights"),
+                binding(&["esc"], "esc", "back", "back to list"),
             ],
             ViewMode::Graph => vec![
                 binding(&["g"], "g", "whole", "toggle whole tracker graph"),
                 binding(&["enter"], "enter", "open", "open the selected task"),
                 binding(&["[" , "]"], "[ ]", "depth", "change neighborhood depth"),
+                binding(&["j", "k"], "↑/↓", "move", "move between graph nodes"),
                 binding(&["h", "l"], "h/l", "sibling", "previous or next node"),
                 binding(&["v"], "v", "view", "cycle list, kanban, graph, insights"),
                 binding(&["esc"], "esc", "back", "back to list"),
             ],
             ViewMode::Insights => vec![
                 binding(&["v"], "v", "view", "cycle list, kanban, graph, insights"),
+                binding(&["enter"], "enter", "open task", "open the selected task"),
                 binding(&["g"], "g", "graph", "open the graph view"),
                 binding(&["s", "S"], "s/S", "sort", "sort insights"),
-                binding(&["enter"], "enter", "open task", "open the selected task"),
+                binding(&["j", "k"], "↑/↓", "move", "move between insights rows"),
                 binding(&["n"], "n", "new", "new task"),
                 binding(&["o"], "o", "full view", "full view"),
+                binding(&["r"], "r", "refresh", "refresh insights"),
             ],
-        }
+        };
+        out.push(binding(&["d"], "d", "describe", "describe the selected task"));
+        out.push(binding(&["y"], "y", "json", "show the selected task as JSON"));
+        out
     }
 
     fn header_right(&self) -> Vec<Span<'static>> {
