@@ -9,6 +9,31 @@ import (
 	"testing"
 )
 
+// Front-ends sit on core, never the reverse: core and the tool modules must not
+// import a UI library or a front-end package, so another GUI can reuse them unchanged.
+func TestLogicPackagesImportNoUI(t *testing.T) {
+	banned := []string{"charmbracelet", "internal/tui"}
+	for _, dir := range []string{".", "../lambe", "../bd", "../beadslease", "../cli", "../demo", "../rex", "../taskview", "../query", "../serve"} {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			af, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, imp := range af.Imports {
+				for _, b := range banned {
+					if strings.Contains(imp.Path.Value, b) {
+						t.Errorf("%s imports %s", f, imp.Path.Value)
+					}
+				}
+			}
+		}
+	}
+}
+
 // The lambe adapter is an out-of-process program: no package under
 // internal/ (core, CLI, TUI, app, serve) may import it, and it imports no
 // internal/ package itself. The contract is the only meeting point.
