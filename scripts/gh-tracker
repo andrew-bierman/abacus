@@ -25,15 +25,38 @@ def err(code, msg):
 
 def issue_to_task(i):
     labels = [l["name"] for l in i.get("labels", [])]
-    return {
+    status = "closed" if i.get("state") == "CLOSED" else "open"
+    assignee = ""
+    for name in labels:
+        if name.startswith("abacus-claim:"):
+            assignee = name[len("abacus-claim:"):]
+            if status != "closed":
+                status = "in_progress"
+            break
+    task = {
         "ID": str(i["number"]), "Title": i.get("title", ""),
         "Description": i.get("body", "") or "",
-        "Status": "closed" if i.get("state") == "CLOSED" else "open",
+        "Status": status,
         "Labels": labels, "UpdatedAt": i.get("updatedAt", ""),
     }
+    if assignee:
+        task["Assignee"] = assignee
+    return task
+
+def list_issues():
+    out = run("issue", "list", "--json", "number,title,state,labels,updatedAt,body",
+              "--limit", "100", "--state", "all")
+    issues = json.loads(out or "[]")
+    if len(issues) >= 100:
+        # gh issue list has no offset/paginate flag; warn rather than
+        # silently truncating the dispatch front.
+        print("gh-tracker: warning: truncated at 100 issues (gh issue list has no pagination)", file=sys.stderr)
+    return issues
 
 def main():
     req = json.loads(sys.stdin.read())
+    if req.get("version") != 1:
+        return err("unsupported", "protocol version must be 1")
     method, actor, params = req.get("method", ""), req.get("actor", ""), req.get("params") or {}
     try:
         if method == "capabilities":
@@ -42,13 +65,12 @@ def main():
                        "mutable_labels": False, "revision": False})
         if method == "dispatchable":
             q = params.get("query") or {}
-            out = run("issue", "list", "--json", "number,title,state,labels,updatedAt,body",
-                      "--limit", "100", "--state", "all")
-            tasks = [issue_to_task(i) for i in json.loads(out or "[]")]
+            tasks = [issue_to_task(i) for i in list_issues()]
             if q.get("IDs"):
                 tasks = [t for t in tasks if t["ID"] in q["IDs"]]
             if q.get("Statuses"):
-                tasks = [t for t in tasks if t["Status"] in q["Statuses"]]
+                wanted = {"open" if s == "ready" else s for s in q["Statuses"]}
+                tasks = [t for t in tasks if t["Status"] in wanted]
             if not q.get("IncludeClosed") and not q.get("Statuses"):
                 tasks = [t for t in tasks if t["Status"] != "closed"]
             return ok(tasks)
@@ -62,6 +84,13 @@ def main():
             run("issue", "edit", str(params["id"]), "--remove-label", f"abacus-claim:{actor}")
             return ok({})
         if method == "heartbeat":
+            out = run("issue", "view", str(params["id"]), "--json", "labels")
+            labels = [l["name"] for l in json.loads(out or "{}").get("labels", [])]
+            want = f"abacus-claim:{actor}" if actor else None
+            if want and want not in labels:
+                return err("not_owner", f"issue {params['id']} is not claimed by {actor}")
+            if not want and not any(l.startswith("abacus-claim:") for l in labels):
+                return err("not_owner", f"issue {params['id']} has no claim")
             return ok({})
         if method == "close":
             run("issue", "close", str(params["id"]))
