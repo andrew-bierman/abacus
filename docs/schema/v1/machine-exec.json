@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The --json output of: machines adapter exec --json",
+  "properties": {
+    "argv": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "demo": {
+      "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise",
+      "type": "boolean"
+    },
+    "duration_ms": {
+      "type": "integer"
+    },
+    "exit": {
+      "type": "integer"
+    },
+    "host": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "stderr": {
+      "type": "string"
+    },
+    "stdout": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "argv",
+    "duration_ms",
+    "exit",
+    "host",
+    "schema_version",
+    "stderr",
+    "stdout"
+  ],
+  "title": "machine-exec",
+  "type": "object",
+  "x-abacus-schema": 1
+}
