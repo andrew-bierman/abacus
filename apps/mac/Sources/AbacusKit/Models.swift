@@ -538,6 +538,8 @@ public struct AddonSummary: Codable, Sendable, Equatable {
     public var verified: Int
     public var elsewhere: [String]?
     public var unusable: [String]?
+    public var preparing: [String]?
+    public var line: String
 }
 
 public struct WorkspaceItem: Codable, Sendable, Equatable {
@@ -632,6 +634,7 @@ public struct Report: Codable, Sendable, Equatable {
     public var version: String
     public var modules: [Module]
     public var bundled: Bundled?
+    public var addons: AddonSummary?
     public var overview: Overview?
     public var domains: StatusDomains?
     public var contract: ContractInfo?

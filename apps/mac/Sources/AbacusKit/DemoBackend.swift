@@ -297,6 +297,7 @@ public actor DemoBackend: AbacusAPI {
                 elsewhere: nil,
                 unusable: nil
             ),
+            addons: nil,
             overview: nil,
             domains: nil,
             contract: ContractInfo(
@@ -366,6 +367,7 @@ public actor DemoBackend: AbacusAPI {
             version: "demo-in-process",
             modules: [],
             bundled: nil,
+            addons: nil,
             overview: nil,
             domains: domains,
             contract: nil,
