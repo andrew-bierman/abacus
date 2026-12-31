@@ -47,21 +47,21 @@ func TestAddonSummaryCountsReadyCopies(t *testing.T) {
 		}
 		return core.SummarizeAddons(mods)
 	}
-	if b := sum(allTools(core.SourceAddon)); b.Line != "Add-ons: 5 of 5 ready" || !b.Complete() || b.Verified != 5 {
+	if b := sum(allTools(core.SourceAddon)); b.Line != "Add-ons: 6 of 6 ready" || !b.Complete() || b.Verified != 6 {
 		t.Fatalf("%+v", b)
 	}
 	es := allTools(core.SourceAddon)
 	es[idx("lambe")] = readyEntry("lambe", core.SourceOverride)
-	if b := sum(es); b.Line != "Add-ons: 4 of 5 ready; 1 using your own copy (lambe)" || !b.Complete() {
+	if b := sum(es); b.Line != "Add-ons: 5 of 6 ready; 1 using your own copy (lambe)" || !b.Complete() {
 		t.Fatalf("%+v", b)
 	}
 	es[idx("beads-lease")] = absentEntry("beads-lease", "x")
-	if b := sum(es); !b.Complete() || b.Line != "Add-ons: 3 of 5 ready; 1 using your own copy (lambe); 1 not installed yet (beads-lease)" {
+	if b := sum(es); !b.Complete() || b.Line != "Add-ons: 4 of 6 ready; 1 using your own copy (lambe); 1 not installed yet (beads-lease)" {
 		t.Fatalf("%+v", b)
 	}
 	// A configured-but-absent tool is unusable and blocks Complete.
 	es[idx("beads-lease")] = core.Entry{Module: &modtest.Fake{IDStr: "beads-lease"}, Detection: core.Detection{State: core.Absent, Detail: "x", Configured: true}}
-	if b := sum(es); b.Complete() || b.Line != "Add-ons: 3 of 5 ready; 1 using your own copy (lambe); 1 not installed (beads-lease)" {
+	if b := sum(es); b.Complete() || b.Line != "Add-ons: 4 of 6 ready; 1 using your own copy (lambe); 1 not installed (beads-lease)" {
 		t.Fatalf("%+v", b)
 	}
 	if b := sum(allTools(core.SourceDemo)); b.Line != "Add-ons: demo data, nothing to check" || !b.Complete() {
@@ -72,7 +72,7 @@ func TestAddonSummaryCountsReadyCopies(t *testing.T) {
 	for _, id := range core.KnownTools {
 		absent = append(absent, absentEntry(id, "x"))
 	}
-	if b := sum(absent); b.Line != "Add-ons: 0 of 5 ready; 5 not installed yet (bd, lambe, beads-lease, board, abtop)" || len(b.Unusable) != 0 || len(b.NotInstalled) != 5 {
+	if b := sum(absent); b.Line != "Add-ons: 0 of 6 ready; 6 not installed yet (bd, lambe, beads-lease, board, abtop, tk)" || len(b.Unusable) != 0 || len(b.NotInstalled) != 6 {
 		t.Fatalf("all-absent summary = %+v", b)
 	}
 }
@@ -88,7 +88,7 @@ func TestAbsentAddonSaysHowToAddIt(t *testing.T) {
 	if o.Ready || !strings.Contains(o.Headline, "abacus addon install lambe") {
 		t.Fatalf("%q", o.Headline)
 	}
-	if o.Addons.Line != "Add-ons: 4 of 5 ready; 1 not installed (lambe)" {
+	if o.Addons.Line != "Add-ons: 5 of 6 ready; 1 not installed (lambe)" {
 		t.Fatalf("%q", o.Addons.Line)
 	}
 	// An absent tool nobody configured is not a problem at all.
@@ -124,7 +124,7 @@ func TestVersionJSONCarriesTheAddonSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	addons, _ := m["addons"].(map[string]any)
-	if m["schema_version"] != float64(1) || addons["line"] != "Add-ons: 5 of 5 ready" || addons["verified"] != float64(5) {
+	if m["schema_version"] != float64(1) || addons["line"] != "Add-ons: 6 of 6 ready" || addons["verified"] != float64(6) {
 		t.Fatalf("%v", m)
 	}
 }

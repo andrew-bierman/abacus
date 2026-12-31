@@ -21,11 +21,12 @@ import (
 	"github.com/andrew-bierman/abacus/internal/demo"
 	"github.com/andrew-bierman/abacus/internal/lambe"
 	"github.com/andrew-bierman/abacus/internal/serve"
+	"github.com/andrew-bierman/abacus/internal/testhome"
 )
 
-func TestMain(m *testing.M) {
-	os.Exit(m.Run())
-}
+// Tests run with an isolated HOME and XDG_* dirs (see internal/testhome),
+// so no test writes into the real ~/.local/share/abacus.
+func TestMain(m *testing.M) { os.Exit(testhome.Isolate(m)) }
 
 var fixedNow = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
 

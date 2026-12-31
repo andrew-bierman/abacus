@@ -57,7 +57,7 @@ func anyFlag(names ...string) func([]string) bool {
 }
 
 // verbCommands are the commands whose first word is a verb. An unlisted verb of one of them is unclassified.
-var verbCommands = map[string]bool{"queues": true, "tasks": true, "board": true, "config": true, "rex": true, "skill": true, "addon": true}
+var verbCommands = map[string]bool{"queues": true, "tasks": true, "board": true, "config": true, "rex": true, "skill": true, "addon": true, "pack": true}
 
 // boardVerbs, configVerbs and rexVerbs are the verbs of those commands, besides the tasks verbs (taskVerbs).
 var (
@@ -76,6 +76,8 @@ var effects = func() map[string]effectRule {
 	for _, c := range []string{"version", "doctor", "pace", "status", "tui", "leases", "queues", "agents", "factory", "sessions", "monitor", "search", "workspaces", "where", "licenses", "completion", "help", "tasks", "board", "serve"} {
 		m[c] = effectRule{reads, nil}
 	}
+	// tracker serve executes mutating protocol methods (claim, close, ...)
+	m["tracker"] = effectRule{changes, nil}
 	m["schema"] = effectRule{changes, anyFlag("out")} // `schema --out DIR` writes files
 	// update replaces the binary and has no demo plan; --check only reads
 	m["update"] = effectRule{changes, func(a []string) bool { return !hasFlag(a, "check") }}
@@ -111,6 +113,10 @@ var effects = func() map[string]effectRule {
 	m["addon list"] = effectRule{reads, nil}
 	m["addon install"] = effectRule{changes, nil}
 	m["addon remove"] = effectRule{changes, nil}
+	m["pack list"] = effectRule{reads, nil}
+	m["pack show"] = effectRule{reads, nil}
+	m["pack install"] = effectRule{changes, nil}
+	m["pack remove"] = effectRule{changes, nil}
 	m["tool"] = effectRule{changes, func(a []string) bool { return len(a) == 0 || a[0] != "list" }}
 	m["skill"] = effectRule{reads, nil}
 	m["skill show"] = effectRule{reads, nil}

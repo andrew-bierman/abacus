@@ -43,7 +43,7 @@ func TestDoctorSaysHowToAddAMissingAddon(t *testing.T) {
 	out := runAddon(t, addonRegistry(), "doctor")
 	for _, want := range []string{
 		"abacus addon install lambe",
-		"Add-ons: 4 of 5 ready; 1 not installed (lambe)",
+		"Add-ons: 5 of 6 ready; 1 not installed (lambe)",
 		"lambe        unavailable",
 		"bd           addon",
 	} {
@@ -55,7 +55,7 @@ func TestDoctorSaysHowToAddAMissingAddon(t *testing.T) {
 
 func TestVersionSaysTheAddonsLine(t *testing.T) {
 	out := runAddon(t, addonRegistry(), "version")
-	if !strings.Contains(out, "Add-ons: 4 of 5 ready; 1 not installed (lambe)") || !strings.Contains(out, "lambe        unavailable") {
+	if !strings.Contains(out, "Add-ons: 5 of 6 ready; 1 not installed (lambe)") || !strings.Contains(out, "lambe        unavailable") {
 		t.Errorf("%s", out)
 	}
 }

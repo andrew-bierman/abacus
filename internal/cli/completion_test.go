@@ -172,7 +172,7 @@ func TestEveryDocumentedFlagIsCompleted(t *testing.T) {
 // Asking a command for its flags reaches its parser and stops there: a verb that starts to need another word
 // before its flags, or one that builds providers first, shows up here.
 func TestCompletionReadsEveryFlagSetAndNothingElse(t *testing.T) {
-	flagless := []string{"completion", "help", "licenses", "rex", "probe", "skill", "skill show", "skill path", "addon"}
+	flagless := []string{"completion", "help", "licenses", "rex", "probe", "skill", "skill show", "skill path", "addon", "pack", "pack list", "pack show", "pack install", "pack remove"}
 	for _, n := range completionNodes() {
 		cmd, verb, _ := strings.Cut(n.path, " ")
 		if slices.Contains(flagless, n.path) || (cmd == "tool" && verb != "list") {
@@ -281,6 +281,13 @@ func TestCompletionScriptsParse(t *testing.T) {
 			bin, err := exec.LookPath(sh)
 			if err != nil {
 				t.Skipf("%s is not installed", sh)
+			}
+			// A mise shim (fish on this machine) needs its global config
+			// from the real HOME; under testhome isolation it reports no
+			// version set. Skip shells that cannot even start, rather
+			// than fail on the shim's config lookup.
+			if err := exec.Command(bin, "--version").Run(); err != nil {
+				t.Skipf("%s is not runnable under the isolated HOME: %v", sh, err)
 			}
 			file := filepath.Join(t.TempDir(), "abacus."+sh)
 			if err := os.WriteFile(file, []byte(completionFor(t, sh)), 0o600); err != nil {

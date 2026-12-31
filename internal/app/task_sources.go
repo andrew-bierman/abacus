@@ -196,7 +196,13 @@ func resolveVanillaTaskSource(
 	}
 
 	// 4. Local task files (.tickets/, tasks.json, tasks.jsonl, TASKS.md, TODO.md) in Cwd.
+	// A .tasks dir is the taskstore files store: keep the bd module, which
+	// reads it through taskstore, instead of mistaking a stray Markdown
+	// file (e.g. WORKFLOW.md) for a task list.
 	if strings.TrimSpace(e.Cwd) != "" {
+		if _, err := os.Stat(filepath.Join(e.Cwd, ".tasks")); err == nil {
+			return nil, nil, "", ""
+		}
 		if disc, err := localtasks.Discover(e.Cwd); err == nil {
 			p := localtasks.NewProvider(e.Cwd)
 			m := &localTasksModule{Provider: p, root: disc.Root, kind: disc.Kind}
