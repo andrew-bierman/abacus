@@ -172,6 +172,21 @@ func ToSnapshot(tasks []taskstore.Task, readAt time.Time, tracker string) core.T
 	return snap
 }
 
+// HasLocalStore reports whether dir itself holds a non-bd store: an
+// explicit adapter/command, a .tickets dir, or a .tasks dir. A bare
+// subfolder of a bd project has none of these, so reads walk up to .beads.
+func HasLocalStore(dir string) bool {
+	if os.Getenv("ABACUS_TRACKER_ADAPTER") != "" || os.Getenv("ABACUS_TRACKER_COMMAND") != "" {
+		return true
+	}
+	for _, name := range []string{".tickets", ".tasks"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // AdapterOf returns the resolved adapter name for dir (env override wins).
 func AdapterOf(dir string) string {
 	if v := strings.TrimSpace(os.Getenv("ABACUS_TRACKER_ADAPTER")); v != "" {
