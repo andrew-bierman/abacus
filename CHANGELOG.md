@@ -20,6 +20,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- `abacus setup` now reuses the Queues `gates` doctor check and lists a missing completion gate as a remaining `blocked` step with a `[gate]` formula example instead of reporting nothing left to set up (#613).
 - Mac app: the window can be made 700 wide instead of 1240 at the least. Below 960 the detail panel closes by itself and opening it (the new toolbar button, or Show or Hide Inspector) puts the sidebar away; your choice comes back when the window is wide again. The Agents table drops Last activity first when space runs out.
 - `abacus init` no longer makes an existing `~/.abacus` stop being read. Writing `~/.config/abacus/config.toml` made the next run treat that folder as an earlier install and take settings and state from the XDG folders. `abacus where` now also lists a `~/.abacus` that XDG folders shadow.
 - The commands and `probes.d` scripts that `abacus up`, `abacus probe test` and `abacus probe render` run no longer get the variables that hold Abacus's own bearer tokens (`[hub] token_env`, `--token-env`, every `bearer_token_env`, `ABACUS_HOST_TOKEN`), nor `DYLD_*`, `LD_*`, `BASH_ENV` and `ENV`. The rest of your environment is unchanged.
