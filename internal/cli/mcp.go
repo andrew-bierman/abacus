@@ -12,7 +12,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/serve"
 )
 
-const mcpUsage = "usage: abacus mcp [--demo] [--tracker DIR] [--all] [--lambe-config FILE]\n\nA stdio JSON-RPC 2.0 Model Context Protocol server: initialize, tools/list and tools/call only. Tools are generated 1:1 from the operation registry and dispatch to the same serve engine as `abacus serve --stdio`, so mutating tools keep the same preview/apply, idempotency and audit gate: plan.* previews only, apply writes once. See docs/mcp.md."
+const mcpUsage = "usage: abacus mcp [--demo] [--tracker DIR] [--all] [--lambe-config FILE]\n\nA stdio JSON-RPC 2.0 Model Context Protocol server: initialize, tools/list and tools/call only. Tools are generated 1:1 from the operation registry and dispatch to the same serve engine as `abacus serve`, so mutating tools keep the same preview/apply, idempotency and audit gate: plan.* previews only, apply writes once. See docs/mcp.md."
 
 // runMCP is `abacus mcp`. The engine is the serve package's; this is only the
 // process edge: refuse a terminal or a file on stdin, scrub the environment,

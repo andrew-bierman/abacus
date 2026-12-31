@@ -15,6 +15,7 @@ import (
 	"io"
 	"sync"
 
+	"github.com/andrew-bierman/abacus/internal/brand"
 	"github.com/andrew-bierman/abacus/internal/serve"
 )
 
@@ -103,7 +104,7 @@ func handle(ctx context.Context, s *serve.Server, byName map[string]serve.Operat
 		return write(response{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{
 			"protocolVersion": ver,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "abacus", "version": "1"},
+			"serverInfo":      map[string]any{"name": brand.Name, "version": "1"},
 		}})
 	case "notifications/initialized":
 		return nil // notification: no reply
