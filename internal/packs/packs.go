@@ -23,7 +23,7 @@ type Manifest struct {
 	Tracker string            `json:"tracker,omitempty"` // taskstore adapter this pack prefers (files, tk, ...)
 	Addons  []string          `json:"addons,omitempty"`  // add-on names, pinned in core.AddonPins
 	Config  map[string]string `json:"config,omitempty"`  // applied only where the key is unset
-	Lambe   *LambeConfig      `json:"lambe,omitempty"`   // lambe command tracker, written to .lambe/lambe.yaml
+	Lambe   *LambeConfig      `json:"lambe,omitempty"`   // lambe command tracker, written to .lambe/config.yaml
 	Notes   string            `json:"notes,omitempty"`
 }
 
@@ -38,7 +38,7 @@ type Receipt struct {
 	Addons    []string `json:"addons,omitempty"`
 	Config    []string `json:"config,omitempty"` // keys this pack set (only unset ones)
 	Skipped   []string `json:"skipped,omitempty"`
-	LambeFile string   `json:"lambe_file,omitempty"` // .lambe/lambe.yaml this pack created (only if absent)
+	LambeFile string   `json:"lambe_file,omitempty"` // .lambe/config.yaml this pack created (only if absent)
 }
 
 func Dir() (string, error) {
@@ -119,22 +119,32 @@ func Preview(m Manifest) string {
 		s += fmt.Sprint(keys)
 	}
 	if m.Lambe != nil {
-		s += "\n  lambe: command tracker " + strings.Join(m.Lambe.Command, " ") + " (writes .lambe/lambe.yaml only if absent)"
+		s += "\n  lambe: command tracker " + strings.Join(m.Lambe.Command, " ") + " (writes .lambe/config.yaml only if absent)"
 	}
 	return s
 }
 
-// writeLambeConfig writes <cwd>/.lambe/lambe.yaml pointing lambe's tracker
+// writeLambeConfig writes <cwd>/.lambe/config.yaml pointing lambe's tracker
 // at the pack's command, only when no file is there yet. It records the
 // path in the receipt so remove takes out only what the pack added.
-func writeLambeConfig(lc *LambeConfig, r *Receipt) error {
+func writeLambeConfig(lc *LambeConfig, r *Receipt, name string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(cwd, ".lambe", "lambe.yaml")
+	path := filepath.Join(cwd, ".lambe", "config.yaml")
 	if _, err := os.Stat(path); err == nil {
-		r.Skipped = append(r.Skipped, ".lambe/lambe.yaml (already exists)")
+		r.Skipped = append(r.Skipped, ".lambe/config.yaml (already exists)")
+		// Carry the previous receipt's file forward so a re-install does
+		// not forget which file the pack created.
+		if p, err := receiptPath(name); err == nil {
+			if b, err := os.ReadFile(p); err == nil {
+				var prev Receipt
+				if json.Unmarshal(b, &prev) == nil && prev.LambeFile == path {
+					r.LambeFile = path
+				}
+			}
+		}
 		return nil
 	}
 	var b strings.Builder
@@ -195,7 +205,7 @@ func Install(ctx context.Context, m Manifest) (Receipt, error) {
 		}
 	}
 	if m.Lambe != nil && len(m.Lambe.Command) > 0 {
-		if err := writeLambeConfig(m.Lambe, &r); err != nil {
+		if err := writeLambeConfig(m.Lambe, &r, m.Name); err != nil {
 			return r, err
 		}
 	}
