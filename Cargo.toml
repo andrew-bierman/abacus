@@ -1,0 +1,48 @@
+[workspace]
+members = ["crates/abacus-core", "crates/abacus-tui", "crates/abacus"]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+license-file = "LICENSE"
+repository = "https://github.com/andrew-bierman/abacus"
+rust-version = "1.91"
+
+[workspace.dependencies]
+abacus-core = { path = "crates/abacus-core" }
+abacus-tui = { path = "crates/abacus-tui" }
+tui-kit = { git = "https://github.com/andrew-bierman/pawl", branch = "feat/ratatui-tui" }
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+dirs = "6"
+glob = "0.3"
+insta = "1"
+libc = "0.2"
+notify = "8"
+pulldown-cmark = "0.13"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+sha2 = "0.10"
+shell-words = "1"
+signal-hook = "0.3"
+tempfile = "3"
+thiserror = "2"
+toml = "0.9"
+toml_edit = "0.23"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+walkdir = "2"
+which = "8"
+
+[profile.dev]
+debug = 0
+incremental = true
+
+[profile.release]
+lto = "thin"
+strip = true
