@@ -534,11 +534,23 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 
 	cfg, err := core.LoadDeclarativeConfig(path)
 	var warnings []string
+	var issues []ValidationIssue
 	if err == nil {
 		err = validateDeclarativeProbes(cfg)
 	}
 	if err == nil {
-		warnings = collectDeclarativeConfigWarnings(cfg, d.getenv)
+		issues = ValidateDeclarativeConfigSemantic(cfg, d.getenv)
+		for _, issue := range issues {
+			if issue.Severity == SeverityError && err == nil {
+				err = fmt.Errorf("%s: %s", issue.Path, issue.Message)
+			}
+			if issue.Severity != SeverityError {
+				warnings = append(warnings, fmt.Sprintf("%s [%s]: %s", issue.Path, issue.Code, issue.Message))
+			}
+		}
+	}
+	if err == nil {
+		warnings = append(warnings, collectDeclarativeConfigWarnings(cfg, d.getenv)...)
 	}
 
 	if asJSON {
@@ -547,11 +559,13 @@ func runConfigValidate(args []string, asJSON bool, d Deps) int {
 			Valid    bool                    `json:"valid"`
 			Error    string                  `json:"error,omitempty"`
 			Warnings []string                `json:"warnings,omitempty"`
+			Issues   []ValidationIssue       `json:"issues,omitempty"`
 			Config   *core.DeclarativeConfig `json:"config,omitempty"`
 		}{
 			Path:     path,
 			Valid:    err == nil,
 			Warnings: warnings,
+			Issues:   issues,
 		}
 		if err != nil {
 			out.Error = err.Error()

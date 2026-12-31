@@ -98,6 +98,15 @@ func TestPairingURI_ParseRejects(t *testing.T) {
 		{"endpoint unspecified", "abacus://pair?v=1&host=h&url=http%3A%2F%2F0.0.0.0%3A8443", "unspecified"},
 		{"endpoint metadata", "abacus://pair?v=1&host=h&url=http%3A%2F%2F169.254.169.254%3A8443", "metadata"},
 		{"endpoint loopback", "abacus://pair?v=1&host=h&url=http%3A%2F%2F127.0.0.1%3A8443", "loopback"},
+		{"endpoint loopback shorthand", "abacus://pair?v=1&host=h&url=http%3A%2F%2F127.1%3A8443", "loopback"},
+		{"endpoint loopback decimal", "abacus://pair?v=1&host=h&url=http%3A%2F%2F2130706433%3A8443", "loopback"},
+		{"endpoint loopback hex", "abacus://pair?v=1&host=h&url=http%3A%2F%2F0x7f000001%3A8443", "loopback"},
+		{"endpoint localhost trailing dot", "abacus://pair?v=1&host=h&url=http%3A%2F%2Flocalhost.%3A8443", "localhost"},
+		{"endpoint link-local", "abacus://pair?v=1&host=h&url=http%3A%2F%2F169.254.1.2%3A8443", "link-local"},
+		{"empty probes", "abacus://pair?v=1&host=h&url=https%3A%2F%2Fh.example%3A8443&probes=", "must not be empty"},
+		{"empty token", "abacus://pair?v=1&host=h&url=https%3A%2F%2Fh.example%3A8443&token=", "must not be empty"},
+		{"version leading zero", "abacus://pair?v=01&host=h&url=https%3A%2F%2Fh.example%3A8443", "version"},
+		{"version plus-encoded", "abacus://pair?v=%2B1&host=h&url=https%3A%2F%2Fh.example%3A8443", "version"},
 		{"endpoint localhost", "abacus://pair?v=1&host=h&url=http%3A%2F%2Flocalhost%3A8443", "localhost"},
 		{"duplicate probe", "abacus://pair?v=1&host=h&url=https%3A%2F%2Fh.example%3A8443&probes=Quota%2Cquota", "duplicate probe"},
 		{"bad probe name", "abacus://pair?v=1&host=h&url=https%3A%2F%2Fh.example%3A8443&probes=bad%20name", "may only contain"},
@@ -115,6 +124,22 @@ func TestPairingURI_ParseRejects(t *testing.T) {
 				t.Fatalf("error %q does not contain %q", err.Error(), tc.wantSub)
 			}
 		})
+	}
+}
+
+func TestPairingURI_SchemeAndHostAreCaseInsensitive(t *testing.T) {
+	t.Parallel()
+	p, err := ParsePairingURI("ABACUS://PAIR?v=1&host=h&url=https%3A%2F%2Fh.example%3A8443")
+	if err != nil {
+		t.Fatalf("ParsePairingURI: %v", err)
+	}
+	if p.Host != "h" || p.URL != "https://h.example:8443" {
+		t.Fatalf("unexpected parse: %+v", p)
+	}
+	// Re-encoding canonicalizes the scheme and host case.
+	encoded, err := p.Encode()
+	if err != nil || !strings.HasPrefix(encoded, "abacus://pair?") {
+		t.Fatalf("re-encode = %q, %v", encoded, err)
 	}
 }
 

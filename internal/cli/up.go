@@ -145,10 +145,29 @@ func runUp(rest []string, d Deps) int {
 	}()
 
 	pairURL := buildPairingURL(boundAddr)
+	// Prefer the canonical abacus://pair URI (token redacted in logs, QR
+	// carries the real token) when the endpoint is scannable from another
+	// device; fall back to the plain endpoint URL for loopback-only binds.
+	pairURI, qrPayload := "", pairURL
+	if encoded, err := (PairingURI{
+		Version: PairingURIVersion,
+		Host:    hostname,
+		URL:     pairURL,
+		Token:   bearer,
+		Probes:  probeNames(resolvedProbes),
+	}).Encode(); err == nil {
+		pairURI = encoded
+		qrPayload = encoded
+	}
+	redactedPairingURI := ""
+	if pairURI != "" {
+		redactedPairingURI = (PairingURI{Version: PairingURIVersion, Host: hostname, URL: pairURL, Token: "***", Probes: probeNames(resolvedProbes)}).RedactedString()
+	}
 	joinCmd := buildJoinCommand(pairURL, hostname, resolvedTokenEnv)
 	if *asJSON {
 		jsonOut(d.Out, struct {
 			URL         string   `json:"url"`
+			PairingURI  string   `json:"pairing_uri,omitempty"`
 			JoinCommand string   `json:"join_command,omitempty"`
 			Listen      string   `json:"listen"`
 			Host        string   `json:"host"`
@@ -157,6 +176,7 @@ func runUp(rest []string, d Deps) int {
 			Endpoints   []string `json:"endpoints"`
 		}{
 			URL:         pairURL,
+			PairingURI:  redactedPairingURI,
 			JoinCommand: joinCmd,
 			Listen:      boundAddr,
 			Host:        hostname,
@@ -166,6 +186,9 @@ func runUp(rest []string, d Deps) int {
 		})
 	} else {
 		fmt.Fprintf(d.Out, "Serving probes on %s (pairing URL: %s)\n", boundAddr, pairURL)
+		if pairURI != "" {
+			fmt.Fprintf(d.Out, "  Pairing URI: %s\n", redactedPairingURI)
+		}
 		fmt.Fprintf(d.Out, "  Endpoints: %s/quota  %s/spend  %s/tasks  %s/cards  %s/factory  %s/pair  %s/healthz\n", pairURL, pairURL, pairURL, pairURL, pairURL, pairURL, pairURL)
 		if bearer != "" {
 			fmt.Fprintf(d.Out, "  Auth: bearer token from $%s\n", resolvedTokenEnv)
@@ -174,7 +197,7 @@ func runUp(rest []string, d Deps) int {
 			fmt.Fprintf(d.Out, "  Join from hub: %s\n", joinCmd)
 		}
 		if !*noQR {
-			fmt.Fprintf(d.Out, "\nScan to pair host:\n%s", probes.RenderPairingQR(pairURL))
+			fmt.Fprintf(d.Out, "\nScan to pair host:\n%s", probes.RenderPairingQR(qrPayload))
 		}
 	}
 
@@ -184,6 +207,17 @@ func runUp(rest []string, d Deps) int {
 
 	<-ctx.Done()
 	return core.ExitOK
+}
+
+// probeNames returns the names of resolved probes, in order, for a pairing URI.
+func probeNames(list []core.ProbeConfig) []string {
+	names := make([]string, 0, len(list))
+	for _, p := range list {
+		if name := strings.TrimSpace(p.Name); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func buildJoinCommand(pairURL, host, tokenEnv string) string {

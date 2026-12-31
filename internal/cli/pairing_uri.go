@@ -94,7 +94,7 @@ func ParsePairingURI(raw string) (PairingURI, error) {
 	if !strings.EqualFold(u.Scheme, "abacus") {
 		return p, fmt.Errorf("pairing URI scheme must be %q, got %q", "abacus", u.Scheme)
 	}
-	if u.Host != "pair" {
+	if !strings.EqualFold(u.Host, "pair") {
 		return p, fmt.Errorf("pairing URI host must be %q, got %q", "pair", u.Host)
 	}
 	if u.Path != "" || u.Fragment != "" || u.User != nil || u.Opaque != "" {
@@ -125,11 +125,19 @@ func ParsePairingURI(raw string) (PairingURI, error) {
 	if !seen["v"] {
 		return p, errors.New("pairing URI is missing required parameter v")
 	}
-	v, err := strconv.Atoi(q.Get("v"))
-	if err != nil || v != PairingURIVersion {
-		return p, fmt.Errorf("unsupported pairing URI version %q (expected %d)", q.Get("v"), PairingURIVersion)
+	// The raw value must be exactly "1": "01", "%2B1" and "1.0" all
+	// decode to something Atoi would accept, but none is the canonical form.
+	for _, pair := range strings.Split(u.RawQuery, "&") {
+		if key, val, ok := strings.Cut(pair, "="); ok && key == "v" && val != "1" {
+			return p, fmt.Errorf("unsupported pairing URI version %q (expected %d)", q.Get("v"), PairingURIVersion)
+		}
 	}
-	p.Version = v
+	p.Version = PairingURIVersion
+	for _, key := range []string{"host", "url", "token", "probes"} {
+		if seen[key] && q.Get(key) == "" {
+			return p, fmt.Errorf("pairing URI parameter %q must not be empty", key)
+		}
+	}
 	p.Host = q.Get("host")
 	p.URL = q.Get("url")
 	p.Token = q.Get("token")
@@ -263,26 +271,69 @@ func validatePairingEndpoint(raw string) error {
 	if host == "" {
 		return errors.New("endpoint url is missing a host")
 	}
+	// A trailing dot is the same host ("localhost."), and scanners resolve
+	// shorthand numeric forms ("127.1", "2130706433", "0x7f000001") as
+	// IPv4, so canonicalize before any loopback/metadata check.
+	host = strings.TrimSuffix(host, ".")
 	if port := u.Port(); port != "" {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
 			return fmt.Errorf("endpoint url has invalid port %q", port)
 		}
 	}
-	if ip := net.ParseIP(host); ip != nil {
+	if ip := parsePairingIP(host); ip != nil {
 		switch {
 		case ip.IsUnspecified():
 			return errors.New("endpoint url host must not be the unspecified address (0.0.0.0 or ::)")
-		case ip.String() == "169.254.169.254":
-			return errors.New("endpoint url must not point at the cloud metadata address 169.254.169.254")
 		case ip.IsLoopback():
 			return errors.New("endpoint url host must not be loopback: a scanner resolves it on its own device")
+		case ip.IsLinkLocalUnicast() && ip.To4() != nil:
+			return errors.New("endpoint url must not point at a link-local address (169.254.0.0/16, including the cloud metadata address)")
 		}
 	}
 	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost") {
 		return errors.New("endpoint url host must not be localhost: a scanner resolves it on its own device")
 	}
 	return nil
+}
+
+// parsePairingIP parses a host as an IP, accepting the shorthand numeric
+// IPv4 forms net.ParseIP rejects: 1-4 dot-separated parts in decimal, hex
+// (0x) or octal (leading 0), where the last part fills the remaining octets
+// ("127.1" == 127.0.0.1, "2130706433" == 127.0.0.1). Non-numeric hosts
+// return nil.
+func parsePairingIP(host string) net.IP {
+	if ip := net.ParseIP(host); ip != nil {
+		return ip
+	}
+	parts := strings.Split(host, ".")
+	if len(parts) > 4 {
+		return nil
+	}
+	var addr uint32
+	for i, part := range parts {
+		if part == "" {
+			return nil
+		}
+		n, err := strconv.ParseUint(part, 0, 32)
+		if err != nil {
+			return nil
+		}
+		if i == len(parts)-1 {
+			// The last part fills the remaining octets (inet_aton): it
+			// occupies the low (5-len) bytes, so its shift is 0.
+			if n >= uint64(1)<<(8*(5-len(parts))) {
+				return nil
+			}
+			addr |= uint32(n)
+		} else {
+			if n > 255 {
+				return nil
+			}
+			addr |= uint32(n) << (8 * (3 - i))
+		}
+	}
+	return net.IPv4(byte(addr>>24), byte(addr>>16), byte(addr>>8), byte(addr))
 }
 
 // checkPairingClean rejects control characters (including CRLF, which would
