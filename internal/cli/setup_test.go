@@ -314,7 +314,7 @@ func TestSetupYesListsMissingCompletionGateAndNeverClaimsDone(t *testing.T) {
 	cfg := core.ConfigStore{Path: filepath.Join(root, "config.json")}
 	q := gateOnlyQueues{ready("lambe")}
 	q.Checks = []core.Check{{
-		Name:   "gates",
+		Name:   "completion gates",
 		Status: core.StatusFail,
 		Detail: "no completion gate configured in " + filepath.Join(root, ".beads", "formulas") + "; add a [gate] table with a check that proves completion before starting Lambe",
 		Fix:    "add a [gate] table to a formula in the directory reported above",

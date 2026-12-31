@@ -511,7 +511,7 @@ func TestSetupReportsMissingCompletionGateFromDoctorCheck(t *testing.T) {
 	e := newSetupEnv(t)
 	e.lambe.needs = false
 	e.lambe.Checks = []core.Check{{
-		Name:   "gates",
+		Name:   "completion gates",
 		Status: core.StatusFail,
 		Detail: "no completion gate configured in /proj/.beads/formulas; add a [gate] table with a check that proves completion before starting Lambe",
 		Fix:    "add a [gate] table to a formula in the directory reported above",
@@ -535,7 +535,7 @@ func TestSetupReportsMissingCompletionGateFromDoctorCheck(t *testing.T) {
 		t.Fatalf("unexpected step: %+v", st)
 	}
 	// Once doctor reports the gate OK, setup reports done.
-	e.lambe.Checks = []core.Check{{Name: "gates", Status: core.StatusOK, Detail: "1 completion gate(s) in the tracker formulas"}}
+	e.lambe.Checks = []core.Check{{Name: "completion gates", Status: core.StatusOK, Detail: "1 completion gate(s) in the tracker formulas"}}
 	if st := find(); st.State != core.StepDone {
 		t.Fatalf("want done when gates check passes, got %+v", st)
 	}

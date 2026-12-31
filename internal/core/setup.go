@@ -501,7 +501,7 @@ func (s *Setup) queuesGateIssue(ctx context.Context) (StepInfo, bool) {
 		return StepInfo{}, false
 	}
 	for _, c := range dm.Doctor(ctx) {
-		if c.Name == "gates" && c.Status == StatusFail {
+		if c.Name == ProductLabel("lambe", "gates") && c.Status == StatusFail {
 			return completionGateStep(c), true
 		}
 	}
