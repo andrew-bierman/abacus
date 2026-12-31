@@ -218,7 +218,6 @@ func (insMod) Insights(context.Context) (core.InsightsReport, error) {
 }
 
 func TestTasksShowsInsightsOrSaysWhatIsWrong(t *testing.T) {
-	t.Chdir(t.TempDir()) // no .beads workspace: the setup wording
 	_, out, _, _ := runIn(t, "", []core.Module{newTaskMod(), insMod{&modtest.Fake{IDStr: "g", Det: core.Detection{State: core.Ready}}}}, "tasks")
 	for _, want := range []string{"graph analysis", "next fx-1", "cycle a -> b -> a"} {
 		if !strings.Contains(out, want) {
