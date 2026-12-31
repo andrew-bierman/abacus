@@ -7,6 +7,9 @@ import (
 
 	"github.com/andrew-bierman/abacus/adapters/gc/adapter"
 	"github.com/andrew-bierman/abacus/adapters/lambe/adapter"
+	"github.com/andrew-bierman/abacus/adapters/rex/adapter"
+	"github.com/andrew-bierman/abacus/adapters/ssh/adapter"
+	"github.com/andrew-bierman/abacus/adapters/tailscale/adapter"
 	"github.com/andrew-bierman/abacus/internal/app"
 	"github.com/andrew-bierman/abacus/internal/cli"
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -69,6 +72,15 @@ func main() {
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "gc" {
 		os.Exit(gc.Run(os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "ssh" {
+		os.Exit(ssh.Run(os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "rex" {
+		os.Exit(rex.Run(os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "tailscale" {
+		os.Exit(tailscale.Run(os.Args[3:]))
 	}
 	code := cli.Run(os.Args[1:], d)
 	core.CleanupSidecarEnv()
