@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -183,6 +184,12 @@ func LocateFound(tool, explicit string, look func(string) (string, error)) (Foun
 			}
 			return Found{Bin: p, Src: SourcePATH, Ignored: ignored}, ""
 		}
+	}
+	// No override, installed add-on, sidecar or PATH copy: adopt a legacy
+	// copy left by an older abacus when its bytes hash to the compiled-in
+	// pin. No network; a mismatch is ignored, not trusted.
+	if p, err := reuseLegacyCopy(context.Background(), tool); err == nil && p != "" {
+		return Found{Bin: p, Src: SourceAddon}, ""
 	}
 	detail := fmt.Sprintf("%s was not found", tool)
 	if ignored != "" {

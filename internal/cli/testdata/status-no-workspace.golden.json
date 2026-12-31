@@ -48,7 +48,7 @@
         "domain": "tasks",
         "title": "Insights",
         "state": "not-connected",
-        "how_to_connect": "Graph insights need a tracker; run abacus setup."
+        "how_to_connect": "Graph insights need a tracker; run `abacus addon install bd`."
       }
     },
     "leases": {

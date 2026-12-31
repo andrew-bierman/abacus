@@ -122,6 +122,7 @@ type insMod struct {
 func (m insMod) Insights(context.Context) (core.InsightsReport, error) { return m.rep, m.err }
 
 func TestInsightsNotConnectedSaysWhatIsWrongAndDoesNotHideTheDomain(t *testing.T) {
+	t.Chdir(t.TempDir()) // no .beads workspace: the setup wording
 	d := core.ReadDomains(context.Background(), nil)
 	for _, in := range []*core.InsightsReport{d.Tasks.Insights} {
 		if in == nil || in.State != core.NotConnected || in.HowToConnect != "Graph insights need a tracker; run abacus setup." || strings.Contains(in.HowToConnect, "install") {
@@ -144,6 +145,7 @@ func namesTool(s string) bool {
 
 // Every domain header says what its domain needs, in domain words, and names no provider.
 func TestDomainHeadersNameTheNeedNotTheTool(t *testing.T) {
+	t.Chdir(t.TempDir()) // no .beads workspace: the setup wording
 	d := core.ReadDomains(context.Background(), nil)
 	for _, c := range []struct {
 		h    core.Header

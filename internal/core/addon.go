@@ -92,6 +92,10 @@ func addonStatus(name string) AddonStatus {
 		s.Installed, s.Source, s.Path = true, "PATH", p
 		return s
 	}
+	if p, err := reuseLegacyCopy(context.Background(), name); err == nil && p != "" {
+		s.Installed, s.Source, s.Path = true, "addon", p
+		return s
+	}
 	if pin, ok := LookupAddonPin(name); ok && pin.Kind == "npm" {
 		s.Note = "no upstream release binary: put board on PATH, or run `npm install -g @vercel/board@" + pin.Version + "`"
 	}

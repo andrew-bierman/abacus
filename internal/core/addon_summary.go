@@ -192,10 +192,20 @@ var domainNeeds = map[DomainID]string{
 // such text is left out of a tab.
 var unsafeRefused = regexp.MustCompile(`(?i)\b(bd|lambe|beads-lease|bv|abtop|board)\b|\bPATH\b|install|dev-bundle|make bundle|npm i|npx|scripts/|re-extract`)
 
+// domainNeed is the sentence for a domain with no usable provider. Tasks
+// with a .beads workspace already in place only lack the bd tool, so the
+// fix is installing it, not running setup (which would create a workspace).
+func domainNeed(d DomainID) string {
+	if d == DomainTasks && HasTracker("") {
+		return "Tasks need a tracker; run `abacus addon install bd`."
+	}
+	return domainNeeds[d]
+}
+
 // DomainProblem is the sentence a domain shows when it has no usable provider. Domain
 // words only: the tool and its install command belong to Doctor and the CLI, never a tab.
 func DomainProblem(d DomainID, refused string) string {
-	s := domainNeeds[d]
+	s := domainNeed(d)
 	if refused == "" || unsafeRefused.MatchString(refused) {
 		return s
 	}
@@ -223,7 +233,7 @@ func HowToConnectFor(d DomainID, refused ...string) string {
 	}
 	s := DomainProblem(d, r)
 	if tool, ok := toolOfDomain(d); ok {
-		if cmd := AddonInstallCommand(tool); cmd != "" {
+		if cmd := AddonInstallCommand(tool); cmd != "" && !strings.Contains(s, cmd) {
 			s += " Add it with `" + cmd + "`."
 		}
 	}
@@ -232,6 +242,9 @@ func HowToConnectFor(d DomainID, refused ...string) string {
 
 // HowToConnectInsights is the insights line when the tracker tool is absent: domain words only.
 func HowToConnectInsights() string {
+	if HasTracker("") {
+		return "Graph insights need a tracker; run `abacus addon install bd`."
+	}
 	return "Graph insights need a tracker; run abacus setup."
 }
 
