@@ -87,7 +87,7 @@ func TestDetectSettledWaitsForPreparingThenGivesUp(t *testing.T) {
 }
 
 func TestPreparingIsNotAFailureAnywhere(t *testing.T) {
-	embeddedIn(t)
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	e := core.Entry{Module: &modtest.Fake{IDStr: "lambe"}, Detection: core.Detection{State: core.Preparing, Detail: "Starting for the first time."}}
 	r := core.DoctorReport(context.Background(), "t", []core.Entry{e})
 	if r.ExitCode() != core.ExitOK {
@@ -100,7 +100,7 @@ func TestPreparingIsNotAFailureAnywhere(t *testing.T) {
 	if o.Ready || !strings.Contains(o.Headline, "preparing") || o.Tools[0].Label() != "preparing" {
 		t.Fatalf("%+v", o)
 	}
-	if b := o.Bundled; len(b.Preparing) != 1 || len(b.Unusable) != 0 || !strings.Contains(b.Line, "preparing") {
+	if b := o.Addons; len(b.Preparing) != 1 || len(b.Unusable) != 0 || !strings.Contains(b.Line, "preparing") {
 		t.Fatalf("%+v", b)
 	}
 }

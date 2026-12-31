@@ -33,7 +33,14 @@ var keyDoctor = key.NewBinding(key.WithKeys("D"), key.WithHelp("D", "doctor"))
 // keyAdvanced shows or hides the built-in components (the tools behind the areas, with versions and paths).
 var keyAdvanced = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "components"))
 
-// keyDoctorClose closes the Diagnostics pane of Settings; the scroll keys are the viewer's.
+// keyInstallAddon installs the first missing pinned add-on (Doctor's components view).
+var keyInstallAddon = key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "install add-on"))
+
+// addonInstalledMsg is the outcome of an `i` install.
+type addonInstalledMsg struct {
+	note string
+	err  error
+}
 // keyReloadService reinstalls the Queues background service, after a confirmation, when its check asks for it.
 var keyReloadService = key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "reload service"))
 
@@ -53,6 +60,8 @@ type doctorLinesKey struct {
 	advanced   bool
 	confirmSvc bool
 	svcNote    string
+	installBusy bool
+	installNote string
 	w          int
 	ascii      bool
 }
@@ -77,6 +86,8 @@ type doctorSection struct {
 	confirmSvc bool
 	svcBusy    bool
 	svcNote    string
+	installBusy bool
+	installNote string
 	seq        int
 	rev        uint64
 	cache      doctorLinesCache
@@ -97,6 +108,9 @@ func (s *doctorSection) Bindings() []key.Binding {
 		b = append(b, keyReload)
 		if core.ServiceReloadOffered(s.report.Modules) {
 			b = append(b, keyReloadService)
+		}
+		if s.advanced {
+			b = append(b, keyInstallAddon)
 		}
 	}
 	return b
@@ -136,6 +150,17 @@ func (s *doctorSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.report, s.loaded, s.pending = m.report, true, false
 			s.rev++
 		}
+	case addonInstalledMsg:
+		if s.demo {
+			return s, nil
+		}
+		s.installBusy = false
+		if m.err != nil {
+			s.installNote = "Could not install the add-on: " + san(m.err.Error())
+		} else {
+			s.installNote = "Add-on installed: " + san(m.note)
+		}
+		return s, s.fetch()
 	case serviceReloadedMsg:
 		if s.demo { // the reload was started before the switch to demo data, which runs nothing
 			return s, nil
@@ -189,6 +214,16 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 		s.off = 1 << 30
 	case key.Matches(k, keyAdvanced):
 		s.advanced = !s.advanced
+	case key.Matches(k, keyInstallAddon) && s.advanced && !s.demo && !s.installBusy:
+		if name := s.missingAddon(); name != "" {
+			s.installBusy, s.installNote = true, "Installing " + name + " (pinned, sha256-verified)…"
+			return func() tea.Msg {
+				ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+				defer cancel()
+				p, err := core.InstallAddon(ctx, name)
+				return addonInstalledMsg{note: p, err: err}
+			}
+		}
 	case key.Matches(k, keyReload) && !s.demo && !s.pending:
 		return s.fetch()
 	}
@@ -198,7 +233,17 @@ func (s *doctorSection) key(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// View draws the panel in the body the shell gave it.
+// missingAddon is the first add-on that is absent and has a pin to install from.
+func (s *doctorSection) missingAddon() string {
+	for _, e := range s.entries {
+		if e.Detection.State == core.Absent {
+			if _, ok := core.LookupAddonPin(e.Module.ID()); ok {
+				return e.Module.ID()
+			}
+		}
+	}
+	return ""
+}
 func (s *doctorSection) View() string {
 	return strings.Join(s.view(s.width(), s.h), "\n") + "\n"
 }
@@ -225,6 +270,8 @@ func (s *doctorSection) cachedLines(w int) []string {
 		advanced:   s.advanced,
 		confirmSvc: s.confirmSvc,
 		svcNote:    s.svcNote,
+		installBusy: s.installBusy,
+		installNote: s.installNote,
 		w:          w,
 		ascii:      s.th.ascii,
 	}
@@ -271,6 +318,9 @@ func (s *doctorSection) lines(w int) []string {
 		out = append(out, "")
 	} else if s.svcNote != "" {
 		out = append(out, th.Text(KindMuted, s.svcNote), "")
+	}
+	if s.installNote != "" {
+		out = append(out, th.Text(KindMuted, s.installNote), "")
 	}
 	if ov := s.report.Overview; ov != nil {
 		out = append(out, s.statusLine(*ov), "")
@@ -384,24 +434,24 @@ func (s *doctorSection) areaLines(ov core.Overview, iw int) []string {
 	return out
 }
 
-// componentsNeedALook is whether a built-in component has a problem (then its details open by themselves).
+// componentsNeedALook is whether a component has a problem (then its details open by themselves).
 func componentsNeedALook(ov core.Overview) bool {
 	for _, t := range ov.Tools {
 		if t.Note != "" {
 			return true
 		}
 	}
-	return len(ov.Bundled.Unusable) > 0 || len(ov.Bundled.Preparing) > 0
+	return len(ov.Addons.Unusable) > 0 || len(ov.Addons.Preparing) > 0
 }
 
-// componentsLine is the collapsed built-in components: the summary, muted, and how to open the details.
+// componentsLine is the collapsed components: the summary, muted, and how to open the details.
 func (s *doctorSection) componentsLine(ov core.Overview, w int) []string {
 	th := s.th
-	if !ov.Bundled.NeedsLook() { // all ready is not news; the a key still opens the components
+	if !ov.Addons.NeedsLook() { // all ready is not news; the a key still opens the components
 		return nil
 	}
 	var out []string
-	for _, l := range wrap(san(ov.Bundled.Line)+" (a: details)", max(w, 1)) {
+	for _, l := range wrap(san(ov.Addons.Line)+" (a: details)", max(w, 1)) {
 		out = append(out, th.Text(KindMuted, l))
 	}
 	return append(out, "")
@@ -411,16 +461,16 @@ func (s *doctorSection) componentsLine(ov core.Overview, w int) []string {
 func (s *doctorSection) toolLines(ov core.Overview, iw int) []string {
 	th := s.th
 	var out []string
-	for _, l := range wrap(san(ov.Bundled.Line), iw) {
+	for _, l := range wrap(san(ov.Addons.Line), iw) {
 		out = append(out, th.Text(KindMuted, l))
 	}
 	for _, t := range ov.Tools {
 		where := th.Badge(KindSkip, san(t.Label()))
-		if t.Where == "missing" && t.Bundled {
+		if t.Where == "missing" && t.Addon {
 			where = th.Badge(KindWarn, san(t.Label())) // abacus's own copy is the problem, not the user
 		}
 		switch t.Where {
-		case "bundled", string(core.SourceEmbedded):
+		case "bundled", string(core.SourceAddon):
 			where = th.Badge(KindOK, san(t.Label()))
 		case "PATH", "override":
 			where = th.Badge(KindMuted, san(t.Where))
@@ -435,6 +485,9 @@ func (s *doctorSection) toolLines(ov core.Overview, iw int) []string {
 		if t.Note != "" {
 			out = append(out, hang("  ", th.Text(KindWarn, san(t.Note)), iw)...)
 		}
+	}
+	if name := s.missingAddon(); name != "" && s.advanced && !s.demo {
+		out = append(out, th.Text(KindMuted, "i: install "+name+" (pinned, sha256-verified)"))
 	}
 	return out
 }

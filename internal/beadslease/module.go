@@ -113,7 +113,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	// Only non-JSON or api_version-less output (an older binary) takes the legacy path; an
 	// explicit unsupported api_version is incompatible.
 	vout, vexit, verr := m.run.Run(ctx, bin, "version", "--json")
-	if p := core.BuiltInExecProblem(bin, vexit, verr); p != "" {
+	if p := core.AddonExecProblem(bin, vexit, verr); p != "" {
 		return core.Detection{State: core.Broken, Detail: p}
 	}
 	if out, exit, err := vout, vexit, verr; err == nil && exit == 0 {

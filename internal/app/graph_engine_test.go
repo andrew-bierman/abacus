@@ -65,6 +65,7 @@ func TestTheLibraryEngineIsTheOnlyInsightsProviderAndReadsTheSharedTracker(t *te
 // A tracker with no export file and a bd that cannot export is a plain failed read: Tasks shows
 // the insights as unavailable and Doctor keeps the reason.
 func TestAnUnreadableTrackerIsAPlainFailedRead(t *testing.T) {
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	tracker := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(tracker, ".beads"), 0o755); err != nil {
 		t.Fatal(err)
@@ -99,6 +100,7 @@ func TestDemoRegistersNoGraphEngine(t *testing.T) {
 // bd's read-only export, so the insights work on it too (and an unreadable tracker is still a
 // plain failed read).
 func TestTheEngineReadsATrackerWithoutAnExportFileThroughBdExport(t *testing.T) {
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	tracker := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(tracker, ".beads"), 0o755); err != nil {
 		t.Fatal(err)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/embedtools/embedtest"
 )
 
 type tasksMod struct {
@@ -27,7 +26,7 @@ func TestOverviewLeadsWithReadyAndListsWhereEachToolCameFrom(t *testing.T) {
 	}
 	o := core.BuildOverview(context.Background(), entries)
 	// abacus's own lambe is unavailable: that is abacus's problem, so it is not Ready.
-	if o.Ready || o.Headline != "Needs attention: lambe is not available in this development build." {
+	if o.Ready || o.Headline != "Needs attention: lambe is not installed. Run `abacus addon install lambe` (or put lambe on PATH)." {
 		t.Fatalf("%+v", o)
 	}
 	var tools []string
@@ -152,10 +151,9 @@ func TestOverviewSaysWhenABundledToolWasIgnoredAndWhatRanInstead(t *testing.T) {
 }
 
 func TestOverviewNotesAVersionThatDiffersFromTheBuiltInOneWithoutBlocking(t *testing.T) {
-	t.Cleanup(core.SetEmbeddedForTest(embedtest.New("n", nil, embedtest.Tool{Name: "bd", Version: "1.3.4", Body: "x"}).FS))
 	bd := tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, rep: core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: core.TaskCounts{Total: 1}}}
-	for ver, want := range map[string]string{"1.3.5": "version 1.3.5 differs from the built-in 1.3.4 (informational)", "v1.3.4": ""} {
-		o := core.BuildOverview(context.Background(), []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready, Version: ver, Source: core.SourceEmbedded}}})
+	for ver, want := range map[string]string{"1.3.5": "version 1.3.5 differs from the pinned 1.3.4 (informational)", "v1.3.4": ""} {
+		o := core.BuildOverview(context.Background(), []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready, Version: ver, Source: core.SourceAddon}}})
 		if o.Tools[0].Note != want || !o.Ready {
 			t.Errorf("%s: note %q ready=%v", ver, o.Tools[0].Note, o.Ready)
 		}
@@ -163,7 +161,6 @@ func TestOverviewNotesAVersionThatDiffersFromTheBuiltInOneWithoutBlocking(t *tes
 }
 
 func TestUntestedOverrideIsOneCalmNoteNeverAFailure(t *testing.T) {
-	t.Cleanup(core.SetEmbeddedForTest(embedtest.New("n", nil, embedtest.Tool{Name: "bd", Version: "1.3.4", Body: "x"}).FS))
 	bd := tasksMod{Fake: &modtest.Fake{IDStr: "bd"}, rep: core.TasksReport{Header: core.Header{Source: core.SourceLive}, Counts: core.TaskCounts{Total: 1}}}
 	const note = "untested version: abacus may misread task data"
 	for _, c := range []struct{ ver, src, want string }{
@@ -171,7 +168,7 @@ func TestUntestedOverrideIsOneCalmNoteNeverAFailure(t *testing.T) {
 		{"2.0.1", string(core.SourcePATH), note},
 		{"1.3.9", string(core.SourceOverride), ""}, // same major.minor: tested
 		{"v1.3.4", string(core.SourceOverride), ""},
-		{"1.4.0", string(core.SourceEmbedded), "version 1.4.0 differs from the built-in 1.3.4 (informational)"},
+		{"1.4.0", string(core.SourceAddon), "version 1.4.0 differs from the pinned 1.3.4 (informational)"},
 		{"dev", string(core.SourceOverride), ""}, // unreadable: nothing to say
 	} {
 		o := core.BuildOverview(context.Background(), []core.Entry{{Module: bd, Detection: core.Detection{State: core.Ready, Version: c.ver, Source: core.Source(c.src)}}})

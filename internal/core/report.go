@@ -33,13 +33,13 @@ type Report struct {
 	// Overview leads `doctor`: ready or needs attention, each domain and tool in one line.
 	// Additive, so schema_version stays 1.
 	Overview *Overview `json:"overview,omitempty"`
-	// Bundled is the self-contained check, set by `version`. Additive.
-	Bundled *BundledSummary `json:"bundled,omitempty"`
+	// Addons is the self-contained check, set by `version`. Additive.
+	Addons *AddonSummary `json:"addons,omitempty"`
 	// Contract says what this build offers a client, set by `version`. Additive.
 	Contract *Contract `json:"contract,omitempty"`
 	// Demo is true when the report was made from invented fixtures (--demo, ABACUS_DEMO=1). Additive.
 	Demo bool `json:"demo,omitempty"`
-	// Verbose asks the text form for the built-in components too; the JSON form always has them.
+	// Verbose asks the text form for the add-on components too; the JSON form always has them.
 	Verbose bool `json:"-"`
 }
 
@@ -121,8 +121,8 @@ func VersionReport(version string, entries []Entry) Report {
 		}
 		r.Modules = append(r.Modules, base(e))
 	}
-	b := SummarizeBundled(r.Modules)
-	r.Bundled = &b
+	b := SummarizeAddons(r.Modules)
+	r.Addons = &b
 	r.Contract = NewContract()
 	return r
 }
@@ -131,7 +131,7 @@ func VersionReport(version string, entries []Entry) Report {
 // check; an incompatible tool is a warn.
 func DoctorReport(ctx context.Context, version string, entries []Entry) Report {
 	r := newReport(version)
-	ClearEmbeddedFailures() // a Doctor run tries a failed built-in tool again
+	
 	dom := readDomainsLite(ctx, entries)
 	ov := overviewFrom(entries, dom)
 	r.Overview = &ov

@@ -525,7 +525,7 @@ func TestBoardWriteFailsClosedAndSaysUnknownOutcomeHonestly(t *testing.T) {
 	if strings.Contains(e, "not applied") || !strings.Contains(e, "result unknown") {
 		t.Fatalf("%s", e)
 	}
-	if code, _, e, _ := runIn(t, "", nil, "board", "post", "dev", "hi", "--yes"); code == 0 || !strings.Contains(e, "board is not available") || strings.Contains(e, "npm") {
+	if code, _, e, _ := runIn(t, "", nil, "board", "post", "dev", "hi", "--yes"); code == 0 || !strings.Contains(e, "Board needs a message board") || strings.Contains(e, "npm") {
 		t.Fatalf("not connected says how: %d %s", code, e)
 	}
 }

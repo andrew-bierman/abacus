@@ -349,7 +349,7 @@ func (m *Module) Detect(ctx context.Context) core.Detection {
 	cctx, cancel := context.WithTimeout(ctx, core.ExecTimeout(ctx, m.o.Timeout)) // the retry of a slow detection is given longer
 	defer cancel()
 	out, exit, err := m.o.Runner.Run(cctx, m.Bin(), readVersion...)
-	if p := core.BuiltInExecProblem(m.Bin(), exit, err); p != "" {
+	if p := core.AddonExecProblem(m.Bin(), exit, err); p != "" {
 		return core.Detection{State: core.Broken, Detail: p}
 	}
 	if err != nil {

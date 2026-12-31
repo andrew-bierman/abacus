@@ -49,7 +49,7 @@ type Engine struct {
 	discAt time.Time
 	discK  string
 
-	prepStarted atomic.Bool // unpacking of the built-in tools was started (once)
+	prepStarted atomic.Bool // first detection gate was started (once)
 	prepDone    atomic.Bool
 	told        atomic.Bool // a request was answered "preparing"
 	prepCh      chan struct{}
@@ -107,15 +107,15 @@ func newEngine(cfg Config, notify func(core.ServeNotice) bool) *Engine {
 // attach gives the engine the server's lifetime: its watchers end with it.
 func (e *Engine) attach(root context.Context) { e.root = root }
 
-// prepGrace is how long a request waits for the built-in tools to be unpacked before it is told
+// prepGrace is how long a request waits for the first detection gate before it is told
 // "preparing" instead (a var so tests can shorten it).
 var prepGrace = 300 * time.Millisecond
 
 // entries detects the providers, reusing the answer for EntryTTL (a refresh the TUI would do on r).
-// Unpacking the built-in tools (a first run) happens in the background without holding emu, so other
-// requests are never queued behind it: while it runs the answer is a typed "preparing" for every
-// provider, and a notification on topic "engine" says when it is done. need names the domains the request cannot
-// do without: their tools are waited for (see detected).
+// The first detection gate (a no-op now: add-ons are installed on demand) runs in the background
+// without holding emu, so other requests are never queued behind it: while it runs the answer is a
+// typed "preparing" for every provider, and a notification on topic "engine" says when it is done.
+// need names the domains the request cannot do without: their tools are waited for (see detected).
 func (e *Engine) entries(ctx context.Context, need ...core.DomainID) []core.Entry {
 	e.emu.Lock()
 	if e.reg == nil {
@@ -124,7 +124,7 @@ func (e *Engine) entries(ctx context.Context, need ...core.DomainID) []core.Entr
 	reg := e.reg
 	e.emu.Unlock()
 	if !e.prepared(ctx, reg) {
-		return reg.PreparingEntries("Preparing the built-in tools (first run only); this refreshes by itself.")
+		return reg.PreparingEntries("Preparing the add-on tools (first run only); this refreshes by itself.")
 	}
 	e.emu.Lock()
 	run := e.detect
@@ -171,7 +171,7 @@ func (e *Engine) detected(ctx context.Context, run *core.DetectRun, need ...core
 
 // toolsReady starts the reason of every "engine" notice that is good news: the Mac app reads again on it and
 // shows no warning (AppModel.toolsReady).
-const toolsReady = "the built-in tools are ready"
+const toolsReady = "the add-on tools are ready"
 
 // lifetime is the context of work that outlives the request that started it: the server's own.
 func (e *Engine) lifetime() context.Context {
@@ -181,8 +181,8 @@ func (e *Engine) lifetime() context.Context {
 	return e.root
 }
 
-// prepared reports whether the built-in tools are unpacked, starting that in the background once and
-// giving it prepGrace to finish (the usual case, tools already there, is instant).
+// prepared reports whether the first detection gate has run, starting it in the background once and
+// giving it prepGrace to finish (the usual case, already done, is instant).
 func (e *Engine) prepared(ctx context.Context, reg *core.Registry) bool {
 	if e.prepDone.Load() {
 		return true

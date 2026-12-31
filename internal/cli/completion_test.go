@@ -172,7 +172,7 @@ func TestEveryDocumentedFlagIsCompleted(t *testing.T) {
 // Asking a command for its flags reaches its parser and stops there: a verb that starts to need another word
 // before its flags, or one that builds providers first, shows up here.
 func TestCompletionReadsEveryFlagSetAndNothingElse(t *testing.T) {
-	flagless := []string{"completion", "help", "licenses", "rex", "probe", "skill", "skill show", "skill path"}
+	flagless := []string{"completion", "help", "licenses", "rex", "probe", "skill", "skill show", "skill path", "addon"}
 	for _, n := range completionNodes() {
 		cmd, verb, _ := strings.Cut(n.path, " ")
 		if slices.Contains(flagless, n.path) || (cmd == "tool" && verb != "list") {

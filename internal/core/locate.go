@@ -16,9 +16,9 @@ import (
 type Source string
 
 const (
-	SourceEmbedded Source = "built-in" // built into the abacus binary, extracted to the private tool cache
+	SourceAddon Source = "addon" // installed by `abacus addon install` into the private tool cache
 	SourceBundled  Source = "bundled"  // a sidecar folder next to abacus (a development override)
-	SourcePATH     Source = "PATH"     // found on the PATH (development builds only, for built-in tools)
+	SourcePATH     Source = "PATH"     // found on the PATH
 	SourceDemo     Source = "demo"     // fixture data in a demo session: nothing was located
 	SourceOverride Source = "override" // an explicit ABACUS_*_BIN
 )
@@ -156,23 +156,14 @@ func sidecar(tool string) (path, ignored string) {
 	return "", ignored
 }
 
-// LocateFound finds a tool's binary. An explicit override wins; a path override is checked
-// on disk and a bare name is resolved on PATH, never against the working directory. With no
-// override: an embedded build uses the built-in copy and never anything else for a built-in tool
-// (no sidecar, no PATH: another version must not run), reporting why when it cannot be set up. A
-// development build looks in the sidecar directories first, then on PATH; a sidecar that exists
-// but fails the safety checks is recorded in Found.Ignored (or the detail, if PATH has none
-// either). Tools abacus does not carry (Rex) use the sidecar and PATH lookup in every build. A
-// non-empty detail means the tool is absent and says why.
+// LocateFound finds a tool's binary. Resolution order: config/env override, then an
+// installed add-on, then sidecar folders next to the executable, then PATH. A non-empty
+// detail means the tool is absent and says why.
 func LocateFound(tool, explicit string, look func(string) (string, error)) (Found, string) {
 	var ignored string
 	if explicit == "" {
-		if IsBundledTool(tool) && EmbeddedEnabled() {
-			p, why := ResolveEmbedded(tool)
-			if why != "" {
-				return Found{}, embeddedAbsentDetail(tool, why)
-			}
-			return Found{Bin: p, Src: SourceEmbedded}, ""
+		if p := InstalledAddon(tool); p != "" {
+			return Found{Bin: p, Src: SourceAddon}, ""
 		}
 		var p string
 		if p, ignored = sidecar(tool); p != "" {
@@ -252,11 +243,10 @@ func CleanupSidecarEnv() {
 	}
 }
 
-// toolPath is the verified path of a built-in tool: the extracted copy in an embedded build, else
-// the sidecar. "" when there is none.
+// toolPath is the verified path of a tool: an installed add-on, else the sidecar. "" when there is none.
 func toolPath(t string) string {
-	if EmbeddedEnabled() {
-		return ResolvedEmbedded(t) // only what is already set up: a child's PATH never forces an extraction
+	if p := InstalledAddon(t); p != "" {
+		return p
 	}
 	p, _ := sidecar(t)
 	return p

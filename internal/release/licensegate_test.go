@@ -124,7 +124,9 @@ func TestLicenseGate_Repo(t *testing.T) {
 	var policy licensePolicy
 	must(t, json.Unmarshal(raw, &policy))
 
-	b, err := os.ReadFile(filepath.Join("..", "..", "bundled-tools.json"))
+	cmd := exec.Command("go", "run", "./internal/release/cmd/pins")
+	cmd.Dir = filepath.Join("..", "..")
+	b, err := cmd.Output()
 	must(t, err)
 	var pinned struct {
 		Tools []struct {

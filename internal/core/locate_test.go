@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -325,22 +324,12 @@ func TestSidecarEnvOmitsUnsafeDirsAndFiles(t *testing.T) {
 	}
 }
 
-func TestTheManifestShipsExactlyTheToolsAbacusLooksFor(t *testing.T) {
-	b, err := os.ReadFile("../../bundled-tools.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m struct {
-		Tools []struct{ Name string } `json:"tools"`
-	}
-	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatal(err)
-	}
+func TestThePinsAreExactlyTheToolsAbacusLooksFor(t *testing.T) {
 	var names []string
-	for _, tl := range m.Tools {
-		names = append(names, tl.Name)
+	for _, p := range core.AddonPins {
+		names = append(names, p.Name)
 	}
 	if strings.Join(names, ",") != strings.Join(core.KnownTools, ",") {
-		t.Fatalf("manifest tools %v != core.KnownTools %v: a shipped tool abacus never looks for, or the reverse", names, core.KnownTools)
+		t.Fatalf("pin tools %v != core.KnownTools %v: a pinned tool abacus never looks for, or the reverse", names, core.KnownTools)
 	}
 }

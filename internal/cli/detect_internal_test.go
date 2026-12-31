@@ -2,21 +2,12 @@ package cli
 
 import (
 	"context"
-	"io"
-	"testing"
 	"time"
+	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/embedtools/embedtest"
 )
-
-type slowW struct{ io.Writer }
-
-func (s slowW) Write(p []byte) (int, error) {
-	time.Sleep(200 * time.Millisecond)
-	return s.Writer.Write(p)
-}
 
 type locator struct{ *modtest.Fake }
 
@@ -29,15 +20,16 @@ func (l locator) Detect(context.Context) core.Detection {
 }
 
 // Every command that detects gets the same first-run path: unpacking is not part of its deadline.
-func TestDetectDoesNotChargeUnpackingToTheCommandDeadline(t *testing.T) {
-	t.Cleanup(core.SetEmbeddedForTest(embedtest.Standard().FS))
+func TestDetectFindsAnInstalledAddon(t *testing.T) {
 	t.Setenv(core.ToolsDirEnv, t.TempDir()+"/tools")
-	t.Cleanup(core.SetExtractWriterForTest(func(w io.Writer) io.Writer { return slowW{w} }))
+	if _, err := core.InstallTestAddon("bd", "#!/bin/sh\necho ok\n"); err != nil {
+		t.Fatal(err)
+	}
 	d := Deps{Build: func(Options) *core.Registry { return core.NewRegistry(locator{&modtest.Fake{IDStr: "bd"}}) }}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond) // shorter than the unpack
 	defer cancel()
 	if got := d.detect(ctx, Options{})[0].Detection.State; got != core.Ready {
-		t.Fatalf("state %s: unpacking time must not count against the command's deadline", got)
+		t.Fatalf("state %s: installed add-on must be found", got)
 	}
 }
 

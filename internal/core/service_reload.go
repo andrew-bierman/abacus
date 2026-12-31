@@ -51,7 +51,7 @@ func ReloadQueuesService(ctx context.Context, entries []Entry) (string, error) {
 	if spec.Bin == "" {
 		return "", fmt.Errorf("Queues is not available")
 	}
-	if err := CheckBuiltIn(spec.Bin); err != nil {
+	if err := CheckInstalled(spec.Bin); err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)

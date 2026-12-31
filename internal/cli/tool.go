@@ -57,8 +57,8 @@ func runToolList(rest []string, d Deps) int {
 	out := core.ToolList{SchemaVersion: core.SchemaVersion, Tools: []core.ToolListEntry{}}
 	for _, t := range core.BridgeTools {
 		e := core.ToolListEntry{Name: t.Name, Kind: "external", State: string(core.Absent), For: t.For}
-		if core.IsBundledTool(t.Name) {
-			e.Kind = "built-in"
+		if core.IsAddonTool(t.Name) {
+			e.Kind = "add-on"
 		}
 		if en, ok := entryOf(entries, t.Name); ok {
 			e.State, e.Version = string(en.Detection.State), en.Detection.Version
@@ -82,7 +82,7 @@ func runToolList(rest []string, d Deps) int {
 	for _, e := range out.Tools {
 		fmt.Fprintf(d.Out, "%-12s %-9s %-8s %s\n", e.Name, e.Kind, e.State, strings.TrimSpace(e.Version))
 		fmt.Fprintf(d.Out, "    %s\n", e.For)
-		if e.Using != "" && e.Using != "built-in" {
+		if e.Using != "" && e.Using != "addon" {
 			fmt.Fprintf(d.Out, "    using: %s\n", core.Sanitize(e.Using))
 		}
 		if e.Note != "" {
@@ -211,7 +211,7 @@ func runToolRun(name string, rest []string, d Deps) int {
 
 // execTool runs the tool with the caller's terminal, and returns its exit code (128+n when a signal ended it).
 func execTool(d Deps, spec core.BridgeSpec, args []string) int {
-	if err := core.CheckBuiltIn(spec.Bin); err != nil {
+	if err := core.CheckInstalled(spec.Bin); err != nil {
 		return failf(d, core.CodeFailed, "tool: %v\n", err)
 	}
 	cmd := exec.Command(spec.Bin, append(append([]string{}, spec.Pre...), args...)...)

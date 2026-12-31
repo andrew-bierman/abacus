@@ -51,7 +51,7 @@ type Bridger interface {
 }
 
 // ToolEnv is the environment a tool runs in: the process environment through scrub, then extra, with
-// the bundled tools first on PATH and telemetry off. ExecRunner and the bridge share it.
+// installed add-ons first on PATH and telemetry off. ExecRunner and the bridge share it.
 func ToolEnv(scrub func([]string) []string, extra []string) []string {
 	env := os.Environ()
 	if scrub != nil {
@@ -74,12 +74,12 @@ type ToolList struct {
 	Tools         []ToolListEntry `json:"tools"`
 }
 
-// ToolListEntry is one tool in the list. Kind is built-in (inside the abacus binary) or external.
+// ToolListEntry is one tool in the list. Kind is add-on or external.
 type ToolListEntry struct {
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Version string `json:"version,omitempty"`
-	// Using is "built-in" or the path of the copy in use (your own, from a setting or the PATH).
+	// Using is "addon" or the path of the copy in use (your own, from a setting or the PATH).
 	Using string `json:"using,omitempty"`
 	// Note is the untested-version line, when it applies.
 	Note   string `json:"note,omitempty"`
@@ -89,7 +89,7 @@ type ToolListEntry struct {
 }
 
 // UntestedNote is the one calm line for a copy of a tool you chose whose version is not the one abacus is
-// tested with. Tested means the same major.minor as the built-in version; a newer or older patch is fine.
+// tested with. Tested means the same major.minor as the pinned version; a newer or older patch is fine.
 // It is information, never an error: "" when the version is in range, unknown, or there is nothing to compare.
 func UntestedNote(version, pinned string) string {
 	mm := func(v string) string {
@@ -105,10 +105,10 @@ func UntestedNote(version, pinned string) string {
 	return "untested version: abacus may misread task data"
 }
 
-// ToolSource says which binary runs a tool, for words: "built-in", or the chosen path.
+// ToolSource says which binary runs a tool, for words: "addon", or the chosen path.
 func ToolSource(d Detection) string {
-	if d.Source == SourceEmbedded || d.Source == "" {
-		return "built-in"
+	if d.Source == SourceAddon || d.Source == "" {
+		return "addon"
 	}
 	return d.Path
 }

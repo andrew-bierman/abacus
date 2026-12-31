@@ -33,6 +33,8 @@ func fakeBinDir(t *testing.T, tag string) string {
   doctor) echo '[{"name":"config","status":"fail","detail":"no config"}]'; exit 1 ;;
 esac`)
 	write("beads-lease", `echo '{"api_version":1,"version":"`+tag+`"}'`)
+	write("board", `printf 'board 0.54.0: your Vercel team\\'s message board\\n\\nusage: board <command>\\n'`)
+	write("abtop", `echo '{"sessions":[]}'`)
 	return dir
 }
 
@@ -66,6 +68,7 @@ func detect(t *testing.T, e Env) map[string]core.Detection {
 }
 
 func TestBinaryPrecedenceIsOverrideThenBundledThenPATH(t *testing.T) {
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	override, bundled, onPath := fakeBinDir(t, "override"), fakeBinDir(t, "bundled"), fakeBinDir(t, "path")
 	t.Setenv("PATH", onPath+string(os.PathListSeparator)+"/usr/bin:/bin")
 	old := core.SidecarDirs
@@ -107,6 +110,7 @@ func guiderFor(t *testing.T, e Env, id string) core.Guider {
 }
 
 func TestASavedLambeConfigIsAdoptedOnlyWhileTheFileExists(t *testing.T) {
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	bin := fakeBinDir(t, "x")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
 	old := core.SidecarDirs
@@ -195,6 +199,7 @@ func asNotConnected(err error, out **core.NotConnectedError) bool {
 }
 
 func TestAnUnsafeBundledBdFallsBackToPATHForReadingButNeverForWriting(t *testing.T) {
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	bundled, onPath := fakeBinDir(t, "bundled"), fakeBinDir(t, "path")
 	if err := os.Chmod(filepath.Join(bundled, "bd"), 0o777); err != nil { // world-writable: refused
 		t.Fatal(err)
@@ -408,7 +413,7 @@ func TestNoRealMonitorIsRunFromPathInTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin:/bin")
-	t.Cleanup(core.SetEmbeddedForTest(nil))
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	e := env(t, nil)
 	core.ReadAgents(context.Background(), Build(cli.Options{}, e).Detect(context.Background()))
 	if _, err := os.Stat(marker); err == nil {

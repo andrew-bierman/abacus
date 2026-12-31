@@ -13,7 +13,7 @@ const (
 	Ready        State = "ready"
 	// Broken means the tool was found but cannot run; doctor reports it as a failure.
 	Broken State = "broken"
-	// Preparing means the tool is a built-in copy abacus has only just unpacked and its first
+	// Preparing means the tool is an add-on abacus has only just installed and its first
 	// start has not answered yet (the system checks a new program on first use, which can be
 	// slow). It is not a failure: doctor waits for it and never reports it as broken.
 	Preparing State = "preparing"
@@ -46,11 +46,11 @@ type Detection struct {
 	Version    string `json:"version,omitempty"`
 	APIVersion int    `json:"api_version,omitempty"`
 	Detail     string `json:"detail,omitempty"`
-	// Path and Source say which binary was found and where ("bundled", "PATH", "override").
+	// Path and Source say which binary was found and where ("addon", "PATH", "override").
 	// Both are additive (schema_version stays 1) and filled in by the registry.
 	Path   string `json:"path,omitempty"`
 	Source Source `json:"source,omitempty"`
-	// Ignored says why a bundled copy that exists was refused when PATH was used instead.
+	// Ignored says why an installed copy that exists was refused when PATH was used instead.
 	Ignored string `json:"ignored,omitempty"`
 }
 
