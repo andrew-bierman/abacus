@@ -8,7 +8,9 @@ pub mod cockpit;
 pub mod placeholder;
 pub mod render;
 pub mod tab;
+pub mod tasks;
 
 pub use cockpit::{TAB_IDS, Cockpit, tab_index};
 pub use placeholder::PlaceholderTab;
 pub use tab::{Tab, TabView};
+pub use tasks::{TaskRow, TasksTab, demo_tasks};

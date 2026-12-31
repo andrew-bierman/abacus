@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use abacus_tui::{Cockpit, PlaceholderTab, tab_index};
+use abacus_tui::{Cockpit, PlaceholderTab, Tab, TasksTab, tab_index};
 use clap::{CommandFactory, Parser, Subcommand};
 
 #[derive(Parser, Debug)]
@@ -52,10 +52,14 @@ fn main() -> ExitCode {
         ("agents", "Agents"),
         ("factory", "Factory"),
     ];
-    let tabs: Vec<Box<dyn abacus_tui::Tab>> = titles
-        .into_iter()
-        .map(|(id, title)| Box::new(PlaceholderTab::new(id, title)) as Box<dyn abacus_tui::Tab>)
-        .collect();
+    let mut tabs: Vec<Box<dyn Tab>> = Vec::new();
+    for (id, title) in titles {
+        if id == "tasks" {
+            tabs.push(Box::new(TasksTab::demo()));
+        } else {
+            tabs.push(Box::new(PlaceholderTab::new(id, title)));
+        }
+    }
     let mut cockpit = Cockpit::new(tabs, initial, demo);
     if let Err(err) = tui_kit::run(&mut cockpit) {
         eprintln!("abacus: {err}");
