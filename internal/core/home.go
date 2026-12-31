@@ -10,7 +10,7 @@ import (
 )
 
 // The app home is the one folder abacus keeps what it owns in: the settings file, state (audit
-// log, recent trackers, search history), the built-in tools, the fleet workspace and caches. It is
+// log, recent trackers, search history), the add-ons, the fleet workspace and caches. It is
 // never asked for. The default is ~/.abacus on every OS: one visible, easy-to-find place that a
 // native app and the terminal share (the Application Support folder is hidden from users and has
 // no meaning on Linux). Installs from before the app home keep using the XDG folders they already

@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/andrew-bierman/abacus/internal/core"
 )
 
 var (
@@ -18,10 +16,9 @@ var (
 	contractDir = filepath.Join("testdata", "contract")
 )
 
-// See internal/app/main_test.go. After a whole run, a contract golden no test produced is stale: -update-golden
+// After a whole run, a contract golden no test produced is stale: -update-golden
 // deletes it, a plain run fails (a renamed or removed case must not leave its old bytes behind as "the contract").
 func TestMain(m *testing.M) {
-	core.SetEmbeddedForTest(nil)
 	code := m.Run()
 	if (code == 0 || *updateGolden) && flag.Lookup("test.run").Value.String() == "" {
 		ents, _ := os.ReadDir(contractDir)

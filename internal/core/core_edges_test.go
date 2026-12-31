@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,31 +134,33 @@ func TestConfigSchemaDefaultValueTypes(t *testing.T) {
 
 func TestBundledSummaryNeedsLookAndRefusedReason(t *testing.T) {
 	t.Parallel()
-	if got := core.RefusedReason("not on PATH (bundled copy ignored: permission denied)"); got != "permission denied" {
+	if got := core.RefusedReason("not on PATH (copy ignored: permission denied)"); got != "permission denied" {
 		t.Fatalf("RefusedReason = %q, want %q", got, "permission denied")
 	}
 	if got := core.RefusedReason("not on PATH"); got != "" {
 		t.Fatalf("RefusedReason without marker = %q, want empty", got)
 	}
-	// BuiltInFix is empty on non-embedded test builds and non-empty on embedded builds.
-	fix := core.BuiltInFix("not on PATH (bundled copy ignored: permission denied)")
-	if core.EmbeddedEnabled() && fix == "" {
-		t.Fatal("BuiltInFix should suggest a fix on embedded builds")
+	if fix := core.AddonFix("bd", "permission denied"); !strings.Contains(fix, "abacus addon install bd") {
+		t.Fatalf("AddonFix = %q", fix)
 	}
-	if !core.EmbeddedEnabled() && fix != "" {
-		t.Fatalf("BuiltInFix should be empty on non-embedded builds, got %q", fix)
+	// board has no upstream release binary: its fix is the pinned npm command,
+	// not a download that does not exist.
+	if fix := core.AddonFix("board", ""); !strings.Contains(fix, "npm install -g @vercel/board@0.54.0") || strings.Contains(fix, "abacus addon install board") {
+		t.Fatalf("AddonFix(board) = %q", fix)
+	}
+	if p := core.AddonProblem("board", ""); !strings.Contains(p, "npm install -g @vercel/board@0.54.0") {
+		t.Fatalf("AddonProblem(board) = %q", p)
 	}
 
 	cases := []struct {
 		name string
-		sum  core.BundledSummary
+		sum  core.AddonSummary
 		want bool
 	}{
-		{"all embedded verified", core.BundledSummary{Embedded: true, Total: 5, Verified: 5}, false},
-		{"non-embedded build", core.BundledSummary{Embedded: false, Total: 5, Verified: 5}, true},
-		{"elsewhere override", core.BundledSummary{Embedded: true, Elsewhere: []string{"bd"}}, true},
-		{"unusable tool", core.BundledSummary{Embedded: true, Unusable: []string{"lambe"}}, true},
-		{"preparing tool", core.BundledSummary{Embedded: true, Preparing: []string{"board"}}, true},
+		{"all verified", core.AddonSummary{Total: 5, Verified: 5}, false},
+		{"elsewhere override", core.AddonSummary{Total: 5, Verified: 4, Elsewhere: []string{"bd"}}, true},
+		{"unusable tool", core.AddonSummary{Total: 5, Verified: 4, Unusable: []string{"lambe"}}, true},
+		{"preparing tool", core.AddonSummary{Total: 5, Verified: 4, Preparing: []string{"board"}}, true},
 	}
 	for _, tc := range cases {
 		if got := tc.sum.NeedsLook(); got != tc.want {

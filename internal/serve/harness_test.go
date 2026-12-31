@@ -24,7 +24,6 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	core.SetEmbeddedForTest(nil)
 	os.Exit(m.Run())
 }
 

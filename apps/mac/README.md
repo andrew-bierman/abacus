@@ -30,7 +30,7 @@ Nothing here opens a window, takes focus or touches a tracker, hub or board.
 Run from the repository root:
 
 ```sh
-make build-dev           # bin/abacus (conformance tests and the embedded helper)
+make build              # bin/abacus (conformance tests and the helper)
 make mac-test            # swift test (Swift Testing) in apps/mac
 make mac-build           # unsigned headless build, bin/abacus embedded at Abacus.app/Contents/Helpers/abacus
 # -> apps/mac/build/DerivedData/Build/Products/Debug/Abacus.app
@@ -51,7 +51,7 @@ The binary is `$ABACUS_BIN` or `bin/abacus` at the repository root (`make mac-te
 `ABACUS_SMOKE_BIN=/path/to/abacus swift test --filter SmokeTests` (in `apps/mac`) additionally runs the old spawn-path smoke test.
 
 To verify task creation through the native backend against a real, disposable Beads tracker, run this with
-an engine that has Beads embedded (for example, an engine built with `make build`) from the repository root:
+an engine with bd installed (`abacus addon install bd`, or bd on PATH) from the repository root:
 
 ```sh
 ABACUS_LIVE_TEST_BIN="$PWD/bin/abacus" scripts/with-isolated-env.sh \

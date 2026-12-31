@@ -6,6 +6,10 @@ may change behavior, and patch versions are fixes and small additions.
 
 ## [Unreleased]
 
+### Changed
+
+- Tools are opt-in add-ons, not built in. `abacus addon list|install|remove <name>` installs a pinned, sha256-verified release (pins in `internal/core/pins.go`); resolution is config/env override, then installed add-on, then `PATH`. `make build` is a plain `go build` and the release archives contain only `abacus` and `LICENSE`. With no tool installed, `doctor` exits 0 and says how to add one; the Board CLI is an add-on too (no upstream release binary: put it on `PATH` or set `board_path`). A copy an older abacus extracted under `~/.abacus/tools` is reused when its hash still matches. Any program meeting the [tool contract](docs/tool-contract.md) plugs in by config alone; see `examples/tools/hello-tool.sh`.
+
 ### Added
 
 - Probes: opt-in `abacus.card.v1` presets `rex-fleet`, `rex-ledger`, `rex-status`, and `rex-worktree-ops` (see [Rex tool presets](docs/rex-probes.md#rex-tool-presets)).

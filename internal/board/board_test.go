@@ -145,8 +145,8 @@ func TestDetectAbsentSaysWhatIsWrongNeverToInstall(t *testing.T) {
 	if d := m.Detect(context.Background()); d.State != core.Absent || !strings.Contains(d.Detail, "Board CLI") {
 		t.Fatalf("%+v", d)
 	}
-	if h := core.HowToConnectFor(core.DomainBoard); !strings.Contains(h, "board") || strings.Contains(h, "npm") || strings.Contains(h, "install") {
-		t.Fatalf("an absent Board says what is wrong, never to install: %s", h)
+	if h := core.HowToConnectFor(core.DomainBoard); !strings.Contains(h, "board") || strings.Contains(h, "npm") || !strings.Contains(h, "abacus addon install board") {
+		t.Fatalf("an absent Board says what is wrong and how to add it: %s", h)
 	}
 }
 

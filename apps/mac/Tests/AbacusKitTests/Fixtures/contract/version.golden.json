@@ -47,15 +47,10 @@
       }
     }
   ],
-  "bundled": {
+  "addons": {
     "total": 4,
     "verified": 0,
-    "elsewhere": [
-      "lambe",
-      "board"
-    ],
-    "embedded": false,
-    "line": "Development build: tools are not built in; build with make build"
+    "line": "Add-ons: demo data, nothing to check"
   },
   "contract": {
     "schema_version": 1,

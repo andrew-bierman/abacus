@@ -54,7 +54,7 @@ func newSyncWorld(t *testing.T, realBd string) *syncWorld {
 		"XDG_STATE_HOME=" + w.home + "/s", "XDG_CONFIG_HOME=" + w.home + "/c", "XDG_DATA_HOME=" + w.home + "/d", "XDG_CACHE_HOME=" + w.home + "/k",
 		"BD_DISABLE_METRICS=1", "DO_NOT_TRACK=1",
 		"ABACUS_LOGIN_PATH=0", // the login shell could put another bd in front
-		"PATH=" + w.bin + ":/usr/bin:/bin"}
+		"PATH=" + w.bin + ":/usr/bin:/bin", "ABACUS_TOOLS_DIR=" + w.home + "/tools"}
 	t.Cleanup(func() { // before the folders go: end what a test left hanging
 		_ = os.WriteFile(filepath.Join(w.bin, "stop"), nil, 0o600)
 		w.waitNoBd(t)

@@ -24,7 +24,7 @@ type Config struct {
 	TrackerDir  string `json:"tracker_dir,omitempty"`
 	LambeConfig string `json:"lambe_config,omitempty"`
 	BoardURL    string `json:"board_url,omitempty"`
-	// The *Path settings use your own copy of a tool instead of the built-in one (global level only).
+	// The *Path settings use your own copy of a tool instead of the add-on one (global level only).
 	BdPath         string `json:"bd_path,omitempty"`
 	BeadsLeasePath string `json:"beads_lease_path,omitempty"`
 	LambePath      string `json:"lambe_path,omitempty"`
@@ -537,8 +537,8 @@ func (m *ConfigCheck) Doctor(context.Context) []Check {
 				Detail: "workspace repair is refused because the workspace lock is unavailable",
 			},
 			Check{
-				Name: "embedded cache coordination", Status: StatusWarn, Fix: fix,
-				Detail: "embedded tool preparation and cache cleanup require unavailable cache locks",
+				Name: "add-on cache coordination", Status: StatusWarn, Fix: fix,
+				Detail: "add-on install and cache cleanup require unavailable cache locks",
 			},
 			Check{
 				Name: "ownership and tracker trust", Status: StatusWarn, Fix: fix,
@@ -636,7 +636,7 @@ func (c *Config) toolPathPtr(key string) *string {
 	return &c.RexPath
 }
 
-// ToolPath is the program the settings choose for tool ("" means the built-in one).
+// ToolPath is the program the settings choose for tool ("" means the add-on one).
 func (c Config) ToolPath(tool string) string { return *c.toolPathPtr(ToolPathKey(tool)) }
 
 func (c *Config) scanRulePtr(key string) *[]string {

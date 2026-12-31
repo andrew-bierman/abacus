@@ -69,6 +69,10 @@ type Deps struct {
 	Getenv func(string) string
 	// Update is where `abacus update` looks for releases; the zero value means GitHub.
 	Update UpdateSource
+	// AddonList, InstallAddon and RemoveAddon are the add-on edges; nil means core's.
+	AddonList    func() []core.AddonStatus
+	InstallAddon func(context.Context, string) (string, error)
+	RemoveAddon  func(string) (bool, error)
 
 	base      context.Context // set by Run: what every command's context derives from
 	interrupt context.CancelFunc
@@ -115,7 +119,8 @@ first run:
   init        detect companion tools and write config.toml; --dry-run, --mode local|hub|client, --tailscale
   up          serve this host's quota, spend and tasks over HTTP and print the pairing URL; --listen ADDR, --once
   probe       test NAME runs a configured probe or preset (test --all: every one); presets | list show them
-  tool        run a bundled tool as it is: list | NAME [--project NAME] ARGS... (bd, beads-lease, lambe, board, abtop, rex); for agents
+  tool        run an add-on tool as it is: list | NAME [--project NAME] ARGS... (bd, beads-lease, lambe, board, abtop, rex); for agents
+  addon       opt-in tools: list | install NAME | remove NAME (pinned, sha256-verified; none is required)
   skill       the agent skill: show | path | install
   rex         layout: open the cockpit tabs in a terminal workspace (optional); --new NAME
   config      settings: list|get|set|unset|edit|schema|example|path; plain config says where the files are
@@ -209,11 +214,6 @@ func dispatch(args []string, d Deps) int {
 		return code
 	}
 	cmd, rest := args[0], args[1:]
-	// The first start unpacks the built-in tools (a few seconds): say so on stderr rather than
-	// leaving a blank terminal. Nothing is printed when they are already unpacked.
-	core.PrepareNotice = func() { fmt.Fprintln(d.Err, "Preparing built-in tools (first run only)…") }
-	core.PrepareProgress = func(done, total int) { fmt.Fprintf(d.Err, "  %d of %d unpacked\n", done, total) }
-	defer func() { core.PrepareNotice, core.PrepareProgress = nil, nil }()
 	switch cmd {
 	case "version", "doctor", "status", "tui":
 	case "tasks", "leases", "queues", "board":
@@ -240,6 +240,8 @@ func dispatch(args []string, d Deps) int {
 		return runProbe(rest, d)
 	case "rex":
 		return runRex(rest, d)
+	case "addon":
+		return runAddon(rest, d)
 	case "tool":
 		return runTool(rest, d)
 	case "skill":
@@ -293,7 +295,7 @@ func dispatch(args []string, d Deps) int {
 	verbose := new(bool)
 	repoDir, repoSet := "", false
 	if cmd == "doctor" {
-		fs.BoolVar(verbose, "verbose", false, "also list the built-in components")
+		fs.BoolVar(verbose, "verbose", false, "also list the add-on components")
 		rest = normalizeOptionalRepo(rest)
 		fs.Func("repo", "audit this repository's plain-file contracts instead of provider health (DIR defaults to the current folder); read only", func(v string) error {
 			repoDir, repoSet = v, true
@@ -426,14 +428,14 @@ func renderText(w io.Writer, cmd string, r core.Report) {
 			state := string(m.Detection.State)
 			if m.Detection.State == core.Absent {
 				detail = core.AbsentSentence(m.ID, detail)
-				if core.IsBundledTool(m.ID) {
+				if core.IsAddonTool(m.ID) {
 					state = "unavailable"
 				}
 			}
 			fmt.Fprintln(w, strings.TrimRight(fmt.Sprintf("  %-12s %-11s %s", m.ID, state, strings.TrimSpace(m.Detection.Version+" "+detail)), " "))
 		}
-		if r.Bundled != nil {
-			fmt.Fprintf(w, "%s\n", r.Bundled.Line)
+		if r.Addons != nil {
+			fmt.Fprintf(w, "%s\n", r.Addons.Line)
 		}
 		return
 	}
@@ -512,8 +514,13 @@ func renderOverview(w io.Writer, o core.Overview, verbose bool) {
 	for _, a := range o.Attention {
 		fmt.Fprintf(w, "  - %s\n", a)
 	}
-	if verbose || o.Bundled.NeedsLook() {
-		fmt.Fprintln(w, "\n"+o.Bundled.Line)
+	if verbose || o.Addons.NeedsLook() {
+		fmt.Fprintln(w, "\n"+o.Addons.Line)
+		for _, id := range o.Addons.Unusable {
+			if cmd := core.AddonInstallCommand(id); cmd != "" {
+				fmt.Fprintf(w, "  Add %s with `%s`.\n", id, cmd)
+			}
+		}
 	}
 	fmt.Fprintln(w, "\nAreas")
 	for _, d := range o.Domains {
@@ -531,16 +538,16 @@ func renderOverview(w io.Writer, o core.Overview, verbose bool) {
 			fmt.Fprintf(w, "  %s\n", u)
 		}
 	}
-	// The built-in components stay out of sight unless one has a problem (the JSON report always lists them).
+	// The add-on components stay out of sight unless one has a problem (the JSON report always lists them).
 	show := verbose
 	for _, t := range o.Tools {
 		show = show || t.Note != ""
 	}
 	if show {
-		fmt.Fprintln(w, "\nBuilt-in components")
+		fmt.Fprintln(w, "\nAdd-on components")
 		for _, t := range o.Tools {
 			path := t.Path
-			if t.Where == string(core.SourceEmbedded) { // the unpacked copy is not a place a person uses
+			if t.Where == string(core.SourceAddon) { // the installed copy is not a place a person uses
 				path = ""
 			}
 			fmt.Fprintf(w, "  %-12s %-8s %s\n", t.ID, t.Label(), strings.TrimSpace(t.Version+"  "+path))

@@ -120,7 +120,7 @@
         "state": "ready",
         "where": "",
         "version": "demo",
-        "bundled_tool": true
+        "addon_tool": true
       },
       {
         "id": "beads-lease",
@@ -128,7 +128,7 @@
         "state": "ready",
         "where": "demo",
         "version": "demo",
-        "bundled_tool": true
+        "addon_tool": true
       },
       {
         "id": "bd",
@@ -136,7 +136,7 @@
         "state": "ready",
         "where": "demo",
         "version": "demo",
-        "bundled_tool": true
+        "addon_tool": true
       },
       {
         "id": "board",
@@ -144,7 +144,7 @@
         "state": "ready",
         "where": "",
         "version": "0.54.0",
-        "bundled_tool": true,
+        "addon_tool": true,
         "optional": true
       },
       {
@@ -155,15 +155,10 @@
         "version": "demo"
       }
     ],
-    "bundled": {
+    "addons": {
       "total": 4,
       "verified": 0,
-      "elsewhere": [
-        "lambe",
-        "board"
-      ],
-      "embedded": false,
-      "line": "Development build: tools are not built in; build with make build"
+      "line": "Add-ons: demo data, nothing to check"
     }
   }
 }

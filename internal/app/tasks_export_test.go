@@ -12,6 +12,7 @@ import (
 )
 
 func TestTasksExportThroughProductionRegistry(t *testing.T) {
+	t.Setenv(core.ToolsDirEnv, t.TempDir())
 	bin := fakeBinDir(t, "fixture")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin:/bin")
 	oldSidecars := core.SidecarDirs

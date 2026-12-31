@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -42,13 +43,16 @@ func closeLock(f *os.File) {
 }
 
 // lockWait takes the exclusive lock on path, polling for up to timeout or until ctx ends. Waiting
-// for another abacus that is preparing the same tools is normal; waiting forever, or past a
+// for another abacus that is installing the same add-ons is normal; waiting forever, or past a
 // Ctrl-C, is not.
 func lockWait(ctx context.Context, path string, timeout time.Duration) (unlock func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("could not create %s: %w", filepath.Dir(path), err)
+	}
 	deadline := time.Now().Add(timeout)
 	for {
 		if ctx.Err() != nil {
-			return nil, errors.New("stopped while waiting for another abacus to unpack the built-in tools")
+			return nil, errors.New("stopped while waiting for another abacus to install the add-ons")
 		}
 		f, ok, err := tryFlock(path, true)
 		if err != nil {
@@ -58,7 +62,7 @@ func lockWait(ctx context.Context, path string, timeout time.Duration) (unlock f
 			return func() { closeLock(f) }, nil
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("another abacus has been preparing the built-in tools for %s (lock file %s): wait for it to finish, or delete that lock file if no other abacus is running", timeout.Round(time.Second), path)
+			return nil, fmt.Errorf("another abacus has been installing add-ons for %s (lock file %s): wait for it to finish, or delete that lock file if no other abacus is running", timeout.Round(time.Second), path)
 		}
 		select {
 		case <-ctx.Done():
@@ -106,7 +110,7 @@ func holdInUse(path string, verify func() error) error {
 // killSelf re-delivers a caught signal to this process (a var so a test can observe it).
 var killSelf = func(sg syscall.Signal) { _ = syscall.Kill(os.Getpid(), sg) }
 
-// interruptContext cancels on SIGINT or SIGTERM, so an extraction can remove its partial file.
+// interruptContext cancels on SIGINT or SIGTERM, so an install can remove its partial file.
 // done stops listening and, when a signal arrived, delivers it again with the default action: the
 // process ends as it would have without the cleanup.
 func interruptContext(parent context.Context) (context.Context, func()) {

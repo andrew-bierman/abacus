@@ -3,10 +3,10 @@ name: release
 # version.yml tags each merge to main but starts nothing: see CONTRIBUTING.md, "Releasing".
 # Push a release tag with `git tag -a vX.Y.Z -m ... && git push origin vX.Y.Z`. To publish manually,
 # dispatch on the existing `vX.Y.Z` tag with `version=X.Y.Z` and `publish=true`.
-# The workflow builds the four archives with the pinned built-in tools, runs the linux/amd64
-# one (`abacus version`, `abacus doctor`), then publishes the release with SHA256SUMS and
-# EMBEDDED_TOOLS.md. If a release for the tag already exists (made by hand), the run logs that and
-# stops without touching its assets. Every pinned tool is a public release, so downloads are anonymous.
+# The workflow builds the four archives (no tools bundled: add-ons are installed on demand),
+# runs the linux/amd64 one (`abacus version`, `abacus doctor`), then publishes the release
+# with SHA256SUMS. If a release for the tag already exists (made by hand), the run logs that and
+# stops without touching its assets.
 #
 # build (ubuntu): cross-compiles all four archives and verifies the linux/amd64 archive and packages.
 # verify-arm64 (ubuntu arm64): verifies the linux/arm64 archive and packages.
@@ -17,7 +17,7 @@ name: release
 # what ships after assembling the final assets. A partial set of signing secrets fails the run.
 # appcast (macOS runner, after mac-app) signs the disk
 # image with the Sparkle EdDSA key and writes appcast.xml (the feed the Mac app's updater reads) and Sparkle delta updates from the last three releases' images (a few MB instead of the whole image; the full image stays the fallback); publish attaches them. publish also writes an
-# SPDX SBOM of the Go modules (anchore/sbom-action) plus the bundled tools (scripts/sbom-add-tools.sh) and attests the final archives, Linux packages, SHA256SUMS and the SBOM
+# SPDX SBOM of the Go modules (anchore/sbom-action) plus the add-on pins (scripts/sbom-add-tools.sh) and attests the final archives, Linux packages, SHA256SUMS and the SBOM
 # (actions/attest-build-provenance) just before creating the release, so the attestation covers the exact
 # files that ship, signed darwin archives included. Manual runs default to a dry run, which builds
 # and verifies the release files. Attestation and publication run only when publishing is enabled.
@@ -117,16 +117,6 @@ jobs:
           go-version-file: go.mod
           go-package: ./...
           repo-checkout: false
-      # package-release.sh builds the Board CLI with bun and refuses any version but the one
-      # bundled-tools.json pins; the runner image does not carry it.
-      - name: bun version
-        if: steps.exists.outputs.exists != 'true'
-        id: bun
-        run: echo "version=$(jq -r '.tools[] | select(.bun_version) | .bun_version' bundled-tools.json | head -n1)" >> "$GITHUB_OUTPUT"
-      - if: steps.exists.outputs.exists != 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: ${{ steps.bun.outputs.version }}
       - name: package
         if: steps.exists.outputs.exists != 'true'
         env:
@@ -152,15 +142,16 @@ jobs:
           bin="$(find "$work" -type f -name abacus -perm -u+x | head -n1)"
           [ -n "$bin" ] || { echo "no abacus binary in the archive" >&2; exit 1; }
           export HOME="$work/home" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
-          # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal: the
-          # built-in tools summary is. The JSON report carries it as `bundled`.
+          # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal:
+          # the add-ons summary is. No tool is bundled, so a fresh HOME has none installed yet;
+          # the summary must still report the known add-ons, none unusable (an absent tool nobody configured is not unusable).
           out="$("$bin" version)"; echo "$out"
           grep -qF "$VERSION" <<<"$out" || { echo "version output lacks $VERSION" >&2; exit 1; }
           "$bin" doctor || true
           "$bin" doctor --json > "$work/doctor.json" || true
-          jq -e '[.. | objects | select(has("verified") and has("total") and has("embedded"))][0]
-                 | .embedded == true and .total >= 5 and .verified == .total and ((.unusable // []) | length == 0)' \
-            "$work/doctor.json" || { echo "built-in tools are not all ready in the archive" >&2; exit 1; }
+          jq -e '[.. | objects | select(has("line") and has("total") and has("verified"))][0]
+                 | .total >= 4 and ((.unusable // []) | length == 0)' \
+            "$work/doctor.json" || { echo "add-on summary is wrong in the archive" >&2; exit 1; }
       - name: keep the archives for the next jobs
         if: steps.exists.outputs.exists != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -169,8 +160,7 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/SHA256SUMS
-            dist/EMBEDDED_TOOLS.md
-            dist/tool-deps.json
+            dist/pins.json
           if-no-files-found: error
           retention-days: 7
       - name: install native RPM build tools
@@ -442,15 +432,16 @@ jobs:
           bin="$(find "$work" -type f -name abacus -perm -u+x | head -n1)"
           [ -n "$bin" ] || { echo "no abacus binary in the archive" >&2; exit 1; }
           export HOME="$work/home" XDG_STATE_HOME="$work/state" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
-          # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal: the
-          # built-in tools summary is. The JSON report carries it as `bundled`.
+          # doctor exits 1 on a fresh HOME (domains need setup), so its status is not the signal:
+          # the add-ons summary is. No tool is bundled, so a fresh HOME has none installed yet;
+          # the summary must still report the known add-ons, none unusable (an absent tool nobody configured is not unusable).
           out="$("$bin" version)"; echo "$out"
           grep -qF "$VERSION" <<<"$out" || { echo "version output lacks $VERSION" >&2; exit 1; }
           "$bin" doctor || true
           "$bin" doctor --json > "$work/doctor.json" || true
-          jq -e '[.. | objects | select(has("verified") and has("total") and has("embedded"))][0]
-                 | .embedded == true and .total >= 5 and .verified == .total and ((.unusable // []) | length == 0)' \
-            "$work/doctor.json" || { echo "built-in tools are not all ready in the archive" >&2; exit 1; }
+          jq -e '[.. | objects | select(has("line") and has("total") and has("verified"))][0]
+                 | .total >= 4 and ((.unusable // []) | length == 0)' \
+            "$work/doctor.json" || { echo "add-on summary is wrong in the archive" >&2; exit 1; }
       - name: install native RPM build tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - name: build and verify Linux packages (arm64)
@@ -565,7 +556,9 @@ jobs:
           # The delta updates are release assets too (the appcast lists them with their own signatures); they are summed and attested like the image.
           sha256sum "${archives[@]}" "${packages[@]}" ${dmgs[@]+"${dmgs[@]}"} ${deltas[@]+"${deltas[@]}"} > SHA256SUMS
           sha256sum --strict -c SHA256SUMS
-      # anchore lists the Go modules; the merge step adds the bundled tools from bundled-tools.json.
+      # anchore lists the Go modules; the merge step adds the add-on pins.
+      - name: generate the add-on pins
+        run: go run ./internal/release/cmd/pins > dist/pins.json
       - name: sbom
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -574,9 +567,8 @@ jobs:
           output-file: dist/abacus_${{ needs.build.outputs.version }}_sbom.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      # tool-deps.json (from package-release.sh) is what is compiled into the tools; it is not a release asset.
-      - name: add the bundled tools and their dependencies to the sbom
-        run: scripts/sbom-add-tools.sh "dist/abacus_${VERSION}_sbom.spdx.json" bundled-tools.json dist/tool-deps.json
+      - name: add the add-on pins to the sbom
+        run: scripts/sbom-add-tools.sh "dist/abacus_${VERSION}_sbom.spdx.json" dist/pins.json
       - name: attest the release files
         if: github.event_name == 'push' || inputs.publish
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -607,7 +599,7 @@ jobs:
           fi
           printf '%s\n\n%s\n' "$banner" "$notes" > dist/notes.md
           shopt -s nullglob
-          assets=(dist/*.tar.gz dist/*.dmg dist/*.delta dist/SHA256SUMS dist/EMBEDDED_TOOLS.md dist/*_sbom.spdx.json)
+          assets=(dist/*.tar.gz dist/*.dmg dist/*.delta dist/SHA256SUMS dist/*_sbom.spdx.json)
           if [ "$APP" = true ]; then assets+=(dist/appcast.xml); fi
           assets+=(
             "dist/abacus_${VERSION}_linux_amd64.deb" "dist/abacus_${VERSION}_linux_x86_64.rpm"

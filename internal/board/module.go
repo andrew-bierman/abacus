@@ -58,9 +58,8 @@ type Module struct {
 	core.Locator
 	o Options
 
-	mu       sync.Mutex
-	lastErr  string
-	deferred bool // the built-in copy is unpacked on first use, not at start
+	mu      sync.Mutex
+	lastErr string
 }
 
 // New returns the Board module configured by o.
@@ -113,7 +112,7 @@ func (m *Module) identify(ctx context.Context, bin string) (version, why string)
 	ctx, cancel := context.WithTimeout(ctx, m.o.Timeout)
 	defer cancel()
 	out, _, exit, err := m.o.Probe.RunSplit(ctx, bin, "--help")
-	if p := core.BuiltInExecProblem(bin, exit, err); p != "" {
+	if p := core.AddonExecProblem(bin, exit, err); p != "" {
 		return "", "exec:" + p
 	}
 	if err != nil || exit != 0 {
@@ -146,33 +145,20 @@ func versionAtLeast(v string, min [3]int) bool {
 	return true
 }
 
-// Detect locates the built-in `board` (or ABACUS_BOARD_BIN when set) and trusts the binary only
+// Detect locates `board` (or ABACUS_BOARD_BIN when set) and trusts the binary only
 // when identify says it is Vercel Board. There is no `vb` fallback: the npm package of that name is
-// an unrelated project, and nothing but the built-in copy or an explicit override is run.
+// an unrelated project.
 func (m *Module) Detect(ctx context.Context) core.Detection {
-	// The built-in Board CLI is the largest tool and the optional one: it is unpacked and identified
-	// when the Board is first read or written (or Doctor runs), so a start that never needs the Board
-	// does not unpack it. Detection says what is built in; the first use proves it.
-	if v := core.EmbeddedVersions()["board"]; m.o.Bin == "" && core.EmbeddedEnabled() && v != "" {
-		m.mu.Lock()
-		m.deferred = true
-		m.mu.Unlock()
-		m.SetFound(core.Found{Src: core.SourceEmbedded})
-		return core.Detection{State: core.Ready, Version: v}
-	}
 	return m.locate(ctx)
 }
 
-// ensure unpacks and identifies a deferred built-in Board CLI the first time it is needed.
+// ensure locates the Board CLI the first time it is needed.
 func (m *Module) ensure(ctx context.Context) error {
-	m.mu.Lock()
-	deferred := m.deferred
-	m.mu.Unlock()
-	if !deferred || m.Bin() != "" {
+	if m.Bin() != "" {
 		return nil
 	}
 	if d := m.locate(ctx); d.State != core.Ready {
-		return &core.NotConnectedError{Reason: core.DomainProblem(core.DomainBoard, core.RefusedReason(d.Detail)), HowToConnect: core.BuiltInFix(d.Detail)}
+		return &core.NotConnectedError{Reason: core.DomainProblem(core.DomainBoard, core.RefusedReason(d.Detail)), HowToConnect: core.AddonFix("board", d.Detail)}
 	}
 	return nil
 }
@@ -203,10 +189,10 @@ func (m *Module) locate(ctx context.Context) core.Detection {
 	if len(rejected) > 0 {
 		return core.Detection{State: core.Incompatible, Detail: m.clean("not the Board CLI (" + strings.Join(rejected, "; ") + "). ABACUS_BOARD_BIN must point at the Board CLI")}
 	}
-	if strings.Contains(absentWhy, "ignored: ") { // a built-in copy that could not be set up says why
-		return core.Detection{State: core.Absent, Detail: absentWhy}
+	if strings.Contains(absentWhy, "ignored: ") { // a sidecar copy that could not be set up says why
+		return core.Detection{State: core.Absent, Detail: absentWhy, Configured: m.o.Bin != ""}
 	}
-	return core.Detection{State: core.Absent, Detail: "the Board CLI was not found"}
+	return core.Detection{State: core.Absent, Detail: "the Board CLI was not found", Configured: m.o.Bin != ""}
 }
 
 func (m *Module) setErr(err error) {

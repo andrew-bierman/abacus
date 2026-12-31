@@ -36,7 +36,7 @@ The cache is local (`.turbo/`, git-ignored); no remote cache or hosted service i
 The SwiftUI app in `apps/mac` needs macOS and Xcode; `make check` and `go test ./...` never do.
 
 ```sh
-make build-dev           # bin/abacus, which the app's conformance tests and the build use
+make build              # bin/abacus, which the app's conformance tests and the build use
 make mac-test            # swift test in apps/mac
 make mac-build           # headless xcodebuild of Abacus.app with bin/abacus embedded
 make check-mac-fixtures  # the app's copies of core fixtures still match core (also part of make check)
@@ -78,7 +78,6 @@ Build and test in a subshell with isolated state, cache, and temporary files. Ch
   go vet ./...
   shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/*.sh
   go test ./...
-  scripts/check-embedtools.sh
 )
 ```
 
@@ -108,9 +107,9 @@ A test that fails and then passes with no code change is a flake. Do not rerun i
 
 abacus is GPL-3.0-or-later (see `LICENSE`). Source files carry no per-file license header: the
 repository-level `LICENSE` and the generated `THIRD_PARTY_NOTICES.md` are the notice.
-`scripts/embed-tools.sh` writes the notices into the git-ignored blob folder; they ship in each release
+Add-on pins live in `internal/core/pins.go`; the release SBOM lists them
 archive and inside the binary (`abacus licenses` prints them). Contributions are accepted under the same
-license. A new dependency or built-in tool needs a compatible license and an entry in
+license. A new dependency or add-on needs a compatible license and an entry in
 `docs/built-in-tools.md`; see [docs/dependency-policy.md](docs/dependency-policy.md).
 
 ## Releasing
@@ -119,9 +118,9 @@ What may change between releases, and how often they ship, is in [docs/stability
 
 The release workflow publishes `abacus_<version>_sbom.spdx.json` in the GitHub Release assets.
 The SPDX inventory includes Abacus Go modules, bundled tools, and the dependencies collected for
-those tools. The SHA-256 digests from [`bundled-tools.json`](bundled-tools.json) cover the pinned
+those tools. The SHA-256 digests in `internal/core/pins.go` cover the pinned
 per-platform tool archives and the Board CLI's Bun runtime archives and lockfile.
-`EMBEDDED_TOOLS.md` lists the checksums of the embedded executables.
+`abacus addon list` shows the pinned versions and install state.
 
 Run the bundled-tool SBOM drift check from the repository root with the Go version in `go.mod`,
 Bash, and `jq` on your `PATH`. CI runs the same command.
@@ -161,7 +160,7 @@ git tag -a vX.Y.Z -m "abacus vX.Y.Z" && git push origin vX.Y.Z
 That tag's Mac app is built with the given number like any other.
 
 The workflow builds the four archives, runs the linux/amd64 one (`abacus version` must name the version; `abacus doctor --json` must report
-every built-in tool ready, since `doctor` itself exits 1 on a fresh HOME), signs and notarizes the two macOS archives when the signing secrets are set (see docs/development.md, "Signing and notarizing a release"), and publishes the GitHub release with `SHA256SUMS` and `EMBEDDED_TOOLS.md`. If a release for that tag
+the add-on summary, since `doctor` itself exits 1 on a fresh HOME), signs and notarizes the two macOS archives when the signing secrets are set (see docs/development.md, "Signing and notarizing a release"), and publishes the GitHub release with `SHA256SUMS`. If a release for that tag
 already exists (for example made by hand) it logs that and stops: it never replaces existing assets.
 To rebuild, delete the release first. To exercise the workflow without a tag (this also runs `govulncheck`, see `SECURITY.md`), run it by hand
 (`gh workflow run release.yml --ref <branch> -f version=0.0.0-ci`): `publish` defaults to false, which builds

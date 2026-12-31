@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -24,5 +25,6 @@ func TestMain(m *testing.M) {
 	realHost = func() func(context.Context) core.HostVitals {
 		return func(context.Context) core.HostVitals { panic("a test sampled the real machine") }
 	}
+	os.Setenv("ABACUS_TOOLS_DIR", filepath.Join(os.TempDir(), "abacus-agents-test-tools"))
 	os.Exit(m.Run())
 }

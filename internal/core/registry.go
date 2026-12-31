@@ -93,10 +93,10 @@ var (
 )
 
 // Detect probes every module exactly once, concurrently, and returns all entries in module
-// order, absent ones included. Built-in tools are unpacked first, under their own deadline, so
+// order, absent ones included. Add-ons are checked first, under their own deadline, so
 // unpacking time never counts against detection. A module that has not answered in DetectDeadline
 // is tried once more with DetectRetryDeadline; if it is still silent it is "preparing" when its
-// built-in copy was unpacked moments ago, else broken ("detection timed out").
+// add-on was installed moments ago, else broken ("detection timed out").
 func (r *Registry) Detect(ctx context.Context) []Entry {
 	run := r.StartDetect(ctx)
 	<-run.done
@@ -125,7 +125,7 @@ func (r *Registry) StartDetect(ctx context.Context) *DetectRun {
 	}
 	go func() {
 		defer close(run.done)
-		ClearEmbeddedFailures()                         // a refresh tries a failed built-in tool again
+		// (no per-process failure cache: detection re-checks the installed add-on each refresh)
 		_ = Recovered(func() { r.Prepare(ctx, false) }) // detection then says what is wrong with each tool
 		var wg sync.WaitGroup
 		for i, m := range r.mods {
@@ -302,26 +302,9 @@ func provides(m Module, d DomainID) bool {
 	return false
 }
 
-// deferredTools are built-in tools whose detection unpacks nothing: they are unpacked on first
-// use (the Board CLI, the largest and optional one), so a start that never needs one never unpacks it.
-var deferredTools = map[string]bool{"board": true}
-
-// Prepare unpacks the built-in tools the modules will look for (a demo module needs none), under
-// PrepareDeadline. A caller that wraps detection in an overall deadline calls it first, so that
-// unpacking is not part of that deadline; Detect calls it too and finds nothing left to do.
-// Deferred tools are left alone unless withDeferred (Doctor runs every tool's checks).
-func (r *Registry) Prepare(ctx context.Context, withDeferred bool) {
-	var tools []string
-	for _, m := range r.mods {
-		if d, ok := m.(interface{ IsDemo() bool }); ok && d.IsDemo() {
-			continue
-		}
-		if IsBundledTool(m.ID()) && (withDeferred || !deferredTools[m.ID()]) {
-			tools = append(tools, m.ID())
-		}
-	}
-	PrepareEmbedded(ctx, tools)
-}
+// Prepare is a no-op now: add-ons are installed on demand, never unpacked at detection.
+// Kept so callers that wrap detection in a deadline do not need to change.
+func (r *Registry) Prepare(ctx context.Context, withDeferred bool) {}
 
 func detectOne(ctx context.Context, m Module) Detection {
 	d, timedOut := attempt(ctx, m, DetectDeadline, false)
@@ -329,7 +312,7 @@ func detectOne(ctx context.Context, m Module) Detection {
 		d, timedOut = attempt(ctx, m, DetectRetryDeadline, true)
 	}
 	if timedOut {
-		if FreshlyUnpacked(m.ID()) {
+		if FreshlyInstalled(m.ID()) {
 			return Detection{State: Preparing, Detail: "Starting for the first time; this can take a moment."}
 		}
 		return Detection{State: Broken, Detail: "detection timed out"}
@@ -399,7 +382,7 @@ func (r *Registry) DetectSettled(ctx context.Context) []Entry {
 }
 
 // PreparingEntries answers every module as preparing, at once, without touching anything: what a
-// long-lived server says while the built-in tools are being unpacked in the background.
+// long-lived server says while add-ons are being installed in the background.
 func (r *Registry) PreparingEntries(detail string) []Entry {
 	out := make([]Entry, len(r.mods))
 	for i, m := range r.mods {

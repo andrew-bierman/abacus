@@ -173,7 +173,7 @@ func (m *Module) InitDir() string {
 // Domain and Guide make bd the Tasks guider: with no tracker to read it offers the workspace.
 func (m *Module) Domain() core.DomainID { return core.DomainTasks }
 
-// writeBlocked refuses a write when the bundled bd exists but was rejected as unsafe and a PATH
+// writeBlocked refuses a write when the installed bd exists but was rejected as unsafe and a PATH
 // bd was used for reading instead: a write never silently falls back to a different binary.
 func (m *Module) writeBlocked() error {
 	if f := m.Located(); f.Src == core.SourcePATH && f.Ignored != "" {
@@ -343,13 +343,13 @@ func landedDespiteError(streams ...[]byte) bool {
 
 func (m *Module) Detect(ctx context.Context) core.Detection {
 	if _, absent := m.Find("bd", m.o.Bin, m.o.LookPath); absent != "" {
-		return core.Detection{State: core.Absent, Detail: absent}
+		return core.Detection{State: core.Absent, Detail: absent, Configured: m.o.Bin != ""}
 	}
 	// version needs no tracker, so it never takes -C: a bad tracker dir must not read as a broken install.
 	cctx, cancel := context.WithTimeout(ctx, core.ExecTimeout(ctx, m.o.Timeout)) // the retry of a slow detection is given longer
 	defer cancel()
 	out, exit, err := m.o.Runner.Run(cctx, m.Bin(), readVersion...)
-	if p := core.BuiltInExecProblem(m.Bin(), exit, err); p != "" {
+	if p := core.AddonExecProblem(m.Bin(), exit, err); p != "" {
 		return core.Detection{State: core.Broken, Detail: p}
 	}
 	if err != nil {

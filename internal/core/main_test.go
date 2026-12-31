@@ -2,12 +2,11 @@ package core
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
-// These tests describe a development build (no tools built in) unless a test sets up a fake tool
-// set itself, so they pass under -tags embedtools too.
 func TestMain(m *testing.M) {
-	SetEmbeddedForTest(nil)
+	os.Setenv("ABACUS_TOOLS_DIR", filepath.Join(os.TempDir(), "abacus-test-tools-"+filepath.Base(os.Args[0])))
 	os.Exit(m.Run())
 }

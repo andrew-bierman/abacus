@@ -9,13 +9,12 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/embedtools/embedtest"
 )
 
 func bundledEntries(lambe core.Detection) []core.Entry {
 	var es []core.Entry
 	for _, id := range core.KnownTools {
-		det := core.Detection{State: core.Ready, Version: "1.0.0", Source: core.SourceEmbedded}
+		det := core.Detection{State: core.Ready, Version: "1.0.0", Source: core.SourceAddon}
 		if id == "lambe" {
 			det = lambe
 		}
@@ -35,14 +34,13 @@ func doctorView(t *testing.T, es []core.Entry, w int) string {
 }
 
 func TestDoctorLeadsWithWhatFailedAndTheOneFixNotAMissingTool(t *testing.T) {
-	t.Cleanup(core.SetEmbeddedForTest(embedtest.Standard().FS))
-	v := doctorView(t, bundledEntries(core.Detection{State: core.Absent, Detail: "lambe is not available (bundled copy ignored: could not write into /x: permission denied)"}), 260)
-	for _, want := range []string{"Needs attention", "Built-in tools: 4 of 5 ready; 1 unusable (lambe)", "(unavailable)", "The built-in lambe could not be set up: could not write into /x: permission denied", "ABACUS_TOOLS_DIR"} {
+	v := doctorView(t, bundledEntries(core.Detection{State: core.Absent, Detail: "lambe is not available (bundled copy ignored: could not write into /x: permission denied)", Configured: true}), 260)
+	for _, want := range []string{"Needs attention", "Add-ons: 4 of 5 ready; 1 not installed (lambe)", "(unavailable)", "abacus addon install lambe"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("missing %q:\n%s", want, v)
 		}
 	}
-	for _, bad := range []string{"missing", "install", "dev-bundle"} {
+	for _, bad := range []string{"missing", "dev-bundle"} {
 		if strings.Contains(v, bad) {
 			t.Errorf("a user is never told %q:\n%s", bad, v)
 		}
@@ -50,8 +48,7 @@ func TestDoctorLeadsWithWhatFailedAndTheOneFixNotAMissingTool(t *testing.T) {
 }
 
 func TestDoctorKeepsTheBuiltInLineQuietWhenAllAreReady(t *testing.T) {
-	t.Cleanup(core.SetEmbeddedForTest(embedtest.Standard().FS))
-	v := doctorView(t, bundledEntries(core.Detection{State: core.Ready, Version: "1.0.0", Source: core.SourceEmbedded}), 100)
+	v := doctorView(t, bundledEntries(core.Detection{State: core.Ready, Version: "1.0.0", Source: core.SourceAddon}), 100)
 	if strings.Contains(v, "Built-in tools") || strings.Contains(v, "unavailable") {
 		t.Errorf("%s", v)
 	}

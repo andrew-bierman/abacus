@@ -1,7 +1,7 @@
 {
   "error": {
     "code": "not_connected",
-    "message": "tasks: not connected. bd is not available in this development build."
+    "message": "tasks: not connected. Tasks need a tracker; run `abacus addon install bd`."
   },
   "schema_version": 1
 }

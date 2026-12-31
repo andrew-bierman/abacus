@@ -18,10 +18,10 @@
   runs on every pull request unless it is cheap: Actions minutes are a budget, so use a schedule or path
   filters.
 
-## Bundled tools
+## Add-ons
 
-- Every tool is pinned in `bundled-tools.json` with a version and the sha256 of each download. Change a pin
-  only with `scripts/update-bundled-tools.sh TOOL VERSION` (or `--all` to re-pin), never by hand.
-- A new tool needs a compatible license, an entry in [built-in tools](built-in-tools.md), and a pin; the
+- Every add-on is pinned in `internal/core/pins.go` with a version and the sha256 of each download.
+  Change a pin there (and in the SBOM test), never by hand.
+- A new add-on needs a compatible license, an entry in [add-ons](built-in-tools.md), and a pin; the
   license text is recorded and re-checked at every pin.
-- The release SBOM lists every pinned tool with its version, license and sha256.
+- The release SBOM lists every pinned add-on with its version, license and sha256.
