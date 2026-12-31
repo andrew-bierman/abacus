@@ -105,8 +105,19 @@ func remaining(ctx context.Context) time.Duration {
 	return time.Until(dl)
 }
 
+// isolateSetupEnv keeps setup's discovery away from the developer's real home, app home and
+// project roots so an existing tracker cannot change the plan under test.
+func isolateSetupEnv(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv(core.HomeEnv, filepath.Join(home, ".abacus"))
+	t.Setenv("ABACUS_ROOTS", t.TempDir())
+}
+
 func runTimedSetup(t *testing.T, args ...string) (code int, out string, bd *timeoutBd, lambe *timeoutLambe) {
 	t.Helper()
+	isolateSetupEnv(t)
 	root := t.TempDir()
 	t.Chdir(t.TempDir())
 	bd = &timeoutBd{Fake: ready("bd"), ws: filepath.Join(root, "ws")}
@@ -191,6 +202,7 @@ func (b *timedRepairBd) RunTask(ctx context.Context, _ []string) (core.TaskResul
 }
 
 func TestSetupRepairYesGivesBdInitATimeoutOfAtLeast60s(t *testing.T) {
+	isolateSetupEnv(t)
 	t.Chdir(t.TempDir())
 	ws := halfWorkspace(t)
 	bd := &timedRepairBd{Fake: ready("bd"), dir: ws}
