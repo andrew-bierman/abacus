@@ -66,7 +66,7 @@ var goldenSchema = map[string]string{
 	"version": "report", "doctor": "report", "doctor-demo": "report", "status": "report", "board": "board", "tasks": "tasks", "leases": "leases",
 	"queues": "queues", "agents": "agents", "factory": "factory", "search": "search", "workspaces": "workspaces", "tasks-history": "tasks-history", "config-show": "config-show", "config-list": "config-list", "setup": "setup",
 	"setup-applied":   "setup",
-	"factory-version": "factory-version", "factory-doctor": "factory-doctor", "factory-lanes": "factory-lanes", "factory-attention": "factory-attention", "factory-runs": "factory-runs", "dry-run-bulk": "bulk-dry-run", "applied-bulk": "bulk-result", "applied-update": "write-applied-task",
+	"factory-version": "factory-version", "factory-doctor": "factory-doctor", "factory-lanes": "factory-lanes", "factory-attention": "factory-attention", "factory-runs": "factory-runs", "factory-queue": "factory-queue", "factory-history": "factory-history", "dry-run-bulk": "bulk-dry-run", "applied-bulk": "bulk-result", "applied-update": "write-applied-task",
 	"applied-board-post": "write-applied-board", "error-usage": "error", "error-not-connected": "error",
 	"error-unknown-outcome": "error", "schema-index": "schema-index",
 }

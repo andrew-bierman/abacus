@@ -36,6 +36,8 @@ type FactoryCapabilities struct {
 	Lanes       bool  `json:"lanes,omitempty"`
 	Attention   bool  `json:"attention,omitempty"`
 	Runs        bool  `json:"runs,omitempty"`
+	Queue       bool  `json:"queue,omitempty"`
+	History     bool  `json:"history,omitempty"`
 	Actions     bool  `json:"actions,omitempty"`
 	Preview     bool  `json:"preview,omitempty"`
 	Idempotency bool  `json:"idempotency,omitempty"`
@@ -45,7 +47,6 @@ type FactoryCapabilities struct {
 	Remote      bool  `json:"remote,omitempty"`
 	Quota       bool  `json:"quota,omitempty"`
 	Spend       bool  `json:"spend,omitempty"`
-	History     bool  `json:"history,omitempty"`
 	ReadOnly    *bool `json:"read_only,omitempty"`
 }
 
@@ -59,6 +60,10 @@ func (c FactoryCapabilities) Has(cap string) bool {
 		return c.Attention
 	case "runs":
 		return c.Runs
+	case "queue":
+		return c.Queue
+	case "history":
+		return c.History
 	case "actions":
 		return c.Actions
 	case "preview":
@@ -77,8 +82,6 @@ func (c FactoryCapabilities) Has(cap string) bool {
 		return c.Quota
 	case "spend":
 		return c.Spend
-	case "history":
-		return c.History
 	case "read_only":
 		if c.ReadOnly != nil {
 			return *c.ReadOnly
@@ -138,6 +141,43 @@ func (r *FactoryRun) UnmarshalJSON(data []byte) error {
 type FactoryRunsDoc struct {
 	SchemaVersion int          `json:"schema_version"`
 	Runs          []FactoryRun `json:"runs"`
+}
+
+// FactoryQueueDoc is the answer to `queue --json`: the supervisor's queued work, with blockers.
+type FactoryQueueDoc struct {
+	SchemaVersion int                `json:"schema_version"`
+	Queue         []FactoryQueueItem `json:"queue"`
+}
+
+// FactoryQueueItem is one queued issue.
+type FactoryQueueItem struct {
+	ID       string           `json:"id"`
+	Title    string           `json:"title,omitempty"`
+	Blocked  bool             `json:"blocked,omitempty"`
+	Blockers []FactoryBlocker `json:"blockers,omitempty"`
+}
+
+// FactoryBlocker is one issue blocking a queued issue.
+type FactoryBlocker struct {
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"`
+}
+
+// FactoryHistoryDoc is the answer to `history --json`: finished runs.
+type FactoryHistoryDoc struct {
+	SchemaVersion int                  `json:"schema_version"`
+	History       []FactoryHistoryItem `json:"history"`
+}
+
+// FactoryHistoryItem is one finished run.
+type FactoryHistoryItem struct {
+	ID        string `json:"id"`
+	Title     string `json:"title,omitempty"`
+	State     string `json:"state,omitempty"`
+	Phase     string `json:"phase,omitempty"`
+	Outcome   string `json:"outcome,omitempty"`
+	Attempt   int    `json:"attempt,omitempty"`
+	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
 // FactoryDoctor is the answer to `doctor -json`: a bare array of checks, exit 1 iff any fail.
@@ -224,6 +264,24 @@ func (c *FactoryClient) Runs(ctx context.Context) (FactoryRunsDoc, error) {
 	return doc, nil
 }
 
+// Queue runs `queue --json`.
+func (c *FactoryClient) Queue(ctx context.Context) (FactoryQueueDoc, error) {
+	var doc FactoryQueueDoc
+	if err := c.runJSON(ctx, "queue", &doc); err != nil {
+		return FactoryQueueDoc{}, err
+	}
+	return doc, nil
+}
+
+// History runs `history --json`.
+func (c *FactoryClient) History(ctx context.Context) (FactoryHistoryDoc, error) {
+	var doc FactoryHistoryDoc
+	if err := c.runJSON(ctx, "history", &doc); err != nil {
+		return FactoryHistoryDoc{}, err
+	}
+	return doc, nil
+}
+
 // Act runs `act <verb> <id> --json`, preview by default. With apply, Key is required and
 // --apply --idempotency-key are sent. A timeout is an unknown outcome: the write may have
 // landed, so resend with the same key. The adapter answers abacus.action.v1 (ActionResult
@@ -251,6 +309,9 @@ func (c *FactoryClient) Act(ctx context.Context, req ActionRequest) (ActionResul
 	}
 	if req.Instance != "" {
 		args = append(args, "--instance", req.Instance)
+	}
+	if req.Via != "" {
+		args = append(args, "--via", req.Via)
 	}
 	if req.ExpectState != "" {
 		args = append(args, "--expect-state", req.ExpectState)

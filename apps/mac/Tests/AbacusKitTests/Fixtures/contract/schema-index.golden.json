@@ -62,6 +62,16 @@
       "file": "factory-runs.json"
     },
     {
+      "name": "factory-queue",
+      "commands": "factory adapter queue --json",
+      "file": "factory-queue.json"
+    },
+    {
+      "name": "factory-history",
+      "commands": "factory adapter history --json",
+      "file": "factory-history.json"
+    },
+    {
       "name": "search",
       "commands": "search",
       "file": "search.json"

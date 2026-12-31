@@ -23,6 +23,9 @@
         "preview": {
           "type": "boolean"
         },
+        "queue": {
+          "type": "boolean"
+        },
         "quota": {
           "type": "boolean"
         },

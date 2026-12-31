@@ -50,6 +50,8 @@ func SchemaSpecs() []SchemaSpec {
 		spec("factory-lanes", "factory adapter lanes --json", typeOf[FactoryLanesDoc]()),
 		spec("factory-attention", "factory adapter attention --json", typeOf[FactoryAttentionDoc]()),
 		spec("factory-runs", "factory adapter runs --json", typeOf[FactoryRunsDoc]()),
+		spec("factory-queue", "factory adapter queue --json", typeOf[FactoryQueueDoc]()),
+		spec("factory-history", "factory adapter history --json", typeOf[FactoryHistoryDoc]()),
 		spec("search", "search", typeOf[SearchReport]()),
 		spec("workspaces", "workspaces", typeOf[WorkspacesReport]()),
 		spec("where", "where", typeOf[WhereReport]()),
