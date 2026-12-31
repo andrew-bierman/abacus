@@ -73,6 +73,12 @@
       },
       "type": "array"
     },
+    "factory_adapter": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "home": {
       "type": "string"
     },
