@@ -1,0 +1,694 @@
+// Package lambeadapter is the factory.v1 adapter for lambe: one out-of-process
+// program, `abacus adapter lambe`, that reads lambe's state API (or its CLI
+// when no descriptor is live) and answers the public contract verbs. It
+// imports only the standard library: the contract types are re-declared here
+// in wire form, so nothing in internal/ can import this package and this
+// package never reaches back into internal/lambe.
+package lambe
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Run dispatches one adapter verb: version, doctor, lanes, attention, runs,
+// queue, history or act. Exit 0 even for structured errors, 1 for a failed
+// check or command, 2 for usage.
+func Run(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe <version|doctor|lanes|attention|runs|queue|history|act> ...")
+		return 2
+	}
+	switch args[0] {
+	case "version":
+		return runVersion(args[1:])
+	case "doctor":
+		return runDoctor(args[1:])
+	case "lanes":
+		return runLanes(args[1:])
+	case "attention":
+		return runAttention(args[1:])
+	case "runs":
+		return runRuns(args[1:])
+	case "queue":
+		return runQueue(args[1:])
+	case "history":
+		return runHistory(args[1:])
+	case "act":
+		return runAct(args[1:])
+	default:
+		fmt.Fprintf(os.Stderr, "unknown verb: %s\n", args[0])
+		return 2
+	}
+}
+
+func wantJSON(args []string) bool {
+	for _, a := range args {
+		if a == "--json" || a == "-json" {
+			return true
+		}
+	}
+	return false
+}
+
+func emit(v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return
+	}
+	fmt.Println(string(b))
+}
+
+// --- lambe access -----------------------------------------------------------
+
+func lambeBin() string {
+	if v := os.Getenv("LAMBE_BIN"); v != "" {
+		return v
+	}
+	return "lambe"
+}
+
+func lambeConfig() string { return os.Getenv("LAMBE_CONFIG") }
+
+// stateDir is lambe's documented default: $LAMBE_STATE_DIR, else
+// ~/.local/state/lambe (lambe never reads XDG_STATE_HOME).
+func stateDir() string {
+	if d := os.Getenv("LAMBE_STATE_DIR"); d != "" {
+		return d
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state", "lambe")
+}
+
+type descriptor struct {
+	SchemaVersion int    `json:"schema_version"`
+	Instance      string `json:"instance"`
+	Addr          string `json:"addr"`
+	BearerToken   string `json:"bearer_token"`
+	PID           int    `json:"pid"`
+}
+
+// findDescriptor returns the first live-looking descriptor: schema 1, a
+// token, a loopback address. No liveness probe: a stale descriptor fails
+// the GET and the caller falls back to the CLI.
+func findDescriptor() (descriptor, bool) {
+	dir := stateDir()
+	if dir == "" {
+		return descriptor{}, false
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "live"))
+	if err != nil {
+		return descriptor{}, false
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "stateapi-") || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "live", e.Name()))
+		if err != nil {
+			continue
+		}
+		var d descriptor
+		if json.Unmarshal(b, &d) != nil || d.SchemaVersion != 1 || d.BearerToken == "" || d.Addr == "" {
+			continue
+		}
+		host := d.Addr
+		if i := strings.LastIndex(host, ":"); i >= 0 {
+			host = host[:i]
+		}
+		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+			continue
+		}
+		return d, true
+	}
+	return descriptor{}, false
+}
+
+func stateGet(ctx context.Context, d descriptor, path string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+d.Addr+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+d.BearerToken)
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("state API %s: status %d", path, resp.StatusCode)
+	}
+	return json.Unmarshal(body, out)
+}
+
+// lambeRun runs the lambe CLI and returns stdout. A non-zero exit with
+// stdout still counts as an answer (doctor reports failures that way).
+func lambeRun(ctx context.Context, args ...string) ([]byte, int, error) {
+	cmd := exec.CommandContext(ctx, lambeBin(), args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if err != nil {
+		if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+			return nil, -1, fmt.Errorf("%s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		}
+	}
+	return stdout.Bytes(), 0, nil
+}
+
+// --- wire types (factory.v1, re-declared; see docs/factory-contract.md) ----
+
+type lambeRunDoc struct {
+	Issue          string `json:"issue"`
+	Session        string `json:"session"`
+	Attempt        int    `json:"attempt"`
+	State          string `json:"state"`
+	LastEventAge   string `json:"last_event_age"`
+	LastEventAt    string `json:"last_event_at"`
+	Phase          string `json:"phase"`
+	Workflow       string `json:"workflow"`
+	Machine        string `json:"machine"`
+	Actor          string `json:"actor"`
+	LastActivityAt string `json:"last_activity_at"`
+	Stalled        bool   `json:"stalled"`
+}
+
+type lambeNeedsHuman struct {
+	Issue  string `json:"issue"`
+	Reason string `json:"reason"`
+	Detail string `json:"detail"`
+	Since  string `json:"since"`
+}
+
+type lambeSnapshot struct {
+	SchemaVersion int               `json:"schema_version"`
+	Runs          []lambeRunDoc     `json:"runs"`
+	NeedsHuman    []lambeNeedsHuman `json:"needs_human"`
+}
+
+type lambeBlocker struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+type lambeQueueRow struct {
+	ID       string         `json:"id"`
+	Title    string         `json:"title"`
+	Blocked  bool           `json:"blocked"`
+	Blockers []lambeBlocker `json:"blockers"`
+}
+
+type lambeQueue struct {
+	SchemaVersion int             `json:"schema_version"`
+	Rows          []lambeQueueRow `json:"rows"`
+}
+
+type lambeHistoryRun struct {
+	Issue     string `json:"issue"`
+	Title     string `json:"title"`
+	State     string `json:"state"`
+	Phase     string `json:"phase"`
+	Outcome   string `json:"outcome"`
+	Attempt   int    `json:"attempt"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+type lambeHistory struct {
+	SchemaVersion int               `json:"schema_version"`
+	Runs          []lambeHistoryRun `json:"runs"`
+}
+
+// readSnapshot prefers the state API, falls back to `lambe status -json`.
+func readSnapshot(ctx context.Context) (lambeSnapshot, error) {
+	if d, ok := findDescriptor(); ok {
+		var s lambeSnapshot
+		if err := stateGet(ctx, d, "/api/v1/state", &s); err == nil && s.SchemaVersion == 1 {
+			return s, nil
+		}
+	}
+	out, _, err := lambeRun(ctx, "status", "-json")
+	if err != nil {
+		return lambeSnapshot{}, err
+	}
+	var s lambeSnapshot
+	if err := json.Unmarshal(out, &s); err != nil {
+		return lambeSnapshot{}, err
+	}
+	return s, nil
+}
+
+func readQueue(ctx context.Context) (lambeQueue, error) {
+	if d, ok := findDescriptor(); ok {
+		var q lambeQueue
+		if err := stateGet(ctx, d, "/api/v1/queue", &q); err == nil && q.SchemaVersion == 1 {
+			return q, nil
+		}
+	}
+	out, _, err := lambeRun(ctx, "queue", "--json")
+	if err != nil {
+		return lambeQueue{}, err
+	}
+	var q lambeQueue
+	if err := json.Unmarshal(out, &q); err != nil {
+		return lambeQueue{}, err
+	}
+	return q, nil
+}
+
+// --- verbs ------------------------------------------------------------------
+
+func runVersion(args []string) int {
+	if !wantJSON(args) {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe version --json")
+		return 2
+	}
+	version := "unknown"
+	if out, _, err := lambeRun(context.Background(), "version", "--json"); err == nil {
+		var v struct {
+			Version string `json:"version"`
+		}
+		if json.Unmarshal(out, &v) == nil && v.Version != "" {
+			version = v.Version
+		}
+	}
+	emit(map[string]any{
+		"version":     version,
+		"api_version": 1,
+		"capabilities": map[string]bool{
+			"lanes": true, "attention": true, "runs": true, "queue": true,
+			"history": true, "actions": true, "preview": true,
+			"idempotency": true, "expect_state": true, "reason": true,
+			"workflow": true, "read_only": false,
+		},
+	})
+	return 0
+}
+
+func runDoctor(args []string) int {
+	if !wantJSON(args) {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe doctor -json")
+		return 2
+	}
+	argv := []string{"doctor", "-json"}
+	if cfg := lambeConfig(); cfg != "" {
+		argv = append(argv, "-config", cfg)
+	}
+	out, _, err := lambeRun(context.Background(), argv...)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Print(string(out))
+	if !bytes.HasSuffix(out, []byte("\n")) {
+		fmt.Println()
+	}
+	// Exit 1 iff any check fails, as the contract says.
+	var checks []struct {
+		Status string `json:"status"`
+	}
+	if json.Unmarshal(out, &checks) == nil {
+		for _, c := range checks {
+			if c.Status == "fail" {
+				return 1
+			}
+		}
+	}
+	return 0
+}
+
+func hostOf(machine string) string {
+	if h := strings.TrimSpace(machine); h != "" {
+		return h
+	}
+	return "local"
+}
+
+func runState(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+func toneOf(state string, stalled bool) string {
+	if stalled || state == "failed" {
+		return "fail"
+	}
+	switch state {
+	case "running":
+		return "ok"
+	case "deferred":
+		return "warn"
+	}
+	return "muted"
+}
+
+type laneItem struct {
+	Key      string `json:"key"`
+	Kind     string `json:"kind"`
+	ID       string `json:"id"`
+	Host     string `json:"host"`
+	Step     string `json:"step,omitempty"`
+	State    string `json:"state"`
+	Workflow string `json:"workflow,omitempty"`
+	Actor    string `json:"actor,omitempty"`
+	Duration string `json:"duration,omitempty"`
+	Stalled  bool   `json:"stalled,omitempty"`
+	Tone     string `json:"tone"`
+}
+
+type lane struct {
+	Host         string     `json:"host"`
+	ActiveCount  int        `json:"active_count"`
+	BlockedCount int        `json:"blocked_count"`
+	StalledCount int        `json:"stalled_count"`
+	Items        []laneItem `json:"items"`
+}
+
+func laneFromRun(r lambeRunDoc) laneItem {
+	host := hostOf(r.Machine)
+	step := strings.TrimSpace(r.Phase)
+	if step == "" {
+		step = strings.TrimSpace(r.Workflow)
+	}
+	state := runState(r.State)
+	if state == "" {
+		state = "unknown"
+	}
+	return laneItem{
+		Key: "run:" + host + ":" + strings.TrimSpace(r.Issue), Kind: "run",
+		ID: strings.TrimSpace(r.Issue), Host: host, Step: step, State: state,
+		Workflow: strings.TrimSpace(r.Workflow), Actor: strings.TrimSpace(r.Actor),
+		Duration: strings.TrimSpace(r.LastEventAge), Stalled: r.Stalled, Tone: toneOf(state, r.Stalled),
+	}
+}
+
+func buildLanes(snap lambeSnapshot) []lane {
+	lanes := []lane{}
+	byHost := map[string]*lane{}
+	var order []string
+	for _, r := range snap.Runs {
+		host := hostOf(r.Machine)
+		l, ok := byHost[host]
+		if !ok {
+			l = &lane{Host: host}
+			byHost[host] = l
+			order = append(order, host)
+		}
+		l.Items = append(l.Items, laneFromRun(r))
+	}
+	for _, l := range byHost {
+		for _, it := range l.Items {
+			switch {
+			case it.Stalled:
+				l.StalledCount++
+			case it.State == "failed" || it.State == "deferred":
+				l.BlockedCount++
+			case it.State != "settled" && it.State != "canceled":
+				l.ActiveCount++
+			}
+		}
+	}
+	lanes = make([]lane, 0, len(order))
+	for _, h := range order {
+		lanes = append(lanes, *byHost[h])
+	}
+	sort.Slice(lanes, func(i, j int) bool {
+		if lanes[i].StalledCount != lanes[j].StalledCount {
+			return lanes[i].StalledCount > lanes[j].StalledCount
+		}
+		if lanes[i].BlockedCount != lanes[j].BlockedCount {
+			return lanes[i].BlockedCount > lanes[j].BlockedCount
+		}
+		if lanes[i].ActiveCount != lanes[j].ActiveCount {
+			return lanes[i].ActiveCount > lanes[j].ActiveCount
+		}
+		return lanes[i].Host < lanes[j].Host
+	})
+	return lanes
+}
+
+func runLanes(args []string) int {
+	if !wantJSON(args) {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe lanes --json")
+		return 2
+	}
+	snap, err := readSnapshot(context.Background())
+	if err != nil {
+		emit(map[string]any{"schema_version": 1, "lanes": []lane{}})
+		return 0
+	}
+	emit(map[string]any{"schema_version": 1, "lanes": buildLanes(snap)})
+	return 0
+}
+
+type attentionItem struct {
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Host   string `json:"host,omitempty"`
+	Reason string `json:"reason"`
+	Detail string `json:"detail,omitempty"`
+	Since  string `json:"since,omitempty"`
+	Tone   string `json:"tone"`
+}
+
+func attentionPriority(kind string) int {
+	switch kind {
+	case "needs-input":
+		return 0
+	case "stalled":
+		return 1
+	case "failed":
+		return 2
+	case "blocked":
+		return 3
+	}
+	return 5
+}
+
+func buildAttention(snap lambeSnapshot, q lambeQueue) []attentionItem {
+	out := []attentionItem{}
+	seen := map[string]bool{}
+	add := func(it attentionItem) {
+		k := it.Kind + "\x00" + strings.ToLower(it.ID) + "\x00" + strings.ToLower(it.Host)
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		out = append(out, it)
+	}
+	for _, nh := range snap.NeedsHuman {
+		reason := strings.TrimSpace(nh.Reason)
+		if reason == "" {
+			reason = "needs input"
+		}
+		add(attentionItem{Kind: "needs-input", ID: strings.TrimSpace(nh.Issue),
+			Reason: reason, Detail: strings.TrimSpace(nh.Detail), Since: strings.TrimSpace(nh.Since), Tone: "fail"})
+	}
+	for _, r := range snap.Runs {
+		host := hostOf(r.Machine)
+		if r.Stalled {
+			add(attentionItem{Kind: "stalled", ID: strings.TrimSpace(r.Issue), Host: host,
+				Reason: "stalled", Detail: strings.TrimSpace(r.Phase), Since: strings.TrimSpace(r.LastEventAge), Tone: "fail"})
+		} else if runState(r.State) == "failed" {
+			add(attentionItem{Kind: "failed", ID: strings.TrimSpace(r.Issue), Host: host,
+				Reason: "failed", Detail: strings.TrimSpace(r.Phase), Since: strings.TrimSpace(r.LastEventAge), Tone: "fail"})
+		}
+	}
+	for _, row := range q.Rows {
+		if !row.Blocked {
+			continue
+		}
+		detail := strings.TrimSpace(row.Title)
+		if len(row.Blockers) > 0 {
+			var ids []string
+			for _, b := range row.Blockers {
+				if id := strings.TrimSpace(b.ID); id != "" {
+					ids = append(ids, id)
+				}
+			}
+			if len(ids) > 0 {
+				detail = "blocked by " + strings.Join(ids, ", ")
+			}
+		}
+		add(attentionItem{Kind: "blocked", ID: strings.TrimSpace(row.ID), Reason: "blocked", Detail: detail, Tone: "warn"})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if pi, pj := attentionPriority(out[i].Kind), attentionPriority(out[j].Kind); pi != pj {
+			return pi < pj
+		}
+		if out[i].ID != out[j].ID {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].Host < out[j].Host
+	})
+	return out
+}
+
+func runAttention(args []string) int {
+	if !wantJSON(args) {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe attention --json")
+		return 2
+	}
+	ctx := context.Background()
+	snap, err := readSnapshot(ctx)
+	if err != nil {
+		emit(map[string]any{"schema_version": 1, "attention": []attentionItem{}})
+		return 0
+	}
+	q, _ := readQueue(ctx)
+	emit(map[string]any{"schema_version": 1, "attention": buildAttention(snap, q)})
+	return 0
+}
+
+type runDoc struct {
+	ID             string `json:"id"`
+	Session        string `json:"session,omitempty"`
+	Attempt        int    `json:"attempt,omitempty"`
+	State          string `json:"state"`
+	LastEventAge   string `json:"last_event_age,omitempty"`
+	LastEventAt    string `json:"last_event_at,omitempty"`
+	Phase          string `json:"phase,omitempty"`
+	Workflow       string `json:"workflow,omitempty"`
+	Machine        string `json:"machine,omitempty"`
+	Actor          string `json:"actor,omitempty"`
+	LastActivityAt string `json:"last_activity_at,omitempty"`
+	Stalled        bool   `json:"stalled,omitempty"`
+}
+
+func runRuns(args []string) int {
+	if !wantJSON(args) {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe runs --json")
+		return 2
+	}
+	snap, err := readSnapshot(context.Background())
+	if err != nil {
+		emit(map[string]any{"schema_version": 1, "runs": []runDoc{}})
+		return 0
+	}
+	runs := make([]runDoc, 0, len(snap.Runs))
+	for _, r := range snap.Runs {
+		runs = append(runs, runDoc{
+			ID: r.Issue, Session: r.Session, Attempt: r.Attempt, State: r.State,
+			LastEventAge: r.LastEventAge, LastEventAt: r.LastEventAt, Phase: r.Phase,
+			Workflow: r.Workflow, Machine: r.Machine, Actor: r.Actor,
+			LastActivityAt: r.LastActivityAt, Stalled: r.Stalled,
+		})
+	}
+	emit(map[string]any{"schema_version": 1, "runs": runs})
+	return 0
+}
+
+func runQueue(args []string) int {
+	if !wantJSON(args) {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe queue --json")
+		return 2
+	}
+	q, err := readQueue(context.Background())
+	if err != nil {
+		emit(map[string]any{"schema_version": 1, "queue": []any{}})
+		return 0
+	}
+	type blocker struct {
+		ID    string `json:"id"`
+		Title string `json:"title,omitempty"`
+	}
+	type item struct {
+		ID       string    `json:"id"`
+		Title    string    `json:"title,omitempty"`
+		Blocked  bool      `json:"blocked,omitempty"`
+		Blockers []blocker `json:"blockers,omitempty"`
+	}
+	items := make([]item, 0, len(q.Rows))
+	for _, row := range q.Rows {
+		it := item{ID: row.ID, Title: row.Title, Blocked: row.Blocked}
+		for _, b := range row.Blockers {
+			it.Blockers = append(it.Blockers, blocker{ID: b.ID, Title: b.Title})
+		}
+		items = append(items, it)
+	}
+	emit(map[string]any{"schema_version": 1, "queue": items})
+	return 0
+}
+
+func runHistory(args []string) int {
+	if !wantJSON(args) {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe history --json")
+		return 2
+	}
+	type item struct {
+		ID        string `json:"id"`
+		Title     string `json:"title,omitempty"`
+		State     string `json:"state,omitempty"`
+		Phase     string `json:"phase,omitempty"`
+		Outcome   string `json:"outcome,omitempty"`
+		Attempt   int    `json:"attempt,omitempty"`
+		UpdatedAt string `json:"updated_at,omitempty"`
+	}
+	items := []item{}
+	if d, ok := findDescriptor(); ok {
+		var h lambeHistory
+		if err := stateGet(context.Background(), d, "/api/v1/history", &h); err == nil && h.SchemaVersion == 1 {
+			for _, r := range h.Runs {
+				items = append(items, item{ID: r.Issue, Title: r.Title, State: r.State, Phase: r.Phase, Outcome: r.Outcome, Attempt: r.Attempt, UpdatedAt: r.UpdatedAt})
+			}
+		}
+	}
+	emit(map[string]any{"schema_version": 1, "history": items})
+	return 0
+}
+
+func runAct(args []string) int {
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: abacus adapter lambe act <add|retry|stop> ID [--json] [--apply] [--idempotency-key K] [--expect-state S] [--workflow W] [--reason R] [--host H] [--instance I] [--via V]")
+		return 2
+	}
+	verb, id := args[0], args[1]
+	switch verb {
+	case "add", "retry", "stop":
+	default:
+		fmt.Fprintf(os.Stderr, "unknown act verb: %s\n", verb)
+		return 2
+	}
+	argv := []string{"act", verb, id, "--json"}
+	for i := 2; i < len(args); i++ {
+		switch args[i] {
+		case "--apply", "--json":
+			argv = append(argv, args[i])
+		case "--idempotency-key", "--expect-state", "--workflow", "--reason", "--host", "--instance", "--via":
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "%s needs a value\n", args[i])
+				return 2
+			}
+			argv = append(argv, args[i], args[i+1])
+			i++
+		default:
+			fmt.Fprintf(os.Stderr, "unknown flag: %s\n", args[i])
+			return 2
+		}
+	}
+	out, exit, err := lambeRun(context.Background(), argv...)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Print(string(out))
+	if !bytes.HasSuffix(out, []byte("\n")) {
+		fmt.Println()
+	}
+	return exit
+}
