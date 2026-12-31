@@ -11,7 +11,7 @@ import (
 )
 
 // topCommands are the commands completion offers, in the order usage lists them.
-var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "addon", "pack", "skill", "setup", "init", "up", "probe", "config", "schema", "serve", "tracker", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
+var topCommands = []string{"board", "tasks", "leases", "queues", "agents", "factory", "sessions", "workspaces", "where", "monitor", "tui", "search", "rex", "tool", "addon", "pack", "skill", "setup", "init", "up", "probe", "config", "schema", "serve", "mcp", "tracker", "version", "doctor", "pace", "status", "licenses", "completion", "update", "help"}
 
 // taskVerbs are the `tasks` subcommands, in the order the help lists them.
 var taskVerbs = []string{"summary", "list", "show", "board", "graph", "history", "export", "create", "update", "close", "reopen", "label", "assign", "priority", "dep", "comment", "bulk"}
@@ -48,6 +48,7 @@ var subHelp = map[string]string{
 	"schema":         "usage: abacus schema [NAME] [--out DIR [--force]] [--json]\n\nWith no NAME, list the schemas of the --json outputs (JSON Schema, draft 2020-12; every document carries schema_version 1).\nWith a NAME, print that schema. With --out DIR, write every schema to DIR as NAME.json. Writes only into DIR, and never over a symbolic link or a file that is not an abacus schema (--force replaces the latter).",
 	"monitor":        monitorUsage,
 	"serve":          serveUsage,
+	"mcp":            mcpUsage,
 	"tracker":        trackerUsage,
 	"tracker serve":  "usage: abacus tracker serve [--dir DIR]\n\nServe the default files tracker over task-store protocol v1: one JSON request on stdin, one JSON response on stdout. This is the executable a lambe command tracker points at.",
 	"init":           programUsage(initUsage),
