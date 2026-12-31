@@ -178,9 +178,10 @@ func (p *Provider) setOwnerKind(kind string) {
 func (p *Provider) snapshotProject(ctx context.Context) (core.TaskSnapshot, error) {
 	ownerKind := p.cachedOwnerKind()
 	projectTitle := ""
-	var issues []core.TaskIssue
+	// GraphQL pages hold at most 100 items; pre-size for the first page.
+	issues := make([]core.TaskIssue, 0, 100)
 	var warnings []string
-	idxByID := make(map[string]int)
+	idxByID := make(map[string]int, 100)
 	seenCursors := map[string]struct{}{"": {}}
 
 	cursor := ""

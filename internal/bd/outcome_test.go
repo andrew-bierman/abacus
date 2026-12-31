@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -91,6 +92,7 @@ func TestJSONIsAFlagWithoutAValue(t *testing.T) {
 // switchRun points the session at another tracker while bd answers for the first.
 type switchRun struct {
 	splitRun
+	mu    sync.Mutex
 	ref   *core.TrackerRef
 	to    string
 	calls []string
@@ -102,7 +104,9 @@ func (s *switchRun) Run(ctx context.Context, name string, args ...string) ([]byt
 }
 
 func (s *switchRun) RunSplit(ctx context.Context, name string, args ...string) ([]byte, []byte, int, error) {
+	s.mu.Lock()
 	s.calls = append(s.calls, strings.Join(args, " "))
+	s.mu.Unlock()
 	s.ref.Set(s.to)
 	return s.splitRun.RunSplit(ctx, name, args...)
 }

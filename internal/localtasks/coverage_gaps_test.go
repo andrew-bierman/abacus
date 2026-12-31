@@ -113,3 +113,50 @@ func TestProviderConcurrentSnapshotAndFingerprint(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestFileCacheConcurrentStoreLookupPrune(t *testing.T) {
+	p := &Provider{}
+	const workers = 8
+	const rounds = 50
+	var wg sync.WaitGroup
+	active := make([]string, workers)
+	for w := range workers {
+		active[w] = "f" + string(rune('a'+w))
+	}
+	for w := range workers {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			key := active[w]
+			for range rounds {
+				p.storeFileCache(key, cachedFileTasks{size: int64(w + 1), modTimeNS: int64(w)})
+				if _, ok := p.lookupFileCache(key, int64(w+1), int64(w)); !ok {
+					t.Errorf("lookup(%s) missed after store", key)
+					return
+				}
+				if _, ok := p.lookupFileCache(key, int64(w+1), int64(w)+1); ok {
+					t.Errorf("lookup(%s) hit on stale modTime", key)
+					return
+				}
+				p.pruneFileCache(active)
+			}
+		}(w)
+	}
+	wg.Wait()
+	// Every worker's key is active, so nothing may have been pruned away.
+	for w := range workers {
+		key := "f" + string(rune('a'+w))
+		if _, ok := p.lookupFileCache(key, int64(w+1), int64(w)); !ok {
+			t.Errorf("cache lost %s after concurrent prune", key)
+		}
+	}
+}
+
+func BenchmarkFileCacheStoreLookup(b *testing.B) {
+	p := &Provider{}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		p.storeFileCache("f", cachedFileTasks{size: 1, modTimeNS: 1})
+		_, _ = p.lookupFileCache("f", 1, 1)
+	}
+}
