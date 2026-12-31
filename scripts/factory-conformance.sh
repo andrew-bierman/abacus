@@ -20,7 +20,7 @@ has_cap() { # has_cap CAP  (reads $VERSION)
 d=json.load(sys.stdin); caps=d.get("capabilities") or {}
 print("1" if caps.get(sys.argv[1]) else "")' "$1" <<<"$VERSION"
 }
-VERSION=$("$ADAPTER" "$@" version --json 2>/dev/null) || VERSION=""
+VERSION=$("$ADAPTER" "$@" version --json 2>/dev/null || true)
 check "version --json is JSON with api_version 1" \
   "printf '%s' \"\$VERSION\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get(\"api_version\")==1 and d.get(\"version\")' 2>/dev/null"
 if [ -n "$VERSION" ]; then
@@ -34,7 +34,7 @@ if [ -n "$VERSION" ]; then
     fi
   done
 fi
-DOC=$("$ADAPTER" "$@" doctor -json 2>/dev/null) || DOC=""
+DOC=$("$ADAPTER" "$@" doctor -json 2>/dev/null || true)
 check "doctor -json is a JSON array of {name,status,detail}" \
   "printf '%s' \"\$DOC\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list) and all(set(x)>={\"name\",\"status\",\"detail\"} for x in d)' 2>/dev/null"
 # act: preview must be dry_run and write nothing; apply needs a key; same key replays.
@@ -46,7 +46,8 @@ if [ -n "$(has_cap actions 2>/dev/null || true)" ]; then
   check "act --apply with key returns a receipt" \
     "printf '%s' \"\$APPLY\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get(\"applied\") is True and d.get(\"receipt_id\")' 2>/dev/null"
   REPLAY=$("$ADAPTER" "$@" act stop conformance-probe --apply --idempotency-key conformance-1 --json 2>/dev/null) || REPLAY=""
-  check "act resend with same key replays the same receipt" \
-    "printf '%s' \"\$REPLAY\" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get(\"receipt_id\")==\"example-conformance-1\" or d.get(\"replayed\") is True' 2>/dev/null"
+  FIRST=$(printf '%s' "$APPLY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("receipt_id",""))' 2>/dev/null)
+  AGAIN=$(printf '%s' "$REPLAY" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("receipt_id",""))' 2>/dev/null)
+  check "act resend with same key replays the same receipt" "[ -n \"$FIRST\" ] && [ \"$FIRST\" = \"$AGAIN\" ]"
 fi
 exit $fail

@@ -70,7 +70,6 @@
   },
   "required": [
     "api_version",
-    "schema_version",
     "version"
   ],
   "title": "factory-version",

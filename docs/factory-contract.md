@@ -91,10 +91,9 @@ Verified read-only against installed lambe v0.25.1 (`version --json`, `help act`
   **no `capabilities` block** — abacus must probe `help act` (as today) or default to
   `lanes, attention, runs, actions, preview, idempotency, expect_state, reason, workflow`
   and let a later PR add the block.
-- `status --json` → `{schema_version, daemon, runs[], needs_human[], runs_as_of, tick_at,
-  stall_after_seconds}`. `runs[]` maps 1:1 to `FactoryRun` (`issue` → `id`); `needs_human[]`
-  maps to attention items. `daemon` (pid, identity, machine, version, config_path, actor)
-  and `stall_after_seconds` have **no home in this contract yet** — they stay lambe-only
+- `status --json` → `{schema_version, daemon, runs[], needs_human[], gate_rejections[], codex_totals, runs_as_of, needs_human_as_of, tick_at, stall_after_seconds}`. `runs[]` maps 1:1 to `FactoryRun` (`issue` → `id`); `needs_human[]`
+  maps to attention items. `daemon` (pid, identity, machine, version, config_path, actor),
+  `gate_rejections`, `codex_totals` and `stall_after_seconds` have **no home in this contract yet** — they stay lambe-only
   until a second adapter proves them.
 - `global --json` → a bare array of queue documents (`{schema_version, daemon, as_of,
   rows[]}`), one per instance/host. The contract's `lanes`/`attention` are the merged

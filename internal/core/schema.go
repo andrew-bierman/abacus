@@ -112,7 +112,12 @@ func SchemaDoc(s SchemaSpec) (map[string]any, error) {
 		props := root["properties"].(map[string]any)
 		props["schema_version"] = map[string]any{"const": SchemaVersion}
 		props["demo"] = map[string]any{"type": "boolean", "description": "true when every value is invented fixture data (--demo, ABACUS_DEMO=1); omitted otherwise"}
-		req := append(stringsOf(root["required"]), "schema_version")
+		// Only require schema_version when the Go field is not omitempty: factory
+		// version --json (lambe, the example) does not send one.
+		req := stringsOf(root["required"])
+		if f, ok := s.Type.FieldByName("SchemaVersion"); !ok || !strings.Contains(f.Tag.Get("json"), "omitempty") {
+			req = append(req, "schema_version")
+		}
 		sort.Strings(req)
 		root["required"] = dedup(req)
 	}
