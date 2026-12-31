@@ -37,13 +37,13 @@ type LambeConfig struct {
 
 // Receipt records what an install added, for remove.
 type Receipt struct {
-	Name        string            `json:"name"`
-	Addons      []string          `json:"addons,omitempty"`
-	Config      []string          `json:"config,omitempty"` // keys this pack set (only unset ones)
+	Name         string            `json:"name"`
+	Addons       []string          `json:"addons,omitempty"`
+	Config       []string          `json:"config,omitempty"`        // keys this pack set (only unset ones)
 	ConfigValues map[string]string `json:"config_values,omitempty"` // key -> value this pack set, so remove only clears unchanged keys
-	Skipped     []string          `json:"skipped,omitempty"`
-	LambeFile   string             `json:"lambe_file,omitempty"` // .lambe/config.yaml this pack created (only if absent)
-	LambeSHA256 string             `json:"lambe_sha256,omitempty"` // hash of the content this pack wrote, so remove only deletes it unchanged
+	Skipped      []string          `json:"skipped,omitempty"`
+	LambeFile    string            `json:"lambe_file,omitempty"`   // .lambe/config.yaml this pack created (only if absent)
+	LambeSHA256  string            `json:"lambe_sha256,omitempty"` // hash of the content this pack wrote, so remove only deletes it unchanged
 }
 
 // validPackName is the only shape a pack name may take: a single safe
