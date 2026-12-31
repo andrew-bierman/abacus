@@ -120,6 +120,19 @@ func TestRenderCacheInvalidateItemAndRevision(t *testing.T) {
 	}
 }
 
+func TestRenderCacheOversizedUpdateDropsStaleEntry(t *testing.T) {
+	c := NewRenderCache(16, 10)
+	th := Theme{}
+	c.Set("a", 80, 1, th, "short")
+	c.Set("a", 80, 1, th, "01234567890") // 11 bytes > budget: must not keep "short"
+	if got, ok := c.Get("a", 80, 1, th); ok {
+		t.Fatalf("Get = %q, true; want miss after oversized update", got)
+	}
+	if st := c.Stats(); st.Entries != 0 || st.Bytes != 0 {
+		t.Fatalf("Stats = %+v, want empty cache", st)
+	}
+}
+
 func TestRenderCacheClearKeepsCounters(t *testing.T) {
 	c := NewRenderCache(4, 0)
 	th := Theme{}

@@ -9,10 +9,12 @@ import (
 )
 
 // RenderCache memoizes rendered item text keyed by item ID, render width, data
-// revision, and theme hash. It is a bounded, thread-safe LRU: lookups and
-// insertions are O(1), and the least recently used entry is evicted when the
-// entry cap or the optional byte budget is exceeded, so heap growth stays
-// bounded no matter how many distinct widths or revisions are seen.
+// revision, and theme hash. It is a bounded, thread-safe LRU: the map lookup
+// itself is O(1), and the least recently used entry is evicted when the entry
+// cap or the optional byte budget is exceeded, so heap growth stays bounded
+// no matter how many distinct widths or revisions are seen. The theme hash is
+// the one non-trivial part of a key, so callers that look up many rows in one
+// frame (lazyRows.draw) compute it once and use the *WithHash variants.
 //
 // The zero value is usable: it lazily initializes with defaultMaxRenderCacheEntries
 // entries and no byte budget. Prefer NewRenderCache to set explicit caps.
@@ -70,10 +72,16 @@ func (c *RenderCache) initLocked() {
 // Get returns the cached text for the key, reporting whether it was present.
 // A hit makes the entry most recently used.
 func (c *RenderCache) Get(id string, width int, revision uint64, th Theme) (string, bool) {
+	return c.getWithHash(id, width, revision, ThemeHash(th))
+}
+
+// getWithHash is Get with the theme hash already computed, so a frame that
+// looks up many rows pays ThemeHash once instead of once per row.
+func (c *RenderCache) getWithHash(id string, width int, revision uint64, theme uint64) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.initLocked()
-	key := renderCacheKey{id: id, width: width, revision: revision, theme: ThemeHash(th)}
+	key := renderCacheKey{id: id, width: width, revision: revision, theme: theme}
 	if el, ok := c.entries[key]; ok {
 		c.order.MoveToFront(el)
 		c.hits++
@@ -85,15 +93,23 @@ func (c *RenderCache) Get(id string, width int, revision uint64, th Theme) (stri
 
 // Set stores value under the key, replacing any existing entry for the same
 // key, then evicts least recently used entries until both caps hold. A value
-// larger than the byte budget on its own is not stored at all.
+// larger than the byte budget on its own is not stored at all; if it replaces
+// an existing entry, that entry is dropped rather than kept stale.
 func (c *RenderCache) Set(id string, width int, revision uint64, th Theme, value string) {
+	c.setWithHash(id, width, revision, ThemeHash(th), value)
+}
+
+func (c *RenderCache) setWithHash(id string, width int, revision uint64, theme uint64, value string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.initLocked()
+	key := renderCacheKey{id: id, width: width, revision: revision, theme: theme}
 	if c.maxBytes > 0 && len(value) > c.maxBytes {
+		if el, ok := c.entries[key]; ok {
+			c.removeLocked(el)
+		}
 		return
 	}
-	key := renderCacheKey{id: id, width: width, revision: revision, theme: ThemeHash(th)}
 	if el, ok := c.entries[key]; ok {
 		e := el.Value.(*renderCacheEntry)
 		c.bytes += len(value) - len(e.value)

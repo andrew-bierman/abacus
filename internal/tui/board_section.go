@@ -72,6 +72,11 @@ type boardSection struct {
 	mine      map[string]bool   // threads the person just wrote to: their own change is not "new"
 	detailOff int               // scroll of the message panel
 
+	// rowCache memoizes unselected thread/task rows; rev is bumped on every
+	// report arrival, which is also when markCell's new/seen state changes.
+	rowCache *RenderCache
+	rev      uint64
+
 	// writing (board_compose.go)
 	writer     core.BoardWriter
 	applier    *core.BoardApplier
@@ -87,7 +92,7 @@ type boardSection struct {
 }
 
 func newBoardSection(p core.BoardProvider) *boardSection {
-	s := &boardSection{p: p, th: DefaultTheme(), stamp: map[string]string{}, seen: map[string]string{}, mine: map[string]bool{}}
+	s := &boardSection{p: p, th: DefaultTheme(), stamp: map[string]string{}, seen: map[string]string{}, mine: map[string]bool{}, rowCache: NewRenderCache(256, 0)}
 	if bi, ok := p.(boardInspector); ok {
 		s.inspect = bi.InspectCmd
 	}
@@ -294,6 +299,7 @@ func (s *boardSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		s.report, s.err, s.loaded, s.busy, s.readAt = m.report, m.err, true, false, nowFn()
+		s.rev++                              // new data (and new marks): cached rows from the old report are stale
 		if s.err != nil && s.filter.typing { // never capture typing behind an error screen
 			s.filterKey(tea.KeyMsg{Type: tea.KeyEsc})
 		}
@@ -583,7 +589,8 @@ func (s *boardSection) markCell(th Theme, row, id string) (styled, plain string)
 // threadRows and taskRows are the board's two tables. The id cell is led by a one-cell mark and the hash.
 func (s *boardSection) threadRows(ts []core.BoardThread) lazyRows {
 	th := s.th
-	return lazyRows{tb: threadCols, cursor: s.cursor,
+	return lazyRows{tb: threadCols, cursor: s.cursor, cache: s.rowCache, revision: s.rev,
+		cacheKey: func(i int) string { return "t:" + ts[i].Root.ID },
 		raw: func(i, c int) (string, int) {
 			t := &ts[i]
 			switch c {
@@ -613,7 +620,8 @@ func (s *boardSection) threadRows(ts []core.BoardThread) lazyRows {
 
 func (s *boardSection) taskRows(ts []core.BoardTask, cursor int) lazyRows {
 	th := s.th
-	return lazyRows{tb: taskCols, cursor: cursor,
+	return lazyRows{tb: taskCols, cursor: cursor, cache: s.rowCache, revision: s.rev,
+		cacheKey: func(i int) string { return "k:" + ts[i].ID },
 		raw: func(i, c int) (string, int) {
 			t := &ts[i]
 			switch c {
