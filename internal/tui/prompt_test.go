@@ -11,7 +11,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // pm is the shell over fixture data, w x h, in the ascii theme.
@@ -390,7 +389,7 @@ func TestPromptAndSearchPrecedence(t *testing.T) {
 // alias, and hostile arguments, and nothing may be written, audited, applied or run.
 func TestPromptReachesNoWriter(t *testing.T) {
 	tasks, audit := tasksFake(), &memAudit{}
-	brd, lease, ghost, demoQ := boardFake(), leaseFake(), brokenFake(), lambe.NewDemo()
+	brd, lease, ghost, demoQ := boardFake(), leaseFake(), brokenFake(), DemoQueuesModule{}
 	en := []core.Entry{
 		{Module: brd, Detection: brd.Det}, {Module: demoQ, Detection: demoQ.Detect(context.Background())},
 		{Module: lease, Detection: lease.Det}, {Module: tasks, Detection: tasks.Det}, {Module: ghost, Detection: ghost.Det},

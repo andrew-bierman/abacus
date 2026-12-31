@@ -8,14 +8,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 func demoSection(t *testing.T, w, h int) tea.Model {
 	t.Helper()
-	var s tea.Model = newLambeSection(lambe.NewDemo(), nil)
+	var s tea.Model = newLambeSection(emptyQueuesReader, true, nil)
 	s.(*lambeSection).SetTheme(asciiTheme())
-	v, err := lambe.NewDemo().Read(context.Background())
+	v, err := DemoQueuesModule{}.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +47,7 @@ func TestNarrowLayoutDrillsInWithEnterAndBackWithEsc(t *testing.T) {
 }
 
 func TestFilterNarrowsRunsAndKeepsSelectionOnIdentity(t *testing.T) {
-	var s tea.Model = newLambeSection(lambe.NewDemo(), nil)
+	var s tea.Model = newLambeSection(emptyQueuesReader, true, nil)
 	s, _ = s.Update(viewOf("A-1", "B-2", "B-3"))
 	s = press(s, "/")
 	for _, r := range "b-" {
@@ -74,15 +73,13 @@ func TestFilterNarrowsRunsAndKeepsSelectionOnIdentity(t *testing.T) {
 
 func TestHostileFieldsAreSanitizedInEveryPane(t *testing.T) {
 	bad := "x\x1b[2J\x1b]0;pwn\x07y\x00"
-	v := lambe.View{
-		Snapshot: lambe.Snapshot{
-			Runs:       []lambe.Run{{Issue: bad, State: bad, Phase: bad, Machine: bad, Actor: bad, Workflow: bad, Session: bad}},
-			NeedsHuman: []lambe.NeedsHuman{{Issue: bad, Reason: bad, Detail: bad}},
-		},
-		Queue: lambe.Queue{Rows: []lambe.QueueRow{{ID: bad, Title: bad}}},
+	v := queuesView{
+		Runs:      []queueRun{{Issue: bad, State: bad, Phase: bad, Machine: bad, Actor: bad, Workflow: bad, Session: bad}},
+		Attention: []queueAttention{{Issue: bad, Reason: bad, Detail: bad}},
+		QueueRows: []queueRow{{ID: bad, Title: bad}},
 	}
 	for _, w := range []int{40, 120} {
-		var s tea.Model = newLambeSection(lambe.NewDemo(), nil)
+		var s tea.Model = newLambeSection(emptyQueuesReader, true, nil)
 		s.(*lambeSection).SetTheme(asciiTheme())
 		s, _ = s.Update(lambeViewMsg{view: v})
 		s = sized(s, w, 30)

@@ -304,6 +304,7 @@ func TestReadFactorySnapshotRunsProvidersConcurrently(t *testing.T) {
 	snap, err := readFactorySnapshot(
 		ctx,
 		nil,
+		nil,
 		func(ctx context.Context) core.AgentsReport {
 			close(agentsStarted)
 			select {

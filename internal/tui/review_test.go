@@ -13,7 +13,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // counting counts Doctor runs, to prove how many fetches a keypress storm causes.
@@ -37,18 +36,16 @@ func runCmd(m tea.Model, cmd tea.Cmd) tea.Model {
 	return m
 }
 
-func manyRuns(n int) lambe.View {
-	runs := make([]lambe.Run, n)
+func manyRuns(n int) queuesView {
+	runs := make([]queueRun, n)
 	for i := range runs {
-		runs[i] = lambe.Run{Issue: fmt.Sprintf("R-%02d", i), State: "running", Phase: "p", Machine: "m", Workflow: "wf"}
+		runs[i] = queueRun{Issue: fmt.Sprintf("R-%02d", i), State: "running", Phase: "p", Machine: "m", Workflow: "wf"}
 	}
-	return lambe.View{Snapshot: lambe.Snapshot{Runs: runs,
-		NeedsHuman: []lambe.NeedsHuman{{Issue: "R-05", Reason: "gate_failed", Detail: "merge conflict"}}},
-		Queue: lambe.Queue{Rows: []lambe.QueueRow{{ID: "Q-1", Title: "task"}}}}
+	return queuesView{Runs: runs, Attention: []queueAttention{{Issue: "R-05", Reason: "gate_failed", Detail: "merge conflict"}}, QueueRows: []queueRow{{ID: "Q-1", Title: "task"}}}
 }
 
-func lambeAt(w, h int, v lambe.View) tea.Model {
-	s := newLambeSection(lambe.NewDemo(), nil)
+func lambeAt(w, h int, v queuesView) tea.Model {
+	s := newLambeSection(emptyQueuesReader, true, nil)
 	s.SetTheme(asciiTheme())
 	var m tea.Model = s
 	m, _ = m.Update(lambeViewMsg{view: v})
@@ -216,7 +213,7 @@ func TestEscFromDetailKeepsTheFilterUntilASecondEsc(t *testing.T) {
 
 func TestFilterThatHidesTheSelectionDoesNotMoveItPermanently(t *testing.T) {
 	calls, h := recorder()
-	s := newLambeSection(lambe.NewDemo(), h)
+	s := newLambeSection(emptyQueuesReader, true, h)
 	var m tea.Model = s
 	m, _ = m.Update(viewOf("A-1", "B-2", "C-3"))
 	m = press(m, "j") // select B-2
@@ -235,12 +232,12 @@ func TestFilterThatHidesTheSelectionDoesNotMoveItPermanently(t *testing.T) {
 }
 
 func TestFilterMatchesEachHaystackField(t *testing.T) {
-	v := lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{
+	v := queuesView{Runs: []queueRun{
 		{Issue: "I-1", State: "alpha", Phase: "p1", Machine: "m1", Workflow: "w1"},
 		{Issue: "I-2", State: "s2", Phase: "bravo", Machine: "m2", Workflow: "w2"},
 		{Issue: "I-3", State: "s3", Phase: "p3", Machine: "charlie", Workflow: "w3"},
 		{Issue: "I-4", State: "s4", Phase: "p4", Machine: "m4", Workflow: "delta"},
-	}}}
+	}}
 	for needle, want := range map[string]string{"ALPHA": "I-1", "bravo": "I-2", "Charlie": "I-3", "delta": "I-4", "i-2": "I-2"} {
 		var m tea.Model = lambeAt(120, 30, v)
 		m = press(m, "/")
@@ -396,7 +393,7 @@ func TestHostileFieldsInLeasesAndDoctorSections(t *testing.T) {
 func TestHostileUnicodeInLambeFields(t *testing.T) {
 	bad := "e\u0301\u0301\u0301\u0301\u0301 \u202e\u200b \U0001F468\u200d\U0001F469\u200d\U0001F467 日本語"
 	v := manyRuns(2)
-	v.Snapshot.Runs[0] = lambe.Run{Issue: bad, State: bad, Phase: bad, Machine: bad, Actor: bad, Workflow: bad, Session: bad}
+	v.Runs[0] = queueRun{Issue: bad, State: bad, Phase: bad, Machine: bad, Actor: bad, Workflow: bad, Session: bad}
 	for _, w := range []int{20, 40, 120} {
 		m := lambeAt(w, 20, v)
 		for _, view := range []string{m.View(), press(m, "enter").View()} {

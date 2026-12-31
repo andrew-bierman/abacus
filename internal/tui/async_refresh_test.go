@@ -10,7 +10,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // The poll timer of the Tasks tab lives through a tracker switch and the all-workspaces toggle: both drop the
@@ -69,7 +68,7 @@ func TestATabShownAgainDoesNotInheritTheOldTimers(t *testing.T) {
 }
 
 func TestAReadStillRunningIsNotOverlappedByTheTimer(t *testing.T) {
-	q := newLambeSection(lambe.New(lambe.Options{StateDir: t.TempDir()}), nil)
+	q := newLambeSection(emptyQueuesReader, true, nil)
 	first := q.fetch()
 	if first == nil || !q.busy {
 		t.Fatal("setup")
@@ -89,7 +88,7 @@ func TestAReadStillRunningIsNotOverlappedByTheTimer(t *testing.T) {
 
 // A read asked for by the person (or by a setup step) while another runs answers last or not at all.
 func TestAnOlderReadNeverReplacesANewerOne(t *testing.T) {
-	q := newLambeSection(lambe.New(lambe.Options{StateDir: t.TempDir()}), nil)
+	q := newLambeSection(emptyQueuesReader, true, nil)
 	q.fetch()
 	old := q.seq
 	q.refresh()
@@ -321,14 +320,14 @@ func TestADisappearedCardClosesItsDetail(t *testing.T) {
 
 // Stacked, the drilled run is gone after a refresh and none is left: the list says so, not an empty detail.
 func TestQueuesLeavesTheDetailWhenNoRunIsLeft(t *testing.T) {
-	s := newLambeSection(lambe.New(lambe.Options{StateDir: t.TempDir()}), nil)
+	s := newLambeSection(emptyQueuesReader, true, nil)
 	s.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
-	s.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A", Session: "1"}}}}})
+	s.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A", Session: "1"}}}})
 	s.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if !s.drilled {
 		t.Fatal("setup: enter drills into the run")
 	}
-	s.Update(lambeViewMsg{view: lambe.View{}})
+	s.Update(lambeViewMsg{view: queuesView{}})
 	if s.drilled {
 		t.Fatal("the detail of no run is on screen")
 	}

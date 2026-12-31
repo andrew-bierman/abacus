@@ -11,7 +11,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // showsWhole reports whether a framed screen shows needle in full the number of times want says
@@ -231,10 +230,10 @@ func bindingOn(bs []key.Binding, k string) (enabled, found bool) {
 }
 
 func TestQueuesOmitsEnterWhenThereAreNoRuns(t *testing.T) {
-	s := newLambeSection(lambe.NewDemo(), nil)
+	s := newLambeSection(emptyQueuesReader, true, nil)
 	s.SetTheme(asciiTheme())
 	var m tea.Model = s
-	m, _ = m.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{}}})
+	m, _ = m.Update(lambeViewMsg{view: queuesView{}})
 	m = sized(m, 60, 30)
 	if len(s.runs()) != 0 {
 		t.Fatal("the test needs zero runs")

@@ -16,7 +16,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // Tab indexes of the fixture model.
@@ -619,13 +618,13 @@ func TestSearchPanicBecomesANotice(t *testing.T) {
 	}
 }
 
-func queuesFixture(t *testing.T, mod func(*lambe.View)) tea.Model {
-	return sized(load(t, asciiTheme(), func(v lambe.View) lambe.View { mod(&v); return v }), 100, 32)
+func queuesFixture(t *testing.T, mod func(*queuesView)) tea.Model {
+	return sized(load(t, asciiTheme(), func(v queuesView) queuesView { mod(&v); return v }), 100, 32)
 }
 
 func TestJumpFromQueuedHistoryAndAttentionHitsIsTruthful(t *testing.T) {
-	add := func(v *lambe.View) {
-		v.Snapshot.NeedsHuman = append(v.Snapshot.NeedsHuman, lambe.NeedsHuman{Issue: "X-9", Reason: "stuck_gate", Detail: "waiting on a human"})
+	add := func(v *queuesView) {
+		v.Attention = append(v.Attention, queueAttention{Issue: "X-9", Reason: "stuck_gate", Detail: "waiting on a human"})
 	}
 	for _, c := range []struct {
 		q, note string
@@ -789,7 +788,7 @@ func TestSearchSaysWhenADomainWasSearchedInPart(t *testing.T) {
 		t.Errorf("board capped:\n%s", out)
 	}
 	// queues: the tracker subset says so too
-	m = queuesFixture(t, func(v *lambe.View) { v.Source = lambe.SourceTracker })
+	m = queuesFixture(t, func(v *queuesView) { v.Source = sourceTracker })
 	for _, k := range ctrlK("zzzzzz") {
 		m = press(m, k)
 	}

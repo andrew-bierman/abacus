@@ -11,7 +11,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // ---- helpers ----
@@ -130,10 +129,10 @@ func framedScreens(t *testing.T, w, h int) map[string]struct{ view, title string
 	ls.Update(leasesMsg{read: leasesRead{unavailable: "read failed"}})
 	add("leases-unavailable", "Leases", ls.View())
 
-	q := newLambeSection(lambe.NewDemo(), nil)
+	q := newLambeSection(emptyQueuesReader, true, nil)
 	q.SetTheme(asciiTheme())
 	q.Update(tea.WindowSizeMsg{Width: w, Height: h})
-	q.Update(lambeViewMsg{err: lambe.ErrNoDaemon, startHint: lambe.NewDemo().StartHint()})
+	q.Update(lambeViewMsg{err: errNoDaemon, startHint: DemoQueuesModule{}.StartHint()})
 	add("queues-not-connected", "Queues", q.View())
 	q.Update(lambeViewMsg{err: errors.New("read failed")})
 	add("queues-unavailable", "Queues", q.View())

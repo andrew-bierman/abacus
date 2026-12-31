@@ -10,7 +10,6 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 func colorTheme() Theme { return NewTheme(rendererFor(termenv.TrueColor, true)) }
@@ -138,12 +137,12 @@ func TestAnAgentNameHasTheSameColorOnLeasesBoardAndQueues(t *testing.T) {
 		t.Errorf("a board author is tinted by name:\n%s", v)
 	}
 
-	qs := newLambeSection(lambe.NewDemo(), nil)
+	qs := newLambeSection(emptyQueuesReader, true, nil)
 	qs.SetTheme(th)
 	var qm tea.Model = qs
-	qm, _ = qm.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{
+	qm, _ = qm.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{
 		{Issue: "A-1", State: "running", Phase: "p", Machine: "other"},
-		{Issue: "A-2", State: "running", Phase: "p", Machine: "ada"}}}}})
+		{Issue: "A-2", State: "running", Phase: "p", Machine: "ada"}}}})
 	if v := sized(qm, 140, 30).View(); !strings.Contains(v, tint) {
 		t.Errorf("a run's machine is tinted by name:\n%s", v)
 	}
@@ -166,11 +165,11 @@ func TestSelectedRowsAreNotTintedSoTheHighlightStaysWhole(t *testing.T) {
 
 func TestQueueStatesGetAMarkColoredByTheirTone(t *testing.T) {
 	th := colorTheme()
-	qs := newLambeSection(lambe.NewDemo(), nil)
+	qs := newLambeSection(emptyQueuesReader, true, nil)
 	qs.SetTheme(th)
 	var qm tea.Model = qs
-	qm, _ = qm.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{
-		{Issue: "A-0", State: "pending"}, {Issue: "A-1", State: "running"}, {Issue: "A-2", State: "failed"}, {Issue: "A-3", State: "deferred"}}}}})
+	qm, _ = qm.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{
+		{Issue: "A-0", State: "pending"}, {Issue: "A-1", State: "running"}, {Issue: "A-2", State: "failed"}, {Issue: "A-3", State: "deferred"}}}})
 	v := sized(qm, 120, 30).View()
 	for state, kind := range map[string]Kind{"running": KindOK, "failed": KindFail, "deferred": KindWarn} {
 		if !strings.Contains(v, th.Text(kind, runStateGlyph(core.ParseRunState(state)))+" "+th.Text(kind, state)) {
@@ -228,10 +227,10 @@ func TestTheCursorRowIsPlainInTasksQueuesAndBoardTasks(t *testing.T) {
 		t.Errorf("the other row keeps its color: %q", other)
 	}
 
-	qs := newLambeSection(lambe.NewDemo(), nil)
+	qs := newLambeSection(emptyQueuesReader, true, nil)
 	qs.SetTheme(th)
 	var qm tea.Model = qs
-	qm, _ = qm.Update(lambeViewMsg{view: lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A-1", State: "running", Machine: "ada"}, {Issue: "A-2", State: "running", Machine: "ada"}}}}})
+	qm, _ = qm.Update(lambeViewMsg{view: queuesView{Runs: []queueRun{{Issue: "A-1", State: "running", Machine: "ada"}, {Issue: "A-2", State: "running", Machine: "ada"}}}})
 	for _, l := range strings.Split(sized(qm, 140, 30).View(), "\n") {
 		if strings.Contains(l, "▸ A-1") && (strings.Contains(l, th.Tint("ada", "ada")) || strings.Contains(l, th.Text(KindOK, "●"))) {
 			t.Errorf("the Queues cursor row carries no tint or colored dot: %q", l)

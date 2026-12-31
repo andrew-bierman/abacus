@@ -19,7 +19,6 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files in testdata/golden")
@@ -220,9 +219,9 @@ func (a *memAudit) Record(core.AuditEntry) error { a.n++; return nil }
 func noFullView(string) tea.Cmd { return nil }
 
 // load wires the shell to fixture data by injecting the messages the commands would deliver.
-func load(t *testing.T, th Theme, view func(lambe.View) lambe.View) tea.Model {
+func load(t *testing.T, th Theme, view func(queuesView) queuesView) tea.Model {
 	t.Helper()
-	demo := lambe.NewDemo()
+	demo := DemoQueuesModule{demo: true}
 	lease, tasks, ghost, brd := leaseFake(), tasksFake(), brokenFake(), boardFake()
 	en := []core.Entry{
 		{Module: brd, Detection: brd.Det},
@@ -232,7 +231,7 @@ func load(t *testing.T, th Theme, view func(lambe.View) lambe.View) tea.Model {
 		{Module: ghost, Detection: ghost.Det},
 	}
 	var m tea.Model = New(en, WithTheme(th), WithFullView(noFullView), WithAudit(&memAudit{}))
-	v, err := demo.Read(context.Background())
+	v, err := demoQueuesView()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +260,7 @@ func scenarios() []scenario {
 		{name: "queues", build: std, keys: []string{"4"}, tab: "Queues"},
 		{name: "queues-drilled", build: std, keys: []string{"4", "enter"}, tab: "Queues"},
 		{name: "queues-tracker", keys: []string{"4"}, tab: "Queues", build: func(t *testing.T, th Theme) tea.Model {
-			return load(t, th, func(v lambe.View) lambe.View { v.Source, v.Queue = lambe.SourceTracker, lambe.Queue{}; return v })
+			return load(t, th, func(v queuesView) queuesView { v.Source, v.QueueRows = sourceTracker, nil; return v })
 		}},
 		{name: "tasks", build: std, keys: []string{"2"}, tab: "Tasks", extra: append(append([][2]int(nil), framedSizes...), [2]int{140, 32})},
 		{name: "tasks-detail", build: std, keys: []string{"2", "enter"}, tab: "Tasks", extra: framedSizes},

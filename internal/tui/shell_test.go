@@ -16,7 +16,6 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 func fake(id string, st core.State) *modtest.Fake {
@@ -113,7 +112,7 @@ func TestHelpOverlayTogglesAndFooterIsGeneratedFromBindings(t *testing.T) {
 }
 
 func TestFilterModeCapturesGlobalKeys(t *testing.T) {
-	demo := lambe.NewDemo()
+	demo := DemoQueuesModule{}
 	var m tea.Model = New([]core.Entry{{Module: demo, Detection: demo.Detect(context.Background())}}, WithTheme(asciiTheme()))
 	m = sized(m, 100, 20)
 	v, _ := demo.Read(context.Background())
@@ -154,7 +153,7 @@ func TestDoctorTabLoadsOnFirstSelectionFromTheTypedReport(t *testing.T) {
 }
 
 func TestDegenerateSizesNeverPanicAndKeepHeaderAndFooter(t *testing.T) {
-	demo := lambe.NewDemo()
+	demo := DemoQueuesModule{}
 	en := []core.Entry{{Module: demo, Detection: demo.Detect(context.Background())}, {Module: fake("g", core.Ready), Detection: core.Detection{State: core.Ready}}}
 	for _, size := range [][2]int{{0, 0}, {1, 1}, {3, 2}, {10, 3}, {40, 10}, {40, 30}, {99, 12}, {100, 12}, {200, 60}} {
 		var m tea.Model = New(en, WithTheme(asciiTheme()))

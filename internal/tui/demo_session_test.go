@@ -9,11 +9,10 @@ import (
 
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 func demoEntries() []core.Entry {
-	l := lambe.NewDemo()
+	l := DemoQueuesModule{demo: true}
 	var out []core.Entry
 	for _, m := range []core.Module{l, demo.NewLeases(), demo.NewTasks(), demo.NewBoard()} {
 		out = append(out, core.Entry{Module: m, Detection: m.Detect(context.Background())})

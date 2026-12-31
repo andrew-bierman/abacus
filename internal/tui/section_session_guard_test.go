@@ -8,7 +8,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // The sections tag the reads and timers they produce with their session and generation; these
@@ -26,7 +25,7 @@ func TestSectionsIgnoreStaleSessionReadsDirectly(t *testing.T) {
 	leases := leasesWith(&leaseRead)
 	leases.setSession(cur)
 
-	queues := newLambeSection(lambe.NewDemo(), nil)
+	queues := newLambeSection(emptyQueuesReader, true, nil)
 	queues.setSession(cur)
 
 	agents := newAgentsSection(func(context.Context) core.AgentsReport { return fixtureAgents() })
@@ -65,7 +64,7 @@ func TestSectionsIgnoreStaleSessionReadsDirectly(t *testing.T) {
 	}{
 		{"board", board, boardMsg{report: fixtureBoard(), session: cur}},
 		{"leases", leases, leasesMsg{read: leaseRead, session: cur}},
-		{"queues", queues, lambeViewMsg{view: lambe.View{}, session: cur}},
+		{"queues", queues, lambeViewMsg{view: queuesView{}, session: cur}},
 		{"agents", agents, agentsMsg{report: fixtureAgents(), session: cur}},
 	}
 	for _, c := range live {
@@ -92,7 +91,7 @@ func TestSectionsIgnoreWrongSessionOrGenTicksDirectly(t *testing.T) {
 	leases.setSession(cur)
 	leases.gen = gen
 
-	queues := newLambeSection(lambe.NewDemo(), nil)
+	queues := newLambeSection(emptyQueuesReader, true, nil)
 	queues.setSession(cur)
 	queues.gen = gen
 

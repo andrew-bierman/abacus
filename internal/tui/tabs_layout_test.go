@@ -10,7 +10,6 @@ import (
 	"github.com/muesli/termenv"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 func leasesAt(w, h int, ls ...core.Lease) tea.Model {
@@ -243,11 +242,11 @@ func TestDoctorModulePanelsAreTitledWithTheProductName(t *testing.T) {
 // The stalled flag has a column only when a visible run is stalled, so a calm run list has no
 // hole where the flag would be.
 func TestQueuesStalledColumnExistsOnlyWhenARunIsStalled(t *testing.T) {
-	calm := lambe.View{Snapshot: lambe.Snapshot{Runs: []lambe.Run{{Issue: "A-1", State: "running", Phase: "gating", Machine: "mac-1"}}}}
+	calm := queuesView{Runs: []queueRun{{Issue: "A-1", State: "running", Phase: "gating", Machine: "mac-1"}}}
 	if v := lambeAt(120, 30, calm).View(); !strings.Contains(v, "running  gating") {
 		t.Fatalf("no stalled run, no flag column:\n%s", v)
 	}
-	calm.Snapshot.Runs[0].Stalled = true
+	calm.Runs[0].Stalled = true
 	if v := lambeAt(120, 30, calm).View(); !strings.Contains(v, "running  (stalled)  gating") {
 		t.Fatalf("a stalled run gets the flag between state and phase:\n%s", v)
 	}
@@ -357,7 +356,7 @@ func TestHostileTextNeverReachesTheLeasesDetailOrDoctorOverviewPanels(t *testing
 func TestQueuesPinnedAttentionIsCappedAtAThirdAndSaysWhatItHides(t *testing.T) {
 	v := manyRuns(25)
 	for i := 0; i < 4; i++ {
-		v.Snapshot.NeedsHuman = append(v.Snapshot.NeedsHuman, lambe.NeedsHuman{Issue: fmt.Sprintf("R-%02d", 10+i), Reason: "gate_failed", Detail: "d"})
+		v.Attention = append(v.Attention, queueAttention{Issue: fmt.Sprintf("R-%02d", 10+i), Reason: "gate_failed", Detail: "d"})
 	}
 	for _, h := range []int{12, 14} {
 		out := lambeAt(80, h, v).View()

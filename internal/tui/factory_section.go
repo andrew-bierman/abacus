@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,10 +15,11 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 const factoryPollEvery = 5 * time.Second
+
+var errNoAdapter = errors.New("factory adapter did not answer")
 
 var (
 	keyFactoryAttention = key.NewBinding(key.WithKeys("!"), key.WithHelp("!", "attention only"))
@@ -103,6 +105,7 @@ type factorySection struct {
 	attentionOnly  bool
 	notice         string
 
+	adapterArgv []string // factory.v1 adapter for reads; nil when the registry Queues read is used
 	// actor adds, retries and stops; nil when there is no backend. canAct is the last read's answer.
 	actor   core.QueueActor
 	audit   core.Audit
@@ -112,7 +115,7 @@ type factorySection struct {
 }
 
 func newFactorySection(
-	lm *lambe.Module,
+	readQueues func(context.Context) (core.QueuesReport, error),
 	readAgents func(context.Context) core.AgentsReport,
 	readTasks func(context.Context) core.TaskSnapshot,
 	handoff func([]string) tea.Cmd,
@@ -124,25 +127,24 @@ func newFactorySection(
 		copyFn:  osc52Copy,
 		demo:    demo,
 	}
-	if lm != nil {
-		s.rexArgv = lm.RexArgv
-		s.actor = lm
-	}
+	s.rexArgv = func(machine string) []string { return core.HandoffArgv("", machine) }
 	if !demo {
 		if argv := tuiFactoryAdapterArgv(); len(argv) > 0 {
 			// Writes go through the adapter's `act` (factory.v1).
 			s.actor = core.NewFactoryActor(argv)
+			s.adapterArgv = argv
 		}
 	}
 	s.read = func(ctx context.Context) (core.FactorySnapshot, error) {
-		return readFactorySnapshot(ctx, lm, readAgents, readTasks, s.readHostSpend, demo)
+		return readFactorySnapshot(ctx, s.adapterArgv, readQueues, readAgents, readTasks, s.readHostSpend, demo)
 	}
 	return s
 }
 
 func readFactorySnapshot(
 	ctx context.Context,
-	lm *lambe.Module,
+	adapterArgv []string,
+	readQueues func(context.Context) (core.QueuesReport, error),
 	readAgents func(context.Context) core.AgentsReport,
 	readTasks func(context.Context) core.TaskSnapshot,
 	readHostSpend func(context.Context) map[string]string,
@@ -153,17 +155,32 @@ func readFactorySnapshot(
 
 	var (
 		wg        sync.WaitGroup
-		v         lambe.View
-		lmErr     error
 		agents    core.AgentsReport
 		tasks     core.TaskSnapshot
 		hostSpend map[string]string
+		qErr      error
 	)
-	if lm != nil {
+	if readQueues != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			v, lmErr = lm.ReadFleet(ctx)
+			rep, err := readQueues(ctx)
+			in.Queues = rep
+			qErr = err
+		}()
+	} else if len(adapterArgv) > 0 && !demo {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if got, ok := readFactoryAdapterInput(ctx, adapterArgv, in.Now); ok {
+				in.Queues = got.Queues
+				in.RunAge = got.RunAge
+				in.RunActor = got.RunActor
+				in.AttentionSince = got.AttentionSince
+				in.QueueBlockers = got.QueueBlockers
+			} else {
+				qErr = errNoAdapter
+			}
 		}()
 	}
 	if readAgents != nil {
@@ -188,62 +205,54 @@ func readFactorySnapshot(
 		}()
 	}
 	wg.Wait()
-
-	var readErr error
-	if lm != nil {
-		if lmErr == nil {
-			in.Queues = lambe.QueuesReportOf(v, demo)
-			in.RunAge = make(map[string]string, len(v.Snapshot.Runs))
-			in.RunActor = make(map[string]string, len(v.Snapshot.Runs))
-			for _, r := range v.Snapshot.Runs {
-				if r.LastEventAge != "" {
-					in.RunAge[r.Issue] = r.LastEventAge
-				}
-				if r.Actor != "" {
-					in.RunActor[r.Issue] = r.Actor
-				}
-			}
-			in.AttentionSince = make(map[string]string, len(v.Snapshot.NeedsHuman))
-			for _, nh := range v.Snapshot.NeedsHuman {
-				if nh.Since != "" {
-					in.AttentionSince[nh.Issue] = nh.Since
-				}
-			}
-			in.QueueBlockers = make(map[string][]string, len(v.Queue.Rows))
-			for _, qr := range v.Queue.Rows {
-				if len(qr.Blockers) > 0 {
-					bs := make([]string, 0, len(qr.Blockers))
-					for _, b := range qr.Blockers {
-						bs = append(bs, b.ID)
-					}
-					in.QueueBlockers[qr.ID] = bs
-				}
-			}
-		} else {
-			readErr = lmErr
-		}
-	}
 	in.Agents = agents
 	in.Tasks = tasks
 	in.HostSpend = hostSpend
-
 	snap := core.BuildFactorySnapshot(in)
-	if !demo && lm != nil {
-		if argv := tuiFactoryAdapterArgv(); len(argv) > 0 {
-			if lanes, attn, ok := readTUIAdapter(ctx, argv); ok {
-				snap = core.MergeAdapterReads(snap, lanes, attn)
-			}
-		}
-	}
 	if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {
-		readErr = nil
+		qErr = nil
 	}
-	return snap, readErr
+	return snap, qErr
+}
+
+// readFactoryAdapterInput reads one adapter's runs, queue, history and
+// attention and builds the FactoryInput from them. All four must succeed
+// for the adapter to replace the in-process Queues read; a partial answer
+// falls back to the registry read, never a half-merged one.
+func readFactoryAdapterInput(ctx context.Context, argv []string, now time.Time) (core.FactoryInput, bool) {
+	client := core.NewFactoryClient(argv)
+	runs, err := client.Runs(ctx)
+	if err != nil {
+		return core.FactoryInput{}, false
+	}
+	queue, err := client.Queue(ctx)
+	if err != nil {
+		return core.FactoryInput{}, false
+	}
+	history, err := client.History(ctx)
+	if err != nil {
+		return core.FactoryInput{}, false
+	}
+	attn, err := client.Attention(ctx)
+	if err != nil {
+		return core.FactoryInput{}, false
+	}
+	return core.FactoryInputFromAdapter(runs, queue, history, attn, now), true
 }
 
 // tuiFactoryAdapterArgv resolves the factory.v1 adapter for the TUI: the
 // ABACUS_FACTORY_ADAPTER env list, else the built-in lambe adapter when lambe
 // is on PATH. Demo mode never uses an adapter.
+// tuiFactoryAdapterArgvEnv is the adapter argv from ABACUS_FACTORY_ADAPTER only: the
+// factory read uses the adapter when it is explicitly configured, and the registry read
+// otherwise (the built-in lambe-on-PATH fallback is for writes, where it is cheap).
+func tuiFactoryAdapterArgvEnv() []string {
+	if v := os.Getenv("ABACUS_FACTORY_ADAPTER"); v != "" {
+		return strings.Fields(v)
+	}
+	return nil
+}
+
 func tuiFactoryAdapterArgv() []string {
 	if v := strings.TrimSpace(os.Getenv("ABACUS_FACTORY_ADAPTER")); v != "" {
 		if argv, err := core.ParseFactoryAdapter(v); err == nil {
@@ -258,21 +267,6 @@ func tuiFactoryAdapterArgv() []string {
 		return []string{self, "adapter", "lambe"}
 	}
 	return nil
-}
-
-// readTUIAdapter reads one adapter's lanes and attention; both must succeed
-// for the adapter to replace the in-process run read.
-func readTUIAdapter(ctx context.Context, argv []string) (core.FactoryLanesDoc, core.FactoryAttentionDoc, bool) {
-	client := core.NewFactoryClient(argv)
-	lanes, err := client.Lanes(ctx)
-	if err != nil {
-		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
-	}
-	attn, err := client.Attention(ctx)
-	if err != nil {
-		return core.FactoryLanesDoc{}, core.FactoryAttentionDoc{}, false
-	}
-	return lanes, attn, true
 }
 
 func (s *factorySection) SetTheme(t Theme)     { s.th = t }

@@ -11,7 +11,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // ---- hidden terminal ----
@@ -203,7 +202,7 @@ func TestTreeAndListWriteTheLayoutFileOnlyWhenTheModeChanges(t *testing.T) {
 
 func layoutModel(t *testing.T, path string) tea.Model {
 	t.Helper()
-	tasks, brd, lease, ghost, q := tasksFake(), boardFake(), leaseFake(), brokenFake(), lambe.NewDemo()
+	tasks, brd, lease, ghost, q := tasksFake(), boardFake(), leaseFake(), brokenFake(), DemoQueuesModule{}
 	en := []core.Entry{{Module: brd, Detection: brd.Det}, {Module: q, Detection: q.Detect(t.Context())}, {Module: lease, Detection: lease.Det}, {Module: tasks, Detection: tasks.Det}, {Module: ghost, Detection: ghost.Det}}
 	var m tea.Model = New(en, WithTheme(asciiTheme()), WithFullView(noFullView), WithAudit(&memAudit{}), WithTreeState(core.NewTreeState(path)), WithSearchHistory(core.SearchHistory{}))
 	m = sized(m, 100, 32)

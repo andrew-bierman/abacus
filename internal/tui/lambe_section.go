@@ -11,7 +11,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 const (
@@ -20,7 +19,7 @@ const (
 )
 
 type lambeViewMsg struct {
-	view      lambe.View
+	view      queuesView
 	err       error
 	startHint string // captured with the read, so View never asks the module
 	session   uint64
@@ -31,14 +30,15 @@ type lambeTickMsg struct {
 	session uint64
 }
 
-// lambeSection renders Lambe's runs, queue and attention, read-only. All data and the
-// Rex command come from the lambe core module; this file only draws and routes keys.
+// lambeSection renders the Queues tab's runs, queue and attention, read-only.
+// All data comes through the read function (factory.v1 adapter or registry);
+// this file only draws and routes keys.
 type lambeSection struct {
-	m       *lambe.Module
+	read    func(context.Context) (queuesView, error)
 	handoff func(argv []string) tea.Cmd
 	th      Theme
 	geom
-	view      lambe.View
+	view      queuesView
 	err       error
 	startHint string
 	demo      bool // fixture mode, read once at construction so View never asks the module
@@ -73,14 +73,14 @@ func (s *lambeSection) wsSelected() (core.WorkspaceItem, string, bool) {
 }
 
 // runItem is the workspace item of a run: its issue on the machine it carries.
-func runItem(r lambe.Run) (core.WorkspaceItem, bool) {
+func runItem(r queueRun) (core.WorkspaceItem, bool) {
 	return itemOf(core.WorkspaceRun, r.Issue, r.Machine)
 }
 
 // wsItems are the runs to ask the workspace about.
 func (s *lambeSection) wsItems() []core.WorkspaceItem {
 	var items []core.WorkspaceItem
-	for _, r := range s.view.Snapshot.Runs {
+	for _, r := range s.view.Runs {
 		if it, ok := runItem(r); ok {
 			items = append(items, it)
 		}
@@ -88,8 +88,8 @@ func (s *lambeSection) wsItems() []core.WorkspaceItem {
 	return itemList(items...)
 }
 
-func newLambeSection(m *lambe.Module, handoff func([]string) tea.Cmd) *lambeSection {
-	return &lambeSection{m: m, handoff: handoff, th: DefaultTheme(), demo: m != nil && m.IsDemo()}
+func newLambeSection(read func(context.Context) (queuesView, error), demo bool, handoff func([]string) tea.Cmd) *lambeSection {
+	return &lambeSection{read: read, handoff: handoff, th: DefaultTheme(), demo: demo}
 }
 
 func (s *lambeSection) SetTheme(t Theme)     { s.th = t }
@@ -116,8 +116,8 @@ func (s *lambeSection) fetch() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		v, err := s.m.Read(ctx)
-		hint := s.m.StartHint()
+		v, err := s.read(ctx)
+		hint := queuesStartHint
 		return lambeViewMsg{view: v, err: err, startHint: hint, session: session, seq: seq}
 	}
 }
@@ -132,13 +132,13 @@ func (s *lambeSection) Init() tea.Cmd {
 }
 
 // runs is the filtered run list the cursor indexes.
-func (s *lambeSection) runs() []lambe.Run {
-	all := s.view.Snapshot.Runs
+func (s *lambeSection) runs() []queueRun {
+	all := s.view.Runs
 	if s.filter == "" {
 		return all
 	}
 	needle := strings.ToLower(s.filter)
-	var out []lambe.Run
+	var out []queueRun
 	for _, r := range all {
 		if strings.Contains(strings.ToLower(strings.Join([]string{r.Issue, r.State, r.Phase, r.Machine, r.Workflow}, " ")), needle) {
 			out = append(out, r)
@@ -227,13 +227,13 @@ func (s *lambeSection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return s, nil
 			}
 			if s.ws.isDemo() { // fixtures: show the command, never run it
-				s.ws.noteCopy("Demo data: nothing is opened.", s.m.RexArgv(machine))
+				s.ws.noteCopy("Demo data: nothing is opened.", core.HandoffArgv("", machine))
 				return s, nil
 			}
 			if s.ws == nil {
-				return s, s.handoff(s.m.RexArgv(machine))
+				return s, s.handoff(core.HandoffArgv("", machine))
 			}
-			return s, s.ws.start(s.m.RexArgv(machine))
+			return s, s.ws.start(core.HandoffArgv("", machine))
 		}
 	}
 	return s, nil
@@ -254,7 +254,7 @@ func (s *lambeSection) typeKey(msg tea.KeyMsg) {
 	s.reanchor(s.ids(), false)
 }
 
-func runKey(r lambe.Run) string { return r.Issue + "\x00" + r.Session }
+func runKey(r queueRun) string { return r.Issue + "\x00" + r.Session }
 
 // ids is one stable id per visible run (the filtered list the cursor indexes): its runKey.
 func (s *lambeSection) ids() []string {
@@ -280,7 +280,7 @@ func (s *lambeSection) countLabel(label string, n int) string {
 // attentionLines is the Needs attention block. It is pinned below the scrolling list so a
 // long run list can never push it out of reach.
 func (s *lambeSection) attentionLines() []string {
-	n := s.view.Snapshot.NeedsHuman
+	n := s.view.Attention
 	if len(n) == 0 {
 		return nil
 	}
@@ -294,11 +294,11 @@ func (s *lambeSection) attentionLines() []string {
 // listTitle is the list panel's title: the run count and, when it applies, where the data came from.
 func (s *lambeSection) listTitle() string {
 	title := fmt.Sprintf("Runs %d", len(s.runs()))
-	if len(s.view.Snapshot.Runs) == 0 {
+	if len(s.view.Runs) == 0 {
 		title = "Queues"
 	}
-	if s.view.Source == lambe.SourceTracker {
-		title += " " + s.th.G("·") + " " + lambe.SourceTracker
+	if s.view.Source == sourceTracker {
+		title += " " + s.th.G("·") + " " + sourceTracker
 	}
 	if s.demo {
 		title += " " + s.th.G("·") + " demo data"
@@ -343,7 +343,7 @@ func (s *lambeSection) listLines(iw, winH int) ([]string, int) {
 	th := s.th
 	runs := s.runs()
 	var out []string
-	if s.view.Source == lambe.SourceTracker {
+	if s.view.Source == sourceTracker {
 		out = append(out, th.Text(KindMuted, "no live daemon, no phases or queue"))
 	}
 	if s.typing || s.filter != "" {
@@ -351,12 +351,12 @@ func (s *lambeSection) listLines(iw, winH int) ([]string, int) {
 		if s.typing {
 			caret = s.th.GS("▏")
 		}
-		out = append(out, th.Text(KindAccent, "/"+san(s.filter)+caret)+" "+th.Text(KindMuted, fmt.Sprintf("%d/%d", len(runs), len(s.view.Snapshot.Runs))))
+		out = append(out, th.Text(KindAccent, "/"+san(s.filter)+caret)+" "+th.Text(KindMuted, fmt.Sprintf("%d/%d", len(runs), len(s.view.Runs))))
 	}
 	cursorLine := len(out)
 	if len(runs) == 0 {
 		msg := "no runs yet"
-		if len(s.view.Snapshot.Runs) > 0 {
+		if len(s.view.Runs) > 0 {
 			msg = s.th.GS("no runs match — press esc to clear the filter")
 		}
 		out = append(out, wrap(th.Text(KindMuted, msg), iw)...)
@@ -369,12 +369,12 @@ func (s *lambeSection) listLines(iw, winH int) ([]string, int) {
 	if s.view.QueueErr != "" { // not an empty queue: an unread one
 		out = append(out, "", th.Text(KindWarn, "queue unavailable: "+san(s.view.QueueErr)))
 	}
-	showQueue := s.view.Source != lambe.SourceTracker && (s.view.QueueErr == "" || len(s.view.Queue.Rows) > 0)
+	showQueue := s.view.Source != sourceTracker && (s.view.QueueErr == "" || len(s.view.QueueRows) > 0)
 	firstQ := len(out)
 	if showQueue {
-		out = append(out, "", s.countLabel("Queue", len(s.view.Queue.Rows)))
+		out = append(out, "", s.countLabel("Queue", len(s.view.QueueRows)))
 		firstQ = len(out)
-		out = append(out, make([]string, len(s.view.Queue.Rows))...)
+		out = append(out, make([]string, len(s.view.QueueRows))...)
 	}
 
 	lo, hi := windowSpan(len(out), cursorLine+s.cursor, winH, s.top)
@@ -478,7 +478,7 @@ func (s *lambeSection) listLines(iw, winH int) ([]string, int) {
 		}
 	}
 	if showQueue {
-		qRows := s.view.Queue.Rows
+		qRows := s.view.QueueRows
 		qLo, qHi := max(0, lo-firstQ), min(len(qRows), hi-firstQ)
 		if qLo < qHi {
 			qt := table{cols: []column{{min: 14, max: 14, prio: 0}, {min: 9, max: 9, prio: 0}, {min: 4, prio: 1}}, gap: 2}
@@ -528,7 +528,7 @@ func (s *lambeSection) detailLines() []string {
 		field("last event", r.LastEventAge)}
 	it, ok := runItem(r)
 	out = append(out, s.ws.detail(th, it, ok, 11)...)
-	for _, h := range s.view.Snapshot.NeedsHuman {
+	for _, h := range s.view.Attention {
 		if h.Issue == r.Issue {
 			out = append(out, "", th.Text(KindFail, "needs attention: "+san(h.Reason)), "  "+san(h.Detail))
 		}
@@ -542,9 +542,9 @@ func (s *lambeSection) View() string {
 	switch {
 	case !s.loaded:
 		body = strings.Split(strings.TrimRight(loadingView(s.th, "Queues", w, s.bodyH(s.notice)), "\n"), "\n")
-	case errors.Is(s.err, lambe.ErrNoDaemon):
+	case errors.Is(s.err, errNoDaemon):
 		// Not a failure: nothing is supervising. Say so plainly and how to start it.
-		body = notConnectedBox(s.th, "Queues", lambe.NoDaemonReason, s.startHint, w, s.bodyH(s.notice))
+		body = notConnectedBox(s.th, "Queues", noDaemonReason, s.startHint, w, s.bodyH(s.notice))
 	case s.err != nil:
 		body = stateBox(s.th, "Queues", unavailableBody(s.th, s.err.Error(), innerW(w)), w, s.bodyH(s.notice))
 	default:
