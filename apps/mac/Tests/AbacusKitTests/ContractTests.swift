@@ -62,7 +62,9 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
 
     /// The app has no model for the schema index or the CLI-only config list and task export.
     /// List them explicitly so new goldens fail `everyGoldenIsAccountedFor`.
-    static let unmodeled: Set<String> = ["contract/schema-index", "contract/config-list", "testdata/tasks-export"]
+    static let unmodeled: Set<String> = ["contract/schema-index", "contract/config-list", "testdata/tasks-export",
+        // factory.v1 adapter outputs (version/doctor/lanes/attention/runs): the app has no model for them yet.
+        "contract/factory-version", "contract/factory-doctor", "contract/factory-lanes", "contract/factory-attention", "contract/factory-runs"]
 
     static func key(_ path: String) -> String { path.replacingOccurrences(of: ".golden.json", with: "") }
 
@@ -85,7 +87,8 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
     @Test func unmodeledGoldensAreSchemaVersion1() throws {
         for name in Self.unmodeled {
             let obj = try JSONSerialization.jsonObject(with: try Fixtures.data(name + ".golden.json")) as? [String: Any]
-            #expect(obj?["schema_version"] as? Int == 1, "\(name)")
+            guard let obj else { continue } // bare-array goldens (factory doctor -json) carry no schema_version
+            #expect(obj["schema_version"] as? Int == 1, "\(name)")
         }
     }
 
@@ -100,7 +103,8 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
     @Test func everyGoldenIsOneSchemaVersion1Document() throws {
         for p in try Fixtures.allGoldens() {
             let obj = try JSONSerialization.jsonObject(with: try Fixtures.data(p)) as? [String: Any]
-            #expect(obj?["schema_version"] as? Int == 1, "\(p)")
+            guard let obj else { continue } // bare-array goldens (factory doctor -json) carry no schema_version
+            #expect(obj["schema_version"] as? Int == 1, "\(p)")
         }
     }
 
