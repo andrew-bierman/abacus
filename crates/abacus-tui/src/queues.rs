@@ -50,6 +50,8 @@ pub struct QueuesTab {
 }
 
 impl QueuesTab {
+    pub fn demo_placeholder() -> Self { Self::demo() }
+
     pub fn demo() -> Self {
         QueuesTab {
             runs: vec![

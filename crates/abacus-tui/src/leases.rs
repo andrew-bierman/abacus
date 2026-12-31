@@ -22,6 +22,8 @@ pub struct LeasesTab {
 }
 
 impl LeasesTab {
+    pub fn demo_placeholder() -> Self { Self::demo() }
+
     pub fn demo() -> Self {
         LeasesTab {
             leases: vec![

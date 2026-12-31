@@ -38,6 +38,8 @@ pub struct BoardTab {
 }
 
 impl BoardTab {
+    pub fn demo_placeholder() -> Self { Self::demo() }
+
     pub fn demo() -> Self {
         BoardTab {
             channels: vec![

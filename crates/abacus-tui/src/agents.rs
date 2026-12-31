@@ -78,6 +78,8 @@ fn attention_rank(state: &str) -> u8 {
 }
 
 impl AgentsTab {
+    pub fn demo_placeholder() -> Self { Self::demo() }
+
     pub fn demo() -> Self {
         let mut agents = vec![
             Agent {

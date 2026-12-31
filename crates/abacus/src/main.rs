@@ -50,11 +50,14 @@ fn main() -> ExitCode {
         ("agents", "Agents"),
         ("factory", "Factory"),
     ];
+    let tasks_tab = TasksTab::demo();
+    let summary = format!("fleet · {}", tasks_tab.summary());
     let mut tabs: Vec<Box<dyn Tab>> = Vec::new();
+    let mut tasks_tab: Option<TasksTab> = Some(tasks_tab);
     for (id, title) in titles {
         match id {
             "board" => tabs.push(Box::new(BoardTab::demo())),
-            "tasks" => tabs.push(Box::new(TasksTab::demo())),
+            "tasks" => tabs.push(Box::new(tasks_tab.take().expect("tasks tab"))),
             "leases" => tabs.push(Box::new(LeasesTab::demo())),
             "queues" => tabs.push(Box::new(QueuesTab::demo())),
             "agents" => tabs.push(Box::new(AgentsTab::demo())),
@@ -62,7 +65,7 @@ fn main() -> ExitCode {
             _ => tabs.push(Box::new(PlaceholderTab::new(id, title))),
         }
     }
-    let mut cockpit = Cockpit::new(tabs, initial, demo);
+    let mut cockpit = Cockpit::new(tabs, initial, demo).with_fleet_summary(summary);
     if tab.as_deref().is_some_and(|t| t.eq_ignore_ascii_case("doctor") || t.eq_ignore_ascii_case("diagnostics")) {
         cockpit = cockpit.doctor();
     }

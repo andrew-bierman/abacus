@@ -55,6 +55,8 @@ pub struct FactoryTab {
 }
 
 impl FactoryTab {
+    pub fn demo_placeholder() -> Self { Self::demo() }
+
     pub fn demo() -> Self {
         let item = |key: &str, kind: &str, id: &str, host: &str, state: &str, tone: &str| FactoryItem {
             key: key.into(),

@@ -5,12 +5,17 @@
 use tui_kit::ratatui::Frame;
 use tui_kit::ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tui_kit::ratatui::layout::Rect;
-use tui_kit::ratatui::text::Span;
+use tui_kit::ratatui::style::{Modifier, Style};
+use tui_kit::ratatui::text::{Line, Span};
+use tui_kit::ratatui::widgets::{Paragraph, Tabs};
 use tui_kit::{
-    App, Binding, Flow, Row, bold, footer, is_narrow, line, rule, seg, sidebar_width,
+    App, Binding, FAINT, Flow, MUTED, PINK, RAISED, Row, TEXT, bold, fit, is_narrow, line,
+    rule, seg, sidebar_width,
 };
 use tui_kit::layout::paint;
+use unicode_width::UnicodeWidthStr;
 
+use crate::render::{draw_rule, draw_strip};
 use crate::Tab;
 
 /// A binding whose action is only its display text.
@@ -39,6 +44,7 @@ pub struct Cockpit {
     demo: bool,
     help: bool,
     help_scroll: usize,
+    fleet_summary: Option<String>,
 }
 
 impl Cockpit {
@@ -51,7 +57,15 @@ impl Cockpit {
             demo,
             help: false,
             help_scroll: 0,
+            fleet_summary: None,
         }
+    }
+
+    /// Pin a fleet summary (e.g. `fleet · 14 tasks · 3 ready`) to the right
+    /// of the header across every tab, as the Go cockpit does.
+    pub fn with_fleet_summary(mut self, summary: impl Into<String>) -> Self {
+        self.fleet_summary = Some(summary.into());
+        self
     }
 
     pub fn active_index(&self) -> usize {
@@ -80,63 +94,125 @@ impl Cockpit {
         }
     }
 
-    fn header(&self) -> Row {
-        let mut left = vec![bold("abacus", tui_kit::TEXT)];
-        left.push(seg("   ", tui_kit::TEXT));
-        for (i, tab) in self.tabs.iter().enumerate() {
-            if i == self.active {
-                left.push(bold(format!("[{}]", tab.title()), tui_kit::PINK));
-            } else {
-                left.push(seg(tab.title(), tui_kit::MUTED));
-            }
-            if i + 1 < self.tabs.len() {
-                left.push(seg("  ", tui_kit::TEXT));
-            }
-        }
+    fn header_right_spans(&self) -> Vec<Span<'static>> {
         let mut right: Vec<Span<'static>> = Vec::new();
-        if let Some(tab) = self.tabs.get(self.active) {
+        if let Some(summary) = &self.fleet_summary {
+            right.push(seg(summary.clone(), MUTED));
+        } else if let Some(tab) = self.tabs.get(self.active) {
             right.extend(tab.header_right());
         }
-        if self.demo {
-            if !right.is_empty() {
-                right.push(seg("  ", tui_kit::TEXT));
-            }
-            right.push(seg("demo", tui_kit::FAINT));
+        if self.demo && right.is_empty() {
+            right.push(seg("demo", FAINT));
         }
-        Row::new(left).right(right)
+        right
     }
 
-    fn footer_row(&self) -> Row {
-        let mut bindings: Vec<Binding<()>> = Vec::new();
-        if let Some(tab) = self.tabs.get(self.active) {
-            bindings.extend(tab.bindings());
+    fn draw_header(&self, frame: &mut Frame, area: Rect) {
+        let right = self.header_right_spans();
+        let right_w: usize = right.iter().map(|s| s.content.width()).sum();
+        let tabs_w: usize = self
+            .tabs
+            .iter()
+            .map(|t| t.title().chars().count())
+            .sum::<usize>()
+            + 2 * self.tabs.len().saturating_sub(1);
+        let brand_w = 9u16.min(area.width);
+        let show_right = right_w > 0
+            && brand_w as usize + tabs_w + right_w + 2 <= area.width as usize;
+        let right_w = if show_right { right_w } else { 0 };
+        let left_w = area.width.saturating_sub(brand_w + right_w as u16 + u16::from(show_right));
+        if brand_w > 0 {
+            let brand = Paragraph::new(Line::from(vec![bold("abacus", TEXT), seg("   ", TEXT)]))
+                .style(Style::new().bg(RAISED));
+            frame.render_widget(brand, Rect::new(area.x, area.y, brand_w, 1));
         }
-        bindings.extend_from_slice(GLOBAL);
-        footer(&bindings, Vec::new())
+        let titles: Vec<Span<'static>> = self.tabs.iter().map(|t| seg(t.title(), MUTED)).collect();
+        let tabs = Tabs::new(titles)
+            .select(self.active)
+            .style(Style::new().fg(MUTED).bg(RAISED))
+            .highlight_style(Style::new().fg(PINK).add_modifier(Modifier::BOLD).bg(RAISED))
+            .divider(seg("  ", TEXT))
+            .padding("", "");
+        frame.render_widget(tabs, Rect::new(area.x + brand_w, area.y, left_w, 1));
+        if show_right {
+            let summary = Paragraph::new(Line::from(right))
+                .alignment(tui_kit::ratatui::layout::Alignment::Right)
+                .style(Style::new().bg(RAISED));
+            frame.render_widget(
+                summary,
+                Rect::new(
+                    area.x + area.width - right_w as u16 - 1,
+                    area.y,
+                    right_w as u16 + 1,
+                    1,
+                ),
+            );
+        }
+    }
+
+    fn footer_line(&self, width: usize) -> String {
+        let mut parts: Vec<String> = vec!["? help".into(), "q quit".into()];
+        // Global navigation first, then the tab's own keys, as the Go footer does.
+        for b in GLOBAL {
+            if b.show == "tab/→" {
+                parts.push(format!("{} {}", b.show, b.short));
+            }
+        }
+        if let Some(tab) = self.tabs.get(self.active) {
+            for b in tab.bindings() {
+                if b.show == "?" || b.show == "q" {
+                    continue;
+                }
+                // The footer uses the compact help forms, one key per hint.
+                parts.push(format!("{} {}", b.show, b.short));
+            }
+        }
+        for b in GLOBAL {
+            if b.show == "?" || b.show == "q" || b.show == "tab/→" {
+                continue;
+            }
+            parts.push(format!("{} {}", b.show, b.short));
+        }
+        // Greedy hint fit: keep whole hints and end with an ellipsis, as Go does.
+        let mut out = String::new();
+        for (i, part) in parts.iter().enumerate() {
+            let sep = if i == 0 { "" } else { " · " };
+            let more = i + 1 < parts.len();
+            let reserve = if more { 2 } else { 0 };
+            if out.chars().count() + sep.chars().count() + part.chars().count() + reserve > width {
+                if out.is_empty() {
+                    return fit(part, width);
+                }
+                return format!("{out} …");
+            }
+            out.push_str(sep);
+            out.push_str(part);
+        }
+        out
     }
 
     fn help_rows(&self, w: usize) -> Vec<Row> {
-        let mut out = vec![line(bold("Keys", tui_kit::TEXT)), rule(w)];
+        let mut out = vec![line(bold("Keys", TEXT)), rule(w)];
         if let Some(tab) = self.tabs.get(self.active) {
             let tab_bindings = tab.bindings();
             if !tab_bindings.is_empty() {
-                out.push(line(bold(format!("  {} keys", tab.title()), tui_kit::FAINT)));
+                out.push(line(bold(format!("  {} keys", tab.title()), FAINT)));
                 for b in &tab_bindings {
                     if !b.help.is_empty() {
                         out.push(Row::new(vec![
-                            bold(format!("  {:<13} ", b.show), tui_kit::PINK),
-                            seg(b.help, tui_kit::TEXT),
+                            bold(format!("  {:<13}", b.show), PINK),
+                            seg(b.help, TEXT),
                         ]));
                     }
                 }
             }
         }
-        out.push(line(bold("  Everywhere", tui_kit::FAINT)));
+        out.push(line(bold("  Everywhere", FAINT)));
         for b in GLOBAL {
             if !b.help.is_empty() {
                 out.push(Row::new(vec![
-                    bold(format!("  {:<13} ", b.show), tui_kit::PINK),
-                    seg(b.help, tui_kit::TEXT),
+                    bold(format!("  {:<13}", b.show), PINK),
+                    seg(b.help, TEXT),
                 ]));
             }
         }
@@ -154,29 +230,33 @@ impl Cockpit {
 impl App for Cockpit {
     fn draw(&mut self, frame: &mut Frame) {
         let area = frame.area();
-        if area.height < 2 || area.width == 0 {
+        if area.height < 3 || area.width == 0 {
             return;
         }
-        // Header.
-        paint(
-            frame,
-            Rect::new(area.x, area.y, area.width, 1),
-            &[self.header()],
-            tui_kit::RAISED,
-        );
-        // Footer.
+        self.draw_header(frame, Rect::new(area.x, area.y, area.width, 1));
+        draw_rule(frame, Rect::new(area.x, area.y + 1, area.width, 1));
         let footer_area = Rect::new(area.x, area.y + area.height - 1, area.width, 1);
-        paint(frame, footer_area, &[self.footer_row()], tui_kit::RAISED);
-        // Body: header + footer reserved.
-        let body = Rect::new(area.x, area.y + 1, area.width, area.height - 2);
+        let footer_text = self.footer_line(area.width as usize);
+        draw_strip(frame, footer_area, vec![seg(footer_text, MUTED)], RAISED);
+        let body = Rect::new(area.x, area.y + 2, area.width, area.height - 3);
         if self.help {
             self.draw_help(frame, body);
             return;
         }
         let Some(tab) = self.tabs.get_mut(self.active) else {
-            paint(frame, body, &[line(seg("No tabs.", tui_kit::MUTED))], tui_kit::BG);
+            draw_strip(
+                frame,
+                body,
+                vec![seg("No tabs.", MUTED)],
+                tui_kit::BG,
+            );
             return;
         };
+        if tab.direct() {
+            tab.draw(frame, body);
+            return;
+        }
+        // Legacy sidebar/detail path for tabs not yet migrated.
         let view = tab.render(area.width, area.height);
         let narrow = is_narrow(area.width);
         if !narrow || !view.show_detail {
@@ -190,12 +270,10 @@ impl App for Cockpit {
         }
         if !narrow || view.show_detail {
             let pane = Rect::new(body.x + sidebar_width(area.width), body.y, area.width - sidebar_width(area.width), body.height);
-            // Detail rows: a leading blank row, then the rows indented two
-            // cells, as tui_kit's own detail pane does.
             let skip = view.scroll.min(view.detail.len().saturating_sub(1));
             let mut rows = vec![Row::default()];
             for mut row in view.detail.into_iter().skip(skip) {
-                row.left.insert(0, seg("  ", tui_kit::TEXT));
+                row.left.insert(0, seg("  ", TEXT));
                 rows.push(row);
             }
             paint(frame, pane, &rows, tui_kit::BG);

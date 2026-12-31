@@ -27,7 +27,7 @@ fn header_shows_tabs_and_active_bracket() {
     let text = snapshot::text(&mut app, 80, 12);
     let first = text.lines().next().unwrap_or("");
     assert!(first.contains("abacus"), "header brand: {first}");
-    assert!(first.contains("[Tasks]"), "active tab bracketed: {first}");
+    assert!(first.contains("Tasks"), "active tab shown: {first}");
     assert!(first.contains("Board"), "other tabs shown: {first}");
     assert!(!first.contains("demo"), "no demo marker when live: {first}");
 }
