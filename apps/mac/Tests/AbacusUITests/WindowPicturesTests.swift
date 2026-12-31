@@ -98,6 +98,9 @@ import Testing
         model.selectedTaskIDs = ["ac-12"]
         let w = try await window(model, width: 1240)
         #expect(!model.narrowWindow && model.taskInspectorOpen)
+        let sidebar = views(NSSplitView.self, in: try #require(w.contentView))
+            .compactMap { $0.delegate as? NSSplitViewController }.flatMap(\.splitViewItems).first { $0.behavior == .sidebar }
+        #expect(sidebar?.collapseBehavior == .preferResizingSiblingsWithFixedSplitView) // or its return widens the window
         w.setContentSize(NSSize(width: Layout.windowMinWidth, height: Self.height))
         try await settle(w)
         #expect(model.narrowWindow && !model.taskInspectorOpen && model.inspectorShown)

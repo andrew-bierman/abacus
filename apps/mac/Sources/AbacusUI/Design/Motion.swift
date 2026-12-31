@@ -4,8 +4,6 @@ import SwiftUI
 public enum Motion {
     public static let quick: Animation = .easeInOut(duration: 0.15)
     public static let standard: Animation = .easeInOut(duration: 0.25)
-    /// Long enough for a side pane to have slid away.
-    public static let paneClose: Duration = .milliseconds(450)
 }
 
 private struct MotionModifier<V: Equatable>: ViewModifier {
