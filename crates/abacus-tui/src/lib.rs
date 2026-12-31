@@ -4,6 +4,7 @@
 //! delegates to one [`Tab`] per domain. Tabs render typed `abacus-core`
 //! reports; the shell holds no domain logic.
 
+pub mod board;
 pub mod cockpit;
 pub mod placeholder;
 pub mod render;
