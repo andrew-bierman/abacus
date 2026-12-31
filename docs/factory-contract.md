@@ -33,9 +33,11 @@ capability, the caller does not call it.
 | `lanes --json` | `{schema_version: 1, lanes: [FactoryHostLane], collected_at?}` — the `factory.json` lane shape |
 | `attention --json` | `{schema_version: 1, attention: [FactoryAttentionItem]}` — the `factory.json` attention shape |
 | `runs --json` | `{schema_version: 1, runs: [FactoryRun]}` — lambe's `Run` fields, `issue` renamed to `id` |
+| `queue --json` | `{schema_version: 1, queue: [{id, title?, blocked, blockers: [{id, title?}]}]}` — queued work with blockers |
+| `history --json` | `{schema_version: 1, history: [{id, title?, state?, phase?, outcome?, attempt?, updated_at?}]}` — finished runs |
 | `act <add\|retry\|stop> ID --json` | `abacus.action.v1` document (see below) |
 
-Schemas live in `docs/schema/v1/factory-{version,doctor,lanes,attention,runs}.json`,
+Schemas live in `docs/schema/v1/factory-{version,doctor,lanes,attention,runs,queue,history}.json`,
 generated from the Go types in `internal/core/factorycontract.go`. `doctor` reuses the
 existing `Check` shape (`ok`/`warn`/`fail`/`skip`); `lanes`/`attention` reuse the existing
 `factory.json` shapes; `act` reuses `abacus.action.v1` verbatim.
@@ -44,8 +46,8 @@ existing `Check` shape (`ok`/`warn`/`fail`/`skip`); `lanes`/`attention` reuse th
 
 All booleans, omitted = false, except `read_only` which defaults to true:
 
-`lanes`, `attention`, `runs`, `actions`, `preview`, `idempotency`, `expect_state`,
-`reason`, `workflow`, `remote`, `quota`, `spend`, `history`.
+`lanes`, `attention`, `runs`, `queue`, `history`, `actions`, `preview`, `idempotency`, `expect_state`,
+`reason`, `workflow`, `remote`, `quota`, `spend`.
 
 Partial implementations work: abacus hides verbs it lacks, never errors. `api_version`
 is an integer, bumped only on breaking change; within v1 only new optional keys, new verbs,
@@ -100,10 +102,14 @@ Verified read-only against installed lambe v0.25.1 (`version --json`, `help act`
   view; per-instance `config_path`/`project_dir` and the unavailable-host row shape are
   **not expressible** yet.
 - `queue --json` → `{schema_version, daemon, as_of, rows[]}` with `blocked`/`blockers`.
-  Blockers feed attention derivation, but the contract has no `queue` verb — a later PR
-  may add one if a second adapter needs it.
+  Blockers feed attention derivation; the contract's `queue` verb carries them.
 - `runs list --json` → `{runs: []}` (empty here; shape unverified against a live daemon).
   `runs status|output|cancel` have **no contract verb** yet.
+- `history` has no CLI verb: it comes from the state API (`GET /api/v1/history`), so an
+  adapter without a live descriptor reports an empty history, not an error.
+- `quota`/`spend` have no CLI verb either: they come from `GET /api/v1/quota` and are
+  reported as lane summaries by the in-process read until an adapter reads the state API.
+  The `quota` and `spend` capabilities stay unclaimed by the lambe adapter.
 - `act` → `abacus.action.v1` exactly, including `daemon_unavailable` with `not_applied`
   when no daemon runs. `--via`, `--timeout`, `--state-dir`, `--config` are lambe flags
   with no contract home yet; `--via` is the only one worth carrying (audit label).
