@@ -298,6 +298,9 @@ func (c *Client) Merge(ctx context.Context, plan MergePlan) error {
 	}
 	if err != nil {
 		_ = record("error", err)
+		if strings.Contains(err.Error(), "Head branch was modified") {
+			return errors.New("nothing was merged: the pull request has changed since it was approved, so it needs another review")
+		}
 		return err
 	}
 	c.mu.Lock()

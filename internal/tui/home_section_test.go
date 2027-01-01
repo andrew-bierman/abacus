@@ -21,6 +21,7 @@ var homeNow = time.Date(2026, 5, 4, 15, 0, 0, 0, time.Local)
 type stubPulls struct {
 	err    error // MergedToday
 	refuse error // PlanMerge
+	late   error // Merge
 	merged []pulls.MergePlan
 }
 
@@ -36,6 +37,9 @@ func (p *stubPulls) PlanMerge(_ context.Context, ref core.PullRef) (pulls.MergeP
 	return pulls.MergePlan{Pull: ref, Method: "squash", Lines: []string{"Squash and merge #31 in demo/api", "Cap the page size", "This deploys to production (Cloudflare: api)"}}, p.refuse
 }
 func (p *stubPulls) Merge(_ context.Context, m pulls.MergePlan) error {
+	if p.late != nil {
+		return p.late
+	}
 	p.merged = append(p.merged, m)
 	return nil
 }
@@ -170,6 +174,16 @@ func TestHomeMergesOnlyAfterAYesThatSaysWhatHappens(t *testing.T) {
 	}
 }
 
+// GitHub refused after the yes: the screen must not say that it was merged.
+func TestHomeSaysWhenTheMergeItselfWasRefused(t *testing.T) {
+	p := &stubPulls{late: errors.New("nothing was merged: the pull request has changed since it was approved")}
+	s, _ := homeRig(t, 120, 30, homeFactory(), p)
+	homePress(s, "m", "y")
+	if v := s.View(); len(p.merged) != 0 || strings.Contains(v, "Merged #31 in api.") || !strings.Contains(v, "changed since it was approved") {
+		t.Errorf("merged %d:\n%s", len(p.merged), v)
+	}
+}
+
 func TestHomeDoesNotApplyAConfirmationThatIsNotWhollyShown(t *testing.T) {
 	p := &stubPulls{}
 	s, _ := homeRig(t, 120, 30, homeFactory(), p)
@@ -212,6 +226,19 @@ func TestHomeSaysHowToLetTheFactoryTakeCommands(t *testing.T) {
 	homePress(s, "j", "j", "s")
 	if v := s.View(); !strings.Contains(v, "does not take commands yet") || !strings.Contains(v, "actions: true") {
 		t.Errorf("no way forward:\n%s", v)
+	}
+	// There is nothing to say yes to, and y sends nothing.
+	homePress(s, "y")
+	for _, r := range a.sent {
+		if !r.DryRun {
+			t.Errorf("sent %+v to a factory that takes no commands", r)
+		}
+	}
+	// The factory allows it from now on: the same key works without a restart.
+	a.refuse = nil
+	homePress(s, "esc", "s")
+	if v := s.View(); !strings.Contains(v, "Split this task?") {
+		t.Errorf("still refused:\n%s", v)
 	}
 }
 

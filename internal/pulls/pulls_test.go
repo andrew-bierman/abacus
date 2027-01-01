@@ -162,6 +162,29 @@ func TestMergeSaysItDeploysAndSendsOnlyTheApprovedCommit(t *testing.T) {
 	}
 }
 
+// A commit pushed after the confirmation was shown and before the yes: GitHub holds the approved commit
+// against the head and refuses.
+func TestMergeRefusedByGitHubWhenTheHeadMovedAfterTheConfirmation(t *testing.T) {
+	now, l := time.Now(), &log{}
+	h := &hub{answers: map[string]string{"repos/demo/api/pulls/3": pullJSON(head, "open", false), "repos/demo/api": `{}`}}
+	c := client(h, l, &now)
+	plan, err := c.PlanMerge(context.Background(), core.PullRef{Owner: "demo", Repo: "api", Number: 3, SHA: head})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.answers["repos/demo/api/pulls/3/merge"], h.exit = `{"message":"Head branch was modified. Review and try the merge again.","status":"409"}`, 1
+	err = c.Merge(context.Background(), plan)
+	if err == nil || !strings.Contains(err.Error(), "nothing was merged") || !strings.Contains(err.Error(), "changed since it was approved") {
+		t.Errorf("err = %v", err)
+	}
+	if last := h.calls[len(h.calls)-1]; !strings.Contains(last, "sha="+head) {
+		t.Errorf("GitHub was not told which commit: %s", last)
+	}
+	if last := l.entries[len(l.entries)-1]; last.Phase != "error" {
+		t.Errorf("audit = %+v", last)
+	}
+}
+
 func TestPlanMergeDoesNotClaimADeployItCouldNotCheck(t *testing.T) {
 	now := time.Now()
 	for want, more := range map[string]map[string]string{
