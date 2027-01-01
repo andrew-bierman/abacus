@@ -29,7 +29,8 @@ named tab (`--tab NAME`) opens that tab instead.
   most queued tasks is first. A source abacus cannot read, or reads only in part, is listed here too, and cannot be dismissed. The top right says how the factory is: `ok`, `partly read`, `not read` or `not running`. When nothing needs you it says so.
 - **Working now**: factory runs, Omnigent sessions and coding agents that are running, with who is on it, the
   step and for how long. Background agents of a Claude Code session are rows under the session. Idle sessions
-  are hidden until `i`.
+  are hidden until `i`. "May be waiting" is an agent with a tool call that has no answer yet: it runs, or it
+  asks for permission, and only Claude Code says which.
 - **Done today**: every pull request merged since midnight in your repositories, newest first. Dependency bots
   are left out, and the factory's own say "by factory". It is read through `gh`, at most every five minutes.
 

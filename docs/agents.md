@@ -37,6 +37,7 @@ The report also carries an optional `host` object (see [The monitor](#the-monito
 | `repo`, `branch`, `worktree`, `cwd` | from the directory's own git files (`.git`, `HEAD`, `commondir`); `worktree` is set only for a linked worktree |
 | `state` | `running`, `idle`, `waiting` (wants a person), `error`, `stopped`, `unknown`: a closed set, anything else becomes `unknown` |
 | `source`, `sources` | how `state` was learned and every source that saw the agent (below) |
+| `waiting_for` | what the agent itself says it waits for (`permission prompt`, `input needed`); absent when it does not say |
 | `task` | the last prompt a person typed (or the monitor's title), one line, at most 160 characters, obvious credentials masked |
 | `last_activity` | when its session file last changed (RFC 3339, UTC) |
 | `tokens`, `cost_usd`, `context_pct` | pointers: absent means unknown, never zero |
@@ -53,7 +54,7 @@ What each harness gives beyond its process. A dash means unknown (absent in the 
 
 | Harness id | Discovery | Tokens | Context | Task | Status |
 | --- | --- | --- | --- | --- | --- |
-| `claude-code` | process + session files | yes | window unknown | yes | inferred |
+| `claude-code` | process + session files | yes | window unknown | yes | its own word, else inferred |
 | `codex` | process + session files | yes | with window | yes | inferred |
 | `opencode` | process + database | yes | - | title | inferred |
 | `pi` | process (corroborated) + session files | yes | window unknown | yes | inferred |
@@ -126,6 +127,12 @@ but it must match on a path boundary: `@github/copilot-language-server`, `@githu
   one of them cannot use up another's. Reads are bounded: the last 512 KiB of a file (plus the first line of a Codex file, where its identity is), at
   most 64 files and 24 MiB per read, under a deadline. Text is sanitized (control characters removed,
   one line, credentials masked) before anything shows it. On Windows only the process list is read.
+- *Claude Code's own state*: `~/.claude/sessions/PID.json`, which it keeps for each session it runs. Its
+  `status` (`busy`, `shell`, `idle`, `waiting`), `waitingFor`, `sessionId` and `startedAt` are read, and
+  nothing else of it. It is the harness's own word (`source: hook`), so it wins over the transcript and a
+  monitor: a permission prompt is known, not guessed, and `waiting_for` holds it. A file older than its
+  process is ignored; a version without the file, or with a status abacus does not know, falls back to
+  the transcript.
 - *OpenCode's session database*: `$XDG_DATA_HOME/opencode/opencode.db` (else `~/.local/share/opencode/`),
   read through a pure-Go SQLite driver linked into abacus (`modernc.org/sqlite`, BSD-3-Clause, no cgo, no
   `sqlite3` program: users install nothing; the driver adds about 6 MB to the binary, and its license texts and those of the modules it needs ship in the notices). It is opened `mode=ro&immutable=1` with `query_only`, only

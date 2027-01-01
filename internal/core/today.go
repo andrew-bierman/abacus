@@ -223,6 +223,7 @@ func (h *Home) needs(in HomeInput) {
 			add(n)
 		}
 	}
+	h.promptNeeds(in, add)
 	for _, a := range in.Factory.Queues.Attention {
 		n := HomeNeed{Key: strings.Join([]string{"task", a.Issue, in.Factory.AttentionSince[a.Issue]}, ":"), ID: a.Issue, Title: PlainTitle(cmp.Or(a.Title, a.Issue)),
 			Repo: a.Repo, Detail: a.Detail, Parts: a.Parts, Blocks: blocks[a.Issue], Origin: a.Origin, Act: HomeRetry, rank: rankOther}
@@ -271,6 +272,47 @@ func (h *Home) needs(in HomeInput) {
 	})
 }
 
+// promptNeeds are the sessions of this machine that say they wait for an answer. One whose source asks
+// for it already is not asked twice.
+func (h *Home) promptNeeds(in HomeInput, add func(HomeNeed)) {
+	asked, pages := map[string]bool{}, map[string]string{}
+	for _, r := range in.Sources {
+		for _, a := range r.Attention {
+			asked[a.ID] = true
+		}
+		for _, l := range r.Lanes {
+			for _, it := range l.Items {
+				pages[it.ID] = it.URL
+			}
+		}
+	}
+	for _, a := range in.Factory.Agents.Agents {
+		if !a.asks() || a.OuterSession != "" && asked[a.OuterSession] {
+			continue
+		}
+		n := HomeNeed{Key: strings.Join([]string{"prompt", a.ID, a.LastActivity}, ":"), ID: a.ID, Title: a.homeTitle(), Repo: a.homeRepo(in.HomeDir),
+			Why: "Asks you something", Act: HomeNone, rank: rankPrompt}
+		if strings.Contains(a.WaitingFor, "permission") {
+			n.Why = "Asks for your permission"
+		}
+		if a.Term != nil && a.Term.Command != "" {
+			n.Detail = "To get to it: " + a.Term.Command
+		}
+		if u := pages[a.OuterSession]; a.OuterSession != "" && u != "" {
+			n.URL, n.Act = u, HomeOpen
+		}
+		add(n)
+	}
+}
+
+// asks is whether the agent itself says it waits for a person. A state read from its transcript does not:
+// a tool call without an answer is as often one that runs.
+func (a Agent) asks() bool { return a.State == AgentWaiting && a.WaitingFor != "" }
+
+func (a Agent) homeTitle() string { return PlainTitle(cmp.Or(a.Name, a.Task, "Untitled session")) }
+
+func (a Agent) homeRepo(home string) string { return cmp.Or(a.Repo, pathRepo(a.Cwd, home)) }
+
 func (h *Home) working(in HomeInput) {
 	// The factory gives each task a folder named after it: an agent in that folder is the run, not more work.
 	inFolder, ofRun := map[string]Agent{}, map[string]bool{}
@@ -306,7 +348,7 @@ func (h *Home) working(in HomeInput) {
 		}
 		for _, l := range src.Lanes {
 			for _, it := range l.Items {
-				if asks[it.ID] {
+				if asks[it.ID] || local[it.ID].asks() && len(local[it.ID].Background) == 0 {
 					shown[it.ID] = true
 					continue
 				}
@@ -334,16 +376,18 @@ func (h *Home) working(in HomeInput) {
 		if a.State == AgentStopped || shown[a.OuterSession] || ofRun[filepath.Base(a.Cwd)] {
 			continue
 		}
-		w := HomeWork{ID: a.ID, Title: PlainTitle(cmp.Or(a.Name, a.Task, "Untitled session")), Repo: cmp.Or(a.Repo, pathRepo(a.Cwd, in.HomeDir)), Who: a.Title(), Step: "idle", Seen: a.Age(in.Now), Path: a.Cwd}
-		// The transcript's "waiting" is a tool call without an answer yet: most often one that is running.
+		w := HomeWork{ID: a.ID, Title: a.homeTitle(), Repo: a.homeRepo(in.HomeDir), Who: a.Title(), Step: "idle", Seen: a.Age(in.Now), Path: a.Cwd}
 		switch {
 		case len(a.Background) > 0:
 			h.Working = append(h.Working, withBackground(w, a, in)...)
 			continue
+		case a.asks(): // listed where the person is asked
+			continue
 		case a.State == AgentRunning:
 			w.Step = "working"
 		case a.State == AgentWaiting && a.Source == EvidenceTranscript:
-			w.Step = "running a tool"
+			// A tool call without an answer yet: it runs, or it asks for permission. Only the agent knows.
+			w.Step = HomeMayWait
 		default:
 			h.Idle = append(h.Idle, w)
 			continue
@@ -351,6 +395,9 @@ func (h *Home) working(in HomeInput) {
 		h.Working = append(h.Working, w)
 	}
 }
+
+// HomeMayWait is the step of a session that is either running a tool or waiting for a person.
+const HomeMayWait = "may be waiting"
 
 // withBackground is a session's row, and one below it for each agent it runs in the background.
 func withBackground(w HomeWork, a Agent, in HomeInput) []HomeWork {

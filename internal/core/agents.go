@@ -87,7 +87,7 @@ type AgentEvidence string
 
 const (
 	EvidenceMonitor    AgentEvidence = "monitor"    // a live session monitor that watches processes and sessions together
-	EvidenceHook       AgentEvidence = "hook"       // the harness itself announced it (reserved, a later step)
+	EvidenceHook       AgentEvidence = "hook"       // the harness itself says it (Claude Code, in its own state file)
 	EvidenceTranscript AgentEvidence = "transcript" // inferred from the session file's last records and age
 	EvidencePane       AgentEvidence = "pane"       // inferred from a terminal pane
 	EvidenceProcess    AgentEvidence = "process"    // a matching process exists; nothing is known about what it is doing
@@ -248,6 +248,8 @@ type Agent struct {
 	// Background is the background agents the session is running now, from its own files. Subs is every
 	// one a monitor knows of, finished ones too.
 	Background []Subagent `json:"background,omitempty"`
+	// WaitingFor is what the harness says it waits for a person to do; set only when it says so itself.
+	WaitingFor string `json:"waiting_for,omitempty"`
 	// OuterSession is the id of the session, in a program that runs agents (Omnigent), that this agent
 	// is. That program lists it too: see FactoryView, which counts it once. Not part of any document.
 	OuterSession string `json:"-"`
@@ -661,6 +663,7 @@ func (a Agent) Clean() Agent {
 	a.SessionID, a.LastActivity = c(a.SessionID), c(a.LastActivity)
 	a.Task = CleanAgentText(a.Task, maxAgentTask)
 	a.Name = CleanAgentText(a.Name, maxAgentTask)
+	a.WaitingFor = CleanAgentText(a.WaitingFor, maxAgentTask)
 	a.State = a.State.Normalize()
 	if a.Term != nil {
 		t := *a.Term
@@ -929,7 +932,7 @@ func mergeOne(g []Agent) Agent {
 			m.Name = a.Name
 		}
 		if !stateSet && a.State != AgentUnknown {
-			m.State, m.Source, stateSet = a.State, a.Source, true
+			m.State, m.Source, m.WaitingFor, stateSet = a.State, a.Source, a.WaitingFor, true
 		}
 		if t := a.Last(); t.After(mLast) {
 			mLast = t

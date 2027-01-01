@@ -154,6 +154,51 @@ func TestHomeListsAFactoryRunOnce(t *testing.T) {
 	}
 }
 
+// Only an agent's own word puts it under "needs you"; a guess from its files says that it is one.
+func TestHomeAsksForASessionThatSaysItWaits(t *testing.T) {
+	in := homeInput()
+	agent := func(id, name string, src core.AgentEvidence, waits string) core.Agent {
+		return core.Agent{ID: id, Name: name, Harness: core.HarnessClaude, State: core.AgentWaiting, Source: src, WaitingFor: waits, LastActivity: "2026-05-04T14:59:00Z"}
+	}
+	in.Factory.Queues.Attention = nil
+	may := agent("a3", "Guessed", core.EvidenceTranscript, "")
+	perm := agent("a1", "Permission", core.EvidenceHook, "permission prompt")
+	perm.Term = &core.TermRef{Kind: core.TermTmux, Command: "tmux switch-client -t %3"}
+	outer := agent("a4", "Inside Omnigent", core.EvidenceHook, "permission prompt")
+	outer.OuterSession = "s1"
+	in.Factory.Agents.Agents = []core.Agent{perm, agent("a2", "Question", core.EvidenceHook, "input needed"), may, outer}
+	src := core.FactorySourceRead{Name: "omnigent", Lanes: []core.FactoryHostLane{{Host: "local", Items: []core.FactoryLaneItem{{ID: "s1", Kind: "session", Title: "Inside", State: "running", URL: "https://demo.example/c/s1"}}}}}
+	in.Sources = []core.FactorySourceRead{src}
+	h := core.BuildHome(in)
+	needs := map[string]core.HomeNeed{}
+	for _, n := range h.Needs {
+		needs[n.Title] = n
+	}
+	if n := needs["Permission"]; n.Why != "Asks for your permission" || !strings.Contains(n.Detail, "tmux switch-client -t %3") || n.Act != core.HomeNone {
+		t.Errorf("permission = %+v", n)
+	}
+	if n := needs["Question"]; n.Why != "Asks you something" {
+		t.Errorf("question = %+v", n)
+	}
+	if n := needs["Inside Omnigent"]; n.Act != core.HomeOpen || n.URL != "https://demo.example/c/s1" {
+		t.Errorf("a prompt Omnigent did not report = %+v", n)
+	}
+	var work []string
+	for _, w := range h.Working {
+		if w.Who != "Factory" {
+			work = append(work, w.Title+"|"+w.Step)
+		}
+	}
+	if len(needs) != 3 || !slices.Equal(work, []string{"Guessed|may be waiting"}) {
+		t.Errorf("needs = %q, working = %q", titles(h.Needs), work)
+	}
+	// Omnigent asks for the same answer: once is enough.
+	in.Sources[0].Attention = []core.FactoryAttentionItem{{ID: "s1", Title: "Inside", Kind: "needs-input", Reason: "1 prompt waiting"}}
+	if got := titles(core.BuildHome(in).Needs); len(got) != 3 || slices.Contains(got, "Inside Omnigent") {
+		t.Errorf("needs = %q", got)
+	}
+}
+
 // An agent that Omnigent started is its session: one row, with the title and page Omnigent has for it.
 func TestHomeListsAnOmnigentSessionOnce(t *testing.T) {
 	in := homeInput()

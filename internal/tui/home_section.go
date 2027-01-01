@@ -772,6 +772,8 @@ func (s *homeSection) rowLine(c homeCols, r homeRow, selected bool) string {
 	kind := KindOK
 	if r.kind == homeRowIdle {
 		kind = KindMuted
+	} else if w.Step == core.HomeMayWait {
+		kind = KindWarn
 	}
 	return s.row(c, selected, title, w.Repo, w.Who+", "+w.Step, kind, last)
 }
