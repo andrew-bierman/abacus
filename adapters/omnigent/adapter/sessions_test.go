@@ -211,10 +211,6 @@ func TestServerURLIsFoundWithoutSettings(t *testing.T) {
 	if got := ServerURL(); got != "" {
 		t.Fatalf("no Omnigent state: %q", got)
 	}
-	_ = os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("host:\n  server: http://nested.example\nserver: \"https://config.example/\" # default\n"), 0o600)
-	if got := ServerURL(); got != "https://config.example" {
-		t.Fatalf("config.yaml: %q", got)
-	}
 	_ = os.Mkdir(filepath.Join(dir, "daemons"), 0o700)
 	for f, body := range map[string]string{
 		"old.json":  `{"mode":"server","server_url":"https://old.example","started_at":1}`,
@@ -225,5 +221,10 @@ func TestServerURLIsFoundWithoutSettings(t *testing.T) {
 	}
 	if got := ServerURL(); got != "https://daemon.example" {
 		t.Fatalf("daemon record: %q", got)
+	}
+	// The server the person set is theirs; a newer daemon can be one somebody started for a test.
+	_ = os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("host:\n  server: http://nested.example\nserver: \"https://config.example/\" # default\n"), 0o600)
+	if got := ServerURL(); got != "https://config.example" {
+		t.Fatalf("config.yaml: %q", got)
 	}
 }

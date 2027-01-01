@@ -47,9 +47,9 @@ read-only: `version` claims `lanes`, `attention`, `runs` and `read_only`, and
 The omnigent adapter ships the same way as `abacus adapter omnigent` (source in
 `adapters/omnigent/`), read-only on the same terms. It needs no setting: when `omnigent`
 is installed and has a server, `abacus factory` and the TUI read it beside lambe. It never
-starts a server. The server is the first of `--server-url`, `OMNIGENT_SERVER_URL`, the one
-this machine's host daemon is registered with (`~/.omnigent/daemons/`), and `server:` in
-`~/.omnigent/config.yaml`. It reads that server's HTTP API, so sessions on every machine are
+starts a server. The server is the first of `--server-url`, `OMNIGENT_SERVER_URL`, `server:` in
+`~/.omnigent/config.yaml`, and the one this machine's newest host daemon is registered with
+(`~/.omnigent/daemons/`). It reads that server's HTTP API, so sessions on every machine are
 listed. If the server refuses (401 or 403), it asks `omnigent host status --sessions --json`,
 which holds Omnigent's own sign-in and lists this machine's sessions, but only for that same
 server.

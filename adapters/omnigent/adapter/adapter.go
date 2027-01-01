@@ -116,11 +116,11 @@ func omnigentBin() string {
 }
 
 // ServerURL is the Omnigent server to read, or "" when this machine has none:
-// --server-url, then OMNIGENT_SERVER_URL, then the server this machine's host
-// daemon is registered with, then the default `server:` in Omnigent's config.
+// --server-url, then OMNIGENT_SERVER_URL, then the `server:` the person set in
+// Omnigent's config, then the one the newest host daemon here is registered with.
 // It reads small local files only, so abacus can ask it on every refresh.
 func ServerURL() string {
-	for _, v := range []string{flagServerURL, os.Getenv("OMNIGENT_SERVER_URL"), daemonServer(), configServer()} {
+	for _, v := range []string{flagServerURL, os.Getenv("OMNIGENT_SERVER_URL"), configServer(), daemonServer()} {
 		if v = strings.TrimRight(strings.TrimSpace(v), "/"); v != "" {
 			return v
 		}
