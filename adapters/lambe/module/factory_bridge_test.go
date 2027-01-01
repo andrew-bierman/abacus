@@ -331,3 +331,27 @@ func TestAttentionCarriesTitleRepositoryAndParts(t *testing.T) {
 		t.Errorf("run = %+v", r)
 	}
 }
+
+// The state document cuts a gate's words at 72 characters, which is before the number of the pull request.
+func TestAnApprovalThatWasCutIsReadWhole(t *testing.T) {
+	const all = "approved, ready to merge: https://github.com/demo-org/shop/pull/1268 at 0123456789abcdef0123456789abcdef01234567"
+	state := func(detail string) string {
+		return `{"schema_version":1,"daemon":{"actor":"lambe@demo/shop"},"runs":[],"needs_human":[{"issue":"T-9","reason":"attempt cap 3 reached with the gate still red","detail":"` + detail + `"}]}`
+	}
+	for _, c := range []struct{ name, detail, issue, want string }{
+		{"whole", all[:60] + "…", `{"schema_version":1,"last_gate":"` + all + `"}`, all},
+		{"another gate since", all[:60] + "…", `{"schema_version":1,"last_gate":"tests fail"}`, all[:60] + "…"},
+		{"not readable", all[:60] + "…", `nonsense`, all[:60] + "…"},
+		{"not an approval", "tests fail in …", `{"schema_version":1,"last_gate":"tests fail in shop"}`, "tests fail in …"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v, err := liveModule(t, apiServer(t, 200, map[string]string{"state": state(c.detail), "T-9": c.issue})).Read(t.Context())
+			if err != nil || len(v.Snapshot.NeedsHuman) != 1 || v.Snapshot.NeedsHuman[0].Detail != c.want {
+				t.Fatalf("got %+v, %v", v.Snapshot.NeedsHuman, err)
+			}
+			if p := core.ApprovedPull(v.Snapshot.NeedsHuman[0].Detail); (p != nil) != (c.want == all) {
+				t.Errorf("approved pull = %+v", p)
+			}
+		})
+	}
+}

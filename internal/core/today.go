@@ -109,7 +109,10 @@ type HomeInput struct {
 	Now         time.Time
 }
 
-var approvedRE = regexp.MustCompile(`approved, ready to merge: https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d{1,9}) at ([0-9a-f]{7,40})\b`)
+// ApprovedPrefix starts the line a review gate writes when it leaves a pull request for a person to merge.
+const ApprovedPrefix = "approved, ready to merge: "
+
+var approvedRE = regexp.MustCompile(ApprovedPrefix + `https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d{1,9}) at ([0-9a-f]{7,40})\b`)
 
 // ApprovedPull reads the pull request a review gate left for a person to merge.
 func ApprovedPull(texts ...string) *PullRef {

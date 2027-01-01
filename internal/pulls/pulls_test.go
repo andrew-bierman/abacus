@@ -90,7 +90,7 @@ func TestMergedTodayLeavesBotsOutMarksTheFactoryAndIsCached(t *testing.T) {
 }
 
 func pullJSON(sha, state string, merged bool) string {
-	return fmt.Sprintf(`{"title":"Add limits","state":%q,"merged":%v,"head":{"sha":%q},"base":{"ref":"main","repo":{"allow_squash_merge":true}}}`, state, merged, sha)
+	return fmt.Sprintf(`{"title":"Add limits","state":%q,"merged":%v,"head":{"sha":%q},"base":{"ref":"main","repo":{"allow_squash_merge":null}}}`, state, merged, sha)
 }
 
 func TestPlanMergeRefusesAnythingButTheApprovedCommit(t *testing.T) {
@@ -123,7 +123,10 @@ func TestMergeSaysItDeploysAndSendsOnlyTheApprovedCommit(t *testing.T) {
 	h := &hub{answers: map[string]string{
 		"repos/demo/api/pulls/3":       pullJSON(head, "open", false),
 		"repos/demo/api/pulls/3/merge": `{"merged":true}`,
-		"commits/main/check-runs":      `{"check_runs":[{"name":"test","app":{"slug":"github-actions"}},{"name":"Workers Builds: api","app":{"slug":"cloudflare-workers-and-pages"}}]}`,
+		"repos/demo/api":               `{"allow_squash_merge":true,"allow_merge_commit":true}`,
+		"commits?sha=main":             `[{"sha":"aaa"},{"sha":"bbb"}]`, // the newest did not touch what deploys
+		"commits/aaa/check-runs":       `{"check_runs":[{"name":"test","app":{"slug":"github-actions"}}]}`,
+		"commits/bbb/check-runs":       `{"check_runs":[{"name":"test","app":{"slug":"github-actions"}},{"name":"Workers Builds: api","app":{"slug":"cloudflare-workers-and-pages"}}]}`,
 	}}
 	c := client(h, l, &now)
 	plan, err := c.PlanMerge(context.Background(), core.PullRef{Owner: "demo", Repo: "api", Number: 3, SHA: head[:10]})
@@ -161,9 +164,18 @@ func TestMergeSaysItDeploysAndSendsOnlyTheApprovedCommit(t *testing.T) {
 
 func TestPlanMergeDoesNotClaimADeployItCouldNotCheck(t *testing.T) {
 	now := time.Now()
-	h := &hub{answers: map[string]string{"repos/demo/api/pulls/3": pullJSON(head, "open", false)}}
-	plan, err := client(h, &log{}, &now).PlanMerge(context.Background(), core.PullRef{Owner: "demo", Repo: "api", Number: 3, SHA: head})
-	if err != nil || !strings.Contains(strings.Join(plan.Lines, "\n"), "could not check whether this deploys") {
-		t.Errorf("%+v, %v", plan.Lines, err)
+	for want, more := range map[string]map[string]string{
+		"Could not check":              {"commits?sha=main": `{"message":"Not Found"}`},
+		"Could not check whether":      {"commits?sha=main": `[{"sha":"aaa"}]`, "commits/aaa/check-runs": "nonsense"},
+		"may still deploy another way": {"commits?sha=main": `[{"sha":"aaa"}]`, "commits/aaa/check-runs": `{"check_runs":[]}`},
+	} {
+		h := &hub{answers: map[string]string{"repos/demo/api": `{}`, "repos/demo/api/pulls/3": pullJSON(head, "open", false)}}
+		for k, v := range more {
+			h.answers[k] = v
+		}
+		plan, err := client(h, &log{}, &now).PlanMerge(context.Background(), core.PullRef{Owner: "demo", Repo: "api", Number: 3, SHA: head})
+		if err != nil || !strings.Contains(strings.Join(plan.Lines, "\n"), want) {
+			t.Errorf("want %q: %+v, %v", want, plan.Lines, err)
+		}
 	}
 }

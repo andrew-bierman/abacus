@@ -147,11 +147,7 @@ type pull struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
 	Base struct {
-		Ref  string `json:"ref"`
-		Repo struct {
-			Squash bool `json:"allow_squash_merge"`
-			Merge  bool `json:"allow_merge_commit"`
-		} `json:"repo"`
+		Ref string `json:"ref"`
 	} `json:"base"`
 }
 
@@ -214,13 +210,21 @@ func (c *Client) PlanMerge(ctx context.Context, p core.PullRef) (MergePlan, erro
 	case p.SHA == "" || !strings.HasPrefix(got.Head.SHA, p.SHA):
 		return MergePlan{}, errors.New("it has changed since it was approved, so it needs another review")
 	}
+	// The pull request's own copy of the repository leaves out which merges are allowed.
+	var repo struct {
+		Squash bool `json:"allow_squash_merge"`
+		Merge  bool `json:"allow_merge_commit"`
+	}
+	if err := c.api(ctx, &repo, "repos/"+p.Slug()); err != nil {
+		return MergePlan{}, err
+	}
 	plan := MergePlan{Pull: p, Method: "rebase"}
 	plan.Pull.SHA = got.Head.SHA
 	how := "Rebase and merge"
 	switch {
-	case got.Base.Repo.Squash:
+	case repo.Squash:
 		plan.Method, how = "squash", "Squash and merge"
-	case got.Base.Repo.Merge:
+	case repo.Merge:
 		plan.Method, how = "merge", "Merge"
 	}
 	plan.Lines = []string{
@@ -232,24 +236,40 @@ func (c *Client) PlanMerge(ctx context.Context, p core.PullRef) (MergePlan, erro
 	return plan, nil
 }
 
+// deploys says whether merging into branch deploys. It reads several commits: a deploy that watches
+// some folders only leaves no check on a commit that touched others.
 func (c *Client) deploys(ctx context.Context, p core.PullRef, branch string) string {
-	var r struct {
-		Runs []struct {
-			Name string `json:"name"`
-			App  struct {
-				Slug string `json:"slug"`
-			} `json:"app"`
-		} `json:"check_runs"`
+	const unknown = "Could not check whether this deploys to production"
+	var commits []struct {
+		SHA string `json:"sha"`
 	}
-	if err := c.api(ctx, &r, fmt.Sprintf("repos/%s/commits/%s/check-runs?per_page=100", p.Slug(), url.PathEscape(branch))); err != nil {
-		return "abacus could not check whether this deploys"
+	if err := c.api(ctx, &commits, fmt.Sprintf("repos/%s/commits?sha=%s&per_page=10", p.Slug(), url.QueryEscape(branch))); err != nil || len(commits) == 0 {
+		return unknown
 	}
-	for _, x := range r.Runs {
-		if by := deployers[x.App.Slug]; by != "" {
-			return fmt.Sprintf("This deploys to production (%s: %s)", by, core.Sanitize(x.Name))
+	failed := false
+	for _, commit := range commits {
+		var r struct {
+			Runs []struct {
+				Name string `json:"name"`
+				App  struct {
+					Slug string `json:"slug"`
+				} `json:"app"`
+			} `json:"check_runs"`
+		}
+		if err := c.api(ctx, &r, fmt.Sprintf("repos/%s/commits/%s/check-runs?per_page=100", p.Slug(), url.PathEscape(commit.SHA))); err != nil {
+			failed = true
+			continue
+		}
+		for _, x := range r.Runs {
+			if by := deployers[x.App.Slug]; by != "" {
+				return fmt.Sprintf("This deploys to production (%s: %s)", by, core.Sanitize(x.Name))
+			}
 		}
 	}
-	return "No automatic deploy was found on " + core.Sanitize(branch)
+	if failed {
+		return unknown
+	}
+	return fmt.Sprintf("No deploy seen on the last %d commits of %s. It may still deploy another way", len(commits), core.Sanitize(branch))
 }
 
 // Merge does what the plan says. GitHub refuses it when the pull request has another commit by then.

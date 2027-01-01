@@ -500,6 +500,7 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 			}
 		}
 	}
+	readWholeApprovals(ctx, c, snap.NeedsHuman)
 	v := View{Snapshot: snap}
 	var qErr, hErr error
 	var wg sync.WaitGroup
@@ -535,6 +536,23 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	}
 	v.Notes = notes
 	return v, nil
+}
+
+// readWholeApprovals puts back the end of an approval the state document cut short: the pull request
+// and the commit that was approved are in it. One that cannot be read stays as it was.
+func readWholeApprovals(ctx context.Context, c *Client, items []NeedsHuman) {
+	const most = 10 // a read each
+	n := 0
+	for i := range items {
+		cut, isCut := strings.CutSuffix(items[i].Detail, "…")
+		if !isCut || !strings.HasPrefix(cut, core.ApprovedPrefix) || n == most {
+			continue
+		}
+		n++
+		if all, err := c.LastGate(ctx, items[i].Issue); err == nil && strings.HasPrefix(all, cut) {
+			items[i].Detail = all
+		}
+	}
 }
 
 // stampOrigin writes on every row which daemon it is from, and the repository that daemon works in. It
