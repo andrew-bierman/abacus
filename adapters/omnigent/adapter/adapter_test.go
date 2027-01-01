@@ -145,8 +145,6 @@ func TestRunRunsFromHTTP(t *testing.T) {
 }
 
 func TestRunLanesFallbackToHostStatus(t *testing.T) {
-	name, _ := os.Hostname()
-	self := strings.TrimSuffix(name, ".local")
 	fakeOmnigent(t)
 	t.Setenv("OMNIGENT_SERVER_URL", "")
 	out := captureStdout(t, func() {
@@ -167,7 +165,7 @@ func TestRunLanesFallbackToHostStatus(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("lanes JSON: %v\n%s", err, out)
 	}
-	if len(doc.Lanes) != 1 || doc.Lanes[0].Host != self || doc.Lanes[0].ActiveCount != 1 || len(doc.Lanes[0].Items) != 5 {
+	if len(doc.Lanes) != 1 || doc.Lanes[0].Host != "local" || doc.Lanes[0].ActiveCount != 1 || len(doc.Lanes[0].Items) != 5 {
 		t.Fatalf("lanes = %+v", doc)
 	}
 }

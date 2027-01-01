@@ -136,6 +136,42 @@ func TestHomeListsASessionWithAPromptOnce(t *testing.T) {
 	}
 }
 
+// An agent that Omnigent started is its session: one row, with the title and page Omnigent has for it.
+func TestHomeListsAnOmnigentSessionOnce(t *testing.T) {
+	in := homeInput()
+	in.Factory.Agents.Agents = []core.Agent{
+		{ID: "claude-code:1", Harness: core.HarnessClaude, Name: "Local title", State: core.AgentRunning, OuterSession: "s1"},
+		{ID: "claude-code:2", Name: "With helpers", State: core.AgentRunning, OuterSession: "s2", Background: []core.Subagent{{Name: "Helper"}}},
+		{ID: "claude-code:3", Harness: core.HarnessClaude, Name: "Put away there", State: core.AgentRunning, OuterSession: "s3"},
+	}
+	item := func(id, title, step string) core.FactoryLaneItem {
+		return core.FactoryLaneItem{ID: id, Kind: "session", Title: title, State: "idle", Step: step, Actor: "claude"}
+	}
+	src := core.FactorySourceRead{Name: "omnigent", Lanes: []core.FactoryHostLane{
+		{Host: "local", Items: []core.FactoryLaneItem{item("s1", "First", ""), item("s2", "Second", ""), item("s3", "Third", "archived")}},
+		{Host: "barn", Items: []core.FactoryLaneItem{item("s4", "Fourth", "")}},
+	}}
+	rows := func(h core.Home) (out []string) {
+		for _, w := range append(slices.Clone(h.Working), h.Idle...) {
+			if w.Who != "Factory" {
+				out = append(out, w.Title+"|"+w.Who+"|"+w.Step)
+			}
+		}
+		return out
+	}
+	in.Sources = []core.FactorySourceRead{src}
+	// The archived one still runs here, so it is not lost.
+	want := []string{"Second|claude|1 agent running", "Helper|Agent|working", "Put away there|Claude Code|working", "First|claude|idle", "Fourth|claude on barn|idle"}
+	if got := rows(core.BuildHome(in)); !slices.Equal(got, want) {
+		t.Errorf("rows = %q\nwant   %q", got, want)
+	}
+	// Omnigent could not be read: what runs here is still shown.
+	in.Sources = []core.FactorySourceRead{{Name: "omnigent", Err: errors.New("HTTP 401")}}
+	if got := rows(core.BuildHome(in)); len(got) != 4 || got[0] != "Local title|Claude Code|working" {
+		t.Errorf("without Omnigent: %q", got)
+	}
+}
+
 // A live monitor sees the same process without its title, and lists finished agents as well.
 func TestMergedAgentKeepsItsTitleAndOnlyTheAgentsRunningNow(t *testing.T) {
 	got := core.MergeAgents([]core.Agent{

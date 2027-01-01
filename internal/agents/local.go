@@ -448,6 +448,7 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 			a.Background = l.claudeSubagents(a.Cwd, a.SessionID, now)
 		}
 		a.Term = termOfIndexed(p.PID, byPID, panesByPID)
+		a.OuterSession = launchedSession(p.PID, byPID)
 		l.fillGitCached(&a, gitCache)
 		out = append(out, a)
 	}

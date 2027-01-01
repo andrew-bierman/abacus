@@ -235,6 +235,8 @@ type View struct {
 	SkippedErr string
 	// Stores is how many task stores `lambe status` answered for, when its config has several.
 	Stores int
+	// LocalNames is what the daemons of this machine call it.
+	LocalNames []string
 	// Notes are health findings of a live read (a stale loop heartbeat, a queue not read yet): the
 	// view is shown, but never as healthy.
 	Notes []string

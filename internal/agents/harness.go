@@ -25,6 +25,8 @@ type Proc struct {
 	UIDKnown bool
 	// RexBlock is the Rex block the process was started in ("" when none or not read).
 	RexBlock string
+	// OmnigentSession is the Omnigent session the process was started for ("" when none or not read).
+	OmnigentSession string
 }
 
 // harnessRule recognizes one harness from a process: by executable name, or by a path fragment

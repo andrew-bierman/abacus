@@ -24,7 +24,7 @@ func TestRexBlockReadsAChildProcess(t *testing.T) {
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	var got string
 	for i := 0; i < 100 && got == ""; i++ {
-		if got = rexBlock(cmd.Process.Pid); got == "" {
+		if got = rexBlockOf(environOf(cmd.Process.Pid)); got == "" {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}

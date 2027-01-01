@@ -351,13 +351,16 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 		now = d.now()
 	}
 	in.Agents, in.Tasks, in.Now = a, ts, now
-	snap := core.BuildFactorySnapshot(in)
 	if lambeIn {
 		sources = slices.DeleteFunc(sources, func(r core.FactorySourceRead) bool { return r.Name == "lambe" })
 	}
-	snap = core.MergeFactorySources(snap, append(own, sources...))
+	snap := core.FactoryView(in, append(own, sources...))
 	if len(remotes) > 0 {
 		snap = mergeRemoteFactorySnapshots(snap, remotes)
+	}
+	// A name of this machine still finds its lane, unless another lane has that name.
+	if self, _ := os.Hostname(); (in.IsLocal(host) || strings.EqualFold(host, self)) && !slices.ContainsFunc(snap.Lanes, func(l core.FactoryHostLane) bool { return strings.EqualFold(l.Host, host) }) {
+		host = "local"
 	}
 	return filterFactorySnapshotWith(snap, host, attentionOnly, offlineOnly)
 }

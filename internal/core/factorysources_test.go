@@ -73,3 +73,42 @@ func TestAPartlyReadProviderIsShownAndReported(t *testing.T) {
 		t.Errorf("attention = %+v", a)
 	}
 }
+
+// One machine is one lane, whatever its feeds call it, and a session is counted once.
+func TestThisMachineIsOneLaneAndASessionCountsOnce(t *testing.T) {
+	in := FactoryInput{
+		LocalNames: []string{"Shed"},
+		Queues:     QueuesReport{Runs: []QueueRun{{Issue: "T-1", State: RunRunning, Machine: "shed"}, {Issue: "T-2", State: RunRunning, Machine: "barn"}}},
+		HostSpend:  map[string]string{"shed": "$1"},
+		Agents: AgentsReport{Agents: []Agent{
+			{ID: "a1", Harness: HarnessClaude, State: AgentWaiting, OuterSession: "s1"},
+			{ID: "a2", Harness: HarnessClaude, State: AgentRunning},
+			{ID: "a3", Harness: HarnessClaude, State: AgentRunning, OuterSession: "gone"},
+		}},
+	}
+	got := FactoryView(in, []FactorySourceRead{{Name: "omnigent", Lanes: []FactoryHostLane{{Host: "local", ActiveCount: 1, Items: []FactoryLaneItem{{Kind: "session", ID: "s1", State: "running", Tone: ToneOK}}}}}})
+	lanes := map[string][]string{}
+	for _, l := range got.Lanes {
+		for _, it := range l.Items {
+			lanes[l.Host] = append(lanes[l.Host], it.Kind)
+			if it.Host != l.Host {
+				t.Errorf("%s is listed under %s and says %s", it.ID, l.Host, it.Host)
+			}
+		}
+	}
+	if len(lanes) != 2 || len(lanes["local"]) != 4 || len(lanes["barn"]) != 1 {
+		t.Errorf("lanes = %v", lanes)
+	}
+	// The session waits nowhere: its own program says it is working.
+	if got.TotalAgents != 2 || got.NeedsYouCount != 0 {
+		t.Errorf("agents = %d, needs you = %d: %+v", got.TotalAgents, got.NeedsYouCount, got.Attention)
+	}
+	for _, l := range got.Lanes {
+		if l.Host == "local" && l.SpendSummary != "$1" {
+			t.Errorf("spend = %q", l.SpendSummary)
+		}
+	}
+	if in.Queues.Runs[0].Machine != "shed" || len(in.Agents.Agents) != 3 {
+		t.Error("the input changed")
+	}
+}

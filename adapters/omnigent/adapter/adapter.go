@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -139,27 +140,50 @@ func stateDir(env string) string {
 	return filepath.Join(home, ".omnigent")
 }
 
+// daemon is one of Omnigent's host daemon records (~/.omnigent/daemons/*.json).
+type daemon struct {
+	Mode      string `json:"mode"`
+	ServerURL string `json:"server_url"`
+	Resolved  string `json:"resolved_server_url"`
+	HostID    string `json:"host_id"`
+	PID       int    `json:"pid"`
+	StartedAt int64  `json:"started_at"`
+}
+
+func daemons() []daemon {
+	files, _ := filepath.Glob(filepath.Join(stateDir("OMNIGENT_DATA_DIR"), "daemons", "*.json"))
+	var all []daemon
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		var d daemon
+		if err == nil && json.Unmarshal(b, &d) == nil {
+			all = append(all, d)
+		}
+	}
+	return all
+}
+
+// thisMachine is the lane of the machine abacus runs on, as it names it for everything else there.
+const thisMachine = "local"
+
+// localHosts names this machine's own host ids. A host's name says nothing: it is a setting, and two
+// daemons of one machine can have two.
+func localHosts() map[string]string {
+	ids := map[string]string{}
+	for _, d := range daemons() {
+		if d.HostID != "" {
+			ids[d.HostID] = thisMachine
+		}
+	}
+	return ids
+}
+
 // daemonServer is the server of the newest host daemon record
 // (~/.omnigent/daemons/*.json). A local-mode record outlives its server, so it
 // counts only while its process is there.
 func daemonServer() string {
-	files, _ := filepath.Glob(filepath.Join(stateDir("OMNIGENT_DATA_DIR"), "daemons", "*.json"))
 	server, newest := "", int64(-1)
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			continue
-		}
-		var d struct {
-			Mode      string `json:"mode"`
-			ServerURL string `json:"server_url"`
-			Resolved  string `json:"resolved_server_url"`
-			PID       int    `json:"pid"`
-			StartedAt int64  `json:"started_at"`
-		}
-		if json.Unmarshal(b, &d) != nil {
-			continue
-		}
+	for _, d := range daemons() {
 		u := d.ServerURL
 		if u == "" {
 			u = d.Resolved
@@ -561,6 +585,7 @@ func readServer(ctx context.Context, base string) ([]omnigentSession, error) {
 			names[h.ID] = h.Name
 		}
 	}
+	maps.Copy(names, localHosts())
 	label(all, base, names)
 	return all, nil
 }
@@ -576,7 +601,6 @@ func readHostStatus(ctx context.Context, base string) ([]omnigentSession, error)
 	if json.Unmarshal(out, &doc) != nil {
 		return nil, errors.New("unreadable `omnigent host status` output")
 	}
-	self, _ := os.Hostname()
 	var all []omnigentSession
 	found := base == ""
 	for _, d := range doc.Daemons {
@@ -588,7 +612,7 @@ func readHostStatus(ctx context.Context, base string) ([]omnigentSession, error)
 		if d.Error != "" {
 			return nil, errors.New("omnigent host status: " + firstLine(d.Error))
 		}
-		label(d.Sessions, server, map[string]string{d.HostID: self})
+		label(d.Sessions, server, map[string]string{d.HostID: thisMachine})
 		all = append(all, d.Sessions...)
 	}
 	if !found {

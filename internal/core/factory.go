@@ -26,7 +26,53 @@ type FactoryInput struct {
 	Now            time.Time
 	// Unread is what the Queues provider could not read of an answer it did give, or "".
 	Unread string
+	// LocalNames is what the Queues provider calls this machine: all of them are the "local" lane.
+	LocalNames []string
 }
+
+// IsLocal is whether a host name means this machine.
+func (in FactoryInput) IsLocal(host string) bool {
+	h := factoryHost(host)
+	return h != "" && slices.ContainsFunc(in.LocalNames, func(n string) bool { return strings.EqualFold(factoryHost(n), h) })
+}
+
+// withOneLocalName gives everything on this machine the one host name "local", under which its agents
+// are listed, whatever its feeds call it.
+func (in FactoryInput) withOneLocalName() FactoryInput {
+	if len(in.LocalNames) == 0 {
+		return in
+	}
+	name := func(h *string) {
+		if in.IsLocal(*h) {
+			*h = localHost
+		}
+	}
+	q := &in.Queues
+	q.Runs, q.Queue, q.Attention = slices.Clone(q.Runs), slices.Clone(q.Queue), slices.Clone(q.Attention)
+	for i := range q.Runs {
+		name(&q.Runs[i].Machine)
+	}
+	for i := range q.Queue {
+		name(&q.Queue[i].Machine)
+	}
+	for i := range q.Attention {
+		name(&q.Attention[i].Machine)
+	}
+	in.Agents.RateLimits = slices.Clone(in.Agents.RateLimits)
+	for i := range in.Agents.RateLimits {
+		name(&in.Agents.RateLimits[i].SourceHost)
+	}
+	spend := make(map[string]string, len(in.HostSpend))
+	for h, v := range in.HostSpend {
+		name(&h)
+		spend[h] = v
+	}
+	in.HostSpend = spend
+	return in
+}
+
+// localHost is the lane of the machine abacus runs on.
+const localHost = "local"
 
 // FactoryAttentionItem is one urgent human-gated, failed, stalled, blocked, or
 // near-exhausted-quota entry pinned in the top Needs You / Blocked rail.
@@ -108,6 +154,7 @@ const factoryQuotaWarnPct = 95.0
 // existing Queues and Agents snapshots. Pure function: zero I/O.
 func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 	snap := FactorySnapshot{}
+	in = in.withOneLocalName()
 	if !in.Now.IsZero() {
 		snap.CollectedAt = in.Now.UTC().Format(time.RFC3339)
 	}

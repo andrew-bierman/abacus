@@ -217,7 +217,7 @@ func readFactorySnapshot(
 	in.Agents = agents
 	in.Tasks = tasks
 	in.HostSpend = hostSpend
-	snap := core.MergeFactorySources(core.BuildFactorySnapshot(in), append(own, reads...))
+	snap := core.FactoryView(in, append(own, reads...))
 	if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {
 		qErr = nil
 	}

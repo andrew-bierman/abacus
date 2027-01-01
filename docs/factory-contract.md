@@ -54,6 +54,10 @@ listed. If the server refuses (401 or 403), it asks `omnigent host status --sess
 which holds Omnigent's own sign-in and lists this machine's sessions, but only for that same
 server.
 
+The host name `local` is the machine abacus runs on. An adapter that knows an item is from this
+machine answers `local`, whatever name that machine has in its own tool, so one machine is one lane.
+The omnigent adapter compares host ids with `~/.omnigent/daemons/`; lambe's daemons say their name.
+
 ## Verbs
 
 | Verb | Returns |

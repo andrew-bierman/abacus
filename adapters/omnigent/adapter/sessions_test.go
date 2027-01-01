@@ -149,6 +149,37 @@ func TestLanesNameMachinesTitlesAgentsAndPages(t *testing.T) {
 	}
 }
 
+// Whatever name this machine registered, and however often, its sessions are in the lane its other work is in.
+func TestThisMachinesSessionsAreInTheLocalLane(t *testing.T) {
+	fixClock(t)
+	fakeOmnigent(t)
+	srv := apiServer(t)
+	defer srv.Close()
+	dir := t.TempDir()
+	t.Setenv("OMNIGENT_DATA_DIR", dir)
+	_ = os.Mkdir(filepath.Join(dir, "daemons"), 0o700)
+	_ = os.WriteFile(filepath.Join(dir, "daemons", "one.json"), []byte(`{"host_id":"a1a1a1a1b2b2b2b2"}`), 0o600)
+	lanes := func() []string {
+		out := captureStdout(t, func() { Run([]string{"--server-url", srv.URL, "lanes", "--json"}) })
+		var doc laneDoc
+		if err := json.Unmarshal([]byte(out), &doc); err != nil {
+			t.Fatal(err)
+		}
+		var hosts []string
+		for _, l := range doc.Lanes {
+			hosts = append(hosts, l.Host)
+		}
+		return hosts
+	}
+	if got := strings.Join(lanes(), " "); got != "local bot-laptop-02" {
+		t.Errorf("lanes = %s", got)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "daemons", "two.json"), []byte(`{"host_id":"c3c3c3c3d4d4d4d4"}`), 0o600)
+	if got := strings.Join(lanes(), " "); got != "local" {
+		t.Errorf("with two daemons here: lanes = %s", got)
+	}
+}
+
 func TestNeeds(t *testing.T) {
 	fixClock(t)
 	at := func(ago time.Duration) int64 { return fixtureNow.Add(-ago).Unix() }

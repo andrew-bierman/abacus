@@ -2,5 +2,5 @@
 
 package agents
 
-// rexBlock is not read on this system.
-func rexBlock(int) string { return "" }
+// environOf is not read on this system.
+func environOf(int) []byte { return nil }

@@ -24,6 +24,23 @@ func TestRexBlockOf(t *testing.T) {
 	}
 }
 
+// What an Omnigent session starts inherits its id, and is not the session.
+func TestOmnigentSessionIsTheAgentItselfNotWhatItRuns(t *testing.T) {
+	const id = "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+	if got := omnigentSessionOf([]byte("A=1\x00OMNIGENT_TERMINAL_LAUNCH_SESSION_ID=" + id + "\x00")); got != id {
+		t.Errorf("id = %q", got)
+	}
+	if got := omnigentSessionOf([]byte("OMNIGENT_TERMINAL_LAUNCH_SESSION_ID=x; rm -rf ~\x00")); got != "" {
+		t.Errorf("a value of another shape: %q", got)
+	}
+	procs := map[int]Proc{10: {PPID: 1}, 11: {PPID: 10, OmnigentSession: id}, 12: {PPID: 11}, 13: {PPID: 12, OmnigentSession: id}, 14: {PPID: 11, OmnigentSession: "another-session"}}
+	for pid, want := range map[int]string{10: "", 11: id, 12: "", 13: "", 14: "another-session"} {
+		if got := launchedSession(pid, procs); got != want {
+			t.Errorf("pid %d: %q, want %q", pid, got, want)
+		}
+	}
+}
+
 func TestProcargsEnvironSkipsArguments(t *testing.T) {
 	other := "block:00000000-0000-0000-0000-000000000000"
 	buf := binary.LittleEndian.AppendUint32(nil, 2)

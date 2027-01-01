@@ -278,6 +278,14 @@ func (h *Home) working(in HomeInput) {
 		}
 		h.Working = append(h.Working, HomeWork{ID: r.Issue, Title: PlainTitle(cmp.Or(r.Title, r.Issue)), Repo: r.Repo, Who: "Factory", Step: cmp.Or(r.Phase, r.Workflow, "working"), Seen: in.Factory.RunAge[r.Issue]})
 	}
+	// An agent of this machine that is a source's session is shown as that session, which has the title and
+	// the page; what it runs in the background is known only here.
+	local, shown := map[string]Agent{}, map[string]bool{}
+	for _, a := range in.Factory.Agents.Agents {
+		if a.OuterSession != "" && a.State != AgentStopped {
+			local[a.OuterSession] = a
+		}
+	}
 	for _, src := range in.Sources {
 		asks := map[string]bool{} // it has stopped to ask: that is not work going on
 		for _, x := range src.Attention {
@@ -286,32 +294,39 @@ func (h *Home) working(in HomeInput) {
 		for _, l := range src.Lanes {
 			for _, it := range l.Items {
 				if asks[it.ID] {
+					shown[it.ID] = true
 					continue
 				}
-				w := HomeWork{ID: it.ID, Title: PlainTitle(it.Label()), Repo: pathRepo(it.Detail, in.HomeDir), Who: it.Actor + " on " + l.Host, Step: it.State, Seen: it.Duration, URL: it.URL, Path: it.Detail}
+				w := HomeWork{ID: it.ID, Title: PlainTitle(it.Label()), Repo: pathRepo(it.Detail, in.HomeDir), Who: it.Actor, Step: it.State, Seen: it.Duration, URL: it.URL, Path: it.Detail}
+				if l.Host != localHost {
+					w.Who += " on " + l.Host
+				}
+				agent := local[it.ID]
 				switch {
+				case len(agent.Background) > 0:
+					h.Working = append(h.Working, withBackground(w, agent, in)...)
 				case it.State == "running" || it.Tone == ToneOK:
 					w.Step = "working"
 					h.Working = append(h.Working, w)
 				case it.Step == "archived", it.State == "failed":
+					continue
 				default:
 					h.Idle = append(h.Idle, w)
 				}
+				shown[it.ID] = true
 			}
 		}
 	}
 	for _, a := range in.Factory.Agents.Agents {
-		if a.State == AgentStopped {
+		if a.State == AgentStopped || shown[a.OuterSession] {
 			continue
 		}
 		w := HomeWork{ID: a.ID, Title: PlainTitle(cmp.Or(a.Name, a.Task, "Untitled session")), Repo: cmp.Or(a.Repo, pathRepo(a.Cwd, in.HomeDir)), Who: a.Title(), Step: "idle", Seen: a.Age(in.Now), Path: a.Cwd}
 		// The transcript's "waiting" is a tool call without an answer yet: most often one that is running.
 		switch {
 		case len(a.Background) > 0:
-			w.Step = fmt.Sprintf("%d agents running", len(a.Background))
-			if len(a.Background) == 1 {
-				w.Step = "1 agent running"
-			}
+			h.Working = append(h.Working, withBackground(w, a, in)...)
+			continue
 		case a.State == AgentRunning:
 			w.Step = "working"
 		case a.State == AgentWaiting && a.Source == EvidenceTranscript:
@@ -321,12 +336,22 @@ func (h *Home) working(in HomeInput) {
 			continue
 		}
 		h.Working = append(h.Working, w)
-		for _, s := range a.Background {
-			sub := Agent{LastActivity: s.LastActivity}
-			began := Agent{LastActivity: s.Started}
-			h.Working = append(h.Working, HomeWork{ID: a.ID, Title: PlainTitle(s.Name), Repo: w.Repo, Who: "Agent", Step: "working", For: began.Age(in.Now), Seen: sub.Age(in.Now), Path: a.Cwd, Child: true})
-		}
 	}
+}
+
+// withBackground is a session's row, and one below it for each agent it runs in the background.
+func withBackground(w HomeWork, a Agent, in HomeInput) []HomeWork {
+	w.Step = fmt.Sprintf("%d agents running", len(a.Background))
+	if len(a.Background) == 1 {
+		w.Step = "1 agent running"
+	}
+	rows := []HomeWork{w}
+	for _, s := range a.Background {
+		sub := Agent{LastActivity: s.LastActivity}
+		began := Agent{LastActivity: s.Started}
+		rows = append(rows, HomeWork{ID: w.ID, Title: PlainTitle(s.Name), Repo: w.Repo, Who: "Agent", Step: "working", For: began.Age(in.Now), Seen: sub.Age(in.Now), Path: a.Cwd, Child: true})
+	}
+	return rows
 }
 
 // WorkingCount is how many things are really being worked on: a session that only waits for its agents

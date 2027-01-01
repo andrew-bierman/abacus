@@ -449,6 +449,7 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 				out.History.Runs = make([]HistoryRun, 0, totalHistory)
 			}
 		}
+		out.LocalNames = append(out.LocalNames, v.LocalNames...)
 		if out.Queue.AsOf == "" && v.Queue.AsOf != "" {
 			out.Queue.AsOf = v.Queue.AsOf
 		}
@@ -539,6 +540,9 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	var origin core.Origin
 	if s.desc != nil {
 		origin.Instance = s.desc.Instance
+		if machine != "" {
+			v.LocalNames = []string{machine}
+		}
 	} else {
 		origin.ReadOnly = ReadOnlyPeer
 	}

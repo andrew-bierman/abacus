@@ -163,12 +163,15 @@ but it must match on a path boundary: `@github/copilot-language-server`, `@githu
   already has a repository is asked, at most 24 directories per read, four at a time, each answer reused
   for 15 seconds. No git, a failure or a timeout is `git` absent. Real hostile-repository tests (a filter
   with `.gitattributes`, a submodule's own fsmonitor, the repository's fsmonitor) check that none runs.
-- *Terminals*: Rex first, then tmux. For Rex, the one variable `REX_BLOCK` is read from the agent's
+- *Terminals*: Rex first, then tmux. For Rex, the variable `REX_BLOCK` is read from the agent's
   process environment (`/proc/PID/environ` on Linux, `kern.procargs2` on macOS; the rest is dropped
   unread, and Windows is not read). For tmux, `tmux list-panes -a` (one fixed read-only argv, short
   deadline, scrubbed environment); the agent's process, or an ancestor, is matched to a pane's process.
   Every block and pane id is validated before it is put in a command line a person copies.
   `cmux surface` exists as a `term.kind` value for later.
+- *Omnigent*: `OMNIGENT_TERMINAL_LAUNCH_SESSION_ID`, the only other variable read, says which Omnigent
+  session an agent is. The factory view and the home screen then count it once, as that session. An agent
+  that such a session starts inherits the variable and stays an agent of its own.
 
 - *Gemini CLI*: `~/.gemini/tmp/<project>/chats/session-*.jsonl`, where `<project>` is the slug that
   `~/.gemini/projects.json` gives the process's directory (older installs: the SHA-256 of the directory; a slug that

@@ -248,6 +248,9 @@ type Agent struct {
 	// Background is the background agents the session is running now, from its own files. Subs is every
 	// one a monitor knows of, finished ones too.
 	Background []Subagent `json:"background,omitempty"`
+	// OuterSession is the id of the session, in a program that runs agents (Omnigent), that this agent
+	// is. That program lists it too: see FactoryView, which counts it once. Not part of any document.
+	OuterSession string `json:"-"`
 }
 
 // Title is "Harness" for display.
@@ -967,6 +970,9 @@ func mergeOne(g []Agent) Agent {
 		}
 		if len(m.Background) == 0 {
 			m.Background = a.Background
+		}
+		if m.OuterSession == "" {
+			m.OuterSession = a.OuterSession
 		}
 		m.Sources = appendEvidence(m.Sources, a.Source)
 	}

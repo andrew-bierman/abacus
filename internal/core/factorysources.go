@@ -118,6 +118,29 @@ func ReadFactoryQueues(ctx context.Context, entries []Entry, now time.Time) (Fac
 // It sorts first: everything below it is incomplete.
 const FactorySourceError = "source-error"
 
+// FactoryView is the whole factory view: what this machine runs, and what each source reads. An agent
+// that is a session a source lists is counted there, where it has its title and page, and not here too.
+func FactoryView(in FactoryInput, reads []FactorySourceRead) FactorySnapshot {
+	listed := sessionsOf(reads)
+	in.Agents.Agents = slices.DeleteFunc(slices.Clone(in.Agents.Agents), func(a Agent) bool { return listed[a.OuterSession] })
+	return MergeFactorySources(BuildFactorySnapshot(in), reads)
+}
+
+// sessionsOf is the ids of the sessions the sources list.
+func sessionsOf(reads []FactorySourceRead) map[string]bool {
+	ids := map[string]bool{}
+	for _, r := range reads {
+		for _, l := range r.Lanes {
+			for _, it := range l.Items {
+				if it.Kind == "session" && it.ID != "" {
+					ids[it.ID] = true
+				}
+			}
+		}
+	}
+	return ids
+}
+
 // MergeFactorySources adds each source's lanes and attention to a snapshot. An
 // item the snapshot already has on that host (same kind and id) is kept once.
 func MergeFactorySources(snap FactorySnapshot, reads []FactorySourceRead) FactorySnapshot {
