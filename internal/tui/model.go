@@ -311,7 +311,13 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			// hosts; its adapter answers for one daemon.
 			if isDemo(entries) || len(adapterArgv) == 0 || core.BuiltinAdapter(adapterArgv) == "lambe" {
 				readQueues = func(ctx context.Context, now time.Time) (core.FactoryInput, []core.FactorySourceRead) {
-					return core.ReadFactoryQueues(ctx, entries, now)
+					in, failed, live := core.ReadFactoryQueues(ctx, entries, now)
+					if !live && !isDemo(entries) && len(adapterArgv) > 0 { // no daemon to read: lambe itself may still know its runs
+						if got, ok := readFactoryAdapterInput(ctx, adapterArgv, now); ok {
+							return got, nil
+						}
+					}
+					return in, failed
 				}
 			}
 			fs := newFactorySection(readQueues, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries), adapterArgv)

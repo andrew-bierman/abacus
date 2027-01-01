@@ -87,7 +87,8 @@ type FactoryInputReader interface {
 
 // ReadFactoryQueues reads the Queues provider for the factory view. Its second result is a read
 // that failed, to be merged so the screen says so; a supervisor that is simply not running is not one.
-func ReadFactoryQueues(ctx context.Context, entries []Entry, now time.Time) (FactoryInput, []FactorySourceRead) {
+// The third is whether a supervisor answered.
+func ReadFactoryQueues(ctx context.Context, entries []Entry, now time.Time) (FactoryInput, []FactorySourceRead, bool) {
 	var failed []FactorySourceRead
 	for _, e := range entries {
 		r, ok := e.Module.(FactoryInputReader)
@@ -96,14 +97,15 @@ func ReadFactoryQueues(ctx context.Context, entries []Entry, now time.Time) (Fac
 		}
 		in, err := r.FactoryInput(ctx, now)
 		if err == nil {
-			return in, nil
+			return in, nil, true
 		}
 		var off *NotConnectedError
 		if !errors.As(err, &off) {
 			failed = append(failed, FactorySourceRead{Name: e.Module.ID(), Err: err})
 		}
 	}
-	return FactoryInput{Queues: ReadDomain(ctx, entries, DomainQueues).Queues}, failed
+	in := FactoryInput{Queues: ReadDomain(ctx, entries, DomainQueues).Queues}
+	return in, failed, in.Queues.State == Connected
 }
 
 // FactorySourceError is the attention kind of a source that could not be read.

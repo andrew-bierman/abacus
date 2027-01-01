@@ -401,7 +401,10 @@ func runAge(r Run, now time.Time) string {
 	if d, ok := parseAge(r, now); ok {
 		return ageString(d)
 	}
-	return clean(r.LastEventAge)
+	if age := clean(r.LastEventAge); age != "n/a" { // the daemon's word for no event yet
+		return age
+	}
+	return ""
 }
 
 func ageStringFrom(raw string, now time.Time) string {

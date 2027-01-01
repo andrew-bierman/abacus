@@ -83,7 +83,6 @@
       "to_stage": "In progress",
       "host": "operators-mac",
       "detail": "deferred",
-      "at": "n/a",
       "tone": "warn"
     },
     {
@@ -289,7 +288,6 @@
           "step": "deferred",
           "state": "deferred",
           "actor": "lambe@operators-mac",
-          "duration": "n/a",
           "tone": "warn"
         }
       ]

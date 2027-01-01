@@ -305,7 +305,14 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 			in.Queues = core.ReadDomain(ctx, reg, core.DomainQueues).Queues
 			return
 		}
-		got, failed := core.ReadFactoryQueues(ctx, reg, d.now())
+		got, failed, live := core.ReadFactoryQueues(ctx, reg, d.now())
+		if !live { // no daemon to read: lambe itself may still know its runs
+			if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
+				if rep, ok := readFactoryAdapterQueues(ctx, argv); ok {
+					got, failed = core.FactoryInput{Queues: rep}, nil
+				}
+			}
+		}
 		in, own = got, append(own, failed...)
 		lambeIn = true
 	}()
