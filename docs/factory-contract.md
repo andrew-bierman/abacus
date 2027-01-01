@@ -7,8 +7,12 @@ changes, nothing is removed.
 
 ## Transport
 
-One subprocess per call, JSON on stdout, diagnostics on stderr, exit 0 even for structured
-errors (1 = a check or command found a problem, 2 = usage error). An HTTP door is optional
+One subprocess per call, JSON on stdout, diagnostics on stderr. Exit 1 = a check, read or command
+found a problem, 2 = usage error.
+
+A read that fails answers `{schema_version: 1, error: {code, message}}` with exit 1, never an empty
+list: "could not look" and "nothing running" must not look the same. `abacus factory` shows it as the
+first attention item (`kind: source-error`), and `abacus doctor` fails. An HTTP door is optional
 and out of scope for this PR.
 
 Configure one adapter with the `factory_adapter` setting (a JSON list of words, global
@@ -20,8 +24,11 @@ abacus config set factory_adapter '["lambe"]'
 ABACUS_FACTORY_ADAPTER='["/path/to/factory-adapter.sh"]' abacus factory --json
 ```
 
-`abacus factory` merges the adapter's `lanes` and `attention` into the snapshot it already
-builds. A missing verb is hidden, never an error: if `version --json` does not claim a
+With nothing configured, `abacus factory` and its tab read every supported supervisor that is
+installed: lambe, and Omnigent when it has a server. A configured adapter is shown as well. One that
+answers `queue` and `history` feeds Queues and takes the writes (lambe is then shown beside it);
+for any other, its `lanes` and `attention` are merged into the snapshot. An item two adapters
+report (same host, kind and id) is listed once. A missing verb is hidden, never an error: if `version --json` does not claim a
 capability, the caller does not call it.
 
 The lambe adapter ships in the abacus binary as `abacus adapter lambe` (source in
@@ -33,15 +40,19 @@ API when a descriptor is live, else the `lambe` CLI (`status`, `queue`, `history
 
 The gc adapter ships the same way as `abacus adapter gc` (source in `adapters/gc/`),
 but it is **config-only**: nothing resolves it by default, so point `factory_adapter`
-at it (`["<abacus>", "adapter", "gc"]`, or `ABACUS_FACTORY_ADAPTER`) and it shows up
-by config only. It is read-only — `version` claims `lanes`, `attention`, `runs` and
-`read_only`, and `actions` stays false.
+at it (`["<abacus>", "adapter", "gc"]`, or `ABACUS_FACTORY_ADAPTER`). It is
+read-only: `version` claims `lanes`, `attention`, `runs` and `read_only`, and
+`actions` stays false. Lambe stays in place beside it.
 
 The omnigent adapter ships the same way as `abacus adapter omnigent` (source in
-`adapters/omnigent/`), also **config-only** and read-only on the same terms:
-`lanes`, `attention`, `runs`, `read_only`, `actions` false. It reads
-`GET /v1/sessions` when `OMNIGENT_SERVER_URL` names a server, else
-`omnigent host status --sessions --json`; it never starts a server.
+`adapters/omnigent/`), read-only on the same terms. It needs no setting: when `omnigent`
+is installed and has a server, `abacus factory` and the TUI read it beside lambe. It never
+starts a server. The server is the first of `--server-url`, `OMNIGENT_SERVER_URL`, the one
+this machine's host daemon is registered with (`~/.omnigent/daemons/`), and `server:` in
+`~/.omnigent/config.yaml`. It reads that server's HTTP API, so sessions on every machine are
+listed. If the server refuses (401 or 403), it asks `omnigent host status --sessions --json`,
+which holds Omnigent's own sign-in and lists this machine's sessions, but only for that same
+server.
 
 ## Verbs
 
@@ -145,26 +156,13 @@ is proven against a fake `gc` plus a stub HTTP API, not a running supervisor):
 
 ## What omnigent's real output expresses — and what it does not
 
-Derived from omnigent-ai/omnigent source (shallow clone of `main`, read-only;
-**unverified against a live server** — no omnigent server was started or
-contacted, so the fixtures in `adapters/omnigent/adapter/testdata/` record
-the documented shapes and the adapter is proven against a fake `omnigent` plus
-a stub HTTP API, not a running server):
+Derived from omnigent-ai/omnigent source and checked read-only against a live 0.27.0 server.
+The fixtures in `adapters/omnigent/adapter/testdata/` are invented:
 
 - The stable read surface is the server's session list, not a CLI verb:
-  `GET /v1/sessions` → `{object: "list", data: [SessionListItem], first_id,
-  last_id, has_more}` (`omnigent/server/routes/sessions/routes_core.py`
-  `list_sessions`; `SessionListItem` in `omnigent/server/schemas.py`: `id`,
-  `status` (`idle`|`running`|`waiting`|`failed`), epoch-second `created_at` /
-  `updated_at`, `title`, `agent_name`, `harness`, `host_id`, `runner_id`,
-  `pending_elicitations_count`, `blocked_on`). There is no `omnigent session
-  list` verb (`session` has only `export`/`import`/`create`/`delete`,
-  `omnigent/cli.py`). The adapter reads it when `OMNIGENT_SERVER_URL` (or
-  `--server-url`) names a server, following `has_more`/`last_id` pagination;
-  otherwise it falls back to `omnigent host status --sessions --json`
-  (`{daemons: [{target, process, host_id, host_status, sessions: [...]}, …]}`
-  in `omnigent/cli.py` `_daemon_status_payload`), which reads the same
-  `GET /v1/sessions` pages per daemon. Neither door starts a server.
+  `GET /v1/sessions` (`SessionListItem` in `omnigent/server/schemas.py`), read with
+  `include_archived=true` as `omnigent host status` does, so the counts agree per machine.
+  `GET /v1/hosts` names the machines. A session's page is `<server>/c/<id>`.
 - `omnigent --version` prints `omnigent 0.27.0 (built …)` — no `--json` and
   no `api_version`; the adapter parses the dotted version and reports
   `api_version: 1` itself. `GET /v1/info` (unauthed,
@@ -175,10 +173,19 @@ a stub HTTP API, not a running server):
   `server_url`, `auth_source`, `os`, `python`. `omnigent doctor --json`
   requires `--migrate-ledger` and writes the install ledger, so it is not a
   read-only check and the adapter does not call it.
-- Attention is derived, not a verb: `pending_elicitations_count > 0` →
-  `needs-input` (the upstream "needs attention" badge), `failed` → `failed`,
-  `waiting` with `blocked_on` → `blocked`. Lanes group sessions by `host_id`
-  (`local` when unset); `running` counts active, `waiting`/`failed` blocked.
+- Attention is derived. What asks for a person, and for how long:
+
+  | Session | Asks | Until |
+  |---|---|---|
+  | has a prompt waiting (`pending_elicitations_count`, or `blocked_on`: parked in its terminal) | `needs-input` | it is answered |
+  | `failed` | `failed` | 24 hours after its last activity |
+  | `idle`, marked unread by the user | `needs-input` | it is read |
+  | `idle`, or `waiting` (the turn ended, background work remains) | no | |
+  | archived | no | |
+
+  Every session stays in its machine's lane with its real state; one that no longer asks is
+  muted and not counted as blocked. Archived ones are listed last. `viewer_last_seen` is not used
+  for "finished, not looked at": the server forgets it on restart.
 - `act` does not fit omnigent: `omnigent host stop-session` stops sessions
   but has no idempotency key, `--expect-state` or preview, and `run` starts
   a session rather than retrying one. So `actions` stays false and `act`

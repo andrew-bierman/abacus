@@ -117,8 +117,9 @@ type config struct {
 	readProbeCards       func(context.Context) []*probes.CardPayload
 	readFactoryTasks     func(context.Context) core.TaskSnapshot
 	readFactoryHostSpend func(context.Context) map[string]string
-	factoryAdapter       func() []string // resolves the factory.v1 adapter argv; nil means the registry Queues read
-	sessionID            uint64          // internal: set by adopt so a rebuilt model has a strictly newer ID
+	factorySources       func() []core.FactorySource // adapters the Factory tab reads beside factoryAdapter
+	factoryAdapter       func() []string             // resolves the factory.v1 adapter argv; nil means the registry Queues read
+	sessionID            uint64                      // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
 
 // withSessionID sets the model's session identity (used when a switch rebuilds the cockpit).
@@ -201,6 +202,13 @@ func WithFactoryHostSpend(read func(context.Context) map[string]string) Option {
 // read the registry Queues provider and writes have no actor.
 func WithFactoryAdapter(f func() []string) Option {
 	return func(c *config) { c.factoryAdapter = f }
+}
+
+// WithFactorySources resolves the adapters the Factory tab reads beside the
+// one WithFactoryAdapter gives it (app.FactorySources in production). It is
+// asked on every refresh, so one that starts later shows up by itself.
+func WithFactorySources(f func() []core.FactorySource) Option {
+	return func(c *config) { c.factorySources = f }
 }
 
 // factoryAdapterArgv is the resolved adapter argv, or nil when no resolver
@@ -298,15 +306,18 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		}
 		if d == core.DomainFactory {
 			adapterArgv := cfg.factoryAdapterArgv()
-			var readQueues func(context.Context) (core.QueuesReport, error)
-			if isDemo(entries) || len(adapterArgv) == 0 {
-				readQueues = func(ctx context.Context) (core.QueuesReport, error) {
-					return core.ReadDomain(ctx, entries, core.DomainQueues).Queues, nil
+			var readQueues func(context.Context, time.Time) (core.FactoryInput, []core.FactorySourceRead)
+			// Lambe is read through the Queues provider, which merges several daemons and other
+			// hosts; its adapter answers for one daemon.
+			if isDemo(entries) || len(adapterArgv) == 0 || core.BuiltinAdapter(adapterArgv) == "lambe" {
+				readQueues = func(ctx context.Context, now time.Time) (core.FactoryInput, []core.FactorySourceRead) {
+					return core.ReadFactoryQueues(ctx, entries, now)
 				}
 			}
 			fs := newFactorySection(readQueues, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries), adapterArgv)
 			fs.readHostSpend = cfg.readFactoryHostSpend
 			fs.audit = cfg.audit
+			fs.sources = cfg.factorySources
 			sec = fs
 		}
 		var host wsHost

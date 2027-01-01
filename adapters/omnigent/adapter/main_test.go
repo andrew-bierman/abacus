@@ -20,6 +20,9 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
 	_ = os.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
 	_ = os.Setenv("ABACUS_TOOLS_DIR", filepath.Join(root, "tools"))
+	for _, k := range []string{"OMNIGENT_SERVER_URL", "OMNIGENT_BIN", "OMNIGENT_DATA_DIR", "OMNIGENT_CONFIG_HOME"} {
+		_ = os.Unsetenv(k)
+	}
 	code := m.Run()
 	_ = os.RemoveAll(root)
 	os.Exit(code)

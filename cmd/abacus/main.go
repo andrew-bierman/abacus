@@ -26,6 +26,12 @@ func build(o cli.Options) *core.Registry {
 	return app.Build(o, e)
 }
 
+// factorySources is the adapters the factory view reads beside the Queues one. Only the
+// omnigent adapter knows where Omnigent keeps its server's address, so it is asked here.
+func factorySources(o cli.Options) []core.FactorySource {
+	return app.FactorySources(app.DefaultEnv(), o, omnigent.ServerURL())
+}
+
 func main() {
 	// A GUI app, launchd or cron starts us with a minimal PATH: take the login shell's, once, before any tool runs.
 	core.ApplyLoginPath(context.Background())
@@ -36,6 +42,7 @@ func main() {
 		FactoryAdapter: func(o cli.Options) []string {
 			return app.LambeAdapterArgv(app.DefaultEnv(), o)
 		},
+		FactorySources: factorySources,
 	}
 	// The cockpit asks (in the background, at most daily) whether a newer release exists; see cli.UpdateHint.
 	d.RunTUI = func(entries []core.Entry, tab string) error {
@@ -65,7 +72,7 @@ func main() {
 		}
 		opts = append(opts, tui.WithFactoryAdapter(func() []string {
 			return app.LambeAdapterArgv(app.DefaultEnv(), cli.Options{})
-		}))
+		}), tui.WithFactorySources(func() []core.FactorySource { return factorySources(cli.Options{}) }))
 		return tui.Run(entries, tab, opts...)
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "lambe" {

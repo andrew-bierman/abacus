@@ -103,6 +103,9 @@ type factorySection struct {
 	attentionOnly  bool
 	notice         string
 
+	sources func() []core.FactorySource // adapters read beside adapterArgv; nil means none
+	openURL func(string) error          // opens a session's page in the browser
+
 	adapterArgv []string // factory.v1 adapter for reads; nil when the registry Queues read is used
 	// actor adds, retries and stops; nil when there is no backend. canAct is the last read's answer.
 	actor   core.QueueActor
@@ -113,7 +116,7 @@ type factorySection struct {
 }
 
 func newFactorySection(
-	readQueues func(context.Context) (core.QueuesReport, error),
+	readQueues func(context.Context, time.Time) (core.FactoryInput, []core.FactorySourceRead),
 	readAgents func(context.Context) core.AgentsReport,
 	readTasks func(context.Context) core.TaskSnapshot,
 	handoff func([]string) tea.Cmd,
@@ -124,6 +127,7 @@ func newFactorySection(
 		th:      DefaultTheme(),
 		handoff: handoff,
 		copyFn:  osc52Copy,
+		openURL: openValidatedBrowserURL,
 		demo:    demo,
 	}
 	s.rexArgv = func(machine string) []string { return core.HandoffArgv("", machine) }
@@ -133,7 +137,11 @@ func newFactorySection(
 		s.adapterArgv = adapterArgv
 	}
 	s.read = func(ctx context.Context) (core.FactorySnapshot, error) {
-		return readFactorySnapshot(ctx, s.adapterArgv, readQueues, readAgents, readTasks, s.readHostSpend, demo)
+		var srcs []core.FactorySource
+		if s.sources != nil && !demo {
+			srcs = s.sources()
+		}
+		return readFactorySnapshot(ctx, s.adapterArgv, srcs, readQueues, readAgents, readTasks, s.readHostSpend, demo)
 	}
 	return s
 }
@@ -141,42 +149,44 @@ func newFactorySection(
 func readFactorySnapshot(
 	ctx context.Context,
 	adapterArgv []string,
-	readQueues func(context.Context) (core.QueuesReport, error),
+	sources []core.FactorySource,
+	readQueues func(context.Context, time.Time) (core.FactoryInput, []core.FactorySourceRead),
 	readAgents func(context.Context) core.AgentsReport,
 	readTasks func(context.Context) core.TaskSnapshot,
 	readHostSpend func(context.Context) map[string]string,
 	demo bool,
 ) (core.FactorySnapshot, error) {
-	var in core.FactoryInput
-	in.Now = nowFn()
+	now := nowFn()
 
 	var (
+		queues    core.FactoryInput
 		wg        sync.WaitGroup
 		agents    core.AgentsReport
 		tasks     core.TaskSnapshot
 		hostSpend map[string]string
 		qErr      error
+		own       []core.FactorySourceRead // the adapter itself, when it has no queue to report
+		reads     []core.FactorySourceRead
 	)
+	wg.Add(1)
+	go func() { defer wg.Done(); reads = core.ReadFactorySources(ctx, sources) }()
 	if readQueues != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			rep, err := readQueues(ctx)
-			in.Queues = rep
-			qErr = err
+			queues, own = readQueues(ctx, now)
 		}()
 	} else if len(adapterArgv) > 0 && !demo {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if got, ok := readFactoryAdapterInput(ctx, adapterArgv, in.Now); ok {
-				in.Queues = got.Queues
-				in.RunAge = got.RunAge
-				in.RunActor = got.RunActor
-				in.AttentionSince = got.AttentionSince
-				in.QueueBlockers = got.QueueBlockers
+			if got, ok := readFactoryAdapterInput(ctx, adapterArgv, now); ok {
+				queues = got
 			} else {
 				qErr = errNoAdapter
+				// Most adapters claim no queue or history: show the lanes and attention they do
+				// answer, or that they could not be read.
+				own = core.ReadFactorySources(ctx, []core.FactorySource{core.NewFactorySource(adapterArgv)})
 			}
 		}()
 	}
@@ -202,10 +212,12 @@ func readFactorySnapshot(
 		}()
 	}
 	wg.Wait()
+	in := queues
+	in.Now = now
 	in.Agents = agents
 	in.Tasks = tasks
 	in.HostSpend = hostSpend
-	snap := core.BuildFactorySnapshot(in)
+	snap := core.MergeFactorySources(core.BuildFactorySnapshot(in), append(own, reads...))
 	if snap.HostCount > 0 || snap.NeedsYouCount > 0 || len(snap.Events) > 0 {
 		qErr = nil
 	}
@@ -320,7 +332,7 @@ func (s *factorySection) Bindings() []key.Binding {
 	if s.pane == factoryPaneLanes && len(rows) > 0 {
 		out = append(out, keyFactoryCollapse)
 	}
-	if s.buildJumpMsg() != nil {
+	if s.activeURL() != "" || s.buildJumpMsg() != nil {
 		out = append(out, keyFactoryGoTo)
 	}
 	if s.activeCopyID() != "" {
@@ -341,6 +353,9 @@ func (s *factorySection) Bindings() []key.Binding {
 func isAttentionLaneItem(it core.FactoryLaneItem) bool {
 	if it.Stalled || it.Tone == core.ToneFail || it.Tone == core.ToneWarn {
 		return true
+	}
+	if it.Kind == "session" { // its adapter sets the tone; an old failure keeps its state and stops asking
+		return false
 	}
 	st := strings.ToLower(strings.TrimSpace(it.State))
 	return st == "blocked" || st == "failed" || st == "waiting" || st == "error" || st == "deferred"
@@ -532,7 +547,7 @@ func (s *factorySection) filteredAttention() []core.FactoryAttentionItem {
 			continue
 		}
 		if needle != "" {
-			hay := strings.ToLower(strings.Join([]string{a.Kind, a.ID, a.Host, a.Reason, a.Detail}, " "))
+			hay := strings.ToLower(strings.Join([]string{a.Kind, a.ID, a.Title, a.Host, a.Reason, a.Detail}, " "))
 			if !strings.Contains(hay, needle) {
 				continue
 			}
@@ -741,6 +756,9 @@ func (s *factorySection) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.pane = factoryPaneLanes
 			s.jumpNextAttention(s.laneRows())
 		case key.Matches(msg, keyFactoryGoTo):
+			if u := s.activeURL(); u != "" {
+				return s, s.openPage(u)
+			}
 			if jm := s.buildJumpMsg(); jm != nil {
 				cp := *jm
 				return s, func() tea.Msg { return cp }
@@ -912,6 +930,31 @@ func (s *factorySection) activeHost() string {
 		}
 	}
 	return ""
+}
+
+// activeURL is the web page of the selected item, or "".
+func (s *factorySection) activeURL() string {
+	switch s.pane {
+	case factoryPaneAttention:
+		if attn := s.filteredAttention(); s.attnNav.cursor >= 0 && s.attnNav.cursor < len(attn) {
+			return attn[s.attnNav.cursor].URL
+		}
+	case factoryPaneLanes:
+		if rows := s.laneRows(); s.cursor >= 0 && s.cursor < len(rows) && !rows[s.cursor].isHeader {
+			return rows[s.cursor].item.URL
+		}
+	}
+	return ""
+}
+
+func (s *factorySection) openPage(u string) tea.Cmd {
+	open := s.openURL
+	return func() tea.Msg {
+		if err := open(u); err != nil {
+			return factoryCopyDoneMsg{notice: "could not open " + san(u) + ": " + san(err.Error())}
+		}
+		return factoryCopyDoneMsg{notice: "opened " + san(u)}
+	}
 }
 
 func (s *factorySection) openSelectedHost() tea.Cmd {
@@ -1098,7 +1141,7 @@ func (s *factorySection) describeSelected() (describeItem, string) {
 			return describeItem{}, "no attention item selected"
 		}
 		a := attn[s.attnNav.cursor]
-		title := a.ID
+		title := a.Label()
 		if a.Host != "" {
 			title += " @ " + a.Host
 		}
@@ -1136,7 +1179,7 @@ func (s *factorySection) describeSelected() (describeItem, string) {
 			}, ""
 		}
 		it := row.item
-		title := it.ID
+		title := it.Label()
 		if it.Host != "" {
 			title += " @ " + it.Host
 		}
@@ -1250,7 +1293,7 @@ func (s *factorySection) View() string {
 		if remH > 0 {
 			height = remH
 		}
-		body = panel(s.th, "Run "+san(it.ID), detail, w, height, true)
+		body = panel(s.th, runTitle(it), detail, w, height, true)
 	} else {
 		body = g.draw(s.th, laneTitle, laneBody, rightTitle, rightBody, s.drilled)
 	}
@@ -1316,7 +1359,7 @@ func (s *factorySection) renderNeedsYouRail(attn []core.FactoryAttentionItem, w 
 			s.th.Badge(KindFail, "needs you"),
 			len(attn),
 			s.th.G("·"),
-			san(first.ID),
+			san(first.Label()),
 			san(first.Reason),
 		)
 		return []string{s.th.Trunc(summary, w)}
@@ -1345,7 +1388,7 @@ func (s *factorySection) renderNeedsYouRail(attn []core.FactoryAttentionItem, w 
 		if a.Detail != "" {
 			detail += " " + s.th.G("·") + " " + san(a.Detail)
 		}
-		line := fmt.Sprintf("%s%s %s%s  %s", prefix, badge, san(a.ID), host, detail)
+		line := fmt.Sprintf("%s%s %s%s  %s", prefix, badge, san(a.Label()), host, detail)
 		if focused && i == s.attnNav.cursor {
 			line = s.th.Selected.Render(s.th.fitTo(line, inner))
 		} else {
@@ -1393,7 +1436,7 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 	idW := 0
 	for _, lane := range lanes {
 		for _, it := range lane.Items {
-			idW = max(idW, lipgloss.Width(san(it.ID)))
+			idW = max(idW, lipgloss.Width(san(it.Label())))
 		}
 	}
 	idW = min(idW, max(innerW/3, 8))
@@ -1456,8 +1499,11 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 			if it.Stalled {
 				badge = s.th.Badge(KindFail, "stalled")
 			}
-			id := s.th.Trunc(san(it.ID), idW)
+			id := s.th.Trunc(san(it.Label()), idW)
 			parts := []string{prefix + id + strings.Repeat(" ", max(idW-lipgloss.Width(id), 0)), badge}
+			if it.Kind == "session" && it.Actor != "" {
+				parts = append(parts, san(it.Actor))
+			}
 			if it.Step != "" {
 				parts = append(parts, san(it.Step))
 			}
@@ -1467,7 +1513,7 @@ func (s *factorySection) renderLanesBody(lanes []core.FactoryHostLane, innerW, i
 			if it.ReadOnly != "" {
 				parts = append(parts, s.th.Text(KindMuted, "read-only"))
 			}
-			if it.Title != "" {
+			if it.Title != "" && it.Title != it.Label() {
 				parts = append(parts, s.th.Text(KindMuted, san(it.Title)))
 			}
 			row := strings.Join(parts, "  ")
@@ -1496,7 +1542,7 @@ func (s *factorySection) renderRightPane(rows []factoryLaneRow, attn []core.Fact
 	case factoryPaneAttention:
 		if s.attnNav.cursor >= 0 && s.attnNav.cursor < len(attn) {
 			a := attn[s.attnNav.cursor]
-			lines = append(lines, s.th.Header.Render(s.th.Trunc("Needs You: "+san(a.ID), innerW)))
+			lines = append(lines, s.th.Header.Render(s.th.Trunc("Needs You: "+san(a.Label()), innerW)))
 			lines = append(lines, s.attentionDetailLines(a, innerW)...)
 			lines = append(lines, "")
 		}
@@ -1515,7 +1561,7 @@ func (s *factorySection) renderRightPane(rows []factoryLaneRow, attn []core.Fact
 				lines = append(lines, s.hostDetailLines(r.lane, innerW)...)
 				lines = append(lines, "")
 			} else {
-				lines = append(lines, s.th.Header.Render(s.th.Trunc("Selected: "+san(r.item.ID), innerW)))
+				lines = append(lines, s.th.Header.Render(s.th.Trunc("Selected: "+san(r.item.Label()), innerW)))
 				lines = append(lines, s.detailLines(r.item, innerW)...)
 				lines = append(lines, "")
 			}
@@ -1585,8 +1631,18 @@ func (s *factorySection) detailLines(it core.FactoryLaneItem, w int) []string {
 	if it.Detail != "" {
 		rows = append(rows, "path: "+san(it.Detail))
 	}
+	if it.URL != "" {
+		rows = append(rows, "open (g): "+san(it.URL))
+	}
 	rows = append(rows, originRows(it.Origin)...)
 	return s.wrapRows(rows, w)
+}
+
+func runTitle(it core.FactoryLaneItem) string {
+	if it.Kind == "session" {
+		return "Session " + san(it.Label())
+	}
+	return "Run " + san(it.ID)
 }
 
 func (s *factorySection) hostDetailLines(l core.FactoryHostLane, w int) []string {
@@ -1607,7 +1663,7 @@ func (s *factorySection) hostDetailLines(l core.FactoryHostLane, w int) []string
 	if len(l.Items) > 0 {
 		ids := make([]string, 0, min(len(l.Items), 4))
 		for i := 0; i < len(l.Items) && i < 4; i++ {
-			ids = append(ids, san(l.Items[i].ID))
+			ids = append(ids, san(l.Items[i].Label()))
 		}
 		more := ""
 		if len(l.Items) > 4 {
@@ -1628,6 +1684,9 @@ func (s *factorySection) attentionDetailLines(a core.FactoryAttentionItem, w int
 	}
 	if a.Since != "" {
 		rows = append(rows, "since: "+san(a.Since))
+	}
+	if a.URL != "" {
+		rows = append(rows, "open (g): "+san(a.URL))
 	}
 	rows = append(rows, originRows(a.Origin)...)
 	return s.wrapRows(rows, w)

@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -108,6 +109,7 @@ type FactoryAttentionDoc struct {
 // (lambe's `issue` renamed); `issue` is accepted on input as an alias.
 type FactoryRun struct {
 	ID             string `json:"id"`
+	Title          string `json:"title,omitempty"`
 	Session        string `json:"session,omitempty"`
 	Attempt        int    `json:"attempt,omitempty"`
 	State          string `json:"state"`
@@ -119,6 +121,7 @@ type FactoryRun struct {
 	Actor          string `json:"actor,omitempty"`
 	LastActivityAt string `json:"last_activity_at,omitempty"`
 	Stalled        bool   `json:"stalled,omitempty"`
+	URL            string `json:"url,omitempty"`
 }
 
 func (r *FactoryRun) UnmarshalJSON(data []byte) error {
@@ -227,6 +230,28 @@ func (c *FactoryClient) Has(ctx context.Context, cap string) bool {
 		return false
 	}
 	return v.Capabilities.Has(cap)
+}
+
+// FactoryReadError is a read verb the adapter answered with an error document:
+// it is there, and could not read its supervisor.
+type FactoryReadError struct {
+	Verb string
+	Body ErrorBody
+}
+
+func (e *FactoryReadError) Error() string {
+	return cmp.Or(Sanitize(e.Body.Message), "adapter "+e.Verb+" failed")
+}
+
+// claims reports whether a verb that failed with err was one the adapter offers.
+// Only a version that leaves the verb out excuses the failure.
+func (c *FactoryClient) claims(ctx context.Context, verb string, err error) bool {
+	var re *FactoryReadError
+	if errors.As(err, &re) {
+		return true
+	}
+	v, verr := c.Version(ctx)
+	return verr != nil || v.Capabilities.Has(verb)
 }
 
 // Doctor runs `doctor -json`.
@@ -374,6 +399,14 @@ func (c *FactoryClient) runJSON(ctx context.Context, verb string, out any) error
 		if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
 			return fmt.Errorf("factory adapter %s: %v: %s", verb, err, strings.TrimSpace(stderr.String()))
 		}
+	}
+	// An {error: {code, message}} document is the adapter saying it could not read.
+	// Decoding it as the verb's own shape would turn that into an empty list.
+	var failed struct {
+		Error *ErrorBody `json:"error"`
+	}
+	if json.Unmarshal(stdout.Bytes(), &failed) == nil && failed.Error != nil {
+		return &FactoryReadError{Verb: verb, Body: *failed.Error}
 	}
 	if err := json.Unmarshal(stdout.Bytes(), out); err != nil {
 		return fmt.Errorf("factory adapter %s: unreadable JSON: %w", verb, err)

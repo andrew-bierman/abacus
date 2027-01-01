@@ -2,6 +2,8 @@ package lambe
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -138,6 +140,19 @@ func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
 		}
 	}
 	return in
+}
+
+// FactoryInput reads every daemon and host the module knows, for the factory view: the Queues
+// report plus ages, actors and blockers (core.FactoryInputReader).
+func (m *Module) FactoryInput(ctx context.Context, now time.Time) (core.FactoryInput, error) {
+	v, err := m.ReadFleet(ctx)
+	if errors.Is(err, ErrNoDaemon) {
+		return core.FactoryInput{}, &core.NotConnectedError{Reason: NoDaemonReason, HowToConnect: m.StartHint()}
+	}
+	if err != nil {
+		return core.FactoryInput{}, errors.New(core.Sanitize(err.Error()))
+	}
+	return FactoryInputFromView(v, now), nil
 }
 
 // BuildFactoryBridge projects v into a FactorySnapshot and the anomaly, step

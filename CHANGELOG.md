@@ -12,6 +12,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Added
 
+- Factory: Omnigent sessions on all your machines are shown beside Lambe's work, in `abacus factory` and the Factory tab, with no setting: when `omnigent` is installed and has a server it is read, never written to. A session shows its title, agent, machine and state; `g` opens its page, and `--json` has the `url`. A failed one asks for attention for 24 hours, one with a prompt waiting until it is answered.
 - Probes: opt-in `abacus.card.v1` presets `rex-fleet`, `rex-ledger`, `rex-status`, and `rex-worktree-ops` (see [Rex tool presets](docs/rex-probes.md#rex-tool-presets)).
 - Agents: an agent running in a Rex block now shows it as its terminal (`term.kind` `rex session`) with a `rex focus` command to get there, preferred over tmux. tmux detection is unchanged (#538).
 - Add, retry and stop one issue through Lambe, with a preview, an idempotency key and an audit entry: `abacus queues add|retry|stop ID`, `plan.queue.*` in `abacus serve`, and `n`, `t` and `s` on the Factory tab. The format is `abacus.action.v1` (`docs/schema/v1/action.json`). It needs a Lambe with `lambe act`.
@@ -24,6 +25,9 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- Factory: with more than one Lambe daemon on a machine, or other hosts in Lambe's `hosts:`, every one is read again, not only the first.
+- Factory: a `factory_adapter` that has no `queue` or `history` was ignored without a word; its lanes and attention are now shown, and lambe stays beside it.
+- Factory: an adapter that cannot read its supervisor is the first attention item and fails `abacus doctor`, instead of looking like nothing is running.
 - `abacus setup` now reuses the Queues `gates` doctor check and lists a missing completion gate as a remaining `blocked` step with a `[gate]` formula example instead of reporting nothing left to set up (#613).
 - Mac app: the window can be made 700 wide instead of 1240 at the least. Below 960 the detail panel closes by itself and opening it (the new toolbar button, or Show or Hide Inspector) puts the sidebar away; your choice comes back when the window is wide again. The Agents table drops Last activity first when space runs out.
 - `abacus init` no longer makes an existing `~/.abacus` stop being read. Writing `~/.config/abacus/config.toml` made the next run treat that folder as an earlier install and take settings and state from the XDG folders. `abacus where` now also lists a `~/.abacus` that XDG folders shadow.

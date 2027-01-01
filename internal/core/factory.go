@@ -29,20 +29,22 @@ type FactoryInput struct {
 // FactoryAttentionItem is one urgent human-gated, failed, stalled, blocked, or
 // near-exhausted-quota entry pinned in the top Needs You / Blocked rail.
 type FactoryAttentionItem struct {
-	Kind   string `json:"kind"` // needs-input, stalled, failed, blocked, quota
+	Kind   string `json:"kind"` // source-error, needs-input, stalled, failed, blocked, quota
 	ID     string `json:"id"`
+	Title  string `json:"title,omitempty"`
 	Host   string `json:"host,omitempty"`
 	Reason string `json:"reason"`
 	Detail string `json:"detail,omitempty"`
 	Since  string `json:"since,omitempty"`
 	Tone   Tone   `json:"tone"`
+	URL    string `json:"url,omitempty"` // a web page that opens the item
 	Origin
 }
 
 // FactoryLaneItem is one active supervised run or coding agent inside a host lane.
 type FactoryLaneItem struct {
 	Key      string `json:"key"`
-	Kind     string `json:"kind"` // run, agent
+	Kind     string `json:"kind"` // run, agent, task, session
 	ID       string `json:"id"`
 	Title    string `json:"title,omitempty"`
 	Host     string `json:"host"`
@@ -54,6 +56,7 @@ type FactoryLaneItem struct {
 	Stalled  bool   `json:"stalled,omitempty"`
 	Tone     Tone   `json:"tone"`
 	Detail   string `json:"detail,omitempty"`
+	URL      string `json:"url,omitempty"` // a web page that opens the item
 	Origin
 }
 
@@ -448,10 +451,7 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 		})
 		lanes = append(lanes, *l)
 	}
-	slices.SortFunc(lanes, func(a, b FactoryHostLane) int {
-		return cmp.Or(cmp.Compare(b.StalledCount, a.StalledCount), cmp.Compare(b.BlockedCount, a.BlockedCount),
-			cmp.Compare(b.ActiveCount, a.ActiveCount), strings.Compare(a.Host, b.Host))
-	})
+	slices.SortFunc(lanes, compareLanes)
 	snap.Lanes = lanes
 
 	// 3. Moving Cards / Event Stream: needs-input escalations, active runs, recent history, queued.
@@ -548,6 +548,8 @@ func BuildFactorySnapshot(in FactoryInput) FactorySnapshot {
 
 func attentionPriority(kind string) int {
 	switch kind {
+	case FactorySourceError:
+		return -1
 	case "needs-input":
 		return 0
 	case "stalled":

@@ -85,7 +85,7 @@ func TestRunDoctorFromDiagnose(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &checks); err != nil {
 		t.Fatalf("doctor JSON: %v\n%s", err, out)
 	}
-	if len(checks) != 2 || checks[0]["status"] != "ok" || checks[1]["status"] != "ok" {
+	if len(checks) != 3 || checks[0]["status"] != "ok" || checks[1]["status"] != "ok" || checks[2]["detail"] != "5 sessions (1 running, 1 idle, 3 failed)" {
 		t.Fatalf("checks = %v", checks)
 	}
 	if !strings.Contains(checks[0]["detail"].(string), "0.27.0") {
@@ -99,6 +99,10 @@ func apiServer(t *testing.T) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/sessions", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := os.ReadFile("testdata/sessions.json")
+		w.Write(b)
+	})
+	mux.HandleFunc("/v1/hosts", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := os.ReadFile("testdata/hosts.json")
 		w.Write(b)
 	})
 	mux.HandleFunc("/v1/info", func(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +126,7 @@ func TestRunRunsFromHTTP(t *testing.T) {
 		SchemaVersion int `json:"schema_version"`
 		Runs          []struct {
 			ID       string `json:"id"`
+			Title    string `json:"title"`
 			State    string `json:"state"`
 			Workflow string `json:"workflow,omitempty"`
 			Machine  string `json:"machine,omitempty"`
@@ -130,51 +135,18 @@ func TestRunRunsFromHTTP(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("runs JSON: %v\n%s", err, out)
 	}
-	if doc.SchemaVersion != 1 || len(doc.Runs) != 3 {
+	if doc.SchemaVersion != 1 || len(doc.Runs) != 7 {
 		t.Fatalf("runs = %+v", doc)
 	}
-	if doc.Runs[0].ID != "conv_run1" || doc.Runs[0].State != "running" || doc.Runs[0].Workflow != "claude" || doc.Runs[0].Machine != "host_a1" {
-		t.Fatalf("first run = %+v", doc.Runs[0])
-	}
-}
-
-func TestRunLanesFromHTTP(t *testing.T) {
-	fakeOmnigent(t)
-	srv := apiServer(t)
-	defer srv.Close()
-	t.Setenv("OMNIGENT_SERVER_URL", srv.URL)
-	out := captureStdout(t, func() {
-		if code := Run([]string{"lanes", "--json"}); code != 0 {
-			t.Fatalf("lanes exit = %d", code)
-		}
-	})
-	var doc struct {
-		Lanes []struct {
-			Host         string `json:"host"`
-			ActiveCount  int    `json:"active_count"`
-			BlockedCount int    `json:"blocked_count"`
-			Items        []struct {
-				ID    string `json:"id"`
-				State string `json:"state"`
-			} `json:"items"`
-		} `json:"lanes"`
-	}
-	if err := json.Unmarshal([]byte(out), &doc); err != nil {
-		t.Fatalf("lanes JSON: %v\n%s", err, out)
-	}
-	if len(doc.Lanes) != 2 {
-		t.Fatalf("lanes = %+v", doc)
-	}
-	// host_a1 first (blocked 1 > host_b2's 1? both 1 blocked, host_a1 active 1 wins).
-	if doc.Lanes[0].Host != "host_a1" || doc.Lanes[0].ActiveCount != 1 || doc.Lanes[0].BlockedCount != 1 {
-		t.Fatalf("host_a1 lane = %+v", doc.Lanes[0])
-	}
-	if doc.Lanes[1].Host != "host_b2" || doc.Lanes[1].BlockedCount != 1 {
-		t.Fatalf("host_b2 lane = %+v", doc.Lanes[1])
+	// What needs someone comes first.
+	if r := doc.Runs[0]; r.ID != "conv_wait1" || r.Title != "Upgrade the payment client" || r.State != "running" || r.Workflow != "omnigent" || r.Machine != "bot-laptop-02" {
+		t.Fatalf("first run = %+v", r)
 	}
 }
 
 func TestRunLanesFallbackToHostStatus(t *testing.T) {
+	name, _ := os.Hostname()
+	self := strings.TrimSuffix(name, ".local")
 	fakeOmnigent(t)
 	t.Setenv("OMNIGENT_SERVER_URL", "")
 	out := captureStdout(t, func() {
@@ -195,12 +167,13 @@ func TestRunLanesFallbackToHostStatus(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("lanes JSON: %v\n%s", err, out)
 	}
-	if len(doc.Lanes) != 2 || doc.Lanes[0].Host != "host_a1" || doc.Lanes[0].ActiveCount != 1 || len(doc.Lanes[0].Items) != 2 {
+	if len(doc.Lanes) != 1 || doc.Lanes[0].Host != self || doc.Lanes[0].ActiveCount != 1 || len(doc.Lanes[0].Items) != 5 {
 		t.Fatalf("lanes = %+v", doc)
 	}
 }
 
 func TestRunAttentionDerived(t *testing.T) {
+	fixClock(t)
 	fakeOmnigent(t)
 	srv := apiServer(t)
 	defer srv.Close()
@@ -212,25 +185,26 @@ func TestRunAttentionDerived(t *testing.T) {
 	})
 	var doc struct {
 		Attention []struct {
-			Kind string `json:"kind"`
-			ID   string `json:"id"`
+			Kind   string `json:"kind"`
+			ID     string `json:"id"`
+			Title  string `json:"title"`
+			Host   string `json:"host"`
+			Reason string `json:"reason"`
+			URL    string `json:"url"`
 		} `json:"attention"`
 	}
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("attention JSON: %v\n%s", err, out)
 	}
-	// needs-input (pending elicitations) first, then failed, then blocked.
-	if len(doc.Attention) != 3 {
+	// The prompt, then the recent failure. Not the idle, the old or the archived ones.
+	if len(doc.Attention) != 2 {
 		t.Fatalf("attention = %+v", doc.Attention)
 	}
-	if doc.Attention[0].Kind != "needs-input" || doc.Attention[0].ID != "conv_wait1" {
-		t.Fatalf("first attention = %+v", doc.Attention[0])
+	if a := doc.Attention[0]; a.Kind != "needs-input" || a.Title != "Upgrade the payment client" || a.Host != "bot-laptop-02" || a.URL != srv.URL+"/c/conv_wait1" {
+		t.Fatalf("first attention = %+v", a)
 	}
-	if doc.Attention[1].Kind != "failed" || doc.Attention[1].ID != "conv_fail1" {
-		t.Fatalf("second attention = %+v", doc.Attention[1])
-	}
-	if doc.Attention[2].Kind != "blocked" || doc.Attention[2].ID != "conv_wait1" {
-		t.Fatalf("third attention = %+v", doc.Attention[2])
+	if a := doc.Attention[1]; a.Kind != "failed" || a.Title != "Build the search page" || a.Reason != "failed 17h ago" {
+		t.Fatalf("second attention = %+v", a)
 	}
 }
 
@@ -248,7 +222,7 @@ func TestRunDoctorWithServerInfo(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &checks); err != nil {
 		t.Fatalf("doctor JSON: %v\n%s", err, out)
 	}
-	if len(checks) != 3 || checks[2]["name"] != "server-info" || checks[2]["status"] != "ok" {
+	if len(checks) != 4 || checks[2]["name"] != "server-info" || checks[2]["status"] != "ok" {
 		t.Fatalf("checks = %v", checks)
 	}
 	if !strings.Contains(checks[2]["detail"].(string), "factory available") {
