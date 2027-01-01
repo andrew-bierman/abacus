@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "machines": [
+    {
+      "name": "macmini",
+      "dns_name": "macmini.tailnet.ts.net",
+      "ips": [
+        "100.64.2.9"
+      ],
+      "online": true,
+      "os": "macOS",
+      "source": "tailscale"
+    }
+  ]
+}

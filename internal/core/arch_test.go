@@ -74,8 +74,8 @@ func TestAdapterIsOutOfProcess(t *testing.T) {
 				return perr
 			}
 			for _, imp := range f.Imports {
-				if strings.Contains(imp.Path.Value, "/adapters/lambe") {
-					t.Errorf("%s imports the adapter; adapters are programs, not packages", path)
+				if strings.Contains(imp.Path.Value, "/adapters/") {
+					t.Errorf("%s imports %s; adapters are programs, not packages", path, imp.Path.Value)
 				}
 			}
 			return nil
@@ -85,7 +85,7 @@ func TestAdapterIsOutOfProcess(t *testing.T) {
 		}
 	}
 	// Each adapter itself: stdlib only.
-	for _, adapter := range []string{"lambe", "gc"} {
+	for _, adapter := range []string{"lambe", "gc", "ssh", "rex", "tailscale"} {
 		checkAdapterStdlibOnly(t, filepath.Join(root, "adapters", adapter))
 	}
 }

@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +19,27 @@ import (
 	"github.com/andrew-bierman/abacus/internal/lambe"
 	"github.com/andrew-bierman/abacus/internal/probes"
 )
+
+var abacusBinOnce sync.Once
+
+var abacusBin string
+
+// testAbacusBinary builds ./cmd/abacus once, so init tests can run the
+// real `adapter tailscale` subprocess discovery uses.
+func testAbacusBinary(t *testing.T) string {
+	t.Helper()
+	abacusBinOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "abacus-test-bin-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		abacusBin = filepath.Join(dir, "abacus")
+		if out, err := exec.Command("go", "build", "-o", abacusBin, "../../cmd/abacus").CombinedOutput(); err != nil {
+			t.Fatalf("build abacus: %v\n%s", err, out)
+		}
+	})
+	return abacusBin
+}
 
 func TestInitCommand_DryRunAndYes(t *testing.T) {
 	t.Parallel()
@@ -107,6 +130,7 @@ func TestInitCommand_TailscaleAndMarkdownDiscovery(t *testing.T) {
 				}
 			}`), nil
 		},
+		SelfArgv: []string{testAbacusBinary(t)},
 	}
 
 	var out, errOut bytes.Buffer
@@ -375,6 +399,7 @@ func TestInitCommand_TailscaleMobileFilterProbeReachableOnlyAndMerge(t *testing.
 		},
 		Cwd:             func() (string, error) { return dir, nil },
 		TailscaleStatus: func(context.Context) ([]byte, error) { return tsJSON, nil },
+		SelfArgv:        []string{testAbacusBinary(t)},
 		ProbeHealth: func(_ context.Context, baseURL string) (bool, time.Duration) {
 			if baseURL == "http://macmini.tailnet.ts.net:8443" {
 				return true, 12 * time.Millisecond

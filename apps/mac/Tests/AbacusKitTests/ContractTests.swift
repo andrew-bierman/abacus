@@ -64,7 +64,9 @@ func droppedKeys<T: Codable>(_ type: T.Type, _ data: Data) throws -> Set<String>
     /// List them explicitly so new goldens fail `everyGoldenIsAccountedFor`.
     static let unmodeled: Set<String> = ["contract/schema-index", "contract/config-list", "testdata/tasks-export",
         // factory.v1 adapter outputs (version/doctor/lanes/attention/runs): the app has no model for them yet.
-        "contract/factory-version", "contract/factory-doctor", "contract/factory-lanes", "contract/factory-attention", "contract/factory-runs", "contract/factory-queue", "contract/factory-history"]
+        "contract/factory-version", "contract/factory-doctor", "contract/factory-lanes", "contract/factory-attention", "contract/factory-runs", "contract/factory-queue", "contract/factory-history",
+        // machines.v1 adapter outputs: the app has no model for them yet.
+        "contract/machines-version", "contract/machines", "contract/machine-exec"]
 
     static func key(_ path: String) -> String { path.replacingOccurrences(of: ".golden.json", with: "") }
 
