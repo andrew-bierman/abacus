@@ -5,9 +5,9 @@ package lambe
 // it is not the machine name, which can differ.
 
 import (
-	"errors"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"

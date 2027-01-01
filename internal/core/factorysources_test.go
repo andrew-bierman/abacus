@@ -58,7 +58,9 @@ type inputModule struct {
 
 func (inputModule) ID() string { return "lambe" }
 
-func (m inputModule) FactoryInput(context.Context, time.Time) (FactoryInput, error) { return m.in, m.err }
+func (m inputModule) FactoryInput(context.Context, time.Time) (FactoryInput, error) {
+	return m.in, m.err
+}
 
 // A provider that read only a part says so, and what it did read is kept.
 func TestAPartlyReadProviderIsShownAndReported(t *testing.T) {
