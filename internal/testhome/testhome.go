@@ -7,6 +7,7 @@
 package testhome
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +29,13 @@ func clearLeakyEnv() {
 // Isolate points HOME, all XDG_* dirs and ABACUS_TOOLS_DIR at a fresh temp
 // root for the whole test process. Call it from TestMain before m.Run.
 func Isolate(m *testing.M) int {
+	// Code under test starts adapters as "<this program> adapter NAME". In a test that
+	// program is the test binary, which would run the whole suite again, recursively.
+	if isAdapterReexec(os.Args) {
+		fmt.Fprintln(os.Stderr, "testhome: a test binary cannot serve as an adapter")
+		return 2
+	}
+	dropRealTools()
 	root, err := os.MkdirTemp("", "abacus-test-home-*")
 	if err != nil {
 		panic("testhome: " + err.Error())
@@ -81,4 +89,18 @@ func AssertIsolated(t *testing.T) {
 			t.Fatalf("%s %q was not cleared by Isolate", k, v)
 		}
 	}
+}
+
+func isAdapterReexec(args []string) bool { return len(args) > 1 && args[1] == "adapter" }
+
+// dropRealTools removes PATH folders holding a real lambe, so no test can read or write
+// the developer's live factory.
+func dropRealTools() {
+	var keep []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if _, err := os.Stat(filepath.Join(dir, "lambe")); err != nil {
+			keep = append(keep, dir)
+		}
+	}
+	_ = os.Setenv("PATH", strings.Join(keep, string(os.PathListSeparator)))
 }

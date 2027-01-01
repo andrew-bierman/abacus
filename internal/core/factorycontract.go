@@ -319,7 +319,7 @@ func (c *FactoryClient) Act(ctx context.Context, req ActionRequest) (ActionResul
 	if !req.DryRun {
 		args = append(args, "--apply", "--idempotency-key", req.Key)
 	}
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd := adapterCommand(ctx, args)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -363,7 +363,7 @@ func (c *FactoryClient) runJSON(ctx context.Context, verb string, out any) error
 	args = append(args, verb, flag)
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd := adapterCommand(ctx, args)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -410,4 +410,13 @@ func ParseFactoryAdapter(val string) ([]string, error) {
 		}
 	}
 	return argv, nil
+}
+
+// adapterCommand is argv in its own process group: a timeout kills the adapter and
+// everything it started, and Wait does not hang on a pipe a survivor still holds.
+func adapterCommand(ctx context.Context, argv []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	_ = setProcessGroup(cmd)
+	cmd.WaitDelay = 2 * time.Second
+	return cmd
 }
