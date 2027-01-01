@@ -8,6 +8,7 @@ package testhome
 
 import (
 	"fmt"
+	"go/build"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,18 @@ func clearLeakyEnv() {
 	}
 }
 
+// keepGoCaches pins Go's build and module caches to where they are now. Their defaults are under HOME,
+// so a `go build` started by a test would otherwise compile the standard library and fetch every module
+// again into the temp root, and leave it behind: module files are read-only, so it could not be removed.
+func keepGoCaches() {
+	if dir, err := os.UserCacheDir(); err == nil && os.Getenv("GOCACHE") == "" {
+		_ = os.Setenv("GOCACHE", filepath.Join(dir, "go-build"))
+	}
+	if paths := filepath.SplitList(build.Default.GOPATH); len(paths) > 0 && os.Getenv("GOMODCACHE") == "" {
+		_ = os.Setenv("GOMODCACHE", filepath.Join(paths[0], "pkg", "mod"))
+	}
+}
+
 // Isolate points HOME, all XDG_* dirs and ABACUS_TOOLS_DIR at a fresh temp
 // root for the whole test process. Call it from TestMain before m.Run.
 func Isolate(m *testing.M) int {
@@ -41,6 +54,7 @@ func Isolate(m *testing.M) int {
 		panic("testhome: " + err.Error())
 	}
 	clearLeakyEnv()
+	keepGoCaches()
 	_ = os.Setenv("HOME", root)
 	_ = os.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
