@@ -239,6 +239,7 @@ func lambeOutput(ctx context.Context, args ...string) ([]byte, int, string, erro
 	cmd := exec.CommandContext(ctx, lambeBin(), args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = time.Second // something lambe started may still hold its output
 	err := cmd.Run()
 	if ctx.Err() != nil { // killed: whatever it wrote is not an answer
 		return nil, -1, stderr.String(), fmt.Errorf("lambe %s did not answer in time", args[0])

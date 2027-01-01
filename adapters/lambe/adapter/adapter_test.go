@@ -1,6 +1,7 @@
 package lambe
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildLanesGroupsByMachine(t *testing.T) {
@@ -276,6 +278,16 @@ func fakeLambe(t *testing.T, cases string) {
 	t.Setenv("LAMBE_BIN", filepath.Join(dir, "lambe"))
 	t.Setenv("LAMBE_CONFIG", "")
 	t.Setenv("LAMBE_STATE_DIR", filepath.Join(dir, "state"))
+}
+
+// A lambe that was stopped at the deadline did not answer, whatever it had written by then.
+func TestALambeThatIsTooSlowIsNamed(t *testing.T) {
+	fakeLambe(t, "status*) echo '{\"schema_version\":1}'; sleep 20 ;;")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := readSnapshot(ctx); err == nil || !strings.Contains(err.Error(), "did not answer in time") {
+		t.Errorf("err = %v", err)
+	}
 }
 
 // "Could not look" and "nothing running" must not look the same.
