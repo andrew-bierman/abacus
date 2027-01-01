@@ -33,6 +33,8 @@ type Run struct {
 	Actor          string `json:"actor"`
 	LastActivityAt string `json:"last_activity_at"`
 	Stalled        bool   `json:"stalled"`
+	Title          string `json:"title"`
+	Repo           string `json:"-"` // from the daemon's actor
 	core.Origin    `json:"-"`
 }
 
@@ -42,6 +44,10 @@ type NeedsHuman struct {
 	Reason string `json:"reason"`
 	Detail string `json:"detail"`
 	Since  string `json:"since"`
+	Title  string `json:"title"`
+	Repo   string `json:"-"` // from the daemon's actor
+	// Parts is read from Reason before its line breaks are dropped.
+	Parts []string `json:"-"`
 	// Machine and Origin are filled in by the module from where the item was read.
 	Machine     string `json:"-"`
 	core.Origin `json:"-"`

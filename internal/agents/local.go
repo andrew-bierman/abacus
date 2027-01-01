@@ -444,6 +444,9 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 				a = withSession(a, s, now)
 			}
 		}
+		if p.Harness == core.HarnessClaude && a.SessionID != "" {
+			a.Background = l.claudeSubagents(a.Cwd, a.SessionID, now)
+		}
 		a.Term = termOfIndexed(p.PID, byPID, panesByPID)
 		l.fillGitCached(&a, gitCache)
 		out = append(out, a)
@@ -497,7 +500,7 @@ func withSession(a core.Agent, s session, now time.Time) core.Agent {
 	a.SessionID, a.Model, a.Task, a.Tokens = s.ID, s.Model, s.Task, s.Tokens
 	a.ContextTokens, a.ContextWindow, a.TurnTokens, a.CostUSD = s.Context, s.Window, s.Turns, s.Cost
 	a.State, a.Source, a.LastActivity = inferState(s, now), core.EvidenceTranscript, iso(s.ModTime)
-	a.Branch = s.Branch
+	a.Branch, a.Name = s.Branch, s.Name
 	if a.Cwd == "" {
 		a.Cwd = s.Cwd
 	}

@@ -525,15 +525,7 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	} else {
 		origin.ReadOnly = ReadOnlyPeer
 	}
-	for i := range v.Snapshot.Runs {
-		v.Snapshot.Runs[i].Origin = origin
-	}
-	for i := range v.Snapshot.NeedsHuman {
-		v.Snapshot.NeedsHuman[i].Origin, v.Snapshot.NeedsHuman[i].Machine = origin, machine
-	}
-	for i := range v.Queue.Rows {
-		v.Queue.Rows[i].Origin, v.Queue.Rows[i].Machine = origin, machine
-	}
+	stampOrigin(&v, origin, machine)
 	notes := healthNotes(v, m.now())
 	if label != "" && len(notes) > 0 {
 		prefix := "peer " + core.Sanitize(label) + ": "
@@ -543,6 +535,22 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	}
 	v.Notes = notes
 	return v, nil
+}
+
+// stampOrigin writes on every row which daemon it is from, and the repository that daemon works in. It
+// runs before the text is sanitized, while the parts of a split are still one a line.
+func stampOrigin(v *View, origin core.Origin, machine string) {
+	_, repo, _ := strings.Cut(v.Snapshot.Daemon.Actor, "/") // one daemon a repository: lambe@machine/repo
+	for i := range v.Snapshot.Runs {
+		v.Snapshot.Runs[i].Origin, v.Snapshot.Runs[i].Repo = origin, repo
+	}
+	for i := range v.Snapshot.NeedsHuman {
+		x := &v.Snapshot.NeedsHuman[i]
+		x.Origin, x.Machine, x.Repo, x.Parts = origin, machine, repo, core.SplitParts(x.Reason)
+	}
+	for i := range v.Queue.Rows {
+		v.Queue.Rows[i].Origin, v.Queue.Rows[i].Machine = origin, machine
+	}
 }
 
 func wrapSourceErr(peerName string, err error) error {
@@ -820,7 +828,7 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	if len(v.Snapshot.Runs) > 0 {
 		r.Runs = make([]core.QueueRun, 0, len(v.Snapshot.Runs))
 		for _, x := range v.Snapshot.Runs {
-			r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow, Origin: x.Origin})
+			r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow, Title: x.Title, Repo: x.Repo, Origin: x.Origin})
 		}
 	}
 	if len(v.Queue.Rows) > 0 {
@@ -832,7 +840,7 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	if len(v.Snapshot.NeedsHuman) > 0 {
 		r.Attention = make([]core.Attention, 0, len(v.Snapshot.NeedsHuman))
 		for _, x := range v.Snapshot.NeedsHuman {
-			r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail, Machine: x.Machine, Origin: x.Origin})
+			r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail, Machine: x.Machine, Title: x.Title, Repo: x.Repo, Parts: x.Parts, Origin: x.Origin})
 		}
 	}
 	if len(v.History.Runs) > 0 {

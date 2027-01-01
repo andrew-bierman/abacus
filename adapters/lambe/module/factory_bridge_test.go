@@ -316,3 +316,18 @@ func TestFactoryBridgeTransitionsCoverLifecycle(t *testing.T) {
 		t.Fatalf("stalled transition: %+v", stalled.Transitions)
 	}
 }
+
+// The home screen names a task by its title and repository, and lists the parts of one that is too big.
+func TestAttentionCarriesTitleRepositoryAndParts(t *testing.T) {
+	v := View{Snapshot: Snapshot{NeedsHuman: []NeedsHuman{{Issue: "shop-4", Title: "Rebuild the checkout", Reason: "split this: two parts\n1. Basket\n2. Address"}}, Runs: []Run{{Issue: "shop-7", Title: "Wish list"}}}}
+	v.Snapshot.Daemon.Machine, v.Snapshot.Daemon.Actor = "demo", "lambe@demo/shop"
+	stampOrigin(&v, core.Origin{}, "demo")
+	sanitizeView(&v)
+	q := QueuesReportOf(v, false)
+	if a := q.Attention[0]; a.Title != "Rebuild the checkout" || a.Repo != "shop" || len(a.Parts) != 2 || a.Parts[1] != "2. Address" {
+		t.Errorf("attention = %+v", a)
+	}
+	if r := q.Runs[0]; r.Title != "Wish list" || r.Repo != "shop" {
+		t.Errorf("run = %+v", r)
+	}
+}

@@ -282,6 +282,8 @@ type QueueRun struct {
 	Stalled bool     `json:"stalled,omitempty"`
 	// Workflow names what the run is doing (additive; global search matches it).
 	Workflow string `json:"workflow,omitempty"`
+	Title    string `json:"title,omitempty"`
+	Repo     string `json:"repo,omitempty"` // the repository the run works in, by its short name
 	Origin
 }
 
@@ -300,6 +302,10 @@ type Attention struct {
 	Reason  string `json:"reason,omitempty"`
 	Detail  string `json:"detail,omitempty"`
 	Machine string `json:"machine,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Repo    string `json:"repo,omitempty"`
+	// Parts is the smaller tasks proposed for one that was stopped as too big.
+	Parts []string `json:"parts,omitempty"`
 	Origin
 }
 

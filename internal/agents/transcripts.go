@@ -44,6 +44,7 @@ const (
 // session is what a transcript's tail says. Zero Tokens means unknown (nil), never zero.
 type session struct {
 	ID, Cwd, Model, Task, Branch string
+	Name                         string // the title the harness or the person gave the session
 	Tokens                       *int64
 	End                          endKind
 	ModTime                      time.Time
@@ -103,12 +104,16 @@ func (b *budget) take(n int64) bool {
 
 // tailLines returns the complete lines in the last tailBytes of a file.
 func tailLines(fsys fs.FS, name string, b *budget) ([][]byte, time.Time, error) {
+	return tailLinesOf(fsys, name, tailBytes, b)
+}
+
+func tailLinesOf(fsys fs.FS, name string, window int64, b *budget) ([][]byte, time.Time, error) {
 	ra, size, mod, err := openAt(fsys, name)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
 	defer ra.Close()
-	n := min(size, tailBytes)
+	n := min(size, window)
 	if !b.take(n) {
 		return nil, mod, fs.ErrInvalid
 	}
@@ -193,6 +198,8 @@ type claudeLine struct {
 	IsSidechain bool   `json:"isSidechain"`
 	IsMeta      bool   `json:"isMeta"`
 	IsAPIError  bool   `json:"isApiErrorMessage"`
+	AITitle     string `json:"aiTitle"`
+	CustomTitle string `json:"customTitle"`
 	Message     struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
@@ -233,6 +240,7 @@ const interrupted = "[Request interrupted"
 
 func parseClaude(lines [][]byte) session {
 	var s session
+	custom := ""
 	lastMsg := "" // Claude writes one line per content block of a response, each repeating its usage
 	for _, raw := range lines {
 		if len(bytes.TrimSpace(raw)) == 0 {
@@ -250,6 +258,12 @@ func parseClaude(lines [][]byte) session {
 		}
 		if l.GitBranch != "" && !l.IsSidechain {
 			s.Branch = l.GitBranch
+		}
+		switch l.Type { // a title the person gave outranks the generated one
+		case "custom-title":
+			custom = l.CustomTitle
+		case "ai-title":
+			s.Name = l.AITitle
 		}
 		if l.IsSidechain || (l.Type != "user" && l.Type != "assistant") {
 			continue
@@ -305,6 +319,9 @@ func parseClaude(lines [][]byte) session {
 				s.End = endDone
 			}
 		}
+	}
+	if custom != "" {
+		s.Name = custom
 	}
 	return s
 }

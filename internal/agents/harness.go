@@ -105,6 +105,10 @@ func versionLike(name string) bool {
 // browser native-messaging host, an MCP or app server.
 var helperArgs = map[string]bool{"--chrome-native-host": true, "mcp-server": true, "app-server": true, "mcp": true, "--mcp": true}
 
+// bundledTools are search tools Claude Code's own executable runs as, under their own name: the
+// process is a search, not a session.
+var bundledTools = map[string]bool{"ugrep": true, "rg": true, "bfs": true}
+
 // harnessOf names the harness a process is, "" when it is none. Names are matched exactly and in
 // lower case: the desktop apps ("Codex", "Claude") are not the command-line agents.
 func harnessOf(p Proc) string {
@@ -130,6 +134,9 @@ func harnessMatch(p Proc) (id string, weak bool) {
 		if helperArgs[a] {
 			return "", false
 		}
+	}
+	if len(p.Args) > 0 && bundledTools[filepath.Base(p.Args[0])] {
+		return "", false
 	}
 	names := []string{strings.TrimSuffix(filepath.Base(p.Name), ".exe")}
 	if len(p.Args) > 0 {
