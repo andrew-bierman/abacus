@@ -37,6 +37,12 @@ at it (`["<abacus>", "adapter", "gc"]`, or `ABACUS_FACTORY_ADAPTER`) and it show
 by config only. It is read-only — `version` claims `lanes`, `attention`, `runs` and
 `read_only`, and `actions` stays false.
 
+The omnigent adapter ships the same way as `abacus adapter omnigent` (source in
+`adapters/omnigent/`), also **config-only** and read-only on the same terms:
+`lanes`, `attention`, `runs`, `read_only`, `actions` false. It reads
+`GET /v1/sessions` when `OMNIGENT_SERVER_URL` names a server, else
+`omnigent host status --sessions --json`; it never starts a server.
+
 ## Verbs
 
 | Verb | Returns |
@@ -136,6 +142,48 @@ is proven against a fake `gc` plus a stub HTTP API, not a running supervisor):
   generic write shape. `queue` and `history` are likewise unclaimed: `gc ready`
   is claimable work, not the contract's blocked-queue shape, and there is no
   finished-runs verb.
+
+## What omnigent's real output expresses — and what it does not
+
+Derived from omnigent-ai/omnigent source (shallow clone of `main`, read-only;
+**unverified against a live server** — no omnigent server was started or
+contacted, so the fixtures in `adapters/omnigent/adapter/testdata/` record
+the documented shapes and the adapter is proven against a fake `omnigent` plus
+a stub HTTP API, not a running server):
+
+- The stable read surface is the server's session list, not a CLI verb:
+  `GET /v1/sessions` → `{object: "list", data: [SessionListItem], first_id,
+  last_id, has_more}` (`omnigent/server/routes/sessions/routes_core.py`
+  `list_sessions`; `SessionListItem` in `omnigent/server/schemas.py`: `id`,
+  `status` (`idle`|`running`|`waiting`|`failed`), epoch-second `created_at` /
+  `updated_at`, `title`, `agent_name`, `harness`, `host_id`, `runner_id`,
+  `pending_elicitations_count`, `blocked_on`). There is no `omnigent session
+  list` verb (`session` has only `export`/`import`/`create`/`delete`,
+  `omnigent/cli.py`). The adapter reads it when `OMNIGENT_SERVER_URL` (or
+  `--server-url`) names a server, following `has_more`/`last_id` pagination;
+  otherwise it falls back to `omnigent host status --sessions --json`
+  (`{daemons: [{target, process, host_id, host_status, sessions: [...]}, …]}`
+  in `omnigent/cli.py` `_daemon_status_payload`), which reads the same
+  `GET /v1/sessions` pages per daemon. Neither door starts a server.
+- `omnigent --version` prints `omnigent 0.27.0 (built …)` — no `--json` and
+  no `api_version`; the adapter parses the dotted version and reports
+  `api_version: 1` itself. `GET /v1/info` (unauthed,
+  `omnigent/server/app.py`) carries `server_version` and
+  `factory_available`; the adapter probes it only when a server URL is set.
+- `omnigent diagnose --json` (`omnigent/diagnostics.py` `collect_snapshot`)
+  is the read-only doctor source: `cli_version`, `server_version`,
+  `server_url`, `auth_source`, `os`, `python`. `omnigent doctor --json`
+  requires `--migrate-ledger` and writes the install ledger, so it is not a
+  read-only check and the adapter does not call it.
+- Attention is derived, not a verb: `pending_elicitations_count > 0` →
+  `needs-input` (the upstream "needs attention" badge), `failed` → `failed`,
+  `waiting` with `blocked_on` → `blocked`. Lanes group sessions by `host_id`
+  (`local` when unset); `running` counts active, `waiting`/`failed` blocked.
+- `act` does not fit omnigent: `omnigent host stop-session` stops sessions
+  but has no idempotency key, `--expect-state` or preview, and `run` starts
+  a session rather than retrying one. So `actions` stays false and `act`
+  is a usage error (exit 2). `queue` and `history` are likewise unclaimed:
+  sessions are not queued work, and there is no finished-sessions verb.
 
 ## What lambe's real output expresses — and what it does not
 
