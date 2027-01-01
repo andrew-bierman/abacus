@@ -116,7 +116,7 @@ func runVersion(args []string) int {
 		return 2
 	}
 	version := "unknown"
-	if out, err := exec.Command("rex", "version", "--json").Output(); err == nil {
+	if out, err := exec.Command(rexBin(""), "version", "--json").Output(); err == nil {
 		var v struct {
 			Version string `json:"version"`
 		}

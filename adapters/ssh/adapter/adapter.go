@@ -116,7 +116,7 @@ func runVersion(args []string) int {
 		return 2
 	}
 	version := "unknown"
-	if out, err := exec.Command("ssh", "-V").CombinedOutput(); err == nil {
+	if out, err := exec.Command(sshBin(""), "-V").CombinedOutput(); err == nil {
 		if f := strings.Fields(strings.TrimSpace(string(out))); len(f) > 0 {
 			version = f[0]
 		}

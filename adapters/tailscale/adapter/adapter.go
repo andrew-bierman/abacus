@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Run dispatches one adapter verb: version, doctor or machines.
@@ -105,7 +106,7 @@ func runVersion(args []string) int {
 		return 2
 	}
 	version := "unknown"
-	if out, err := exec.Command("tailscale", "version").Output(); err == nil {
+	if out, err := exec.Command(tailscaleBin(""), "version").Output(); err == nil {
 		if f := strings.Fields(strings.TrimSpace(string(out))); len(f) > 0 {
 			version = f[0]
 		}
@@ -258,15 +259,30 @@ func parseStatusJSON(raw []byte, includeMobile bool) ([]machine, int) {
 	return machines, skippedMobile
 }
 
-// clean drops control and invisible runes, like core.Sanitize's fast path
-// for the names this adapter handles; stdlib-only, no internal import.
+// clean drops control and invisible runes, like core.Sanitize: tab, newline
+// and carriage return become spaces, every other control rune and every
+// format/invisible rune is dropped. Stdlib-only, no internal import.
 func clean(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r < 0x20 || r == 0x7f {
-			continue
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			b.WriteByte(' ')
+		case unicode.IsControl(r) || invisible(r):
+		default:
+			b.WriteRune(r)
 		}
-		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// invisible reports characters that print as nothing or reorder what is
+// around them: Unicode format characters (Cf) plus the combining grapheme
+// joiner and Hangul fillers. Mirrors internal/core/sanitize.go.
+func invisible(r rune) bool {
+	switch r {
+	case 0x034f, 0x115f, 0x1160, 0x3164, 0xffa0:
+		return true
+	}
+	return unicode.Is(unicode.Cf, r)
 }

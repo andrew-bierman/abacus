@@ -122,3 +122,12 @@ func TestMachinesBadStatusFile(t *testing.T) {
 		t.Fatalf("exit = %d, want 1", code)
 	}
 }
+
+func TestCleanDropsControlAndInvisibleRunes(t *testing.T) {
+	if got := clean("ma\x01cmini\u200b"); got != "macmini" {
+		t.Fatalf("clean = %q, want macmini", got)
+	}
+	if got := clean("a\tb\nc"); got != "a b c" {
+		t.Fatalf("clean = %q, want %q", got, "a b c")
+	}
+}
