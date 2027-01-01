@@ -103,6 +103,16 @@ func (m *Model) staleSession(msg tea.Msg) bool {
 		id = v.session
 	case tasksTickMsg:
 		id = v.session
+	case homeMsg:
+		id = v.session
+	case homePullsMsg:
+		id = v.session
+	case homeTickMsg:
+		id = v.session
+	case homePlanMsg:
+		id = v.session
+	case homeDoneMsg:
+		id = v.session
 	case workspaceMsg:
 		id = v.session
 	case wsOutputMsg:
@@ -176,6 +186,9 @@ func (m *Model) adopt(entries []core.Entry) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	tabName := strings.ToLower(m.tabs[m.sel].name)
+	if m.atHome {
+		tabName = homeTab
+	}
 	var kept []core.Entry
 	if !isDemo(m.entries) {
 		kept = m.entries

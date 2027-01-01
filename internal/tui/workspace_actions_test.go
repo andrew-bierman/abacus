@@ -521,7 +521,8 @@ func TestAChangeDuringAReadQueuesOneFollowUpRead(t *testing.T) {
 }
 
 // The placement keys have one owner each: no other binding in the shell, in any section or any
-// mode, uses m or W (a section key would be shadowed by, or shadow, the layer's).
+// mode, uses m or W (a section key would be shadowed by, or shadow, the layer's). The home screen has no
+// workspace layer, so its m (merge) meets neither.
 func TestPlacementKeysAreOwnedByNoOtherBinding(t *testing.T) {
 	files, _ := filepath.Glob("*.go")
 	re := regexp.MustCompile(`WithKeys\(([^)]*)\)`)
@@ -533,6 +534,9 @@ func TestPlacementKeysAreOwnedByNoOtherBinding(t *testing.T) {
 		b, _ := os.ReadFile(f)
 		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
 			for _, k := range regexp.MustCompile(`"([^"]*)"`).FindAllStringSubmatch(m[1], -1) {
+				if f == "home_section.go" && k[1] == "m" {
+					continue
+				}
 				owners[k[1]] = append(owners[k[1]], f)
 			}
 		}

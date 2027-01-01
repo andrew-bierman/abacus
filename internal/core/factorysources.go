@@ -97,6 +97,7 @@ func ReadFactoryQueues(ctx context.Context, entries []Entry, now time.Time) (Fac
 		}
 		in, err := r.FactoryInput(ctx, now)
 		if err == nil {
+			in.Queues.State = Connected
 			return in, nil, true
 		}
 		var off *NotConnectedError

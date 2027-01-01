@@ -29,6 +29,7 @@ type welcomeMsg struct {
 	steps  []core.StepInfo
 	found  core.ProjectDiscovery
 	forced bool
+	inUse  bool // the home screen has something to show without any setup
 }
 
 // welcomeAppliedMsg is the end of the "use this tracker" step.
@@ -51,14 +52,21 @@ type welcomeScreen struct {
 
 // welcomeCmd reads what the screen shows, in the background.
 func (m *Model) welcomeCmd(forced bool) tea.Cmd {
-	s := m.setup
-	if s == nil {
+	s, home := m.setup, m.home
+	if s == nil || home != nil && !forced && m.tabAsked {
 		return nil
 	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		return welcomeMsg{steps: s.Steps(ctx), found: s.Discover(), forced: forced}
+		msg := welcomeMsg{steps: s.Steps(ctx), forced: forced}
+		if home != nil && !forced {
+			if msg.inUse = anySetUp(msg.steps) || home.hasWork(ctx); msg.inUse {
+				return msg
+			}
+		}
+		msg.found = s.Discover()
+		return msg
 	}
 }
 
@@ -72,11 +80,30 @@ func needsTracker(steps []core.StepInfo) bool {
 	return false
 }
 
+// anySetUp is whether any part of abacus has something to read already.
+func anySetUp(steps []core.StepInfo) bool {
+	for _, st := range steps {
+		if st.State == core.StepDone {
+			return true
+		}
+	}
+	return false
+}
+
+// unavailableFix is the command that adds the tool a part of abacus needs.
+func unavailableFix(d core.DomainID) string {
+	tool := map[core.DomainID]string{core.DomainTasks: "bd", core.DomainQueues: "lambe", core.DomainLeases: "beads-lease"}[d]
+	if tool == "" {
+		return brand.Name + " doctor"
+	}
+	return brand.Name + " addon install " + tool
+}
+
 func (m *Model) welcomeRead(msg welcomeMsg) {
 	if m.welcome != nil || m.settings != nil || m.search != nil || m.prompt != nil || m.showHelp || m.over != nil {
 		return // never takes the screen from something the person opened
 	}
-	if !msg.forced && (isDemo(m.entries) || !needsTracker(msg.steps) || m.welcomeSeen) {
+	if !msg.forced && (msg.inUse || isDemo(m.entries) || !needsTracker(msg.steps) || m.welcomeSeen) {
 		return
 	}
 	m.welcomeSeen = true
@@ -196,6 +223,9 @@ func (w *welcomeScreen) view(wd, h int) []string {
 			if !strings.HasPrefix(text, st.Domain.Title()) {
 				text = st.Domain.Title() + ": " + text
 			}
+		}
+		if st.State == core.StepUnavailable {
+			text = st.Domain.Title() + ": its tool is not installed. To add it: " + unavailableFix(st.Domain)
 		}
 		body = append(body, hang(th.Text(k, g)+" ", th.GS(san(text)), in)...)
 	}

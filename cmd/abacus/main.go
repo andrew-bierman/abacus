@@ -14,6 +14,7 @@ import (
 	"github.com/andrew-bierman/abacus/internal/app"
 	"github.com/andrew-bierman/abacus/internal/cli"
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/pulls"
 	"github.com/andrew-bierman/abacus/internal/tui"
 )
 
@@ -56,6 +57,7 @@ func main() {
 		}
 		opts := []tui.Option{
 			tui.WithSessions(sessions(true), sessions(false)),
+			tui.WithHome(func(a core.Audit) tui.PullClient { return pulls.New(a) }),
 			tui.WithSnapshotStore(core.DefaultSnapshotStore(version, os.Getenv)),
 			tui.WithUpdateHint(func(ctx context.Context) string { return cli.UpdateHint(ctx, d) }),
 		}

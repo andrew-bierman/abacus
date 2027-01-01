@@ -1,0 +1,14 @@
+Needs you 3 ────────────────────────────────────────────────────────────────────
+▸ Cap the page size                      Approved. Merge #31           m merge
+  Retry failed webhooks                  Gave up: checks still fail    t retry
+  Rebuild the checkout so that every st… Too big. Split into 3 tasks?  s split
+Working now 3 ──────────────────────────────────────────────────────────────────
+  Add a wish list                        Factory, review
+  Plan the release                       Claude Code, 2 agents running
+  └ Write the release notes              Agent, working                25m
+  └ Check the prices                     Agent, working                4m
+Done today 3 ───────────────────────────────────────────────────────────────────
+  Keep the basket when a session expires shop #212 by factory          14:48
+  Say how long to wait when a client is… api #88                       13:58
+  Round prices once, at the end          shop #209 by factory          13:08
+1 task is queued. 1 idle session is hidden (i).

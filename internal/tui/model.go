@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +38,10 @@ type Model struct {
 	tabs      []tab
 	entries   []core.Entry // what the header health read looks at
 	sel       int
-	tabSpans  []span // the columns of each tab label on the header row, from the last render
+	home      *homeSection // the first screen (home_section.go); nil when this cockpit has none
+	atHome    bool         // it is shown instead of the selected tab
+	tabAsked  bool         // the person named a tab to open
+	tabSpans  []span       // the columns of each tab label on the header row, from the last render
 	w, h      int
 	th        Theme
 	help      help.Model
@@ -119,6 +123,7 @@ type config struct {
 	readFactoryHostSpend func(context.Context) map[string]string
 	factorySources       func() []core.FactorySource // adapters the Factory tab reads beside factoryAdapter
 	factoryAdapter       func() []string             // resolves the factory.v1 adapter argv; nil means the registry Queues read
+	home                 func(core.Audit) PullClient // WithHome; nil means no home screen
 	sessionID            uint64                      // internal: set by adopt so a rebuilt model has a strictly newer ID
 }
 
@@ -296,6 +301,19 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		}
 	}
 	m.audit = cfg.audit
+	// Lambe is read through the Queues provider, which merges several daemons and other hosts; its
+	// adapter answers for one daemon.
+	adapterArgv := cfg.factoryAdapterArgv()
+	readQueues := func(ctx context.Context, now time.Time) (core.FactoryInput, []core.FactorySourceRead) {
+		in, failed, live := core.ReadFactoryQueues(ctx, entries, now)
+		if !live && !isDemo(entries) && len(adapterArgv) > 0 { // no daemon to read: lambe itself may still know its runs
+			if got, ok := readFactoryAdapterInput(ctx, adapterArgv, now); ok {
+				return got, nil
+			}
+		}
+		return in, failed
+	}
+	viaProvider := isDemo(entries) || len(adapterArgv) == 0 || core.BuiltinAdapter(adapterArgv) == "lambe"
 	m.build = func(d core.DomainID) tab {
 		sec := domainSection(d, prov, handoff, cfg, entries)
 		if d == core.DomainAgents {
@@ -305,22 +323,11 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 			sec = ag
 		}
 		if d == core.DomainFactory {
-			adapterArgv := cfg.factoryAdapterArgv()
-			var readQueues func(context.Context, time.Time) (core.FactoryInput, []core.FactorySourceRead)
-			// Lambe is read through the Queues provider, which merges several daemons and other
-			// hosts; its adapter answers for one daemon.
-			if isDemo(entries) || len(adapterArgv) == 0 || core.BuiltinAdapter(adapterArgv) == "lambe" {
-				readQueues = func(ctx context.Context, now time.Time) (core.FactoryInput, []core.FactorySourceRead) {
-					in, failed, live := core.ReadFactoryQueues(ctx, entries, now)
-					if !live && !isDemo(entries) && len(adapterArgv) > 0 { // no daemon to read: lambe itself may still know its runs
-						if got, ok := readFactoryAdapterInput(ctx, adapterArgv, now); ok {
-							return got, nil
-						}
-					}
-					return in, failed
-				}
+			read := readQueues
+			if !viaProvider {
+				read = nil
 			}
-			fs := newFactorySection(readQueues, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries), adapterArgv)
+			fs := newFactorySection(read, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }, cfg.readFactoryTasks, handoff, isDemo(entries), adapterArgv)
 			fs.readHostSpend = cfg.readFactoryHostSpend
 			fs.audit = cfg.audit
 			fs.sources = cfg.factorySources
@@ -352,6 +359,32 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		ps.demo = isDemo(entries)
 		tagSectionSession(ps, m.sessionID)
 		m.tabs = append(m.tabs, tab{name: "Cards", sec: ps})
+	}
+	if cfg.home != nil && len(m.tabs) > 0 {
+		sources := cfg.factorySources
+		if isDemo(entries) {
+			sources = nil
+		} else if !viaProvider { // another adapter stands in for lambe: read what it claims, beside the rest
+			sources = func() []core.FactorySource {
+				out := []core.FactorySource{core.NewFactorySource(adapterArgv)}
+				if cfg.factorySources != nil {
+					out = append(out, cfg.factorySources()...)
+				}
+				return out
+			}
+		}
+		var client PullClient
+		if !isDemo(entries) {
+			client = cfg.home(cfg.audit)
+		}
+		m.home = newHomeSection(readHomeLocal(readQueues, sources, func(ctx context.Context) core.AgentsReport { return core.ReadAgents(ctx, entries) }), client, adapterArgv, cfg.audit, isDemo(entries))
+		m.home.SetTheme(m.th)
+		tagSectionSession(m.home, m.sessionID)
+		m.atHome = cfg.tab == "" || cfg.tab == homeTab
+		m.tabAsked = !m.atHome
+		if m.atHome { // v opens the first view that has something to show
+			m.sel = max(slices.IndexFunc(m.tabs, func(t tab) bool { _, off := inner(t.sec).(*notConnectedSection); return !off }), 0)
+		}
 	}
 	m.syncHosts()
 	m.doctor = newDoctorSection(present)
@@ -468,6 +501,12 @@ func Run(entries []core.Entry, tab string, opts ...Option) error {
 // the Doctor indicator is red, working while a read is in flight, otherwise idle.
 func (m *Model) programStatus() progStatus {
 	busy := m.healthBusy
+	if m.atHome {
+		if n := len(m.home.data.Needs); n > 0 {
+			return progStatus{"blocked", "question", fmt.Sprintf("%d need attention", n)}
+		}
+		busy = busy || !m.home.loaded
+	}
 	for _, t := range m.tabs {
 		if l, ok := inner(t.sec).(*lambeSection); ok {
 			if n := len(l.view.Attention); n > 0 {
@@ -523,13 +562,33 @@ func (m *Model) syncHosts() {
 	}
 }
 
-func (m *Model) active() section { return m.tabs[m.sel].sec }
+func (m *Model) active() section {
+	if m.atHome {
+		return m.home
+	}
+	return m.tabs[m.sel].sec
+}
+
+// homeTab is the name that opens the home screen, beside the names of the tabs.
+const homeTab = "home"
+
+// goHome shows the home screen.
+func (m *Model) goHome() tea.Cmd {
+	if m.home == nil || m.atHome {
+		return nil
+	}
+	if d, ok := m.active().(deactivator); ok {
+		d.deactivate()
+	}
+	m.atHome = true
+	return m.home.activate()
+}
 
 func (m *Model) Init() tea.Cmd {
 	var cmds []tea.Cmd
 	for i, t := range m.tabs {
 		cmds = append(cmds, t.sec.Init())
-		if d, ok := t.sec.(deactivator); ok && i != m.sel { // a tab that starts hidden does not poll until shown
+		if d, ok := t.sec.(deactivator); ok && (i != m.sel || m.atHome) { // a tab that starts hidden does not poll until shown
 			d.deactivate()
 		}
 	}
@@ -622,9 +681,10 @@ func (m *Model) goTo(i int) tea.Cmd {
 	if i < 0 || i >= len(m.tabs) {
 		return nil
 	}
-	if d, ok := m.tabs[m.sel].sec.(deactivator); ok && m.sel != i {
+	if d, ok := m.active().(deactivator); ok && (m.atHome || m.sel != i) {
 		d.deactivate()
 	}
+	m.atHome = false
 	m.sel = i
 	if a, ok := m.tabs[i].sec.(activator); ok {
 		return a.activate()
@@ -842,6 +902,10 @@ func (m *Model) markVisibleBoardSeen() {
 
 func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
 	var cmds []tea.Cmd
+	if m.home != nil {
+		_, c := m.home.Update(msg)
+		cmds = append(cmds, c)
+	}
 	for _, t := range m.tabs {
 		_, c := t.sec.Update(msg)
 		cmds = append(cmds, c)
@@ -915,6 +979,12 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.switchSession(!isDemo(m.entries))
 	case key.Matches(k, keyDescribe, keyJSON) && !hidden && m.describes():
 		m.openViewer(key.Matches(k, keyJSON))
+	case m.home != nil && key.Matches(k, keyHome):
+		return m, m.goHome()
+	case m.atHome && key.Matches(k, keyHomeViews, keyNext):
+		return m, m.goTo(m.sel)
+	case m.atHome && key.Matches(k, keyHomeFind) && !hidden && !m.ui.ViewHidden("search"):
+		return m, m.openSearch()
 	case key.Matches(k, keyNext):
 		return m, m.goTo(m.step(m.sel, 1))
 	case key.Matches(k, keyPrev):
@@ -968,6 +1038,17 @@ func (m *Model) ShortHelp() []key.Binding {
 		return all
 	}
 	lead, own := []key.Binding{keyHelp, keyQuit}, m.sectionBindings()
+	if m.atHome { // what acts on the row comes first: this footer is how the keys are learned
+		own = own[:len(own)-1] // refresh happens by itself; help still lists it
+		views := keyHomeViews
+		if m.width() < bpWide {
+			views.SetHelp("v", "views") // so quit still fits at 80 columns
+		}
+		return append(own, views, keyHelp, keyQuit)
+	}
+	if m.home != nil {
+		lead = append(lead, keyHome)
+	}
 	if isStacked(m.width()) {
 		var drill []key.Binding
 		drill, own = drillFirst(own)
@@ -1005,6 +1086,14 @@ func (m *Model) FullHelp() [][]key.Binding {
 	global := []key.Binding{keyNext, keyPrev, keyJump, keySearch, keyPrompt, keyDoctor, keyOpenSettings, m.demoKey(), keyHelp, keyQuit}
 	global[2] = key.NewBinding(key.WithKeys("1", "2", "3", "4", "5", "6"), key.WithHelp("1-"+strconv.Itoa(len(m.tabs)), "jump to tab"))
 	global[3].SetEnabled(!m.ui.ViewHidden("search"))
+	if m.home != nil {
+		global = append([]key.Binding{keyHome}, global...)
+		if m.atHome {
+			global[0] = keyHomeViews
+			global = append(global, keyHomeFind)
+		}
+		return [][]key.Binding{append(append([]key.Binding(nil), m.sectionBindings()...), m.describeKeys()...), global}
+	}
 	if len(m.tabs) < 2 { // nothing to move between
 		global[0].SetEnabled(false)
 		global[1].SetEnabled(false)
@@ -1016,6 +1105,14 @@ func (m *Model) FullHelp() [][]key.Binding {
 // headerLines is the tab bar with the health indicator on its right (and a rule under it when tall enough). When the tabs do not
 // fit it shrinks to the active tab and a position marker, so the active tab is never cut.
 func (m *Model) headerLines(w int) []string {
+	if m.atHome {
+		m.tabSpans = m.tabSpans[:0]
+		out := []string{m.home.headline(w)}
+		if m.headerHeight() == 2 {
+			out = append(out, "")
+		}
+		return out
+	}
 	forms := m.healthForms()
 	brandPrefix := ""
 	if w >= bpCompact {
@@ -1092,6 +1189,9 @@ func (m *Model) overlayLines(w, h int) []string {
 		title := "Everywhere" // the group's heading is also the gap above it
 		if gi == 0 {
 			title = m.tabs[m.sel].name
+			if m.atHome {
+				title = "Home"
+			}
 			if tasks, ok := inner(m.active()).(*tasksSection); ok {
 				title += " " + tasks.helpView()
 			}

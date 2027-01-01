@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -195,7 +197,22 @@ func (s *Setup) Discover() ProjectDiscovery {
 	}
 	roots, _ := ResolveRoots(nil, os.Getenv("ABACUS_ROOTS"), cfg) // falls back to ~/Code and the like
 	rules := cfg.ScanRules()
-	return rules.Apply(DiscoverProjects(roots, append(extra, rules.IncludedDirs()...)))
+	found := rules.Apply(DiscoverProjects(roots, append(extra, rules.IncludedDirs()...)))
+	found.Projects = slices.DeleteFunc(found.Projects, func(p Project) bool { return linkedWorktree(p.Dir) })
+	return found
+}
+
+// linkedWorktree is whether dir is an extra worktree of a repository: the same project as the repository's
+// own folder, so setup never offers it as another one. Its .git is a file that points into the repository.
+func linkedWorktree(dir string) bool {
+	f, err := os.Open(filepath.Join(dir, ".git"))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b := make([]byte, 4096)
+	n, _ := f.Read(b) // a .git folder reads as nothing
+	return strings.HasPrefix(string(b[:n]), "gitdir:") && strings.Contains(filepath.ToSlash(string(b[:n])), "/worktrees/")
 }
 
 // planUseTracker offers to use a tracker that already exists, before anything is created.

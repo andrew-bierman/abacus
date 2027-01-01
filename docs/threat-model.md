@@ -72,6 +72,8 @@ Abacus itself opens network connections only for:
   bearer token comes from the variable `bearer_token_env` names, else the one `token_env` under `[hub]` names. An `http://`
   address sends it in the clear.
 - `[[probes]]` entries with a `url`: a `GET` request to that address, with the token `bearer_token_env` names.
+- The terminal cockpit's home screen, through your signed-in `gh`: two searches for pull requests you merged today and one read for
+  each approved pull request, at most every five minutes. It merges one only after `y` on a confirm screen, and only the approved commit.
 - The GitHub Issues task source: api.github.com, or the server `ABACUS_GITHUB_BASE_URL` names. It is used when you name a
   repository (`--repo`, `ABACUS_GITHUB_REPO` or `[[tasks.github]]`). It is also used when no tracker, configured
   source or local task file is found and the current folder is a clone of a GitHub repository;
