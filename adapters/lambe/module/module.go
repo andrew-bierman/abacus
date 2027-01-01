@@ -36,6 +36,9 @@ type Options struct {
 	Timeout    time.Duration
 	Now        func() time.Time // clock for the tracker cache; nil means time.Now
 	Demo       bool
+	// AdapterArgv is the factory.v1 adapter (internal/app.LambeAdapterArgv) Queues
+	// reads through when it answers; empty means the in-process read only.
+	AdapterArgv []string
 	// InitRunner runs `lambe init` with dir as its working directory; nil means a real process.
 	InitRunner func(dir string) core.Runner
 }
@@ -706,8 +709,14 @@ func (m *Module) IsDemo() bool { return m.o.Demo }
 func (m *Module) RexArgv(machine string) []string { return core.HandoffArgv("", machine) }
 
 // Queues is the Queues domain read. The Source is provider-neutral: a demo is a snapshot,
-// the tracker-only fallback is labelled as such, a live daemon read is live.
+// the tracker-only fallback is labelled as such, a live daemon read is live. When the
+// factory.v1 adapter answers for the one live daemon, Queues comes from it; hosts,
+// peers, multi-daemon merges and the tracker-only label stay in-process (the contract
+// has no hosts or peers verb yet), as does any adapter failure.
 func (m *Module) Queues(ctx context.Context) (core.QueuesReport, error) {
+	if rep, ok := m.queuesFromAdapter(ctx); ok {
+		return rep, nil
+	}
 	v, err := m.ReadFleet(ctx)
 	if errors.Is(err, ErrNoDaemon) {
 		if g := m.Guide(ctx); g != nil {
@@ -719,6 +728,62 @@ func (m *Module) Queues(ctx context.Context) (core.QueuesReport, error) {
 		return core.QueuesReport{}, errors.New(core.Sanitize(err.Error()))
 	}
 	return queuesReport(v, m.o.Demo), nil
+}
+
+// queuesFromAdapter reads Queues through the factory.v1 adapter, for the one
+// live daemon only. It reports ok=false whenever the in-process read must
+// answer instead: no adapter, hosts or peers configured (the contract has no
+// hosts/peers verb, so their merge stays in-process), not exactly one live
+// descriptor (zero is the tracker-only label, several is a merge), an
+// adapter failure, or an all-empty answer (an idle daemon reads the same
+// either way, and a dead one must keep its setup guide).
+func (m *Module) queuesFromAdapter(ctx context.Context) (core.QueuesReport, bool) {
+	if m.o.Demo || len(m.o.AdapterArgv) == 0 {
+		return core.QueuesReport{}, false
+	}
+	if len(m.readHosts(ctx)) > 0 {
+		return core.QueuesReport{}, false
+	}
+	if peers, _ := m.loadPeers(); len(peers) > 0 {
+		return core.QueuesReport{}, false
+	}
+	descs := DiscoverAll(DiscoverOptions{StateDir: m.stateDir(ctx), Selector: m.selector(), Identity: m.o.Identity, PidAlive: m.o.PidAlive})
+	if len(descs) != 1 {
+		return core.QueuesReport{}, false
+	}
+	client := core.NewFactoryClient(m.o.AdapterArgv)
+	runs, err := client.Runs(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
+	}
+	queue, err := client.Queue(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
+	}
+	history, err := client.History(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
+	}
+	attn, err := client.Attention(ctx)
+	if err != nil {
+		return core.QueuesReport{}, false
+	}
+	if len(runs.Runs) == 0 && len(queue.Queue) == 0 && len(history.History) == 0 && len(attn.Attention) == 0 {
+		return core.QueuesReport{}, false
+	}
+	rep := core.QueuesReportFromAdapter(runs, queue, history, attn)
+	// The adapter reads the state API, not the descriptor: stamp the one
+	// live daemon's instance back on, as the in-process read did.
+	for i := range rep.Runs {
+		rep.Runs[i].Origin.Instance = descs[0].Instance
+	}
+	for i := range rep.Queue {
+		rep.Queue[i].Origin.Instance = descs[0].Instance
+	}
+	for i := range rep.Attention {
+		rep.Attention[i].Origin.Instance = descs[0].Instance
+	}
+	return rep, true
 }
 
 func queuesReport(v View, demo bool) core.QueuesReport {

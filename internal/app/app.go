@@ -223,6 +223,9 @@ func Build(o cli.Options, e Env) *core.Registry {
 		StateDir:   e.Getenv("ABACUS_LAMBE_STATE_DIR"),
 		ConfigPath: lambeCfg,
 		Selector:   lambe.Selector{ConfigPath: lambeCfg},
+		// Queues reads through the factory.v1 adapter when the one live
+		// daemon answers; LambeAdapterArgv is the one shared resolution.
+		AdapterArgv: LambeAdapterArgv(e, o),
 	})
 	declCfg, hasDeclCfg, declWarn := loadDeclarativeConfig(o, e)
 	if declWarn != "" && e.Warn != nil {
