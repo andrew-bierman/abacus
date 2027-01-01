@@ -6,6 +6,7 @@
       "host": "operators-mac",
       "reason": "gate_failed",
       "detail": "gh:pr rejected: merge conflict",
+      "since": "2026-11-19T11:00:00Z",
       "tone": "fail"
     },
     {
@@ -22,6 +23,7 @@
       "host": "operators-mac",
       "reason": "stalled",
       "detail": "running",
+      "since": "4d",
       "tone": "fail"
     },
     {
@@ -36,7 +38,7 @@
       "kind": "blocked",
       "id": "Q-2",
       "reason": "blocked",
-      "detail": "blocked task",
+      "detail": "blocked by api-9",
       "tone": "warn"
     },
     {
@@ -63,6 +65,7 @@
       "to_stage": "Needs input",
       "host": "operators-mac",
       "detail": "gate_failed",
+      "at": "2026-11-19T11:00:00Z",
       "tone": "fail"
     },
     {
@@ -71,6 +74,7 @@
       "to_stage": "In progress",
       "host": "operators-mac",
       "detail": "gating",
+      "at": "4d",
       "tone": "ok"
     },
     {
@@ -79,6 +83,7 @@
       "to_stage": "In progress",
       "host": "operators-mac",
       "detail": "deferred",
+      "at": "n/a",
       "tone": "warn"
     },
     {
@@ -87,6 +92,7 @@
       "to_stage": "Stalled",
       "host": "operators-mac",
       "detail": "running",
+      "at": "4d",
       "tone": "fail"
     },
     {
@@ -258,6 +264,8 @@
           "step": "running",
           "state": "running",
           "workflow": "review",
+          "actor": "lambe@operators-mac",
+          "duration": "4d",
           "stalled": true,
           "tone": "fail"
         },
@@ -269,6 +277,8 @@
           "step": "gating",
           "state": "running",
           "workflow": "general",
+          "actor": "lambe@operators-mac",
+          "duration": "4d",
           "tone": "ok"
         },
         {
@@ -278,6 +288,8 @@
           "host": "operators-mac",
           "step": "deferred",
           "state": "deferred",
+          "actor": "lambe@operators-mac",
+          "duration": "n/a",
           "tone": "warn"
         }
       ]
