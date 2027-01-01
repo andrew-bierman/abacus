@@ -403,6 +403,8 @@ public struct Agent: Codable, Sendable, Equatable, Identifiable {
     public var name: String?
     /// The background agents running now; `subagents` also holds finished ones.
     public var background: [AgentSubagent]?
+    /// What the agent itself says it waits for; absent when it does not say.
+    public var waitingFor: String?
 }
 
 public struct RateLimit: Codable, Sendable, Equatable {

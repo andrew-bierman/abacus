@@ -141,6 +141,9 @@
           },
           "type": "array"
         },
+        "waiting_for": {
+          "type": "string"
+        },
         "worktree": {
           "type": "string"
         }
