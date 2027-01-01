@@ -1,6 +1,7 @@
 package gc
 
 import (
+	"go/build"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,6 +14,13 @@ func TestMain(m *testing.M) {
 	root, err := os.MkdirTemp("", "abacus-gc-adapter-test-*")
 	if err != nil {
 		panic(err)
+	}
+	// Go's caches default to a place under HOME: pinned first, or every `go build` here starts cold.
+	if dir, err := os.UserCacheDir(); err == nil && os.Getenv("GOCACHE") == "" {
+		_ = os.Setenv("GOCACHE", filepath.Join(dir, "go-build"))
+	}
+	if paths := filepath.SplitList(build.Default.GOPATH); len(paths) > 0 && os.Getenv("GOMODCACHE") == "" {
+		_ = os.Setenv("GOMODCACHE", filepath.Join(paths[0], "pkg", "mod"))
 	}
 	_ = os.Setenv("HOME", root)
 	_ = os.Setenv("XDG_DATA_HOME", filepath.Join(root, "data"))

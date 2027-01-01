@@ -3,6 +3,7 @@ package testhome_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -28,5 +29,14 @@ func TestIsolated(t *testing.T) {
 	}
 	if !filepath.HasPrefix(tools, os.Getenv("HOME")+string(os.PathSeparator)) {
 		t.Fatalf("ToolsDir %q is not under HOME %q", tools, os.Getenv("HOME"))
+	}
+}
+
+// A `go build` started by a test must use the machine's caches, not fill a cold one under the temp HOME.
+func TestGoCachesStayOutsideTheTempHome(t *testing.T) {
+	for _, k := range []string{"GOCACHE", "GOMODCACHE"} {
+		if v := os.Getenv(k); !filepath.IsAbs(v) || strings.HasPrefix(v, os.Getenv("HOME")+string(os.PathSeparator)) {
+			t.Errorf("%s = %q, want a path outside HOME", k, v)
+		}
 	}
 }

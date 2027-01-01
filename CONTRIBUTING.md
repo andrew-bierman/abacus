@@ -66,12 +66,12 @@ Build and test in a subshell with isolated state, cache, and temporary files. Ch
   abacus_scratch_root="${XDG_CACHE_HOME:-$HOME/.cache}/abacus-tests"
   mkdir -p "$abacus_scratch_root"
   abacus_scratch=$(mktemp -d "$abacus_scratch_root/run.XXXXXXXX")
-  mkdir -p "$abacus_scratch"/{home,config,state,data,cache,tmp,gocache}
-  export GOMODCACHE="$(go env GOMODCACHE)"
+  mkdir -p "$abacus_scratch"/{home,config,state,data,cache,tmp}
+  export GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)"
   export HOME="$abacus_scratch/home" XDG_CONFIG_HOME="$abacus_scratch/config"
   export XDG_STATE_HOME="$abacus_scratch/state" XDG_DATA_HOME="$abacus_scratch/data"
   export XDG_CACHE_HOME="$abacus_scratch/cache" TMPDIR="$abacus_scratch/tmp"
-  export GOTMPDIR="$abacus_scratch/tmp" GOCACHE="$abacus_scratch/gocache"
+  export GOTMPDIR="$abacus_scratch/tmp"
   go build -o "$abacus_scratch/abacus" ./cmd/abacus
   "$abacus_scratch/abacus" tui --demo
   test -z "$(gofmt -l .)"
