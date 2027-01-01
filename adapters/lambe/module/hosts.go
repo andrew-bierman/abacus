@@ -5,6 +5,7 @@ package lambe
 // it is not the machine name, which can differ.
 
 import (
+	"errors"
 	"context"
 	"encoding/json"
 	"slices"
@@ -95,7 +96,14 @@ func (m *Module) readHosts(ctx context.Context) []hostQueue {
 		return m.hosts
 	}
 	var all, got []hostQueue
-	if err == nil && exit == 0 && json.Unmarshal(out, &all) == nil {
+	if err != nil || exit != 0 || json.Unmarshal(out, &all) != nil {
+		// Hosts that answered before have not gone: say they were not read, not that they have no work.
+		for _, q := range m.hosts {
+			if !slices.ContainsFunc(got, func(g hostQueue) bool { return g.Host == q.Host }) {
+				got = append(got, hostQueue{Host: q.Host, Error: "could not be read", ErrorKind: "read"})
+			}
+		}
+	} else {
 		for _, q := range all {
 			if q.remote() {
 				got = append(got, q)
@@ -237,7 +245,15 @@ func (m *Module) ReadFleet(ctx context.Context) (View, error) {
 	}
 	if err != nil {
 		v = View{}
-		v.Notes = []string{core.Sanitize(err.Error())}
+		why := err
+		if errors.Is(err, ErrNoDaemon) {
+			why = m.trackerFailed(ctx)
+		}
+		if why != nil {
+			v.Skipped, v.SkippedErr = 1, core.Sanitize(why.Error())
+		} else {
+			v.Notes = []string{core.Sanitize(err.Error())}
+		}
 	}
 	mergeHosts(&v, hosts)
 	return v, nil

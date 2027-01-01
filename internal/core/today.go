@@ -203,8 +203,12 @@ func (h *Home) needs(in HomeInput) {
 	}
 	for _, r := range in.Sources {
 		if r.Err != nil {
-			add(HomeNeed{Key: "unread:" + r.Name, ID: r.Name, Title: brand.Name + " cannot read " + SourceTitle(r.Name), Repo: brand.Name,
-				Why: "Its work is missing here", Detail: Sanitize(r.Err.Error()), rank: rankUnread})
+			title, why := brand.Name+" cannot read "+SourceTitle(r.Name), "Its work is missing here"
+			if r.Partial {
+				title, why = brand.Name+" cannot read all of "+SourceTitle(r.Name), "Some work is missing here"
+			}
+			add(HomeNeed{Key: "unread:" + r.Name, ID: r.Name, Title: title, Repo: brand.Name,
+				Why: why, Detail: Sanitize(r.Err.Error()), rank: rankUnread})
 			continue
 		}
 		for _, a := range r.Attention {
@@ -343,8 +347,11 @@ func (n HomeNeed) Dismissible() bool { return n.rank != rankUnread }
 
 // SourceTitle is a source's name as its makers write it.
 func SourceTitle(name string) string {
-	if name == "omnigent" {
+	switch name {
+	case "omnigent":
 		return "Omnigent"
+	case "lambe":
+		return "the factory"
 	}
 	return name
 }

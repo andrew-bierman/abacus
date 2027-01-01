@@ -24,6 +24,8 @@ type FactoryInput struct {
 	HostSpend      map[string]string   // host -> compact spend summary (e.g. "$12.50")
 	Agents         AgentsReport
 	Now            time.Time
+	// Unread is what the Queues provider could not read of an answer it did give, or "".
+	Unread string
 }
 
 // FactoryAttentionItem is one urgent human-gated, failed, stalled, blocked, or

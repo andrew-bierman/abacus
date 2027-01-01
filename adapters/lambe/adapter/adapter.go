@@ -8,6 +8,7 @@ package lambe
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,8 +23,8 @@ import (
 )
 
 // Run dispatches one adapter verb: version, doctor, lanes, attention, runs,
-// queue, history or act. Exit 0 even for structured errors, 1 for a failed
-// check or command, 2 for usage.
+// queue, history or act. Exit 1 for a failed check, read or command, 2 for
+// usage.
 //
 // Leading flags name the lambe abacus resolved (see internal/app):
 // --lambe-bin, --lambe-config and --lambe-state-dir, in either
@@ -224,6 +225,12 @@ func stateGet(ctx context.Context, d descriptor, path string, out any) error {
 // lambeRun runs the lambe CLI and returns stdout. A non-zero exit with
 // stdout still counts as an answer (doctor reports failures that way).
 func lambeRun(ctx context.Context, args ...string) ([]byte, int, error) {
+	out, exit, _, err := lambeOutput(ctx, args...)
+	return out, exit, err
+}
+
+// lambeOutput is lambeRun with what lambe said on stderr.
+func lambeOutput(ctx context.Context, args ...string) ([]byte, int, string, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
@@ -233,15 +240,18 @@ func lambeRun(ctx context.Context, args ...string) ([]byte, int, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
+	if ctx.Err() != nil { // killed: whatever it wrote is not an answer
+		return nil, -1, stderr.String(), fmt.Errorf("lambe %s did not answer in time", args[0])
+	}
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
-			return stdout.Bytes(), ee.ExitCode(), nil
+			return stdout.Bytes(), ee.ExitCode(), stderr.String(), nil
 		}
 		if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
-			return nil, -1, fmt.Errorf("%s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+			return nil, -1, stderr.String(), fmt.Errorf("%s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 		}
 	}
-	return stdout.Bytes(), 0, nil
+	return stdout.Bytes(), 0, stderr.String(), nil
 }
 
 // --- wire types (factory.v1, re-declared; see docs/factory-contract.md) ----
@@ -276,6 +286,7 @@ type lambeSnapshot struct {
 	// stateAPI is true when read from a live state API, not the CLI
 	// tracker subset: only then do runs/attention carry a daemon machine.
 	stateAPI bool
+	stores   []string // the stores the CLI answered for, when its config has several
 }
 
 func (s *lambeSnapshot) schemaVersion() int { return s.SchemaVersion }
@@ -344,20 +355,68 @@ func readSnapshot(ctx context.Context) (lambeSnapshot, error) {
 		fillDaemonMachine(&s)
 		return s, nil
 	}
-	out, _, err := lambeRun(ctx, "status", "-json")
-	if err != nil {
+	var doc struct {
+		lambeSnapshot
+		Stores []struct {
+			Name     string         `json:"name"`
+			Error    string         `json:"error"`
+			Snapshot *lambeSnapshot `json:"snapshot"`
+		} `json:"stores"`
+	}
+	if err := lambeJSON(ctx, &doc, "status", "-json"); err != nil {
 		return lambeSnapshot{}, err
 	}
-	if err := json.Unmarshal(out, &s); err != nil {
-		return lambeSnapshot{}, err
-	}
-	if s.SchemaVersion != 1 {
-		return lambeSnapshot{}, fmt.Errorf("status: schema_version %d, want 1", s.SchemaVersion)
+	if doc.SchemaVersion != 1 {
+		return lambeSnapshot{}, fmt.Errorf("status: schema_version %d, want 1", doc.SchemaVersion)
 	}
 	// No fill here: the tracker subset has no machine on its runs, and the
 	// in-process read leaves them on the local lane. Filling from the
 	// daemon would split one run across two lanes when merged.
+	s = doc.lambeSnapshot
+	for _, st := range doc.Stores { // one config can supervise several stores: each has its own document
+		if st.Error != "" || st.Snapshot == nil || st.Snapshot.SchemaVersion != 1 {
+			return lambeSnapshot{}, fmt.Errorf("store %s could not be read: %s", st.Name, cmp.Or(st.Error, "no snapshot this adapter understands"))
+		}
+		s.Runs = append(s.Runs, st.Snapshot.Runs...)
+		s.NeedsHuman = append(s.NeedsHuman, st.Snapshot.NeedsHuman...)
+		s.stores = append(s.stores, st.Name)
+	}
 	return s, nil
+}
+
+// lambeJSON runs one read command with the resolved config and decodes its answer. An answer that is
+// not JSON is an error that carries what lambe said on stderr.
+func lambeJSON(ctx context.Context, out any, args ...string) error {
+	if cfg := lambeConfig(); cfg != "" {
+		args = append(args, "--config", cfg)
+	}
+	b, _, diag, err := lambeOutput(ctx, args...)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, out); err != nil {
+		line, _, _ := strings.Cut(strings.TrimSpace(diag), "\n")
+		return fmt.Errorf("lambe %s: %s", args[0], cmp.Or(line, "unreadable answer"))
+	}
+	return nil
+}
+
+// perStore reads a command that answers for one store: once, or once a store when the config has several.
+func perStore(ctx context.Context, read func(extra ...string) error) error {
+	first := read()
+	if first == nil {
+		return nil
+	}
+	s, err := readSnapshot(ctx)
+	if err != nil || len(s.stores) == 0 {
+		return first
+	}
+	for _, name := range s.stores {
+		if err := read("--store", name); err != nil {
+			return fmt.Errorf("store %s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 func readQueue(ctx context.Context) (lambeQueue, error) {
@@ -366,15 +425,19 @@ func readQueue(ctx context.Context) (lambeQueue, error) {
 		q.stateAPI = true
 		return q, nil
 	}
-	out, _, err := lambeRun(ctx, "queue", "--json")
+	err := perStore(ctx, func(extra ...string) error {
+		var one lambeQueue
+		if err := lambeJSON(ctx, &one, append([]string{"queue", "--json"}, extra...)...); err != nil {
+			return err
+		}
+		if one.SchemaVersion != 1 {
+			return fmt.Errorf("queue: schema_version %d, want 1", one.SchemaVersion)
+		}
+		q.Rows = append(q.Rows, one.Rows...)
+		return nil
+	})
 	if err != nil {
 		return lambeQueue{}, err
-	}
-	if err := json.Unmarshal(out, &q); err != nil {
-		return lambeQueue{}, err
-	}
-	if q.SchemaVersion != 1 {
-		return lambeQueue{}, fmt.Errorf("queue: schema_version %d, want 1", q.SchemaVersion)
 	}
 	return q, nil
 }
@@ -385,17 +448,29 @@ func readHistory(ctx context.Context) (lambeHistory, error) {
 	if tryDescriptors(ctx, "/api/v1/history", &h) {
 		return h, nil
 	}
-	out, _, err := lambeRun(ctx, "history", "--json")
+	err := perStore(ctx, func(extra ...string) error {
+		var one lambeHistory
+		if err := lambeJSON(ctx, &one, append([]string{"history", "--json"}, extra...)...); err != nil {
+			return err
+		}
+		if one.SchemaVersion != 1 {
+			return fmt.Errorf("history: schema_version %d, want 1", one.SchemaVersion)
+		}
+		h.Runs = append(h.Runs, one.Runs...)
+		return nil
+	})
 	if err != nil {
 		return lambeHistory{}, err
 	}
-	if err := json.Unmarshal(out, &h); err != nil {
-		return lambeHistory{}, err
-	}
-	if h.SchemaVersion != 1 {
-		return lambeHistory{}, fmt.Errorf("history: schema_version %d, want 1", h.SchemaVersion)
-	}
 	return h, nil
+}
+
+// readFailed answers a read that failed: an error document and exit 1, never an empty list. "Could not
+// look" and "nothing running" must not look the same.
+func readFailed(err error) int {
+	fmt.Fprintln(os.Stderr, err)
+	emit(map[string]any{"schema_version": 1, "error": map[string]any{"code": "failed", "message": err.Error()}})
+	return 1
 }
 
 // --- verbs ------------------------------------------------------------------
@@ -573,8 +648,7 @@ func runLanes(args []string) int {
 	}
 	snap, err := readSnapshot(context.Background())
 	if err != nil {
-		emit(map[string]any{"schema_version": 1, "lanes": []lane{}})
-		return 0
+		return readFailed(err)
 	}
 	emit(map[string]any{"schema_version": 1, "lanes": buildLanes(snap)})
 	return 0
@@ -692,10 +766,12 @@ func runAttention(args []string) int {
 	ctx := context.Background()
 	snap, err := readSnapshot(ctx)
 	if err != nil {
-		emit(map[string]any{"schema_version": 1, "attention": []attentionItem{}})
-		return 0
+		return readFailed(err)
 	}
-	q, _ := readQueue(ctx)
+	q, err := readQueue(ctx)
+	if err != nil {
+		return readFailed(err)
+	}
 	emit(map[string]any{"schema_version": 1, "attention": buildAttention(snap, q)})
 	return 0
 }
@@ -722,8 +798,7 @@ func runRuns(args []string) int {
 	}
 	snap, err := readSnapshot(context.Background())
 	if err != nil {
-		emit(map[string]any{"schema_version": 1, "runs": []runDoc{}})
-		return 0
+		return readFailed(err)
 	}
 	runs := make([]runDoc, 0, len(snap.Runs))
 	for _, r := range snap.Runs {
@@ -745,8 +820,7 @@ func runQueue(args []string) int {
 	}
 	q, err := readQueue(context.Background())
 	if err != nil {
-		emit(map[string]any{"schema_version": 1, "queue": []any{}})
-		return 0
+		return readFailed(err)
 	}
 	type blocker struct {
 		ID    string `json:"id"`
@@ -789,10 +863,12 @@ func runHistory(args []string) int {
 		UpdatedAt string `json:"updated_at,omitempty"`
 	}
 	items := []item{}
-	if h, err := readHistory(context.Background()); err == nil {
-		for _, r := range h.Runs {
-			items = append(items, item{ID: r.Issue, Title: r.Title, State: r.State, Phase: r.Phase, Outcome: r.Outcome, Attempt: r.Attempt, UpdatedAt: r.UpdatedAt})
-		}
+	h, err := readHistory(context.Background())
+	if err != nil {
+		return readFailed(err)
+	}
+	for _, r := range h.Runs {
+		items = append(items, item{ID: r.Issue, Title: r.Title, State: r.State, Phase: r.Phase, Outcome: r.Outcome, Attempt: r.Attempt, UpdatedAt: r.UpdatedAt})
 	}
 	emit(map[string]any{"schema_version": 1, "history": items})
 	return 0

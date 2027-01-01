@@ -42,6 +42,8 @@ type FactorySourceRead struct {
 	Lanes     []FactoryHostLane
 	Attention []FactoryAttentionItem
 	Err       error
+	// Partial says that Err is about a part: the rest was read, and is shown.
+	Partial bool
 }
 
 // ReadFactorySource reads a source's lanes and attention. A verb the adapter
@@ -98,7 +100,10 @@ func ReadFactoryQueues(ctx context.Context, entries []Entry, now time.Time) (Fac
 		in, err := r.FactoryInput(ctx, now)
 		if err == nil {
 			in.Queues.State = Connected
-			return in, nil, true
+			if in.Unread != "" {
+				failed = append(failed, FactorySourceRead{Name: e.Module.ID(), Err: errors.New(in.Unread), Partial: true})
+			}
+			return in, failed, true
 		}
 		var off *NotConnectedError
 		if !errors.As(err, &off) {
@@ -138,8 +143,12 @@ func MergeFactorySources(snap FactorySnapshot, reads []FactorySourceRead) Factor
 	for _, r := range reads {
 		if r.Err != nil {
 			name := factoryHost(r.Name)
+			reason := "could not read " + name
+			if r.Partial {
+				reason = "could not read all of " + name
+			}
 			snap.Attention = append(snap.Attention, FactoryAttentionItem{
-				Kind: FactorySourceError, ID: name, Reason: "could not read " + name,
+				Kind: FactorySourceError, ID: name, Reason: reason,
 				Detail: factoryHost(r.Err.Error()), Tone: ToneFail,
 			})
 		}

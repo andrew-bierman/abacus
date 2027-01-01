@@ -233,6 +233,8 @@ type View struct {
 	// Skipped is how many more live daemons could not be read, and SkippedErr why the first could not.
 	Skipped    int
 	SkippedErr string
+	// Stores is how many task stores `lambe status` answered for, when its config has several.
+	Stores int
 	// Notes are health findings of a live read (a stale loop heartbeat, a queue not read yet): the
 	// view is shown, but never as healthy.
 	Notes []string

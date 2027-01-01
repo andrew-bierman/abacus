@@ -308,7 +308,7 @@ func NewWithHandoff(entries []core.Entry, handoff func(argv []string) tea.Cmd, o
 		in, failed, live := core.ReadFactoryQueues(ctx, entries, now)
 		if !live && !isDemo(entries) && len(adapterArgv) > 0 { // no daemon to read: lambe itself may still know its runs
 			if got, ok := readFactoryAdapterInput(ctx, adapterArgv, now); ok {
-				return got, nil
+				return got, failed
 			}
 		}
 		return in, failed

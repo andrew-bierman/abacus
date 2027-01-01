@@ -91,7 +91,7 @@ type FactoryBridgeResult struct {
 // report plus the age/actor/since/blocker maps BuildFactorySnapshot reads.
 // A zero now leaves durations to the daemon's own last_event_age strings.
 func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
-	in := core.FactoryInput{Queues: QueuesReportOf(v, false), Now: now}
+	in := core.FactoryInput{Queues: QueuesReportOf(v, false), Now: now, Unread: unread(v)}
 	if len(v.Snapshot.Runs) > 0 {
 		in.RunAge = make(map[string]string, len(v.Snapshot.Runs))
 		in.RunActor = make(map[string]string, len(v.Snapshot.Runs))
@@ -147,6 +147,9 @@ func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
 func (m *Module) FactoryInput(ctx context.Context, now time.Time) (core.FactoryInput, error) {
 	v, err := m.ReadFleet(ctx)
 	if errors.Is(err, ErrNoDaemon) {
+		if why := m.trackerFailed(ctx); why != nil {
+			return core.FactoryInput{}, why
+		}
 		return core.FactoryInput{}, &core.NotConnectedError{Reason: NoDaemonReason, HowToConnect: m.StartHint()}
 	}
 	if err != nil {

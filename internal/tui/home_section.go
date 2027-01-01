@@ -890,6 +890,25 @@ func (s *homeSection) footnote() string {
 	return strings.Join(out, " ")
 }
 
+// homeFactoryWord is how the factory is, or "" when there is none here.
+func homeFactoryWord(in core.HomeInput) string {
+	for _, r := range in.Sources {
+		if r.Name == "lambe" && r.Err != nil {
+			if r.Partial {
+				return "partly read"
+			}
+			return "not read"
+		}
+	}
+	switch q := in.Factory.Queues; {
+	case q.State != core.Connected:
+		return ""
+	case q.Header.Source == core.SourceTracker:
+		return "not running"
+	}
+	return "ok"
+}
+
 // headline is the screen's first line: the three counts, then what was read and when.
 func (s *homeSection) headline(w int) string {
 	left := s.th.Title.Render(brand.Name)
@@ -902,10 +921,13 @@ func (s *homeSection) headline(w int) string {
 	}
 	left += "  " + s.th.GS(fmt.Sprintf("%s · %d working · %d done today", needs, s.data.WorkingCount(), s.data.DoneTotal))
 	var right []string
-	if s.in.Factory.Queues.State == core.Connected {
-		right = append(right, "factory ok")
+	if word := homeFactoryWord(s.in); word != "" {
+		right = append(right, "factory "+word)
 	}
 	for _, r := range s.in.Sources {
+		if r.Name == "lambe" {
+			continue
+		}
 		state := " ok"
 		if r.Err != nil {
 			state = " not read"

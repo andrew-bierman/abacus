@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,5 +47,27 @@ func TestFactoryInputFromAdapterCarriesSinceAndBlockers(t *testing.T) {
 		FactoryHistoryDoc{}, FactoryAttentionDoc{Attention: []FactoryAttentionItem{{Kind: "needs-input", ID: "a", Since: "2h"}}}, time.Time{})
 	if in.AttentionSince["a"] != "2h" || len(in.QueueBlockers["q"]) != 1 {
 		t.Fatalf("input = %+v", in)
+	}
+}
+
+type inputModule struct {
+	Module
+	in  FactoryInput
+	err error
+}
+
+func (inputModule) ID() string { return "lambe" }
+
+func (m inputModule) FactoryInput(context.Context, time.Time) (FactoryInput, error) { return m.in, m.err }
+
+// A provider that read only a part says so, and what it did read is kept.
+func TestAPartlyReadProviderIsShownAndReported(t *testing.T) {
+	in := FactoryInput{Unread: "1 of 2 stores could not be read", Queues: QueuesReport{Runs: []QueueRun{{Issue: "shop-1"}}}}
+	got, failed, live := ReadFactoryQueues(t.Context(), []Entry{{Module: inputModule{in: in}, Detection: Detection{State: Ready}}}, time.Now())
+	if !live || len(got.Queues.Runs) != 1 || len(failed) != 1 || !failed[0].Partial {
+		t.Fatalf("got %+v, %+v, %v", got, failed, live)
+	}
+	if a := MergeFactorySources(FactorySnapshot{}, failed).Attention; len(a) != 1 || a[0].Kind != FactorySourceError || !strings.Contains(a[0].Reason, "could not read all of") {
+		t.Errorf("attention = %+v", a)
 	}
 }

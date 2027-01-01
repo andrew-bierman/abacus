@@ -327,3 +327,36 @@ func TestWelcomeListsNoWorktreesAndSaysHowToAddATool(t *testing.T) {
 		t.Errorf("a missing tool has no fix:\n%s", v)
 	}
 }
+
+// A factory that could not be read, or only in part, is never "ok", and never "nothing needs you".
+func TestHomeNeverCallsAnUnreadFactoryOK(t *testing.T) {
+	nothing := core.FactoryInput{Queues: core.QueuesReport{Header: core.Header{State: core.Connected}}}
+	stopped := nothing
+	stopped.Queues.Source = core.SourceTracker
+	for _, c := range []struct {
+		name  string
+		in    core.FactoryInput
+		reads []core.FactorySourceRead
+		want  []string
+	}{
+		{"healthy", nothing, nil, []string{"factory ok", "Nothing needs you."}},
+		{"not running", stopped, nil, []string{"factory not running"}},
+		{"not read", core.FactoryInput{}, []core.FactorySourceRead{{Name: "lambe", Err: errors.New("status 401")}}, []string{"factory not read", "cannot read the factory"}},
+		{"partly read", nothing, []core.FactorySourceRead{{Name: "lambe", Err: errors.New("1 of 2 stores"), Partial: true}}, []string{"factory partly read", "cannot read all of the factory"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := homeRig(t, 120, 30, core.FactoryInput{}, &stubPulls{})
+			s.readLocal = func(context.Context, time.Time) (core.FactoryInput, []core.FactorySourceRead) { return c.in, c.reads }
+			homeRun(s, s.refresh())
+			v := s.headline(120) + s.View()
+			for _, w := range c.want {
+				if !strings.Contains(v, w) {
+					t.Errorf("no %q in:\n%s", w, v)
+				}
+			}
+			if c.name != "healthy" && (strings.Contains(v, "factory ok") || c.reads != nil && strings.Contains(v, "Nothing needs you")) {
+				t.Errorf("reads as healthy:\n%s", v)
+			}
+		})
+	}
+}

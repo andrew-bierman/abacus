@@ -3,7 +3,10 @@ package lambe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -315,4 +318,104 @@ func trackerFixture(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// --- a read that failed never looks like a factory with nothing to do ---
+
+const twoStores = `{"schema_version":1,"stores":[
+	{"name":"shop","snapshot":{"schema_version":1,"daemon":{"actor":"lambe@demo/shop"},"runs":[],"needs_human":[{"issue":"shop-1","title":"Keep the basket","reason":"which one?"}]}},
+	{"name":"api",%s}]}`
+
+// A config with several stores answers one document a store. Reading only the top of it was an empty,
+// healthy factory whenever the daemon had stopped.
+func TestTrackerReadsEveryStore(t *testing.T) {
+	ok := fmt.Sprintf(twoStores, `"snapshot":{"schema_version":1,"daemon":{"actor":"lambe@demo/api"},"runs":[{"issue":"api-2","state":"running"}]}`)
+	in, err := degradedModule(t, &fakeRunner{resp: map[string]result{"status -json": {out: ok}}}, Options{}).FactoryInput(t.Context(), time.Now())
+	if err != nil || in.Unread != "" || in.Queues.Source != core.SourceTracker {
+		t.Fatalf("input = %+v, %v", in, err)
+	}
+	if a := in.Queues.Attention; len(a) != 1 || a[0].Issue != "shop-1" || a[0].Repo != "shop" || a[0].Title != "Keep the basket" {
+		t.Errorf("attention = %+v", a)
+	}
+	if r := in.Queues.Runs; len(r) != 1 || r[0].Issue != "api-2" || r[0].Repo != "api" {
+		t.Errorf("runs = %+v", r)
+	}
+
+	broken := fmt.Sprintf(twoStores, `"error":"database is locked"`) // lambe exits 1 and still writes the whole document
+	in, err = degradedModule(t, &fakeRunner{resp: map[string]result{"status -json": {out: broken, exit: 1}}}, Options{}).FactoryInput(t.Context(), time.Now())
+	if err != nil || len(in.Queues.Attention) != 1 || !strings.Contains(in.Unread, "1 of 2 stores") || !strings.Contains(in.Unread, "api: database is locked") {
+		t.Errorf("one broken store: %+v, %v", in, err)
+	}
+}
+
+func TestAFactoryThatAnswersNothingIsAFailureNotAnEmptyOne(t *testing.T) {
+	for name, r := range map[string]result{"fails": {exit: 1}, "nonsense": {out: "oops"}, "timed out": {exit: -1, err: core.ErrTimedOut}} {
+		_, err := degradedModule(t, &fakeRunner{resp: map[string]result{"status -json": r}}, Options{}).FactoryInput(t.Context(), time.Now())
+		var off *core.NotConnectedError
+		if err == nil || errors.As(err, &off) {
+			t.Errorf("%s: %v reads as no factory here", name, err)
+		}
+	}
+	// The screen stopped waiting before a slow lambe answered: nothing is known, which is not "no factory".
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s := &seqRunner{fakeRunner: fakeRunner{resp: map[string]result{"version --json": {out: versionOK}}},
+		status: []result{{exit: -1, err: core.ErrCanceled}}, onStatus: cancel}
+	slow := New(Options{Runner: s, LookPath: found, StateDir: t.TempDir()})
+	slow.Detect(t.Context())
+	_, err := slow.FactoryInput(ctx, time.Now())
+	var gone *core.NotConnectedError
+	if err == nil || errors.As(err, &gone) {
+		t.Errorf("a slow lambe: %v reads as no factory here", err)
+	}
+	// Lambe is installed and was never set up: that is no fault.
+	f := &fakeRunner{resp: map[string]result{"version --json": {out: versionOK}, "status -json": {exit: 2}, "doctor -json": {out: doctorNoConfig, exit: 1}}}
+	t.Setenv("LAMBE_STATE_DIR", t.TempDir())
+	m := newModule(f, Options{})
+	m.Detect(t.Context())
+	_, err = m.FactoryInput(t.Context(), time.Now())
+	var off *core.NotConnectedError
+	if !errors.As(err, &off) {
+		t.Errorf("a lambe without a config: %v", err)
+	}
+}
+
+func TestADaemonWithAnUnusableDescriptorIsReported(t *testing.T) {
+	for name, body := range map[string]string{"nonsense": "{", "another version": `{"schema_version":9,"pid":7}`} {
+		t.Run(name, func(t *testing.T) {
+			m := liveModule(t, apiServer(t, 200, nil))
+			if err := os.WriteFile(filepath.Join(m.o.StateDir, "live", "stateapi-other.json"), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			in, err := m.FactoryInput(t.Context(), time.Now())
+			if err != nil || len(in.Queues.Runs) == 0 || !strings.Contains(in.Unread, "1 of 2 run daemons") || !strings.Contains(in.Unread, "stateapi-other.json") {
+				t.Errorf("unread = %q, %d runs, %v", in.Unread, len(in.Queues.Runs), err)
+			}
+		})
+	}
+}
+
+func TestAQueueThatCannotBeReadIsReported(t *testing.T) {
+	in, err := liveModule(t, apiServer(t, 500, map[string]string{"queue": `{}`})).FactoryInput(t.Context(), time.Now())
+	if err != nil || !strings.Contains(in.Unread, "queue unavailable") {
+		t.Errorf("unread = %q, %v", in.Unread, err)
+	}
+}
+
+// A host that answered before and does not now has not lost its work.
+func TestAHostProbeThatFailsKeepsTheHostAsUnread(t *testing.T) {
+	now := time.Now()
+	argv := strings.Join(hostsArgv(""), " ")
+	f := &fakeRunner{resp: map[string]result{argv: {out: `[{"host":"build-box","machine":"build-box","needs_human":[{"id":"T-5","reason":"which one?"}]}]`}}}
+	m := degradedModule(t, f, Options{Now: func() time.Time { return now }})
+	if v, err := m.ReadFleet(t.Context()); err != nil || len(v.Snapshot.NeedsHuman) != 1 {
+		t.Fatalf("first read = %+v, %v", v, err)
+	}
+	f.resp[argv] = result{exit: 1}
+	for range 2 {
+		now = now.Add(hostsTTL + time.Second)
+		if v, _ := m.ReadFleet(t.Context()); !slices.Contains(v.Offline, "build-box") {
+			t.Fatalf("offline = %v", v.Offline)
+		}
+	}
 }

@@ -28,6 +28,7 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- A factory that could not be read no longer looks like one with nothing to do. When Lambe does not answer, or a store, daemon, queue or host of it cannot be read, the home screen and `abacus factory` say so first, and `factory ok` is shown only when it is. With no daemon running, every store of a Lambe config that has several is read, and `abacus adapter lambe` answers a failed read with an error and exit 1.
 - Agents: a search Claude Code runs with its built-in `ugrep`, `rg` or `bfs` is no longer listed as a session.
 - Factory: with more than one Lambe daemon on a machine, or other hosts in Lambe's `hosts:`, every one is read again, not only the first.
 - Factory: a `factory_adapter` that has no `queue` or `history` was ignored without a word; its lanes and attention are now shown, and lambe stays beside it.
