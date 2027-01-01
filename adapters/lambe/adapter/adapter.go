@@ -3,7 +3,7 @@
 // when no descriptor is live) and answers the public contract verbs. It
 // imports only the standard library: the contract types are re-declared here
 // in wire form, so nothing in internal/ can import this package and this
-// package never reaches back into internal/lambe.
+// package never reaches back into adapters/lambe/module.
 package lambe
 
 import (
@@ -756,11 +756,15 @@ func runQueue(args []string) int {
 		ID       string    `json:"id"`
 		Title    string    `json:"title,omitempty"`
 		Blocked  bool      `json:"blocked,omitempty"`
+		Machine  string    `json:"machine,omitempty"`
 		Blockers []blocker `json:"blockers,omitempty"`
 	}
 	items := make([]item, 0, len(q.Rows))
 	for _, row := range q.Rows {
 		it := item{ID: row.ID, Title: row.Title, Blocked: row.Blocked}
+		if q.stateAPI {
+			it.Machine = strings.TrimSpace(q.Daemon.Machine)
+		}
 		for _, b := range row.Blockers {
 			it.Blockers = append(it.Blockers, blocker{ID: b.ID, Title: b.Title})
 		}

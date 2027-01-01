@@ -1,6 +1,8 @@
 package lambe
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,6 +49,38 @@ func TestBuildAttentionDerivesFromRunsAndQueue(t *testing.T) {
 	}
 	if got[2].Detail != "blocked by ISS-1" {
 		t.Fatalf("blocked detail = %q", got[2].Detail)
+	}
+}
+
+// A state-API queue answer carries the daemon's machine on its rows, as
+// the in-process read did; a CLI answer has no machine to invent.
+func TestRunQueueCarriesDaemonMachineFromStateAPI(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/queue" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"schema_version":1,"daemon":{"machine":"nucbox"},"rows":[{"id":"ISS-2","title":"blocked task","blocked":true}]}`))
+	}))
+	defer srv.Close()
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	dir := t.TempDir()
+	live := filepath.Join(dir, "live")
+	if err := os.MkdirAll(live, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	desc := `{"schema_version":1,"instance":"lambe-live","addr":"` + addr + `","bearer_token":"tok","pid":4242}`
+	if err := os.WriteFile(filepath.Join(live, "stateapi-live.json"), []byte(desc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAMBE_STATE_DIR", dir)
+	out := captureStdout(t, func() {
+		if code := Run([]string{"queue", "--json"}); code != 0 {
+			t.Fatalf("queue exit = %d", code)
+		}
+	})
+	if !strings.Contains(out, `"machine":"nucbox"`) {
+		t.Fatalf("queue = %s", out)
 	}
 }
 

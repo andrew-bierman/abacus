@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrew-bierman/abacus/adapters/lambe/module"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/core/modtest"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // wantSpent checks the answer of an apply whose request ended after the claim and before the write: "timeout" with

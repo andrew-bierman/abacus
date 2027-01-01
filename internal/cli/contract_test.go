@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrew-bierman/abacus/adapters/lambe/module"
 	"github.com/andrew-bierman/abacus/internal/cli"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // The contract goldens: the exact --json bytes of every command a client reads or writes through,

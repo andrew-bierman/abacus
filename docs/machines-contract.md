@@ -91,5 +91,5 @@ Verbs a capability does not claim are skipped, never failed.
 
 `internal/rex`'s probe cards (fleet/ledger/status/worktree-ops) and
 other large code stay in-process until the status-cards contract lands;
-they are not part of machines.v1. `internal/lambe/hosts.go` (lambe's own
+they are not part of machines.v1. `adapters/lambe/module/hosts.go` (lambe's own
 `--all-hosts` transport) is a lambe-adapter concern, not core.

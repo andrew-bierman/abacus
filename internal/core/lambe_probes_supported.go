@@ -2,5 +2,5 @@
 
 package core
 
-// Keep this build selection aligned with internal/lambe/identity_*.go.
+// Keep this build selection aligned with adapters/lambe/module/identity_*.go.
 const lambeProcessProbesAvailable = true

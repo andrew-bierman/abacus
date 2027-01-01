@@ -23,12 +23,17 @@ func QueuesReportFromAdapter(runs FactoryRunsDoc, queue FactoryQueueDoc, history
 	for _, q := range queue.Queue {
 		r.Queue = append(r.Queue, QueueItem{
 			ID: Sanitize(q.ID), Title: Sanitize(q.Title), Blocked: q.Blocked,
+			Machine: Sanitize(q.Machine),
 		})
 	}
 	for _, h := range history.History {
+		outcome := Sanitize(h.Outcome)
+		if outcome == "" {
+			outcome = Sanitize(h.Phase)
+		}
 		r.History = append(r.History, HistoryItem{
 			Issue: Sanitize(h.ID), Title: Sanitize(h.Title),
-			Outcome: Sanitize(h.Outcome), UpdatedAt: Sanitize(h.UpdatedAt),
+			Outcome: outcome, UpdatedAt: Sanitize(h.UpdatedAt),
 		})
 	}
 	for _, a := range attn.Attention {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrew-bierman/abacus/adapters/lambe/module"
 	"github.com/andrew-bierman/abacus/internal/cli"
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // stubRex writes a script that is not Rex: it answers the two reads from fixed text, so no real

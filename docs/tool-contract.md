@@ -178,7 +178,7 @@ printed. Auto-discovered descriptors under the state dir remain loopback-only, P
 checked and schema checked exactly as before. An unreachable peer is counted as skipped and
 never hides runs from the local daemon or other live peers.
 
-Decoding is tested against the fixtures vendored in `internal/lambe/testdata/contract/v1/`.
+Decoding is tested against the fixtures vendored in `adapters/lambe/module/testdata/contract/v1/`.
 
 ## Known gaps in the reference
 

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrew-bierman/abacus/adapters/lambe/module"
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/demo"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 // A project that cannot be read has not lost its tasks: tasks.since does not call them removed, and when the project
