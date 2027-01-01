@@ -7,6 +7,7 @@ import (
 
 	"github.com/andrew-bierman/abacus/adapters/gc/adapter"
 	"github.com/andrew-bierman/abacus/adapters/lambe/adapter"
+	"github.com/andrew-bierman/abacus/adapters/omnigent/adapter"
 	"github.com/andrew-bierman/abacus/adapters/rex/adapter"
 	"github.com/andrew-bierman/abacus/adapters/ssh/adapter"
 	"github.com/andrew-bierman/abacus/adapters/tailscale/adapter"
@@ -72,6 +73,9 @@ func main() {
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "gc" {
 		os.Exit(gc.Run(os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "omnigent" {
+		os.Exit(omnigent.Run(os.Args[3:]))
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "ssh" {
 		os.Exit(ssh.Run(os.Args[3:]))
