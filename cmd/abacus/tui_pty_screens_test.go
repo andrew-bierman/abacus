@@ -80,6 +80,17 @@ func TestTUITabsAndViewsInARealTerminal(t *testing.T) {
 	p.until("back on the list", p.framed, same(list))
 }
 
+// With no tab named it opens on the home screen; v goes to the tabs and 0 comes back.
+func TestTUIHomeInARealTerminal(t *testing.T) {
+	t.Parallel()
+	p := newPane(t, 120, 36, plainEnv, builtAbacus(t)+" tui --demo")
+	p.until("home", has("Needs you", "Working now", "Done today", "other views"))
+	p.keys("v")
+	p.until("the tabs", has("[Board]", "0 home"), p.framed)
+	p.keys("0")
+	p.until("home again", has("Needs you", "other views"))
+}
+
 func TestTUIUnicodeAndColorInARealTerminal(t *testing.T) {
 	t.Parallel()
 	p := newPane(t, 120, 36, "LANG=C.UTF-8", "")
@@ -394,7 +405,7 @@ func TestTUIExitRestoresTheTerminal(t *testing.T) {
 			}
 		}},
 	} {
-		p.typed(fmt.Sprintf(`clear; echo before""-%d; sh -c 'echo $$ >%s; exec %s tui --demo'; echo status""-%d=$?`, i, pidFile, bin, i))
+		p.typed(fmt.Sprintf(`clear; echo before""-%d; sh -c 'echo $$ >%s; exec %s tui --demo --tab board'; echo status""-%d=$?`, i, pidFile, bin, i))
 		p.keys("Enter")
 		p.until("running, before "+end.name, p.framed, has("[Board]"), lacks("before-"), isModes("1 1 1 1 0"))
 		end.do()

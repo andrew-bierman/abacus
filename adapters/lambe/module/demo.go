@@ -24,5 +24,13 @@ func demoView() (View, error) {
 			return View{}, err
 		}
 	}
+	// The contract fixtures have ids only. Invented titles make the demo read like a real day.
+	titles := map[string]string{"T-1": "Add a wish list to the shop", "T-2": "Retry failed webhooks", "T-3": "Keep the basket when a session expires"}
+	for i := range v.Snapshot.Runs {
+		v.Snapshot.Runs[i].Title, v.Snapshot.Runs[i].Repo = titles[v.Snapshot.Runs[i].Issue], "shop"
+	}
+	for i := range v.Snapshot.NeedsHuman {
+		v.Snapshot.NeedsHuman[i].Title, v.Snapshot.NeedsHuman[i].Repo = titles[v.Snapshot.NeedsHuman[i].Issue], "shop"
+	}
 	return v, nil
 }

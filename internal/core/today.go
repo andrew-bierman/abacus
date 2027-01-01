@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/andrew-bierman/abacus/internal/brand"
 )
 
 // The home screen answers three questions: what needs you, what is being worked on now, and what was
@@ -198,7 +200,7 @@ func (h *Home) needs(in HomeInput) {
 	}
 	for _, r := range in.Sources {
 		if r.Err != nil {
-			add(HomeNeed{Key: "unread:" + r.Name, ID: r.Name, Title: "abacus cannot read " + SourceTitle(r.Name), Repo: "abacus",
+			add(HomeNeed{Key: "unread:" + r.Name, ID: r.Name, Title: brand.Name + " cannot read " + SourceTitle(r.Name), Repo: brand.Name,
 				Why: "Its work is missing here", Detail: Sanitize(r.Err.Error()), rank: rankUnread})
 			continue
 		}
@@ -253,7 +255,7 @@ func (h *Home) needs(in HomeInput) {
 		if age := in.Factory.RunAge[r.Issue]; age != "" {
 			why = "Stuck: nothing for " + age
 		}
-		add(HomeNeed{Key: "stalled:" + r.Issue, ID: r.Issue, Title: PlainTitle(cmp.Or(r.Title, r.Issue)), Repo: r.Repo, Why: why, Detail: r.Phase, Origin: r.Origin, Blocks: blocks[r.Issue], rank: rankPrompt})
+		add(HomeNeed{Key: "stalled:" + r.Issue, ID: r.Issue, Title: PlainTitle(cmp.Or(r.Title, r.Issue)), Repo: r.Repo, Why: why, Act: HomeOpen, Detail: r.Phase, Origin: r.Origin, Blocks: blocks[r.Issue], rank: rankPrompt})
 	}
 	// What holds up the most comes first: tasks that wait for it, then the kind, then how many parts a
 	// split would set free.
@@ -368,7 +370,7 @@ func pathRepo(dir, home string) string {
 
 // sentence starts a reason with a capital.
 func sentence(s string) string {
-	s = strings.TrimSpace(Sanitize(s))
+	s = strings.TrimSpace(strings.ReplaceAll(Sanitize(s), "_", " ")) // "gate_failed" is a code, not a word
 	for i, r := range s {
 		return string(unicode.ToUpper(r)) + s[i+len(string(r)):]
 	}

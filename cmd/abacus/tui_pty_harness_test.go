@@ -88,7 +88,7 @@ func newPane(t *testing.T, w, h int, env, command string) *pane {
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TERM=xterm-256color",
 	}}
 	if command == "" {
-		command = bin + " tui --demo"
+		command = bin + " tui --demo --tab board"
 	}
 	app := fmt.Sprintf("env -i HOME=%s XDG_STATE_HOME=%s/s XDG_CONFIG_HOME=%s/c XDG_DATA_HOME=%s/d TMPDIR=%s PATH=/usr/bin:/bin TERM=xterm-256color ABACUS_UPDATE_CHECK=0 %s %s",
 		home, home, home, home, dir, env, command)
