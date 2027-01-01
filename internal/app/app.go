@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/andrew-bierman/abacus/adapters/lambe/module"
 	"github.com/andrew-bierman/abacus/internal/agents"
 	"github.com/andrew-bierman/abacus/internal/bd"
 	"github.com/andrew-bierman/abacus/internal/beadslease"
@@ -20,7 +21,6 @@ import (
 	"github.com/andrew-bierman/abacus/internal/core"
 	"github.com/andrew-bierman/abacus/internal/demo"
 	"github.com/andrew-bierman/abacus/internal/graph"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 	"github.com/andrew-bierman/abacus/internal/rex"
 )
 

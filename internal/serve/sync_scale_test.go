@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrew-bierman/abacus/adapters/lambe/module"
 	"github.com/andrew-bierman/abacus/internal/core"
-	"github.com/andrew-bierman/abacus/internal/lambe"
 )
 
 func manyTasks(n int) func(*core.TaskSnapshot) {

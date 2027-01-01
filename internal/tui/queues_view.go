@@ -11,7 +11,7 @@ import (
 
 // The Queues tab's view, read through the factory.v1 adapter (or the
 // registry's Queues provider when no adapter is configured). It mirrors the
-// shape the tab renders; no internal/lambe type reaches this package.
+// shape the tab renders; no adapters/lambe/module type reaches this package.
 
 type queueRun struct {
 	Issue        string `json:"issue"`

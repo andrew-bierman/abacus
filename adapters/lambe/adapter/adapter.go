@@ -3,7 +3,7 @@
 // when no descriptor is live) and answers the public contract verbs. It
 // imports only the standard library: the contract types are re-declared here
 // in wire form, so nothing in internal/ can import this package and this
-// package never reaches back into internal/lambe.
+// package never reaches back into adapters/lambe/module.
 package lambe
 
 import (

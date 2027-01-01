@@ -1,6 +1,6 @@
 # Lambe → Factory contract
 
-`internal/lambe/factory_bridge.go` projects one Lambe supervisor `View`
+`adapters/lambe/module/factory_bridge.go` projects one Lambe supervisor `View`
 (`Snapshot`, `Queue`, `History`, `Notes`, daemon tick heartbeats, runs,
 attempts/steps, and `NeedsHuman` gates) into the Factory tab's model. It is
 pure and deterministic: no I/O, no mutation of the input, every string passed
