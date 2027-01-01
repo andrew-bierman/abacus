@@ -154,6 +154,7 @@ type FactoryQueueItem struct {
 	ID       string           `json:"id"`
 	Title    string           `json:"title,omitempty"`
 	Blocked  bool             `json:"blocked,omitempty"`
+	Machine  string           `json:"machine,omitempty"`
 	Blockers []FactoryBlocker `json:"blockers,omitempty"`
 }
 

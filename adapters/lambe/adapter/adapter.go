@@ -756,11 +756,15 @@ func runQueue(args []string) int {
 		ID       string    `json:"id"`
 		Title    string    `json:"title,omitempty"`
 		Blocked  bool      `json:"blocked,omitempty"`
+		Machine  string    `json:"machine,omitempty"`
 		Blockers []blocker `json:"blockers,omitempty"`
 	}
 	items := make([]item, 0, len(q.Rows))
 	for _, row := range q.Rows {
 		it := item{ID: row.ID, Title: row.Title, Blocked: row.Blocked}
+		if q.stateAPI {
+			it.Machine = strings.TrimSpace(q.Daemon.Machine)
+		}
 		for _, b := range row.Blockers {
 			it.Blockers = append(it.Blockers, blocker{ID: b.ID, Title: b.Title})
 		}
