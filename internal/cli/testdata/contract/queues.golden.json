@@ -65,7 +65,7 @@
       "machine": "operators-mac",
       "stalled": true,
       "workflow": "review",
-      "title": "Keep the basket when a session expires",
+      "title": "Email a receipt after checkout",
       "repo": "shop"
     }
   ],

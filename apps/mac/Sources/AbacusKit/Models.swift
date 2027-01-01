@@ -292,6 +292,8 @@ public struct QueueRun: Codable, Sendable, Equatable, Identifiable {
     public var machine: String?
     public var workflow: String?
     public var stalled: Bool?
+    public var title: String?
+    public var repo: String?
     public var id: String { issue }
 }
 
@@ -305,6 +307,10 @@ public struct QueueAttention: Codable, Sendable, Equatable, Identifiable {
     public var issue: String
     public var reason: String?
     public var detail: String?
+    public var title: String?
+    public var repo: String?
+    /// The smaller tasks the factory proposes when this one is too big.
+    public var parts: [String]?
     public var id: String { issue }
 }
 
@@ -352,6 +358,8 @@ public struct AgentSubagent: Codable, Sendable, Equatable {
     public var name: String
     public var state: String?
     public var tokens: Int?
+    public var started: String?
+    public var lastActivity: String?
 }
 
 public struct AgentTerm: Codable, Sendable, Equatable {
@@ -391,6 +399,10 @@ public struct Agent: Codable, Sendable, Equatable, Identifiable {
     public var ports: [AgentPort]?
     public var children: [AgentChild]?
     public var subagents: [AgentSubagent]?
+    /// The session's title, when the harness gives it one.
+    public var name: String?
+    /// The background agents running now; `subagents` also holds finished ones.
+    public var background: [AgentSubagent]?
 }
 
 public struct RateLimit: Codable, Sendable, Equatable {

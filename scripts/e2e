@@ -480,8 +480,16 @@ class Journeys(unittest.TestCase):
                 proc.wait()
 
     def test_tui_and_monitor_in_real_pty(self):
-        tui_out = self.run_pty(
+        home_out = self.run_pty(
             ["tui", "--demo"],
+            wait_for="Needs you",
+            follow_up=(b"v", "[Board]"),
+        )
+        for token in ("Working now", "Done today"):
+            self.assertIn(token, home_out)
+
+        tui_out = self.run_pty(
+            ["tui", "--demo", "--tab", "board"],
             wait_for="[Board]",
             follow_up=(b"\t", "[Tasks]"),
         )
