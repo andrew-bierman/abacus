@@ -164,7 +164,7 @@ func runMachines(args []string, bin, statusFile string, includeMobile bool) int 
 	}
 	emit(map[string]any{
 		"schema_version": 1,
-		"machines":      machines,
+		"machines":       machines,
 		"skipped_mobile": skipped,
 	})
 	return 0
@@ -175,7 +175,7 @@ type machine struct {
 	DNSName string   `json:"dns_name,omitempty"`
 	IPs     []string `json:"ips,omitempty"`
 	Online  bool     `json:"online"`
-	OS      string  `json:"os,omitempty"`
+	OS      string   `json:"os,omitempty"`
 	Source  string   `json:"source,omitempty"`
 }
 
@@ -251,7 +251,7 @@ func parseStatusJSON(raw []byte, includeMobile bool) ([]machine, int) {
 			IPs:     p.TailscaleIPs,
 			Online:  true,
 			OS:      osClean,
-			Source: "tailscale",
+			Source:  "tailscale",
 		})
 	}
 	sort.Slice(machines, func(i, j int) bool { return machines[i].Name < machines[j].Name })

@@ -53,7 +53,7 @@ func TestMachinesFiltersOfflineMobileAndSelf(t *testing.T) {
 	})
 	var doc struct {
 		SchemaVersion int `json:"schema_version"`
-		Machines       []struct {
+		Machines      []struct {
 			Name    string   `json:"name"`
 			DNSName string   `json:"dns_name"`
 			IPs     []string `json:"ips"`

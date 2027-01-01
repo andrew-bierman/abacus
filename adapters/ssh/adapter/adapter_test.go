@@ -67,11 +67,11 @@ func TestExecRunsArgvWithoutShell(t *testing.T) {
 	})
 	var doc struct {
 		SchemaVersion int      `json:"schema_version"`
-		Host           string  `json:"host"`
-		Argv           []string `json:"argv"`
-		Exit           int     `json:"exit"`
-		Stdout         string   `json:"stdout"`
-		Stderr         string  `json:"stderr"`
+		Host          string   `json:"host"`
+		Argv          []string `json:"argv"`
+		Exit          int      `json:"exit"`
+		Stdout        string   `json:"stdout"`
+		Stderr        string   `json:"stderr"`
 	}
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatal(err)

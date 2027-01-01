@@ -122,10 +122,10 @@ func runVersion(args []string) int {
 		}
 	}
 	emit(map[string]any{
-		"version":    version,
+		"version":     version,
 		"api_version": 1,
 		"capabilities": map[string]any{
-			"exec":     true,
+			"exec":      true,
 			"read_only": true,
 		},
 	})

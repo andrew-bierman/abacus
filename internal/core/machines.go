@@ -54,8 +54,8 @@ func (c MachinesCapabilities) Has(cap string) bool {
 // the caller passed --include-mobile.
 type MachinesDoc struct {
 	SchemaVersion int       `json:"schema_version"`
-	Machines      []Machine  `json:"machines"`
-	SkippedMobile int      `json:"skipped_mobile,omitempty"`
+	Machines      []Machine `json:"machines"`
+	SkippedMobile int       `json:"skipped_mobile,omitempty"`
 }
 
 // Machine is one discovered machine. Name is the host name (never a URL);
@@ -63,12 +63,12 @@ type MachinesDoc struct {
 // source has none; IPs are the addresses the source reports, in source
 // order; Source names the discovery source (e.g. "tailscale").
 type Machine struct {
-	Name     string   `json:"name"`
-	DNSName  string  `json:"dns_name,omitempty"`
-	IPs      []string `json:"ips,omitempty"`
-	Online   bool    `json:"online"`
-	OS       string  `json:"os,omitempty"`
-	Source   string  `json:"source,omitempty"`
+	Name    string   `json:"name"`
+	DNSName string   `json:"dns_name,omitempty"`
+	IPs     []string `json:"ips,omitempty"`
+	Online  bool     `json:"online"`
+	OS      string   `json:"os,omitempty"`
+	Source  string   `json:"source,omitempty"`
 }
 
 // MachineExecDoc is the answer to `exec <host> -- <argv...> --json`: one
@@ -77,10 +77,10 @@ type Machine struct {
 // the remote command's output, verbatim.
 type MachineExecDoc struct {
 	SchemaVersion int      `json:"schema_version"`
-	Host           string   `json:"host"`
-	Argv           []string `json:"argv"`
-	Exit           int     `json:"exit"`
-	Stdout         string  `json:"stdout"`
-	Stderr         string  `json:"stderr"`
-	DurationMS     int64    `json:"duration_ms"`
+	Host          string   `json:"host"`
+	Argv          []string `json:"argv"`
+	Exit          int      `json:"exit"`
+	Stdout        string   `json:"stdout"`
+	Stderr        string   `json:"stderr"`
+	DurationMS    int64    `json:"duration_ms"`
 }
