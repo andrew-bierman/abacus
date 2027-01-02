@@ -8,6 +8,7 @@
 
 # go_linked_packages ROOT OS ARCH -> lines "module<TAB>version<TAB>module dir<TAB>package dir",
 # sorted, std and the main module excluded.
+# shellcheck disable=SC2016 # the go list template is not for the shell to expand
 go_linked_packages() {
   local root="$1" os="$2" arch="$3"
   # -buildvcs=false, as the build has: a list needs no VCS stamp.

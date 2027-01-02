@@ -72,5 +72,6 @@ if [ "$archs" != "$xcode_arch" ]; then
 fi
 sparkle="$work/build/SourcePackages/checkouts/Sparkle/LICENSE"
 [ -s "$sparkle" ] || { echo "no Sparkle LICENSE at $sparkle" >&2; exit 1; }
+# shellcheck disable=SC2016 # the backticks are markdown
 { printf '\n## Sparkle\n\nLicense file `LICENSE`:\n\n```text\n'; cat "$sparkle"; printf '\n```\n'; } >>"$notices"
 ditto "$app" "$out/Abacus.app"
