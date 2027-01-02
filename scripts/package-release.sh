@@ -53,7 +53,9 @@ fi
 
 mkdir -p "$out"
 rm -f "$out/SHA256SUMS" # a stale file must never describe a different build
-work="$(mktemp -d "${TMPDIR:-$HOME/.cache/abacus-addons/tmp}/abacus-package.XXXXXX")"
+tmp_root="${TMPDIR:-$HOME/.cache/abacus-addons/tmp}"
+mkdir -p "$tmp_root" # a fresh build server has no such folder
+work="$(mktemp -d "$tmp_root/abacus-package.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/out"
 
