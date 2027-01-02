@@ -45,6 +45,10 @@ bin=$stage/abacus
 [ ! -L "$stage" ] && [ ! -L "$bin" ] && [ -f "$bin" ] && [ -x "$bin" ] \
   || die "missing or unusable executable: $stem/abacus"
 
+for f in LICENSE THIRD_PARTY_NOTICES.md; do
+  [ -s "$stage/$f" ] || die "missing or empty: $stem/$f"
+done
+
 run_abacus() (
   cd "$work/run" || exit 1
   exec env -i PATH="$PATH" HOME="$work/home" \
@@ -87,9 +91,10 @@ then
 fi
 
 run_abacus doctor --json > "$work/doctor.json" || true
-jq -e '[.. | objects | select(has("verified") and has("total") and has("embedded"))][0]
-       | .embedded == true and .total >= 5 and .verified == .total and ((.unusable // []) | length == 0)' "$work/doctor.json" >/dev/null \
-  || die "built-in tools are not all verified"
+# No tool is bundled, so a fresh HOME has none installed; none may be unusable.
+jq -e '[.. | objects | select(has("line") and has("total") and has("verified"))][0]
+       | .total >= 4 and ((.unusable // []) | length == 0)' "$work/doctor.json" >/dev/null \
+  || die "add-on summary is wrong in the archive"
 if [ "$signed" = "--signed" ]; then
   codesign --verify --strict "$bin"
   spctl --assess --type execute "$bin" 2>&1 || true # a bare CLI is "not an app" to spctl; informational only

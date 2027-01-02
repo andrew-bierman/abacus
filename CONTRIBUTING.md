@@ -106,10 +106,10 @@ A test that fails and then passes with no code change is a flake. Do not rerun i
 ## Licensing
 
 abacus is GPL-3.0-or-later (see `LICENSE`). Source files carry no per-file license header: the
-repository-level `LICENSE` and the generated `THIRD_PARTY_NOTICES.md` are the notice.
-Add-on pins live in `internal/core/pins.go`; the release SBOM lists them
-archive and inside the binary (`abacus licenses` prints them). Contributions are accepted under the same
-license. A new dependency or add-on needs a compatible license and an entry in
+repository-level `LICENSE` is the notice. Release packaging writes `THIRD_PARTY_NOTICES.md`,
+the license texts of the third-party code that ships, into every archive, Linux package and the Mac app.
+Add-on pins live in `internal/core/pins.go`; the release SBOM and `abacus licenses` list them.
+Contributions are accepted under the same license. A new dependency or add-on needs a compatible license and an entry in
 `docs/built-in-tools.md`; see [docs/dependency-policy.md](docs/dependency-policy.md).
 
 ## Releasing

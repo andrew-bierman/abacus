@@ -216,7 +216,7 @@ Run `scripts/e2e` on Linux or macOS with Python 3.9+ and the Go toolchain in `go
 - [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) (BSD-3-Clause): reads OpenCode's session database, linked in.
 - [sigstore-go](https://github.com/sigstore/sigstore-go) (Apache-2.0): verifies the build attestation in `abacus update`, linked in.
 - The other Go libraries linked into the binary (Bubble Tea, Bubbles, Lip Gloss and the Charm terminal
-  packages, termenv and the rest) are listed with their license texts in
-  [docs/built-in-tools.md](docs/built-in-tools.md) and by `abacus licenses`.
+  packages, termenv and the rest) ship their license texts in `THIRD_PARTY_NOTICES.md`, in the release
+  archives, Linux packages and Mac app.
 - [agent-deck](https://github.com/asheshgoplani/agent-deck) and [agentsview](https://github.com/wesm/agentsview)
   (MIT): read as references for telling what an agent is doing from its files; no code was used.

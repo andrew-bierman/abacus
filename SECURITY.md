@@ -27,7 +27,7 @@ that makes abacus run a command, write a file or send data the user did not conf
 described in `docs/threat-model.md`, `docs/tool-contract.md` and `docs/built-in-tools.md` (including the threat model).
 
 Out of scope: vulnerabilities in the add-ons themselves (report those to their projects;
-`THIRD_PARTY_NOTICES.md` lists them), and attacks that already require write access to the
+`abacus licenses` lists them), and attacks that already require write access to the
 user's own account, home directory or tracker.
 
 ## Vulnerability scanning

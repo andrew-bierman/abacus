@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Debian and RPM packages from one bundled Linux release archive.
+# Build Debian and RPM packages from one Linux release archive.
 
 package_error() {
   printf '%s: %s\n' "${0##*/}" "$*" >&2
@@ -63,25 +63,17 @@ with tarfile.open(archive, "r:gz") as bundle:
         seen.add(member.name)
 
         relative = parts[1:]
-        target = stage.joinpath(*relative)
-        if not relative or relative[0] == "third_party":
-            if member.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-                continue
-            allowed_file = len(relative) > 1
-        else:
-            allowed_file = len(relative) == 1 and relative[0] in required_files
-
-        if not allowed_file or member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or member.size == 0:
+        if not relative and member.isdir():
+            continue
+        if (len(relative) != 1 or relative[0] not in required_files
+                or member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or member.size == 0):
             sys.exit(f"invalid archive payload: {member.name!r}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with bundle.extractfile(member) as source, target.open("xb") as output:
+        stage.mkdir(parents=True, exist_ok=True)
+        with bundle.extractfile(member) as source, (stage / relative[0]).open("xb") as output:
             shutil.copyfileobj(source, output)
 
 if any(not (stage / name).is_file() for name in required_files):
     sys.exit("archive is missing abacus, LICENSE or THIRD_PARTY_NOTICES.md")
-if not any(path.is_file() for path in (stage / "third_party").rglob("*")):
-    sys.exit("archive is missing third-party licenses")
 PY
 }
 
@@ -90,7 +82,6 @@ stage_package_payload() {
   install -Dm0755 "$payload/abacus" "$dest/usr/bin/abacus"
   install -d -m0755 "$docs"
   install -m0644 "$payload/LICENSE" "$payload/THIRD_PARTY_NOTICES.md" "$docs/"
-  cp -R -- "$payload/third_party" "$docs/"
 }
 
 build_linux_packages() {
@@ -112,8 +103,8 @@ Upstream-Name: Abacus
 Source: https://github.com/andrew-bierman/abacus
 
 Abacus is copyright its contributors and licensed under GPL-3.0-or-later.
-The license text, third-party notices, and accompanying licenses are shipped
-as LICENSE, THIRD_PARTY_NOTICES.md, and third_party/ in this directory.
+The license text is shipped as LICENSE, and the notices and license texts of
+the linked third-party code as THIRD_PARTY_NOTICES.md, in this directory.
 COPYRIGHT
   install -d -m0755 "$deb/DEBIAN"
   cat >"$deb/DEBIAN/control" <<CONTROL

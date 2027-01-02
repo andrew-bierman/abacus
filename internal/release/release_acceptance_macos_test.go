@@ -32,14 +32,14 @@ func TestMacOSReleaseAcceptance(t *testing.T) {
 	const invalidStatus = "invalid output from abacus status --demo --json"
 	const validStatus = "{\"project\":{},\"demo\":true}"
 	tests := []struct {
-		name            string
-		archiveProblem  string
-		versionOutput   string
-		versionExit     int
-		statusOutput    string
-		statusExit      int
-		unverifiedTools bool
-		wantError       string
+		name           string
+		archiveProblem string
+		versionOutput  string
+		versionExit    int
+		statusOutput   string
+		statusExit     int
+		unusableTool   bool
+		wantError      string
 	}{
 		{name: "valid"},
 		{name: "missing archive", archiveProblem: "missing", wantError: "archive is missing or unreadable"},
@@ -62,7 +62,8 @@ func TestMacOSReleaseAcceptance(t *testing.T) {
 		{name: "false demo", statusOutput: "{\"demo\":false}", wantError: invalidStatus},
 		{name: "string demo", statusOutput: "{\"demo\":\"true\"}", wantError: invalidStatus},
 		{name: "numeric demo", statusOutput: "{\"demo\":1}", wantError: invalidStatus},
-		{name: "unverified bundled tools", unverifiedTools: true, wantError: "built-in tools are not all verified"},
+		{name: "unusable add-on", unusableTool: true, wantError: "add-on summary is wrong"},
+		{name: "missing notices", archiveProblem: "notices", wantError: "missing or empty: " + stem + "/THIRD_PARTY_NOTICES.md"},
 	}
 
 	script := filepath.Join(scriptsDir(t), "release-acceptance-macos.sh")
@@ -80,13 +81,15 @@ func TestMacOSReleaseAcceptance(t *testing.T) {
 			if status == "" {
 				status = validStatus
 			}
-			verifiedTools := 5
-			if tt.unverifiedTools {
-				verifiedTools--
+			unusable := "[]"
+			if tt.unusableTool {
+				unusable = `["bd"]`
 			}
-			fixture := fmt.Sprintf(macOSAcceptanceFixture, version, tt.versionExit, status, tt.statusExit, verifiedTools)
+			fixture := fmt.Sprintf(macOSAcceptanceFixture, version, tt.versionExit, status, tt.statusExit, unusable)
 			executable := member{name: stem + "/abacus", body: fixture}
 			decoy := member{name: "elsewhere/abacus", body: fixture}
+			license := member{name: stem + "/LICENSE", body: "license"}
+			notices := member{name: stem + "/THIRD_PARTY_NOTICES.md", body: "notices"}
 			var contents []byte
 			switch tt.archiveProblem {
 			case "tar":
@@ -95,9 +98,11 @@ func TestMacOSReleaseAcceptance(t *testing.T) {
 				contents = tarGz(t, decoy)
 			case "symlink":
 				link := member{name: executable.name, typ: tar.TypeSymlink, link: "../" + decoy.name}
-				contents = tarGz(t, decoy, link)
+				contents = tarGz(t, decoy, link, license, notices)
+			case "notices":
+				contents = tarGz(t, executable, license)
 			default:
-				contents = tarGz(t, executable)
+				contents = tarGz(t, executable, license, notices)
 			}
 			if tt.archiveProblem != "missing" {
 				must(t, os.WriteFile(filepath.Join(dir, archiveName), contents, 0o600))
@@ -173,7 +178,7 @@ case "$*" in
 STATUS
     exit %d ;;
   'doctor --json')
-    echo '{"tools":{"embedded":true,"total":5,"verified":%d}}' ;;
+    echo '{"overview":{"addons":{"line":"add-ons","total":5,"verified":0,"unusable":%s}}}' ;;
   *) exit 2 ;;
 esac
 `

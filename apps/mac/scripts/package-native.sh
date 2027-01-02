@@ -57,7 +57,21 @@ if [ "$archs" != "$xcode_arch" ]; then
   done
 fi
 mkdir -p "$app/Contents/Resources"
-for item in LICENSE THIRD_PARTY_NOTICES.md third_party; do
-  ditto "$work/$name/$item" "$app/Contents/Resources/$item"
-done
+ditto "$work/$name/LICENSE" "$app/Contents/Resources/LICENSE"
+# The app's notices: the engine's (both architectures' when the linked modules differ), then
+# Sparkle's, which the app embeds. Sparkle's LICENSE also covers the code it includes.
+notices="$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
+cp "$work/$name/THIRD_PARTY_NOTICES.md" "$notices"
+if [ "$archs" != "$xcode_arch" ]; then
+  other=amd64
+  [ "$arch" != amd64 ] || other=arm64
+  other_notices="$work/abacus_${version}_darwin_$other/THIRD_PARTY_NOTICES.md"
+  if ! cmp -s <(sed "s|darwin/$arch|darwin|" "$notices") <(sed "s|darwin/$other|darwin|" "$other_notices"); then
+    { echo; cat "$other_notices"; } >>"$notices"
+  fi
+fi
+sparkle="$work/build/SourcePackages/checkouts/Sparkle/LICENSE"
+[ -s "$sparkle" ] || { echo "no Sparkle LICENSE at $sparkle" >&2; exit 1; }
+# shellcheck disable=SC2016 # the backticks are markdown
+{ printf '\n## Sparkle\n\nLicense file `LICENSE`:\n\n```text\n'; cat "$sparkle"; printf '\n```\n'; } >>"$notices"
 ditto "$app" "$out/Abacus.app"

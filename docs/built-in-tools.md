@@ -88,6 +88,9 @@ add-on pins (name, version, license, sha256 of each pinned download) via
 ## How the binary is built
 
 `make build` is a plain `go build -o bin/abacus ./cmd/abacus`. The release
-workflow builds the four archives the same way; there is no embed step, no
-bun, and no third-party notices inside the binary. `abacus licenses` lists
-the Go modules linked into the binary.
+workflow builds the four archives the same way; there is no embed step and no
+bun. Each release archive carries `THIRD_PARTY_NOTICES.md`, the license texts of
+the Go code linked into that platform's binary, generated from `go list -deps`
+by `scripts/lib/golicenses.sh` (packaging fails on a module with no license
+file). The `.deb` and `.rpm` install it, and the Mac app adds Sparkle's license
+to it. `abacus licenses` lists the add-on pins.

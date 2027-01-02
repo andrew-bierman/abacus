@@ -44,6 +44,11 @@ for binary in "$helper" "$main"; do
     for a in arm64 x86_64; do lipo "$binary" -verify_arch "$a"; done
   fi
 done
+[ -s "$app/Contents/Resources/LICENSE" ]
+for heading in "# Third-party notices" "## Go standard library and runtime" "## Sparkle"; do
+  grep -qxF "$heading" "$app/Contents/Resources/THIRD_PARTY_NOTICES.md" ||
+    { echo "the app's THIRD_PARTY_NOTICES.md lacks '$heading'" >&2; exit 1; }
+done
 for key in CFBundleShortVersionString CFBundleVersion; do
   [ "$(plutil -extract "$key" raw -o - "$app/Contents/Info.plist")" = "$version" ]
 done

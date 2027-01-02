@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Build the release archives: one abacus binary per platform, nothing else inside.
+# Build the release archives: one abacus binary per platform, with its license and notices.
 #
 #   scripts/package-release.sh VERSION [--platforms "darwin-arm64 linux-amd64"] [--out DIR]
 #
 # For each platform it builds abacus with `go build` (no tools are bundled: add-ons are
 # installed on demand with `abacus addon install`, pinned and sha256-verified) and lays
 # the archive out as
-#   abacus_VERSION_OS_ARCH/{abacus, LICENSE}
+#   abacus_VERSION_OS_ARCH/{abacus, LICENSE, THIRD_PARTY_NOTICES.md}
+# THIRD_PARTY_NOTICES.md holds the license texts of the Go code linked into that platform's
+# binary (scripts/lib/golicenses.sh); the build fails when a linked module has no license file.
 # Archives are built in a work directory and moved into DIR only after every platform
 # succeeded, so DIR never holds a partial release. Nothing is published, tagged or
 # uploaded; the maintainer does that with the files left in DIR.
@@ -19,6 +21,8 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="$root/dist"
 platforms="darwin-amd64 darwin-arm64 linux-amd64 linux-arm64"
+# shellcheck source=lib/golicenses.sh
+source "$root/scripts/lib/golicenses.sh"
 
 [ $# -ge 1 ] || { echo "usage: $0 VERSION [--platforms \"darwin-arm64 ...\"] [--out DIR]" >&2; exit 2; }
 version="${1#v}"; shift
@@ -79,7 +83,9 @@ for p in $platforms; do
       -ldflags "-s -w -X main.version=$version" -o "$stage/abacus" ./cmd/abacus
   fi
   cp "$root/LICENSE" "$stage/"
-  chmod 0644 "$stage/LICENSE"
+  go_notices "$root" "$os" "$arch" >"$stage/THIRD_PARTY_NOTICES.md" ||
+    { echo "cannot write the third-party notices for $p" >&2; exit 1; }
+  chmod 0644 "$stage/LICENSE" "$stage/THIRD_PARTY_NOTICES.md"
   chmod 0755 "$stage/abacus"
   find "$stage" -type d -exec chmod 0755 {} +
   echo "   abacus binary: $(wc -c <"$stage/abacus" | tr -d ' ') bytes"

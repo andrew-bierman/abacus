@@ -152,6 +152,18 @@ func licenseGateLinked(t *testing.T) map[string]string {
 	t.Helper()
 	linked := map[string]string{}
 	for _, p := range [][2]string{{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "amd64"}, {"darwin", "arm64"}} {
+		for m, v := range licenseGateLinkedFor(t, p[0], p[1]) {
+			linked[m] = v
+		}
+	}
+	return linked
+}
+
+// licenseGateLinkedFor is the modules compiled into cmd/abacus for one platform.
+func licenseGateLinkedFor(t *testing.T, goos, goarch string) map[string]string {
+	t.Helper()
+	linked := map[string]string{}
+	for _, p := range [][2]string{{goos, goarch}} {
 		cmd := exec.Command("go", "list", "-deps", "-f", `{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Version}}{{end}}{{end}}`, "./cmd/abacus")
 		cmd.Dir = filepath.Join("..", "..")
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+p[0], "GOARCH="+p[1])

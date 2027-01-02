@@ -245,7 +245,7 @@ jobs:
             HOME="$d/home" XDG_STATE_HOME="$d/state" XDG_CONFIG_HOME="$d/config" XDG_DATA_HOME="$d/data" "$bin" version | grep -qF "$VERSION"
           done
           ls signed
-      # The packaged-archive acceptance (checksum, `version`, `status --demo`, every built-in tool verified,
+      # The packaged-archive acceptance (checksum, `version`, `status --demo`, the add-on summary, license notices,
       # codesign) on the darwin/arm64 archive, on this already-running runner. A failure fails this job, so
       # publish never runs (its needs gate). SHA256SUMS does not exist yet: this sums file covers only that archive.
       - name: release acceptance (darwin/arm64)
