@@ -11,8 +11,9 @@ import (
 )
 
 type stubActor struct {
-	sent []core.ActionRequest
-	fail bool // the next apply has an unknown outcome
+	sent   []core.ActionRequest
+	fail   bool  // the next apply has an unknown outcome
+	refuse error // every request is refused with this
 }
 
 func (a *stubActor) ActionsSupported(context.Context) error { return nil }
@@ -21,6 +22,9 @@ func (a *stubActor) ActionArgv(r core.ActionRequest) ([]string, error) {
 }
 func (a *stubActor) Act(_ context.Context, r core.ActionRequest) (core.ActionResult, error) {
 	a.sent = append(a.sent, r)
+	if a.refuse != nil {
+		return core.ActionResult{}, a.refuse
+	}
 	if r.Action == core.ActionAdd && r.Workflow == "" {
 		return core.ActionResult{}, &core.ActionError{Code: "unknown_workflow", Outcome: core.OutcomeNotApplied, Workflows: []string{"ship", "review"}}
 	}

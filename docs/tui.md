@@ -20,12 +20,40 @@ setup, press `s`"). Trackers found under your project folders are all shown toge
 command; `y` applies it once (audited), `n` or `esc` cancels. While a tab is guided, its other
 keys do nothing. Nothing is created or started without that `y`.
 
+## Home
+
+`abacus tui` opens on one screen that answers three questions. The tabs are behind `v`, and `0` comes back. A
+named tab (`--tab NAME`) opens that tab instead.
+
+- **Needs you**: what has stopped and waits for a person, why, and the key that acts on it. What holds up the
+  most queued tasks is first. A source abacus cannot read, or reads only in part, is listed here too, and cannot be dismissed. The top right says how the factory is: `ok`, `partly read`, `not read` or `not running`. When nothing needs you it says so.
+- **Working now**: factory runs, Omnigent sessions and coding agents that are running, with who is on it, the
+  step and for how long. Background agents of a Claude Code session are rows under the session. Idle sessions
+  are hidden until `i`. "May be waiting" is an agent with a tool call that has no answer yet: it runs, or it
+  asks for permission, and only Claude Code says which.
+- **Done today**: every pull request merged since midnight in your repositories, newest first. Dependency bots
+  are left out, and the factory's own say "by factory". It is read through `gh`, at most every five minutes.
+
+| Key | Action |
+| --- | --- |
+| `enter` | details; `esc` goes back |
+| `m` | merge an approved pull request. The confirm screen names the repository, number and title, and says when the merge deploys to production. Only the approved commit is merged: one that changed since is refused |
+| `s` | hand a task that is too big back to the factory, which files the smaller tasks. The confirm screen lists them; abacus files nothing itself |
+| `t` | hand a stopped task back to the factory |
+| `o` | open the pull request or session, or the row on its own tab |
+| `x` | dismiss a row; the same thing happening again is shown again. Under `i`, bring it back |
+| `i` | show or hide idle sessions and dismissed rows |
+| `/` | global search |
+| `v`, `tab` | the other views; `0` comes back |
+
+`m`, `s` and `t` change nothing before `y`.
+
 ## First run
 
-When abacus finds no tracker to read (and the session is not demo data), a first-run screen opens once over
-the tabs, like the Mac app's welcome. It shows what abacus found, from the same setup report as
+When nothing at all is set up (no tracker, no factory, no session, and no tab was asked for, and the session is
+not demo data), a first-run screen opens once, like the Mac app's welcome. It shows what abacus found, from the same setup report as
 `abacus setup`; the trackers it can already see (the ones opened recently, then those under your `roots` or
-`~/Code`); and the exact commands to run from a terminal (`abacus config set roots ~/Code`, `abacus setup`,
+`~/Code`; extra git worktrees of a project are left out); and the exact commands to run from a terminal (`abacus config set roots ~/Code`, `abacus setup`,
 `abacus tui --demo`). Keys: `enter` or `u` use the selected tracker (`up` `down` choose), which opens the
 confirm screen with the exact command and applies it only on `y` (`n` or `esc` cancels; nothing is created in
 your project, abacus only remembers the path); `d` looks at demo data instead; `c` or `esc` carries on to the

@@ -4,6 +4,7 @@ package lambe
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -98,6 +99,7 @@ type Module struct {
 	trackerKnown   bool // tracker holds a settled answer (success or failure)
 	trackerOK      bool // the settled answer had a usable tracker view
 	trackerProbing bool // a `lambe status -json` subprocess is in flight
+	trackerAsked   bool // `lambe status` was run at least once
 }
 
 // allowedArgv is the whole set of lambe argvs this module may run, all read-only:
@@ -290,7 +292,7 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 		return v, nil
 	}
 	opts := DiscoverOptions{StateDir: m.stateDir(ctx), Selector: m.selector(), Identity: m.o.Identity, PidAlive: m.o.PidAlive}
-	descs := DiscoverAll(opts)
+	descs, bad := discover(opts)
 	noLocal := len(descs) == 0
 
 	peers, peerCfgErr := m.loadPeers()
@@ -311,22 +313,36 @@ func (m *Module) Read(ctx context.Context) (View, error) {
 				if len(peers) > 0 && firstErr != nil {
 					tv.Skipped, tv.SkippedErr = len(peers), core.Sanitize(firstErr.Error())
 				}
+				addUnread(&tv, bad)
 				return tv, nil
 			}
 		}
 		if firstErr != nil {
 			return View{}, firstErr
 		}
+		if len(bad) > 0 {
+			return View{}, errors.New(bad[0])
+		}
 		return View{}, ErrNoDaemon
 	}
+	addUnread(&v, bad)
 	// A single selected local daemon is not a merge; keep its historical Daemons == 0.
-	if len(peers) == 0 && len(descs) == 1 && v.Daemons == 1 {
+	if len(peers) == 0 && len(descs) == 1 && v.Daemons == 1 && len(bad) == 0 {
 		v.Daemons = 0
 	}
 	if peerCfgErr != "" {
 		v.Notes = append(v.Notes, peerCfgNote(peerCfgErr))
 	}
 	return v, nil
+}
+
+// addUnread counts the daemons whose descriptor says nothing usable.
+func addUnread(v *View, bad []string) {
+	if len(bad) == 0 {
+		return
+	}
+	v.Skipped += len(bad)
+	v.SkippedErr = cmp.Or(v.SkippedErr, core.Sanitize(bad[0]))
 }
 
 func peerCfgNote(err string) string {
@@ -433,6 +449,7 @@ func (m *Module) readSources(ctx context.Context, srcs []stateSource) (View, err
 				out.History.Runs = make([]HistoryRun, 0, totalHistory)
 			}
 		}
+		out.LocalNames = append(out.LocalNames, v.LocalNames...)
 		if out.Queue.AsOf == "" && v.Queue.AsOf != "" {
 			out.Queue.AsOf = v.Queue.AsOf
 		}
@@ -500,6 +517,7 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 			}
 		}
 	}
+	readWholeApprovals(ctx, c, snap.NeedsHuman)
 	v := View{Snapshot: snap}
 	var qErr, hErr error
 	var wg sync.WaitGroup
@@ -522,18 +540,13 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	var origin core.Origin
 	if s.desc != nil {
 		origin.Instance = s.desc.Instance
+		if machine != "" {
+			v.LocalNames = []string{machine}
+		}
 	} else {
 		origin.ReadOnly = ReadOnlyPeer
 	}
-	for i := range v.Snapshot.Runs {
-		v.Snapshot.Runs[i].Origin = origin
-	}
-	for i := range v.Snapshot.NeedsHuman {
-		v.Snapshot.NeedsHuman[i].Origin, v.Snapshot.NeedsHuman[i].Machine = origin, machine
-	}
-	for i := range v.Queue.Rows {
-		v.Queue.Rows[i].Origin, v.Queue.Rows[i].Machine = origin, machine
-	}
+	stampOrigin(&v, origin, machine)
 	notes := healthNotes(v, m.now())
 	if label != "" && len(notes) > 0 {
 		prefix := "peer " + core.Sanitize(label) + ": "
@@ -543,6 +556,39 @@ func (m *Module) readSource(ctx context.Context, s stateSource) (View, error) {
 	}
 	v.Notes = notes
 	return v, nil
+}
+
+// readWholeApprovals puts back the end of an approval the state document cut short: the pull request
+// and the commit that was approved are in it. One that cannot be read stays as it was.
+func readWholeApprovals(ctx context.Context, c *Client, items []NeedsHuman) {
+	const most = 10 // a read each
+	n := 0
+	for i := range items {
+		cut, isCut := strings.CutSuffix(items[i].Detail, "…")
+		if !isCut || !strings.HasPrefix(cut, core.ApprovedPrefix) || n == most {
+			continue
+		}
+		n++
+		if all, err := c.LastGate(ctx, items[i].Issue); err == nil && strings.HasPrefix(all, cut) {
+			items[i].Detail = all
+		}
+	}
+}
+
+// stampOrigin writes on every row which daemon it is from, and the repository that daemon works in. It
+// runs before the text is sanitized, while the parts of a split are still one a line.
+func stampOrigin(v *View, origin core.Origin, machine string) {
+	_, repo, _ := strings.Cut(v.Snapshot.Daemon.Actor, "/") // one daemon a repository: lambe@machine/repo
+	for i := range v.Snapshot.Runs {
+		v.Snapshot.Runs[i].Origin, v.Snapshot.Runs[i].Repo = origin, repo
+	}
+	for i := range v.Snapshot.NeedsHuman {
+		x := &v.Snapshot.NeedsHuman[i]
+		x.Origin, x.Machine, x.Repo, x.Parts = origin, machine, repo, core.SplitParts(x.Reason)
+	}
+	for i := range v.Queue.Rows {
+		v.Queue.Rows[i].Origin, v.Queue.Rows[i].Machine = origin, machine
+	}
 }
 
 func wrapSourceErr(peerName string, err error) error {
@@ -618,7 +664,7 @@ func (m *Module) readTracker(ctx context.Context) (View, bool) {
 		m.mu.Unlock()
 		return v, ok
 	}
-	m.trackerProbing = true
+	m.trackerProbing, m.trackerAsked = true, true
 	m.mu.Unlock()
 
 	args := []string{"status", "-json"}
@@ -628,14 +674,8 @@ func (m *Module) readTracker(ctx context.Context) (View, bool) {
 	out, exit, err := m.o.Runner.Run(ctx, bin, args...)
 	var v View
 	ok := false
-	if err == nil && exit == 0 {
-		var s Snapshot
-		dec := json.NewDecoder(bytes.NewReader(out))
-		if dec.Decode(&s) == nil && s.SchemaVersion == 1 && dec.Decode(&struct{}{}) == io.EOF {
-			v = View{Snapshot: s, Source: SourceTracker}
-			sanitizeView(&v)
-			ok = true
-		}
+	if err == nil {
+		v, ok = trackerView(out, exit)
 	}
 	m.mu.Lock()
 	m.trackerProbing = false
@@ -659,6 +699,54 @@ func (m *Module) readTracker(ctx context.Context) (View, bool) {
 	}
 	m.mu.Unlock()
 	return v, ok
+}
+
+// trackerView reads the answer of `lambe status -json`. A config with several stores answers one document
+// a store, and exits 1 when some could not be read: those are counted in Skipped, with why.
+func trackerView(out []byte, exit int) (View, bool) {
+	var d struct {
+		Snapshot
+		Stores []struct {
+			Name     string    `json:"name"`
+			Error    string    `json:"error"`
+			Snapshot *Snapshot `json:"snapshot"`
+		} `json:"stores"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(out))
+	if dec.Decode(&d) != nil || d.SchemaVersion != 1 || dec.Decode(&struct{}{}) != io.EOF {
+		return View{}, false
+	}
+	if exit != 0 && (exit != 1 || len(d.Stores) == 0) {
+		return View{}, false
+	}
+	v := View{Snapshot: d.Snapshot, Source: SourceTracker}
+	for _, s := range d.Stores {
+		if s.Error != "" || s.Snapshot == nil || s.Snapshot.SchemaVersion != 1 {
+			if v.Skipped++; v.SkippedErr == "" {
+				v.SkippedErr = s.Name + ": " + cmp.Or(s.Error, "no snapshot abacus understands")
+			}
+			continue
+		}
+		one := View{Snapshot: *s.Snapshot}
+		stampOrigin(&one, core.Origin{}, "")
+		v.Snapshot.Runs = append(v.Snapshot.Runs, one.Snapshot.Runs...)
+		v.Snapshot.NeedsHuman = append(v.Snapshot.NeedsHuman, one.Snapshot.NeedsHuman...)
+	}
+	v.Stores = len(d.Stores)
+	sanitizeView(&v)
+	return v, true
+}
+
+// trackerFailed is why a Lambe that is installed and set up told nothing at all: no daemon runs, and
+// `lambe status` gave no answer either. It is nil when there is simply no factory here.
+func (m *Module) trackerFailed(ctx context.Context) error {
+	m.mu.Lock()
+	failed := m.trackerAsked && !m.trackerOK // also one that is slow: abacus gave up, and knows nothing
+	m.mu.Unlock()
+	if !failed || m.Guide(ctx) != nil {
+		return nil
+	}
+	return errors.New("no supervisor is running, and `lambe status` gave no answer")
 }
 
 // unsettled reports a command that was cancelled, timed out or never started: no answer about the tracker.
@@ -786,6 +874,26 @@ func (m *Module) queuesFromAdapter(ctx context.Context) (core.QueuesReport, bool
 	return rep, true
 }
 
+func skippedText(v View) string {
+	what, total := "run daemons", v.Skipped+v.Daemons
+	if v.Stores > 0 {
+		what, total = "stores", max(v.Stores, v.Skipped)
+	}
+	return fmt.Sprintf("%d of %d %s could not be read: %s", v.Skipped, total, what, core.Sanitize(v.SkippedErr))
+}
+
+// unread is what is missing from a view that was read, or "". Work may wait there that nobody sees.
+func unread(v View) string {
+	var why []string
+	if v.Skipped > 0 {
+		why = append(why, skippedText(v))
+	}
+	if v.QueueErr != "" {
+		why = append(why, "queue unavailable: "+core.Sanitize(v.QueueErr))
+	}
+	return strings.Join(why, "; ")
+}
+
 func queuesReport(v View, demo bool) core.QueuesReport {
 	src := core.SourceLive
 	switch {
@@ -809,7 +917,7 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 		why = append(why, "queue unavailable: "+core.Sanitize(v.QueueErr))
 	}
 	if v.Skipped > 0 { // runs are missing from this view: never shown as healthy
-		why = append(why, fmt.Sprintf("%d of %d run daemons could not be read: %s", v.Skipped, v.Skipped+v.Daemons, core.Sanitize(v.SkippedErr)))
+		why = append(why, skippedText(v))
 	}
 	for _, n := range v.Notes {
 		why = append(why, core.Sanitize(n))
@@ -820,7 +928,7 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	if len(v.Snapshot.Runs) > 0 {
 		r.Runs = make([]core.QueueRun, 0, len(v.Snapshot.Runs))
 		for _, x := range v.Snapshot.Runs {
-			r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow, Origin: x.Origin})
+			r.Runs = append(r.Runs, core.QueueRun{Issue: x.Issue, State: x.RunState(), Phase: x.Phase, Machine: x.Machine, Stalled: x.Stalled, Workflow: x.Workflow, Title: x.Title, Repo: x.Repo, Origin: x.Origin})
 		}
 	}
 	if len(v.Queue.Rows) > 0 {
@@ -832,7 +940,7 @@ func queuesReport(v View, demo bool) core.QueuesReport {
 	if len(v.Snapshot.NeedsHuman) > 0 {
 		r.Attention = make([]core.Attention, 0, len(v.Snapshot.NeedsHuman))
 		for _, x := range v.Snapshot.NeedsHuman {
-			r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail, Machine: x.Machine, Origin: x.Origin})
+			r.Attention = append(r.Attention, core.Attention{Issue: x.Issue, Reason: x.Reason, Detail: x.Detail, Machine: x.Machine, Title: x.Title, Repo: x.Repo, Parts: x.Parts, Origin: x.Origin})
 		}
 	}
 	if len(v.History.Runs) > 0 {

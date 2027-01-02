@@ -2,6 +2,8 @@ package lambe
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -89,7 +91,7 @@ type FactoryBridgeResult struct {
 // report plus the age/actor/since/blocker maps BuildFactorySnapshot reads.
 // A zero now leaves durations to the daemon's own last_event_age strings.
 func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
-	in := core.FactoryInput{Queues: QueuesReportOf(v, false), Now: now}
+	in := core.FactoryInput{Queues: QueuesReportOf(v, false), Now: now, Unread: unread(v), LocalNames: v.LocalNames}
 	if len(v.Snapshot.Runs) > 0 {
 		in.RunAge = make(map[string]string, len(v.Snapshot.Runs))
 		in.RunActor = make(map[string]string, len(v.Snapshot.Runs))
@@ -138,6 +140,22 @@ func FactoryInputFromView(v View, now time.Time) core.FactoryInput {
 		}
 	}
 	return in
+}
+
+// FactoryInput reads every daemon and host the module knows, for the factory view: the Queues
+// report plus ages, actors and blockers (core.FactoryInputReader).
+func (m *Module) FactoryInput(ctx context.Context, now time.Time) (core.FactoryInput, error) {
+	v, err := m.ReadFleet(ctx)
+	if errors.Is(err, ErrNoDaemon) {
+		if why := m.trackerFailed(ctx); why != nil {
+			return core.FactoryInput{}, why
+		}
+		return core.FactoryInput{}, &core.NotConnectedError{Reason: NoDaemonReason, HowToConnect: m.StartHint()}
+	}
+	if err != nil {
+		return core.FactoryInput{}, errors.New(core.Sanitize(err.Error()))
+	}
+	return FactoryInputFromView(v, now), nil
 }
 
 // BuildFactoryBridge projects v into a FactorySnapshot and the anomaly, step
@@ -386,7 +404,10 @@ func runAge(r Run, now time.Time) string {
 	if d, ok := parseAge(r, now); ok {
 		return ageString(d)
 	}
-	return clean(r.LastEventAge)
+	if age := clean(r.LastEventAge); age != "n/a" { // the daemon's word for no event yet
+		return age
+	}
+	return ""
 }
 
 func ageStringFrom(raw string, now time.Time) string {

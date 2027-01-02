@@ -89,6 +89,9 @@
         "tone": {
           "type": "string"
         },
+        "url": {
+          "type": "string"
+        },
         "workflow": {
           "type": "string"
         }

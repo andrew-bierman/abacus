@@ -7,12 +7,14 @@ import (
 
 	"github.com/andrew-bierman/abacus/adapters/gc/adapter"
 	"github.com/andrew-bierman/abacus/adapters/lambe/adapter"
+	"github.com/andrew-bierman/abacus/adapters/omnigent/adapter"
 	"github.com/andrew-bierman/abacus/adapters/rex/adapter"
 	"github.com/andrew-bierman/abacus/adapters/ssh/adapter"
 	"github.com/andrew-bierman/abacus/adapters/tailscale/adapter"
 	"github.com/andrew-bierman/abacus/internal/app"
 	"github.com/andrew-bierman/abacus/internal/cli"
 	"github.com/andrew-bierman/abacus/internal/core"
+	"github.com/andrew-bierman/abacus/internal/pulls"
 	"github.com/andrew-bierman/abacus/internal/tui"
 )
 
@@ -25,6 +27,12 @@ func build(o cli.Options) *core.Registry {
 	return app.Build(o, e)
 }
 
+// factorySources is the adapters the factory view reads beside the Queues one. Only the
+// omnigent adapter knows where Omnigent keeps its server's address, so it is asked here.
+func factorySources(o cli.Options) []core.FactorySource {
+	return app.FactorySources(app.DefaultEnv(), o, omnigent.ServerURL())
+}
+
 func main() {
 	// A GUI app, launchd or cron starts us with a minimal PATH: take the login shell's, once, before any tool runs.
 	core.ApplyLoginPath(context.Background())
@@ -35,6 +43,7 @@ func main() {
 		FactoryAdapter: func(o cli.Options) []string {
 			return app.LambeAdapterArgv(app.DefaultEnv(), o)
 		},
+		FactorySources: factorySources,
 	}
 	// The cockpit asks (in the background, at most daily) whether a newer release exists; see cli.UpdateHint.
 	d.RunTUI = func(entries []core.Entry, tab string) error {
@@ -48,6 +57,7 @@ func main() {
 		}
 		opts := []tui.Option{
 			tui.WithSessions(sessions(true), sessions(false)),
+			tui.WithHome(func(a core.Audit) tui.PullClient { return pulls.New(a) }),
 			tui.WithSnapshotStore(core.DefaultSnapshotStore(version, os.Getenv)),
 			tui.WithUpdateHint(func(ctx context.Context) string { return cli.UpdateHint(ctx, d) }),
 		}
@@ -64,7 +74,7 @@ func main() {
 		}
 		opts = append(opts, tui.WithFactoryAdapter(func() []string {
 			return app.LambeAdapterArgv(app.DefaultEnv(), cli.Options{})
-		}))
+		}), tui.WithFactorySources(func() []core.FactorySource { return factorySources(cli.Options{}) }))
 		return tui.Run(entries, tab, opts...)
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "lambe" {
@@ -72,6 +82,9 @@ func main() {
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "gc" {
 		os.Exit(gc.Run(os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "omnigent" {
+		os.Exit(omnigent.Run(os.Args[3:]))
 	}
 	if len(os.Args) > 2 && os.Args[1] == "adapter" && os.Args[2] == "ssh" {
 		os.Exit(ssh.Run(os.Args[3:]))

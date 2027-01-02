@@ -2,11 +2,11 @@ package agents
 
 import "golang.org/x/sys/unix"
 
-// rexBlock reads REX_BLOCK of a process; one that cannot be inspected (another user's) has none.
-func rexBlock(pid int) string {
+// environOf is a process's environment; one that cannot be inspected (another user's) has none.
+func environOf(pid int) []byte {
 	b, err := unix.SysctlRaw("kern.procargs2", pid)
 	if err != nil || len(b) > maxEnviron {
-		return ""
+		return nil
 	}
-	return rexBlockOf(procargsEnviron(b))
+	return procargsEnviron(b)
 }

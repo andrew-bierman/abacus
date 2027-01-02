@@ -87,7 +87,7 @@ type AgentEvidence string
 
 const (
 	EvidenceMonitor    AgentEvidence = "monitor"    // a live session monitor that watches processes and sessions together
-	EvidenceHook       AgentEvidence = "hook"       // the harness itself announced it (reserved, a later step)
+	EvidenceHook       AgentEvidence = "hook"       // the harness itself says it (Claude Code, in its own state file)
 	EvidenceTranscript AgentEvidence = "transcript" // inferred from the session file's last records and age
 	EvidencePane       AgentEvidence = "pane"       // inferred from a terminal pane
 	EvidenceProcess    AgentEvidence = "process"    // a matching process exists; nothing is known about what it is doing
@@ -192,6 +192,9 @@ type Subagent struct {
 	Name   string `json:"name"`
 	State  string `json:"state,omitempty"` // free text from the harness ("working", "done")
 	Tokens *int64 `json:"tokens,omitempty"`
+	// Started and LastActivity are RFC 3339 in UTC, "" when unknown.
+	Started      string `json:"started,omitempty"`
+	LastActivity string `json:"last_activity,omitempty"`
 }
 
 // AgentGit is a repository's uncommitted work: files added (new or untracked) and files changed.
@@ -222,6 +225,7 @@ type Agent struct {
 	Model        string     `json:"model,omitempty"`
 	State        AgentState `json:"state"`
 	Task         string     `json:"task,omitempty"`
+	Name         string     `json:"name,omitempty"`          // the session's title, when the harness gives it one
 	LastActivity string     `json:"last_activity,omitempty"` // RFC 3339, UTC
 	Tokens       *int64     `json:"tokens,omitempty"`
 	CostUSD      *float64   `json:"cost_usd,omitempty"`
@@ -241,6 +245,14 @@ type Agent struct {
 	Ports    []AgentPort     `json:"ports,omitempty"`
 	Children []AgentChild    `json:"children,omitempty"`
 	Subs     []Subagent      `json:"subagents,omitempty"`
+	// Background is the background agents the session is running now, from its own files. Subs is every
+	// one a monitor knows of, finished ones too.
+	Background []Subagent `json:"background,omitempty"`
+	// WaitingFor is what the harness says it waits for a person to do; set only when it says so itself.
+	WaitingFor string `json:"waiting_for,omitempty"`
+	// OuterSession is the id of the session, in a program that runs agents (Omnigent), that this agent
+	// is. That program lists it too: see FactoryView, which counts it once. Not part of any document.
+	OuterSession string `json:"-"`
 }
 
 // Title is "Harness" for display.
@@ -650,6 +662,8 @@ func (a Agent) Clean() Agent {
 	a.Harness, a.Repo, a.Branch, a.Worktree, a.Cwd, a.Model = c(a.Harness), c(a.Repo), c(a.Branch), c(a.Worktree), c(a.Cwd), c(a.Model)
 	a.SessionID, a.LastActivity = c(a.SessionID), c(a.LastActivity)
 	a.Task = CleanAgentText(a.Task, maxAgentTask)
+	a.Name = CleanAgentText(a.Name, maxAgentTask)
+	a.WaitingFor = CleanAgentText(a.WaitingFor, maxAgentTask)
 	a.State = a.State.Normalize()
 	if a.Term != nil {
 		t := *a.Term
@@ -664,10 +678,14 @@ func (a Agent) Clean() Agent {
 	for i := range a.Ports {
 		a.Ports[i].Command = c(a.Ports[i].Command)
 	}
-	a.Subs = append([]Subagent(nil), a.Subs...)
-	for i := range a.Subs {
-		a.Subs[i].Name, a.Subs[i].State = c(a.Subs[i].Name), c(a.Subs[i].State)
+	subs := func(l []Subagent) []Subagent {
+		l = append([]Subagent(nil), l...)
+		for i, s := range l {
+			l[i].Name, l[i].State, l[i].Started, l[i].LastActivity = CleanAgentText(s.Name, maxAgentTask), c(s.State), c(s.Started), c(s.LastActivity)
+		}
+		return l
 	}
+	a.Subs, a.Background = subs(a.Subs), subs(a.Background)
 	if a.ContextPct != nil {
 		v := *a.ContextPct
 		if v < 0 || v > 100 || v != v {
@@ -910,8 +928,11 @@ func mergeOne(g []Agent) Agent {
 		if m.Task == "" {
 			m.Task = a.Task
 		}
+		if m.Name == "" {
+			m.Name = a.Name
+		}
 		if !stateSet && a.State != AgentUnknown {
-			m.State, m.Source, stateSet = a.State, a.Source, true
+			m.State, m.Source, m.WaitingFor, stateSet = a.State, a.Source, a.WaitingFor, true
 		}
 		if t := a.Last(); t.After(mLast) {
 			mLast = t
@@ -949,6 +970,12 @@ func mergeOne(g []Agent) Agent {
 		}
 		if len(m.Subs) == 0 {
 			m.Subs = a.Subs
+		}
+		if len(m.Background) == 0 {
+			m.Background = a.Background
+		}
+		if m.OuterSession == "" {
+			m.OuterSession = a.OuterSession
 		}
 		m.Sources = appendEvidence(m.Sources, a.Source)
 	}

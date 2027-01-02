@@ -1,0 +1,14 @@
+{
+ "hosts": [
+  {
+   "host_id": "a1a1a1a1b2b2b2b2",
+   "name": "bot-builder-01",
+   "status": "online"
+  },
+  {
+   "host_id": "c3c3c3c3d4d4d4d4",
+   "name": "bot-laptop-02.local",
+   "status": "online"
+  }
+ ]
+}

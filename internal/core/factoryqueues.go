@@ -53,7 +53,8 @@ func QueuesReportFromAdapter(runs FactoryRunsDoc, queue FactoryQueueDoc, history
 // The TUI's adapter path uses it; the CLI builds the same report through
 // QueuesReportFromAdapter and lets BuildFactorySnapshot derive the rest.
 func FactoryInputFromAdapter(runs FactoryRunsDoc, queue FactoryQueueDoc, history FactoryHistoryDoc, attn FactoryAttentionDoc, now time.Time) FactoryInput {
-	in := FactoryInput{Queues: QueuesReportFromAdapter(runs, queue, history, attn), Now: now}
+	in := FactoryInput{Queues: QueuesReportFromAdapter(runs, queue, history, attn), Now: now,
+		AttentionSince: map[string]string{}, QueueBlockers: map[string][]string{}}
 	if len(runs.Runs) > 0 {
 		in.RunAge = make(map[string]string, len(runs.Runs))
 		in.RunActor = make(map[string]string, len(runs.Runs))

@@ -426,7 +426,10 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 	// a process that names its session gets it first, so a newer one in the same folder cannot take it
 	resumed := map[int]session{} // by index in aps
 	for i, p := range aps {
-		if id := resumeID(p.Args); id != "" && p.Harness == core.HarnessClaude {
+		if p.Harness != core.HarnessClaude {
+			continue
+		}
+		if id := l.claudeSessionID(p); id != "" {
 			if s, ok := takeSession(pools[p.Harness]["resume:"+id], used, time.Time{}); ok {
 				resumed[i] = s
 			}
@@ -444,7 +447,14 @@ func (l *Local) Agents(ctx context.Context) ([]core.Agent, core.AgentsExtra, err
 				a = withSession(a, s, now)
 			}
 		}
+		if s, ok := l.claudeStateOf(p); ok {
+			s.apply(&a)
+		}
+		if p.Harness == core.HarnessClaude && a.SessionID != "" {
+			a.Background = l.claudeSubagents(a.Cwd, a.SessionID, now)
+		}
 		a.Term = termOfIndexed(p.PID, byPID, panesByPID)
+		a.OuterSession = launchedSession(p.PID, byPID)
 		l.fillGitCached(&a, gitCache)
 		out = append(out, a)
 	}
@@ -497,7 +507,7 @@ func withSession(a core.Agent, s session, now time.Time) core.Agent {
 	a.SessionID, a.Model, a.Task, a.Tokens = s.ID, s.Model, s.Task, s.Tokens
 	a.ContextTokens, a.ContextWindow, a.TurnTokens, a.CostUSD = s.Context, s.Window, s.Turns, s.Cost
 	a.State, a.Source, a.LastActivity = inferState(s, now), core.EvidenceTranscript, iso(s.ModTime)
-	a.Branch = s.Branch
+	a.Branch, a.Name = s.Branch, s.Name
 	if a.Cwd == "" {
 		a.Cwd = s.Cwd
 	}
@@ -579,7 +589,7 @@ func (l *Local) claudeSessions(ctx context.Context, sc *scan, aps []agentProc, b
 		if p.Harness != core.HarnessClaude {
 			continue
 		}
-		if id := resumeID(p.Args); id != "" && out["resume:"+id] == nil { // a resumed session may not have written since the process started
+		if id := l.claudeSessionID(p); id != "" && out["resume:"+id] == nil { // a resumed session may not have written since the process started
 			if s, ok := read(fileRef{name: path.Join(root, encodeClaudeDir(p.Cwd), id+".jsonl")}); ok {
 				s.Cwd = p.Cwd
 				out["resume:"+id] = []session{s}

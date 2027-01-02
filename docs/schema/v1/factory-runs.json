@@ -35,6 +35,12 @@
         "state": {
           "type": "string"
         },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
         "workflow": {
           "type": "string"
         }

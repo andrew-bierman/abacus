@@ -14,13 +14,25 @@
         "machine": {
           "type": "string"
         },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "read_only": {
           "type": "string"
         },
         "reason": {
           "type": "string"
         },
+        "repo": {
+          "type": "string"
+        },
         "ssh_host": {
+          "type": "string"
+        },
+        "title": {
           "type": "string"
         }
       },
@@ -121,6 +133,9 @@
         "read_only": {
           "type": "string"
         },
+        "repo": {
+          "type": "string"
+        },
         "ssh_host": {
           "type": "string"
         },
@@ -128,6 +143,9 @@
           "type": "boolean"
         },
         "state": {
+          "type": "string"
+        },
+        "title": {
           "type": "string"
         },
         "workflow": {

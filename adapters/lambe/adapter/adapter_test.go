@@ -1,6 +1,7 @@
 package lambe
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildLanesGroupsByMachine(t *testing.T) {
@@ -263,5 +265,73 @@ func TestRunLambeStateDirFlag(t *testing.T) {
 	})
 	if !strings.Contains(out, `"lanes":[]`) {
 		t.Fatalf("lanes = %s", out)
+	}
+}
+
+// fakeLambe puts a lambe on LAMBE_BIN whose answers are the cases of a shell script, and no live daemon.
+func fakeLambe(t *testing.T, cases string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "lambe"), []byte("#!/bin/sh\ncase \"$*\" in\n"+cases+"\n*) echo 'lambe: choose one with --store NAME' >&2; exit 2 ;;\nesac\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAMBE_BIN", filepath.Join(dir, "lambe"))
+	t.Setenv("LAMBE_CONFIG", "")
+	t.Setenv("LAMBE_STATE_DIR", filepath.Join(dir, "state"))
+}
+
+// A lambe that was stopped at the deadline did not answer, whatever it had written by then.
+func TestALambeThatIsTooSlowIsNamed(t *testing.T) {
+	fakeLambe(t, "status*) echo '{\"schema_version\":1}'; sleep 20 ;;")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := readSnapshot(ctx); err == nil || !strings.Contains(err.Error(), "did not answer in time") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// "Could not look" and "nothing running" must not look the same.
+func TestAFailedReadIsAnErrorNotAnEmptyList(t *testing.T) {
+	for _, verb := range []string{"lanes", "attention", "runs", "queue", "history"} {
+		fakeLambe(t, "") // every command fails
+		out := captureStdout(t, func() {
+			if code := Run([]string{verb, "--json"}); code != 1 {
+				t.Errorf("%s exit = %d, want 1", verb, code)
+			}
+		})
+		if !strings.Contains(out, `"error"`) || !strings.Contains(out, "choose one") || strings.Contains(out, "[]") {
+			t.Errorf("%s = %s", verb, out)
+		}
+	}
+	// The runs can be read and the queue cannot: attention would miss the blocked tasks.
+	fakeLambe(t, `"status -json") echo '{"schema_version":1,"runs":[]}' ;;`)
+	captureStdout(t, func() {
+		if code := Run([]string{"attention", "--json"}); code != 1 {
+			t.Errorf("attention without a queue: exit = %d", code)
+		}
+	})
+}
+
+func TestReadsCoverEveryStore(t *testing.T) {
+	fakeLambe(t, `"status -json") echo '{"schema_version":1,"stores":[{"name":"shop","snapshot":{"schema_version":1,"runs":[{"issue":"shop-1","state":"running"}]}},{"name":"api","snapshot":{"schema_version":1,"needs_human":[{"issue":"api-1","reason":"which one?"}]}}]}' ;;
+"queue --json --store shop") echo '{"schema_version":1,"rows":[{"id":"shop-2"}]}' ;;
+"queue --json --store api") echo '{"schema_version":1,"rows":[{"id":"api-2","blocked":true}]}' ;;
+"history --json --store shop") echo '{"schema_version":1,"runs":[{"issue":"shop-3"}]}' ;;
+"history --json --store api") echo '{"schema_version":1,"runs":[{"issue":"api-3"}]}' ;;`)
+	for verb, want := range map[string][]string{"runs": {"shop-1"}, "attention": {"api-1", "api-2"}, "queue": {"shop-2", "api-2"}, "history": {"shop-3", "api-3"}} {
+		out := captureStdout(t, func() {
+			if code := Run([]string{verb, "--json"}); code != 0 {
+				t.Errorf("%s exit = %d", verb, code)
+			}
+		})
+		for _, id := range want {
+			if !strings.Contains(out, `"`+id+`"`) {
+				t.Errorf("%s lacks %s: %s", verb, id, out)
+			}
+		}
+	}
+	fakeLambe(t, `"status -json") echo '{"schema_version":1,"stores":[{"name":"shop","snapshot":{"schema_version":1}},{"name":"api","error":"database is locked"}]}'; exit 1 ;;`)
+	if out := captureStdout(t, func() { Run([]string{"runs", "--json"}) }); !strings.Contains(out, "api could not be read: database is locked") {
+		t.Errorf("a broken store = %s", out)
 	}
 }

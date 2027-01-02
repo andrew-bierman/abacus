@@ -2,6 +2,12 @@
   "$defs": {
     "Agent": {
       "properties": {
+        "background": {
+          "items": {
+            "$ref": "#/$defs/Subagent"
+          },
+          "type": "array"
+        },
         "branch": {
           "type": "string"
         },
@@ -39,6 +45,9 @@
           "type": "string"
         },
         "model": {
+          "type": "string"
+        },
+        "name": {
           "type": "string"
         },
         "pid": {
@@ -88,6 +97,9 @@
             "type": "integer"
           },
           "type": "array"
+        },
+        "waiting_for": {
+          "type": "string"
         },
         "worktree": {
           "type": "string"
@@ -270,7 +282,13 @@
     },
     "Subagent": {
       "properties": {
+        "last_activity": {
+          "type": "string"
+        },
         "name": {
+          "type": "string"
+        },
+        "started": {
           "type": "string"
         },
         "state": {

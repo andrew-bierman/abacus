@@ -33,6 +33,8 @@ type Run struct {
 	Actor          string `json:"actor"`
 	LastActivityAt string `json:"last_activity_at"`
 	Stalled        bool   `json:"stalled"`
+	Title          string `json:"title"`
+	Repo           string `json:"-"` // from the daemon's actor
 	core.Origin    `json:"-"`
 }
 
@@ -42,6 +44,10 @@ type NeedsHuman struct {
 	Reason string `json:"reason"`
 	Detail string `json:"detail"`
 	Since  string `json:"since"`
+	Title  string `json:"title"`
+	Repo   string `json:"-"` // from the daemon's actor
+	// Parts is read from Reason before its line breaks are dropped.
+	Parts []string `json:"-"`
 	// Machine and Origin are filled in by the module from where the item was read.
 	Machine     string `json:"-"`
 	core.Origin `json:"-"`
@@ -227,6 +233,10 @@ type View struct {
 	// Skipped is how many more live daemons could not be read, and SkippedErr why the first could not.
 	Skipped    int
 	SkippedErr string
+	// Stores is how many task stores `lambe status` answered for, when its config has several.
+	Stores int
+	// LocalNames is what the daemons of this machine call it.
+	LocalNames []string
 	// Notes are health findings of a live read (a stale loop heartbeat, a queue not read yet): the
 	// view is shown, but never as healthy.
 	Notes []string

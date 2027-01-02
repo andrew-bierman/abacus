@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -278,21 +279,46 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	reg := d.detect(ctx, o)
 	var (
 		wg      sync.WaitGroup
-		q       core.QueuesReport
+		in      core.FactoryInput
 		a       core.AgentsReport
 		ts      core.TaskSnapshot
 		remotes []remoteFactoryResult
+		own     []core.FactorySourceRead // the configured adapter, when it has no queue to report
+		sources []core.FactorySourceRead
+		lambeIn bool // the in-process read already holds lambe's runs
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
-		if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
+		// The built-in lambe adapter answers for one daemon. The Queues provider knows that and
+		// merges when there are several daemons, or other hosts, so lambe is always read through it.
+		if argv := factoryAdapterArgv(d, o); len(argv) > 0 && core.BuiltinAdapter(argv) != "lambe" {
 			if rep, ok := readFactoryAdapterQueues(ctx, argv); ok {
-				q = rep
+				in.Queues = rep
 				return
 			}
+			// Most adapters claim no queue or history. Dropping them for that hid all they do
+			// answer, so their lanes and attention are shown beside the in-process read.
+			own = core.ReadFactorySources(ctx, []core.FactorySource{core.NewFactorySource(argv)})
 		}
-		q = core.ReadDomain(ctx, reg, core.DomainQueues).Queues
+		if o.Demo {
+			in.Queues = core.ReadDomain(ctx, reg, core.DomainQueues).Queues
+			return
+		}
+		got, failed, live := core.ReadFactoryQueues(ctx, reg, d.now())
+		if !live { // no daemon to read: lambe itself may still know its runs
+			if argv := factoryAdapterArgv(d, o); len(argv) > 0 {
+				if rep, ok := readFactoryAdapterQueues(ctx, argv); ok {
+					got = core.FactoryInput{Queues: rep} // what could not be read still is
+				}
+			}
+		}
+		in, own = got, append(own, failed...)
+		lambeIn = true
+	}()
+	go func() {
+		defer wg.Done()
+		sources = core.ReadFactorySources(ctx, factorySources(d, o))
 	}()
 	go func() {
 		defer wg.Done()
@@ -322,20 +348,19 @@ func readFactoryOnce(ctx context.Context, d Deps, o Options, remoteTargets []rem
 	wg.Wait()
 	var now time.Time
 	if stampNow {
-		if d.Now != nil {
-			now = d.Now()
-		} else {
-			now = time.Now()
-		}
+		now = d.now()
 	}
-	snap := core.BuildFactorySnapshot(core.FactoryInput{
-		Queues: q,
-		Agents: a,
-		Tasks:  ts,
-		Now:    now,
-	})
+	in.Agents, in.Tasks, in.Now = a, ts, now
+	if lambeIn {
+		sources = slices.DeleteFunc(sources, func(r core.FactorySourceRead) bool { return r.Name == "lambe" })
+	}
+	snap := core.FactoryView(in, append(own, sources...))
 	if len(remotes) > 0 {
 		snap = mergeRemoteFactorySnapshots(snap, remotes)
+	}
+	// A name of this machine still finds its lane, unless another lane has that name.
+	if self, _ := os.Hostname(); (in.IsLocal(host) || strings.EqualFold(host, self)) && !slices.ContainsFunc(snap.Lanes, func(l core.FactoryHostLane) bool { return strings.EqualFold(l.Host, host) }) {
+		host = "local"
 	}
 	return filterFactorySnapshotWith(snap, host, attentionOnly, offlineOnly)
 }
@@ -414,6 +439,8 @@ func sanitizeRemoteFactorySnapshot(snap core.FactorySnapshot) core.FactorySnapsh
 		a := &snap.Attention[i]
 		a.Kind = clean(a.Kind)
 		a.ID = clean(a.ID)
+		a.Title = clean(a.Title)
+		a.URL = clean(a.URL)
 		a.Host = clean(a.Host)
 		a.Reason = clean(a.Reason)
 		a.Detail = clean(a.Detail)
@@ -440,6 +467,7 @@ func sanitizeRemoteFactorySnapshot(snap core.FactorySnapshot) core.FactorySnapsh
 			it.Duration = clean(it.Duration)
 			it.Tone = core.Tone(clean(string(it.Tone)))
 			it.Detail = clean(it.Detail)
+			it.URL = clean(it.URL)
 			it.Origin = cleanOrigin(it.Origin)
 		}
 	}
@@ -634,6 +662,10 @@ func mergeRemoteFactorySnapshots(base core.FactorySnapshot, remotes []remoteFact
 				stalled++
 			} else if isAttentionLaneItem(it) {
 				blocked++
+			} else if it.Kind == "session" {
+				if it.Tone == core.ToneOK { // an idle session is listed, but nothing is active
+					active++
+				}
 			} else if it.State != string(core.RunSettled) && it.State != string(core.RunCanceled) {
 				active++
 			}
@@ -700,6 +732,37 @@ func factoryAdapterArgv(d Deps, o Options) []string {
 		return d.FactoryAdapter(o)
 	}
 	return defaultFactoryAdapterArgv(d, o)
+}
+
+// factorySources is the adapters read beside factoryAdapterArgv's. Demo mode has none.
+func factorySources(d Deps, o Options) []core.FactorySource {
+	if o.Demo || d.FactorySources == nil {
+		return nil
+	}
+	return d.FactorySources(o)
+}
+
+// factorySourceModules runs each source's own doctor, so one that cannot be read fails `doctor` too.
+func factorySourceModules(ctx context.Context, srcs []core.FactorySource) []core.ModuleReport {
+	out := make([]core.ModuleReport, len(srcs))
+	var wg sync.WaitGroup
+	for i, s := range srcs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			checks, err := core.NewFactoryClient(s.Command).Doctor(ctx)
+			if err != nil {
+				checks = []core.Check{{Name: "adapter", Status: core.StatusFail, Detail: core.Sanitize(err.Error())}}
+			}
+			for j := range checks {
+				checks[j].Detail, checks[j].Fix = core.Sanitize(checks[j].Detail), core.Sanitize(checks[j].Fix)
+			}
+			out[i] = core.ModuleReport{ID: "factory-" + s.Name, Name: "Factory source: " + s.Name,
+				Detection: core.Detection{State: core.Ready}, Checks: checks}
+		}()
+	}
+	wg.Wait()
+	return out
 }
 
 // defaultFactoryAdapterArgv is the fallback when no wiring resolver is set
@@ -792,6 +855,8 @@ func readFactoryAdapterQueues(ctx context.Context, argv []string) (core.QueuesRe
 
 func factoryAttentionPriority(kind string) int {
 	switch kind {
+	case core.FactorySourceError:
+		return -1
 	case "needs-input":
 		return 0
 	case "stalled":
@@ -934,6 +999,9 @@ func isAttentionLaneItem(it core.FactoryLaneItem) bool {
 	if it.Stalled || it.Tone == core.ToneFail || it.Tone == core.ToneWarn {
 		return true
 	}
+	if it.Kind == "session" { // its adapter sets the tone; an old failure keeps its state and stops asking
+		return false
+	}
 	switch strings.ToLower(it.State) {
 	case "blocked", "failed", "stalled", "needs-input", "error":
 		return true
@@ -956,7 +1024,7 @@ func renderFactory(w io.Writer, snap core.FactorySnapshot) {
 	if len(snap.Attention) > 0 {
 		fmt.Fprintln(w, "  Needs You / Blocked:")
 		for _, item := range snap.Attention {
-			fmt.Fprintf(w, "    [%s] %s", item.Reason, item.ID)
+			fmt.Fprintf(w, "    [%s] %s", item.Reason, item.Label())
 			if item.Host != "" {
 				fmt.Fprintf(w, "  @%s", item.Host)
 			}
@@ -965,6 +1033,9 @@ func renderFactory(w io.Writer, snap core.FactorySnapshot) {
 			}
 			if item.Detail != "" {
 				fmt.Fprintf(w, "  - %s", item.Detail)
+			}
+			if item.URL != "" {
+				fmt.Fprintf(w, "  %s", item.URL)
 			}
 			fmt.Fprintln(w)
 		}
@@ -985,6 +1056,13 @@ func renderFactory(w io.Writer, snap core.FactorySnapshot) {
 			fmt.Fprintln(w)
 			for _, it := range lane.Items {
 				fmt.Fprintf(w, "      %-6s %-10s %s", it.Kind, it.State, it.Title)
+				if it.Kind == "session" {
+					for _, s := range []string{it.Actor, it.Duration, it.Step} {
+						if s != "" {
+							fmt.Fprintf(w, "  %s", s)
+						}
+					}
+				}
 				if it.Detail != "" {
 					fmt.Fprintf(w, "  (%s)", it.Detail)
 				}

@@ -42,6 +42,14 @@ func Discover(o DiscoverOptions) (Descriptor, error) {
 
 // DiscoverAll is every live, verified daemon that matches the selector: the machine-wide set.
 func DiscoverAll(o DiscoverOptions) []Descriptor {
+	live, _ := discover(o)
+	return live
+}
+
+// discover is DiscoverAll, and what may be a daemon but says nothing usable: a state dir that cannot be
+// listed, or a descriptor that cannot be read or is of another version. A daemon that is gone, an
+// impostor or one that does not match the selector is not a problem.
+func discover(o DiscoverOptions) (live []Descriptor, bad []string) {
 	if o.Identity == nil {
 		o.Identity = ProcessIdentity
 	}
@@ -50,12 +58,14 @@ func DiscoverAll(o DiscoverOptions) []Descriptor {
 	}
 	// ReadDir, not Glob: the state dir is a path, never a pattern (a `[` in it must not hide every daemon).
 	liveDir := filepath.Join(o.StateDir, "live")
-	entries, _ := os.ReadDir(liveDir) // sorted by name; an unreadable dir is no daemon
+	entries, err := os.ReadDir(liveDir) // sorted by name
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		bad = append(bad, "the supervisor's state folder cannot be listed: "+err.Error())
+	}
 	wantCfg := ""
 	if o.Selector.ConfigPath != "" {
 		wantCfg = normPath(o.Selector.ConfigPath)
 	}
-	var live []Descriptor
 	for _, e := range entries {
 		if typ := e.Type(); typ != 0 && !typ.IsRegular() {
 			continue
@@ -65,10 +75,23 @@ func DiscoverAll(o DiscoverOptions) []Descriptor {
 		}
 		b, ok := readDescriptor(filepath.Join(liveDir, e.Name()))
 		if !ok {
+			if _, err := os.Lstat(filepath.Join(liveDir, e.Name())); err == nil { // else it has just stopped
+				bad = append(bad, e.Name()+" cannot be read")
+			}
 			continue
 		}
 		var d Descriptor
-		if json.Unmarshal(b, &d) != nil || d.SchemaVersion != 1 || d.Instance == "" || d.PID <= 0 {
+		if json.Unmarshal(b, &d) != nil {
+			bad = append(bad, e.Name()+" is not a descriptor")
+			continue
+		}
+		if d.SchemaVersion != 1 {
+			if d.PID <= 0 || o.PidAlive(d.PID) {
+				bad = append(bad, e.Name()+" is from another version of lambe")
+			}
+			continue
+		}
+		if d.Instance == "" || d.PID <= 0 {
 			continue
 		}
 		// Lambe's own client refuses a descriptor without a token: so does this one.
@@ -93,7 +116,7 @@ func DiscoverAll(o DiscoverOptions) []Descriptor {
 		}
 		live = append(live, d)
 	}
-	return live
+	return live, bad
 }
 
 // maxDescriptor bounds a descriptor read: a real one is a few hundred bytes.

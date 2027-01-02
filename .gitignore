@@ -4,6 +4,7 @@
 *.test
 .DS_Store
 /bin/
+/.dev/
 .cache/
 /internal/embedtools/blobs/
 /internal/embedtools/.blobs.*

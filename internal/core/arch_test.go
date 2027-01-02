@@ -90,7 +90,7 @@ func TestAdapterIsOutOfProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each adapter program itself: stdlib only.
-	for _, adapter := range []string{"lambe", "gc", "ssh", "rex", "tailscale"} {
+	for _, adapter := range []string{"lambe", "gc", "omnigent", "ssh", "rex", "tailscale"} {
 		checkAdapterStdlibOnly(t, filepath.Join(root, "adapters", adapter, "adapter"))
 	}
 }

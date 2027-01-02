@@ -307,6 +307,7 @@ func TestReadFactorySnapshotRunsProvidersConcurrently(t *testing.T) {
 		ctx,
 		nil,
 		nil,
+		nil,
 		func(ctx context.Context) core.AgentsReport {
 			close(agentsStarted)
 			select {
@@ -649,5 +650,61 @@ func TestFactorySectionUsesInjectedAdapter(t *testing.T) {
 	}
 	if err := fs.actor.ActionsSupported(context.Background()); err != nil {
 		t.Fatalf("actor ActionsSupported: %v", err)
+	}
+}
+
+// The Factory tab shows a second adapter's sessions by title beside the first
+// one's runs, opens one in the browser, and says when a source cannot be read.
+func TestFactorySectionShowsSources(t *testing.T) {
+	script := func(body string) []string {
+		p := filepath.Join(t.TempDir(), "adapter.sh")
+		if err := os.WriteFile(p, []byte("#!/bin/sh\ncase \"$1\" in\n"+body+"\n*) exit 2 ;;\nesac\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return []string{p}
+	}
+	queues := script(`runs) echo '{"schema_version":1,"runs":[{"id":"ISS-1","state":"running","machine":"bot-a"}]}' ;;
+queue) echo '{"schema_version":1,"queue":[]}' ;;
+history) echo '{"schema_version":1,"history":[]}' ;;
+attention) echo '{"schema_version":1,"attention":[]}' ;;`)
+	sessions := script(`lanes) echo '{"schema_version":1,"lanes":[{"host":"bot-b","blocked_count":1,"items":[{"key":"s","kind":"session","id":"0123456789abcdef","title":"Build the search page","host":"bot-b","state":"failed","actor":"codex","tone":"fail","url":"https://sessions.example/c/1"}]}]}' ;;
+attention) echo '{"schema_version":1,"attention":[{"kind":"failed","id":"0123456789abcdef","title":"Build the search page","host":"bot-b","reason":"failed 2h ago","tone":"fail","url":"https://sessions.example/c/1"}]}' ;;`)
+	refused := script(`lanes|attention) echo '{"schema_version":1,"error":{"code":"failed","message":"answered 401"}}'; exit 1 ;;`)
+
+	s := newFactorySection(nil, nil, nil, nil, false, queues)
+	s.sources = func() []core.FactorySource {
+		return []core.FactorySource{{Name: "omnigent", Command: sessions}, {Name: "other", Command: refused}}
+	}
+	opened := ""
+	s.openURL = func(u string) error { opened = u; return nil }
+	s.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	s.Update(s.fetch()())
+
+	v := s.View()
+	for _, want := range []string{"ISS-1", "Build the search page", "codex", "failed 2h ago", "could not read other", "answered 401"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("view lacks %q:\n%s", want, v)
+		}
+	}
+	if !s.focusLaneByID("0123456789abcdef") {
+		t.Fatal("the session has no lane row")
+	}
+	_, cmd := s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("g")})
+	if cmd == nil {
+		t.Fatal("g did nothing on a session")
+	}
+	cmd()
+	if opened != "https://sessions.example/c/1" {
+		t.Errorf("opened %q", opened)
+	}
+}
+
+// The built-in lambe adapter answers for one daemon, so the tab reads lambe through the
+// Queues provider: a program that cannot run is never asked.
+func TestFactorySectionReadsLambeThroughTheQueuesProvider(t *testing.T) {
+	m := New(nil, WithFactoryAdapter(func() []string { return []string{"/nonexistent/abacus", "adapter", "lambe"} }))
+	snap, err := m.build(core.DomainFactory).sec.(*factorySection).read(context.Background())
+	if err != nil || len(snap.Attention) != 0 {
+		t.Fatalf("the adapter was asked: %v %+v", err, snap.Attention)
 	}
 }

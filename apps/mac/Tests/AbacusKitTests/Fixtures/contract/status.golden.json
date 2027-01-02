@@ -336,13 +336,17 @@
           "state": "running",
           "phase": "gating",
           "machine": "operators-mac",
-          "workflow": "general"
+          "workflow": "general",
+          "title": "Add a wish list to the shop",
+          "repo": "shop"
         },
         {
           "issue": "T-2",
           "state": "deferred",
           "phase": "deferred",
-          "machine": "operators-mac"
+          "machine": "operators-mac",
+          "title": "Retry failed webhooks",
+          "repo": "shop"
         },
         {
           "issue": "T-3",
@@ -350,7 +354,9 @@
           "phase": "running",
           "machine": "operators-mac",
           "stalled": true,
-          "workflow": "review"
+          "workflow": "review",
+          "title": "Email a receipt after checkout",
+          "repo": "shop"
         }
       ],
       "queue": [
@@ -368,7 +374,9 @@
         {
           "issue": "T-2",
           "reason": "gate_failed",
-          "detail": "gh:pr rejected: merge conflict"
+          "detail": "gh:pr rejected: merge conflict",
+          "title": "Retry failed webhooks",
+          "repo": "shop"
         }
       ],
       "history": [

@@ -405,7 +405,7 @@ func TestClientTimeoutFailsFastAndWrongTokenErrorHasNoToken(t *testing.T) {
 }
 
 func TestClientExposesOnlyReadMethods(t *testing.T) {
-	allowed := map[string]bool{"Snapshot": true, "Queue": true, "History": true, "View": true, "Quota": true}
+	allowed := map[string]bool{"Snapshot": true, "Queue": true, "History": true, "View": true, "Quota": true, "LastGate": true}
 	typ := reflect.TypeOf(&Client{})
 	for i := 0; i < typ.NumMethod(); i++ {
 		if name := typ.Method(i).Name; !allowed[name] {

@@ -72,6 +72,9 @@ type Deps struct {
 	// FactoryAdapter resolves the factory.v1 adapter argv (the built-in lambe
 	// adapter, or a configured one); nil means the default resolution.
 	FactoryAdapter func(o Options) []string
+	// FactorySources resolves the adapters `factory` and `doctor` read beside FactoryAdapter
+	// (app.FactorySources in production); nil means none.
+	FactorySources func(o Options) []core.FactorySource
 	// AddonList, InstallAddon and RemoveAddon are the add-on edges; nil means core's.
 	AddonList    func() []core.AddonStatus
 	InstallAddon func(context.Context, string) (string, error)
@@ -402,6 +405,7 @@ func dispatch(args []string, d Deps) int {
 		if !o.Demo && (o.ConfigFile != "" || (hasModuleID(entries, "config") && hasModuleID(entries, "install"))) {
 			r.Modules = append(r.Modules, buildProbesDoctorModule(o.ConfigFile, d.getenv, nil))
 		}
+		r.Modules = append(r.Modules, factorySourceModules(ctx, factorySources(d, o))...)
 	case "status":
 		r = core.FleetStatusReport(ctx, d.Version, entries)
 		if o.All {

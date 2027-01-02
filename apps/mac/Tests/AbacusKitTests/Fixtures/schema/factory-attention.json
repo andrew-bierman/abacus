@@ -29,7 +29,13 @@
         "ssh_host": {
           "type": "string"
         },
+        "title": {
+          "type": "string"
+        },
         "tone": {
+          "type": "string"
+        },
+        "url": {
           "type": "string"
         }
       },

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/andrew-bierman/abacus/internal/core"
@@ -146,6 +147,20 @@ func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	return s, nil
+}
+
+// LastGate reads GET /api/v1/{issue} for the whole of what its last gate said. The state document has
+// only the first 72 characters of it.
+func (c *Client) LastGate(ctx context.Context, issue string) (string, error) {
+	path := "/api/v1/" + url.PathEscape(issue)
+	var r struct {
+		SchemaVersion int    `json:"schema_version"`
+		LastGate      string `json:"last_gate"`
+	}
+	if err := c.get(ctx, path, &r); err != nil {
+		return "", err
+	}
+	return r.LastGate, checkSchema(path, r.SchemaVersion)
 }
 
 func (c *Client) Queue(ctx context.Context) (Queue, error) {

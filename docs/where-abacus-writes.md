@@ -21,7 +21,7 @@ you upgrade, so no data is orphaned. If you set `home` while an older layout exi
 folders are left as they are, are not read, and are listed by `abacus where` as not used any more.
 
 Inside the home: `config.json`, `saved-filters.json`, `lambe.yaml`, `state/` (`audit.jsonl`,
-`recent-trackers.json`, `tasks-tree.json`, `search-history.json`, `workspace-cache/`) and `tools/` (the built-in tools,
+`recent-trackers.json`, `home-dismissed.json`, `tasks-tree.json`, `search-history.json`, `workspace-cache/`) and `tools/` (the built-in tools,
 unpacked from the program the first time one is needed).
 
 ## Hosts and probes: `config.toml` and `probes.d/`

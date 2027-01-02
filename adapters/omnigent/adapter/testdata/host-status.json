@@ -1,0 +1,91 @@
+{
+ "daemons": [
+  {
+   "target": "http://127.0.0.1:8000",
+   "mode": "server",
+   "server_url": "http://127.0.0.1:8000",
+   "pid": 1234,
+   "process": "online",
+   "host_id": "a1a1a1a1b2b2b2b2",
+   "host_status": "online",
+   "sessions": [
+    {
+     "id": "conv_idle1",
+     "agent_id": "ag_1",
+     "agent_name": "claude-native-ui",
+     "harness": "claude-native",
+     "status": "idle",
+     "created_at": 1767078000,
+     "updated_at": 1767153600,
+     "title": "Tidy the release notes",
+     "host_id": "a1a1a1a1b2b2b2b2",
+     "runner_id": "runner_conv_idle1",
+     "pending_elicitations_count": 0,
+     "archived": false,
+     "workspace": "/home/fixture-user/code/demo-shop"
+    },
+    {
+     "id": "conv_run1",
+     "agent_id": "ag_1",
+     "agent_name": "claude-native-ui",
+     "harness": "claude-native",
+     "status": "running",
+     "created_at": 1767221940,
+     "updated_at": 1767225540,
+     "title": "Debug the login redirect",
+     "host_id": "a1a1a1a1b2b2b2b2",
+     "runner_id": "runner_conv_run1",
+     "pending_elicitations_count": 0,
+     "archived": false,
+     "workspace": "/home/fixture-user/code/demo-shop"
+    },
+    {
+     "id": "conv_fail1",
+     "agent_id": "ag_1",
+     "agent_name": "codex-native-ui",
+     "harness": "codex-native",
+     "status": "failed",
+     "created_at": 1767160800,
+     "updated_at": 1767164400,
+     "title": "Build the search page",
+     "host_id": "a1a1a1a1b2b2b2b2",
+     "runner_id": "runner_conv_fail1",
+     "pending_elicitations_count": 0,
+     "archived": false,
+     "workspace": "/home/fixture-user/code/demo-shop"
+    },
+    {
+     "id": "conv_oldfail",
+     "agent_id": "ag_1",
+     "agent_name": "codex-native-ui",
+     "harness": "codex-native",
+     "status": "failed",
+     "created_at": 1759446000,
+     "updated_at": 1759449600,
+     "title": "Old broken import",
+     "host_id": "a1a1a1a1b2b2b2b2",
+     "runner_id": "runner_conv_oldfail",
+     "pending_elicitations_count": 0,
+     "archived": false,
+     "workspace": "/home/fixture-user/code/demo-shop"
+    },
+    {
+     "id": "conv_archfail",
+     "agent_id": "ag_1",
+     "agent_name": "codex-native-ui",
+     "harness": "codex-native",
+     "status": "failed",
+     "created_at": 1767214800,
+     "updated_at": 1767218400,
+     "title": "Failed but put away",
+     "host_id": "a1a1a1a1b2b2b2b2",
+     "runner_id": "runner_conv_archfail",
+     "pending_elicitations_count": 0,
+     "archived": true,
+     "workspace": "/home/fixture-user/code/demo-shop"
+    }
+   ],
+   "error": null
+  }
+ ]
+}

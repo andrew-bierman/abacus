@@ -8,10 +8,14 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Changed
 
+- `abacus tui` opens on a new home screen: what needs you and the key that acts on it, what is being worked on now, and every pull request merged today. Titles are the issue, pull request and session titles. `m` merges an approved pull request and `s` hands a task that is too big back to the factory, both after a confirm screen; `x` dismisses a row. The tabs are behind `v`, and `0` comes back. `--tab NAME` opens a tab as before. See [the TUI guide](docs/tui.md#home).
+- The first-run screen opens only when nothing is set up and no tab was asked for, leaves out extra git worktrees, and names the command that adds a missing tool.
 - Tools are opt-in add-ons, not built in. `abacus addon list|install|remove <name>` installs a pinned, sha256-verified release (pins in `internal/core/pins.go`); resolution is config/env override, then installed add-on, then `PATH`. `make build` is a plain `go build` and the release archives contain only `abacus` and `LICENSE`. With no tool installed, `doctor` exits 0 and says how to add one; the Board CLI is an add-on too (no upstream release binary: put it on `PATH` or set `board_path`). A copy an older abacus extracted under `~/.abacus/tools` is reused when its hash still matches. Any program meeting the [tool contract](docs/tool-contract.md) plugs in by config alone; see `examples/tools/hello-tool.sh`.
 
 ### Added
 
+- Agents: `name` is the session's title, and a Claude Code session lists the background agents it is running now in `background`, with `started` and `last_activity`. Queues: runs and attention items have `title` and `repo`, and one that is too big has `parts`.
+- Factory: Omnigent sessions on all your machines are shown beside Lambe's work, in `abacus factory` and the Factory tab, with no setting: when `omnigent` is installed and has a server it is read, never written to. A session shows its title, agent, machine and state; `g` opens its page, and `--json` has the `url`. A failed one asks for attention for 24 hours, one with a prompt waiting until it is answered.
 - Probes: opt-in `abacus.card.v1` presets `rex-fleet`, `rex-ledger`, `rex-status`, and `rex-worktree-ops` (see [Rex tool presets](docs/rex-probes.md#rex-tool-presets)).
 - Agents: an agent running in a Rex block now shows it as its terminal (`term.kind` `rex session`) with a `rex focus` command to get there, preferred over tmux. tmux detection is unchanged (#538).
 - Add, retry and stop one issue through Lambe, with a preview, an idempotency key and an audit entry: `abacus queues add|retry|stop ID`, `plan.queue.*` in `abacus serve`, and `n`, `t` and `s` on the Factory tab. The format is `abacus.action.v1` (`docs/schema/v1/action.json`). It needs a Lambe with `lambe act`.
@@ -24,6 +28,14 @@ may change behavior, and patch versions are fixes and small additions.
 
 ### Fixed
 
+- The Omnigent server set in `~/.omnigent/config.yaml` is read before the one of the newest host daemon. A second server started for a test took the place of the real one.
+- A Claude Code session at a permission prompt or a question is under "Needs you" on the home screen, with the command that gets to its terminal. Abacus reads Claude Code's own status for it; an agent that gives none, and has a tool call without an answer, says "may be waiting" and no longer "running a tool".
+- One machine is one lane. Lambe's and Omnigent's names for the machine abacus runs on were lanes of their own beside `local`; `abacus factory --host` still takes those names. An agent that Omnigent started is counted once, as its Omnigent session, and no longer as a local agent too. The agent at work on a factory task is listed on the home screen as that run.
+- A factory that could not be read no longer looks like one with nothing to do. When Lambe does not answer, or a store, daemon, queue or host of it cannot be read, the home screen and `abacus factory` say so first, and `factory ok` is shown only when it is. With no daemon running, every store of a Lambe config that has several is read, and `abacus adapter lambe` answers a failed read with an error and exit 1.
+- Agents: a search Claude Code runs with its built-in `ugrep`, `rg` or `bfs` is no longer listed as a session.
+- Factory: with more than one Lambe daemon on a machine, or other hosts in Lambe's `hosts:`, every one is read again, not only the first.
+- Factory: a `factory_adapter` that has no `queue` or `history` was ignored without a word; its lanes and attention are now shown, and lambe stays beside it.
+- Factory: an adapter that cannot read its supervisor is the first attention item and fails `abacus doctor`, instead of looking like nothing is running.
 - `abacus setup` now reuses the Queues `gates` doctor check and lists a missing completion gate as a remaining `blocked` step with a `[gate]` formula example instead of reporting nothing left to set up (#613).
 - Mac app: the window can be made 700 wide instead of 1240 at the least. Below 960 the detail panel closes by itself and opening it (the new toolbar button, or Show or Hide Inspector) puts the sidebar away; your choice comes back when the window is wide again. The Agents table drops Last activity first when space runs out.
 - `abacus init` no longer makes an existing `~/.abacus` stop being read. Writing `~/.config/abacus/config.toml` made the next run treat that folder as an earlier install and take settings and state from the XDG folders. `abacus where` now also lists a `~/.abacus` that XDG folders shadow.
