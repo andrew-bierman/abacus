@@ -272,11 +272,24 @@ func (h *Home) needs(in HomeInput) {
 }
 
 func (h *Home) working(in HomeInput) {
+	// The factory gives each task a folder named after it: an agent in that folder is the run, not more work.
+	inFolder, ofRun := map[string]Agent{}, map[string]bool{}
+	for _, a := range in.Factory.Agents.Agents {
+		if a.State != AgentStopped && a.Cwd != "" {
+			inFolder[filepath.Base(a.Cwd)] = a
+		}
+	}
 	for _, r := range in.Factory.Queues.Runs {
 		if r.State != RunRunning || r.Stalled {
 			continue
 		}
-		h.Working = append(h.Working, HomeWork{ID: r.Issue, Title: PlainTitle(cmp.Or(r.Title, r.Issue)), Repo: r.Repo, Who: "Factory", Step: cmp.Or(r.Phase, r.Workflow, "working"), Seen: in.Factory.RunAge[r.Issue]})
+		ofRun[r.Issue] = true
+		// A run does not always know its task's title; what its agent was asked starts with it.
+		asked := inFolder[r.Issue].Task
+		if s, ok := strings.CutPrefix(asked, `Task: "`); ok {
+			asked, _, _ = strings.Cut(s, `"`)
+		}
+		h.Working = append(h.Working, HomeWork{ID: r.Issue, Title: PlainTitle(cmp.Or(r.Title, asked, r.Issue)), Repo: r.Repo, Who: "Factory", Step: cmp.Or(r.Phase, r.Workflow, "working"), Seen: in.Factory.RunAge[r.Issue]})
 	}
 	// An agent of this machine that is a source's session is shown as that session, which has the title and
 	// the page; what it runs in the background is known only here.
@@ -318,7 +331,7 @@ func (h *Home) working(in HomeInput) {
 		}
 	}
 	for _, a := range in.Factory.Agents.Agents {
-		if a.State == AgentStopped || shown[a.OuterSession] {
+		if a.State == AgentStopped || shown[a.OuterSession] || ofRun[filepath.Base(a.Cwd)] {
 			continue
 		}
 		w := HomeWork{ID: a.ID, Title: PlainTitle(cmp.Or(a.Name, a.Task, "Untitled session")), Repo: cmp.Or(a.Repo, pathRepo(a.Cwd, in.HomeDir)), Who: a.Title(), Step: "idle", Seen: a.Age(in.Now), Path: a.Cwd}

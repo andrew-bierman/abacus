@@ -29,7 +29,7 @@ may change behavior, and patch versions are fixes and small additions.
 ### Fixed
 
 - The Omnigent server set in `~/.omnigent/config.yaml` is read before the one of the newest host daemon. A second server started for a test took the place of the real one.
-- One machine is one lane. Lambe's and Omnigent's names for the machine abacus runs on were lanes of their own beside `local`; `abacus factory --host` still takes those names. An agent that Omnigent started is counted once, as its Omnigent session, and no longer as a local agent too.
+- One machine is one lane. Lambe's and Omnigent's names for the machine abacus runs on were lanes of their own beside `local`; `abacus factory --host` still takes those names. An agent that Omnigent started is counted once, as its Omnigent session, and no longer as a local agent too. The agent at work on a factory task is listed on the home screen as that run.
 - A factory that could not be read no longer looks like one with nothing to do. When Lambe does not answer, or a store, daemon, queue or host of it cannot be read, the home screen and `abacus factory` say so first, and `factory ok` is shown only when it is. With no daemon running, every store of a Lambe config that has several is read, and `abacus adapter lambe` answers a failed read with an error and exit 1.
 - Agents: a search Claude Code runs with its built-in `ugrep`, `rg` or `bfs` is no longer listed as a session.
 - Factory: with more than one Lambe daemon on a machine, or other hosts in Lambe's `hosts:`, every one is read again, not only the first.

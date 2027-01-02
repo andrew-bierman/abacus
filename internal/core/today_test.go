@@ -136,6 +136,24 @@ func TestHomeListsASessionWithAPromptOnce(t *testing.T) {
 	}
 }
 
+// The agent that works on a factory task is that run, and lends it a title when it has none.
+func TestHomeListsAFactoryRunOnce(t *testing.T) {
+	in := homeInput()
+	in.Factory.Queues.Runs = []core.QueueRun{{Issue: "shop-1", Repo: "shop", State: core.RunRunning}, {Issue: "shop-2", Title: "Has one", Repo: "shop", State: core.RunRunning}}
+	in.Factory.Agents.Agents = []core.Agent{
+		{ID: "a1", Task: `Task: "Add a wish list" in the shop`, Cwd: "/home/demo/trees/shop-1", State: core.AgentRunning},
+		{ID: "a2", Task: "Something else", Cwd: "/home/demo/trees/shop-2", State: core.AgentRunning},
+		{ID: "a3", Task: "By hand", Cwd: "/home/demo/trees/shop-3", State: core.AgentRunning},
+	}
+	var got []string
+	for _, w := range core.BuildHome(in).Working {
+		got = append(got, w.Title)
+	}
+	if want := []string{"Add a wish list", "Has one", "By hand"}; !slices.Equal(got, want) {
+		t.Errorf("working = %q, want %q", got, want)
+	}
+}
+
 // An agent that Omnigent started is its session: one row, with the title and page Omnigent has for it.
 func TestHomeListsAnOmnigentSessionOnce(t *testing.T) {
 	in := homeInput()
