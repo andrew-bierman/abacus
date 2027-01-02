@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -66,7 +67,7 @@ func must(t *testing.T, err error) {
 }
 
 // packageRelease runs scripts/package-release.sh with a prebuilt binary, so the test
-// needs no network and no tool downloads: the archive is just abacus and LICENSE.
+// needs no network and no tool downloads: the archive is abacus, LICENSE and the notices.
 func packageRelease(t *testing.T, out string, extra ...string) (string, error) {
 	t.Helper()
 	prebuilt := filepath.Join(t.TempDir(), "abacus-prebuilt")
@@ -113,8 +114,28 @@ func TestPackageUntouchedArchivePasses(t *testing.T) {
 		}
 	}
 	sort.Strings(members)
-	if got := strings.Join(members, " "); got != "LICENSE abacus" {
+	if got := strings.Join(members, " "); got != "LICENSE THIRD_PARTY_NOTICES.md abacus" {
 		t.Fatalf("archive files: %s", got)
+	}
+	notices, err := os.ReadFile(filepath.Join(base, "THIRD_PARTY_NOTICES.md"))
+	must(t, err)
+	for module := range licenseGateLinkedFor(t, "linux", "amd64") {
+		if !strings.Contains(string(notices), "\n## "+module+" ") {
+			t.Errorf("notices lack linked module %s", module)
+		}
+	}
+	if !strings.Contains(string(notices), "\n## Go standard library and runtime\n") {
+		t.Error("notices lack the Go standard library")
+	}
+
+	// The Linux packager must accept exactly what package-release.sh writes.
+	if runtime.GOOS == "linux" {
+		stage := exec.Command("bash", "-c", `set -eu; source "$1"; archive_root=abacus_0.0.1_linux_amd64; stage_linux_archive "$2" "$3"`,
+			"bash", filepath.Join(scriptsDir(t), "package-linux-release.sh"),
+			filepath.Join(out, "abacus_0.0.1_linux_amd64.tar.gz"), filepath.Join(t.TempDir(), "payload"))
+		if b, err := stage.CombinedOutput(); err != nil {
+			t.Errorf("package-linux-release.sh refuses the release archive: %v\n%s", err, b)
+		}
 	}
 	fi, _ := os.Stat(filepath.Join(base, "abacus"))
 	if fi.Mode().Perm() != 0o755 {
